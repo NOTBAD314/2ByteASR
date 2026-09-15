@@ -4,7 +4,7 @@ import os
 import time
 import traceback
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer, Qt, QPoint
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QFileDialog, QLineEdit, QToolButton
 
@@ -22,6 +22,7 @@ def start(window, out):
         from .studio_performance import performance_snapshot
         row = performance_snapshot(page, compact=True)
         row['label'] = label
+        row['track_ids'] = [s.id for s in page.project.speakers]
         row['media'] = [dict(id=a.asset_id, offline=a.offline) for a in page.project.media_pool]
         row['caption'] = page.subtitle_visibility_trace(reason='user_acceptance')
         row['cues'] = [dict(id=c.id, speaker=c.speaker_id, text=c.text)
@@ -123,6 +124,41 @@ def start(window, out):
                     result['checks']['all_cues_prepared'] = all(len(row['caption'].get('rendered_cue_ids', ())) == config['expected_cue_count'] for row in result['steps'])
                     result['checks']['all_cues_expected'] = all(len(row['caption'].get('expected_cue_ids', ())) == config['expected_cue_count'] for row in result['steps'])
                     result['checks']['all_cues_have_pixels'] = all(len(row['caption'].get('cue_pixels', ())) == config['expected_cue_count'] and all(c.get('alpha_nonzero',0)>0 for c in row['caption']['cue_pixels']) for row in result['steps'])
+                if config.get('track_actions'):
+                    QTest.mouseClick(page.play_button,Qt.LeftButton)
+                    stage[0]='track-delete'
+                else:finish()
+            elif stage[0] == 'track-delete':
+                stage[0]='track-delete-settle'
+                result['tracks_before']=[s.id for s in page.project.speakers]
+                rect=page.timeline._track_layout()[0][result['tracks_before'][0]]
+                QTest.mouseClick(page.timeline,Qt.LeftButton,pos=QPoint(214,round(rect.center().y())))
+                QTimer.singleShot(1800,lambda:stage.__setitem__(0,'track-undo'))
+            elif stage[0] == 'track-undo':
+                snapshot('track-deleted')
+                result['checks']['delete_button']=len(page.project.speakers)==len(result['tracks_before'])-1
+                button=next(w for w in page.findChildren(QToolButton) if w.toolTip()=='撤销 (Ctrl+Z)')
+                QTest.mouseClick(button,Qt.LeftButton)
+                stage[0]='track-undo-settle'
+                QTimer.singleShot(1800,lambda:stage.__setitem__(0,'track-key'))
+            elif stage[0] == 'track-key':
+                snapshot('track-undo')
+                result['checks']['track_undo']=[s.id for s in page.project.speakers]==result['tracks_before']
+                sid=result['tracks_before'][1];rect=page.timeline._track_layout()[0][sid]
+                QTest.mouseClick(page.timeline,Qt.LeftButton,pos=QPoint(75,round(rect.center().y())))
+                QTest.keyClick(page.timeline,Qt.Key_Delete)
+                result['checks']['header_delete']=sid not in {s.id for s in page.project.speakers}
+                stage[0]='track-key-settle'
+                QTimer.singleShot(1800,lambda:stage.__setitem__(0,'track-done'))
+            elif stage[0] == 'track-done':
+                snapshot('track-key-deleted')
+                button=next(w for w in page.findChildren(QToolButton) if w.toolTip()=='撤销 (Ctrl+Z)')
+                QTest.mouseClick(button,Qt.LeftButton)
+                stage[0]='track-final-settle'
+                QTimer.singleShot(1800,lambda:stage.__setitem__(0,'track-final'))
+            elif stage[0] == 'track-final':
+                snapshot('track-restored')
+                result['checks']['restored_pixels']=len(result['steps'][-1]['caption'].get('rendered_cue_ids',[]))==len(result['tracks_before'])
                 finish()
         except Exception:
             result['error'] = traceback.format_exc()

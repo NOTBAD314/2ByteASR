@@ -402,6 +402,8 @@ def test_source_transitions_use_one_actor_load_and_restore_muted_volume(tmp_path
     page.video._media_attached = True
     page.volume_slider.setValue(73)
     set_audio_master_track(project, track.id)
+    from twobyteasr.studio_media_pool import set_audio_master_mode
+    set_audio_master_mode(project,'manual')
 
     page._sync_multitrack_preview_at(1_500)
     page._sync_multitrack_preview_at(2_500)

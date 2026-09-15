@@ -230,6 +230,10 @@ class CaptionScene(QObject):
         if not cues:
             return True
         prepared = tuple((cue.id, page._prepared_caption(cue.id)) for cue in cues)
+        if any(item is None for _,item in prepared):
+            # Model/style edits create a new render revision even when paused.
+            # A lookup alone cannot start preparation for that revision.
+            page._prepare_caption_window(milliseconds, prepare_pixels=False)
         complete = tuple(p.snapshot_hash if p else None for _, p in prepared)
         animated = any(p and (p.web or p.snapshot.motion_recipe.get('mode', 'none') != 'none'
                              or p.snapshot.style_recipe.get('visualGraph')) for _, p in prepared)

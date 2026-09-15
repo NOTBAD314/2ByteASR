@@ -65,6 +65,7 @@ class MediaGraphCommand(QUndoCommand):
         after_audio_tracks,
         after_av_track_groups,
         text: str,
+        after_state=None,
     ) -> None:
         super().__init__(str(text))
         self.project = project
@@ -76,8 +77,14 @@ class MediaGraphCommand(QUndoCommand):
         self.after_tracks = copy.deepcopy(after_tracks)
         self.after_audio_tracks = copy.deepcopy(after_audio_tracks)
         self.after_av_track_groups = copy.deepcopy(after_av_track_groups)
+        after_state = project.studio_state if after_state is None else after_state
+        keys = {key for key in project.studio_state.keys() | after_state.keys()
+                if project.studio_state.get(key) != after_state.get(key)}
+        self.before_state = {key: copy.deepcopy(project.studio_state[key]) for key in keys if key in project.studio_state}
+        self.after_state = {key: copy.deepcopy(after_state[key]) for key in keys if key in after_state}
+        self.state_keys = keys
 
-    def _apply(self, media_pool, video_tracks, audio_tracks, av_track_groups) -> None:
+    def _apply(self, media_pool, video_tracks, audio_tracks, av_track_groups, state=None) -> None:
         pool_changed = media_pool != self.project.media_pool
         tracks_changed = video_tracks != self.project.video_tracks
         audio_tracks_changed = (
@@ -85,6 +92,7 @@ class MediaGraphCommand(QUndoCommand):
             or av_track_groups != self.project.av_track_groups
         )
         dirty = DirtyDomain.AUTOSAVE | DirtyDomain.TIMELINE_PIXELS
+        if self.state_keys:dirty |= DirtyDomain.VIDEO_TRACKS
         if pool_changed:
             dirty |= DirtyDomain.MEDIA_POOL
         old_sources = {asset.asset_id: asset.canonical_source for asset in self.project.media_pool}
@@ -131,6 +139,9 @@ class MediaGraphCommand(QUndoCommand):
             self.project.video_tracks = copy.deepcopy(video_tracks)
             self.project.audio_tracks = copy.deepcopy(audio_tracks)
             self.project.av_track_groups = copy.deepcopy(av_track_groups)
+            for key in self.state_keys:
+                if key in (state or {}):self.project.studio_state[key] = copy.deepcopy(state[key])
+                else:self.project.studio_state.pop(key, None)
             if relinks:
                 self.project.media.path = relinks.get(self.project.media.path, self.project.media.path)
                 sequence.source_path = relinks.get(sequence.source_path, sequence.source_path)
@@ -144,6 +155,7 @@ class MediaGraphCommand(QUndoCommand):
             self.after_tracks,
             self.after_audio_tracks,
             self.after_av_track_groups,
+            self.after_state,
         )
 
     def undo(self) -> None:
@@ -152,6 +164,7 @@ class MediaGraphCommand(QUndoCommand):
             self.before_tracks,
             self.before_audio_tracks,
             self.before_av_track_groups,
+            self.before_state,
         )
 
 
@@ -167,6 +180,7 @@ def media_graph_command(
     working.video_tracks = copy.deepcopy(project.video_tracks)
     working.audio_tracks = copy.deepcopy(project.audio_tracks)
     working.av_track_groups = copy.deepcopy(project.av_track_groups)
+    working.studio_state = copy.deepcopy(project.studio_state)
     mutate(working)
     return MediaGraphCommand(
         project,
@@ -175,6 +189,7 @@ def media_graph_command(
         working.audio_tracks,
         working.av_track_groups,
         text,
+        after_state=working.studio_state,
     )
 
 

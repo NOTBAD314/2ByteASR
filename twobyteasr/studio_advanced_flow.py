@@ -63,7 +63,7 @@ class StudioAdvancedFlowMixin:
         return scene.present(cues, milliseconds)
 
     @measured('prepare_window')
-    def _prepare_caption_window(self, milliseconds):
+    def _prepare_caption_window(self, milliseconds, *, prepare_pixels=True):
         store = getattr(self, '_revision_store', None)
         runtime = getattr(getattr(self, 'session', None), 'runtime', None)
         if store is None or runtime is None or not self.project:
@@ -83,7 +83,7 @@ class StudioAdvancedFlowMixin:
         ids = tuple(dict.fromkeys((*current, *runtime._cue_order[following:following+count])))
         width,height = getattr(self,'_caption_tick_geometry',None) or self._advanced_preview_size()
         cache.prepare(store.render, ids, width, height)
-        self._prepare_caption_pixels(ids)
+        if prepare_pixels:self._prepare_caption_pixels(ids)
 
     def _caption_window_ready(self, key, cue_ids):
         store = getattr(self, '_revision_store', None)

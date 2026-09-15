@@ -167,15 +167,17 @@ def solo_track_ids(project: Any) -> frozenset[str]:
     ids = {str(item) for item in (value or ()) if str(item)}
     ids.update(
         str(track.id)
-        for track in getattr(project, "video_tracks", ())
+        for track in (*getattr(project, "video_tracks", ()), *getattr(project, "audio_tracks", ()))
         if bool(getattr(track, "soloed", False))
     )
-    return frozenset(ids)
+    aliases = {g.audio_track_id:g.video_track_id for g in getattr(project,'av_track_groups',()) if g.video_track_id}
+    return frozenset(aliases.get(key,key) for key in ids)
 
 
 def set_audio_track_solo(project: Any, track_id: str, enabled: bool) -> None:
     current = set(solo_track_ids(project))
     track_id = str(track_id or "")
+    track_id = next((g.video_track_id for g in getattr(project,'av_track_groups',()) if g.audio_track_id==track_id and g.video_track_id),track_id)
     if enabled:
         current.add(track_id)
     else:

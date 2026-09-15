@@ -193,7 +193,7 @@ def add_media_asset(
     )
     asset.validate()
     project.media_pool.append(asset)
-    sync_linked_av_contract(project)
+    sync_linked_av_contract(project, materialize_unreferenced_audio=True)
     return asset
 
 
@@ -472,6 +472,10 @@ def set_video_track_state(
             audio_track.soloed = bool(soloed)
         if locked is not None:
             audio_track.locked = bool(locked)
+    if soloed is not None:
+        # Retire the legacy duplicate representation only for the edited lane.
+        aliases = {track_id, str(getattr(audio_track, 'id', ''))}
+        project.studio_state['audio_solo_track_ids'] = [key for key in project.studio_state.get('audio_solo_track_ids', []) if key not in aliases]
 
 
 def active_video_clip(project: SubtitleProject, timeline_ms: int) -> tuple[VideoTrack, VideoClip] | None:
@@ -562,47 +566,15 @@ _AUDIO_MASTER_MODES = {"follow_active_video", "manual", "mix_all"}
 
 
 def audio_master_track_id(project: SubtitleProject) -> str:
-    configured = str(project.studio_state.get("audio_master_track_id") or "")
-    # 2026-09-06（四图反馈·图二）：mix_all = 用户取消了唯一 Audio Master
-    #（皇冠再点一次）。此态下没有独占音频轨，全部未静音轨混音输出；
-    # 皇冠高亮与"当前声音"标签都以空 master 呈现。
-    if str(project.studio_state.get("audio_master_mode") or "") == "mix_all":
-        return ""
-    track_ids = {track.id for track in (*project.video_tracks, *project.audio_tracks)}
-    # If no playable video clip remains (common after migrating an audio-only
-    # recognition project), a stale V1 setting must not mask the real A-track
-    # owner. Prefer a configured audio lane or the first populated audio lane.
-    assets = {asset.asset_id: asset for asset in project.media_pool}
-    has_playable_video = any(
-        bool(track.enabled)
-        and any(
-            bool(clip.enabled)
-            and (assets.get(clip.asset_id) is None or (assets[clip.asset_id].video_metadata or {}).get("has_video") is not False)
-            for clip in track.clips
-        )
-        for track in project.video_tracks
-    )
-    if not has_playable_video:
-        audio_ids = {track.id for track in project.audio_tracks}
-        if configured in audio_ids:
-            return configured
-        populated_audio = next(
-            (track.id for track in project.audio_tracks if track.enabled and track.clips),
-            "",
-        )
-        if populated_audio:
-            return populated_audio
-    if configured in track_ids:
-        return configured
-    primary = primary_video_track_id(project)
-    if primary:
-        return primary
-    return project.audio_tracks[0].id if project.audio_tracks else ""
+    # Only an explicitly persisted manual choice has legacy exclusive meaning.
+    # Automatic/default follow-video fields never become user Solo intent.
+    if audio_master_mode(project) != 'manual':
+        return ''
+    return str(project.studio_state.get('audio_master_track_id') or '')
 
 
 def audio_master_mode(project: SubtitleProject) -> str:
-    value = str(project.studio_state.get("audio_master_mode") or "follow_active_video")
-    return value if value in _AUDIO_MASTER_MODES else "follow_active_video"
+    return 'manual' if project.studio_state.get('audio_master_mode') == 'manual' else 'mix_all'
 
 
 def set_audio_master_mode(project: SubtitleProject, mode: str) -> None:

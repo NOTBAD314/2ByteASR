@@ -656,7 +656,7 @@ def _next_audio_track_id(project: SubtitleProject, preferred: int = 0) -> str:
     return f"A{index}"
 
 
-def _ensure_linked_av_contract(project: SubtitleProject) -> None:
+def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unreferenced_audio=False) -> None:
     """Materialize explicit V/A lane identity and keep linked clip edits in lockstep."""
 
     valid_video_ids = {track.id for track in project.video_tracks}
@@ -741,6 +741,9 @@ def _ensure_linked_av_contract(project: SubtitleProject) -> None:
         audio_track.enabled = any(_asset_has_audio(assets[clip.asset_id]) for clip in video_track.clips if clip.asset_id in assets)
 
     # Pure-audio assets receive a standalone compact lane and no fake video lane.
+    # Allocation belongs to import/legacy hydration, not graph validation.
+    # Otherwise deleting a track would recreate it from the retained asset.
+    if not materialize_unreferenced_audio:return
     video_asset_ids = {clip.asset_id for track in project.video_tracks for clip in track.clips}
     audio_asset_ids = {clip.asset_id for track in project.audio_tracks for clip in track.clips}
     for asset in project.media_pool:
@@ -764,10 +767,10 @@ def _ensure_linked_av_contract(project: SubtitleProject) -> None:
         project.audio_tracks.append(track)
 
 
-def sync_linked_av_contract(project: SubtitleProject) -> None:
+def sync_linked_av_contract(project: SubtitleProject, *, materialize_unreferenced_audio=False) -> None:
     """Public mutation boundary used by media commands and timeline edits."""
 
-    _ensure_linked_av_contract(project)
+    _ensure_linked_av_contract(project, materialize_unreferenced_audio=materialize_unreferenced_audio)
 
 
 def hydrate_media_contract(
@@ -849,7 +852,7 @@ def hydrate_media_contract(
         project.media.width = int(target.video_metadata.get("width", 0) or 0)
         project.media.height = int(target.video_metadata.get("height", 0) or 0)
     _repair_primary_media_contract(project)
-    _ensure_linked_av_contract(project)
+    _ensure_linked_av_contract(project, materialize_unreferenced_audio=True)
     return target
 
 
@@ -902,6 +905,7 @@ class SubtitleProject:
             raise ProjectValidationError(
                 f"unsupported project schema_version {self.schema_version}"
             )
+        initialize_tracks = not self.video_tracks and not self.audio_tracks and not _mapping(self.edit_sequence).get('empty_timeline',False)
         self.project_id = _clean_id(self.project_id, "project_id")
         self.media.validate()
         if not self.media_pool and (self.media.path or self.media.duration_ms):
@@ -912,7 +916,7 @@ class SubtitleProject:
             if asset.asset_id in asset_ids:
                 raise ProjectValidationError(f"duplicate media asset id {asset.asset_id}")
             asset_ids.add(asset.asset_id)
-        if not self.video_tracks and self.media_pool:
+        if not self.video_tracks and self.media_pool and not _mapping(self.edit_sequence).get('empty_timeline',False):
             asset = self.media_pool[0]
             clip_id = "clip-" + hashlib.sha1(asset.asset_id.encode("utf-8")).hexdigest()[:12]
             self.video_tracks = [VideoTrack(
@@ -946,7 +950,7 @@ class SubtitleProject:
                     )
                 clip_ids.add(clip.id)
         _repair_primary_media_contract(self)
-        _ensure_linked_av_contract(self)
+        _ensure_linked_av_contract(self, materialize_unreferenced_audio=initialize_tracks)
         audio_track_ids: set[str] = set()
         audio_clip_ids: set[str] = set()
         for index, track in enumerate(self.audio_tracks):

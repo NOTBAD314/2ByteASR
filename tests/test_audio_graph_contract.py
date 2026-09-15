@@ -45,8 +45,8 @@ def test_default_graph_is_serializable_and_export_uses_same_segments(project):
 
 
 @pytest.mark.parametrize('mode,selected,expected', [
-    ('follow_active_video','V2',{'V2'}),
-    ('follow_active_video','V1',{'V1'}),
+    ('follow_active_video','V2',{'V1','V2'}),
+    ('follow_active_video','V1',{'V1','V2'}),
     ('mix_all','V2',{'V1','V2'}),
 ])
 def test_preview_consumes_resolved_track_selection_even_when_base_is_v1(project,mode,selected,expected):

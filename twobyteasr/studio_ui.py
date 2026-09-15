@@ -1845,7 +1845,8 @@ class SubtitleStudioPage(
         return self.cue_controller.merge_next()
 
     def _delete_current(self) -> None:
-        return self.cue_controller.delete_current()
+        from .studio_track_delete import delete_current
+        return delete_current(self)
 
     def _delete_selected_timeline_segments(self) -> None:
         project = self.project

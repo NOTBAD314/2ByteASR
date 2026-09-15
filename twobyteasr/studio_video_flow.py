@@ -529,11 +529,17 @@ class StudioVideoFlowMixin:
             self.video_audio_master.setEnabled(mode == "manual" and bool(self.project.video_tracks))
             self.video_audio_mode.setEnabled(bool(self.project.video_tracks))
             master = next((item for item in self.project.video_tracks if item.id == master_id), None)
-            if mode == "mix_all":
-                self.video_audio_owner_label.setText("当前声音：全轨混音（无唯一 Master）")
+            from .audio_playback_graph import solo_track_ids
+            solos = solo_track_ids(self.project)
+            if solos:
+                from .audio_graph import capture_audio_graph, preview_audio_layers
+                audible = preview_audio_layers(capture_audio_graph(self.project), int(self.timeline.playhead_ms))
+                self.video_audio_owner_label.setText('Solo / 独听：'+', '.join(sorted(solos))+(' · 当前无可用声音，请检查脱机、静音或片段范围' if not audible else ' · Mute优先'))
+            elif mode == "mix_all":
+                self.video_audio_owner_label.setText("当前声音：所有可用、未静音音轨混音")
             else:
                 self.video_audio_owner_label.setText(
-                    f"当前声音：{master_id or '-'} · {'静音' if master and master.muted else '启用'}"
+                    f"旧工程指定声音：{master_id or '-'}（兼容保留）；选择全轨混音可取消，S独听优先。"
                 )
         else:
             self.video_audio_master.setEnabled(False)
@@ -711,7 +717,6 @@ class StudioVideoFlowMixin:
             track = track_by_id(project, track_id)
         except KeyError:
             return
-        make_audio_master = False
         if action == "select":
             project.studio_state["selected_video_track_id"] = track_id
             self.timeline.selected_video_track_id = track_id
@@ -744,7 +749,6 @@ class StudioVideoFlowMixin:
             )
             label = "恢复视频轨声音" if track.muted else "静音视频轨"
         elif action == "solo":
-            make_audio_master = not bool(getattr(track, "soloed", False))
             mutate = lambda working: set_video_track_state(
                 working, track_id, soloed=not bool(getattr(track, "soloed", False))
             )
@@ -757,10 +761,6 @@ class StudioVideoFlowMixin:
         else:
             return
         self.undo_stack.push(media_graph_command(project, label, mutate))
-        if make_audio_master:
-            from .studio_media_commands import AudioMasterCommand
-
-            self.undo_stack.push(AudioMasterCommand(project, track_id))
 
     def _audio_track_action(self, audio_track_id: str, action: str) -> None:
         project = self.project
@@ -777,28 +777,21 @@ class StudioVideoFlowMixin:
             None,
         )
         video_track_id = str(getattr(group, "video_track_id", "") or "")
-        if not video_track_id:
-            return
-        if action == "master":
-            from .studio_media_commands import AudioMasterCommand
-            from .studio_media_pool import audio_master_mode, audio_master_track_id
-
-            # 2026-09-06（四图反馈·图二）：皇冠再点一次 = 取消唯一 Audio
-            # Master → 全轨混音（V1+V2 同时出声）。
-            current_master = audio_master_track_id(project)
-            if current_master == video_track_id:
-                self.undo_stack.push(
-                    AudioMasterCommand(project, video_track_id, mode="mix_all")
-                )
+        if action in {'muted', 'solo'}:
+            if video_track_id:
+                self._video_track_action(video_track_id, action)
             else:
-                self.undo_stack.push(
-                    AudioMasterCommand(project, video_track_id, mode="manual")
-                )
-            self._refresh_video_transform_panel()
-            self._sync_video_compositor(int(self.timeline.playhead_ms))
-            return
-        if action in {"muted", "solo"}:
-            self._video_track_action(video_track_id, action)
+                from .studio_media_commands import media_graph_command
+                track = next((t for t in project.audio_tracks if t.id == audio_track_id), None)
+                if track is None:return
+                field = 'soloed' if action == 'solo' else 'muted'
+                value = not getattr(track, field)
+                def mutate(working):
+                    target = next(t for t in working.audio_tracks if t.id == audio_track_id)
+                    setattr(target, field, value)
+                    if action == 'solo':
+                        working.studio_state['audio_solo_track_ids'] = [key for key in working.studio_state.get('audio_solo_track_ids', []) if key != audio_track_id]
+                self.undo_stack.push(media_graph_command(project, 'Solo / 独听音轨' if action == 'solo' else '音轨静音', mutate))
 
     def _show_track_gain(self, track_id="") -> None:
         from .studio_track_gain import show_track_gain
@@ -856,6 +849,8 @@ class StudioVideoFlowMixin:
         except KeyError:
             return
         menu = create_studio_menu(self)
+        from .studio_track_delete import delete_track
+        menu.addAction("删除轨道    Delete",lambda:delete_track(self,'video',track_id))
         menu.addAction("轨道音量…    G", lambda: self._show_track_gain(track_id))
         primary_id = primary_video_track_id(project)
         if clip_id:

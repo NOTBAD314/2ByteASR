@@ -54,7 +54,8 @@ def capture_audio_graph(project):
         active = list({x['track_id']:x for x in layers if x['timeline_in_ms']<=start<x['timeline_out_ms']}.values())
         master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
             selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
-        graph.configure(master_track_id=master,solo_track_ids=solos)
+        # Explicit Solo temporarily takes precedence over legacy manual sound.
+        graph.configure(master_track_id='' if solos else master,solo_track_ids=solos)
         choice = graph.decide(active)
         ids = choice.mix_track_ids if choice.mix_mode else (choice.audible_track_id,)
         for layer in active:

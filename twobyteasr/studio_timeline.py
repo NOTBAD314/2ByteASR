@@ -155,6 +155,8 @@ class WaveformTimeline(QWidget):
     video_track_action_requested = Signal(str, str)
     video_track_reorder_requested = Signal(str, str)
     audio_track_action_requested = Signal(str, str)
+    track_delete_requested = Signal(str, str)
+    track_menu_requested = Signal(str, str, object)
     video_track_menu_requested = Signal(str, str, object)
     video_clip_selected = Signal(str, str)
     video_clip_move_committed = Signal(str, str, int)
@@ -208,6 +210,7 @@ class WaveformTimeline(QWidget):
         self.waveform_message = ""
         self.hidden_speakers: set[str] = set()
         self.locked_speakers: set[str] = set()
+        self.selected_track_header = None
         self._hover_header_action: tuple[str, str] | None = None
         self._drag = None
         self._pan_drag = None
@@ -333,7 +336,7 @@ class WaveformTimeline(QWidget):
         for cue in cues:
             maximum_end = max(maximum_end, cue.end_ms)
             self._cue_prefix_max_ends.append(maximum_end)
-        speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in cues))
+        speaker_ids = list(dict.fromkeys([*(s.id for s in self.project.speakers)] + [cue.speaker_id for cue in cues])) if self.project else []
         if self.project:
             saved_order = self.project.studio_state.get("speaker_track_order", [])
             metrics = {
@@ -345,13 +348,8 @@ class WaveformTimeline(QWidget):
             }
             saved_ids = [str(item) for item in saved_order] if isinstance(saved_order, list) else []
             saved_metrics = [metrics[item] for item in saved_ids if item in metrics]
-            saved_is_primary_last = (
-                len(saved_ids) == len(speaker_ids)
-                and set(saved_ids) == set(speaker_ids)
-                and all(left <= right for left, right in zip(saved_metrics, saved_metrics[1:]))
-            )
-            if saved_is_primary_last:
-                self._speaker_ids = saved_ids
+            if saved_ids:
+                self._speaker_ids = list(dict.fromkeys([key for key in saved_ids if key in speaker_ids]+speaker_ids))
             else:
                 # Keep the primary speaker closest to the waveform. The
                 # busiest track is therefore last; ties remain cue-count
@@ -461,10 +459,10 @@ class WaveformTimeline(QWidget):
         return bool(sequence is not None and sequence.clip_candidates)
 
     def _pinned_bottom_height(self) -> int:
-        track_count = max(1, len(self.project.video_tracks) if self.project else 1)
+        track_count = len(self.project.video_tracks) if self.project else 1
         height = track_count * VIDEO_TRACK_HEIGHT
         if self.waveform_visible:
-            height += track_count * self.AUDIO_TRACK_HEIGHT
+            height += (len(self.project.audio_tracks) if self.project else 1) * self.AUDIO_TRACK_HEIGHT
         if self._candidate_lane_visible():
             height += CANDIDATE_LANE_HEIGHT
         return height
@@ -489,9 +487,11 @@ class WaveformTimeline(QWidget):
         if self._candidate_lane_visible():
             bottom -= CANDIDATE_LANE_HEIGHT
         tracks = list(self.project.video_tracks) if self.project and self.project.video_tracks else []
-        track_ids = [track.id for track in tracks] or ["V1"]
+        track_ids = [track.id for track in tracks] if self.project else ["V1"]
         group_height = VIDEO_TRACK_HEIGHT + (self.AUDIO_TRACK_HEIGHT if self.waveform_visible else 0)
-        y = bottom - len(track_ids) * group_height
+        linked_audio = {g.audio_track_id for g in self.project.av_track_groups if g.video_track_id} if self.project else set()
+        standalone = sum(t.id not in linked_audio for t in self.project.audio_tracks) if self.project and self.waveform_visible else 0
+        y = bottom - len(track_ids) * group_height - standalone*self.AUDIO_TRACK_HEIGHT
         if y < self.RULER_HEIGHT:
             # Never collapse extra lanes onto V1. Grow downward from the ruler
             # when the widget is still catching up to setMinimumHeight.
@@ -523,7 +523,7 @@ class WaveformTimeline(QWidget):
             for group in self.project.av_track_groups
             if group.video_track_id and group.audio_track_id
         }
-        return {
+        result = {
             audio_by_video.get(video_id, f"A{index + 1}"): QRectF(
                 0,
                 rect.bottom(),
@@ -532,6 +532,11 @@ class WaveformTimeline(QWidget):
             )
             for index, (video_id, rect) in enumerate(video_rects.items())
         }
+        standalone = [t for t in self.project.audio_tracks if t.id not in audio_by_video.values()]
+        bottom = self._canvas_bottom() - (CANDIDATE_LANE_HEIGHT if self._candidate_lane_visible() else 0)
+        for index,track in enumerate(standalone):
+            result[track.id] = QRectF(0,bottom-(len(standalone)-index)*self.AUDIO_TRACK_HEIGHT,self.width(),self.AUDIO_TRACK_HEIGHT)
+        return result
 
     def _audio_track_at(self, point: QPoint) -> str:
         for track_id, rect in self._audio_track_rects().items():
@@ -541,7 +546,7 @@ class WaveformTimeline(QWidget):
 
     @staticmethod
     def _audio_header_action_at(x: float) -> str:
-        for action, left in (("muted", 108), ("solo", 136), ("master", 164)):
+        for action, left in (("muted", 108), ("solo", 164), ("delete", 196)):
             if left <= float(x) < left + 28:
                 return action
         return ""
@@ -708,6 +713,7 @@ class WaveformTimeline(QWidget):
             self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
+        if project is not self.project:self.selected_track_header=None
         if getattr(self._thumbnails,'closed',False):
             from .video_filmstrip import FilmstripCache
             self._thumbnails=FilmstripCache(self)
@@ -1163,7 +1169,7 @@ class WaveformTimeline(QWidget):
         if track.isEmpty():
             return QRect()
         if owner.startswith("audio:"):
-            left = {"muted": 108, "solo": 136, "master": 164}.get(action, 108)
+            left = {"muted": 108, "solo": 164, "delete":196}.get(action, 108)
             width = 28
         elif owner.startswith("video:"):
             left = {"enabled": 132, "muted": 156, "locked": 180, "more": 204}.get(action, 132)
@@ -1479,16 +1485,15 @@ class WaveformTimeline(QWidget):
             soloed = bool(track and getattr(track, "soloed", False))
             for action, icon_name in (
                 ("muted", "fa5s.volume-mute" if muted else "fa5s.volume-up"),
-                ("solo", "fa5s.headphones"),
-                ("master", "fa5s.crown"),
+                ("solo", "S"),
+                ("delete", "fa5s.trash-alt"),
             ):
-                left = {"muted": 108, "solo": 136, "master": 164}[action]
+                left = {"muted": 108, "solo": 164, "delete":196}[action]
                 active = (
                     self._hover_header_action == (f"audio:{audio_id}", action)
                     or
                     (action == "muted" and muted)
                     or (action == "solo" and soloed)
-                    or (action == "master" and video_id == master_video_id)
                 )
                 if active:
                     painter.setPen(Qt.PenStyle.NoPen)
@@ -1496,13 +1501,19 @@ class WaveformTimeline(QWidget):
                     painter.drawRoundedRect(
                         QRectF(left + 3, rect.top() + 6, 22, 24), 4, 4
                     )
-                paint_cached_icon(
-                    painter,
-                    icon_name,
-                    palette.header_icon,
-                    QRectF(left + 6, rect.top() + 10, 15, 15).toRect(),
-                    state="hover" if active else "normal",
-                )
+                if action == 'solo':
+                    painter.setPen(QColor('#ffffff' if soloed else palette.header_icon))
+                    if soloed:
+                        painter.fillRect(QRectF(left+3, rect.top()+6, 22, 24), QColor('#3867c8'))
+                    painter.drawText(QRectF(left+3, rect.top()+6, 22, 24), Qt.AlignmentFlag.AlignCenter, 'S')
+                else:
+                    paint_cached_icon(
+                        painter,
+                        icon_name,
+                        palette.header_icon,
+                        QRectF(left + 6, rect.top() + 10, 15, 15).toRect(),
+                        state="hover" if active else "normal",
+                    )
             if track is None or not track.enabled or not track.clips:
                 # 四十五轮（agy 两轮评审）：空轨不再画文字提示（228px 轨头放不下
                 # 三个字，曾先后与图标穿模/被截断）——整行半透明压暗表达空态。
@@ -1814,7 +1825,7 @@ class WaveformTimeline(QWidget):
                 for action, icon_name, left in (
                     ("visibility", visibility, 150),
                     ("lock", lock, 178),
-                    ("more", "fa5s.ellipsis-h", 206),
+                    ("more", "fa5s.trash-alt", 206),
                 ):
                     action_rect = QRectF(left, rect.top() + 9, 24, 30)
                     if not action_rect.intersects(QRectF(dirty_rect)):
@@ -2007,7 +2018,7 @@ class WaveformTimeline(QWidget):
             painter.setFont(name_font)
             visibility = "fa5s.eye-slash" if speaker_id in self.hidden_speakers else "fa5s.eye"
             lock = "fa5s.lock" if speaker_id in self.locked_speakers else "fa5s.unlock"
-            actions = (("visibility", visibility, 150), ("lock", lock, 178), ("more", "fa5s.ellipsis-h", 206))
+            actions = (("visibility", visibility, 150), ("lock", lock, 178), ("more", "fa5s.trash-alt", 206))
             for action, icon_name, left in actions:
                 action_rect = QRectF(left, rect.top() + 9, 24, 30)
                 if self._hover_header_action == (speaker_id, action):
@@ -2537,15 +2548,24 @@ class WaveformTimeline(QWidget):
         if event.button() != Qt.MouseButton.LeftButton:
             return
         self.setFocus(Qt.FocusReason.MouseFocusReason)
+        self.selected_track_header = None
         audio_track_id = self._audio_track_at(point)
         self.selected_audio_track_id = audio_track_id or ""
         if audio_track_id and point.x() < self.TRACK_HEADER_WIDTH:
+            self.selected_track_header = ('audio', audio_track_id)
             audio_action = self._audio_header_action_at(point.x())
+            if audio_action == 'delete':
+                self.track_delete_requested.emit('audio',audio_track_id)
+                return
             if audio_action:
                 self.audio_track_action_requested.emit(audio_track_id, audio_action)
                 self.update(self._audio_track_rects()[audio_track_id].toAlignedRect())
                 return
+            self.update()
+            return
         track_id = self._video_track_at(point)
+        if track_id and point.x() < self.TRACK_HEADER_WIDTH:
+            self.selected_track_header = ('video', track_id)
         video_rect = self._video_track_rect(track_id) if track_id else QRectF()
         candidate_rect = self._candidate_lane_rect()
         if (
@@ -2572,9 +2592,7 @@ class WaveformTimeline(QWidget):
             if point.x() < self.TRACK_HEADER_WIDTH:
                 action = video_track_header_action_at(point.x())
                 if action == "more":
-                    self.video_track_menu_requested.emit(
-                        track_id, "", self.mapToGlobal(point)
-                    )
+                    self.track_delete_requested.emit('video',track_id)
                 elif action:
                     self.video_track_action_requested.emit(track_id, action)
                 self.update()
@@ -2706,6 +2724,7 @@ class WaveformTimeline(QWidget):
             speaker_rects, _translation, _waveform = self._track_layout()
             for speaker_id, rect in speaker_rects.items():
                 if rect.contains(point):
+                    self.selected_track_header = ('subtitle', speaker_id)
                     if 150 <= point.x() < 178:
                         visible = speaker_id in self.hidden_speakers
                         (self.hidden_speakers.remove if visible else self.hidden_speakers.add)(speaker_id)
@@ -2713,7 +2732,7 @@ class WaveformTimeline(QWidget):
                     elif 178 <= point.x() < 206:
                         (self.locked_speakers.remove if speaker_id in self.locked_speakers else self.locked_speakers.add)(speaker_id)
                     elif 206 <= point.x() <= self.TRACK_HEADER_WIDTH:
-                        self.context_menu_requested.emit(self.selected_id, self.mapToGlobal(point))
+                        self.track_delete_requested.emit('subtitle',speaker_id)
                     self.update()
                     return
         cue, mode = self._cue_at(point)
@@ -2802,6 +2821,19 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def contextMenuEvent(self, event) -> None:
+        if event.pos().x() < self.TRACK_HEADER_WIDTH:
+            self.setFocus(Qt.FocusReason.MouseFocusReason)
+            kind, track_id = '', ''
+            if self._audio_track_at(event.pos()):kind,track_id='audio',self._audio_track_at(event.pos())
+            elif self._video_track_at(event.pos()):kind,track_id='video',self._video_track_at(event.pos())
+            else:
+                for key,rect in self._track_layout()[0].items():
+                    if rect.contains(event.pos()):kind,track_id='subtitle',key;break
+            if track_id:
+                self.selected_track_header=(kind,track_id)
+                if kind=='video':self.video_track_menu_requested.emit(track_id,'',event.globalPos())
+                else:self.track_menu_requested.emit(kind,track_id,event.globalPos())
+                return
         audio_id = self._audio_track_at(event.pos())
         if audio_id:
             self.selected_audio_track_id = audio_id
@@ -3109,8 +3141,8 @@ class WaveformTimeline(QWidget):
                     self.setCursor(Qt.CursorShape.PointingHandCursor)
                     self.setToolTip({
                         "muted": "静音或恢复此音轨",
-                        "solo": "独奏或取消独奏此音轨",
-                        "master": "设为唯一 Audio Master（再点一次 = 取消，全部轨道混音出声）",
+                        "solo": "Solo / 独听（可多选；Mute优先；全关恢复混音）",
+                        "delete": "删除轨道及关联音视频（可撤销，不删除文件）",
                     }[audio_action])
                 track_id = self._video_track_at(point)
                 action = video_track_header_action_at(point.x()) if track_id else ""
@@ -3121,7 +3153,7 @@ class WaveformTimeline(QWidget):
                         "enabled": "启用或停用视频轨",
                         "muted": "静音或恢复视频轨",
                         "locked": "锁定或解锁视频轨",
-                        "more": "更多视频轨操作",
+                        "more": "删除轨道及关联音频（可撤销，不删除文件）",
                     }
                     self.setToolTip(tooltips[action])
                 if (
@@ -3148,7 +3180,7 @@ class WaveformTimeline(QWidget):
                         self.setToolTip("锁定或解锁该说话人轨道")
                     elif 206 <= point.x() <= self.TRACK_HEADER_WIDTH:
                         hovered = (speaker_id, "more")
-                        self.setToolTip("更多轨道操作")
+                        self.setToolTip("删除字幕轨道（可撤销，不删除文件）")
                     break
             if hovered != self._hover_header_action:
                 previous_hover = self._hover_header_action

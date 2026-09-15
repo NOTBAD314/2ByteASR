@@ -126,8 +126,8 @@ def test_follow_active_video_defaults_to_only_visible_track_and_manual_persists(
             VideoTrack(id="V2", name="Video 2"),
         ],
     )
-    assert effective_audio_master_track_id(project, ("V2",)) == "V2"
-    assert effective_audio_master_track_id(project, ("V1", "V2"), selected_track_id="V2") == "V2"
+    assert effective_audio_master_track_id(project, ("V2",)) == ""
+    assert effective_audio_master_track_id(project, ("V1", "V2"), selected_track_id="V2") == ""
 
     set_audio_master_track(project, "V1")
     set_audio_master_mode(project, "manual")

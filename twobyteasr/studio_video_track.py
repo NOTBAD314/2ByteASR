@@ -248,7 +248,7 @@ def paint_video_track_header(
         "enabled": "fa5s.eye" if enabled else "fa5s.eye-slash",
         "muted": "fa5s.volume-mute" if muted else "fa5s.volume-up",
         "locked": "fa5s.lock" if locked else "fa5s.unlock",
-        "more": "fa5s.ellipsis-h",
+        "more": "fa5s.trash-alt",
     }
     for action, base in VIDEO_TRACK_HEADER_ACTIONS.items():
         rect = QRectF(base.left(), track.top(), base.width(), track.height())
