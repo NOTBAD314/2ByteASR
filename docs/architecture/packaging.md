@@ -1,5 +1,11 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-16 · 用户故障独立包**：`dist/user-acceptance-20260916-r2/2ByteASR/2ByteASR.exe`，版本0.2.0，渠道`user-acceptance-20260916-r2`；生产提交`39f5249e122446d75411c6a293dfa09529ddb89e` / SourceSHA `50c4b73be4eb3ed49764271492535a3a7d6a64b103c446c0d1dc2dacc2247e94`，604输入。48文件390项相关回归通过后固定输入构建；最终包592原文件/315编译模块/1spec/4主题资源Build Truth零差异。EXE 12,507,087字节、SHA256 `160d231c1fb08581b5bf70a1880744f07ec615025a3fcebe8012faace5d75a5c`；完整目录16,278文件 / 1,460,185,637字节。构建metadata的dirty=true来自原有用户文档修改，不是未固定的生产源码。
+
+复用现有`.venv-main`和本轮构建缓存，r2构建87.045秒；`TWOBYTEASR_BUILD_METADATA`指向的文件须命名为`2byteasr_build.json`，spec按basename复制，应用只读取该固定名字。首次误用带r2后缀名称已在首次Build Truth暴露，修正为同份metadata后才执行最终`package-*-final`验收，不把此前中止运行计为通过。各独立正常UI实例记录packaged/提交/SourceSHA，配置及单实例命名空间隔离到tmp，避免转交旧应用。
+
+包内六门通过：三/四轨实际字幕、脱机/重链接、真实PCM Solo混音、焦点Delete与撤销重开、真实AI草稿继续应用保存、三轨实际导出。AI额外冷启动观察15秒确认完整HTML接管，最初近似LIVE预览另列限制。严格50ms连续字幕与性能四门仍失败，按用户明确授权交付独立包；默认启动器/默认包/9月15日旧验收包均保持，不push。完整onedir必须整目录保留；外层README与verification清单随包提供，详细证据见9月16日completed plan。
+
 **2026-09-15 · 用户追加授权的独立验收包**：`dist/cli-acceptance-20260915/2ByteASR/2ByteASR.exe`，e63252812c0724c4e4a435f1106eafb53c6b0fbd / SourceSHA `f4207a1c16a207df89bf1efbad670ca75da2c3f3dbfc1752a82bb64ee755c58a`（597输入）。现有spec独立dist/work/cache构建107.105秒；585原文件/309编译模块/1spec/4主题资源Build Truth零差异。EXE 12,449,874字节，SHA `eb256d0a134fbd5add78f702d28ac2c502d36267a7191e0489d3c81738a68fd3`。包内正常UI6批96条、保存新进程重开通过，新增模型调用0；字幕离线15门及删除构建缓存后复验通过。ASR旧离线夹具缺checked_ids导致模拟次数断言失败，源/包一致，见KNOWN_ISSUES。此包按用户新指令提供人工验收，短cue/重叠/严格播放/AI旧门仍未通过；随包验收说明明确列出，默认包不提升。完整onedir必须整目录保留。
 
 **2026-09-15 · 桌面入口与完整包**：正式根 `2ByteASR.exe` 转交默认完整 `dist/2ByteASR`，本轮最终包8cd1730，SourceSHA `10e750e46b296a0f9546a30972d04d66cb06664ffb6d727430b26f0eb37bb110`，597构建输入/585原文件/309编译模块，Build Truth零差异。新增轻量CLI、现有single-instance多文件转交及统一异步媒体入口；23项相关测试通过。此包包含构建时其他并行任务代码，**不代表旧字幕/播放/AI严格门已通过**。默认旧包和启动器可从 `tmp/windows-file-workflow/default-backup/` 恢复。原生DOpus Everything Local/Global已验证范围；Listary动作配置已保存，实际菜单点击受桌面工具接口限制，计划仍active。详见 [Windows工作流](../integrations/windows-file-workflow.md)、ADR0034和活动计划。
