@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-15取证：`scripts/analyze_caption_boundary.py` 分别报告空白、错误cue集合和每条cue首个实际采样帧。重叠A+B必须同时存在各自独有白字像素，不能凭非空或单cue相似度算通过。同位置原生cue会相互遮挡；高级GUI仍只有一个活动渲染cue，观察线程的多匹配分支交还GUI，完整重叠呈现尚未实现。
+
+`scripts/match_visible_frame_pts.py` 是离线验证入口：已知video viewport及无遮挡ROI，完整解码源文件有理PTS，再匹配WGC画面像素；支持不等间隔PTS，不按标称FPS插值。重复/弱匹配明确不确定，不把最近候选写成已知PTS。该方法独立于应用Clock/内嵌条码，不证明显示器扫描时间，也不代表当前mpv提供了缺失的video-pts属性。无条码CFR正常UI样例131个播放采样匹配、8个不确定；VFR时间戳语义由离线测试覆盖，未宣称任意视频可唯一匹配。
+
 2026-09-15：`PlaybackCaptionCache`的路由只消费原始作者recipe，与GUI前景仲裁一致。快照中的字体/换行测量字段不代表高级能力，不能再次路由并由`CaptionBoundaryPublisher`给普通ASS添加第二份字。24fps双说话人正常窗口与底层overlay命令已验证；该修复不代表多高级cue合成或严格首帧门完成。AI名称补全、数值/技术修复和单候选重做均扣主请求剩余时间，名称补全另存metadata-invocation；正常Grok三稿仍可能在原300秒期限内无有效正文，不能将思考事件认作成功。
 
 2026-09-12续接AI：`provider_input_budget`按五操作检查输入/输出预留/图片与源像素裁剪，broker预检先于健康探测；Grok大输入用已验证官方`.json --prompt-file`协议，完整schema仍走原生参数，临时文件finally删除。`authored_repair`聚合独立错误；本地精确stage归属/元数据转换不丢原字节，模型只patch已列叶节点/CSS值，结构失败只重做单候选并仅给其他稿的DOM签名。最多一次patch及每候选一次再生成，完整diff/契约/父取消守卫及子调用用量记录。新稿正文首帧须可读，旧导入格式保持。60项回归、df50离线预算与两历史安全派生真实DeepSeek修复通过，正常窗口完整闭环尚待验证，见[ADR-0031](../adr/0031-operation-budgets-and-authored-repair.md)。

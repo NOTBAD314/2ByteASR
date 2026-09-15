@@ -8,6 +8,24 @@ import numpy as np
 from PIL import Image,ImageDraw
 
 
+def classify_caption_mask(mask, references):
+    """Recognize a union only when both captions have distinct visible pixels."""
+    count=int(mask.sum())
+    distances={key:float(np.logical_xor(mask,ref).sum()/max(1,np.logical_or(mask,ref).sum())) for key,ref in references.items()}
+    support={}
+    if set(references)=={'A','B'}:
+        union=np.logical_or(references['A'],references['B'])
+        distances['A+B']=float(np.logical_xor(mask,union).sum()/max(1,np.logical_or(mask,union).sum()))
+        for key,other in (('A','B'),('B','A')):
+            unique=np.logical_and(references[key],~references[other])
+            support[key]=float(np.logical_and(mask,unique).sum()/max(1,unique.sum()))
+        if min(support.values())<.85 or any(np.logical_and(references[key],~references[other]).sum()<100 for key,other in (('A','B'),('B','A'))):
+            distances.pop('A+B')
+    identity='None' if count<100 else min(distances,key=distances.get) if distances else 'Unknown'
+    if identity not in ('None','Unknown') and distances[identity]>.4:identity='Unknown'
+    return identity,distances,support
+
+
 def analyze(out, *, calibrated=False):
     destination=out/"analysis-calibrated" if calibrated else out
     if calibrated:destination.mkdir(exist_ok=False)
@@ -72,9 +90,7 @@ def analyze(out, *, calibrated=False):
                         reference_times[name]=dict(capture_pts=stamp,target_pts=target)
                     reference_candidates.clear()
             if phase_playing is not None:playing=phase_playing
-            distances={key:float(np.logical_xor(mask,ref).sum()/max(1,np.logical_or(mask,ref).sum())) for key,ref in references.items()}
-            identity='None' if count<100 else min(distances,key=distances.get) if distances else 'Unknown'
-            if identity not in ('None','Unknown') and distances[identity]>.4:identity='Unknown'
+            identity,distances,support=classify_caption_mask(mask,references)
             pts=Fraction(number,1)/fps*1000 if number is not None else None
             active=[];index=bisect_right(starts,pts)-1 if pts is not None else -1
             while index>=0 and max_ends[index]>pts:
@@ -84,7 +100,7 @@ def analyze(out, *, calibrated=False):
             expected='+'.join(cue['pixels'] for cue in active) or 'None'
             row=dict(capture_pts=float(frame.pts*frame.time_base),media_frame=number,media_pts_ms=float(pts) if pts is not None else None,
                 media_pts_rational=str(pts) if pts is not None else None,published_pixels_identity=identity,
-                white_glyph_pixels=count,expected_cue=expected,expected_cue_ids=[cue['id'] for cue in active],distances=distances,playback=playing)
+                white_glyph_pixels=count,expected_cue=expected,expected_cue_ids=[cue['id'] for cue in active],distances=distances,distinct_cue_support=support,playback=playing)
             rows.append(row)
             boundary=round(float(fps))
             if playing and number is not None and boundary-6<=number<=boundary+6 and number not in thumbnails:
@@ -107,6 +123,14 @@ def analyze(out, *, calibrated=False):
             ui_border_excluded_pixels=2,
             pts_source='Embedded media frame barcode; exact rational PTS from fixture FPS, independent of Clock')
         report['valid']=bool(references.keys()=={'A','B'} and len(boundary_rows)>=12)
+        report['overlap_policy']='Union IoU distance <=0.4 AND >=85% distinct white pixels for each cue; >=100 distinct reference pixels required. Occlusion/identical glyphs remain unverified.'
+        report['content_failure_counts']=dict(collections.Counter('blank' if row['published_pixels_identity']=='None' else 'unknown_or_mixed' if row['published_pixels_identity']=='Unknown' else 'wrong_cue_set' for row in report['continuous_failures']))
+        first_rows={}
+        for row in playback:
+            for cue_id in row['expected_cue_ids']:first_rows.setdefault(cue_id,row)
+        report['first_visible_frame_checks']=[dict(cue_id=cue_id,media_pts_ms=row['media_pts_ms'],expected=row['expected_cue'],actual=row['published_pixels_identity'],nonblank=row['white_glyph_pixels']>=100,correct=row['published_pixels_identity']==row['expected_cue']) for cue_id,row in first_rows.items()]
+        report['all_active_frames_nonblank']=all(row['white_glyph_pixels']>=100 for row in playback if row['expected_cue_ids'])
+        report['all_cue_first_frames_correct']=bool(first_rows) and all(row['correct'] for row in report['first_visible_frame_checks'])
         report['passed']=report['valid'] and not report['failures']
         report['continuous_passed']=report['valid'] and not report['continuous_failures'] and len(report['seen_cue_ids'])==config.get('count',2)
         exact=[row for row in after_play if row['media_frame']==boundary]

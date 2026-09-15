@@ -14,6 +14,7 @@ def main():
     parser.add_argument('--count',type=int,choices=(2,20,1000),default=2)
     parser.add_argument('--speakers',type=int,choices=(1,2),default=1)
     parser.add_argument('--exe', type=Path)
+    parser.add_argument('--media',type=Path,help='Reuse unmodified synthetic media for independent pixel-to-source PTS matching; barcode analysis is unavailable')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root / 'tmp') or out.exists():
@@ -36,17 +37,24 @@ def main():
     for bit in range(16):
         condition = f'mod(floor(n/{2**bit}),2)' if bit < 12 else str((10 >> (bit-12)) & 1)
         filters.append(f"drawbox=x={40+64*bit}:y=40:w=48:h=60:color=white:t=fill:enable='{condition}'")
-    media = out/'synthetic.mp4'
-    run_hidden_subprocess([ffmpeg, '-v','error','-f','lavfi','-i',','.join(filters),
-        '-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',str(duration),'-c:v','libx264',
-        '-preset','ultrafast','-crf','12','-pix_fmt','yuv420p','-c:a','aac',str(media)],
-        check=True, timeout=45, purpose='four-second no-animation caption boundary fixture')
+    media = args.media.resolve() if args.media else out/'synthetic.mp4'
+    if args.media:
+        if not media.is_file():raise ValueError('Explicit fixture media does not exist')
+    else:
+        run_hidden_subprocess([ffmpeg, '-v','error','-f','lavfi','-i',','.join(filters),
+            '-f','lavfi','-i','anullsrc=r=48000:cl=stereo','-t',str(duration),'-c:v','libx264',
+            '-preset','ultrafast','-crf','12','-pix_fmt','yuv420p','-c:a','aac',str(media)],
+            check=True, timeout=45, purpose='four-second no-animation caption boundary fixture')
     from twobyteasr.studio_project import SubtitleProject,StudioMedia,StudioCue,StudioSpeaker,SubtitleStyle,save_project,hydrate_media_contract
     from twobyteasr.studio_helpers import probe_media_identity
     from twobyteasr.style_recipe import StyleRecipe
     from twobyteasr.visual_design_graph import glitch_graph,MotionGraph
     from twobyteasr.web_theme import WebThemeDocument
+    media_identity=probe_media_identity(str(media))
+    if args.media and media_identity.get('duration_ms',0)<duration*1000:
+        raise ValueError('Reused media is shorter than the complete audit')
     config = dict(fps=args.fps,gap=args.gap,count=args.count,speakers=args.speakers,
+        media=str(media),barcode=not bool(args.media),
         play_seconds=2.3 if args.count==2 else duration-.7,cases=[])
     for route in args.routes.split(','):
         style = SubtitleStyle(id='sample',name='边界无动画',font_family='Source Han Sans SC',

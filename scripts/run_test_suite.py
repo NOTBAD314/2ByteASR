@@ -34,13 +34,28 @@ def main():
     (out/'temp').mkdir()
     flags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0
     result={'files':[],'checks':[],'counts':dict(passed=0,failed=0,errors=0,skipped=0),'out':str(out)}
+    files=args.files or sorted(p.relative_to(ROOT).as_posix() for p in (ROOT/'tests').glob('test_*.py'))
+    sys.path.insert(0,str(ROOT))
+    from twobyteasr.build_identity import source_snapshot_sha256
+    def identity():
+        source_sha,source_count=source_snapshot_sha256(ROOT)
+        digest=hashlib.sha256()
+        discovered=files if args.files else sorted(p.relative_to(ROOT).as_posix() for p in (ROOT/'tests').glob('test_*.py'))
+        inputs=sorted({file.split('::',1)[0] for file in discovered}|{'scripts/run_test_suite.py','scripts/isolated_pytest.py'})
+        for name in inputs:
+            digest.update(name.encode('utf8'));digest.update(b'\0')
+            path=ROOT/name
+            digest.update(hashlib.sha256(path.read_bytes()).digest() if path.is_file() else b'MISSING')
+        head=subprocess.run(['git','rev-parse','HEAD'],cwd=ROOT,capture_output=True,text=True,creationflags=flags)
+        return dict(head=head.stdout.strip(),source_sha256=source_sha,source_inputs=source_count,
+                    test_inputs_sha256=digest.hexdigest(),test_files=len(files),python=sys.executable)
+    result['identity_start']=identity()
     def save():
         (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
     for label,argv in [('compile',['-m','compileall','-q','twobyteasr']),('entry_compile',['-m','py_compile','auto_asr.py','moss_firered_pipeline.py','subtitle_core.py','moss_worker.py','firered_llm_worker.py','register_host_voiceprint.py'])]:
         process=subprocess.run([sys.executable,*argv],cwd=ROOT,env=env,capture_output=True,creationflags=flags)
         result['checks'].append(dict(name=label,exit_code=process.returncode))
         (out/(label+'.log')).write_bytes(process.stdout+process.stderr)
-    files=args.files or sorted(p.relative_to(ROOT).as_posix() for p in (ROOT/'tests').glob('test_*.py'))
     for index,file in enumerate(files):
         test_file_name=Path(file.split('::',1)[0]).stem
         name=test_file_name+('-'+hashlib.sha256(file.encode()).hexdigest()[:8] if '::' in file else '')
@@ -73,6 +88,12 @@ def main():
     with (out/'hygiene.log').open('wb') as log:
         check=subprocess.run([sys.executable,'scripts/check_release_hygiene.py'],cwd=ROOT,env=env,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
     result['checks'].append(dict(name='release_hygiene',exit_code=check.returncode))
+    result['identity_end']=identity()
+    # A documentation-only commit can change HEAD; runtime and test bytes
+    # must remain identical for this to count as one final-version run.
+    unchanged=all(result['identity_start'][key]==result['identity_end'][key]
+                  for key in ('source_sha256','source_inputs','test_inputs_sha256','python'))
+    result['checks'].append(dict(name='source_and_tests_unchanged',exit_code=0 if unchanged else 1))
     result['passed']=all(row['exit_code']==0 for row in result['files']+result['checks'])
     save();print(json.dumps(dict(passed=result['passed'],counts=result['counts'],output=str(out))))
     return 0 if result['passed'] else 1

@@ -19,6 +19,7 @@
 
 import json
 import os
+import stat
 import subprocess
 import sys
 import venv as venv_module
@@ -40,6 +41,26 @@ import twobyteasr.environment as env_module
 import twobyteasr.environment_probe as probe_module
 
 
+_ENVIRONMENT_SLOTS = {}
+_ENVIRONMENT_ROOT = None
+
+
+@pytest.fixture(scope='module', autouse=True)
+def _bounded_dependency_fixtures(tmp_path_factory):
+    """Two reusable corruptible environments, never one retained copy per test.
+
+    pytest itself uses the existing development runtime. These two slots are
+    needed only for the real offline install/import-failure integration cases.
+    They are wholly new test data; no pre-existing environment is modified.
+    """
+    global _ENVIRONMENT_ROOT
+    _ENVIRONMENT_ROOT = tmp_path_factory.mktemp('dependency-fixtures').resolve()
+    _ENVIRONMENT_SLOTS.clear()
+    yield
+    _ENVIRONMENT_SLOTS.clear()
+    _ENVIRONMENT_ROOT = None
+
+
 @pytest.fixture(autouse=True)
 def _reset_cache():
     env_module.reset_preflight_cache()
@@ -48,16 +69,28 @@ def _reset_cache():
 
 
 def _make_venv(tmp_path, name, *, base_python=None):
-    target = tmp_path / name
-    builder = venv_module.EnvBuilder(with_pip=True)
+    assert _ENVIRONMENT_ROOT is not None
+    slot='moss' if base_python else 'main'
+    target=(_ENVIRONMENT_ROOT/slot).resolve()
+    # EnvBuilder(clear=True) deletes its target contents. Check the absolute
+    # target against this module's fresh owner directory before every reset.
+    assert target.parent==_ENVIRONMENT_ROOT and _ENVIRONMENT_ROOT.is_relative_to(PROJECT_ROOT/'tmp')
+    assert not target.is_symlink()
+    if target.exists():
+        assert not (getattr(target.lstat(),'st_file_attributes',0) & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    builder = venv_module.EnvBuilder(with_pip=True,clear=target.exists())
     if base_python:
         # venv 模块用当前进程解释器；用解释器参数创建不同版本的 venv
         subprocess.run(
-            [str(base_python), "-m", "venv", str(target)],
+            [str(base_python), "-m", "venv", "--clear", str(target)],
             check=True, timeout=120,
         )
     else:
         builder.create(str(target))
+    _ENVIRONMENT_SLOTS[slot]=str(target)
+    (_ENVIRONMENT_ROOT/'ownership.json').write_text(json.dumps({
+        'owner':'test_environment_preflight','slots':_ENVIRONMENT_SLOTS,
+        'maximum_environments':2,'last_case':name},indent=2),'utf8')
     return target / "Scripts" / "python.exe"
 
 
