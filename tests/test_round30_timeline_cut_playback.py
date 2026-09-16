@@ -76,7 +76,7 @@ def _page(project: SubtitleProject) -> SubtitleStudioPage:
     page = SubtitleStudioPage()
     page.project = project
     # 测试不启动真 mpv；一个"活着"的桩让 _seek/_position_changed 走完整链。
-    page.video.controller = SimpleNamespace(running=True)
+    page.video.controller = SimpleNamespace(running=True, set_raw_overlay=_Recorder(), remove_overlay=_Recorder())
     return page
 
 

@@ -356,6 +356,8 @@ class SubtitleStudioPage(
                 self.timeline.refresh_media_graph()
             if hasattr(self, "media_pool_panel"):
                 self.media_pool_panel.refresh(self.project)
+            if delta.touches(DirtyDomain.MEDIA_POOL):
+                self._generate_project_waveforms()
             if hasattr(self, "video") and hasattr(self, "timeline"):
                 self._refresh_edit_playback_state()
                 self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))

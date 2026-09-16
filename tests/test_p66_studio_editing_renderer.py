@@ -43,6 +43,7 @@ def _page(monkeypatch, tmp_path, *, duration_ms: int = 60_000) -> SubtitleStudio
     page._create_blank_studio()
     page.project.media = StudioMedia(path="D:/fixture.mp4", duration_ms=duration_ms, width=1280, height=720)
     page.project.edit_sequence = {}
+    page.project.validate()
     ensure_edit_sequence(page.project)
     page.timeline.set_project(page.project)
     return page
@@ -54,6 +55,10 @@ def _editable_three_segment_sequence(page: SubtitleStudioPage):
     sequence = split_at_playhead(sequence, 10_000)
     sequence = split_at_playhead(sequence, 20_000)
     store_sequence(page.project, sequence)
+    # Match the production edit command's projection; a raw sequence write
+    # alone leaves the video/audio graph and lock state stale.
+    from twobyteasr.studio_media_pool import sync_primary_video_track_from_sequence
+    sync_primary_video_track_from_sequence(page.project, sequence)
     page.timeline.reindex_project()
     return sequence
 
@@ -113,6 +118,7 @@ def test_delete_multiple_timeline_items_one_undo(monkeypatch, tmp_path):
     page._delete_current()
     assert page.undo_stack.index() == before_index + 1
     assert len(sequence_of(page.project).segments) == 1
+    assert sequence_of(page.project).segments[0].timeline_in_ms == 20_000
     page.undo_stack.undo()
     assert len(sequence_of(page.project).segments) == 3
     page.close_page()

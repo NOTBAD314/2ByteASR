@@ -235,15 +235,16 @@ def test_video_track_header_controls_mutate_target_track_once(tmp_path, monkeypa
     QTest.mouseClick(
         page.timeline,
         Qt.MouseButton.LeftButton,
-        pos=QPoint(166, round(rect.center().y())),
+        pos=QPoint(152, round(rect.center().y())),
     )
     app.processEvents()
 
-    assert page.project.video_tracks[1].muted is True
+    assert page.project.video_tracks[1].enabled is False
+    assert page.project.video_tracks[1].muted is False
     assert page.project.video_tracks[0].muted is False
     assert page.undo_stack.count() == before + 1
     page.undo_stack.undo()
-    assert page.project.video_tracks[1].muted is False
+    assert page.project.video_tracks[1].enabled is True
     page.close_page()
     page.deleteLater()
 

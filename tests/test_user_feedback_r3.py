@@ -62,6 +62,8 @@ def test_detached_audio_and_locked_pair(project):
  a.locked=True
  with pytest.raises(ValueError,match='锁定'):DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id])
  a.locked=False;g.linked=False;before=copy.deepcopy(a.clips)
+ from twobyteasr.studio_track_gain import audio_track_id
+ assert audio_track_id(p,t.id)==t.id
  stack=QUndoStack();stack.push(DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id]))
  assert len(p.audio_tracks)==2
  assert [(c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms) for c in a.clips]==[(c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms) for c in before]
@@ -94,3 +96,35 @@ def test_new_generate_preflight_visible_identity_and_recovery(app,project,tmp_pa
  assert first!=second and page.launches==[dict(request_id=second)] and 'worker 创建失败' in page.hint
  assert not page._ai_request_active and page.ai_generate.isEnabled()
  page.ai_generate.click();page.ai_generate.click();app.processEvents();assert len(page.launches)==1 and '已取消' in page.hint
+
+
+def test_relink_warning_cancel_and_decode_failure_never_mutate(project,app,monkeypatch):
+ from twobyteasr.studio_media_availability import StudioMediaAvailability
+ from PySide6.QtWidgets import QMessageBox
+ p=project;asset=p.media_pool[0];before=copy.deepcopy(p)
+ page=SimpleNamespace(project=p,save_state=QLabel(),undo_stack=QUndoStack())
+ controller=SimpleNamespace(page=page,relink_generation=3,cancel_relink=lambda:None)
+ messages=[]
+ monkeypatch.setattr(QMessageBox,'question',lambda parent,title,body,*args:messages.append(body) or QMessageBox.Cancel)
+ monkeypatch.setattr(QMessageBox,'warning',lambda parent,title,body:messages.append(body))
+ result=dict(status='available',path='new.mp4',identity=dict(duration_ms=500,has_video=True,has_audio=False))
+ StudioMediaAvailability.apply_relink(controller,p,asset.asset_id,asset.canonical_source,3,result)
+ assert '源时间范围短' in messages[-1] and '没有音轨' in messages[-1]
+ assert p==before and page.undo_stack.count()==0
+ StudioMediaAvailability.apply_relink(controller,p,asset.asset_id,asset.canonical_source,3,dict(status='decode_failed',reason='无法解码所选媒体'))
+ assert messages[-1]=='无法解码所选媒体' and p==before
+ # Old generation and old source results cannot touch a later selection.
+ StudioMediaAvailability.apply_relink(controller,p,asset.asset_id,asset.canonical_source,2,result)
+ assert len(messages)==2
+
+
+def test_waveform_relink_rejects_cache_for_old_source(project):
+ from pathlib import Path
+ from twobyteasr.studio_timeline import WaveformTimeline
+ asset=project.media_pool[0]
+ old=SimpleNamespace(metadata=SimpleNamespace(source_path=asset.canonical_source))
+ page=SimpleNamespace(project=project,waveform_caches={asset.asset_id:old},waveform_clip_keys={'clip':'old'})
+ assert WaveformTimeline.waveform_cache_for_source(page,asset.canonical_source) is old
+ asset.canonical_source=str(Path(asset.canonical_source).with_name('new name.mp4'))
+ assert WaveformTimeline.waveform_cache_for_source(page,asset.canonical_source) is None
+ assert not page.waveform_caches and not page.waveform_clip_keys

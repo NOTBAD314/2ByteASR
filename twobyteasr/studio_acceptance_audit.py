@@ -24,6 +24,15 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'user-feedback-r3':
+        from .studio_ai_flow import StudioAIFlowMixin
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
+        import socket
+        connect=socket.socket.connect
+        def local_only(sock,address):
+            if address[0] not in {'127.0.0.1','::1','localhost'}:raise RuntimeError('External network prohibited in r3 media audit')
+            return connect(sock,address)
+        socket.socket.connect=local_only
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary','terminology-polish','user-failures'}:
         # Rendering saved themes must not spend the task's model-request
         # budget through an automatic readiness probe.
@@ -75,6 +84,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'user-feedback-r3':
+        from .user_feedback_r3_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'windows-file-workflow':
         from .windows_file_workflow_audit import start
         start(window,output)

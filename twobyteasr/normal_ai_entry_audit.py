@@ -177,7 +177,6 @@ def start(window, out):
             wait(lambda: (out/'review.json').is_file(), config['review_timeout_seconds'], 'actual visual review file')
             review = json.loads((out/'review.json').read_text('utf8'))
             check('review binds this exact preview manifest', review.get('manifest_hash')==manifest['manifest_hash'])
-            check('review selects one actual candidate', review.get('selected_id') in {c['id'] for c in concepts})
             rows = review.get('candidates', [])
             check('review covers each candidate exactly once', len(rows)==3 and {r.get('id') for r in rows}=={c['id'] for c in concepts})
             for evidence in manifest['candidates']:
@@ -187,6 +186,15 @@ def start(window, out):
                       and bool(str(inspected.get('notes', '')).strip()))
                 ledger = ThemeLedger.open(evidence['ledger_path'])
                 ledger.record_preview(evidence['id'], [f['path'] for f in evidence['frames']], review=inspected)
+            if not review.get('selected_id'):
+                result['visual_result'] = 'reject_all'
+                result['new_generation_returned'] = True
+                result['cache_used'] = bool(config.get('resume_ledger'))
+                if drafts.phase=='VISUAL_REVIEW':
+                    click(page.ai_retry_render_button, 'check rejected visual review')
+                state('visual-rejected')
+                raise AssertionError('All actual candidates rejected by visual review; no apply/save/reopen acceptance')
+            check('review selects one actual candidate', review.get('selected_id') in {c['id'] for c in concepts})
             if drafts.phase=='VISUAL_REVIEW':
                 click(page.ai_retry_render_button, 'check actual visual review')
             wait(lambda: getattr(drafts, '_concept_dialog', None) is not None and drafts._concept_dialog.isVisible(),

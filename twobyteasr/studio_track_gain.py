@@ -9,7 +9,7 @@ MIN_GAIN_DB, MAX_GAIN_DB = -60., 24.
 def audio_track_id(project, track_id):
     """Vn and its linked An address the same gain control."""
     return next((g.audio_track_id for g in project.av_track_groups
-                 if g.video_track_id == track_id), track_id)
+                 if g.linked and g.video_track_id == track_id), track_id)
 
 
 def track_gain_db(project, track_id):
@@ -66,6 +66,9 @@ def show_track_gain(page, track_id=""):
     if not selected:
         selected = getattr(page.timeline, "selected_video_track_id", "")
     selected = audio_track_id(project, selected)
+    if selected not in {track.id for track in project.audio_tracks}:
+        page.save_state.setText('请先选择要调整音量的 A 波形行；该视频没有关联音频轨')
+        return
     class GainDialog(SpringDialog):
         def done(self, result):
             # Cancel restores the sound immediately, before the exit fade.

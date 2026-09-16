@@ -780,7 +780,14 @@ class WaveformTimeline(QWidget):
             ),
             None,
         )
-        return self.waveform_caches.get(asset.asset_id) if asset is not None else None
+        cache = self.waveform_caches.get(asset.asset_id) if asset is not None else None
+        # A relink retains the asset ID, but its old waveform belongs to a
+        # different source. Never let the queue mistake that cache for ready.
+        if cache is not None and str(Path(cache.metadata.source_path).resolve()) != source:
+            self.waveform_caches.pop(asset.asset_id, None)
+            self.waveform_clip_keys.clear()
+            return None
+        return cache
 
     def refresh_media_graph(self) -> None:
         if self.project and not any(

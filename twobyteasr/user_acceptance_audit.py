@@ -197,13 +197,15 @@ def run_audio_matrix(window,out,config,result,snapshot):
             if time.monotonic()>end:raise TimeoutError(label)
             pump(.03)
     def button(tid,x):
+        from .studio_track_header import button_rect
         rect=timeline._audio_track_rects()[tid]
         bar=timeline.vertical_scrollbar
         if rect.top()<timeline.RULER_HEIGHT or rect.bottom()>timeline.height()-22:
             bar.setValue(bar.value()+round(rect.center().y()-timeline.height()*.55));pump(.12)
         rect=timeline._audio_track_rects()[tid]
         assert timeline.RULER_HEIGHT<rect.center().y()<timeline.height()-20,(tid,rect,timeline.height())
-        QTest.mouseClick(timeline,Qt.LeftButton,pos=QPoint(x,round(rect.center().y())))
+        action={120:'muted',178:'solo',208:'delete'}[x]
+        QTest.mouseClick(timeline,Qt.LeftButton,pos=button_rect('audio',action,rect).center().toPoint())
         pump(1.2)
     def record(name,expected):
         page.audio_engine.capture_pcm(name,True)
@@ -420,7 +422,7 @@ def run_track_matrix(window,out,config,result,snapshot):
     QTest.keyClick(timeline,Qt.Key_Delete);selection('after-header-delete');pixels('header-delete-three',{'cue0','cue1','cue2'})
     undo();pixels('header-delete-undo-four',{'cue0','cue1','cue2',created})
     header(new,214);pixels('final-three',{'cue0','cue1','cue2'})
-    # Clip focus deletes only that clip and its linked audio, keeping the lane.
+    # The last clip removes its now-empty linked lanes in the same operation.
     video=next(t for t in page.project.video_tracks if t.id!='V1');clip_id=video.clips[0].id
     rect=timeline._video_track_rect(video.id);bar=timeline.vertical_scrollbar
     bar.setValue(bar.value()+round(rect.center().y()-timeline.height()*.55));pump(.15)
@@ -428,8 +430,8 @@ def run_track_matrix(window,out,config,result,snapshot):
     QTest.mouseClick(timeline,Qt.LeftButton,pos=QPoint(timeline.TRACK_HEADER_WIDTH+90,round(rect.center().y())))
     pump(.2);assert timeline.selected_video_clip_id==clip_id and timeline.selected_track_header is None
     QTest.keyClick(timeline,Qt.Key_Delete);pump(.5)
-    checks['clip_delete_preserves_track']=any(t.id==video.id and not t.clips for t in page.project.video_tracks) and len(page.project.cues)==3
-    assert checks['clip_delete_preserves_track']
+    checks['clip_delete_removes_empty_group']=not any(t.id==video.id for t in page.project.video_tracks) and len(page.project.cues)==3
+    assert checks['clip_delete_removes_empty_group']
     undo();checks['clip_undo_restores']=any(c.id==clip_id for t in page.project.video_tracks for c in t.clips)
     pixels('clip-undo-three',{'cue0','cue1','cue2'})
     # Actual normal export settings and worker, restricted to four seconds.
