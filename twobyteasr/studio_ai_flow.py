@@ -855,19 +855,19 @@ class StudioAIFlowMixin:
         draft = drafts.current
         token = self._storyboard_playback_token
         self.ai_web_theme_storyboard_wrap.show()
-        self.ai_web_theme_demo_label.setText('正在加载三秒动画…')
+        self.ai_web_theme_demo_label.setText('正在加载六秒动画…')
         self._storyboard_frame_times = []
         self._storyboard_started = time.perf_counter()
         from .live_web_preview import LiveWebPreviewWorker
         bridge = self._ensure_storyboard_live_bridge()
-        worker = LiveWebPreviewWorker(loop_seconds=3., width=960, height=540,
+        worker = LiveWebPreviewWorker(loop_seconds=6., width=960, height=540,
                                       name='web-live-storyboard')
         worker.frame_ready.connect(lambda data,cue,stage: bridge.frame_ready.emit(token,data,cue,stage))
         worker.failed.connect(lambda message: bridge.failed.emit(token,message))
         self._storyboard_live_worker = worker
         self._storyboard_draft_id = draft.request_id
         try:
-            worker.configure(theme=draft.theme, text=draft.text, speaker=draft.speaker, duration_seconds=3.)
+            worker.configure(theme=draft.theme, text=draft.text, speaker=draft.speaker, duration_seconds=6.)
             worker.start()
         except Exception as exc:
             self._on_storyboard_live_failed(token,str(exc))

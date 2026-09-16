@@ -38,6 +38,9 @@
 旧runtime真实浏览器重放3秒/50/100/300/500/1500/5000ms，仅500ms报错。B opacity依次为build[0,.06]、breathe[.29500000000000004,.42500000000000004]、resolve[.425,.46249999999999997]秒；合法共享边界浮点误差5.551115123125783e-17被严格重叠比较误拒。实际命中DIV.redstone-text（DOM索引3），错误track为2；timelineCount=0，排除旧实例残留。Python按selector/phase检查所以放行。重复mount不是此例根因，但仍需生命周期与别名回归。
 
 ## Progress
+- 创作/预览实施：移除通用纸角、币缘、CRT示例及无关历史反馈；Minecraft主题单独保真，先6秒作品再适配，取消强制下三分之一构图。三方向完整24fps/144帧视频与12fps窗口循环、放大细节/真实全画幅标识已接入，完整重做与局部修复分开计费。23项创作/UI、28项预算/身份/应用、21项CLI/时序测试通过，实际Qt动画播放及关闭销毁通过。尚待新稿的真实审美验收及最终包；不将测试原红石动画视为合格作品。
+- 模型比较暂况：DeepSeek第1次在14k输出上限截断，127.938秒/21752 tokens；OpenAI首次实际请求56.297秒/15590 tokens，1次局部修复6.078秒/3126 tokens，三稿仍不满足技术契约，未给视觉分。生成上限改24k并同步输入预算。OpenAI先前本地预算拒绝、agy先前本地RE2 schema拒绝都保留为未发送模型的尝试。agy传输schema兼容修复后正在真实请求。费用未知，6/6总上限未变。
+- 原8aa7 B从provider-original到ledger到compiler，cueHtml/cueCss/stageHtml/stageCss/motionSpec逐字段完全一致；tmp/minecraft-motion-20260916/brief-chain.json记录哈希。排除该稿在编译过程中丢失材质/节点/动作。
 - P0 第一里程碑：Python/JS 统一整数微秒半开区间及 DOM 目标，局部事务仅开放冲突 track 的 start/end；没有删除动作。47 项相关单测通过。实际 Chromium 原稿 50/100/101/300/500/1500/3000/6000ms 全部正常，27 项 schedule 一致、三实例隔离、随机/倒退 seek、失败清理和新实例重试全部通过（replay-after/result.json）。ADR0039 记录规则；完整 UI 重试仍待最终包。
 - 已读取本轮完整请求、AGENTS、当前状态/活动计划入口、Studio架构、验证、ADR0020/0038及r5 README；已定位8aa7原件目录。0/6生成、0/6修复。
 - 8aa7原件SHA清单及JSON/文本/有限PNG副本保存在tmp/minecraft-motion-20260916/original；重放插桩只修改派生HTML，未改原稿。replay-before/result.json记录实际冲突区间/节点/track/重复/实例数。当前仍0/6生成、0/6修复。

@@ -3,6 +3,80 @@ import copy,json,re,time,uuid
 from pathlib import Path
 
 
+def saved_payload(ledger):
+    """Reconstruct explicit one-candidate generation without falsifying its raw response."""
+    from .caption_creative_pipeline import canonical,digest
+    from .structured_output import response_object
+    raw=Path(ledger.value['raw_response']['path']).read_bytes()
+    if digest(raw)!=ledger.value['raw_response']['sha256']:raise ValueError('原始响应已改变')
+    parsed=response_object(raw.decode('utf8'))
+    assembly=ledger.value.get('composition_seed')
+    if assembly:
+        seed=Path(assembly['path']).read_bytes()
+        if digest(seed)!=assembly['sha256']:raise ValueError('保留候选集合已改变')
+        payload=json.loads(seed)
+        row=parsed['candidate'];index=next(i for i,r in enumerate(payload['candidates']) if r['id']==row['id'])
+        payload['candidates'][index]=row
+        return payload
+    return parsed
+
+
+def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
+    """Explicit creative redo: one new candidate, preserved peers, generation budget."""
+    from .caption_creative_pipeline import ThemeLedger,digest,canonical,accept_authored_set,AUTHORED_OUTPUT_SCHEMA
+    from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
+    from .caption_material_direction import MOTION_DELIVERY,MATERIAL_DIRECTION
+    from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from .provider_service import GLOBAL_PROVIDER_SERVICE
+    from .structured_output import response_object
+    from .authored_repair import provider_callbacks
+    prior=ThemeLedger.open(path);payload=saved_payload(prior)
+    selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+    if (selection.provider,selection.model)!=(prior.value['raw_response']['provider'],prior.value['raw_response']['model']):
+        raise ValueError('重做方向须使用原Provider与模型')
+    retained={r['id']:r for r in prior.value['candidates']}
+    required=AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['required']
+    for i,row in enumerate(payload['candidates']):
+        if row['id'] in retained:
+            saved=retained[row['id']]
+            if digest(canonical(saved['generated_source']))!=saved['generated_source_hash']:raise ValueError('保留候选源码已改变')
+            payload['candidates'][i]={k:copy.deepcopy(saved[k]) for k in required}
+    index=next(i for i,r in enumerate(payload['candidates']) if r['id']==candidate_id)
+    ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
+    ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),visibility_policy='composed-timeline-v2',
+        resumed_from=dict(ledger=str(path),candidate_id=candidate_id),creative_context=copy.deepcopy(prior.value.get('creative_context',{})))
+    seed=ledger.root/'preserved-candidate-set.json';seed.write_text(canonical(payload),'utf8')
+    ledger.value['composition_seed']=dict(path=str(seed),sha256=digest(seed.read_bytes()),replaced_id=candidate_id)
+    schema=dict(type='object',required=['candidate'],additionalProperties=False,properties={
+        'candidate':copy.deepcopy(AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items'])})
+    schema['properties']['candidate']['properties']['id']={'const':candidate_id}
+    prompt=('整体重新创作此方向，允许重做构图、HTML、字形、材质、配色和动画；只保留候选id和原始主题要求。'
+        '这是一次完整创作，不受局部patch冻结约束。先完成6秒动作作品再适配字幕。仅返回{candidate:完整新候选}。'
+        '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
+        '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n被拒绝的原稿：'+canonical(payload['candidates'][index])+
+        '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY)
+    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
+    ledger.value['creative_redo']=dict(candidate_id=candidate_id,feedback=feedback,status='requesting',budget_kind='generation')
+    (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8');ledger.save()
+    if stage_callback:stage_callback('重新创作方向 '+candidate_id+' · 保留其他候选')
+    try:
+        raw=client.complete([dict(role='user',content=prompt)],json_schema=schema,timeout=180,max_tokens=10000,
+            cancel_check=cancel_check,operation_kind='generate',input_scope=dict(kind='one_full_creative_redo',candidate_id=candidate_id))
+        ledger.raw_response(raw if isinstance(raw,str) else canonical(raw),selection.provider,selection.model)
+        value=response_object(raw) if isinstance(raw,str) else raw
+        if value.get('candidate',{}).get('id')!=candidate_id:raise ValueError('重新创作返回了错误候选身份')
+        payload['candidates'][index]=value['candidate']
+        patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,trace_root=ledger.root)
+        if cancel_check and cancel_check():raise ValueError('重新创作已取消')
+        result=accept_authored_set(payload,ledger,selection.provider,selection.model,technical_repair=patch,
+            candidate_regenerate=regenerate,allow_partial=True,repair_indices={index},cancel_check=cancel_check,request_id=request_id)
+        ledger.value['creative_redo']['status']='generated';return result
+    except Exception as exc:
+        ledger.value['creative_redo'].update(status='failed',error=str(exc)[:600]);raise
+    finally:
+        ledger.value['creative_redo'].update(elapsed_seconds=time.monotonic()-started,invocation=client.invocation_trace());ledger.save()
+
+
 def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
     from .caption_creative_pipeline import ThemeLedger,digest,canonical,accept_authored_set,AUTHORED_OUTPUT_SCHEMA
     from .structured_output import response_object
@@ -19,7 +93,7 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
     counts=prior.value.setdefault('visual_revision_counts',{})
     if counts.get(candidate_id,0)>=2:raise ValueError('此候选已达两次视觉微调上限')
     counts[candidate_id]=counts.get(candidate_id,0)+1;prior.save()
-    payload=response_object(raw.decode('utf8'))
+    payload=saved_payload(prior)
     for i,row in enumerate(payload['candidates']):
         if row['id'] in saved:
             retained=saved[row['id']]
@@ -30,6 +104,7 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
     ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
     ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),visual_revision_counts=copy.deepcopy(counts),
         resumed_from=dict(ledger=str(path),candidate_id=candidate_id),visibility_policy='composed-timeline-v2')
+    if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
     paths=[f'candidates[{index}].generated_source.cueCss',f'candidates[{index}].generated_source.motionSpec']
     schema=dict(type='object',additionalProperties=False,required=['cueCss'],properties={

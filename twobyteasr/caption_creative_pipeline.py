@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-4'
+VERSION='caption-creative-source-5'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -37,6 +37,7 @@ def digest(value):
 def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
 def main_theme(prompt):
+    if re.search(r'Minecraft|我的世界',prompt,re.I):return 'Minecraft'
     # The Balatro brief explicitly includes Crystal as a counterexample.
     if re.search(r'Balatro|小丑牌',prompt,re.I):return 'Balatro'
     if re.search(r'Crystal|水晶',prompt,re.I):return 'Crystal'
@@ -68,6 +69,8 @@ class ThemeLedger:
         temp.write_text(json.dumps(self.value,ensure_ascii=False,indent=2),encoding='utf8');temp.replace(path)
         return path
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
+        if require_semantics and self.value['theme']=='Minecraft' and not re.search(r'Minecraft|我的世界',str(payload.get('theme','')),re.I):
+            raise ValueError(name+': missing Minecraft theme')
         if require_semantics and self.value['theme']=='Balatro':
             # Preserve the requested subject without making every material
             # carry a CRT, foil, chips and flame. Pixel review judges fidelity.
@@ -318,7 +321,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     historical=[(install/p['path'],'accepted-history') for p in accepted_history if p.get('path')]
     ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
         references=[(p,'current-media') for p in reference_frames]+historical,positive=accepted_history,
-        negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False])
+        negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False] if relevant_history else [])
     ledger.value['visibility_policy']='composed-timeline-v2'
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
@@ -326,9 +329,9 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         accepted_positive_references=ledger.value['accepted_positive_references'],
         rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
         bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
-        font_policy='优先按主题选择已打包字体；Cubic 11适合16bit/CRT，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
+        font_policy='按当前主题选择已打包字体；Cubic 11为像素字体，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
         current_feedback=prefs.get('revision_feedback',[]) if relevant_history else [],
-        negative_rules=[rule for rule in prefs.get('negative_rules',[]) if relevant_history or not re.search(r'Joker|一行字幕',rule,re.I)],
+        negative_rules=prefs.get('negative_rules',[]) if relevant_history else [],
         material_direction=MATERIAL_DIRECTION)
     ledger.value['creative_context']=creative;ledger.save()
     # Creativity is authoritative; the following is a separate delivery shape.
@@ -338,15 +341,16 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
             'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
             'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
-    prompt='先独立创作三个不同构图，保留用户主题；分别写艺术契约与设计，再提供作者自己的完整HTML/CSS和GSAP MotionSpec。只输出一个JSON对象。技术适配器只检查源码，不会替你画框。\n'
-    prompt+='实际画布是1920×1080，缩小时等比。宿主只提供全画布，不会居中或移到底部：作者必须给自己的构图容器明确的absolute定位，正文完整落在x=3%..97%、y=55%..95%安全区。不能让根仅有position:relative从左上角开始排版。移动或旋转的内层与静态定位外层分开；高光/扫光必须裁在对应字面或材质局部，不能飞出孤立白矩形。三份均检验这一点。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
+    prompt='先独立创作三个完整动态作品：主题辨识、主体轮廓、材质层次与动作因果优先；再把真实中文纳入构图，最后适配长短句。复杂度不作为审美扣分。分别写艺术契约、设计和入场/持续/出场分镜，再提供完整HTML/CSS与GSAP MotionSpec。只输出一个JSON对象。\n'
+    prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
-    prompt+='\n材质声明只指向实际存在的节点。字幕第一层是完整稳定的字芯，描边在字芯之后绘制；装饰在正文后方或安全留白内。底板按正文尺寸加适量留白，不预设大高度造成空板。用当前brief决定字体与配色，不继承不相关的历史题材。'
-    prompt+='\n布局实现参考（只说明约束与中文层对齐，不是风格模板）：定位外层可用 absolute;left:3%;width:94%;bottom:8%;display:flex;justify-content:center。材质物件内层用 position:relative;width:max-content;max-width:100%;height:auto;padding:1.2vh 2.2vh;box-sizing:border-box，而非把94%×40%安全区刷成底板。正文与套印副本可同处display:grid容器、各自grid-area:1/1，副本只做1–2px偏移；不要用top:0的副本对齐有padding的正文。可自由采用不对称纸角、币缘与文字组合、无底板CRT等不同构图，不要求三稿都用此结构。把材质集中在字周，不做空白长条。'
+    prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
+    if ledger.value['theme']=='Minecraft':
+        prompt+='\nMinecraft作品要求：A方块搭建小场景，草顶/泥土断面/石块/木件有统一像素尺度与体积，分组从不同方向卡位，碰撞尘屑反馈、文字装配、环境微动、退出拆解。B红石装置，明确的路径转折/节点/火把/活塞或机械构件；信号依次传播→节点通电→机关打开带出正文，局部错峰脉冲，退出断电闭合，路径不能穿过正文。C末影空间，可辨认黑曜石结构/紫色传送面/珍珠或眼睛；珍珠引出像素汇聚，主体从空间形成，内外不同层次流动，退出吸回。三稿轮廓与动作逻辑不同；不要把它们画成同一长条换色。隐藏正文后仍有完整的Minecraft主题结构，普通绿色终端框不合格。用安全inline SVG、像素纹理渐变和多层程序图形做材质，不限于几个纯色矩形。两个theme字段均明确Minecraft。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -389,7 +393,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         return False
     phase_event()
     try:
-        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=14000,json_schema=AUTHORED_OUTPUT_SCHEMA,
+        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=24000,json_schema=AUTHORED_OUTPUT_SCHEMA,
             cancel_check=generation_cancelled,on_stream_event=stream_event,operation_kind='generate',
             input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
         phase.update(status='complete',provider_state='complete',finished_monotonic=time.monotonic());phase_event()
@@ -475,7 +479,8 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     if (selection.provider,selection.model)!=(prior.value['raw_response']['provider'],prior.value['raw_response']['model']):
         raise ValueError('局部重试必须使用原Provider与模型')
-    parsed=response_object(raw.decode('utf8'))
+    from .authored_visual_revision import saved_payload
+    parsed=saved_payload(prior)
     retained={c['id']:c for c in prior.value.get('candidates',[])}
     for index,row in enumerate(parsed['candidates']):
         saved=retained.get(row['id'])
@@ -491,6 +496,7 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
     ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),candidate_retry_counts=counts,
         resumed_from=dict(ledger=str(path),candidate_id=candidate_id),visibility_policy='composed-timeline-v2')
+    if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
@@ -521,7 +527,8 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         raise ValueError('请在设置中选择生成此草稿时的 Provider 和模型后再继续')
     if int(prior.value.get('explicit_resume_count',0))>=2:raise ValueError('该草稿已达到两次继续修复上限，请保留诊断后调整设计要求')
     if cancel_check and cancel_check():raise AIProviderError('字幕生成已取消',category='cancelled')
-    parsed=response_object(raw.decode('utf8'))
+    from .authored_visual_revision import saved_payload
+    parsed=saved_payload(prior)
     retained={c['id']:c for c in prior.value.get('candidates',[])}
     for index,row in enumerate(parsed['candidates']):
         saved=retained.get(row['id'])
@@ -537,6 +544,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         resumed_from=dict(ledger=str(Path(path).absolute()),request_id=prior.root.parent.name,sha256=original['sha256']),
         creative_context=prior.value.get('creative_context',{}))
     ledger.value['prior_technical_repairs']=copy.deepcopy(prior.value.get('technical_repairs',[]))
+    if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
     started=time.monotonic()

@@ -1310,8 +1310,10 @@ class CLIProvider(AIProvider):
                 budget.update(transport='official_stdin_ndjson',stdin_utf8_bytes=len(_kwargs['_input_text'].encode('utf8')))
                 if '--json-schema' in command:
                     schema_path=Path(request_directory.name)/'s.json'
-                    schema_path.write_text(compact(json_schema),encoding='utf8')
+                    from .cli_schema import re2_schema
+                    schema_path.write_text(compact(re2_schema(json_schema)),encoding='utf8')
                     command[command.index('--json-schema')+1]=str(schema_path)
+                    budget['native_schema_projection']='RE2 patterns; full original local validation retained'
             else:budget['transport']='argv'
             budget.update(launch_budget(command),transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')),
                           transmitted_prompt_characters=len(prompt))

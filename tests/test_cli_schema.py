@@ -1,0 +1,27 @@
+import copy
+import jsonschema
+from twobyteasr.cli_schema import re2_schema
+from twobyteasr.theme_metadata import NAME_SCHEMA
+from twobyteasr.caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA,ThemeLedger
+
+def test_name_projection_retains_empty_space_and_control_rejection():
+    original=copy.deepcopy(NAME_SCHEMA);projected=re2_schema(original)
+    for name,valid in [('方向',True),(' Direction ',True),('',False),('  ',False),('a\nb',False),('\x00',False)]:
+        assert jsonschema.Draft202012Validator(projected).is_valid(name)==valid
+        assert jsonschema.Draft202012Validator(original).is_valid(name)==valid
+    assert NAME_SCHEMA==original
+
+def test_full_authored_schema_no_native_lookahead_and_local_url_policy_kept():
+    import json
+    original=copy.deepcopy(AUTHORED_OUTPUT_SCHEMA)
+    assert '(?!' not in json.dumps(re2_schema(original))
+    assert original==AUTHORED_OUTPUT_SCHEMA
+    from twobyteasr.web_theme import sanitize_css
+    import pytest
+    with pytest.raises(ValueError):sanitize_css('.x{background:url(https://example.com/a.png)}',section='cue')
+
+def test_specific_minecraft_theme_title_retained_and_unrelated_theme_rejected(tmp_path):
+    import pytest
+    ledger=ThemeLedger(tmp_path,'Minecraft像素风格')
+    ledger.stage('art_direction_contract',{'theme':'Minecraft草地方块小场景'},require_semantics=True)
+    with pytest.raises(ValueError):ledger.stage('art_direction_contract',{'theme':'terminal'},require_semantics=True)

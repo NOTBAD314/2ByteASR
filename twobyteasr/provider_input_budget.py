@@ -27,7 +27,7 @@ class InputPolicy:
 
 
 POLICIES={
-    'generate':InputPolicy(16384,14336,32768,3,960,160_000,1_000_000),
+    'generate':InputPolicy(16384,24576,65536,3,960,160_000,1_000_000),
     'regenerate_candidate':InputPolicy(10000,8000,24576,1,960,160_000,600_000),
     'local_patch':InputPolicy(6000,4096,16384,1,960,120_000,320_000),
     'numeric_patch':InputPolicy(6000,4096,12288,0,0,0,128_000),

@@ -1536,7 +1536,7 @@ def export_theme_archive(
         payload = document.to_dict()
         for name, content in (
             ('theme.json',json.dumps(payload,ensure_ascii=False,indent=2)),
-            ('theme.html',theme_archive_html(payload,sample_text=sample_text,speaker=speaker,duration_seconds=3.,placement=placement)),
+            ('theme.html',theme_archive_html(payload,sample_text=sample_text,speaker=speaker,duration_seconds=6.,placement=placement)),
             ('placement.json',json.dumps(placement or {},ensure_ascii=False,indent=2))):
             with (staging/name).open('w',encoding='utf8',newline='\n') as stream:
                 stream.write(content)

@@ -161,7 +161,7 @@ class StudioThemeDraftController(QObject):
                     if concept.get('technical_status')=='failed':continue
                     try:
                         theme=concept.get('authored_theme') or preview_theme(concept)
-                        html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
+                        html=theme_archive_html(theme,sample_text=text,duration_seconds=6,auto_replay=False)
                         (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
                         service.live_set(html,width=1920,height=1080)
                         image=service.live_pause(cue_ms=1500,stage_ms=1500)
@@ -175,7 +175,7 @@ class StudioThemeDraftController(QObject):
                             from .caption_creative_pipeline import ThemeLedger
                             ledger=ThemeLedger.open(concept['ledger_path'])
                             frames=[]
-                            for suffix,ms in [('entrance',140),('hero',1500),('exit',2850)]:
+                            for suffix,ms in [('entrance',360),('hero',1500),('exit',5750)]:
                                 frame=folder/(concept['id']+'-'+suffix+'.png')
                                 frame.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(frame)
                             media=next((r['path'] for r in ledger.value['reference_files'] if r['role']=='current-media' and r['exists']),None)
@@ -190,6 +190,11 @@ class StudioThemeDraftController(QObject):
                             material.write_bytes(base64.b64decode(service._live_request(
                                 {'type':'live_material_frame'},timeout=5)['png_base64']))
                             frames.append(material)
+                            from .theme_direction_preview import render_motion_preview
+                            motion=render_motion_preview(service,html,folder,concept['id'],cancel_check=cancel.is_set,
+                                progress=lambda text:self.stage.emit(operation,text))
+                            frames.extend([Path(motion['video']),Path(motion['gif'])])
+                            previews.setdefault('_motion',{})[concept['id']]=motion
                             ledger.record_preview(concept['id'],frames)
                         previews[concept['id']]=str(detail if bounds else path)
                     except Exception as exc:
@@ -207,8 +212,10 @@ class StudioThemeDraftController(QObject):
     def _concepts_ready(self,operation,previews):
         if operation!=self.operation or self.cancel_event.is_set() or self.page.project is not self.project:return
         previews=dict(previews)
+        motions=previews.pop('_motion',{})
         failures=previews.pop('_failures',{})
         for concept in self.design.get('concepts',[]):
+            if concept['id'] in motions:concept['motion_preview']=motions[concept['id']]
             if concept['id'] in failures:
                 concept.update(technical_status='failed',preview_failed=True,technical_errors=[dict(
                     path='rendered_preview',category='runtime_render',actual=failures[concept['id']],
@@ -241,6 +248,7 @@ class StudioThemeDraftController(QObject):
         self._concept_dialog=dialog
         dialog.retry_requested.connect(self.retry_technical_candidate)
         dialog.refine_requested.connect(self.refine_candidate)
+        dialog.redo_requested.connect(self.redo_candidate)
         def accept():
             selected=next(c for c in self.design['concepts'] if c['id']==dialog.selected_id)
             if selected.get('technical_status')=='failed':return
@@ -261,30 +269,45 @@ class StudioThemeDraftController(QObject):
             '描述此候选的构图、材质细节或动作问题。字体、配色、身份和其他候选保持不变：')
         if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip())
 
-    def retry_technical_candidate(self,candidate_id,feedback=None):
+    def redo_candidate(self,candidate_id):
+        from PySide6.QtWidgets import QInputDialog
+        feedback,ok=QInputDialog.getMultiLineText(self.page,'重做这个方向',
+            '说明要改变的创作方向。将重新设计此候选的构图、材质、配色和动画；其他候选保留：')
+        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),full_redo=True)
+
+    def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False):
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
         candidate=next((c for c in self.design.get('concepts',[]) if c['id']==candidate_id),None)
         if not candidate or (candidate.get('technical_status')!='failed' and not feedback):return
         if candidate.get('preview_failed') and not feedback:
-            candidate.pop('preview_failed',None);candidate.pop('technical_status',None);candidate.pop('technical_errors',None)
-            self._concept_dialog.close();self._render_concepts();return
+            # Retry transient render failures locally only if the current
+            # source passes today's preflight. Bad tracks enter scoped repair.
+            from .web_theme import WebThemeDocument
+            try:WebThemeDocument.from_dict(candidate.get('authored_theme',{}))
+            except ValueError:pass
+            else:
+                candidate.pop('preview_failed',None);candidate.pop('technical_status',None);candidate.pop('technical_errors',None)
+                self._concept_dialog.close();self._render_concepts();return
         self.cancel_event=threading.Event();cancel=self.cancel_event
         self.operation=self.current.request_id+'/candidate-retry/'+uuid.uuid4().hex
         operation=self.operation;draft=self.current
         self.provider_operation=operation
         folder=self.root/'candidate-retries'/uuid.uuid4().hex
         self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
-        self.page.ai_generate.setText('取消局部微调' if feedback else '取消局部修复')
+        self.page.ai_generate.setText('取消重新创作' if full_redo else '取消局部微调' if feedback else '取消局部修复')
         self.page._show_ai_progress_bar(True)
         self._concept_dialog.close()
-        self._set_phase('PROVIDER',f'仅修复候选 {candidate_id} · 保留其他方向')
+        self._set_phase('PROVIDER',f'{"重新创作" if full_redo else "局部修复"}候选 {candidate_id} · 保留其他方向')
         def work():
             try:
                 from .caption_creative_pipeline import retry_saved_candidate
                 options=dict(ledger_root=folder,request_id=draft.request_id,
                     cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),
                     stage_callback=lambda text:self.stage.emit(operation,text))
-                if feedback:
+                if full_redo:
+                    from .authored_visual_revision import redesign_candidate
+                    suggestion=redesign_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
+                elif feedback:
                     from .authored_visual_revision import revise_candidate
                     suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
                 else:suggestion=retry_saved_candidate(candidate['ledger_path'],candidate_id,self.settings,**options)
@@ -467,7 +490,7 @@ class StudioThemeDraftController(QObject):
     def _tick(self):
         if self.current is None: return
         elapsed = time.monotonic()-self.started
-        limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'CONCEPT_PREVIEW':40, 'EXPORTING':65}.get(self.phase)
+        limit = {'PROVIDER':getattr(self,'provider_budget',300), 'RENDERING':40, 'CONCEPT_PREVIEW':180, 'EXPORTING':65}.get(self.phase)
         if self.phase == 'PROVIDER' and self.active_stage:
             elapsed = time.monotonic()-self.active_stage['started_monotonic']
             # The compiler owns provider cancellation and distinguishes idle

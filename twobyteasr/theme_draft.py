@@ -74,8 +74,9 @@ def _bound_text_phases(details, gsap):
         bound=[t for t in details.get('motion_map',[]) if t.get('affects_text') and t.get('targets',0)>0]
         timelines=details.get('timelines',[])
         active=bool(len(timelines)==1 and timelines[0].get('paused') and not details.get('animations'))
-        entrance=active and any(t['phase']=='build' and 0<t['end']<2 for t in bound)
-        exit=active and any(t['phase']=='resolve' and t['start']>1.5 and 2.5<t['end']<=3.05 for t in bound)
+        duration=float(timelines[0].get('duration',3)) if timelines else 3
+        entrance=active and any(t['phase']=='build' and 0<t['end']<duration*.5 for t in bound)
+        exit=active and any(t['phase']=='resolve' and t['start']>duration*.5 and duration*.8<t['end']<=duration+.05 for t in bound)
         return entrance,exit,active and bool(bound)
     bound=[a for a in details.get('animations',[]) if a.get('cue') and a.get('affects_text') and a.get('iterations') is not None]
     return (any(0<(a.get('end') or 0)<2000 for a in bound),
@@ -108,7 +109,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
     selectors = ['.line','.wt-w'] + ['.'+c for c in result['structure']['classes'][:60]]
     html = (Path(exact_html_path).read_text(encoding='utf8') if exact_html_path else
             theme_archive_html(draft.theme, sample_text=draft.text, speaker=draft.speaker,
-                               duration_seconds=3., auto_replay=False,placement=placement))
+                               duration_seconds=6., auto_replay=False,placement=placement))
     result['html_source'] = str(exact_html_path or 'current_draft')
     (output/'theme.html').write_text(html, encoding='utf8')
     (output/'theme.json').write_text(draft.theme_json, encoding='utf8')
@@ -118,7 +119,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         check()
         progress('加载当前主题')
         session.live_set(html, width=1280, height=720, timeout=12.)
-        for index, seconds in enumerate((.06,.30,.72,1.74,2.49,2.91)):
+        for index, seconds in enumerate((.06,.36,.90,3.0,5.49,5.91)):
             check()
             if index==5 and draft.theme.get('motionSpec') and result['frames']:
                 # Track fractions are local to the resolve phase. A valid
@@ -127,10 +128,10 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                 # pixel-change threshold and all six independent frames.
                 exits=[t for t in result['frames'][-1]['diagnostics'].get('motion_map',[])
                        if t.get('affects_text') and t.get('targets',0)>0 and t.get('phase')=='resolve'
-                       and 1.5<float(t.get('start',0))<float(t.get('end',0))<=3.05]
+                       and 3<float(t.get('start',0))<float(t.get('end',0))<=6.05]
                 if exits and all(float(t['start'])>=seconds for t in exits):
                     exit_track=min(exits,key=lambda t:float(t['start']))
-                    seconds=min(2.99,float(exit_track['start'])+.65*(float(exit_track['end'])-float(exit_track['start'])))
+                    seconds=min(5.99,float(exit_track['start'])+.65*(float(exit_track['end'])-float(exit_track['start'])))
                     result['tail_sample_reason']='inside resolved text exit interval'
             progress(f'校验分镜 {index+1}/6')
             frame_start = time.perf_counter()
@@ -148,7 +149,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                 render_ms=(time.perf_counter()-frame_start)*1000,diagnostics=details))
         middle = result['frames'][3]['diagnostics']
         from .composed_text_probe import composed_text_probe
-        session.live_pause(cue_ms=1740,stage_ms=1740)
+        session.live_pause(cue_ms=3000,stage_ms=3000)
         result['composed_text']=composed_text_probe(session,Path(result['frames'][3]['path']).read_bytes(),middle)
         if not result['composed_text']['passed']:
             result['errors'].append('保持段正文在最终合成中没有可见像素贡献（检查父容器、遮罩、clip与遮挡）')
@@ -165,8 +166,6 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
                        or w['rect'][0]+w['rect'][2]>1280*.97 or w['rect'][1]+w['rect'][3]>720*.98]
             if invisible: result['errors'].append(f'保持段有{len(invisible)}个字不可读')
             if clipped: result['errors'].append(f'有{len(clipped)}个字超出安全区')
-            if placement is None and min(w['rect'][1] for w in words) < 720*.55:
-                result['errors'].append('主字幕未落在下三分之一安全区')
         elif not words:
             result['errors'].append('字幕文本未进入 DOM')
         result['motion_differences'] = [float(np.abs(b-a).mean()) for a,b in zip(pixels,pixels[1:])]

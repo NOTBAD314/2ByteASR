@@ -28,6 +28,8 @@ def main():
     parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini','custom','openai','bailian','codex_cli'))
     parser.add_argument('--call-budget',type=Path)
     parser.add_argument('--game-scene',action='store_true',help='Use the fictional game corridor instead of a test pattern')
+    parser.add_argument('--game-frame',type=Path,help='Read-only actual game frame for a six-second composition audit')
+    parser.add_argument('--cue-seconds',type=int,choices=(3,6),default=3)
     parser.add_argument('--model')
     parser.add_argument('--resume-ledger',type=Path,help='Use the ordinary saved-draft file chooser; no new three-candidate generation')
     parser.add_argument('--timeout', type=int, default=2400)
@@ -92,20 +94,25 @@ def main():
         from scripts.synthetic_game_scene import create
         create(out/'synthetic-game.png')
         media_input=['-loop','1','-framerate','30','-i',out/'synthetic-game.png']
+    if args.game_frame:
+        from PIL import Image
+        Image.open(args.game_frame).convert('RGB').resize((1920,1080)).save(out/'game-frame.png')
+        media_input=['-loop','1','-framerate','30','-i',out/'game-frame.png']
     run_hidden_subprocess([root/'tools/ffmpeg/bin/ffmpeg.exe', '-v', 'error', '-y', *media_input,
-        '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-an', media],
+        '-t', str(args.cue_seconds+3), '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-an', media],
         check=True, timeout=45, capture_output=True, purpose='synthetic media for normal AI design UI audit')
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, StudioCue, StudioSpeaker, save_project, hydrate_media_contract
     from twobyteasr.studio_helpers import probe_media_identity
     project = SubtitleProject(media=StudioMedia(str(media), duration_ms=6000, width=1920 if args.game_scene else 1280, height=1080 if args.game_scene else 720),
         speakers=[StudioSpeaker('AUDIT', name='测试说话人')],
-        cues=[StudioCue('audit-ai', 250, 3250, '这次终于找到出口了', 'AUDIT'),
-              StudioCue('audit-next', 3400, 5900, '接下来继续向前走', 'AUDIT')])
+        cues=[StudioCue('audit-ai', 250, 250+args.cue_seconds*1000, '这次终于找到出口了', 'AUDIT'),
+              StudioCue('audit-next', 400+args.cue_seconds*1000, 2900+args.cue_seconds*1000, '接下来继续向前走', 'AUDIT')])
     hydrate_media_contract(project, probe_media_identity(str(media)))
     save_project(project, out/'fixture.2byteproj')
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
         resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',synthetic_game=args.game_scene,
         generation_timeout_override=args.generation_timeout,
+        cue_seconds=args.cue_seconds,game_frame=str(args.game_frame or ''),
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),
         ensure_ascii=False, indent=2), encoding='utf8')
     if args.prepare_only:

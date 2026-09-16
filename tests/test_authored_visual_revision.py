@@ -1,8 +1,33 @@
 import copy,json
+from pathlib import Path
 from types import SimpleNamespace
 import pytest
 from tests.test_caption_creative_pipeline import authored,candidates
 from twobyteasr.authored_visual_revision import revise_candidate
+
+
+def test_full_redo_changes_art_direction_preserves_peers_and_real_provenance(tmp_path,monkeypatch):
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.authored_visual_revision import redesign_candidate,saved_payload
+    from twobyteasr.caption_creative_pipeline import ThemeLedger
+    prior,result=authored(tmp_path/'prior');prior.raw_response(json.dumps({'candidates':candidates()}),'test','test')
+    fresh=copy.deepcopy(candidates()[0]);fresh['name']='全新方向';fresh['generated_source']['name']='全新作品'
+    fresh['generated_source']['cueCss']+=' .new-art{color:#FFFFFF}'
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='test'))
+    class Client:
+        def complete(self,messages,**kwargs):
+            assert kwargs['operation_kind']=='generate'
+            return json.dumps({'candidate':fresh})
+        def invocation_trace(self):return {'request_id':'new-real-request'}
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
+    revised=redesign_candidate(prior.root/'ledger.json','A','整体重做',{},ledger_root=tmp_path/'new',request_id='test')
+    assert revised.concepts[0]['name']=='全新方向'
+    assert revised.concepts[1:]==[dict(c,ledger_path=str(tmp_path/'new/ledger.json')) for c in result.concepts[1:]]
+    ledger=ThemeLedger.open(tmp_path/'new/ledger.json')
+    assert json.loads(Path(ledger.value['raw_response']['path']).read_text())=={'candidate':fresh}
+    assert saved_payload(ledger)['candidates'][0]==fresh
+    assert ledger.value['creative_redo']['budget_kind']=='generation'
 
 
 @pytest.mark.parametrize('font_change',[False,True])

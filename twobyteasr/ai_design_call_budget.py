@@ -18,7 +18,7 @@ def install_acceptance_budget(path):
         bucket='generation' if operation=='generate' else 'repair'
         with lock:
             data=json.loads(path.read_text('utf8')) if path.exists() else dict(limits=dict(generation=12,repair=6),calls=[])
-            used=sum(row['bucket']==bucket for row in data['calls'])
+            used=sum(row['bucket']==bucket and row.get('dispatched',True) for row in data['calls'])
             if used>=data['limits'][bucket]:raise ValueError(f'本轮{bucket}调用预算已用完')
             call=dict(id=uuid.uuid4().hex,bucket=bucket,operation=operation,model=self.model,
                 provider=self.provider_id,status='started',started=time.time())
@@ -28,7 +28,12 @@ def install_acceptance_budget(path):
         try:
             result=complete(self,messages,**kwargs);call['status']='returned';return result
         except Exception as exc:
-            call.update(status='failed',category=getattr(exc,'category',type(exc).__name__));raise
+            category=getattr(exc,'category',type(exc).__name__)
+            call.update(status='failed',category=category)
+            # Application preflight happens before queueing or transport.
+            # Keep the rejected attempt, but don't label it a model call.
+            if category=='request_too_large':call['dispatched']=False
+            raise
         finally:
             trace=self.invocation_trace()
             call.update(elapsed_seconds=time.monotonic()-started,request_id=trace.get('request_id'),

@@ -108,19 +108,20 @@ def start(window, out):
         ui.resolution.setCurrentIndex(ui.resolution.findData((1920,1080)))
         ui.fps.setCurrentIndex(ui.fps.findData(30.0))
         ui.export_range.setCurrentIndex(ui.export_range.findData('in_out'))
-        ui.in_ms,ui.out_ms=250,3250
+        duration_ms=config.get('cue_seconds',3)*1000
+        ui.in_ms,ui.out_ms=250,250+duration_ms
         ui._target_changed()
         good=[];errors=[]
         ui.render_succeeded.connect(good.append);ui.render_failed.connect(errors.append)
         ui.preview_scroll.ensureWidgetVisible(ui.export_button);pump(.15)
         click(ui.export_button,'export newly generated theme',panel=False)
-        wait(lambda: bool(good or errors),180,'real three-second production export')
+        wait(lambda: bool(good or errors),240,'real production export')
         check('production export succeeded '+str(errors),bool(good) and not errors and target.is_file())
         result['export']=dict(path=str(target),bytes=target.stat().st_size,
-            receipt=dict(ui._last_job.completion_metadata),start_ms=250,duration_ms=3000)
+            receipt=dict(ui._last_job.completion_metadata),start_ms=250,duration_ms=duration_ms)
         from .processes import run_hidden_subprocess
         from .runtime_paths import detect_install_root
-        for seconds in (.15,1.5,2.85):
+        for seconds in (.15,1.5,duration_ms/1000-.15):
             run_hidden_subprocess([detect_install_root()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y',
                 '-ss',str(seconds),'-i',target,'-frames:v','1',out/f'export-{seconds:g}.png'],
                 check=True,timeout=15,purpose='decode real new-generation export')
@@ -249,6 +250,18 @@ def start(window, out):
             dialog = drafts._concept_dialog
             state('three-directions')
             chosen_index = next(i for i, c in enumerate(concepts) if c['id']==review['selected_id'])
+            if concepts[chosen_index].get('motion_preview'):
+                from .theme_concept_dialog import MotionPreviewDialog
+                play_buttons=[b for b in dialog.findChildren(QPushButton) if b.text()=='播放完整动画 · 查看实际占比']
+                ready_concepts=[c for c in concepts if c.get('motion_preview')]
+                play_index=next(i for i,c in enumerate(ready_concepts) if c['id']==review['selected_id'])
+                click(play_buttons[play_index],'play complete direction animation',panel=False)
+                movie=dialog.findChild(MotionPreviewDialog)
+                check('full motion dialog opened',movie is not None and movie.isVisible())
+                seen=[];movie.movie.frameChanged.connect(seen.append);pump(1.2)
+                check('direction movie advances actual frames',len(set(seen))>2)
+                native_frame('direction-motion-playing')
+                movie.close();pump(.1)
             choose_buttons = [b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向']
             check('ordinary dialog has three choose buttons', len(choose_buttons)==3)
             click(choose_buttons[chosen_index], 'choose reviewed direction', panel=False)
@@ -262,6 +275,16 @@ def start(window, out):
             chosen = drafts.current.theme
             check('completed theme has nonempty name and id', bool(chosen.get('name')) and bool(chosen.get('id')))
             state('ready')
+            previous_operation=drafts.operation;previous_generation=drafts.current.generation
+            click(page.ai_retry_theme_code_button,'retry theme code from retained chosen candidate')
+            wait(lambda: drafts.operation!=previous_operation and drafts.phase in {'READY','FAILED'},
+                 100,'ordinary theme-code retry with new runtime evidence')
+            check('theme-code retry completes without stale candidate',drafts.phase=='READY'
+                and theme_hash(drafts.current.theme)==theme_hash(chosen)
+                and drafts.current.generation>previous_generation and drafts.is_valid())
+            result['theme_code_retry']=dict(previous_operation=previous_operation,new_operation=drafts.operation,
+                previous_generation=previous_generation,new_generation=drafts.current.generation,
+                retained_theme_hash=theme_hash(chosen),evidence=drafts.evidence)
             click(page.ai_apply_button, 'apply reviewed theme')
             check('ordinary apply button stores exact validated theme', theme_hash(theme_in_project())==theme_hash(chosen))
             page._seek(1.5)
