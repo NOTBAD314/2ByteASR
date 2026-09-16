@@ -1,0 +1,164 @@
+{
+  "limits": {
+    "generation": 4,
+    "repair": 6
+  },
+  "calls": [
+    {
+      "id": "3ae8f24d1e5c4953860cddd5787cf425",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "failed",
+      "started": 1789557074.028697,
+      "category": "structured_output_truncated",
+      "elapsed_seconds": 229.75,
+      "request_id": "845a119a40104b48bd9b263f3639ffcd",
+      "provider_request_id": "8b04374f-479f-4b8f-b4e7-17066c369499",
+      "usage": {
+        "prompt_tokens": 8343,
+        "completion_tokens": 23999,
+        "total_tokens": 32342,
+        "reasoning_tokens": 15136
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "bf709786f9294a74b77e02e9fa8638a4",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789557595.7226775,
+      "elapsed_seconds": 235.98399999999674,
+      "request_id": "0a2a05fb59bd4ec0a4b721202a335205",
+      "provider_request_id": "0f8a9e68-e735-444a-8de4-b917a6ff9dfe",
+      "usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 24776,
+        "total_tokens": 33116,
+        "reasoning_tokens": 14986
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "877a7125d0264768ac60fd968ac99a4d",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789557833.5800796,
+      "elapsed_seconds": 4.610000000000582,
+      "request_id": "4bae4ca78a164c97ab557fe41e4c1985",
+      "provider_request_id": "0843dbdc-8c7d-4391-bfcb-0aa452a6cf6c",
+      "usage": {
+        "prompt_tokens": 4558,
+        "completion_tokens": 567,
+        "total_tokens": 5125
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "879c7f0eb1cb412fb031d3099d98314e",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789558287.191684,
+      "elapsed_seconds": 214.60899999999674,
+      "request_id": "51c18cf13b014340901523b14bc5db48",
+      "provider_request_id": "46ad4539-ca44-429c-b321-cc91f6322918",
+      "usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 22911,
+        "total_tokens": 31251,
+        "reasoning_tokens": 11593
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "147f594ea50f4f37bd3359e6a15ff0eb",
+      "bucket": "repair",
+      "operation": "numeric_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789558502.1026344,
+      "elapsed_seconds": 1.9219999999913853,
+      "request_id": "8ba9dabc9c2d4689941b144f9583fc22",
+      "provider_request_id": "d4dafe3d-13cd-48b3-991a-e7ca778b2817",
+      "usage": {
+        "prompt_tokens": 450,
+        "completion_tokens": 42,
+        "total_tokens": 492
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "5a45adea2292417f8bfe4448131e92d7",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559623.8994904,
+      "elapsed_seconds": 237.29700000000594,
+      "request_id": "d0919c86939f49f9a81c6707b4cf3d82",
+      "provider_request_id": "cd303690-13e1-442c-a3fd-2a636f1f338d",
+      "usage": {
+        "prompt_tokens": 9191,
+        "completion_tokens": 23683,
+        "total_tokens": 32874,
+        "reasoning_tokens": 9770
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "0f1802b83f724848a5ca3ced8ceea57f",
+      "bucket": "repair",
+      "operation": "numeric_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559861.5955005,
+      "elapsed_seconds": 1.8279999999940628,
+      "request_id": "5b28ed860d5f4fd3b4b9c2f062e6e171",
+      "provider_request_id": "a0a68770-cf5c-401c-9a33-a75388982124",
+      "usage": {
+        "prompt_tokens": 562,
+        "completion_tokens": 106,
+        "total_tokens": 668
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "c0ffd50b73e74e23bdcaf1cee1656620",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559863.540414,
+      "elapsed_seconds": 1.7660000000032596,
+      "request_id": "b848bbb0f2854a94add50e93284a1f19",
+      "provider_request_id": "e1e8c182-a9d7-4ff3-a632-d5794569c6df",
+      "usage": {
+        "prompt_tokens": 4065,
+        "completion_tokens": 149,
+        "total_tokens": 4214
+      },
+      "actual_cost_usd": null
+    }
+  ],
+  "purpose": "Three preregistered normal-entry runs after offline fidelity and production fixes",
+  "prior_task_calls_separate": true,
+  "revision": {
+    "reason": "Measured shared reasoning/output ceiling; retain failed attempt, then three fixed production trials",
+    "previous_limit": 3,
+    "retained_calls": 1
+  }
+}

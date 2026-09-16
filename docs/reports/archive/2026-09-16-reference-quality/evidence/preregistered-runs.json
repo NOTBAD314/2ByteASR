@@ -1,0 +1,51 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "service_selection": "existing user default, no overrides",
+  "production_version": "caption-creative-source-6",
+  "output_tokens": 48000,
+  "thinking": "enabled by production visual-authorship policy",
+  "timeout_seconds": 600,
+  "raw_settings_sha256": "981624d762142c9c0cf464e840a5d812e60fdebe54c557a711aa12a0e6eda0ae",
+  "schema_sha256": "f69e6c0e7cb3ba34634f6fe6f8010864531a84568acfced4e3221f8f0f1bf3e8",
+  "guidance_sha256": "ae67a45809a29e93dfb48fe6b4f32747493758af94adc3fe5127dddaf73d2f2d",
+  "canvas": [
+    1920,
+    1080
+  ],
+  "cue_seconds": 6,
+  "reference_scene": "same synthetic corridor via ordinary current-frame capture; provider currently text-only",
+  "no_private_audit_prompt": true,
+  "no_best_of_selection": true,
+  "limits": {
+    "generation": 4,
+    "repair": 6
+  },
+  "rounds": [
+    {
+      "id": "round-2",
+      "prompt": "Minecraft像素风格",
+      "text": "为什么他觉得我要移花子了",
+      "environment": "source"
+    },
+    {
+      "id": "round-3",
+      "prompt": "Minecraft像素风格",
+      "text": "为什么他觉得我要移花子了",
+      "environment": "source"
+    },
+    {
+      "id": "round-4",
+      "prompt": "做成我的世界里方块搭建、红石机关、末影传送的像素动画字幕，画面和动作要精致完整。",
+      "text": "穿过这道门以后，我们终于找到了通往地面的出口",
+      "environment": "final independent EXE",
+      "production_version": "caption-creative-source-7",
+      "guidance_sha256": "db085c9ea2e70e2ae977696293666f992d4482f8132d4bba57483802bca5ac02",
+      "reason_for_change": "Both repeated source-6 trials failed visual review; add compact shared-coordinate material/carrier example and phase timing before final package trial. Not evidence of three identical-version successes.",
+      "example_validated": "Offline real renderer, phase cap corrected to400ms before any model receives example"
+    }
+  ],
+  "configured_timeout_seconds": 300,
+  "initial_diagnostic": "round-1: truncated at 23999 completion tokens; 15136 were reasoning",
+  "budget_revision_reason": "Measured shared reasoning/output ceiling; retain failed attempt, then three fixed production trials"
+}

@@ -1,0 +1,27 @@
+{
+  "model_calls": 0,
+  "candidates": [
+    {
+      "id": "A",
+      "css_exact": true,
+      "html_semantics_equal": true,
+      "motion_exact": true
+    },
+    {
+      "id": "B",
+      "css_exact": true,
+      "html_semantics_equal": true,
+      "motion_exact": true,
+      "retained_peer_hash_equal": true
+    },
+    {
+      "id": "C",
+      "css_exact": true,
+      "html_semantics_equal": true,
+      "motion_exact": true,
+      "retained_peer_hash_equal": true
+    }
+  ],
+  "all_texture_urls_preserved": true,
+  "visual_accepted": false
+}

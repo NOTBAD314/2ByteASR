@@ -1,0 +1,479 @@
+{
+  "rounds": [
+    {
+      "round": "round-1",
+      "request_id": "76792366c8354de7a514d50e02749ab8",
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "version": "caption-creative-source-6",
+      "first_technical_pass": 0,
+      "total_candidates": 3,
+      "technical_after_automatic_repair": 0,
+      "technical_after_offline_code_fix": null,
+      "model_repairs": 0,
+      "deterministic_repairs": 0,
+      "visual_accepted": 0,
+      "actual_usable": false,
+      "provider_seconds": 229.813,
+      "seconds_to_all_previews": null,
+      "local_review": {},
+      "remote_request_id": "8b04374f-479f-4b8f-b4e7-17066c369499",
+      "response_model": "deepseek-v4-pro",
+      "token_usage": {
+        "prompt_tokens": 8343,
+        "completion_tokens": 23999,
+        "total_tokens": 32342,
+        "reasoning_tokens": 15136
+      },
+      "actual_cost_usd": null,
+      "error": "AIProviderError: Provider未完整生成正文（finish_reason=length，正文27421字符）",
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "616cd452239bda9a61fe9854104abe0ccafb5451",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "c296b6d9822deb7fe5775d115f1d2ae88696c224c51364d01e45898595507830",
+        "source_file_count": 628,
+        "mode": "source"
+      }
+    },
+    {
+      "round": "round-2",
+      "request_id": "361bbdbfa1e6409986b5fbc2173093d9",
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "version": "caption-creative-source-6",
+      "first_technical_pass": 0,
+      "total_candidates": 3,
+      "technical_after_automatic_repair": 0,
+      "technical_after_offline_code_fix": 3,
+      "model_repairs": 1,
+      "deterministic_repairs": 1,
+      "visual_accepted": 0,
+      "actual_usable": false,
+      "provider_seconds": 235.984,
+      "seconds_to_all_previews": 244.437,
+      "local_review": {
+        "manifest_hash": "201060771ada5d8d4b9d4b36ac6c2a2ebab556990f88cf3c9a652a466515b411",
+        "selected_id": "",
+        "candidates": [
+          {
+            "id": "grass-block-scene",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "有三面方块，但草土石几乎是纯色面，木牌远小于正文且文字低对比溢出；入场约0.3秒仓促完成，退出挤在最后约0.06秒。未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 5,
+              "color": 4,
+              "material": 2,
+              "composition": 2,
+              "typography": 2
+            }
+          },
+          {
+            "id": "redstone-mechanism",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "台座有厚度但没有石纹，电路未连接远处活塞和文字，绿色正文与小面板溢出发光；只有电路透明变化和快速入退，主体结构仍分离。未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 5,
+              "color": 4,
+              "material": 2,
+              "composition": 2,
+              "typography": 2
+            }
+          },
+          {
+            "id": "obsidian-portal",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "扁平大紫矩形和青色圆点，门框无厚度、砖块材质或底座，正文成为顶部条幅而非门内构图。保持段只有珍珠轻微运动，未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 5,
+              "color": 4,
+              "material": 2,
+              "composition": 2,
+              "typography": 2
+            }
+          }
+        ]
+      },
+      "remote_request_id": "0f8a9e68-e735-444a-8de4-b917a6ff9dfe",
+      "response_model": "deepseek-v4-pro",
+      "token_usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 24776,
+        "total_tokens": 33116,
+        "reasoning_tokens": 14986
+      },
+      "actual_cost_usd": null,
+      "error": null,
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "c433c79adc6f6626f05509783b5b9a01ecf8b1f6",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "9f7f74e152ff45525840f5a51085d4fd0086ff80d7ca5595aaeed44885643047",
+        "source_file_count": 628,
+        "mode": "source"
+      }
+    },
+    {
+      "round": "round-3",
+      "request_id": "df1ba0e8931544fcaf424592a3d079b8",
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "version": "caption-creative-source-6",
+      "first_technical_pass": 1,
+      "total_candidates": 3,
+      "technical_after_automatic_repair": 3,
+      "technical_after_offline_code_fix": null,
+      "model_repairs": 1,
+      "deterministic_repairs": 1,
+      "visual_accepted": 0,
+      "actual_usable": false,
+      "provider_seconds": 214.609,
+      "seconds_to_all_previews": 260.922,
+      "local_review": {
+        "manifest_hash": "306c87fb190971c4c7ca21f9ea1971e8b2fdf3ef2603f5dc9364a2d660c863d1",
+        "selected_id": "",
+        "candidates": [
+          {
+            "id": "minecraft-grass-block",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "主体仅是小方块和小木牌，文字拥挤溢出，底部无关大条带；少量抖动不构成完整丰富设计。 未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 4,
+              "color": 4,
+              "material": 2,
+              "composition": 1,
+              "typography": 1
+            }
+          },
+          {
+            "id": "minecraft-redstone-machine",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "小平板、红虚线与正文彼此分离，没有平台体积、石纹或机械联动。 未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 4,
+              "color": 4,
+              "material": 2,
+              "composition": 1,
+              "typography": 1
+            }
+          },
+          {
+            "id": "minecraft-obsidian-portal",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "门框残缺且扁平，正文挤成单字长列穿出门框；粒子和珍珠不能补足空间构图。 未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 4,
+              "color": 4,
+              "material": 2,
+              "composition": 1,
+              "typography": 1
+            }
+          }
+        ]
+      },
+      "remote_request_id": "46ad4539-ca44-429c-b321-cc91f6322918",
+      "response_model": "deepseek-v4-pro",
+      "token_usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 22911,
+        "total_tokens": 31251,
+        "reasoning_tokens": 11593
+      },
+      "actual_cost_usd": null,
+      "error": null,
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "775ef291b8cffcc8865638fbbb3da8fb4c14da7f",
+        "git_dirty": true,
+        "build_time": "not-built",
+        "build_channel": "stable",
+        "packaged": false,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+        "source_sha256": "e02a935a66383bd74a4584255cadff8f19d571d7e388f196c3ff6c1e24f93d45",
+        "source_file_count": 628,
+        "mode": "source"
+      }
+    },
+    {
+      "round": "round-4",
+      "request_id": "540a80a4891e42bcae11a41c376a3f7e",
+      "provider": {
+        "service": "deepseek",
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "transport": "openai_compatible",
+        "endpoint_host": "api.deepseek.com"
+      },
+      "version": "caption-creative-source-7",
+      "first_technical_pass": 0,
+      "total_candidates": 3,
+      "technical_after_automatic_repair": 1,
+      "technical_after_offline_code_fix": null,
+      "model_repairs": 2,
+      "deterministic_repairs": 1,
+      "visual_accepted": 0,
+      "actual_usable": false,
+      "provider_seconds": 237.297,
+      "seconds_to_all_previews": 257.969,
+      "local_review": {
+        "manifest_hash": "b68234c652a53af8c1a76173198c784a24d04cfddd2db27dc793fd5471397992",
+        "selected_id": "",
+        "candidates": [
+          {
+            "id": "minecraft_grass_block",
+            "pixels_inspected": false,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "技术未通过：MaterialContract使用不支持的后代/:nth-child绑定。原始完整HTML/CSS/SVG/动作保留；没有运行证据，不判视觉通过。",
+            "continuous_frames_inspected": 0,
+            "scores": {}
+          },
+          {
+            "id": "minecraft_redstone_machine",
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "已看144帧和主体/无字大图。平面灰褐底座、断续红线及圆点缺少石纹、厚度和机关连接，文字牌窄小且末行伸出面板。虽有面板翻入/翻出和红点脉冲，整体仍是粗略草图，未达到参考水准。",
+            "continuous_frames_inspected": 144,
+            "scores": {
+              "theme": 4,
+              "color": 3,
+              "material": 1,
+              "composition": 2,
+              "typography": 2
+            }
+          },
+          {
+            "id": "minecraft_end_portal",
+            "pixels_inspected": false,
+            "reviewer": "Astra",
+            "accepted": false,
+            "notes": "技术未通过：MotionSpec写了未支持的textShadow插值；自动修复违反限定路径而被拒。保留原文，不能将没有完整预览的原稿称作可用。",
+            "continuous_frames_inspected": 0,
+            "scores": {}
+          }
+        ]
+      },
+      "remote_request_id": "cd303690-13e1-442c-a3fd-2a636f1f338d",
+      "response_model": "deepseek-v4-pro",
+      "token_usage": {
+        "prompt_tokens": 9191,
+        "completion_tokens": 23683,
+        "total_tokens": 32874,
+        "reasoning_tokens": 9770
+      },
+      "actual_cost_usd": null,
+      "error": null,
+      "identity": {
+        "app_version": "0.2.0",
+        "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+        "git_dirty": true,
+        "build_time": "2026-09-16T11:44:28Z",
+        "build_channel": "reference-quality-acceptance",
+        "packaged": true,
+        "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+        "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+        "source_file_count": 628,
+        "mode": "packaged"
+      }
+    }
+  ],
+  "call_count": 8,
+  "generation_calls": 4,
+  "repair_calls": 4,
+  "reported_total_tokens": 140082,
+  "actual_cost_usd": null,
+  "cost_note": "Provider未返回计费金额，实际账单未知；未知不按零计",
+  "calls": [
+    {
+      "id": "3ae8f24d1e5c4953860cddd5787cf425",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "failed",
+      "started": 1789557074.028697,
+      "category": "structured_output_truncated",
+      "elapsed_seconds": 229.75,
+      "request_id": "845a119a40104b48bd9b263f3639ffcd",
+      "provider_request_id": "8b04374f-479f-4b8f-b4e7-17066c369499",
+      "usage": {
+        "prompt_tokens": 8343,
+        "completion_tokens": 23999,
+        "total_tokens": 32342,
+        "reasoning_tokens": 15136
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "bf709786f9294a74b77e02e9fa8638a4",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789557595.7226775,
+      "elapsed_seconds": 235.98399999999674,
+      "request_id": "0a2a05fb59bd4ec0a4b721202a335205",
+      "provider_request_id": "0f8a9e68-e735-444a-8de4-b917a6ff9dfe",
+      "usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 24776,
+        "total_tokens": 33116,
+        "reasoning_tokens": 14986
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "877a7125d0264768ac60fd968ac99a4d",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789557833.5800796,
+      "elapsed_seconds": 4.610000000000582,
+      "request_id": "4bae4ca78a164c97ab557fe41e4c1985",
+      "provider_request_id": "0843dbdc-8c7d-4391-bfcb-0aa452a6cf6c",
+      "usage": {
+        "prompt_tokens": 4558,
+        "completion_tokens": 567,
+        "total_tokens": 5125
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "879c7f0eb1cb412fb031d3099d98314e",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789558287.191684,
+      "elapsed_seconds": 214.60899999999674,
+      "request_id": "51c18cf13b014340901523b14bc5db48",
+      "provider_request_id": "46ad4539-ca44-429c-b321-cc91f6322918",
+      "usage": {
+        "prompt_tokens": 8340,
+        "completion_tokens": 22911,
+        "total_tokens": 31251,
+        "reasoning_tokens": 11593
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "147f594ea50f4f37bd3359e6a15ff0eb",
+      "bucket": "repair",
+      "operation": "numeric_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789558502.1026344,
+      "elapsed_seconds": 1.9219999999913853,
+      "request_id": "8ba9dabc9c2d4689941b144f9583fc22",
+      "provider_request_id": "d4dafe3d-13cd-48b3-991a-e7ca778b2817",
+      "usage": {
+        "prompt_tokens": 450,
+        "completion_tokens": 42,
+        "total_tokens": 492
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "5a45adea2292417f8bfe4448131e92d7",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559623.8994904,
+      "elapsed_seconds": 237.29700000000594,
+      "request_id": "d0919c86939f49f9a81c6707b4cf3d82",
+      "provider_request_id": "cd303690-13e1-442c-a3fd-2a636f1f338d",
+      "usage": {
+        "prompt_tokens": 9191,
+        "completion_tokens": 23683,
+        "total_tokens": 32874,
+        "reasoning_tokens": 9770
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "0f1802b83f724848a5ca3ced8ceea57f",
+      "bucket": "repair",
+      "operation": "numeric_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559861.5955005,
+      "elapsed_seconds": 1.8279999999940628,
+      "request_id": "5b28ed860d5f4fd3b4b9c2f062e6e171",
+      "provider_request_id": "a0a68770-cf5c-401c-9a33-a75388982124",
+      "usage": {
+        "prompt_tokens": 562,
+        "completion_tokens": 106,
+        "total_tokens": 668
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "c0ffd50b73e74e23bdcaf1cee1656620",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789559863.540414,
+      "elapsed_seconds": 1.7660000000032596,
+      "request_id": "b848bbb0f2854a94add50e93284a1f19",
+      "provider_request_id": "e1e8c182-a9d7-4ff3-a632-d5794569c6df",
+      "usage": {
+        "prompt_tokens": 4065,
+        "completion_tokens": 149,
+        "total_tokens": 4214
+      },
+      "actual_cost_usd": null
+    }
+  ]
+}

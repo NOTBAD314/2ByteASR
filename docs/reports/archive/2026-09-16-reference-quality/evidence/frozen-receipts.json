@@ -1,0 +1,166 @@
+[
+  {
+    "run": "frozen-reference-A",
+    "passed": true,
+    "source_settings_unchanged": true,
+    "phases": [
+      {
+        "phase": "generate",
+        "passed": true,
+        "checks": 10,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      },
+      {
+        "phase": "reopen",
+        "passed": true,
+        "checks": 7,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      }
+    ]
+  },
+  {
+    "run": "frozen-reference-B",
+    "passed": true,
+    "source_settings_unchanged": true,
+    "phases": [
+      {
+        "phase": "generate",
+        "passed": true,
+        "checks": 10,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      },
+      {
+        "phase": "reopen",
+        "passed": true,
+        "checks": 7,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      }
+    ]
+  },
+  {
+    "run": "frozen-reference-C",
+    "passed": true,
+    "source_settings_unchanged": true,
+    "phases": [
+      {
+        "phase": "generate",
+        "passed": true,
+        "checks": 10,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      },
+      {
+        "phase": "reopen",
+        "passed": true,
+        "checks": 7,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      }
+    ]
+  },
+  {
+    "run": "frozen-reference-chooser",
+    "passed": true,
+    "source_settings_unchanged": true,
+    "phases": [
+      {
+        "phase": "generate",
+        "passed": true,
+        "checks": 46,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      },
+      {
+        "phase": "reopen",
+        "passed": true,
+        "checks": 7,
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "a1d274ea949f56c8f6b06b6aa4eb7379e754af6d",
+          "git_dirty": true,
+          "build_time": "2026-09-16T11:44:28Z",
+          "build_channel": "reference-quality-acceptance",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\reference-quality-20260916-r1\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "906cfcf5b32ab987cc7d52db8bee7ef0ff816a13415d89ac4e7ae619e5695229",
+          "source_file_count": 628,
+          "mode": "packaged"
+        }
+      }
+    ]
+  }
+]

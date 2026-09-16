@@ -1,0 +1,187 @@
+{
+  "root": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916",
+  "freed_logical_file_bytes": 2292355915,
+  "targets": [
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\composed-example-tests\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-A\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 50821524,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-A\\temp",
+      "before_bytes": 243921781,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-B\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 62827527,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-B\\temp",
+      "before_bytes": 160952542,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-C\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 45918000,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-C\\temp",
+      "before_bytes": 241737207,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-chooser\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 67245091,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\frozen-reference-chooser\\temp",
+      "before_bytes": 256155050,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-A-02\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 50821524,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-A-02\\temp",
+      "before_bytes": 242688765,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-A\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-B\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 62827527,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-B\\temp",
+      "before_bytes": 160985323,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-C\\local\\2ByteASR\\SubtitleStudio\\advanced-overlay-cache",
+      "before_bytes": 45918000,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\import-C\\temp",
+      "before_bytes": 159811420,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\placement-native-02\\temp",
+      "before_bytes": 53192796,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\placement-native-03\\temp",
+      "before_bytes": 53191632,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\placement-native\\temp",
+      "before_bytes": 53247192,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\pyinstaller",
+      "before_bytes": 51447242,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\reasoning-budget-tests\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\regressions\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\relink-regressions\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\restored-round-2\\temp",
+      "before_bytes": 53073277,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\round-1\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\round-2\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\round-3\\temp",
+      "before_bytes": 53144802,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\round-4\\temp",
+      "before_bytes": 69369055,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\svg-paint-tests\\temp",
+      "before_bytes": 0,
+      "after_bytes": 0,
+      "error": null
+    },
+    {
+      "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\reference-quality-20260916\\user-source-restored\\temp",
+      "before_bytes": 53058638,
+      "after_bytes": 0,
+      "error": null
+    }
+  ],
+  "preserved": "Original works, HTML/JSON, model prompts/responses/ledgers, all unique images/videos and fixture media; no user folders or default packages targeted"
+}

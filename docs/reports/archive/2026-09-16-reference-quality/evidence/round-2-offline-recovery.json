@@ -1,0 +1,38 @@
+{
+  "model_calls": 0,
+  "candidates": [
+    {
+      "id": "grass-block-scene",
+      "source_hash": "e79dbb5f7dac11e957e79a51b42a6f97987ef8e5b5dede9b0aa3f6cc444b677a",
+      "fields_equal": {
+        "cueCss": true,
+        "stageCss": true,
+        "motionSpec": false
+      },
+      "html_semantics_equal": true
+    },
+    {
+      "id": "redstone-mechanism",
+      "source_hash": "46215c8a6c7667a12dff1adabb091c5fc640c1a57f8f0d7659624d628770c56b",
+      "fields_equal": {
+        "cueCss": true,
+        "stageCss": true,
+        "motionSpec": true
+      },
+      "html_semantics_equal": true
+    },
+    {
+      "id": "obsidian-portal",
+      "source_hash": "5d26f9c733ca253d1d53db3760e9ef6cd3cf71acdddedf6bd19b33f7c52a648d",
+      "fields_equal": {
+        "cueCss": true,
+        "stageCss": true,
+        "motionSpec": true
+      },
+      "html_semantics_equal": true
+    }
+  ],
+  "technical_after_code_fix": 3,
+  "visual_accepted": 0,
+  "candidate_A_motion_note": "四条复合选择器 .particle.p1..p4 被既有确定性转换改为 .p1..p4，DOM目标集合相同；属性/数值/相位/时序不变。不是删动作。"
+}

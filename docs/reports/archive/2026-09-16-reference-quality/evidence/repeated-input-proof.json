@@ -1,0 +1,17 @@
+{
+  "equal_except_instance_paths": true,
+  "rows": [
+    {
+      "round": 2,
+      "prompt_sha256": "5df99ab645b8a3bc562400102ff8e47c06ce127dbb929439d8501de9b03025f9",
+      "normalized_instance_paths_sha256": "dc6d8a063ed8d0e68f7259566095bb77cc41524ee93a7698e82e1d67c01f98ff",
+      "bytes": 28283
+    },
+    {
+      "round": 3,
+      "prompt_sha256": "23c111bb42e35a5094a1b3884ac3311f96af0124122d96a51b27d97d37392b3d",
+      "normalized_instance_paths_sha256": "dc6d8a063ed8d0e68f7259566095bb77cc41524ee93a7698e82e1d67c01f98ff",
+      "bytes": 28283
+    }
+  ]
+}

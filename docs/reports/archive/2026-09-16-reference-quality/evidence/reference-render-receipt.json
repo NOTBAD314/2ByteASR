@@ -1,0 +1,953 @@
+[
+  {
+    "id": "A",
+    "theme_id": "minecraft-grass-islet",
+    "source_hash": "4c67bb11f245df30dbe8b163345ffd91c955ab9aede10aab031b361f8ad95812",
+    "fields_unchanged": {
+      "cueHtml": true,
+      "cueCss": true,
+      "stageHtml": true,
+      "stageCss": true,
+      "motionSpec": true,
+      "assets": true,
+      "appearance": true
+    },
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1,
+    "fonts_ready": true,
+    "text_runs": [
+      {
+        "text": "这次终于找到出口了",
+        "rect": [
+          341.5,
+          569.40625,
+          585,
+          73.1875
+        ],
+        "opacity": 1,
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+        "fontSize": "60px",
+        "fontWeight": "400",
+        "color": "rgb(255, 240, 200)",
+        "textFillColor": "rgb(255, 240, 200)",
+        "textStrokeWidth": "0px",
+        "textStrokeColor": "rgb(255, 240, 200)",
+        "paintOrder": "stroke",
+        "whiteSpace": "pre-wrap",
+        "lineHeight": "73.2px",
+        "composition": [
+          {
+            "class": "a-sign-motion",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "wt-frame",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "none",
+            "overflow": "hidden",
+            "mixBlendMode": "normal"
+          }
+        ]
+      }
+    ],
+    "roots": [
+      {
+        "selector": "html",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": "body",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-frame",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-stage",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-placement",
+        "missing": true
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": "[data-caption-text]",
+        "rect": [
+          341.5,
+          569.40625,
+          585,
+          73.1875
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "60px",
+        "fontFamily": "\"Cubic 11\", \"Source Han Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      }
+    ],
+    "missing_svg_ids": [],
+    "script_errors": [],
+    "frames": [
+      {
+        "time_ms": 150,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 750,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 1500,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 3000,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5400,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5850,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      }
+    ]
+  },
+  {
+    "id": "B",
+    "theme_id": "minecraft-redstone-lift",
+    "source_hash": "843f6b79ac3193065a4e998842150af92636497c56bdecf25b0801d73a14d92e",
+    "fields_unchanged": {
+      "cueHtml": true,
+      "cueCss": true,
+      "stageHtml": true,
+      "stageCss": true,
+      "motionSpec": true,
+      "assets": true,
+      "appearance": true
+    },
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1,
+    "fonts_ready": true,
+    "text_runs": [
+      {
+        "text": "这次终于找到出口了",
+        "rect": [
+          1142,
+          493.84375,
+          504,
+          68.3125
+        ],
+        "opacity": 1,
+        "fontFamily": "\"Source Han Sans SC Heavy\", \"Source Han Sans SC\"",
+        "fontSize": "56px",
+        "fontWeight": "900",
+        "color": "rgb(255, 242, 213)",
+        "textFillColor": "rgb(255, 242, 213)",
+        "textStrokeWidth": "0px",
+        "textStrokeColor": "rgb(255, 242, 213)",
+        "paintOrder": "stroke",
+        "whiteSpace": "pre-wrap",
+        "lineHeight": "68.32px",
+        "composition": [
+          {
+            "class": "b-carrier",
+            "clipPath": "inset(0%)",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "wt-frame",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "none",
+            "overflow": "hidden",
+            "mixBlendMode": "normal"
+          }
+        ]
+      }
+    ],
+    "roots": [
+      {
+        "selector": "html",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": "body",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-frame",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-stage",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-placement",
+        "missing": true
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": "[data-caption-text]",
+        "rect": [
+          1142,
+          493.84375,
+          504,
+          68.3125
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "56px",
+        "fontFamily": "\"Source Han Sans SC Heavy\", \"Source Han Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      }
+    ],
+    "missing_svg_ids": [],
+    "script_errors": [],
+    "frames": [
+      {
+        "time_ms": 150,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 750,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 1500,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 3000,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5400,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5850,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      }
+    ]
+  },
+  {
+    "id": "C",
+    "theme_id": "minecraft-ender-gate",
+    "source_hash": "6d31a516d41adc312bb76a481c6d769ba6e926b45eb81ffc42803d96995874da",
+    "fields_unchanged": {
+      "cueHtml": true,
+      "cueCss": true,
+      "stageHtml": true,
+      "stageCss": true,
+      "motionSpec": true,
+      "assets": true,
+      "appearance": true
+    },
+    "viewport": [
+      1920,
+      1080
+    ],
+    "dpr": 1,
+    "fonts_ready": true,
+    "text_runs": [
+      {
+        "text": "这次终于找到出口了",
+        "rect": [
+          1228,
+          459.6875,
+          360,
+          168.625
+        ],
+        "opacity": 1,
+        "fontFamily": "\"ZCOOL QingKe HuangYou\", \"Source Han Sans SC\"",
+        "fontSize": "68px",
+        "fontWeight": "400",
+        "color": "rgb(245, 234, 255)",
+        "textFillColor": "rgb(245, 234, 255)",
+        "textStrokeWidth": "0px",
+        "textStrokeColor": "rgb(245, 234, 255)",
+        "paintOrder": "stroke",
+        "whiteSpace": "pre-wrap",
+        "lineHeight": "84.32px",
+        "composition": [
+          {
+            "class": "c-caption-motion",
+            "clipPath": "inset(0%)",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "matrix(1, 0, 0, 1, 0, 0)",
+            "overflow": "visible",
+            "mixBlendMode": "normal"
+          },
+          {
+            "class": "wt-frame",
+            "clipPath": "none",
+            "maskImage": "none",
+            "transform": "none",
+            "overflow": "hidden",
+            "mixBlendMode": "normal"
+          }
+        ]
+      }
+    ],
+    "roots": [
+      {
+        "selector": "html",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": "body",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-frame",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "hidden"
+      },
+      {
+        "selector": ".wt-stage",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": ".wt-placement",
+        "missing": true
+      },
+      {
+        "selector": ".wt-cue",
+        "rect": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "16px",
+        "fontFamily": "\"Noto Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "0px",
+        "bottom": "0px",
+        "left": "0px",
+        "right": "0px",
+        "animation": "none",
+        "display": "block",
+        "overflow": "visible"
+      },
+      {
+        "selector": "[data-caption-text]",
+        "rect": [
+          1228,
+          459.6875,
+          360,
+          168.625
+        ],
+        "background": "rgba(0, 0, 0, 0)",
+        "opacity": "1",
+        "transform": "none",
+        "fontSize": "68px",
+        "fontFamily": "\"ZCOOL QingKe HuangYou\", \"Source Han Sans SC\"",
+        "clipPath": "none",
+        "gsap": {
+          "rotation": 0,
+          "xPercent": 0,
+          "yPercent": 0,
+          "scaleX": 1,
+          "scaleY": 1
+        },
+        "top": "auto",
+        "bottom": "auto",
+        "left": "auto",
+        "right": "auto",
+        "animation": "none",
+        "display": "inline-block",
+        "overflow": "visible"
+      }
+    ],
+    "missing_svg_ids": [],
+    "script_errors": [],
+    "frames": [
+      {
+        "time_ms": 150,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 750,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 1500,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 3000,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5400,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      },
+      {
+        "time_ms": 5850,
+        "archive_imported_mae": 0.0,
+        "identical": true,
+        "live_production_visible_mae": 0.0
+      }
+    ]
+  }
+]

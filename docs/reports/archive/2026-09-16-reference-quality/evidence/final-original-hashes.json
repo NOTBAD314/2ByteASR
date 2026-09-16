@@ -1,0 +1,62 @@
+[
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\A\\theme.json",
+    "sha256": "999d3b2d5c1f37025528edf289d01512ad5de827c93b5666af83d9da8642ddba",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\A\\theme.html",
+    "sha256": "82b2a8adaa2b20cc92207983cc059432d0d124daebee35ce485863c87ec6e120",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\A\\motion.mp4",
+    "sha256": "31d187e81e0ac460dfbd224d39e859f7081b1a9e4216063791124dbe1f4efae9",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\A\\motion.gif",
+    "sha256": "3726b977d1fd6d0007d660e11972fb4e3f5cdb3303796b3954404d1db5a7cc71",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\B\\theme.json",
+    "sha256": "184e4e69ef1ba8aa4fe5d75150cf3632cd17a83a8bb409464e0fa5e1756ec57f",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\B\\theme.html",
+    "sha256": "f0304660633e86b190e24fe5ea8e8ac8e86d5238a1d03829720d17448ac5504b",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\B\\motion.mp4",
+    "sha256": "7e3883d7b129f1f84072a61ac68318bd4533ff0fd35b417c2af15574c6625f07",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\B\\motion.gif",
+    "sha256": "054993923239618a852436ed8c7e638fb7eb89f1c57c4301efd8eb501d614a07",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\C\\theme.json",
+    "sha256": "fee6fd7367122d8345ff4f552ba35ab6a66738a6d8cc30b6c28add3618d2e475",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\C\\theme.html",
+    "sha256": "d89d1531b0abac2cfe03bb2a371b7a5be91fbcc447f8329296598adc67ea5e6c",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\C\\motion.mp4",
+    "sha256": "bb8babd4950387180d3e01aaab0dc3640322ce1f81d76d0a245ba77b9268580e",
+    "unchanged": true
+  },
+  {
+    "path": "dist\\minecraft-acceptance-20260916-r3\\作品\\最终新生成\\C\\motion.gif",
+    "sha256": "4334f51e078b676c5ba537bef727ddd9cc1d1959c02991f21d18bf5baa69ce4b",
+    "unchanged": true
+  }
+]
