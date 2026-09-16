@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-16最终独立包0108cca验证：原任务同路径空工程→完整1127条交接、正常编辑保存、新进程重开、实际原生播放通过；恢复副本幂等。源码真实GPU前74秒首批48.407秒显示临时证据，worker52.096秒退出，非等全部结束才显示；该探针只启动stage4，不能当整任务百分比或API重叠证明。FireRed整片batch1旧209.581→新208.084秒、结果hash完全一致；batch2 146.362秒但3窗口文本变化，默认仍1。完整外部API比较用户跳过；旧CPU/RSS测量无效。冻结stage9旧离线模拟契约不兼容仍失败，证据保留。
+
 2026-09-16识别交付修复：可选stage6显式skipped；degraded_success与成功共用工程交接，stage11包含工程落盘。Studio热缓存以路径+文件身份校验，避免同路径后台写入后仍显示空对象。报告恢复以原工程优先，恢复副本由报告hash寻址，不覆盖后续编辑；完成页提供恢复入口。API音频转写现在拥有独立进程、有界HTTP队列与取消后的子树退出。API与独立FireRed可通过原parallel_gpu_asr开关重叠，准入观察GPU/CPU负载、显存及RAM；强制对齐与全文处理保留文字依赖。实际API重叠比较本轮按用户要求跳过，不能宣称完成性能验收。FireRed默认batch1完整覆盖80窗口；实测batch2虽快但存在文本差异，未设为默认。批次进度发布真实临时文本、稳定ID与音频范围，最终字幕仍经全流程汇合。
 
 2026-09-15 CLI 预算收口：provider_input_budget 分开记录输入字符/UTF8、序列化大小、输入与输出 token 预留及经过 processes.canonical_subprocess_command 的实际 Windows UTF16 命令长度。Grok prompt-file、agy 单 user event stdin、Codex stdin 复用 CLIProvider 进程边界。broker 每个 CLI 请求独立适配器进程/诊断状态，Windows Job Object 绑定进程树，退出后清理短输入目录。polishing/grouping 按最终 messages/schema 装箱，整条异常仅局部回退，子批次沿原外层并发池顺序执行，共用线程安全重试池。polish-v32 / correction-edits-v3-coverage 要求完整同序 checked_ids，版本化失效旧成功缓存，不删除旧数据。成功子批次独立复用、取消后不得写入阶段或批次缓存。联网必须有完成的搜索工具结果及逐条检查ID；候选引用当前完整证据，保留全局频率而不重复抄上下文，全局合并拒绝矛盾映射。百炼由同一HTTP边界使用同host/模型的官方DashScope来源元数据，不把模型自述当检索证据。核验/校对汇总写入报告与既有 generation_metadata，完成页默认展开并提供复用成功工作的重试。真实Grok正常UI完成6批搜索与6批/96条校对，保存新进程重开通过；失败重试复用全部已成功校对，详细证据见本轮计划。

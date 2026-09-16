@@ -1,5 +1,7 @@
 # 历史报告归档索引（docs/reports/archive/）
 
+- 2026-09-16 · [识别交接、FireRed测量与有限设计比较](2026-09-16-recognition-design/README.md) · `unique`：同路径热缓存1127条恢复闭环、实际GPU批次增量、同素材FireRed三条件、6生成/2重做有限比较、最终EXE新作应用重开及真实视频导出；普通短输入审美稳定性与API实际重叠未过。
+
 - 2026-09-16 · [认可原作还原与普通生成质量](2026-09-16-reference-quality/README.md) · `unique`：同原稿18点像素对照、失败请求匹配、受控纹理恢复、4生成/4修复全账、三轮未达视觉标准与独立包原作闭环；目标B未完成。
 
 - 2026-09-16 · [Minecraft同题生成与MotionSpec取证](2026-09-16-minecraft-motion/README.md) · `unique`：8aa7原件链路、500ms边界伪冲突、真实调用与视觉拒绝记录、完整方向动画及独立包验证。
