@@ -118,7 +118,9 @@ class VideoSegment:
             raise ValueError(f"segment {self.id} has empty timeline range")
         source_dur = self.source_out_ms - self.source_in_ms
         timeline_dur = self.timeline_out_ms - self.timeline_in_ms
-        if abs(source_dur - timeline_dur) > 1:
+        # A projected variable-rate clip already has an authored timeline
+        # duration. Only fill missing legacy timing, never force it to 1x.
+        if timeline_dur == 0 and source_dur > 0:
             self.timeline_out_ms = self.timeline_in_ms + source_dur
 
     def to_dict(self) -> dict[str, Any]:
@@ -745,7 +747,7 @@ def split_at_playhead(sequence: EditSequence, playhead_ms: int) -> EditSequence:
         return result
     if time <= segment.timeline_in_ms + MIN_SEGMENT_MS or time >= segment.timeline_out_ms - MIN_SEGMENT_MS:
         return result
-    offset = time - segment.timeline_in_ms
+    offset = round((time - segment.timeline_in_ms) * segment.source_duration_ms / max(1, segment.duration_ms))
     left = copy.deepcopy(segment)
     right = copy.deepcopy(segment)
     left.source_out_ms = segment.source_in_ms + offset

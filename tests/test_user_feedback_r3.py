@@ -57,6 +57,22 @@ def test_nonlast_primary_delete_leaves_gap_and_cues(project):
  assert sequence_of(p).segments[0].timeline_in_ms==3000 and p.cues==before
  assert len(p.video_tracks)==2
 
+
+def test_primary_last_delete_preserves_other_speed_trim_transform_and_mapping(project,tmp_path):
+ from twobyteasr.studio_sequence_mapper import timeline_to_source,source_to_timeline
+ p=project;t=p.video_tracks[1];c=t.clips[0]
+ c.source_in_ms=1000;c.source_out_ms=5000;c.timeline_in_ms=3000;c.timeline_out_ms=5000;c.playback_rate=2
+ c.transform.rotation=17;sync_linked_av_contract(p)
+ before=copy.deepcopy(c);audio=copy.deepcopy(p.audio_tracks[1].clips)
+ stack=QUndoStack();stack.push(DeleteTrackCommand(p,'video',p.video_tracks[0].id,clip_ids=[p.video_tracks[0].clips[0].id]))
+ assert p.video_tracks[0].clips==[before] and p.audio_tracks[0].clips==audio
+ save_project(p,tmp_path/'promoted.2byteproj');q=load_project(tmp_path/'promoted.2byteproj')
+ assert q.video_tracks[0].clips==[before] and q.audio_tracks[0].clips==audio
+ seq=sequence_of(q);assert (seq.segments[0].timeline_in_ms,seq.segments[0].timeline_out_ms)==(3000,5000)
+ assert timeline_to_source(seq,4000).source_ms==3000
+ assert source_to_timeline(seq,3000).timeline_ms==4000
+ stack.undo();assert len(p.video_tracks)==2 and p.video_tracks[1].clips==[before]
+
 def test_detached_audio_and_locked_pair(project):
  p=project;t=p.video_tracks[1];g=p.av_track_groups[1];a=next(t for t in p.audio_tracks if t.id==g.audio_track_id)
  a.locked=True

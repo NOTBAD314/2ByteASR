@@ -25,7 +25,7 @@ def timeline_to_source(sequence: EditSequence, timeline_ms: int) -> MappedTime |
     offset = min(segment.duration_ms, max(0, time - segment.timeline_in_ms))
     return MappedTime(
         timeline_ms=time,
-        source_ms=segment.source_in_ms + offset,
+        source_ms=segment.source_in_ms + round(offset * segment.source_duration_ms / max(1, segment.duration_ms)),
         segment_id=segment.id,
         source_path=segment.source_path or sequence.source_path,
     )
@@ -40,7 +40,7 @@ def source_to_timeline(sequence: EditSequence, source_ms: int, *, segment: Video
         ):
             offset = min(item.source_duration_ms, max(0, time - item.source_in_ms))
             return MappedTime(
-                timeline_ms=item.timeline_in_ms + offset,
+                timeline_ms=item.timeline_in_ms + round(offset * item.duration_ms / max(1, item.source_duration_ms)),
                 source_ms=time,
                 segment_id=item.id,
                 source_path=item.source_path or sequence.source_path,
@@ -131,8 +131,9 @@ def export_source_slices(
         overlap_out = min(end, segment.timeline_out_ms)
         if overlap_out <= overlap_in:
             continue
-        source_in = segment.source_in_ms + (overlap_in - segment.timeline_in_ms)
-        source_out = segment.source_in_ms + (overlap_out - segment.timeline_in_ms)
+        rate = segment.source_duration_ms / max(1, segment.duration_ms)
+        source_in = segment.source_in_ms + (overlap_in - segment.timeline_in_ms) * rate
+        source_out = segment.source_in_ms + (overlap_out - segment.timeline_in_ms) * rate
         slices.append((source_in / 1000.0, source_out / 1000.0))
     return slices
 
