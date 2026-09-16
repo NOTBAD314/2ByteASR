@@ -99,3 +99,18 @@ def test_responses_single_http_request_sse_or_same_response_json(monkeypatch,str
     assert result=='{"作品":"方块"}' and len(sent)==1 and closed
     assert sent[0]['json']['stream'] is True and 'temperature' not in sent[0]['json']
     assert get_last_llm_response_diagnostics()['total_tokens']==100
+
+
+def test_responses_fine_grained_events_allow_overhead_but_bound_body():
+    from twobyteasr.provider_stream import responses_body,StreamProtocolError
+    # Reproduce the measured 15k-event, >4MiB envelope with a tiny body.
+    packets=response_events(text='a'*16000)
+    events=[packets[0]]+[dict(type='response.output_text.delta',delta='a',obfuscation='x'*250) for _ in range(16000)]+[packets[-1]]
+    raw=''.join('data: '+json.dumps(e)+'\n\n' for e in events).encode()
+    diagnostic={}
+    assert len(raw)>4*1024*1024
+    assert responses_body([raw],diagnostic)=='a'*16000
+    with pytest.raises(StreamProtocolError) as exc:
+        oversized='data: '+json.dumps(dict(type='response.output_text.delta',delta='x'*(1024*1024+1)))+'\n\n'
+        responses_body([oversized.encode()],{})
+    assert exc.value.category=='response_too_large'

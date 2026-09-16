@@ -116,11 +116,13 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         compact_brief['issues']=[{k:v for k,v in i.items() if k not in ('context','context_ref')} for i in brief['issues']]
         text=('仅返回JSON对象 {"patches":[{"candidate_index":原编号,"path":"原path","value":修正值}]}。'
               '原候选完整附后，只修复列出的叶子；保持其他HTML节点、字形、配色、布局与身份。'
-              '不复述完整候选。数值只取合法范围。HTML禁止script、style、foreignObject、事件、外部资源；'
+              '不复述完整候选。数值只取合法范围。宿主--wt-u是1.111111vh，在1920×1080时为12px，不是1px；'
+              '原设计若用1920×1080像素坐标，定义候选内部--design-px:calc(100vh / 1080)，不可改写宿主单位。'
+              'HTML禁止script、style、foreignObject、事件、外部资源；'
               'SVG只用原契约允许的原语，不支持feDropShadow时改为feGaussianBlur/feOffset/feComposite/feMerge以外的已支持组合，或保留原CSS阴影；不要增加不支持的标签。'
               '只可移除不支持的aria-label/title等属性，不改变class、正文及现有层级。CSS禁止url(data:)和外部URL。'
               '材质声明绑定真实存在且已有样式的材质节点。\n'+canonical(compact_brief))
-        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(65,300),max_tokens=8000,json_schema=schema,
+        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(180,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
                 'allowed_paths':brief['allowed_paths'],'other_candidates':'not sent'},cancel_check=cancel_check)
         fixed,_=apply_patch_transaction({'candidates':[{}]*index+[source]},raw,fields)
@@ -256,7 +258,8 @@ def collect_issues(payload,ledger):
         key=(path,category)
         if key in seen:return
         seen.add(key)
-        row=dict(candidate_index=index,path=path,category=category,repair='patch' if schema else 'regenerate',**details)
+        row=dict(candidate_index=index,path=path,category=category,
+            repair='regenerate' if category=='structural' or schema is None else 'patch',**details)
         if schema is not None:row.update(replacement_schema=schema,original_value=value,original_type=type(value).__name__,exists=exists)
         if isinstance(value,float) and not math.isfinite(value):row.update(original_value=None,original_repr=repr(value))
         issues.append(row)
@@ -346,7 +349,8 @@ def collect_issues(payload,ledger):
                 field_schema=schema.get('properties',{}).get(field)
                 if field=='name' and field_schema:
                     add(index,path+'.'+field,'single_value',schema=field_schema,value=None,exists=False)
-                else:add(index,path+'.'+field,'structural',constraint='required')
+                else:add(index,path+'.'+field,'structural',constraint='required',
+                    schema=copy.deepcopy(field_schema) if field_schema else None,exists=False)
         else:add(index,path,'structural',constraint=error.validator)
     for index,row in enumerate(candidates):
         source=row.get('generated_source',{}) if isinstance(row,dict) else {}
@@ -390,7 +394,8 @@ def collect_issues(payload,ledger):
             if isinstance(row.get(field),dict):
                 try:probe.stage(field,row[field],candidate_id=row.get('id',''),require_semantics=True)
                 except ValueError as exc:add(index,f'candidates[{index}].'+field,'structural',constraint=str(exc)[:240])
-        if isinstance(row.get('MaterialContract'),dict):
+        if (isinstance(row.get('MaterialContract'),dict)
+                and isinstance(source.get('cueHtml'),str) and isinstance(source.get('cueCss'),str)):
             material=copy.deepcopy(row['MaterialContract'])
             if isinstance(material.get('selectors'),str):material['selectors']=[s.strip() for s in material['selectors'].split(',') if s.strip()]
             from .material_contract import MaterialBindingError

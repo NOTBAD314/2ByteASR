@@ -452,6 +452,8 @@ cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes�
 时间轴FilmstripCache接收由实际像素格计算的FilmstripView；paint仅消费缓存，不能按V1绘制顺序抢占队列。每个可见clip先首/中/尾代表格，按clip轮询，再填其他可见格，最后左右各半屏预取；播放头移动只改变优先距离，pan/zoom更新generation，旧结果不进入新视口。32MB QPixmap内存LRU与filmstrip-v2磁盘JPEG，键包含媒体路径/mtime/size、源秒、128×72及sRGB版本。独立低优先级线程持有最多4个PyAV容器，近关键帧先显示，每张结果先交GUI再压缩存盘；5秒无交互且CPU空闲才逐格精修，10秒后才懒生成秒级缓存。播放暂停全部解码；seek/拖动/滚轮延后空闲层。sidecar记录实际PTS及是否精修；前台不等待精修或整段秒级缓存。clip源入出点与timeline跨度共同映射，QPixmap仅GUI创建，所有媒体解码和图片压缩均在独立后台。
 
 ## 字幕设计V2（2026-09-10）
+
+2026-09-16当前生成路径补充：source-5按用户要求优先完整6秒动态图形，三方向均保留作者MotionSpec；旧静态选稿描述是历史流程。卡片提供代表帧、明确标识的细节放大和实际全画幅144帧/24fps视频（窗口12fps循环），全程透明则失败。整体重做方向是一次新创作，精确技术修复仅开放诊断路径。Responses SSE单次请求分别限制协议32MiB、正文1Mi字符，必须完整终态才能算生成成功。用户显式继续草稿时可严格恢复“两份完整候选+第三份完整设计元数据”的截断前缀，仅通过原模型补缺失源码字段；原失败和部分正文的身份/哈希保留，不虚构完整响应。只读兼容旧Windows换行展开哈希，恢复收据重新绑定真实文件字节。宿主--wt-u在1080p为12px，作者参考像素必须声明局部100vh/1080单位；不改变已有主题的单位契约。时间/节点所有权统一规则见[ADR0039](../adr/0039-motion-property-time-ownership.md)。
 ArtDirectionSpec→三份DESIGN先落盘→模型分别编写三个静态英雄帧→用户选择→只为所选稿编写MotionSpec→真实浏览器像素/几何与逐项视觉证据→最多三次定向修复。新请求不再进入三个固定本地组件或分数选择。候选与brief独立落盘，已完成静态帧保留；失败后“重试静态英雄帧”补齐缺失方向，不要求先选择未完成稿。CONCEPT_PREVIEW可取消，未选择不得写完整动画。已有主题格式兼容读取。
 
 新主题动作由共享`webThemeMotion.js`编译为一条paused GSAP时间轴，Python MotionSpec门与DOM重叠门互补。Studio逐帧传PlaybackClock，HTML传显式seek，Remotion传frame/fps；共享字体字节与字体加载屏障。至少65%阅读区间、逆向seek、换DOM销毁与cue结束清除见[ADR-0020](../adr/0020-shared-theme-gsap-runtime.md)。旧CSS/WAAPI段落仅描述旧主题兼容实现。

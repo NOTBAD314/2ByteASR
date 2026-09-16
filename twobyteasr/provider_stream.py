@@ -32,8 +32,10 @@ def sse_data(chunks, diagnostics, cancel_check=None):
             raise StreamProtocolError('SSE输入必须为原始字节')
         total += len(chunk)
         diagnostics['raw_bytes'] = total
-        if total > 4 * 1024 * 1024:
-            raise StreamProtocolError('Provider流超过4MiB响应上限', 'response_too_large')
+        # Fine-grained Responses events can carry >100x framing overhead.
+        # Bound wire bytes independently from the authored text body.
+        if total > 32 * 1024 * 1024:
+            raise StreamProtocolError('Provider流超过32MiB协议传输上限', 'response_too_large')
         try:
             pending += decoder.decode(chunk)
         except UnicodeDecodeError:
@@ -121,6 +123,8 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None):
                 thinking = False
             parts.append(text)
             diagnostics['content_chars'] += len(text)
+            if diagnostics['content_chars'] > 1024 * 1024:
+                raise StreamProtocolError('Provider正文超过1Mi字符上限', 'response_too_large')
             emit('delta', text)
         if choice.get('finish_reason') is not None:
             finish = choice['finish_reason']
@@ -202,6 +206,8 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
                 raise StreamProtocolError('Responses delta必须为字符串')
             parts.append(delta)
             diagnostics['content_chars'] += len(delta)
+            if diagnostics['content_chars'] > 1024 * 1024:
+                raise StreamProtocolError('Provider正文超过1Mi字符上限', 'response_too_large')
             emit('delta', delta)
         elif kind in {'response.completed', 'response.incomplete', 'response.failed'}:
             content = responses_final(response, diagnostics)

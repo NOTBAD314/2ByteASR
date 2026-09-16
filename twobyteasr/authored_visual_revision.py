@@ -9,7 +9,10 @@ def saved_payload(ledger):
     from .structured_output import response_object
     raw=Path(ledger.value['raw_response']['path']).read_bytes()
     if digest(raw)!=ledger.value['raw_response']['sha256']:raise ValueError('原始响应已改变')
-    parsed=response_object(raw.decode('utf8'))
+    if ledger.value['raw_response'].get('completed') is False:
+        from .authored_partial import retained_candidate_prefix
+        parsed=retained_candidate_prefix(raw.decode('utf8'))
+    else:parsed=response_object(raw.decode('utf8'))
     assembly=ledger.value.get('composition_seed')
     if assembly:
         seed=Path(assembly['path']).read_bytes()
@@ -105,7 +108,8 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
     ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),visual_revision_counts=copy.deepcopy(counts),
         resumed_from=dict(ledger=str(path),candidate_id=candidate_id),visibility_policy='composed-timeline-v2')
     if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
-    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
+    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,
+        completed=prior.value['raw_response'].get('completed',True))
     paths=[f'candidates[{index}].generated_source.cueCss',f'candidates[{index}].generated_source.motionSpec']
     schema=dict(type='object',additionalProperties=False,required=['cueCss'],properties={
         'cueCss':dict(type='string',maxLength=32768),'motionSpec':dict(type='object')})

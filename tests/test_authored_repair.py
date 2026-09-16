@@ -49,6 +49,20 @@ def test_out_of_range_opacity_keeps_safety_without_aesthetic_minimum(tmp_path):
     assert matching[0]['category']=='numeric_range'
 
 
+def test_missing_source_fields_have_typed_local_scope_without_rewriting_material(tmp_path):
+    rows=candidates();saved=copy.deepcopy(rows[2]['generated_source'])
+    for field in ('cueHtml','cueCss','motionSpec'):rows[2]['generated_source'].pop(field)
+    ledger=ThemeLedger(tmp_path,'Balatro');payload={'candidates':rows}
+    issues=[i for i in collect_issues(payload,ledger) if i['candidate_index']==2]
+    assert {i['path'] for i in issues}=={f'candidates[2].generated_source.{key}' for key in ('cueHtml','cueCss','motionSpec')}
+    assert all(i['repair']=='regenerate' and i['exists'] is False and i['replacement_schema'] for i in issues)
+    patches={'patches':[dict(candidate_index=2,path=i['path'],value=saved[i['path'].rsplit('.',1)[1]]) for i in issues]}
+    repaired,_=apply_patch_transaction(payload,patches,issues)
+    assert repaired['candidates'][:2]==rows[:2]
+    assert repaired['candidates'][2]['MaterialContract']==rows[2]['MaterialContract']
+    assert repaired['candidates'][2]['generated_source']==saved
+
+
 def test_child_budget_uses_remaining_parent_and_retains_failed_invocation(tmp_path):
     from twobyteasr.authored_repair import provider_callbacks
     from twobyteasr.ai_providers import AIProviderError

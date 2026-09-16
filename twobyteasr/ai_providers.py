@@ -366,7 +366,7 @@ class OpenAICompatibleProvider(AIProvider):
                 json_schema=dict(json_schema) if isinstance(json_schema, Mapping) else None,
                 json_mode=operation is not None,
                 cancel_check=cancel_check,
-                on_stream_event=on_stream_event,
+                on_stream_event=on_stream_event or ((lambda *_: None) if operation is not None else None),
                 provider=self.endpoint.get("provider", "openai"),
                 base_url=self.endpoint.get("base_url", ""),
                 stage=stage,

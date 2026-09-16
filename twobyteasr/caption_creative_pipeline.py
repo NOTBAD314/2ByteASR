@@ -83,9 +83,9 @@ class ThemeLedger:
             reference_hashes=[r['sha256'] for r in self.value['reference_files']],
             payload_hash=digest(canonical(payload)),theme_preserved=True)
         self.value['stages'].append(row);self.save();return row
-    def raw_response(self,raw,provider,model):
-        path=self.root/'provider-original.txt';path.write_bytes(raw.encode('utf8'))
-        self.value['raw_response']={'path':str(path),'sha256':digest(raw),'provider':provider,'model':model}
+    def raw_response(self,raw,provider,model,*,completed=True):
+        path=self.root/('provider-original.txt' if completed else 'provider-partial.txt');path.write_bytes(raw.encode('utf8'))
+        self.value['raw_response']={'path':str(path),'sha256':digest(raw),'provider':provider,'model':model,'completed':completed}
         self.save()  # Before parsing, even when JSON is invalid.
     def record_preview(self,candidate_id,paths,review=None):
         frames=[reference_record(p,'rendered-preview') for p in paths]
@@ -445,7 +445,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         from .provider_diagnostics import redact_diagnostics
         if body_parts and not (ledger.root/'provider-original.txt').exists():
             partial=''.join(body_parts)
-            (ledger.root/'provider-partial.txt').write_text(partial,encoding='utf8')
+            (ledger.root/'provider-partial.txt').write_bytes(partial.encode('utf8'))
             ledger.value['partial_body']=dict(chars=len(partial),sha256=digest(partial),completed=False)
         if phase.get('status')!='complete':
             phase.update(status='failed',finished_monotonic=time.monotonic(),error_category=getattr(exc,'category','provider_error'))
@@ -499,7 +499,8 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),candidate_retry_counts=counts,
         resumed_from=dict(ledger=str(path),candidate_id=candidate_id),visibility_policy='composed-timeline-v2')
     if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
-    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
+    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,
+        completed=prior.value['raw_response'].get('completed',True))
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
         remaining_seconds=lambda:90-(time.monotonic()-started),trace_root=ledger.root)
@@ -519,7 +520,9 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     from .authored_repair import provider_callbacks
     from .ai_providers import AIProviderError
     prior=ThemeLedger.open(path)
-    original=prior.value.get('raw_response',{})
+    from .authored_partial import retained_response_record
+    original=retained_response_record(prior)
+    prior.value['raw_response']=original
     source=Path(original.get('path',''))
     if source.stat().st_size>4*1024*1024:raise ValueError('保存的响应超过正文上限')
     raw=source.read_bytes()
@@ -547,7 +550,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         creative_context=prior.value.get('creative_context',{}))
     ledger.value['prior_technical_repairs']=copy.deepcopy(prior.value.get('technical_repairs',[]))
     if prior.value.get('composition_seed'):ledger.value['composition_seed']=copy.deepcopy(prior.value['composition_seed'])
-    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
+    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,completed=original.get('completed',True))
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
     started=time.monotonic()
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
