@@ -94,7 +94,7 @@ def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path,
     prompt = calls[0][0][0]['content']
     for required in ('stageHtml 必须为空字符串', '不得自行创建宿主', '8192', '32768', '400',
                      'HTML 白名单', 'style 属性', 'HTML 注释', '{{words}}', '.wt-w',
-                     '主字幕必须绑定 build 和 resolve', 'DOM 标签层级',
+                     '主字幕必须绑定 build 和 resolve', '相同DOM标签树合法',
                      'aria-hidden', 'data-semantic-text', '0.55', '0.97', '0.98',
                      'ColorRole', 'background_visible', 'cold_white_core'):
         assert required in prompt
