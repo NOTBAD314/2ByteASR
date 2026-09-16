@@ -368,8 +368,10 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         client_type=type(client).__name__)
     (ledger.root/'provider-prompt.txt').write_bytes(prompt.encode('utf8'))
     ledger.save()
-    from .theme_generation_policy import ThemeGenerationLimits
-    limits=ThemeGenerationLimits.from_settings(settings.get('models',{}),deadline_seconds)
+    from .theme_generation_policy import authored_request_budget
+    output_tokens,limits=authored_request_budget(selection.provider,settings.get('models',{}),deadline_seconds)
+    ledger.value['authorship_budget']=dict(completion_tokens=output_tokens,total_seconds=limits.concepts,
+        includes_reasoning=selection.provider=='deepseek',explicit_deadline=deadline_seconds)
     if stage_callback:stage_callback(f'按原始要求创作三个独立构图 · 最长{limits.concepts:g}秒')
     started=time.monotonic()
     beat=started;last_progress=0.;last_flush=started;pending=[];body_parts=[]
@@ -397,7 +399,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         return False
     phase_event()
     try:
-        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=24000,json_schema=AUTHORED_OUTPUT_SCHEMA,
+        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=output_tokens,json_schema=AUTHORED_OUTPUT_SCHEMA,
             cancel_check=generation_cancelled,on_stream_event=stream_event,operation_kind='generate',
             input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
         phase.update(status='complete',provider_state='complete',finished_monotonic=time.monotonic());phase_event()

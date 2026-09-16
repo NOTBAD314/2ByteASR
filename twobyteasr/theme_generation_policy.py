@@ -18,6 +18,24 @@ class ThemeGenerationLimits:
         return cls(base,base,min(45. if base<=90 else 240.,base))
 
 
+def authored_request_budget(provider, models, override=None, *, candidate_count=3):
+    """Reasoning and final artwork share the provider's completion allowance.
+
+    DeepSeek's full-design route enables reasoning. Reserve room for both phases
+    and expose the effective deadline without mutating the user's configuration.
+    An explicit per-request deadline remains absolute; precision patches do not
+    use this policy.
+    """
+    limits=ThemeGenerationLimits.from_settings(models,override)
+    tokens=24000 if candidate_count==3 else 10000
+    if provider=='deepseek':
+        tokens=48000 if candidate_count==3 else 32000
+        if override is None:
+            total=min(900.,limits.concepts*2)
+            limits=ThemeGenerationLimits(total,limits.theme,min(240.,total))
+    return tokens,limits
+
+
 SUBTITLE_CODE_SYSTEM = '''你是字幕主题设计师。只实现输入 selected_concept 的一个完整轻量主题。
 用户 brief 的主体、配色、构图、透明范围和三段动作优先。不要再次构思候选，不解释过程。
 只输出以下九个分节（全部出现），不要 Markdown 围栏、不要脚本，不要网络资源：

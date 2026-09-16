@@ -65,8 +65,13 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     ledger.value['creative_redo']=dict(candidate_id=candidate_id,feedback=feedback,status='requesting',budget_kind='generation')
     (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8');ledger.save()
     if stage_callback:stage_callback('重新创作方向 '+candidate_id+' · 保留其他候选')
+    from .theme_generation_policy import authored_request_budget
+    output_tokens,limits=authored_request_budget(selection.provider,settings.get('models',{}),candidate_count=1)
+    request_timeout=limits.concepts if selection.provider=='deepseek' else 180
+    ledger.value['authorship_budget']=dict(completion_tokens=output_tokens,total_seconds=request_timeout,
+        includes_reasoning=selection.provider=='deepseek')
     try:
-        raw=client.complete([dict(role='user',content=prompt)],json_schema=schema,timeout=180,max_tokens=10000,
+        raw=client.complete([dict(role='user',content=prompt)],json_schema=schema,timeout=request_timeout,max_tokens=output_tokens,
             cancel_check=cancel_check,operation_kind='generate',input_scope=dict(kind='one_full_creative_redo',candidate_id=candidate_id))
         ledger.raw_response(raw if isinstance(raw,str) else canonical(raw),selection.provider,selection.model)
         value=response_object(raw) if isinstance(raw,str) else raw

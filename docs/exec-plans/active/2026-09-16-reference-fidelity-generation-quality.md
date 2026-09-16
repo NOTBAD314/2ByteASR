@@ -35,6 +35,7 @@ APPDATA/LOCALAPPDATA隔离；用户原件只读。共享渲染器、实际Qt按�
 成功请求的用户brief含多轮具体视觉反馈和--wt-u单位提醒，明显长于通常简短输入；尚未与截图请求匹配前不能断定它是唯一差异。当前无运行实例。
 
 ## Progress
+- 首次真实正常请求76792366c8354de7a514d50e02749ab8于229.75秒因输出额度截断：23999 completion中15136为reasoning，raw截断及32342 total tokens完整保留，不能计成功。新增DeepSeek完整创作预算：三稿48000（单稿重做32000），推理+交付最多2×原配置、总上限900秒；当前300→600秒，显式请求deadline仍绝对、配置文件不改。其他服务/局部修复预算保持。44项参数/流式/生成/重做测试通过；另45项AI/轨道/音频/删除/词库及51项重链接/安全/部分候选回归通过。先前3次自定预算在下一次调用前修订为4次（保留此次诊断失败+修复后固定三轮），repair仍6；旧预登记原件保留，后续round-2/3同需求、round-4改句最终包。
 - 离线还原：A/B/C正常HTML档案导入→应用→样式/工程保存→新进程重开→各六秒180帧实际导出通过。修正空白工程“导入档案”隐藏在未生成草稿区的入口缺陷。18个时刻作品HTML/正常导入/生产渲染均像素差0，HTML/CSS/MotionSpec保持；用户文案和更长句均留在原载体。证据tmp/reference-quality-20260916/{import-A-02,import-B,import-C,parity-02}。首次parity脚本不完整手写props失败，改用实际保存工程编译参数，失败记录保留。
 - 图一定位到3eeeb39726e2489cb09f18bd21dbbcd5，名称/正文/css_url位置及data-block节点均吻合。用户日志确认运行35ecb31/r3，与认可作品同包。失败B源码从原响应到compiler五字段完全一致。失败请求DeepSeek/deepseek-v4-pro、JSON Chat SSE、thinking disabled、300秒、简短brief、无图片输入；认可稿OpenAI/gpt-6-astra、Responses SSE、900秒、多轮具体反馈、有图片。两者source-5及schema hash相同、均有六秒引导。不能归因为渲染丢材质，也不以此推出模型普遍排名。
 - A实际四个URL都是草土石木静态SVG纹理，data-block仅为未被CSS/MotionSpec引用的标识。新增有界静态SVG资源和单一声明属性支持后，正常继续原稿0模型调用，CSS逐字/HTML语义/MotionSpec完全保留，B/C hash不变；三稿仍粗糙，Astra全部视觉拒绝。76项当前安全/契约/请求参数检查通过；另70项原生成/重做/流式测试通过，一个旧测试仍检查已废弃y>=0.55提示，已按当前0.03规则纠正并复测。见ADR0041。
