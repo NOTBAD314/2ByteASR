@@ -1,0 +1,359 @@
+{
+  "provider_calls": 0,
+  "original_sha256": {
+    "generation-invocation.json": "d54f90642817127a3988bb1c20dbcb1c7b1b387f494256a6dadfd6d5b10d0ec2",
+    "invocation-3fc84b1ae7a64d30a481c85308ff27af.json": "077efbc8baa3af6047c1089f56b1d0853aceb6ddbd1a7710d2a1fe5d6f1bbd41",
+    "ledger.json": "678214e99cabdcabf4125aa8d7164610cc5ecb3b06476ce591714a4693a43394",
+    "provider-invocation.json": "077efbc8baa3af6047c1089f56b1d0853aceb6ddbd1a7710d2a1fe5d6f1bbd41",
+    "provider-original.txt": "41914b7cf570f6d62e136372ed77c3f4eba2b20b39e12a74261969747d1ccbc2",
+    "provider-prompt.txt": "6cf6963229cc09e485b9acec6c1cf5e6768b1ff1af726134104cc40b6f69b48a",
+    "technical-3fc84b1ae7a64d30a481c85308ff27af.json": "8a1079d7fcfd14d9eddb7caa3f88e9c55ab54340b6506a3f1bab5d2e53132030"
+  },
+  "before": [
+    {
+      "candidate_index": 0,
+      "path": "candidates[0].MaterialContract",
+      "category": "structural",
+      "repair": "regenerate",
+      "constraint": "材质没有实际图层：.pixel-block"
+    },
+    {
+      "candidate_index": 2,
+      "path": "candidates[2]",
+      "category": "dom_collision",
+      "repair": "regenerate",
+      "conflicts_with": 0,
+      "signature": "<div<div</div<div</div<div</div<div</div<div</div<div</div</div"
+    }
+  ],
+  "children": [
+    {
+      "repair_request_id": "3fc84b1ae7a64d30a481c85308ff27af",
+      "issues": [
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].generated_source.motionSpec.tracks[0].from.opacity",
+          "category": "first_frame_visibility",
+          "repair": "patch",
+          "context": {
+            "phase": "build",
+            "selector": ".pixel-text",
+            "reason": "main text must be readable at its first media frame"
+          },
+          "replacement_schema": {
+            "type": "number",
+            "minimum": 0.55,
+            "maximum": 1
+          },
+          "original_value": 0,
+          "original_type": "int",
+          "exists": true
+        },
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].MaterialContract",
+          "category": "structural",
+          "repair": "regenerate",
+          "constraint": "材质没有实际图层：.pixel-block"
+        }
+      ],
+      "changed_paths": [
+        "candidates[0].ColorRole[0].hex",
+        "candidates[0].ColorRole[1].hex",
+        "candidates[0].ColorRole[1].percent",
+        "candidates[0].ColorRole[2].hex",
+        "candidates[0].ColorRole[2].percent",
+        "candidates[0].ColorRole[3].hex",
+        "candidates[0].ColorRole[3].percent",
+        "candidates[0].ColorRole[4].hex",
+        "candidates[0].ColorRole[4].percent",
+        "candidates[0].ColorRole[5].hex",
+        "candidates[0].MaterialContract.material",
+        "candidates[0].MaterialContract.selectors",
+        "candidates[0].MotionContract.entrance",
+        "candidates[0].MotionContract.exit",
+        "candidates[0].MotionContract.hold",
+        "candidates[0].art_direction_contract.core_metaphor",
+        "candidates[0].art_direction_contract.layout",
+        "candidates[0].art_direction_contract.material",
+        "candidates[0].art_direction_contract.required_vocabulary",
+        "candidates[0].art_direction_contract.silhouette",
+        "candidates[0].composition_family",
+        "candidates[0].design_spec.appearance",
+        "candidates[0].design_spec.core_metaphor",
+        "candidates[0].design_spec.layout",
+        "candidates[0].design_spec.material",
+        "candidates[0].design_spec.palette",
+        "candidates[0].design_spec.silhouette",
+        "candidates[0].generated_source.appearance.bold",
+        "candidates[0].generated_source.appearance.fontFamily",
+        "candidates[0].generated_source.appearance.fontSize",
+        "candidates[0].generated_source.appearance.fontWeight",
+        "candidates[0].generated_source.appearance.italic",
+        "candidates[0].generated_source.appearance.stroke2Color",
+        "candidates[0].generated_source.appearance.stroke2Width",
+        "candidates[0].generated_source.concept",
+        "candidates[0].generated_source.cueCss",
+        "candidates[0].generated_source.cueHtml",
+        "candidates[0].generated_source.id",
+        "candidates[0].generated_source.motionSpec.buildMs",
+        "candidates[0].generated_source.motionSpec.tracks",
+        "candidates[0].generated_source.name",
+        "candidates[0].generated_source.palette.accent",
+        "candidates[0].generated_source.palette.background",
+        "candidates[0].generated_source.palette.primary",
+        "candidates[0].generated_source.palette.secondary",
+        "candidates[0].generated_source.schema",
+        "candidates[0].generated_source.version",
+        "candidates[0].name"
+      ],
+      "source": {
+        "schema": "2byte.web-visual-theme",
+        "version": 1,
+        "id": "A",
+        "name": "Minecraft像素字幕",
+        "palette": {
+          "primary": "#5B8C3E",
+          "text": "#FFFFFF",
+          "secondary": "#8B6B3D",
+          "background": "",
+          "accent": "#D4A24E"
+        },
+        "appearance": {
+          "fontFamily": "Cubic 11",
+          "fontSize": 48,
+          "fontWeight": 700,
+          "bold": false,
+          "italic": false,
+          "letterSpacing": 2,
+          "color": "#FFFFFF",
+          "strokeColor": "#3A3A3A",
+          "strokeWidth": 2,
+          "stroke2Color": "",
+          "stroke2Width": 0
+        },
+        "stageHtml": "",
+        "stageCss": "",
+        "cueHtml": "<div class=\"pixel-scene\">\n  <div class=\"pixel-cloud cloud1\" aria-hidden=\"true\"></div>\n  <div class=\"pixel-cloud cloud2\" aria-hidden=\"true\"></div>\n  <div class=\"pixel-grass\" aria-hidden=\"true\"></div>\n  <div class=\"pixel-text-wrapper\">\n    <div class=\"pixel-text\" data-semantic-text=\"true\">{{text}}</div>\n  </div>\n</div>",
+        "cueCss": ".pixel-scene {\n  position: absolute;\n  left: 0;\n  top: 0;\n  width: 100%;\n  height: 100%;\n  pointer-events: none;\n}\n.pixel-cloud {\n  position: absolute;\n  background: #FFFFFF;\n  opacity: 0.8;\n  image-rendering: pixelated;\n}\n.cloud1 {\n  left: 10%;\n  top: 15%;\n  width: 120px;\n  height: 40px;\n  box-shadow: 20px -10px 0 0 #FFFFFF, 40px 0 0 0 #FFFFFF, 60px -10px 0 0 #FFFFFF;\n}\n.cloud2 {\n  right: 15%;\n  top: 25%;\n  width: 80px;\n  height: 30px;\n  box-shadow: 15px -8px 0 0 #FFFFFF, 30px 0 0 0 #FFFFFF;\n}\n.pixel-grass {\n  position: absolute;\n  bottom: 0;\n  left: 0;\n  width: 100%;\n  height: 60px;\n  background: #5B8C3E;\n  image-rendering: pixelated;\n  box-shadow: 0 -10px 0 0 #4A7A2E, 0 -20px 0 0 #3A6A1E;\n}\n.pixel-text-wrapper {\n  position: absolute;\n  bottom: 80px;\n  left: 0;\n  width: 100%;\n  display: flex;\n  justify-content: center;\n  align-items: flex-end;\n  pointer-events: none;\n}\n.pixel-text {\n  font-family: var(--wt-font);\n  font-size: var(--wt-size);\n  font-weight: var(--wt-weight);\n  letter-spacing: 2px;\n  color: #FFFFFF;\n  text-shadow: 2px 2px 0 #3A3A3A, -2px 2px 0 #3A3A3A, 2px -2px 0 #3A3A3A, -2px -2px 0 #3A3A3A;\n  background: #5B8C3E;\n  padding: 8px 16px;\n  border: 4px solid #3A3A3A;\n  box-shadow: 4px 4px 0 #2A2A2A;\n  image-rendering: pixelated;\n  display: inline-block;\n  max-width: 90%;\n  text-align: center;\n  line-height: 1.2;\n}\n.pixel-block {\n  display: inline-block;\n  background: #5B8C3E;\n  border: 2px solid #3A3A3A;\n  box-shadow: 2px 2px 0 #2A2A2A;\n  image-rendering: pixelated;\n}",
+        "motionSpec": {
+          "version": 1,
+          "runtime": "gsap",
+          "tracks": [
+            {
+              "selector": ".pixel-text",
+              "phase": "build",
+              "from": {
+                "y": 80,
+                "opacity": 0
+              },
+              "to": {
+                "y": 0,
+                "opacity": 1
+              },
+              "start": 0,
+              "end": 0.3,
+              "ease": "power2.out"
+            },
+            {
+              "selector": ".pixel-text",
+              "phase": "breathe",
+              "from": {
+                "scaleX": 1,
+                "scaleY": 1
+              },
+              "to": {
+                "scaleX": 1.02,
+                "scaleY": 1.02
+              },
+              "start": 0.3,
+              "end": 0.7,
+              "ease": "sine.inOut",
+              "yoyo": true,
+              "repeat": 1
+            },
+            {
+              "selector": ".pixel-text",
+              "phase": "resolve",
+              "from": {
+                "y": 0,
+                "opacity": 1
+              },
+              "to": {
+                "y": -80,
+                "opacity": 0
+              },
+              "start": 0.7,
+              "end": 1,
+              "ease": "power2.in"
+            },
+            {
+              "selector": ".pixel-cloud",
+              "phase": "build",
+              "from": {
+                "opacity": 0
+              },
+              "to": {
+                "opacity": 0.8
+              },
+              "start": 0,
+              "end": 0.3,
+              "ease": "power1.out"
+            },
+            {
+              "selector": ".pixel-cloud",
+              "phase": "resolve",
+              "from": {
+                "opacity": 0.8
+              },
+              "to": {
+                "opacity": 0
+              },
+              "start": 0.7,
+              "end": 1,
+              "ease": "power1.in"
+            },
+            {
+              "selector": ".pixel-grass",
+              "phase": "build",
+              "from": {
+                "y": 60
+              },
+              "to": {
+                "y": 0
+              },
+              "start": 0,
+              "end": 0.3,
+              "ease": "power2.out"
+            },
+            {
+              "selector": ".pixel-grass",
+              "phase": "resolve",
+              "from": {
+                "y": 0
+              },
+              "to": {
+                "y": 60
+              },
+              "start": 0.7,
+              "end": 1,
+              "ease": "power2.in"
+            }
+          ],
+          "buildMs": 300,
+          "resolveMs": 300
+        }
+      },
+      "original_record": {
+        "parent_request_id": "bc35a65354ac4296b61b6986ba6d9d96",
+        "repair_request_id": "3fc84b1ae7a64d30a481c85308ff27af",
+        "operation": "regenerate_candidate",
+        "candidate_index": 0,
+        "provider": "deepseek",
+        "model": "deepseek-v4-pro",
+        "allowed_paths": [
+          "candidates[0]"
+        ],
+        "status": "rejected",
+        "actual_cost_usd": null,
+        "provider_request_id": "9eb6efa13fb045ce8cf76ed6e49791c8",
+        "input_budget": {
+          "operation": "regenerate_candidate",
+          "policy": {
+            "input_tokens": 10000,
+            "output_tokens": 8000,
+            "context_tokens": 24576,
+            "images": 1,
+            "image_side": 960,
+            "image_bytes": 160000,
+            "payload_bytes": 600000
+          },
+          "input_characters": 13233,
+          "text_utf8_bytes": 16543,
+          "schema_utf8_bytes": 8682,
+          "images": [],
+          "image_count": 0,
+          "payload_utf8_bytes": 26747,
+          "input_token_estimate": 8497,
+          "image_token_reserve": 0,
+          "output_token_reserve": 8000,
+          "combined_token_reserve": 16497,
+          "token_method": "ceil(text+schema UTF8/3) + conservative pixel tiles; not billing",
+          "source_scope": {
+            "kind": "single_candidate",
+            "candidate_index": 0,
+            "other_candidates": "DOM signatures only"
+          },
+          "image_limit": 1,
+          "passed": true
+        },
+        "reported_usage": {
+          "prompt_tokens": 5207,
+          "completion_tokens": 2226,
+          "total_tokens": 7433
+        },
+        "invocation_seconds": null,
+        "timeout_seconds": null,
+        "changed_paths": [
+          "candidates[0].ColorRole[0].hex",
+          "candidates[0].ColorRole[1].hex",
+          "candidates[0].ColorRole[1].percent",
+          "candidates[0].ColorRole[2].hex",
+          "candidates[0].ColorRole[2].percent",
+          "candidates[0].ColorRole[3].hex",
+          "candidates[0].ColorRole[3].percent",
+          "candidates[0].ColorRole[4].hex",
+          "candidates[0].ColorRole[4].percent",
+          "candidates[0].ColorRole[5].hex",
+          "candidates[0].MaterialContract.material",
+          "candidates[0].MaterialContract.selectors",
+          "candidates[0].MotionContract.entrance",
+          "candidates[0].MotionContract.exit",
+          "candidates[0].MotionContract.hold",
+          "candidates[0].art_direction_contract.core_metaphor",
+          "candidates[0].art_direction_contract.layout",
+          "candidates[0].art_direction_contract.material",
+          "candidates[0].art_direction_contract.required_vocabulary",
+          "candidates[0].art_direction_contract.silhouette",
+          "candidates[0].composition_family",
+          "candidates[0].design_spec.appearance",
+          "candidates[0].design_spec.core_metaphor",
+          "candidates[0].design_spec.layout",
+          "candidates[0].design_spec.material",
+          "candidates[0].design_spec.palette",
+          "candidates[0].design_spec.silhouette",
+          "candidates[0].generated_source.appearance.bold",
+          "candidates[0].generated_source.appearance.fontFamily",
+          "candidates[0].generated_source.appearance.fontSize",
+          "candidates[0].generated_source.appearance.fontWeight",
+          "candidates[0].generated_source.appearance.italic",
+          "candidates[0].generated_source.appearance.stroke2Color",
+          "candidates[0].generated_source.appearance.stroke2Width",
+          "candidates[0].generated_source.concept",
+          "candidates[0].generated_source.cueCss",
+          "candidates[0].generated_source.cueHtml",
+          "candidates[0].generated_source.id",
+          "candidates[0].generated_source.motionSpec.buildMs",
+          "candidates[0].generated_source.motionSpec.tracks",
+          "candidates[0].generated_source.name",
+          "candidates[0].generated_source.palette.accent",
+          "candidates[0].generated_source.palette.background",
+          "candidates[0].generated_source.palette.primary",
+          "candidates[0].generated_source.palette.secondary",
+          "candidates[0].generated_source.schema",
+          "candidates[0].generated_source.version",
+          "candidates[0].name"
+        ],
+        "before_hash": "1781fa018e62b273e138f0ca8180bb9e6f7048697efa0d73cd5115d72b4b2dfd",
+        "after_hash": "44436a0c4d77fa4f1e0ddf736d6df91bf9ad023f43ada40e556aff55200f22d8",
+        "validation": {
+          "passed": false,
+          "error": "材质没有实际图层：.pixel-block"
+        },
+        "error": "Regenerated candidate contract failed: candidates[0].generated_source.motionSpec.tracks[0].from.opacity: first_frame_visibility, candidates[0].MaterialContract: structural",
+        "elapsed_seconds": 16.48399999999674
+      }
+    }
+  ],
+  "source_unchanged": true
+}

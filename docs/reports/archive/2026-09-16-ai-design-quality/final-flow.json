@@ -1,0 +1,472 @@
+{
+  "passed": true,
+  "source_settings_unchanged": true,
+  "processes": [
+    {
+      "phase": "generate",
+      "exit_code": 0,
+      "result": {
+        "passed": true,
+        "phase": "generate",
+        "real_user_click": false,
+        "user_verified": false,
+        "checks": [
+          {
+            "name": "configured model retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "configured service retained by actual provider registry",
+            "passed": true
+          },
+          {
+            "name": "generate three directions visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary generation created real provider worker",
+            "passed": true
+          },
+          {
+            "name": "candidate preview worker completed renderer shutdown",
+            "passed": true
+          },
+          {
+            "name": "exactly three authored provider candidates",
+            "passed": true
+          },
+          {
+            "name": "three candidates keep distinct stable ids",
+            "passed": true
+          },
+          {
+            "name": "candidate A has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate A has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate A has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate A response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate A preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "candidate B has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate B has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate B has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate B response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate B preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "candidate C has five real preview files",
+            "passed": true
+          },
+          {
+            "name": "candidate C has nonempty name",
+            "passed": true
+          },
+          {
+            "name": "candidate C has actual provider response provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate C response bytes match recorded provenance",
+            "passed": true
+          },
+          {
+            "name": "candidate C preserves requested provider and model",
+            "passed": true
+          },
+          {
+            "name": "review binds this exact preview manifest",
+            "passed": true
+          },
+          {
+            "name": "review covers each candidate exactly once",
+            "passed": true
+          },
+          {
+            "name": "review has named reviewer and observations A",
+            "passed": true
+          },
+          {
+            "name": "review has named reviewer and observations B",
+            "passed": true
+          },
+          {
+            "name": "review has named reviewer and observations C",
+            "passed": true
+          },
+          {
+            "name": "review selects one actual candidate",
+            "passed": true
+          },
+          {
+            "name": "check actual visual review visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary dialog has three choose buttons",
+            "passed": true
+          },
+          {
+            "name": "choose reviewed direction visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "selected theme is actual AI source",
+            "passed": true
+          },
+          {
+            "name": "current immutable theme has real render evidence",
+            "passed": true
+          },
+          {
+            "name": "selected id survived completion",
+            "passed": true
+          },
+          {
+            "name": "completed theme has nonempty name and id",
+            "passed": true
+          },
+          {
+            "name": "apply reviewed theme visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary apply button stores exact validated theme",
+            "passed": true
+          },
+          {
+            "name": "save theme to library visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "ordinary save style button stores exact theme",
+            "passed": true
+          },
+          {
+            "name": "save project visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "saved project bytes contain exact chosen theme",
+            "passed": true
+          }
+        ],
+        "actual_buttons": [
+          "generate three directions",
+          "check actual visual review",
+          "choose reviewed direction",
+          "apply reviewed theme",
+          "save theme to library",
+          "save project"
+        ],
+        "states": [
+          {
+            "label": "generating",
+            "elapsed_seconds": 1.14,
+            "phase": "PROVIDER",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "awaiting-actual-visual-review",
+            "elapsed_seconds": 55.015,
+            "phase": "VISUAL_REVIEW",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "three-directions",
+            "elapsed_seconds": 119.781,
+            "phase": "VISUAL_REVIEW",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 1,
+            "project_theme_hash": "",
+            "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "label": "ready",
+            "elapsed_seconds": 124.875,
+            "phase": "READY",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 2,
+            "project_theme_hash": "",
+            "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+          },
+          {
+            "label": "applied",
+            "elapsed_seconds": 126.921,
+            "phase": "READY",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 2,
+            "project_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522",
+            "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+          },
+          {
+            "label": "saved-before-close",
+            "elapsed_seconds": 127.484,
+            "phase": "READY",
+            "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+            "generation": 2,
+            "project_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522",
+            "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+          }
+        ],
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "75399bcc2a02d67cb738c4a036d71eb598ceb9cd",
+          "git_dirty": true,
+          "build_time": "2026-09-16T05:53:05Z",
+          "build_channel": "stable",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\user-acceptance-20260916-r5\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "efeb82ce9516259ab285b6056204fa5083ed87517f1d3e68c3da9d5596944401",
+          "source_file_count": 619,
+          "mode": "packaged"
+        },
+        "provider": {
+          "service": "deepseek",
+          "provider": "deepseek",
+          "model": "deepseek-v4-pro",
+          "transport": "openai_compatible",
+          "endpoint_host": "api.deepseek.com"
+        },
+        "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+        "html_presentations": [
+          {
+            "label": "applied",
+            "context": {
+              "web_worker_id": 1792140603776,
+              "web_content_key": "c63cfa284fdfd845aa9f",
+              "web_generation": 1,
+              "web_clock_generation": 3,
+              "web_cue_ms": 1250.0,
+              "web_stage_ms": 1500.0
+            },
+            "source": "web_live",
+            "cue": "audit-ai"
+          }
+        ],
+        "elapsed_seconds": 127.578
+      }
+    },
+    {
+      "phase": "reopen",
+      "exit_code": 0,
+      "result": {
+        "passed": true,
+        "phase": "reopen",
+        "real_user_click": false,
+        "user_verified": false,
+        "checks": [
+          {
+            "name": "new process has exact saved project theme",
+            "passed": true
+          },
+          {
+            "name": "new process loads exact saved library theme",
+            "passed": true
+          },
+          {
+            "name": "new process keeps nonempty theme name",
+            "passed": true
+          },
+          {
+            "name": "new process keeps stable theme id",
+            "passed": true
+          },
+          {
+            "name": "open ordinary export workspace visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "export newly generated theme visible and enabled",
+            "passed": true
+          },
+          {
+            "name": "production export succeeded []",
+            "passed": true
+          }
+        ],
+        "actual_buttons": [
+          "open ordinary export workspace",
+          "export newly generated theme"
+        ],
+        "states": [
+          {
+            "label": "reopened",
+            "elapsed_seconds": 7.391,
+            "phase": "",
+            "request_id": "",
+            "generation": 0,
+            "project_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522",
+            "draft_theme_hash": ""
+          }
+        ],
+        "identity": {
+          "app_version": "0.2.0",
+          "git_sha": "75399bcc2a02d67cb738c4a036d71eb598ceb9cd",
+          "git_dirty": true,
+          "build_time": "2026-09-16T05:53:05Z",
+          "build_channel": "stable",
+          "packaged": true,
+          "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\user-acceptance-20260916-r5\\2ByteASR\\2ByteASR.exe",
+          "source_sha256": "efeb82ce9516259ab285b6056204fa5083ed87517f1d3e68c3da9d5596944401",
+          "source_file_count": 619,
+          "mode": "packaged"
+        },
+        "provider": {
+          "service": "deepseek",
+          "provider": "deepseek",
+          "model": "deepseek-v4-pro",
+          "transport": "openai_compatible",
+          "endpoint_host": "api.deepseek.com"
+        },
+        "html_presentations": [
+          {
+            "label": "reopened",
+            "context": {
+              "web_worker_id": 2807768362752,
+              "web_content_key": "c63cfa284fdfd845aa9f",
+              "web_generation": 1,
+              "web_clock_generation": 3,
+              "web_cue_ms": 1250.0,
+              "web_stage_ms": 1500.0
+            },
+            "source": "web_live",
+            "cue": "audit-ai"
+          }
+        ],
+        "export": {
+          "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+          "bytes": 124547,
+          "receipt": {
+            "started_monotonic": 74834.593,
+            "streams": [
+              {
+                "index": 0,
+                "codec_name": "h264",
+                "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+                "profile": "High",
+                "codec_type": "video",
+                "codec_tag_string": "avc1",
+                "codec_tag": "0x31637661",
+                "mime_codec_string": "avc1.640028",
+                "width": 1920,
+                "height": 1080,
+                "coded_width": 1920,
+                "coded_height": 1080,
+                "has_b_frames": 2,
+                "pix_fmt": "yuv420p",
+                "level": 40,
+                "chroma_location": "left",
+                "field_order": "progressive",
+                "is_avc": "true",
+                "nal_length_size": "4",
+                "id": "0x1",
+                "r_frame_rate": "30/1",
+                "avg_frame_rate": "30/1",
+                "time_base": "1/15360",
+                "start_pts": 0,
+                "start_time": "0.000000",
+                "duration_ts": 46080,
+                "duration": "3.000000",
+                "bit_rate": "327125",
+                "bits_per_raw_sample": "8",
+                "nb_frames": "90",
+                "extradata_size": 47,
+                "disposition": {
+                  "default": 1,
+                  "dub": 0,
+                  "original": 0,
+                  "comment": 0,
+                  "lyrics": 0,
+                  "karaoke": 0,
+                  "forced": 0,
+                  "hearing_impaired": 0,
+                  "visual_impaired": 0,
+                  "clean_effects": 0,
+                  "attached_pic": 0,
+                  "timed_thumbnails": 0,
+                  "non_diegetic": 0,
+                  "captions": 0,
+                  "descriptions": 0,
+                  "metadata": 0,
+                  "dependent": 0,
+                  "still_image": 0,
+                  "multilayer": 0
+                },
+                "tags": {
+                  "language": "und",
+                  "handler_name": "VideoHandler",
+                  "encoder": "Lavc63.1.100 libx264"
+                }
+              }
+            ],
+            "format": {
+              "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+              "nb_streams": 1,
+              "nb_programs": 0,
+              "nb_stream_groups": 0,
+              "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+              "format_long_name": "QuickTime / MOV",
+              "start_time": "0.000000",
+              "duration": "3.000000",
+              "size": "124547",
+              "bit_rate": "332125",
+              "probe_score": 100,
+              "tags": {
+                "major_brand": "isom",
+                "minor_version": "512",
+                "compatible_brands": "isomiso2avc1mp41",
+                "encoder": "Lavf63.1.100"
+              }
+            },
+            "size_bytes": 124547,
+            "duration_seconds": 3.0,
+            "average_bitrate_bps": 332125.0,
+            "metadata_bitrate_bps": 332125.0,
+            "calculated_bitrate_bps": 332125.3333333333,
+            "bitrate_relative_error": 1.0036371810860483e-06,
+            "bitrate_source": "ffprobe.format.bit_rate",
+            "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+            "published_monotonic": 74852.156,
+            "elapsed_seconds": 17.563000000009197
+          },
+          "start_ms": 250,
+          "duration_ms": 3000
+        },
+        "elapsed_seconds": 26.688
+      }
+    }
+  ],
+  "elapsed_seconds": 175.75
+}

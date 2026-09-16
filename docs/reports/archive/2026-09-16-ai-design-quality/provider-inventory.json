@@ -1,0 +1,224 @@
+{
+  "default_service": "deepseek",
+  "source_settings_unchanged": true,
+  "provider_calls": 0,
+  "providers": [
+    {
+      "service": "deepseek",
+      "provider": "deepseek",
+      "model": "deepseek-v4-pro",
+      "transport": "openai_compatible",
+      "credential_configured": true,
+      "models": [
+        "deepseek-v4-pro",
+        "deepseek-v4-flash",
+        "deepseek-v4-flash-vision-exp"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "JSON_MODE",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "deepseek-v4-pro"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "openai",
+      "provider": "openai",
+      "model": "gpt-4.1-mini",
+      "transport": "openai_compatible",
+      "credential_configured": true,
+      "models": [
+        "gpt-4.1-mini"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "JSON_MODE",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "gpt-4.1-mini"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "gemini",
+      "provider": "gemini",
+      "model": "gemini-3.7-flash-high",
+      "transport": "openai_compatible",
+      "credential_configured": false,
+      "models": [
+        "gemini-3.7-flash-high",
+        "gemini-2.5-flash"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "JSON_MODE",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "gemini-3.7-flash-high"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "antigravity",
+      "provider": "google_antigravity",
+      "model": "gemini-3.8-flash-high",
+      "transport": "antigravity_cli",
+      "credential_configured": true,
+      "models": [
+        "gemini-3.8-flash-high",
+        "gemini-3.7-flash-high"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "TEXT_JSON",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "gemini-3.8-flash-high"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "grok_account",
+      "provider": "grok_oauth",
+      "model": "grok-4.6",
+      "transport": "grok_cli",
+      "credential_configured": true,
+      "models": [
+        "grok-4.6"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "TEXT_JSON",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "grok-4.6"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "codex_cli",
+      "provider": "openai_codex_cli",
+      "model": "",
+      "transport": "codex_cli",
+      "credential_configured": true,
+      "models": [],
+      "capabilities": {
+        "text": true,
+        "vision": false,
+        "structured_output": false,
+        "structured_output_mode": "STRICT_JSON_SCHEMA",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": []
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "xai",
+      "provider": "xai",
+      "model": "grok-4-latest",
+      "transport": "openai_compatible",
+      "credential_configured": false,
+      "models": [
+        "grok-4-latest"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": false,
+        "structured_output": true,
+        "structured_output_mode": "JSON_MODE",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "grok-4-latest"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "custom",
+      "provider": "custom",
+      "model": "gpt-5.6-sol",
+      "transport": "openai_compatible",
+      "credential_configured": true,
+      "models": [
+        "gpt-5.6-sol"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": false,
+        "structured_output": true,
+        "structured_output_mode": "STRICT_JSON_SCHEMA",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "gpt-5.6-sol"
+        ]
+      },
+      "availability": "not yet live-tested"
+    },
+    {
+      "service": "bailian",
+      "provider": "bailian",
+      "model": "qwen3.7-flash-2026-07-15",
+      "transport": "openai_compatible",
+      "credential_configured": true,
+      "models": [
+        "qwen3.7-flash-2026-07-15",
+        "qwen3-max"
+      ],
+      "capabilities": {
+        "text": true,
+        "vision": true,
+        "structured_output": true,
+        "structured_output_mode": "JSON_MODE",
+        "streaming": false,
+        "reasoning": false,
+        "tool_calling": false,
+        "max_context": null,
+        "models": [
+          "qwen3.7-flash-2026-07-15"
+        ]
+      },
+      "availability": "not yet live-tested"
+    }
+  ]
+}

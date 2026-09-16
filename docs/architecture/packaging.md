@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-16 · AI质量r5独立完整包**：`dist/user-acceptance-20260916-r5/2ByteASR/2ByteASR.exe`，0.2.0，生产75399bcc2a02d67cb738c4a036d71eb598ceb9cd，SourceSHA `efeb82ce9516259ab285b6056204fa5083ed87517f1d3e68c3da9d5596944401`。619固定输入、607原文件/322模块/1spec/4主题资源Build Truth零差异；EXE 12,541,629 bytes / SHA256 `187dbea65137137f040c7f549da76ae6c037482d21aafee1aa57cd2d203706f5`。独立dist/work构建85.651秒，dirty仅既有用户README。metadata渠道字段仍stable，不代表提升默认包。r4初次流程成功后发现长句宽度遗漏，已在r5修复重建并真实新生成（f1ce…）完成41+7项保存重开导出；不复用旧响应。随包README、Build Truth、全量比较、有限关键帧与3秒样片，默认包/启动器/用户配置不变。详见[完成计划](../exec-plans/completed/2026-09-16-ai-design-quality-and-reliability.md)。
+
 **2026-09-16 · r3反馈修复独立包**：`dist/user-acceptance-20260916-r3/2ByteASR/2ByteASR.exe`，生产提交`eff720b45085a9513c4cede30a12ee2fbb6342fe` / SourceSHA `b615b5c372bc6077c3c77d42999810b3da28a18bc24c4658b19b70ae37f4a757`，607固定输入；595原文件/317编译模块/1spec/4主题资源Build Truth零差异。EXE12,520,328字节，SHA256 `cd676a783c9b0bc9d37ed148fe37d0f2054dfc94bbd2d69371f9854777c2e204`，复用现有环境独立构建110.140秒。metadata dirty=true仅原有用户文档修改；cac223b/f887c1e中间构建作废。完整onedir、README、verification一并保留，默认入口及r2未变。
 
 最终eff720b进程实际点击新生成、离线片段菜单真实文件框、最后片段删除成对空行及撤销均已走通；正常UI27+4项、11组PCM、三/四字幕及4秒导出通过。新请求`40930336a41d469db7a8b5cbf0d917c7`的三稿15图被Astra全部拒绝，AI应用保存重开闭环未过；不得把新请求有返回表述成AI全功能验收通过。24文件最新复测汇总321通过，历史短cue/严格性能门未改。身份与证据见[本轮计划](../exec-plans/completed/2026-09-16-r3-user-feedback.md)。

@@ -1,0 +1,1689 @@
+{
+  "stats": {
+    "generation_attempts": 12,
+    "repair_attempts": 6,
+    "reported_total_tokens": 90245,
+    "actual_cost": "unknown",
+    "accounting_note": "包含网络前拒绝的保守尝试数；无usage的失败不是零tokens。总token仅加总实际返回且不重复的用量。"
+  },
+  "calls": [
+    {
+      "id": "68425edf2bd64d02b1f8349ac62b5165",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789533573.2983427,
+      "elapsed_seconds": 38.84399999999732,
+      "request_id": "9e4691dcd1c848aca2e334d89a96ee64",
+      "usage": {
+        "prompt_tokens": 8085,
+        "completion_tokens": 5209,
+        "total_tokens": 13294
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "42a0677ca6a3402c903d09b38b72251e",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "gpt-5.6-sol",
+      "provider": "custom",
+      "status": "failed",
+      "started": 1789533763.6253781,
+      "category": "configuration_error",
+      "elapsed_seconds": 3.1410000000032596,
+      "request_id": "8fd788603971431d9ee53ee7197a0f5f",
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "290c26b2dd5d470abafc44e62483ed31",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "gpt-5.6-sol",
+      "provider": "custom",
+      "status": "failed",
+      "started": 1789534189.5117583,
+      "category": "unavailable",
+      "elapsed_seconds": 1.5,
+      "request_id": null,
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "94677587e790463cb8bedf5153d541eb",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "gpt-5.6-sol",
+      "provider": "custom",
+      "status": "failed",
+      "started": 1789534263.7549555,
+      "category": "transport_error",
+      "elapsed_seconds": 125.59400000001187,
+      "request_id": "0fb3972c28a14148b8099d0d926a6bc1",
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "2fba3d0c39124140a0666542167da13e",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "status": "failed",
+      "started": 1789534444.0137367,
+      "category": "configuration_error",
+      "elapsed_seconds": 2.125,
+      "request_id": "055900acfd0c48e2abfdad6bb2b1b8a3",
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "086b793e24f048519540e522b8c3f39d",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "status": "returned",
+      "started": 1789534511.3379438,
+      "elapsed_seconds": 46.312999999994645,
+      "request_id": "4ca837c3923a437bb4acf38e793b6f01",
+      "usage": {
+        "prompt_tokens": 9008,
+        "completion_tokens": 5310,
+        "total_tokens": 14318,
+        "reasoning_tokens": 0
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "53ab0b24735543f78dc08db5e7faec18",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "status": "failed",
+      "started": 1789534557.9551032,
+      "category": "request_too_large",
+      "elapsed_seconds": 0.0,
+      "request_id": "4ca837c3923a437bb4acf38e793b6f01",
+      "usage": null,
+      "actual_cost_usd": null,
+      "usage_note": "原账本误继承上一生成的14318 tokens；该修复在网络前被输入预算拒绝，不重复计入报告用量。"
+    },
+    {
+      "id": "6428f33d25514a52a96569d58ee0421f",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "qwen3.7-flash-2026-07-15",
+      "provider": "bailian",
+      "status": "failed",
+      "started": 1789534758.4730282,
+      "category": "auth_error",
+      "elapsed_seconds": 0.25,
+      "request_id": "4b35f062b9534c119751584a492c9d47",
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "556bc7d590504ac28f58d2c86e90ab27",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "status": "failed",
+      "started": 1789534936.213864,
+      "category": "configuration_error",
+      "elapsed_seconds": 1.3909999999887077,
+      "request_id": "42383603ff424b43a62607b239880198",
+      "provider_request_id": null,
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "cb6338852c0947b488df9beeaf255252",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "gpt-4.1-mini",
+      "provider": "openai",
+      "status": "returned",
+      "started": 1789534974.247118,
+      "elapsed_seconds": 6.01600000000326,
+      "request_id": "861d78fc396d4076b76b46d9af9d1b73",
+      "provider_request_id": "resp_0fe7facf7ca8aae9006aaa2326f5e487d0b4af5e4d5dc51d0b",
+      "usage": {
+        "prompt_tokens": 2206,
+        "completion_tokens": 425,
+        "total_tokens": 2631,
+        "reasoning_tokens": 0
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "12bd19e362954eb295ab8146ab757017",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "grok-4.6",
+      "provider": "grok_oauth",
+      "status": "failed",
+      "started": 1789535041.6523275,
+      "category": "provider_total_timeout",
+      "elapsed_seconds": 360.25,
+      "request_id": "90b97da5e8bc4cdcb92948de87e07274",
+      "provider_request_id": "6a7c247f0739467eaf9cf23ec4db778e",
+      "usage": null,
+      "actual_cost_usd": null
+    },
+    {
+      "id": "7cb45576842f4d50b2d52f1b867c21f9",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789535462.5401077,
+      "elapsed_seconds": 41.53100000000268,
+      "request_id": "14c6f63fcd644409865dcf67806f5ebc",
+      "provider_request_id": "88915e86-0d87-4aaf-bf13-d55b8e038dac",
+      "usage": {
+        "prompt_tokens": 8264,
+        "completion_tokens": 5978,
+        "total_tokens": 14242
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "dc8121272bdc452db230351cfd532378",
+      "bucket": "repair",
+      "operation": "regenerate_candidate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789535504.4155972,
+      "elapsed_seconds": 1.562999999994645,
+      "request_id": "b43937ae41f14372860cc41b2c02a166",
+      "provider_request_id": "389c54e4-a6f2-4c13-a259-57bd4802a597",
+      "usage": {
+        "prompt_tokens": 2181,
+        "completion_tokens": 56,
+        "total_tokens": 2237
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "d1f3be64402a444ebeaba350bf7c6b06",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789536108.0081844,
+      "elapsed_seconds": 34.594000000011874,
+      "request_id": "800807e54c7340b39d58d26e328dfebd",
+      "provider_request_id": "50af500d-3b62-4add-8779-976f71c4dd7a",
+      "usage": {
+        "prompt_tokens": 8265,
+        "completion_tokens": 5018,
+        "total_tokens": 13283
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "eeb13e2c068540638869ea7fb90fdf79",
+      "bucket": "repair",
+      "operation": "local_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789536142.737074,
+      "elapsed_seconds": 2.0780000000086147,
+      "request_id": "ea00a8f89e1144fb84a12b76a70593d6",
+      "provider_request_id": "54b0bb86-a9c9-4e2f-b7bf-4b362e41c00a",
+      "usage": {
+        "prompt_tokens": 1117,
+        "completion_tokens": 183,
+        "total_tokens": 1300
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "e8eba254980a428f898a0f7f420c512e",
+      "bucket": "repair",
+      "operation": "local_patch",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789536700.4281664,
+      "elapsed_seconds": 1.5779999999940628,
+      "request_id": "1f44d9b9f5cd4230ae2157249fdb2d51",
+      "provider_request_id": "9b938b60-5dbd-4a87-9b5b-76692aacd324",
+      "usage": {
+        "prompt_tokens": 571,
+        "completion_tokens": 44,
+        "total_tokens": 615
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "a1bfd670ec514224b9ded548f06a0224",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789537094.6133115,
+      "elapsed_seconds": 41.875,
+      "request_id": "316c7845e9de41039b506b4eb1f44743",
+      "provider_request_id": "ef217999-3eb0-4d74-baa5-b9a0ad1b60a4",
+      "usage": {
+        "prompt_tokens": 8268,
+        "completion_tokens": 5741,
+        "total_tokens": 14009
+      },
+      "actual_cost_usd": null
+    },
+    {
+      "id": "717fbcbba5c847f8ba9f5f00daec8aba",
+      "bucket": "generation",
+      "operation": "generate",
+      "model": "deepseek-v4-pro",
+      "provider": "deepseek",
+      "status": "returned",
+      "started": 1789538167.8958867,
+      "elapsed_seconds": 46.90600000000268,
+      "request_id": "57cfb1b39c764df78df177c8271f1576",
+      "provider_request_id": "1c653d01-73bf-4610-ac05-4b2127cfdf18",
+      "usage": {
+        "prompt_tokens": 8266,
+        "completion_tokens": 6050,
+        "total_tokens": 14316
+      },
+      "actual_cost_usd": null
+    }
+  ],
+  "trials": [
+    {
+      "trial": "bailian-01",
+      "service": "bailian",
+      "model": "qwen3.7-flash-2026-07-15",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "05a91fbe2dbc4721bc19b2148ce630f4",
+      "failure": {
+        "category": "auth_error",
+        "error": "Provider HTTP 403",
+        "phase": "FAILED",
+        "request_id": "05a91fbe2dbc4721bc19b2148ce630f4"
+      },
+      "elapsed_seconds": 17.484,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.422,
+          "phase": "PROVIDER",
+          "request_id": "05a91fbe2dbc4721bc19b2148ce630f4",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 1.875,
+          "phase": "FAILED",
+          "request_id": "05a91fbe2dbc4721bc19b2148ce630f4",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\bailian-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\05a91fbe2dbc4721bc19b2148ce630f4\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "custom-01",
+      "service": "custom",
+      "model": "gpt-5.6-sol",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "588e4a066e0949a7af29bff2b076e9f7",
+      "failure": {
+        "category": "configuration_error",
+        "error": "Responses API HTTP 400：{\"error\":{\"code\":\"invalid_json_schema\",\"message\":\"Invalid schema for response_format 'twobyteasr_response'. Please ensure it is a valid JSON Schema.\",\"param\":\"text.format.schema\",\"type\":\"invalid_request_error\"}}",
+        "phase": "FAILED",
+        "request_id": "588e4a066e0949a7af29bff2b076e9f7"
+      },
+      "elapsed_seconds": 20.219,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.469,
+          "phase": "PROVIDER",
+          "request_id": "588e4a066e0949a7af29bff2b076e9f7",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 4.797,
+          "phase": "FAILED",
+          "request_id": "588e4a066e0949a7af29bff2b076e9f7",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\custom-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\588e4a066e0949a7af29bff2b076e9f7\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "custom-02",
+      "service": "custom",
+      "model": "gpt-5.6-sol",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "3641782bb10246bf87c5251f2377d0bd",
+      "failure": {
+        "category": "unavailable",
+        "error": "API Session 检测失败 · 请求失败：AI 请求总时限已到。",
+        "phase": "FAILED",
+        "request_id": "3641782bb10246bf87c5251f2377d0bd"
+      },
+      "elapsed_seconds": 17.141,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.422,
+          "phase": "PROVIDER",
+          "request_id": "3641782bb10246bf87c5251f2377d0bd",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 3.125,
+          "phase": "FAILED",
+          "request_id": "3641782bb10246bf87c5251f2377d0bd",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\custom-02\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\3641782bb10246bf87c5251f2377d0bd\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "custom-03",
+      "service": "custom",
+      "model": "gpt-5.6-sol",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "bd21954e74194a94a78b6c3f7d88116c",
+      "failure": {
+        "category": "transport_error",
+        "error": "Responses API HTTP 524：<!DOCTYPE html>\n<!--[if lt IE 7]> <html class=\"no-js ie6 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 7]>    <html class=\"no-js ie7 oldie\" lang=\"en-US\"> <![endif]-->\n<!--[if IE 8]>    <html class=\"no-js ie8 oldie\" lang=\"en-US\"> <![endif]--> ... <truncated>",
+        "phase": "FAILED",
+        "request_id": "bd21954e74194a94a78b6c3f7d88116c"
+      },
+      "elapsed_seconds": 142.703,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.422,
+          "phase": "PROVIDER",
+          "request_id": "bd21954e74194a94a78b6c3f7d88116c",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 127.203,
+          "phase": "FAILED",
+          "request_id": "bd21954e74194a94a78b6c3f7d88116c",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\custom-03\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\bd21954e74194a94a78b6c3f7d88116c\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "deepseek-01",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b",
+      "failure": {
+        "category": "",
+        "error": "",
+        "phase": "VISUAL_REVIEW",
+        "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b"
+      },
+      "elapsed_seconds": 184.453,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.547,
+          "phase": "PROVIDER",
+          "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 46.578,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "visual-rejected",
+          "elapsed_seconds": 168.203,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 168.453,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "1de11c3a770f4ab78e9834b74a9d2f0b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\1de11c3a770f4ab78e9834b74a9d2f0b\\creative\\ledger.json",
+      "repairs": [],
+      "initial_technical_pass": 3,
+      "candidate_count": 3,
+      "initial_errors": [],
+      "visual_review": {
+        "manifest_hash": "c3c16ed0d92ea55ccb080e195896b1a5d38714fc6656c365190dd22afaacabc3",
+        "selected_id": "",
+        "candidates": [
+          {
+            "id": "A",
+            "accepted": false,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "已检查入场、保持、退场、合成背景和细节五图。黑色正文与红色套印副本在保持段相差近半字高，造成明显双行重影；纸牌仍为宽长条，左右空白过多，折角细节不足以支撑印刷主题。正文非像素字体的选择比r3正确，但字层关系不合格。",
+            "scores": {
+              "theme": 5,
+              "color": 6,
+              "material": 5,
+              "composition": 4,
+              "typography": 3
+            }
+          },
+          {
+            "id": "B",
+            "accepted": false,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "已检查五图。金色椭圆有基础渐变和投影，但缺少可信币缘厚度，字芯与底板同色、正文对比低；在游戏测试底图上需费力辨认。装饰未横穿正文，是相对r3的改善，整体仍不足以正常使用。",
+            "scores": {
+              "theme": 6,
+              "color": 5,
+              "material": 5,
+              "composition": 4,
+              "typography": 4
+            }
+          },
+          {
+            "id": "C",
+            "accepted": false,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "已检查五图。Cubic像素字与CRT主题匹配且完整可读，细扫描线没有破坏字芯；但主体仍是大块黑色长板，字号相对底板太小，两侧留白机械。三稿均长横板构图，本轮尚无达到所要求视觉质量的稿。",
+            "scores": {
+              "theme": 7,
+              "color": 7,
+              "material": 6,
+              "composition": 5,
+              "typography": 8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trial": "deepseek-02",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": true,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "e251f18f75394ea58e84938f7a96a734",
+      "failure": {
+        "category": "provider_timeout",
+        "error": "检查 3000ms 字幕 95% 动画超过180.0秒时限",
+        "phase": "FAILED",
+        "request_id": "e251f18f75394ea58e84938f7a96a734"
+      },
+      "elapsed_seconds": 363.719,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.406,
+          "phase": "PROVIDER",
+          "request_id": "e251f18f75394ea58e84938f7a96a734",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 48.703,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "e251f18f75394ea58e84938f7a96a734",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "three-directions",
+          "elapsed_seconds": 167.406,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "e251f18f75394ea58e84938f7a96a734",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 347.875,
+          "phase": "FAILED",
+          "request_id": "e251f18f75394ea58e84938f7a96a734",
+          "generation": 2,
+          "project_theme_hash": "",
+          "draft_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-02\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\e251f18f75394ea58e84938f7a96a734\\creative\\ledger.json",
+      "repairs": [
+        {
+          "repair_request_id": "2be3b77418934862b632f96d264e871c",
+          "operation": "regenerate_candidate",
+          "status": "rejected",
+          "error": "Repair diff exceeds or misses the allowed leaves",
+          "elapsed_seconds": 1.5929999999934807
+        }
+      ],
+      "initial_technical_pass": 2,
+      "candidate_count": 3,
+      "initial_errors": [
+        {
+          "candidate_index": 1,
+          "path": "candidates[1].generated_source.motionSpec.tracks[0].ease",
+          "category": "easing",
+          "expected": "有限缓动白名单：expo.in, expo.out, none, power1.in, power1.inOut, power1.out, power2.in, power2.inOut, power2.out, power3.in, power3.inOut, power3.out, sine.in, sine.inOut, sine.out 或 steps\\((?:[2-9]|[12]\\d|3[0-2])\\)"
+        }
+      ],
+      "visual_review": {
+        "manifest_hash": "babf3146651bc3089d89f5e05b1e6c8add6e52610e4f212caf20a12c79c313b3",
+        "selected_id": "C",
+        "candidates": [
+          {
+            "id": "A",
+            "accepted": false,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "检查六图。正文与套印已对齐、底板紧随文字，较首轮明显改善；但去字后仅有普通圆角板，纸张折边和材质辨识不足，不选为本轮示范。",
+            "scores": {
+              "theme": 7,
+              "color": 7,
+              "material": 5,
+              "composition": 8,
+              "typography": 8
+            }
+          },
+          {
+            "id": "B",
+            "accepted": false,
+            "pixels_inspected": false,
+            "reviewer": "Astra",
+            "notes": "技术失败：bounce.out超出当前有限easing白名单；局部请求未实际修改字段。未把不可渲染源码当成视觉失败。"
+          },
+          {
+            "id": "C",
+            "accepted": true,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "检查入场、保持、退场、游戏、细节与去字六图。紧凑黑绿屏幕与Cubic字形一致，扫描线位于字后，正文完整并在游戏地板背景上清晰；没有旧版空大的两侧留白。去字后有受控扫描线与边缘辉光，CRT语汇成立。140ms仍在明确开机揭示，2850ms已熄灭；随后须验证完整连续动画及短cue适配。偏简洁的单色CRT，不宣称精细复古器物。",
+            "scores": {
+              "theme": 8,
+              "color": 8,
+              "material": 7,
+              "composition": 8,
+              "typography": 8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "trial": "deepseek-02-resume",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": false,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": true,
+      "passed": true,
+      "source_settings_unchanged": true,
+      "request_id": "753329bf201f44d9bc9f087e56b3313f",
+      "failure": null,
+      "elapsed_seconds": 134.844,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 2.063,
+          "phase": "PROVIDER",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 9.563,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "three-directions",
+          "elapsed_seconds": 91.109,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "ready",
+          "elapsed_seconds": 95.563,
+          "phase": "READY",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 2,
+          "project_theme_hash": "",
+          "draft_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211"
+        },
+        {
+          "label": "applied",
+          "elapsed_seconds": 96.75,
+          "phase": "READY",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 2,
+          "project_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211",
+          "draft_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211"
+        },
+        {
+          "label": "saved-before-close",
+          "elapsed_seconds": 97.313,
+          "phase": "READY",
+          "request_id": "753329bf201f44d9bc9f087e56b3313f",
+          "generation": 2,
+          "project_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211",
+          "draft_theme_hash": "ee1421cc261688970c2f799019fb8ebf7c90b94971edd32448820fef34667211"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-02-resume\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\753329bf201f44d9bc9f087e56b3313f\\creative\\ledger.json",
+      "repairs": [
+        {
+          "repair_request_id": "097e649da1c24a09b7512c7f00d8b00d",
+          "operation": "technical_patch",
+          "status": "applied",
+          "provider_request_id": "1f44d9b9f5cd4230ae2157249fdb2d51",
+          "reported_usage": {
+            "prompt_tokens": 571,
+            "completion_tokens": 44,
+            "total_tokens": 615
+          },
+          "changed_paths": [
+            "candidates[1].generated_source.motionSpec.tracks[0].ease"
+          ],
+          "elapsed_seconds": 1.7660000000032596
+        }
+      ],
+      "initial_technical_pass": 2,
+      "candidate_count": 3,
+      "initial_errors": [
+        {
+          "candidate_index": 1,
+          "path": "candidates[1].generated_source.motionSpec.tracks[0].ease",
+          "category": "easing",
+          "expected": "有限缓动白名单：expo.in, expo.out, none, power1.in, power1.inOut, power1.out, power2.in, power2.inOut, power2.out, power3.in, power3.inOut, power3.out, sine.in, sine.inOut, sine.out 或 steps\\((?:[2-9]|[12]\\d|3[0-2])\\)"
+        }
+      ],
+      "visual_review": {
+        "manifest_hash": "a84911fe6a0cf5c0c4bffbb97528fb8125f162bd13cef39251909fdde95d7acd",
+        "selected_id": "C",
+        "candidates": [
+          {
+            "id": "A",
+            "accepted": false,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "恢复原稿后逐图重看：纸板比例紧凑，但套印重叠令笔画出现裂口，材质也较弱，拒绝。",
+            "scores": {
+              "theme": 7,
+              "color": 7,
+              "material": 5,
+              "composition": 8,
+              "typography": 4
+            }
+          },
+          {
+            "scores": {
+              "color": 4,
+              "material": 4,
+              "theme": 5,
+              "typography": 4,
+              "composition": 5
+            },
+            "reviewer": "Astra",
+            "accepted": false,
+            "pixels_inspected": true,
+            "id": "B",
+            "notes": "局部缓动修复通过，但画面仍是扁金色椭圆、金字金底反差不足且字形局部断裂；视觉拒绝。"
+          },
+          {
+            "id": "C",
+            "accepted": true,
+            "pixels_inspected": true,
+            "reviewer": "Astra",
+            "notes": "重新检查六类真实预览：Cubic像素字芯完整、黑底和绿字对比明确，板与文字比例协调；无字扫描层成立。开机揭示尚未到正文和尾部已清场属有限时间线，待全动画/长短句复核。",
+            "scores": {
+              "theme": 8,
+              "color": 8,
+              "material": 7,
+              "composition": 8,
+              "typography": 8
+            }
+          }
+        ]
+      },
+      "reopen_export": {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-02-resume\\new-generation-export.mp4",
+        "bytes": 88561,
+        "receipt": {
+          "started_monotonic": 73331.265,
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.640028",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "30/1",
+              "avg_frame_rate": "30/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 46080,
+              "duration": "3.000000",
+              "bit_rate": "231162",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "90",
+              "extradata_size": 47,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "encoder": "Lavc63.1.100 libx264"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-02-resume\\new-generation-export.mp4",
+            "nb_streams": 1,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "3.000000",
+            "size": "88561",
+            "bit_rate": "236162",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          },
+          "size_bytes": 88561,
+          "duration_seconds": 3.0,
+          "average_bitrate_bps": 236162.0,
+          "metadata_bitrate_bps": 236162.0,
+          "calculated_bitrate_bps": 236162.66666666666,
+          "bitrate_relative_error": 2.8229130203629366e-06,
+          "bitrate_source": "ffprobe.format.bit_rate",
+          "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-02-resume\\new-generation-export.mp4",
+          "published_monotonic": 73341.968,
+          "elapsed_seconds": 10.702999999994063
+        },
+        "start_ms": 250,
+        "duration_ms": 3000
+      }
+    },
+    {
+      "trial": "deepseek-03",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": true,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "6000d93c489f460c95b4746503438d6a",
+      "failure": {
+        "category": "",
+        "error": "",
+        "phase": "VISUAL_REVIEW",
+        "request_id": "6000d93c489f460c95b4746503438d6a"
+      },
+      "elapsed_seconds": 584.969,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.391,
+          "phase": "PROVIDER",
+          "request_id": "6000d93c489f460c95b4746503438d6a",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 42.859,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "6000d93c489f460c95b4746503438d6a",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "visual-rejected",
+          "elapsed_seconds": 569.656,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "6000d93c489f460c95b4746503438d6a",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 569.906,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "6000d93c489f460c95b4746503438d6a",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\deepseek-03\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\6000d93c489f460c95b4746503438d6a\\creative\\ledger.json",
+      "repairs": [
+        {
+          "repair_request_id": "bd9c144a729747fb89d63415d4fcde42",
+          "operation": "technical_patch",
+          "status": "rejected",
+          "provider_request_id": "ea00a8f89e1144fb84a12b76a70593d6",
+          "reported_usage": {
+            "prompt_tokens": 1117,
+            "completion_tokens": 183,
+            "total_tokens": 1300
+          },
+          "error": "Repair diff exceeds or misses the allowed leaves",
+          "elapsed_seconds": 2.0930000000080327
+        }
+      ],
+      "initial_technical_pass": 2,
+      "candidate_count": 3,
+      "initial_errors": [
+        {
+          "candidate_index": 2,
+          "path": "candidates[2].generated_source.cueCss::value@738:1042",
+          "category": "css_url",
+          "expected": "无data/外部URL的纯CSS纹理值，或引用已有SVG节点的url(#id)；不能原样返回非法值"
+        }
+      ],
+      "visual_review": {
+        "candidates": [
+          {
+            "scores": {
+              "typography": 4,
+              "composition": 7,
+              "color": 7,
+              "theme": 7,
+              "material": 6
+            },
+            "notes": "折角与紧凑留白成立，但套印副本叠加造成笔画分裂；同页隐藏副本后清楚，正常双层状态拒绝。",
+            "pixels_inspected": true,
+            "id": "A",
+            "reviewer": "Astra",
+            "accepted": false
+          },
+          {
+            "scores": {
+              "typography": 4,
+              "composition": 5,
+              "color": 6,
+              "theme": 5,
+              "material": 4
+            },
+            "notes": "金色椭圆仍像扁平标牌，缺少可信厚度和压印；高光在正文上方，正文局部破碎。",
+            "pixels_inspected": true,
+            "id": "B",
+            "reviewer": "Astra",
+            "accepted": false
+          },
+          {
+            "notes": "技术失败：禁止data SVG URL，未生成可安全查看的正式预览。",
+            "accepted": false,
+            "reviewer": "Astra",
+            "pixels_inspected": false,
+            "id": "C"
+          }
+        ],
+        "selected_id": "",
+        "manifest_hash": "e6b3fb18e2642d793aefc6bd594ef5b681162f5111d6fc54b1afebf1eca4de48"
+      }
+    },
+    {
+      "trial": "final-exe-01",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": true,
+      "passed": true,
+      "source_settings_unchanged": true,
+      "request_id": "088381b3a3de4ca3977821f612a5f487",
+      "failure": null,
+      "elapsed_seconds": 194.719,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.157,
+          "phase": "PROVIDER",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 50.235,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "three-directions",
+          "elapsed_seconds": 133.766,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "ready",
+          "elapsed_seconds": 138.844,
+          "phase": "READY",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 2,
+          "project_theme_hash": "",
+          "draft_theme_hash": "5f1123fcf8e6adac5f99b2f3530ad3d848cbde0b80caa199f24e7d41c0d853e1"
+        },
+        {
+          "label": "applied",
+          "elapsed_seconds": 140.907,
+          "phase": "READY",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 2,
+          "project_theme_hash": "5f1123fcf8e6adac5f99b2f3530ad3d848cbde0b80caa199f24e7d41c0d853e1",
+          "draft_theme_hash": "5f1123fcf8e6adac5f99b2f3530ad3d848cbde0b80caa199f24e7d41c0d853e1"
+        },
+        {
+          "label": "saved-before-close",
+          "elapsed_seconds": 141.453,
+          "phase": "READY",
+          "request_id": "088381b3a3de4ca3977821f612a5f487",
+          "generation": 2,
+          "project_theme_hash": "5f1123fcf8e6adac5f99b2f3530ad3d848cbde0b80caa199f24e7d41c0d853e1",
+          "draft_theme_hash": "5f1123fcf8e6adac5f99b2f3530ad3d848cbde0b80caa199f24e7d41c0d853e1"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\088381b3a3de4ca3977821f612a5f487\\creative\\ledger.json",
+      "repairs": [],
+      "initial_technical_pass": 3,
+      "candidate_count": 3,
+      "initial_errors": [],
+      "visual_review": {
+        "candidates": [
+          {
+            "notes": "紧凑米白纸片与右下折角能读出纸牌，但重复套印正文仍有破碎笔画；纸材质细节不足，拒绝。",
+            "reviewer": "Astra",
+            "accepted": false,
+            "pixels_inspected": true,
+            "scores": {
+              "theme": 7,
+              "typography": 4,
+              "color": 7,
+              "composition": 7,
+              "material": 5
+            },
+            "id": "A"
+          },
+          {
+            "notes": "无字圆币比旧椭圆更像金属，有双缘和高光；加入正文后每行只有两字，首尾溢出圆币且反差不足，拒绝。",
+            "reviewer": "Astra",
+            "accepted": false,
+            "pixels_inspected": true,
+            "scores": {
+              "theme": 7,
+              "typography": 3,
+              "color": 6,
+              "composition": 3,
+              "material": 7
+            },
+            "id": "B"
+          },
+          {
+            "notes": "无字框体有细边缘、克制外晕和扫描纹，比例紧凑。Cubic像素字与CRT扫描语言一致，整句完整，游戏背景上可读；扫描线较强属此题材表达，未把字芯做成透明。入场有渐显，尾帧仍清楚，采用后继续核验全动画与长短句。",
+            "reviewer": "Astra",
+            "accepted": true,
+            "pixels_inspected": true,
+            "scores": {
+              "theme": 8,
+              "typography": 8,
+              "color": 8,
+              "composition": 8,
+              "material": 7
+            },
+            "id": "C"
+          }
+        ],
+        "manifest_hash": "2cc4b6c537e2a4c50645d8e192a5f0d687a683505f9fbef3efc8791030c6dfdd",
+        "selected_id": "C"
+      },
+      "reopen_export": {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-01\\new-generation-export.mp4",
+        "bytes": 95369,
+        "receipt": {
+          "started_monotonic": 73777.359,
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.640028",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "30/1",
+              "avg_frame_rate": "30/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 46080,
+              "duration": "3.000000",
+              "bit_rate": "249189",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "90",
+              "extradata_size": 47,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "encoder": "Lavc63.1.100 libx264"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-01\\new-generation-export.mp4",
+            "nb_streams": 1,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "3.000000",
+            "size": "95369",
+            "bit_rate": "254317",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          },
+          "size_bytes": 95369,
+          "duration_seconds": 3.0,
+          "average_bitrate_bps": 254317.0,
+          "metadata_bitrate_bps": 254317.0,
+          "calculated_bitrate_bps": 254317.33333333334,
+          "bitrate_relative_error": 1.3106984450255111e-06,
+          "bitrate_source": "ffprobe.format.bit_rate",
+          "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-01\\new-generation-export.mp4",
+          "published_monotonic": 73798.125,
+          "elapsed_seconds": 20.76600000000326
+        },
+        "start_ms": 250,
+        "duration_ms": 3000
+      }
+    },
+    {
+      "trial": "final-exe-02",
+      "service": "deepseek",
+      "model": "deepseek-v4-pro",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": true,
+      "passed": true,
+      "source_settings_unchanged": true,
+      "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+      "failure": null,
+      "elapsed_seconds": 175.75,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.14,
+          "phase": "PROVIDER",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "awaiting-actual-visual-review",
+          "elapsed_seconds": 55.015,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "three-directions",
+          "elapsed_seconds": 119.781,
+          "phase": "VISUAL_REVIEW",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "ready",
+          "elapsed_seconds": 124.875,
+          "phase": "READY",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 2,
+          "project_theme_hash": "",
+          "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+        },
+        {
+          "label": "applied",
+          "elapsed_seconds": 126.921,
+          "phase": "READY",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 2,
+          "project_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522",
+          "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+        },
+        {
+          "label": "saved-before-close",
+          "elapsed_seconds": 127.484,
+          "phase": "READY",
+          "request_id": "f1ce7ee7f2b84707a15e76f834970d2b",
+          "generation": 2,
+          "project_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522",
+          "draft_theme_hash": "1bfa01d1b5e0992ca6e6bc8f5140c2ab1647832694a526071e02a7c8872df522"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\f1ce7ee7f2b84707a15e76f834970d2b\\creative\\ledger.json",
+      "repairs": [],
+      "initial_technical_pass": 3,
+      "candidate_count": 3,
+      "initial_errors": [],
+      "visual_review": {
+        "selected_id": "C",
+        "manifest_hash": "9cf80403c0b7d463407265c751411c56ede0a6757326484d184aff3bdc983211",
+        "candidates": [
+          {
+            "accepted": false,
+            "pixels_inspected": true,
+            "scores": {
+              "typography": 4,
+              "composition": 7,
+              "theme": 6,
+              "color": 7,
+              "material": 5
+            },
+            "notes": "无字米白纸片有边缘和折痕，但折痕近似斜光；正文蓝棕套印仍产生破碎错位，游戏缩图虽能读，不满足清楚完整的印刷质量，拒绝。",
+            "id": "A",
+            "reviewer": "Astra"
+          },
+          {
+            "accepted": false,
+            "pixels_inspected": true,
+            "scores": {
+              "typography": 6,
+              "composition": 4,
+              "theme": 6,
+              "color": 5,
+              "material": 6
+            },
+            "notes": "双缘、厚度和渐变形成金属感，入场有倾斜且有限高光；但九字压成过长扁椭圆，文字与深金部分反差不足，高光经过正文会抢眼，拒绝。",
+            "id": "B",
+            "reviewer": "Astra"
+          },
+          {
+            "accepted": true,
+            "pixels_inspected": true,
+            "scores": {
+              "typography": 8,
+              "composition": 8,
+              "theme": 8,
+              "color": 8,
+              "material": 7
+            },
+            "notes": "无字黑屏细框与有限扫描纹成立；真实Cubic像素中文整句完整，绿色字芯和暗底反差明确，正文与边框留白协调，游戏背景上可读。扫描纹有CRT语义，入场正文稍后显现，尾段需在完整时间线继续核验。采用C并继续长短句与实际导出验证。",
+            "id": "C",
+            "reviewer": "Astra"
+          }
+        ]
+      },
+      "reopen_export": {
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+        "bytes": 124547,
+        "receipt": {
+          "started_monotonic": 74834.593,
+          "streams": [
+            {
+              "index": 0,
+              "codec_name": "h264",
+              "codec_long_name": "H.264 / AVC / MPEG-4 AVC / MPEG-4 part 10",
+              "profile": "High",
+              "codec_type": "video",
+              "codec_tag_string": "avc1",
+              "codec_tag": "0x31637661",
+              "mime_codec_string": "avc1.640028",
+              "width": 1920,
+              "height": 1080,
+              "coded_width": 1920,
+              "coded_height": 1080,
+              "has_b_frames": 2,
+              "pix_fmt": "yuv420p",
+              "level": 40,
+              "chroma_location": "left",
+              "field_order": "progressive",
+              "is_avc": "true",
+              "nal_length_size": "4",
+              "id": "0x1",
+              "r_frame_rate": "30/1",
+              "avg_frame_rate": "30/1",
+              "time_base": "1/15360",
+              "start_pts": 0,
+              "start_time": "0.000000",
+              "duration_ts": 46080,
+              "duration": "3.000000",
+              "bit_rate": "327125",
+              "bits_per_raw_sample": "8",
+              "nb_frames": "90",
+              "extradata_size": 47,
+              "disposition": {
+                "default": 1,
+                "dub": 0,
+                "original": 0,
+                "comment": 0,
+                "lyrics": 0,
+                "karaoke": 0,
+                "forced": 0,
+                "hearing_impaired": 0,
+                "visual_impaired": 0,
+                "clean_effects": 0,
+                "attached_pic": 0,
+                "timed_thumbnails": 0,
+                "non_diegetic": 0,
+                "captions": 0,
+                "descriptions": 0,
+                "metadata": 0,
+                "dependent": 0,
+                "still_image": 0,
+                "multilayer": 0
+              },
+              "tags": {
+                "language": "und",
+                "handler_name": "VideoHandler",
+                "encoder": "Lavc63.1.100 libx264"
+              }
+            }
+          ],
+          "format": {
+            "filename": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+            "nb_streams": 1,
+            "nb_programs": 0,
+            "nb_stream_groups": 0,
+            "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+            "format_long_name": "QuickTime / MOV",
+            "start_time": "0.000000",
+            "duration": "3.000000",
+            "size": "124547",
+            "bit_rate": "332125",
+            "probe_score": 100,
+            "tags": {
+              "major_brand": "isom",
+              "minor_version": "512",
+              "compatible_brands": "isomiso2avc1mp41",
+              "encoder": "Lavf63.1.100"
+            }
+          },
+          "size_bytes": 124547,
+          "duration_seconds": 3.0,
+          "average_bitrate_bps": 332125.0,
+          "metadata_bitrate_bps": 332125.0,
+          "calculated_bitrate_bps": 332125.3333333333,
+          "bitrate_relative_error": 1.0036371810860483e-06,
+          "bitrate_source": "ffprobe.format.bit_rate",
+          "output_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\final-exe-02\\new-generation-export.mp4",
+          "published_monotonic": 74852.156,
+          "elapsed_seconds": 17.563000000009197
+        },
+        "start_ms": 250,
+        "duration_ms": 3000
+      }
+    },
+    {
+      "trial": "grok-01",
+      "service": "grok_account",
+      "model": "grok-4.6",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "68db15dee4f74c6c8c83f8d4e304e8af",
+      "failure": {
+        "category": "provider_total_timeout",
+        "error": "三稿生成达到配置的总时限",
+        "phase": "FAILED",
+        "request_id": "68db15dee4f74c6c8c83f8d4e304e8af"
+      },
+      "elapsed_seconds": 377.406,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.485,
+          "phase": "PROVIDER",
+          "request_id": "68db15dee4f74c6c8c83f8d4e304e8af",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 361.906,
+          "phase": "FAILED",
+          "request_id": "68db15dee4f74c6c8c83f8d4e304e8af",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\grok-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\68db15dee4f74c6c8c83f8d4e304e8af\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "openai-01",
+      "service": "openai",
+      "model": "gpt-4.1-mini",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "2ef3d920eada4953a50a451b8415dd40",
+      "failure": {
+        "category": "configuration_error",
+        "error": "Responses API HTTP 400：{\n  \"error\": {\n    \"message\": \"Invalid value: 'text'. Supported values are: 'input_text', 'input_image', 'input_audio', 'output_text', 'refusal', 'input_file', 'computer_screenshot', 'summary_text', and 'encrypted_content'.\",\n    \"type\": \"i ... <truncated>",
+        "phase": "FAILED",
+        "request_id": "2ef3d920eada4953a50a451b8415dd40"
+      },
+      "elapsed_seconds": 19.438,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.422,
+          "phase": "PROVIDER",
+          "request_id": "2ef3d920eada4953a50a451b8415dd40",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 3.718,
+          "phase": "FAILED",
+          "request_id": "2ef3d920eada4953a50a451b8415dd40",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\openai-01\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\2ef3d920eada4953a50a451b8415dd40\\creative\\ledger.json",
+      "repairs": [],
+      "initial_validation_note": "'raw_response'"
+    },
+    {
+      "trial": "openai-02",
+      "service": "openai",
+      "model": "gpt-4.1-mini",
+      "new_generation": true,
+      "input_prompt_sha256": "27714815604d398d3a577527d3b5a6339d233a334908fe6ebac9e866996375bb",
+      "synthetic_game": false,
+      "passed": false,
+      "source_settings_unchanged": true,
+      "request_id": "f72a514a601640348c41de4629b75629",
+      "failure": {
+        "category": "provider_error",
+        "error": "全部候选技术检查未通过：A: candidates[0].generated_source.motionSpec.tracks[0].from.rotationY numeric_range, candidates[0].generated_source.motionSpec.tracks[2].to.rotationX numeric_range, candidates[0].generated_source.cueHtml cue HTML 含不允许的标签 <fedropshadow>（白名单：结构与 SVG）；B: candidates[1].generated_source.cueHtml cue HTML 含不允许的标签 <fedropshadow>（白名单：结构与 SVG）, candidates[1].MaterialContract.selectors[3] '.metal-highlight' 在cueHtml中匹配0个节点；CSS声明数=0；C: candidates[2].generated_source.cueCss::value@820:982 css_url, candidates[2].generated_source.cueHtml HTML sanitization changes author source",
+        "phase": "FAILED",
+        "request_id": "f72a514a601640348c41de4629b75629"
+      },
+      "elapsed_seconds": 63.906,
+      "states": [
+        {
+          "label": "generating",
+          "elapsed_seconds": 1.407,
+          "phase": "PROVIDER",
+          "request_id": "f72a514a601640348c41de4629b75629",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "label": "failed",
+          "elapsed_seconds": 48.313,
+          "phase": "FAILED",
+          "request_id": "f72a514a601640348c41de4629b75629",
+          "generation": 1,
+          "project_theme_hash": "",
+          "draft_theme_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "ledger_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\ai-design-quality-20260916\\openai-02\\local\\2ByteASR\\SubtitleStudioPreview\\logs\\theme-drafts\\f72a514a601640348c41de4629b75629\\creative\\ledger.json",
+      "repairs": [
+        {
+          "repair_request_id": "59d39952ff2f441c8a53295d3682f3b6",
+          "operation": "regenerate_candidate",
+          "status": "rejected",
+          "provider_request_id": "4ca837c3923a437bb4acf38e793b6f01",
+          "reported_usage": {
+            "prompt_tokens": 9008,
+            "completion_tokens": 5310,
+            "total_tokens": 14318,
+            "reasoning_tokens": 0
+          },
+          "error": "输入预算检查失败：输入token估算超过操作限额。占用与限额：{\"operation\":\"regenerate_candidate\",\"policy\":{\"input_tokens\":10000,\"output_tokens\":8000,\"context_tokens\":24576,\"images\":1,\"image_side\":960,\"image_bytes\":160000,\"payload_bytes\":600000},\"input_characters\":18004,\"text_utf8_bytes\":22424,\"schema_utf8_bytes\":8682,\"images\":[],\"image_count\":0,\"payload_utf8_bytes\":33206,\"input_token_estimate\":10458,\"image_token_reserve\":0,\"output_token_reserve\":8000,\"combined_token_reserve\":18458,\"token_method\":\"ceil(text+schema UTF8/3) + c",
+          "elapsed_seconds": 0.014999999999417923
+        }
+      ],
+      "initial_technical_pass": 0,
+      "candidate_count": 3,
+      "initial_errors": [
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].generated_source.motionSpec.tracks[0].from.rotationY",
+          "category": "numeric_range"
+        },
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].generated_source.motionSpec.tracks[2].to.rotationX",
+          "category": "numeric_range"
+        },
+        {
+          "candidate_index": 2,
+          "path": "candidates[2].generated_source.cueCss::value@820:982",
+          "category": "css_url",
+          "expected": "无data/外部URL的纯CSS纹理值，或引用已有SVG节点的url(#id)；不能原样返回非法值"
+        },
+        {
+          "candidate_index": 0,
+          "path": "candidates[0].generated_source.cueHtml",
+          "category": "structural",
+          "constraint": "node[1] <div>.aria-label 属性不在白名单；node[4] <filter>.color-interpolation-filters 属性不在白名单；node[5] <fedropshadow> 标签不在白名单"
+        },
+        {
+          "candidate_index": 1,
+          "path": "candidates[1].generated_source.cueHtml",
+          "category": "structural",
+          "constraint": "node[1] <div>.aria-label 属性不在白名单；node[8] <filter>.color-interpolation-filters 属性不在白名单；node[9] <fedropshadow> 标签不在白名单"
+        },
+        {
+          "candidate_index": 1,
+          "path": "candidates[1].MaterialContract.selectors[3]",
+          "category": "material_binding",
+          "expected": "绑定到已有且有材质样式的实际节点；不要求固定标签层级",
+          "constraint": "'.metal-highlight' 在cueHtml中匹配0个节点；CSS声明数=0"
+        },
+        {
+          "candidate_index": 2,
+          "path": "candidates[2].generated_source.cueHtml",
+          "category": "structural",
+          "constraint": "node[1] <div>.aria-label 属性不在白名单"
+        }
+      ]
+    }
+  ]
+}
