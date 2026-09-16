@@ -61,7 +61,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
             raw=client.complete(messages,**kwargs)
             if trace_root is not None:
                 from pathlib import Path
-                (Path(trace_root)/f'technical-{repair_id}.json').write_text(canonical(raw),'utf8')
+                (Path(trace_root)/f'repair-response-{repair_id}.json').write_text(canonical(raw),'utf8')
             return raw
         except Exception as exc:
             exc.repair_receipt=receipt();raise
@@ -96,17 +96,32 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         return RepairResponse(raw,receipt())
     def regenerate(brief,repair_id,schema):
         if stage_callback:stage_callback(f"仅重做候选 {brief['candidate_id']} · 其余源码保持")
-        schema=copy.deepcopy(schema)
-        schema['properties']['id']={**schema['properties']['id'],'const':brief['candidate_id']}
-        text=(f'顶层JSON必须是单个候选对象，第一字段为"id":{canonical(brief["candidate_id"])}。不要包candidates数组、candidate或generated_source外壳。'
-              '不要输出或修改其他候选。'
-              '保持原始主题和该候选的设计意图，修复所有列出错误；只修改allowed_paths，不重写字体、配色、名称或身份。'
-              '允许有意的短暂揭示和淡入；DOM层级相同不是技术错误。\n'+canonical(brief)
-              +'\n实际技术契约：'+AUTHORED_TECHNICAL_DELIVERY+'\nJSON Schema：'+canonical(schema))
+        # The local program owns the unchanged envelope. Asking the model to
+        # repeat a full candidate plus its full schema both wasted tokens and
+        # invited unrelated font/palette changes. Return only diagnosed leaves.
+        index=brief['candidate_index'];source=brief['original_candidate']
+        fields=[]
+        for path in brief['allowed_paths']:
+            issue=next(i for i in brief['issues'] if i['path']==path)
+            value=issue.get('original_value') if issue.get('span') or not issue.get('exists',True) else get_leaf({'candidates':[{}]*index+[source]},path)
+            replacement=issue.get('replacement_schema') or {'type':'string','minLength':1,
+                'maxLength':8192 if path.endswith('Html') else 32768 if path.endswith('Css') else 256}
+            fields.append(dict(candidate_index=index,path=path,replacement_schema=replacement,
+                original_value=value,exists=issue.get('exists',True),**{k:issue[k] for k in ('span','field_path','property') if k in issue}))
+        schema=patch_schema(fields)
+        compact_brief={k:v for k,v in brief.items() if k!='contexts'}
+        compact_brief['issues']=[{k:v for k,v in i.items() if k not in ('context','context_ref')} for i in brief['issues']]
+        text=('仅返回JSON对象 {"patches":[{"candidate_index":原编号,"path":"原path","value":修正值}]}。'
+              '原候选完整附后，只修复列出的叶子；保持其他HTML节点、字形、配色、布局与身份。'
+              '不复述完整候选。数值只取合法范围。HTML禁止script、style、foreignObject、事件、外部资源；'
+              'SVG只用原契约允许的原语，不支持feDropShadow时改为feGaussianBlur/feOffset/feComposite/feMerge以外的已支持组合，或保留原CSS阴影；不要增加不支持的标签。'
+              '只可移除不支持的aria-label/title等属性，不改变class、正文及现有层级。CSS禁止url(data:)和外部URL。'
+              '材质声明绑定真实存在且已有样式的材质节点。\n'+canonical(compact_brief))
         raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(65,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
-                'other_candidates':'DOM signatures only'},cancel_check=cancel_check)
-        return RepairResponse(raw,receipt())
+                'allowed_paths':brief['allowed_paths'],'other_candidates':'not sent'},cancel_check=cancel_check)
+        fixed,_=apply_patch_transaction({'candidates':[{}]*index+[source]},raw,fields)
+        return RepairResponse(fixed['candidates'][index],receipt())
     return patch,regenerate
 
 
@@ -338,6 +353,10 @@ def collect_issues(payload,ledger):
             add(index,path,'target_selector' if equivalent else 'selector',
                 schema={**copy.deepcopy(schema),**({'const':equivalent} if equivalent else {})},value=error.instance,
                 context=local_context(source,str(error.instance)))
+        elif '.motionSpec.tracks[' in path and path.endswith('.ease'):
+            from .theme_motion import EASES,STEPS_PATTERN
+            add(index,path,'easing',schema={'anyOf':[{'enum':sorted(EASES)},{'type':'string','pattern':'^'+STEPS_PATTERN+'$'}]},
+                value=error.instance,expected='有限缓动白名单：'+', '.join(sorted(EASES))+' 或 '+STEPS_PATTERN)
         elif path.endswith('.MaterialContract.selectors') and isinstance(error.instance,str):
             selectors=[value.strip() for value in error.instance.split(',') if value.strip()]
             add(index,path,'value_type',schema={'type':'array','items':{'type':'string'},'const':selectors},value=error.instance,
@@ -362,10 +381,14 @@ def collect_issues(payload,ledger):
         for section in ('cue','stage'):
             markup=source.get(section+'Html','')
             if not isinstance(markup,str):continue
+            from .authored_html import html_problems,html_signature
+            problems=html_problems(markup)
+            if problems:
+                add(index,prefix+'.'+section+'Html','structural',constraint='；'.join(problems),
+                    html_problems=problems)
             try:
                 sanitized=sanitize_html(markup,section=section)
-                normalized=lambda s:re.sub(r'<(br|hr)\s*/?>',r'<\1/>',re.sub(r'\s+',' ',str(s)).strip().replace("'",'"'))
-                if normalized(markup)!=normalized(sanitized):add(index,prefix+'.'+section+'Html','structural',constraint='HTML sanitization changes author source')
+                if html_signature(markup)!=html_signature(sanitized):add(index,prefix+'.'+section+'Html','structural',constraint='HTML sanitization changes author structure or attributes')
             except ValueError as exc:add(index,prefix+'.'+section+'Html','structural',constraint=str(exc)[:240])
         # Independently validate semantic contracts, without letting a numeric
         # failure hide a missing material or a different requested theme.
@@ -443,19 +466,23 @@ def apply_patch_transaction(payload,response,issues):
     return output,changes
 
 
-def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,patch_request,regenerate_request,cancel_check=None):
+def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,patch_request,regenerate_request,cancel_check=None,candidate_indices=None):
     from .ai_providers import AIProviderError
     def check():
         if cancel_check and cancel_check():raise AIProviderError('Technical repair cancelled or parent identity changed',category='cancelled')
     def verify(value):
         try:validate(value);return {'passed':True}
         except (ValueError,KeyError,TypeError) as exc:return {'passed':False,'error':str(exc)[:400]}
-    check();working=copy.deepcopy(payload);initial=collect_issues(working,ledger)
+    def scan(value):
+        return [issue for issue in collect_issues(value,ledger)
+                if candidate_indices is None or issue['candidate_index'] in candidate_indices]
+    check();working=copy.deepcopy(payload);initial=scan(working)
     ledger.value['aggregate_technical_errors']=initial;ledger.save()
     if not initial:return working
     receipts=ledger.value.setdefault('technical_repairs',[])
     # Exact relocation is a local transaction, with all authored bytes kept.
     for index,row in enumerate(working['candidates']):
+        if candidate_indices is not None and index not in candidate_indices:continue
         source=row.get('generated_source',{})
         if not isinstance(source,dict) or not isinstance(source.get('stageHtml'),str) or not source['stageHtml'].strip():continue
         before=copy.deepcopy(working);check()
@@ -469,7 +496,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             operation='local_stage_relocation',model_calls=0,actual_cost_usd=0,changed_paths=changes,
             before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
         ledger.save()
-    issues=collect_issues(working,ledger)
+    issues=scan(working)
     exact=[issue for issue in issues if issue['category'] in ('role_name','value_type','target_selector')
            and 'const' in issue.get('replacement_schema',{})]
     if exact:
@@ -483,7 +510,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
         receipts.append(dict(parent_request_id=parent_request_id,repair_request_id=uuid.uuid4().hex,
             operation='local_exact_metadata',model_calls=0,actual_cost_usd=0,allowed_paths=[i['path'] for i in exact],
             changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working),status='applied'))
-        ledger.save();issues=collect_issues(working,ledger)
+        ledger.save();issues=scan(working)
     structural={issue['candidate_index'] for issue in issues if issue['repair']=='regenerate'}
     patchable=[issue for issue in issues if issue['repair']=='patch' and issue['candidate_index'] not in structural]
     if patchable:
@@ -498,17 +525,18 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             (ledger.root/f'technical-{request_id}.json').write_text(canonical(raw),'utf8')
             before=working;working,changes=apply_patch_transaction(working,raw,patchable);check()
             record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
-            remaining=collect_issues(working,ledger)
+            remaining=scan(working)
             patched_indices={issue['candidate_index'] for issue in patchable}
             if any(issue['repair']=='patch' and issue['candidate_index'] in patched_indices for issue in remaining):raise ValueError('Technical patch still violates local constraints')
             record['status']='applied'
         except Exception as exc:
             record.update(getattr(exc,'repair_receipt',{}))
+            exc.retained_payload=copy.deepcopy(before if 'before' in locals() else payload)
             record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
         finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
     regenerated=set()
     while True:
-        check();issues=collect_issues(working,ledger)
+        check();issues=scan(working)
         if not issues:break
         index=next((i['candidate_index'] for i in issues if i['repair']=='regenerate'),issues[0]['candidate_index'])
         if index in regenerated or len(regenerated)>=3 or regenerate_request is None:
@@ -541,7 +569,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             if any(not any(path==p or path.startswith(p+'.') or path.startswith(p+'[') for p in allowed_paths) for path in changes):
                 raise ValueError('局部结构修复改变了未授权的字体、配色、布局、名称或身份；原候选保留')
             check();record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
-            remaining=[i for i in collect_issues(working,ledger) if i['candidate_index']==index]
+            remaining=[i for i in scan(working) if i['candidate_index']==index]
             if remaining:
                 # A regenerated structure can introduce a small typed error.
                 # Permit one scoped transaction within the shared two-patch
@@ -561,7 +589,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
                     before_patch=working
                     working,patch_changes=apply_patch_transaction(working,patch,remaining);check()
                     repair_record.update(changed_paths=patch_changes,before_hash=digest(before_patch),after_hash=digest(working))
-                    remaining=[i for i in collect_issues(working,ledger) if i['candidate_index']==index]
+                    remaining=[i for i in scan(working) if i['candidate_index']==index]
                     if remaining:raise ValueError('Regenerated candidate patch rejected: '+', '.join(i['path'] for i in remaining))
                     repair_record['status']='applied'
                 except Exception as exc:
@@ -570,6 +598,7 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             record['status']='applied'
         except Exception as exc:
             record.update(getattr(exc,'repair_receipt',{}))
+            exc.retained_payload=copy.deepcopy(before)
             record.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'rejected',error=str(exc)[:500]);raise
         finally:record['elapsed_seconds']=time.monotonic()-started;ledger.save()
     check();validate(working);check()

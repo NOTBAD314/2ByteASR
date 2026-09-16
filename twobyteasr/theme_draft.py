@@ -147,6 +147,11 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             result['frames'].append(dict(seconds=seconds,path=str(path),sha256=hashlib.sha256(png).hexdigest(),
                 render_ms=(time.perf_counter()-frame_start)*1000,diagnostics=details))
         middle = result['frames'][3]['diagnostics']
+        from .composed_text_probe import composed_text_probe
+        session.live_pause(cue_ms=1740,stage_ms=1740)
+        result['composed_text']=composed_text_probe(session,Path(result['frames'][3]['path']).read_bytes(),middle)
+        if not result['composed_text']['passed']:
+            result['errors'].append('保持段正文在最终合成中没有可见像素贡献（检查父容器、遮罩、clip与遮挡）')
         roots = {r['selector']:r for r in middle['roots']}
         cue = roots.get('.wt-cue',{})
         if cue.get('missing') or not cue.get('rect'):
@@ -215,28 +220,34 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         if result['alpha_coverage'] > .4:
             result['errors'].append('大面积不透明区域遮挡视频，须降低背景遮挡')
         result['text_cases']=[]
-        for duration,text,speaker in ((100,'短句',''),(300,'短句','说话人'),(500,'短句',''),
+        for duration,text,speaker in ((50,'短句',''),(100,'短句',''),(300,'短句','说话人'),(500,'短句',''),
+                (3000,'第一行明确换行\n第二行继续说明',''),
                 (3000,'就算这句话很长也应该完整呈现每一个中文字，不应裁掉后半句，这是最后六个字','长说话人身份编号')):
             check();progress(f'检查中文与短字幕 {duration}ms')
             session.live_text(text=text,speaker=speaker,duration_ms=duration)
             png=session.live_pause(cue_ms=duration*.5,stage_ms=duration*.5,timeout=4.)
-            path=output/f'text-case-{duration}.png';path.write_bytes(png)
+            case_key=f'{duration}-{len(text)}'
+            path=output/f'text-case-{case_key}.png';path.write_bytes(png)
             details=session._live_request({'type':'live_diagnostics','selectors':['.wt-w']},timeout=3.)['diagnostics']
             runs=_caption_runs(details,text)
             invalid=[r for r in runs if r['opacity']<.5 or r['rect'][2]<=0 or r['rect'][0]<1280*.03
                 or r['rect'][0]+r['rect'][2]>1280*.97 or r['rect'][1]<720*.03 or r['rect'][1]+r['rect'][3]>720*.98]
-            passed=bool(runs) and not invalid and text in details.get('cue_text','')
+            composed=composed_text_probe(session,png,details)
+            passed=bool(runs) and not invalid and text.replace('\n','') in details.get('cue_text','').replace('\n','') and composed['passed']
             result['text_cases'].append(dict(duration_ms=duration,text=text,speaker=speaker,path=str(path),
-                passed=passed,invalid_runs=invalid,diagnostics=details))
+                passed=passed,invalid_runs=invalid,diagnostics=details,composed_text=composed))
             if not passed:result['errors'].append(f'{duration}ms中文案例存在隐字或裁切')
             phases=[]
-            for fraction in (.15,.95):
+            for fraction in ((0.,(duration-1)/duration) if duration<=100 else (.15,.95)):
                 check();progress(f'检查 {duration}ms 字幕 {round(fraction*100)}% 动画')
                 png=session.live_pause(cue_ms=duration*fraction,stage_ms=duration*fraction,timeout=4.)
-                path=output/f'text-case-{duration}-{round(fraction*100)}.png'
+                path=output/f'text-case-{case_key}-{round(fraction*100)}.png'
                 path.write_bytes(png)
                 diagnostics=session._live_request({'type':'live_diagnostics','selectors':['.wt-w']},timeout=3.)['diagnostics']
                 phases.append(dict(fraction=fraction,path=str(path),diagnostics=diagnostics))
+                if duration<=100:
+                    phases[-1]['composed_text']=composed_text_probe(session,png,diagnostics)
+                    if not phases[-1]['composed_text']['passed']:result['errors'].append(f'{duration}ms字幕首尾合成正文不可见')
                 if diagnostics.get('script_errors'):
                     result['errors'].append(f'{duration}ms字幕动画页面错误')
             result['text_cases'][-1]['entry_exit_frames']=phases

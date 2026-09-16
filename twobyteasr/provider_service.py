@@ -800,6 +800,7 @@ class ProviderService:
         started = time.monotonic()
         health = runtime.health
         policy = request.kwargs.get("_timeout_policy")
+        design_operation = request.kwargs.get('operation_kind') is not None
         if policy is not None:
             # ASR snapshots were resolved before the task. Do not issue an
             # uncounted readiness request or inherit another batch's circuit.
@@ -809,6 +810,15 @@ class ProviderService:
                 from .llm_config import validate_endpoint
                 validate_endpoint(runtime.adapter.endpoint, "ASR Provider")
             health = ProviderHealth(ProviderHealthState.READY, "ASR配置已验证", time.monotonic())
+        elif design_operation and health.state is ProviderHealthState.UNKNOWN and runtime.transport is AITransport.OPENAI_COMPATIBLE:
+            # A design button owns one budgeted request. A hidden 1.5s text
+            # probe can reject an otherwise working slow endpoint and is not
+            # the requested generation. Validate configuration here; report
+            # actual authentication/availability from that one real request.
+            if runtime.configuration_error or runtime.adapter is None:
+                raise AIProviderError('AI Provider配置无效。', category='configuration_error')
+            from .llm_config import validate_endpoint
+            validate_endpoint(runtime.adapter.endpoint, 'AI 设计')
         elif health.state is ProviderHealthState.UNKNOWN and runtime.transport is AITransport.OPENAI_COMPATIBLE:
             # The runtime already owns the configured adapter; keep the initial
             # auth probe bounded so a missing login never becomes a 150s call.
@@ -924,12 +934,13 @@ class ProviderService:
                 retryable = category in {
                     "connection", "server_error", "transient", "rate_limit", "rate_limited",
                 }
-                if policy is not None or not retryable or retry_count >= 1 or handle.cancelled:
+                if policy is not None or design_operation or not retryable or retry_count >= 1 or handle.cancelled:
                     break
                 retry_count += 1
             finally:
                 handle.trace = copy.deepcopy(getattr(adapter, 'last_invocation_trace', {}))
                 handle.trace['timings'] = copy.deepcopy(getattr(adapter, 'last_timings', {}))
+                handle.trace['provider_request_id'] = handle.trace.get('request_id')
                 handle.trace['request_id'] = handle.request_id
                 if adapter is not runtime.adapter:
                     # Last-completed UI diagnostics only. Never transfer process

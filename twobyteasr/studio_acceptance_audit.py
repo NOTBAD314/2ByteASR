@@ -24,6 +24,19 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='normal-ai':
+        credential_source=os.environ.get('TWOBYTEASR_ACCEPTANCE_CREDENTIAL_SOURCE')
+        if credential_source:
+            from . import llm_config
+            source=Path(credential_source).resolve()
+            expected=(Path(os.environ['USERPROFILE'])/'AppData/Local/2ByteASR/secrets.dat').resolve()
+            if source!=expected:raise ValueError('Acceptance credential source must be the existing application store')
+            reader=llm_config._read_secrets
+            llm_config._read_secrets=lambda:reader(read_only_path=source)
+        budget_path=os.environ.get('TWOBYTEASR_AI_CALL_BUDGET')
+        if budget_path:
+            from .ai_design_call_budget import install_acceptance_budget
+            install_acceptance_budget(Path(budget_path))
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'user-feedback-r3':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None

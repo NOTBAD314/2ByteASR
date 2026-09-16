@@ -225,3 +225,15 @@ def test_selector_conversion_preserves_exact_nodes_and_never_chooses_parent():
     assert selector_targets(html,'.outer > .shard.left')==selector_targets(html,'.left')=={1}
     ambiguous='<div class="outer"><i class="shard left"></i><i class="shard"></i><i class="left"></i></div>'
     assert equivalent_motion_selector(ambiguous,'.shard.left') is None
+
+
+def test_html_collects_all_unsupported_parts_and_accepts_safe_serialization():
+    from twobyteasr.authored_html import html_problems,html_signature
+    from twobyteasr.web_theme import sanitize_html
+    bad='<div aria-label="caption"><svg><feDropShadow/><feMerge><feMergeNode/></feMerge></svg></div>'
+    problems=html_problems(bad)
+    assert len(problems)==4
+    assert any('aria-label' in p for p in problems) and any('fedropshadow' in p for p in problems)
+    safe='<svg viewBox="0 0 1 1"><defs><linearGradient id="g"><stop offset="0" /></linearGradient></defs></svg>'
+    assert not html_problems(safe)
+    assert html_signature(safe)==html_signature(sanitize_html(safe,section='cue'))

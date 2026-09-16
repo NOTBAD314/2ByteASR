@@ -222,8 +222,12 @@ def _write_encrypted_secrets(payload: dict) -> Path:
     return path
 
 
-def _read_secrets() -> dict:
+def _read_secrets(*, read_only_path: Path | None = None) -> dict:
     try:
+        if read_only_path is not None:
+            # Isolated acceptance can use the application's existing store
+            # without copying credentials or migrating/modifying its source.
+            return _decode_payload(_dpapi("unprotect", Path(read_only_path).read_bytes()))
         path = secrets_path()
         if path.is_file():
             return _decode_payload(_dpapi("unprotect", path.read_bytes()))

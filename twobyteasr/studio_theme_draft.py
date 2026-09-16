@@ -128,14 +128,16 @@ class StudioThemeDraftController(QObject):
         combo.blockSignals(True)
         try:
             combo.clear()
-            for c in self.design.get('concepts',[]):combo.addItem(c['name'],c['id'])
+            for c in self.design.get('concepts',[]):
+                combo.addItem(c['name']+(' · 技术未通过' if c.get('technical_status')=='failed' else ''),c['id'])
+                if c.get('technical_status')=='failed':combo.model().item(combo.count()-1).setEnabled(False)
             combo.setCurrentIndex(combo.findData(self.design.get('selected_concept_id')))
             combo.setVisible(combo.count()>0)
         finally:combo.blockSignals(False)
 
     def select_concept(self, concept_id):
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
-        if any(c['id']==concept_id for c in self.design.get('concepts',[])):
+        if any(c['id']==concept_id and c.get('technical_status')!='failed' for c in self.design.get('concepts',[])):
             self.design['selected_concept_id']=concept_id
             self._actions()
             self._save_state()
@@ -156,32 +158,46 @@ class StudioThemeDraftController(QObject):
             try:
                 for concept in design['concepts']:
                     if cancel.is_set():return
-                    theme=concept.get('authored_theme') or preview_theme(concept)
-                    html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
-                    (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
-                    service.live_set(html,width=1920,height=1080)
-                    image=service.live_pause(cue_ms=1500,stage_ms=1500)
-                    path=folder/(concept['id']+'.png');path.write_bytes(image)
-                    from PIL import Image
-                    bitmap=Image.open(path).convert('RGBA');bounds=bitmap.getchannel('A').getbbox()
-                    detail=folder/(concept['id']+'-detail.png')
-                    if bounds:
-                        bitmap.crop((max(0,bounds[0]-45),max(0,bounds[1]-35),min(bitmap.width,bounds[2]+45),min(bitmap.height,bounds[3]+35))).save(detail)
-                    if concept.get('creative_version'):
-                        from .caption_creative_pipeline import ThemeLedger
-                        ledger=ThemeLedger.open(concept['ledger_path'])
-                        frames=[]
-                        for suffix,ms in [('entrance',140),('hero',1500),('exit',2850)]:
-                            frame=folder/(concept['id']+'-'+suffix+'.png')
-                            frame.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(frame)
-                        media=next((r['path'] for r in ledger.value['reference_files'] if r['role']=='current-media' and r['exists']),None)
-                        if media:
-                            game=folder/(concept['id']+'-game.png')
-                            background=Image.open(media).convert('RGBA').resize((1920,1080))
-                            Image.alpha_composite(background,Image.open(frames[1]).convert('RGBA')).save(game);frames.append(game)
-                        frames.append(detail if bounds else path)
-                        ledger.record_preview(concept['id'],frames)
-                    previews[concept['id']]=str(detail if bounds else path)
+                    if concept.get('technical_status')=='failed':continue
+                    try:
+                        theme=concept.get('authored_theme') or preview_theme(concept)
+                        html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)
+                        (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
+                        service.live_set(html,width=1920,height=1080)
+                        image=service.live_pause(cue_ms=1500,stage_ms=1500)
+                        path=folder/(concept['id']+'.png');path.write_bytes(image)
+                        from PIL import Image
+                        bitmap=Image.open(path).convert('RGBA');bounds=bitmap.getchannel('A').getbbox()
+                        detail=folder/(concept['id']+'-detail.png')
+                        if bounds:
+                            bitmap.crop((max(0,bounds[0]-45),max(0,bounds[1]-35),min(bitmap.width,bounds[2]+45),min(bitmap.height,bounds[3]+35))).save(detail)
+                        if concept.get('creative_version'):
+                            from .caption_creative_pipeline import ThemeLedger
+                            ledger=ThemeLedger.open(concept['ledger_path'])
+                            frames=[]
+                            for suffix,ms in [('entrance',140),('hero',1500),('exit',2850)]:
+                                frame=folder/(concept['id']+'-'+suffix+'.png')
+                                frame.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(frame)
+                            media=next((r['path'] for r in ledger.value['reference_files'] if r['role']=='current-media' and r['exists']),None)
+                            if media:
+                                game=folder/(concept['id']+'-game.png')
+                                background=Image.open(media).convert('RGBA').resize((1920,1080))
+                                Image.alpha_composite(background,Image.open(frames[1]).convert('RGBA')).save(game);frames.append(game)
+                            frames.append(detail if bounds else path)
+                            import base64
+                            service.live_pause(cue_ms=1500,stage_ms=1500)
+                            material=folder/(concept['id']+'-material.png')
+                            material.write_bytes(base64.b64decode(service._live_request(
+                                {'type':'live_material_frame'},timeout=5)['png_base64']))
+                            frames.append(material)
+                            ledger.record_preview(concept['id'],frames)
+                        previews[concept['id']]=str(detail if bounds else path)
+                    except Exception as exc:
+                        if cancel.is_set():return
+                        previews.setdefault('_failures',{})[concept['id']]=str(exc)[:600]
+                        # A broken worker is restarted for the next independent
+                        # candidate; already written previews remain intact.
+                        service.shutdown();service=RendererService()
                 if not cancel.is_set():self.concepts_rendered.emit(operation,previews)
             except Exception as exc:
                 if not cancel.is_set():self.failed.emit(operation,str(exc),'concept_preview_error')
@@ -190,7 +206,19 @@ class StudioThemeDraftController(QObject):
 
     def _concepts_ready(self,operation,previews):
         if operation!=self.operation or self.cancel_event.is_set() or self.page.project is not self.project:return
-        self.concept_previews=dict(previews)
+        previews=dict(previews)
+        failures=previews.pop('_failures',{})
+        for concept in self.design.get('concepts',[]):
+            if concept['id'] in failures:
+                concept.update(technical_status='failed',preview_failed=True,technical_errors=[dict(
+                    path='rendered_preview',category='runtime_render',actual=failures[concept['id']],
+                    constraint='Browser must render this candidate before it can be selected')])
+                if concept.get('creative_version'):
+                    from .caption_creative_pipeline import ThemeLedger
+                    ledger=ThemeLedger.open(concept['ledger_path'])
+                    ledger.value.setdefault('candidate_failures',[]).append(dict(id=concept['id'],errors=concept['technical_errors']))
+                    ledger.save()
+        self.concept_previews=previews
         self.page._ai_request_active=False;self.page._ai_cancel_event=None
         self.page.ai_generate.setText('生成三个方向');self.page._show_ai_progress_bar(False)
         if any(c.get('creative_version') for c in self.design.get('concepts',[])):
@@ -198,20 +226,72 @@ class StudioThemeDraftController(QObject):
             try:reviewed_concepts(self.design['concepts'],raw_user_prompt=self.page.ai_prompt.toPlainText())
             except ValueError as exc:
                 self._set_phase('VISUAL_REVIEW',str(exc));self.page.ai_concept_choice.hide()
-                self.page.ai_suggestion_title.setText('候选已保存 · 等待实际看图审核')
-                return
+                self.page.ai_suggestion_title.setText('预览已就绪 · 检查画面后选择方向')
             from .caption_creative_pipeline import ThemeLedger
             for concept in self.design['concepts']:
+                if concept.get('technical_status')=='failed':continue
                 ledger=ThemeLedger.open(concept['ledger_path'])
                 concept['visual_review']=next(c for c in ledger.value['candidates'] if c['id']==concept['id']).get('visual_review',{})
-        self._set_phase('CHOOSING','三个方向已就绪，选择后才生成完整动画')
+        if self.phase!='VISUAL_REVIEW':self._set_phase('CHOOSING','候选预览已就绪，选择后检查完整动画')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
         from .theme_concept_dialog import ThemeConceptDialog
         dialog=ThemeConceptDialog(self.design['concepts'],previews,self.page)
+        old=getattr(self,'_concept_dialog',None)
+        if old is not None:old.close()
         self._concept_dialog=dialog
+        dialog.retry_requested.connect(self.retry_technical_candidate)
+        dialog.refine_requested.connect(self.refine_candidate)
         def accept():
+            selected=next(c for c in self.design['concepts'] if c['id']==dialog.selected_id)
+            if selected.get('technical_status')=='failed':return
+            if selected.get('creative_version') and not selected.get('visual_review'):
+                from .caption_creative_pipeline import ThemeLedger
+                ledger=ThemeLedger.open(selected['ledger_path'])
+                row=next(c for c in ledger.value['candidates'] if c['id']==selected['id'])
+                ledger.record_preview(selected['id'],[r['path'] for r in row['rendered_previews']],
+                    dict(accepted=True,user_approval=True,pixels_inspected=True,reviewer='local-user',
+                         notes='用户在真实候选预览中点击采用；进入完整动画预览后仍需主动应用。'))
+            self._set_phase('CHOOSING','已选择方向，正在准备完整动画')
             self.select_concept(dialog.selected_id);self._refresh_concept_choice();self.retry_theme_code()
         dialog.accepted.connect(accept);dialog.show()
+
+    def refine_candidate(self,candidate_id):
+        from PySide6.QtWidgets import QInputDialog
+        feedback,ok=QInputDialog.getMultiLineText(self.page,'局部微调字幕方向',
+            '描述此候选的构图、材质细节或动作问题。字体、配色、身份和其他候选保持不变：')
+        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip())
+
+    def retry_technical_candidate(self,candidate_id,feedback=None):
+        if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
+        candidate=next((c for c in self.design.get('concepts',[]) if c['id']==candidate_id),None)
+        if not candidate or (candidate.get('technical_status')!='failed' and not feedback):return
+        if candidate.get('preview_failed') and not feedback:
+            candidate.pop('preview_failed',None);candidate.pop('technical_status',None);candidate.pop('technical_errors',None)
+            self._concept_dialog.close();self._render_concepts();return
+        self.cancel_event=threading.Event();cancel=self.cancel_event
+        self.operation=self.current.request_id+'/candidate-retry/'+uuid.uuid4().hex
+        operation=self.operation;draft=self.current
+        self.provider_operation=operation
+        folder=self.root/'candidate-retries'/uuid.uuid4().hex
+        self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
+        self.page.ai_generate.setText('取消局部微调' if feedback else '取消局部修复')
+        self.page._show_ai_progress_bar(True)
+        self._concept_dialog.close()
+        self._set_phase('PROVIDER',f'仅修复候选 {candidate_id} · 保留其他方向')
+        def work():
+            try:
+                from .caption_creative_pipeline import retry_saved_candidate
+                options=dict(ledger_root=folder,request_id=draft.request_id,
+                    cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),
+                    stage_callback=lambda text:self.stage.emit(operation,text))
+                if feedback:
+                    from .authored_visual_revision import revise_candidate
+                    suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
+                else:suggestion=retry_saved_candidate(candidate['ledger_path'],candidate_id,self.settings,**options)
+                if not cancel.is_set():self.page.ai_web_theme_signal.emit(draft.generation,draft.cue_id,suggestion)
+            except Exception as exc:
+                if not cancel.is_set():self.failed.emit(operation,str(exc),getattr(exc,'category','candidate_repair_error'))
+        threading.Thread(target=work,daemon=True,name='theme-candidate-repair').start()
 
     def use_local_template(self):
         if self.current is None or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
@@ -477,8 +557,8 @@ class StudioThemeDraftController(QObject):
         concepts = self.design.get('concepts',[])
         self.page.ai_concept_details.setPlainText('\n\n'.join(
             ('采用 · ' if c['id']==self.design.get('selected_concept_id') else '')+
-            f"{c['id']} · {c['name']}\n{c['subject']}\n"
-            f"{c['composition']}\n性能开销：{c['estimated_performance']} · 风险：{'；'.join(c['risks']) or '未报告'}"
+            f"{c['id']} · {c['name']}\n{c.get('subject','技术未通过，原稿保留')}\n"
+            f"{c['composition']}\n性能开销：{c.get('estimated_performance','不可用')} · 风险：{'；'.join(c.get('risks',[])) or '未报告'}"
             for c in concepts) or '导入固定主题；未重新生成设计方向')
         self.page.ai_quality_details.setText('校验警告：'+('；'.join(evidence.get('warnings',[])+
             self.design.get('quality',{}).get('sanitizer_changes',[])) or '未发现')+'\n'+evidence.get('visual_review','未进行视觉模型复核'))

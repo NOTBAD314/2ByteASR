@@ -93,11 +93,12 @@ class ThemeLedger:
         if review is not None:
             scores=review.get('scores',{})
             accepted=review.get('accepted',scores.get('theme',0)>=8)
-            if (accepted and scores.get('theme',0)<8 or not review.get('pixels_inspected')
-                    or not all(k in scores for k in ('color','material','composition','typography'))):
+            user_choice=review.get('user_approval') is True and review.get('reviewer')=='local-user'
+            if (accepted and not user_choice and scores.get('theme',0)<8 or not review.get('pixels_inspected')
+                    or not user_choice and not all(k in scores for k in ('color','material','composition','typography'))):
                 raise ValueError('主题服从低于8或没有实际看图，候选不得展示')
             if not accepted and not str(review.get('notes','')).strip():raise ValueError('拒绝候选需要保留实际看图原因')
-            row['visual_review']=dict(review,accepted=bool(accepted),user_approval=False,preview_hash=row['rendered_preview_hash'])
+            row['visual_review']=dict(review,accepted=bool(accepted),user_approval=user_choice,preview_hash=row['rendered_preview_hash'])
         self.stage('rendered_preview',{'theme':self.value['theme'],'frames':frames},candidate_id=candidate_id)
         self.save()
 
@@ -109,13 +110,18 @@ def reviewed_concepts(concepts,*,raw_user_prompt=None):
         ledger=ThemeLedger.open(concept['ledger_path'])
         if raw_user_prompt is not None and digest(raw_user_prompt)!=ledger.value['raw_prompt_hash']:
             raise ValueError('当前原始要求已变更，旧预览不可复用')
+        if concept.get('technical_status')=='failed':
+            if not any(r['id']==concept['id'] for r in ledger.value.get('candidate_failures',[])):
+                raise ValueError('失败候选记录与草稿不一致')
+            continue
         row=next(c for c in ledger.value['candidates'] if c['id']==concept['id'])
         if digest(canonical(concept['authored_theme']))!=row['generated_source_hash']:
             raise ValueError('源码与审核对象不一致')
         review=row.get('visual_review',{})
         frames=row.get('rendered_previews',[])
+        if not review:continue
         accepted=review.get('accepted',review.get('scores',{}).get('theme',0)>=8)
-        if (len(frames)<5 or not review.get('pixels_inspected') or accepted and review.get('scores',{}).get('theme',0)<8
+        if (len(frames)<5 or not review.get('pixels_inspected') or accepted and not review.get('user_approval') and review.get('scores',{}).get('theme',0)<8
                 or not accepted and not review.get('notes')):
             raise ValueError('预览已保存，尚待实际看图审核；未开放方向选择')
         hashes=[reference_record(f['path'],'preview')['sha256'] for f in frames]
@@ -161,7 +167,10 @@ def adapt_candidate(candidate,ledger):
     for section in ('cueHtml','cueCss','stageHtml','stageCss'):
         # Whitespace normalization is allowed; lost attributes/markup are not.
         compact=lambda s:re.sub(r'<(br|hr)\s*/?>',r'<\1/>',re.sub(r'\s+',' ',str(s)).strip().replace("'",'"'))
-        if compact(original.get(section,''))!=compact(theme.get(section,'')):
+        from .authored_html import html_signature
+        unchanged=(html_signature(original.get(section,''))==html_signature(theme.get(section,''))
+                   if section.endswith('Html') else compact(original.get(section,''))==compact(theme.get(section,'')))
+        if not unchanged:
             raise ValueError('安全适配改变了作者源码 '+section+'；请修改原稿，不静默重设计')
     if ledger.value['theme']=='Crystal' and candidate['MaterialContract'].get('material','').lower()!='crystal':
         raise ValueError('用户指定Crystal，材质契约不得改成不透明塑料')
@@ -184,7 +193,7 @@ def adapt_candidate(candidate,ledger):
     return row
 
 def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,motion_repair=None,technical_repair=None,
-                        candidate_regenerate=None,cancel_check=None,request_id=''):
+                        candidate_regenerate=None,cancel_check=None,request_id='',allow_partial=False,repair_indices=None):
     from .studio_ai import AIWebThemeSuggestion
     if not isinstance(payload,dict) or not isinstance(payload.get('candidates'),list) or len(payload['candidates'])!=3:
         raise ValueError('$.candidates: 需要恰好三个独立候选；请按交付结构重试。')
@@ -197,10 +206,24 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
             row['generated_source']=normalize_theme_input(row.get('generated_source'),path=f'candidates[{i}].generated_source')
         def validate_all(value):
             probe=copy.copy(ledger);probe.value=copy.deepcopy(ledger.value);probe.value['candidates']=[];probe.save=lambda:None
+            if repair_indices is not None:
+                import jsonschema
+                for index in repair_indices:
+                    row=value['candidates'][index]
+                    jsonschema.validate(row,AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items'])
+                    adapt_candidate(row,probe)
+                return
             return accept_authored_set(value,probe,provider,model,cancel_check=cancel_check,request_id=request_id)
-        rows=repair_authored({'candidates':rows},ledger=ledger,provider=provider,model=model,
-            parent_request_id=request_id or ledger.root.name,validate=validate_all,patch_request=technical_repair,
-            regenerate_request=candidate_regenerate,cancel_check=cancel_check)['candidates']
+        try:
+            rows=repair_authored({'candidates':rows},ledger=ledger,provider=provider,model=model,
+                parent_request_id=request_id or ledger.root.name,validate=validate_all,patch_request=technical_repair,
+                regenerate_request=candidate_regenerate,cancel_check=cancel_check,candidate_indices=repair_indices)['candidates']
+        except Exception as exc:
+            if (not allow_partial or getattr(exc,'category','')=='cancelled'
+                    or cancel_check and cancel_check()):raise
+            rows=getattr(exc,'retained_payload',{'candidates':rows})['candidates']
+            ledger.value['repair_failure']=dict(category=getattr(exc,'category','technical_contract'),error=str(exc)[:600])
+            ledger.save()
     elif motion_repair is not None:
         from .motion_spec_repair import repair_numeric_once
         for i, row in enumerate(rows):
@@ -219,6 +242,21 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
             cancel_check=cancel_check)['candidates']
     def metadata_event(event,fields):
         ledger.value.setdefault('metadata_events',[]).append(dict(event=event,**fields));ledger.save()
+    unavailable=[]
+    if allow_partial:
+        import jsonschema
+        from .authored_repair import collect_issues
+        issues=collect_issues({'candidates':rows},ledger)
+        valid=[]
+        for index,row in enumerate(rows):
+            errors=[i for i in issues if i['candidate_index']==index]
+            if errors:
+                unavailable.append(dict(id=row['id'],name=row.get('name') or row['id'],technical_status='failed',
+                    technical_errors=errors,composition='技术检查未通过，原稿已保留',creative_version=VERSION,
+                    ledger_path=str(ledger.root/'ledger.json'),provider=provider))
+            else:valid.append(row)
+        ledger.value['candidate_failures']=copy.deepcopy(unavailable);ledger.save()
+        rows=valid
     sources={f'candidates[{i}].generated_source':row.get('generated_source') for i,row in enumerate(rows)}
     sources=recover_generated_names(sources,request_id=request_id or ledger.root.name,
         repair=metadata_repair,cancel_check=cancel_check,event=metadata_event)
@@ -228,7 +266,10 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
     # Transport JSON mode alone does not enforce a schema. Validate the
     # normalized/repaired result locally, then retain the visual code gates.
     import jsonschema
-    try:jsonschema.validate({'candidates':rows},AUTHORED_OUTPUT_SCHEMA)
+    try:
+        if allow_partial:
+            for row in rows:jsonschema.validate(row,AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items'])
+        else:jsonschema.validate({'candidates':rows},AUTHORED_OUTPUT_SCHEMA)
     except jsonschema.ValidationError as exc:
         path='$'+''.join(f'[{part}]' if isinstance(part,int) else '.'+part for part in exc.absolute_path)
         # ValidationError.__str__ includes the entire failing instance.
@@ -245,6 +286,9 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
             risks=['技术检查不能代替实际看图和用户认可'],estimated_performance='medium',design=spec,
             hero_theme=hero,authored_theme=theme,creative_version=VERSION,raw_prompt_hash=ledger.value['raw_prompt_hash'],
             ledger_path=str(ledger.root/'ledger.json'),provider=provider))
+    concepts.extend(unavailable)
+    order={r['id']:i for i,r in enumerate(payload['candidates'])}
+    concepts.sort(key=lambda c:order[c['id']])
     ledger.value['status']='authored-awaiting-pixel-review';ledger.save()
     return AIWebThemeSuggestion(theme={},source='concepts',message='三份独立创意源码已保存；正在检查实际画面',
         request_id=ledger.root.name,provider=provider,model=model,brief={'raw_user_prompt':ledger.value['raw_user_prompt'],
@@ -302,6 +346,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
     prompt+='\n材质声明只指向实际存在的节点。字幕第一层是完整稳定的字芯，描边在字芯之后绘制；装饰在正文后方或安全留白内。底板按正文尺寸加适量留白，不预设大高度造成空板。用当前brief决定字体与配色，不继承不相关的历史题材。'
+    prompt+='\n布局实现参考（只说明约束与中文层对齐，不是风格模板）：定位外层可用 absolute;left:3%;width:94%;bottom:8%;display:flex;justify-content:center。材质物件内层用 position:relative;width:max-content;max-width:100%;height:auto;padding:1.2vh 2.2vh;box-sizing:border-box，而非把94%×40%安全区刷成底板。正文与套印副本可同处display:grid容器、各自grid-area:1/1，副本只做1–2px偏移；不要用top:0的副本对齐有padding的正文。可自由采用不对称纸角、币缘与文字组合、无底板CRT等不同构图，不要求三稿都用此结构。把材质集中在字周，不做空白长条。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -388,7 +433,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
             remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
             metadata_repair=repair_names,technical_repair=repair_technical,candidate_regenerate=regenerate_candidate,
-            cancel_check=cancel_check,request_id=request_id)
+            cancel_check=cancel_check,request_id=request_id,allow_partial=True)
     except Exception as exc:
         import threading, traceback
         from .provider_diagnostics import redact_diagnostics
@@ -418,6 +463,42 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         trace=getattr(client,'invocation_trace',lambda:{})()
         (ledger.root/'provider-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
 
+def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
+    """One explicit candidate retry, keeping valid peers byte-for-byte."""
+    from .structured_output import response_object
+    from .provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from .provider_service import GLOBAL_PROVIDER_SERVICE
+    from .authored_repair import provider_callbacks
+    prior=ThemeLedger.open(path)
+    source=Path(prior.value['raw_response']['path']);raw=source.read_bytes()
+    if digest(raw)!=prior.value['raw_response']['sha256']:raise ValueError('原始响应已改变，无法局部重试')
+    selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+    if (selection.provider,selection.model)!=(prior.value['raw_response']['provider'],prior.value['raw_response']['model']):
+        raise ValueError('局部重试必须使用原Provider与模型')
+    parsed=response_object(raw.decode('utf8'))
+    retained={c['id']:c for c in prior.value.get('candidates',[])}
+    for index,row in enumerate(parsed['candidates']):
+        saved=retained.get(row['id'])
+        if saved:
+            if digest(canonical(saved['generated_source']))!=saved['generated_source_hash']:raise ValueError('保留候选源码已改变')
+            parsed['candidates'][index]={k:copy.deepcopy(saved[k]) for k in AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['required']}
+    index=next((i for i,r in enumerate(parsed['candidates']) if r['id']==candidate_id),None)
+    if index is None:raise ValueError('局部重试候选身份不存在')
+    counts=copy.deepcopy(prior.value.get('candidate_retry_counts',{}))
+    if counts.get(candidate_id,0)>=2:raise ValueError('此候选已达到两次局部重试上限，请调整设计要求')
+    counts[candidate_id]=counts.get(candidate_id,0)+1
+    prior.value['candidate_retry_counts']=copy.deepcopy(counts);prior.save()
+    ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
+    ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),candidate_retry_counts=counts,
+        resumed_from=dict(ledger=str(path),candidate_id=candidate_id),visibility_policy='composed-timeline-v2')
+    ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model)
+    client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
+    patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+        remaining_seconds=lambda:90-(time.monotonic()-started),trace_root=ledger.root)
+    return accept_authored_set(parsed,ledger,selection.provider,selection.model,technical_repair=patch,
+        candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id,allow_partial=True,repair_indices={index})
+
+
 def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
     """An explicit retry reuses immutable provider bytes, with the same provider.
 
@@ -441,11 +522,13 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     if int(prior.value.get('explicit_resume_count',0))>=2:raise ValueError('该草稿已达到两次继续修复上限，请保留诊断后调整设计要求')
     if cancel_check and cancel_check():raise AIProviderError('字幕生成已取消',category='cancelled')
     parsed=response_object(raw.decode('utf8'))
-    retained=prior.value.get('candidates',[])
-    if len(retained)==3 and all(digest(canonical(c.get('generated_source',{})))==c.get('generated_source_hash') for c in retained):
-        # These are previously accepted technical transactions with provenance,
-        # not guesses at how to salvage an incomplete response. Validate again.
-        parsed={'candidates':copy.deepcopy(retained)}
+    retained={c['id']:c for c in prior.value.get('candidates',[])}
+    for index,row in enumerate(parsed['candidates']):
+        saved=retained.get(row['id'])
+        if saved:
+            if digest(canonical(saved.get('generated_source',{})))!=saved.get('generated_source_hash'):
+                raise ValueError('保留候选源码已改变，无法继续草稿')
+            parsed['candidates'][index]={k:copy.deepcopy(saved[k]) for k in AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['required']}
     if not any(c.id==cue_id for c in project.cues):raise ValueError('当前字幕已不存在')
     ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'],
         references=[(r['path'],r['role']) for r in prior.value.get('reference_files',[])],
@@ -461,7 +544,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         remaining_seconds=lambda:180-(time.monotonic()-started),trace_root=ledger.root)
     try:
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
-            technical_repair=patch,candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id)
+            technical_repair=patch,candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id,allow_partial=True)
     except Exception as exc:
         ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save();raise
 
@@ -470,6 +553,7 @@ def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=N
     from .studio_ai import AIWebThemeSuggestion
     selected=next((c for c in design['concepts'] if c['id']==design.get('selected_concept_id')),None)
     if selected is None:raise ValueError('请先选择一个已看过的方向')
+    if selected.get('technical_status')=='failed':raise ValueError('所选候选未通过技术检查，不能应用')
     raw=design.get('brief',{}).get('raw_user_prompt','')
     if digest(raw)!=selected['raw_prompt_hash']:raise ValueError('原始要求已改变，禁止复用旧主题brief')
     reviewed_concepts(design['concepts'],raw_user_prompt=raw if raw_user_prompt is None else raw_user_prompt)

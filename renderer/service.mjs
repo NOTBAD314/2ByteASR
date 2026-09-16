@@ -648,6 +648,26 @@ const handleLiveFrame = async (message) => {
 };
 
 const handleMessage = async (message) => {
+  if (message.type === 'live_material_frame') {
+    const page=liveState().page;if(!page)throw new Error('live page not configured');
+    await page.evaluate((semanticOnly)=>{
+      const cue=document.querySelector('.wt-cue');
+      const explicit=cue?.querySelector('[data-semantic-text="true"]');
+      const nodes=Array.from(cue?.querySelectorAll('[data-caption-text]')||[]).filter(n=>
+        !semanticOnly||(!n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]'))));
+      window.__2byteProbeRestore=nodes.flatMap(n=>[n,...n.querySelectorAll('*')]).map(n=>[n,n.getAttribute('style')]);
+      for(const [n] of window.__2byteProbeRestore)n.style.setProperty('visibility','hidden','important');
+    },Boolean(message.semantic_only));
+    let png;
+    try {png=await captureLivePng();}
+    finally {await page.evaluate(()=>{
+      for(const [n,style] of window.__2byteProbeRestore||[]){
+        if(style===null)n.removeAttribute('style');else n.setAttribute('style',style);
+      }
+      delete window.__2byteProbeRestore;
+    });}
+    send({type:'result',request_id:message.request_id,status:'OK',png_base64:png});return;
+  }
   if (message.type === 'live_caption_review') {
     const page=liveState().page;
     if(!page)throw new Error('live page not configured');
@@ -720,6 +740,8 @@ const handleMessage = async (message) => {
             (e.closest('.wt-cue') && !!e.textContent.trim()),target:e.className?.baseVal ?? e.className};
       }),
       viewport: [innerWidth, innerHeight],
+      dpr: devicePixelRatio,
+      fonts_ready: document.fonts.status==='loaded',
       cue_text: document.querySelector('.wt-cue')?.textContent || '',
       semantic_text_runs: (() => {
         const cue=document.querySelector('.wt-cue');if(!cue)return [];
@@ -728,13 +750,15 @@ const handleMessage = async (message) => {
           .filter(n=>!n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]')))
           .flatMap(n=>n.querySelectorAll('.wt-w').length?Array.from(n.querySelectorAll('.wt-w')):[n])
           .map(e=>{
-            const r=e.getBoundingClientRect();let opacity=1;
-            for(let p=e;p&&p!==document.body;p=p.parentElement){const c=getComputedStyle(p);opacity*=c.visibility==='hidden'||c.display==='none'?0:Number(c.opacity);}
+            const r=e.getBoundingClientRect();let opacity=1;const composition=[];
+            for(let p=e;p&&p!==document.body;p=p.parentElement){const c=getComputedStyle(p);opacity*=c.visibility==='hidden'||c.display==='none'?0:Number(c.opacity);
+              if(c.clipPath!=='none'||c.maskImage!=='none'||c.transform!=='none'||c.overflow!=='visible'||c.mixBlendMode!=='normal')
+                composition.push({class:p.className,clipPath:c.clipPath,maskImage:c.maskImage,transform:c.transform,overflow:c.overflow,mixBlendMode:c.mixBlendMode});}
             const c=getComputedStyle(e);
             return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity,fontFamily:c.fontFamily,fontSize:c.fontSize,
               fontWeight:c.fontWeight,color:c.color,textFillColor:c.webkitTextFillColor,
               textStrokeWidth:c.webkitTextStrokeWidth,textStrokeColor:c.webkitTextStrokeColor,
-              paintOrder:c.paintOrder,whiteSpace:c.whiteSpace,lineHeight:c.lineHeight};
+              paintOrder:c.paintOrder,whiteSpace:c.whiteSpace,lineHeight:c.lineHeight,composition};
           });
       })(),
       words: Array.from(document.querySelectorAll('.wt-cue .wt-w')).map(e => {

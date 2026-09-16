@@ -129,6 +129,32 @@ def test_rejected_peers_are_retained_but_cannot_be_selected(tmp_path):
     with pytest.raises(ValueError,match='三个候选均未通过'):reviewed_concepts(result.concepts)
 
 
+def test_partial_generation_keeps_good_candidates_and_failed_identity(tmp_path):
+    rows=candidates();rows[1]['generated_source']['cueHtml']='<script>bad</script>'+rows[1]['generated_source']['cueHtml']
+    def fail(*args):raise ValueError('provider could not repair')
+    ledger=ThemeLedger(tmp_path,'Balatro')
+    result=accept_authored_set({'candidates':rows},ledger,'test','test',technical_repair=fail,
+        candidate_regenerate=fail,allow_partial=True)
+    assert [c['id'] for c in result.concepts]==['A','B','C']
+    assert result.concepts[1]['technical_status']=='failed'
+    assert [c['id'] for c in ledger.value['candidates']]==['A','C']
+    assert result.concepts[0]['authored_theme']['cueCss']==rows[0]['generated_source']['cueCss']
+
+
+def test_explicit_user_choice_needs_no_fabricated_external_score(tmp_path):
+    ledger,result=authored(tmp_path)
+    frames=[]
+    for i in range(5):
+        p=tmp_path/f'local-{i}.png';p.write_bytes(bytes([i]));frames.append(p)
+    ledger.record_preview('A',frames,dict(accepted=True,user_approval=True,pixels_inspected=True,
+        reviewer='local-user',notes='User selected actual preview'))
+    assert reviewed_concepts(result.concepts)
+    row=ledger.value['candidates'][0]
+    assert row['visual_review']['user_approval'] and 'scores' not in row['visual_review']
+    design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
+    with pytest.raises(ValueError,match='所选候选未通过'):resume_authored(design,'')
+
+
 def test_saved_response_revalidates_retained_source_without_new_generation(tmp_path,monkeypatch):
     from twobyteasr import caption_creative_pipeline as pipeline
     from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY

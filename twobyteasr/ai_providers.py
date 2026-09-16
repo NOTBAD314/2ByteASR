@@ -282,6 +282,7 @@ class OpenAICompatibleProvider(AIProvider):
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
                  cancel_check=None, stage="", json_schema=None, on_stream_event=None,
                  **kwargs) -> str:
+        self.last_invocation_trace = dict(provider_id=self.provider_id,model=self.model,reported_usage=None)
         operation=kwargs.pop('operation_kind',None)
         scope=kwargs.pop('input_scope',None)
         crops=kwargs.pop('image_crops',None)
@@ -353,7 +354,8 @@ class OpenAICompatibleProvider(AIProvider):
                     url=self.endpoint["url"], max_tokens=max_tokens, temperature=temperature,
                     timeout=timeout, protocol="responses", json_schema=json_schema,
                     cancel_check=cancel_check, **kwargs)
-            return post_responses(
+            try:
+                return post_responses(
                 list(messages),
                 model=self.endpoint["model"],
                 api_key=self.endpoint["api_key"],
@@ -362,12 +364,22 @@ class OpenAICompatibleProvider(AIProvider):
                 temperature=temperature,
                 timeout=timeout,
                 json_schema=dict(json_schema) if isinstance(json_schema, Mapping) else None,
+                json_mode=operation is not None,
+                cancel_check=cancel_check,
                 provider=self.endpoint.get("provider", "openai"),
                 base_url=self.endpoint.get("base_url", ""),
                 stage=stage,
                 key_source=str(self.endpoint.get("key_source") or ""),
                 **kwargs,
-            )
+                )
+            finally:
+                from .llm_adapter import get_last_llm_response_diagnostics
+                diagnostics = get_last_llm_response_diagnostics()
+                self.last_invocation_trace = dict(provider_id=self.provider_id, model=self.model,
+                    request_id=diagnostics.get('request_id'), response_boundary=diagnostics,
+                    reported_usage={key: diagnostics[key] for key in ('prompt_tokens', 'completion_tokens', 'total_tokens', 'reasoning_tokens')
+                                    if diagnostics.get(key) is not None} or None,
+                    actual_cost_usd=None, timings=dict(getattr(self, 'last_timings', {})))
         response_format = kwargs.pop("response_format", None)
         if json_schema is not None:
             response_format = {"type": "json_object"}

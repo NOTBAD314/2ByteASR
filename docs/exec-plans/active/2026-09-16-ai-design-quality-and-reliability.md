@@ -45,3 +45,18 @@ Qt逐文件offscreen，隔离APPDATA/LOCALAPPDATA；真实窗口使用已有正�
 
 ## Blockers
 无。沙箱内PySide6/Shiboken DLL加载拒绝访问，后续Qt检查使用现有本地验证权限，不因此重建环境。
+
+## 2026-09-16 实测与第二里程碑
+- 首轮 DeepSeek/deepseek-v4-pro：UI 1de11c3a770f4ab78e9834b74a9d2f0b，Provider 9e4691dcd1c848aca2e334d89a96ee64，38.844秒、13294 tokens、费用未知；3/3源码技术通过、15张预览。Astra逐张看图全拒：纸张红黑字层错位、金属金字金底反差不足/长椭圆比例差、CRT可读但空板过长。证据 tmp/ai-design-quality-20260916/deepseek-01。
+- custom/gpt-5.6-sol 的三次尝试分别为 schema 400（3.141秒）、隐藏1.5秒连接探测超时（未发完整生成）、正式生成传输失败（125.594秒）。均保守计入12次上限，不能列为视觉失败。未绕过服务拒绝。
+- OpenAI/gpt-4.1-mini 首次因 Responses 图片块沿用Chat type:text协议报400（2.125秒），已确定性转换为input_text/input_image；下一次正在运行。当前6/12生成尝试、0/6修复，完整账本 tmp/ai-design-quality-20260916/call-budget.json。
+- Responses设计交付明确采用JSON模式，完整本地schema仍校验；补用量诊断及父取消丢弃迟到响应。依据官方 https://developers.openai.com/api/docs/guides/structured-outputs 。设计入口取消隐藏连接探测/自动重发，确保每次计费调用由父任务掌握；认证/权限实际错误照常阻断。
+- 合格候选独立保留；技术失败候选禁用并可单独重试。预览不再要求外部打分文件，用户明确采用记录local-user选择（不伪造分数），再进入完整动画与独立应用。逐候选浏览器失败隔离；保存重开审计等待正确cue的真正web_live像素，并补普通导出按钮3秒实际导出。
+- 已过增量回归：caption_creative_pipeline 18、authored_repair16、material/input-budget8、design_responses2、operation_callbacks1、creative_review_ui1。待进一步专项及实际闭环。
+
+## 2026-09-16 部分候选与合成验证里程碑
+- OpenAI正式生成46.313秒/14318 tokens返回三稿，但越界旋转、不支持SVG、缺材质层/禁止data URL，初始0/3技术通过。原自动修复在网络前被输入预算拒绝，账本记录误继承上次usage，不能重复计费；已清空每次调用trace。两次后续局部修复为JSON模式400及2631 tokens/6.016秒返回仍不支持SVG，均保留失败。原始响应不改。
+- 百炼0.25秒auth_error停止；Grok360.25秒provider_total_timeout，无正文，无用量，不绕过服务或认证。全部调用原始账本保留。
+- DeepSeek第二轮使用新增可执行布局提示与合成游戏背景，与初始比较分开：41.531秒/14242 tokens，A/C技术通过；B非法bounce.out局部修复1.563秒/2237 tokens仍原值，严格diff拒绝。补缓动枚举到精确诊断。Astra看6类实际帧接受C（8/8/7/8/8，简单但清楚的紧凑CRT），拒绝A纸材质不足。UI请求e251f18f75394ea58e84938f7a96a734选C后动画验证通过，但失败B缺subject使摘要KeyError、随后父时限退出；如实记录为流程失败，不能称保存完成。
+- 修正摘要容错。45项核心回归17.30秒、2项Qt真实控制器8.90秒通过；7项真实浏览器验证合法淡入/保持/父隐藏/clip/mask/50ms首尾均通过。增量回归不相加冒充独立总数。
+- 当前9/12生成、4/6修复（包括网络前拒绝尝试）；已启动第10次DeepSeek独立新生成，保留最终EXE预算。没有改变用户默认服务/凭据。

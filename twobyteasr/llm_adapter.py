@@ -778,6 +778,8 @@ def post_responses(
     base_url="",
     stage="",
     key_source="",
+    json_mode=False,
+    cancel_check=None,
     **_kwargs,
 ):
     """Call the OpenAI Responses API and return its final text output."""
@@ -790,14 +792,36 @@ def post_responses(
             key_present=False, ok=False, error="missing_api_key",
         )
         raise LLMRequestError("大模型缺少 API Key。", category="auth_config")
+    response_messages = []
+    for message in messages:
+        converted = dict(message)
+        if isinstance(converted.get('content'), list):
+            blocks = []
+            for item in converted['content']:
+                if item.get('type') == 'text':
+                    blocks.append({'type':'input_text','text':item['text']})
+                elif item.get('type') == 'image_url':
+                    image = item['image_url']
+                    blocks.append({'type':'input_image','image_url':image['url'],
+                        **({'detail':image['detail']} if image.get('detail') else {})})
+                else: blocks.append(dict(item))
+            converted['content'] = blocks
+        response_messages.append(converted)
+    if json_mode and isinstance(json_schema,dict) and not any('json' in json.dumps(m,ensure_ascii=False).lower() for m in response_messages):
+        response_messages.insert(0,{'role':'system','content':'Return one valid JSON object that follows the requested contract.'})
     body = {
         "model": model,
-        "input": list(messages),
+        "input": response_messages,
         "max_output_tokens": int(max_tokens),
     }
     if temperature is not None:
         body["temperature"] = float(temperature)
-    if isinstance(json_schema, dict):
+    if json_mode and isinstance(json_schema, dict):
+        # Authored design schemas include semantic predicates unsupported by
+        # Responses' schema subset. Keep the full contract in the prompt and
+        # authoritative local validation; declare JSON mode before the call.
+        body["text"] = {"format": {"type": "json_object"}}
+    elif isinstance(json_schema, dict):
         body["text"] = {
             "format": {
                 "type": "json_schema",
@@ -807,15 +831,44 @@ def post_responses(
             }
         }
     _invocation_started = time.perf_counter()
-    response = requests.post(
-        url,
-        headers={
-            "Authorization": f"Bearer {api_key}",
-            "Content-Type": "application/json",
-        },
-        json=body,
-        timeout=timeout if timeout is not None else (10, 120),
-    )
+    _DIAGNOSTIC_LOCAL.value = dict(provider=provider, model=model, request_mode='responses',
+        output_delivery=body.get('text', {}).get('format', {}).get('type', 'text'))
+    # Parent cancellation must not wait for a non-streaming response. A late
+    # response is closed and discarded; the request is never retried here.
+    done, stop = threading.Event(), threading.Event()
+    state = {}
+    def send():
+        response = None
+        try:
+            if stop.is_set(): return
+            response = requests.post(url, headers={"Authorization": f"Bearer {api_key}",
+                "Content-Type": "application/json"}, json=body,
+                timeout=timeout if timeout is not None else (10, 120))
+            state['response'] = response
+        except Exception as exc:
+            state['error'] = exc
+        finally:
+            if stop.is_set() and response is not None:
+                response.close()
+            done.set()
+    if cancel_check and cancel_check():
+        raise LLMRequestError('AI 请求已取消。', category='cancelled')
+    worker = threading.Thread(target=send, name='design-responses-http', daemon=True)
+    worker.start()
+    limit = max(timeout) if isinstance(timeout, tuple) else float(timeout or 120)
+    while not done.wait(.025):
+        cancelled = bool(cancel_check and cancel_check())
+        if cancelled or time.perf_counter()-_invocation_started >= limit:
+            stop.set()
+            _DIAGNOSTIC_LOCAL.value['transport_cleanup_pending'] = worker.is_alive()
+            raise LLMRequestError('AI 请求已取消。' if cancelled else 'AI 请求总时限已到。',
+                category='cancelled' if cancelled else 'total_timeout')
+    if 'error' in state:
+        raise LLMRequestError('Responses API 传输失败。', category='transport_error') from state['error']
+    response = state['response']
+    if cancel_check and cancel_check():
+        response.close()
+        raise LLMRequestError('AI 请求已取消。', category='cancelled')
     record_llm_invocation(
         stage=stage, provider=provider, model=model, base_url=base_url,
         url=url, request_mode="responses", key_source=key_source,
@@ -851,11 +904,17 @@ def post_responses(
         content = "".join(parts).strip()
     if not content:
         raise LLMRequestError("Responses API 没有返回可用正文。", category="empty_content", response=response)
+    usage = payload.get('usage') or {}
     _DIAGNOSTIC_LOCAL.value = {
         "provider": provider, "model": model, "endpoint": url,
         "request_mode": "responses", "request_id": payload.get("id") if isinstance(payload, dict) else None,
         "selected_content_length": len(content), "stream": False,
+        "output_delivery": body.get('text', {}).get('format', {}).get('type', 'text'),
+        "prompt_tokens": usage.get('input_tokens'), "completion_tokens": usage.get('output_tokens'),
+        "total_tokens": usage.get('total_tokens'),
+        "reasoning_tokens": (usage.get('output_tokens_details') or {}).get('reasoning_tokens'),
     }
+    response.close()
     return content
 
 

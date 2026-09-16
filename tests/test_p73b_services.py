@@ -94,6 +94,16 @@ def test_provider_service_cancel_reaches_adapter(monkeypatch):
     assert service.wait_for_idle(timeout=0.5)
 
 
+def test_design_http_has_one_counted_request_and_no_hidden_probe_or_retry(monkeypatch):
+    adapter=_FakeAdapter(failure='server_error')
+    adapter.endpoint=dict(provider='custom',model='fixture',api_key='fixture',url='https://example.invalid/v1/chat/completions',base_url='https://example.invalid/v1')
+    adapter.validate=lambda **k:pytest.fail('no hidden paid readiness probe')
+    service=_service_with(monkeypatch,adapter)
+    client=service.client_for_stage(_settings(polish_transport='openai_compatible'), 'polish')
+    with pytest.raises(AIProviderError):client.complete([dict(role='user',content='JSON')],operation_kind='generate',timeout=2)
+    assert adapter.complete_calls==1
+
+
 def test_provider_service_circuit_breaker_and_redacted_telemetry(monkeypatch):
     adapter = _FakeAdapter(failure="connection")
     service = _service_with(

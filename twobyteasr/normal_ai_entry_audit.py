@@ -87,6 +87,46 @@ def start(window, out):
         return {key: value.get('webTheme', {}) for key, value in StylePresetStore().load_recipes().items()
                 if value.get('webTheme')}
 
+    def final_html_frame(label):
+        wait(lambda: getattr(page,'_advanced_canvas_source_kind','')=='web_live'
+             and getattr(page,'_web_live_published_cue','')=='audit-ai'
+             and abs(getattr(page.advanced_cue_overlay,'_web_frame_context',{}).get('web_stage_ms',-1)-1500)<80,
+             35,'current authored HTML pixels, not temporary LIVE approximation')
+        result.setdefault('html_presentations',[]).append(dict(label=label,
+            context=dict(page.advanced_cue_overlay._web_frame_context),
+            source=page._advanced_canvas_source_kind,cue=page._web_live_published_cue))
+        pump(.15);native_frame(label)
+
+    def export_short():
+        click(page.studio_render_button,'open ordinary export workspace',panel=False)
+        wait(lambda: page.export_workspace is not None and page.export_workspace.isVisible(),10,'export workspace')
+        ui=page.export_workspace
+        target=out/'new-generation-export.mp4'
+        ui.directory.setText(str(out));ui.filename.setText(target.stem)
+        ui.extension.setCurrentIndex(ui.extension.findData('mp4'))
+        ui.encoder.setCurrentIndex(ui.encoder.findData('libx264'))
+        ui.resolution.setCurrentIndex(ui.resolution.findData((1920,1080)))
+        ui.fps.setCurrentIndex(ui.fps.findData(30.0))
+        ui.export_range.setCurrentIndex(ui.export_range.findData('in_out'))
+        ui.in_ms,ui.out_ms=250,3250
+        ui._target_changed()
+        good=[];errors=[]
+        ui.render_succeeded.connect(good.append);ui.render_failed.connect(errors.append)
+        ui.preview_scroll.ensureWidgetVisible(ui.export_button);pump(.15)
+        click(ui.export_button,'export newly generated theme',panel=False)
+        wait(lambda: bool(good or errors),180,'real three-second production export')
+        check('production export succeeded '+str(errors),bool(good) and not errors and target.is_file())
+        result['export']=dict(path=str(target),bytes=target.stat().st_size,
+            receipt=dict(ui._last_job.completion_metadata),start_ms=250,duration_ms=3000)
+        from .processes import run_hidden_subprocess
+        from .runtime_paths import detect_install_root
+        for seconds in (.15,1.5,2.85):
+            run_hidden_subprocess([detect_install_root()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y',
+                '-ss',str(seconds),'-i',target,'-frames:v','1',out/f'export-{seconds:g}.png'],
+                check=True,timeout=15,purpose='decode real new-generation export')
+        native_frame('export-complete')
+        page._close_export_workspace()
+
     def run():
         try:
             from .build_identity import load_build_identity
@@ -113,9 +153,9 @@ def start(window, out):
                 check('new process loads exact saved library theme', matches==expected['library_ids'])
                 check('new process keeps nonempty theme name', theme_in_project().get('name')==expected['name'])
                 check('new process keeps stable theme id', theme_in_project().get('id')==expected['id'])
-                pump(2)
-                native_frame('reopened')
+                final_html_frame('reopened')
                 state('reopened')
+                export_short()
                 result['passed'] = True
                 return
 
@@ -153,6 +193,10 @@ def start(window, out):
             manifest = dict(request_id=drafts.current.request_id, provider=result['provider'], candidates=[])
             for concept in concepts:
                 ledger = ThemeLedger.open(concept['ledger_path'])
+                if concept.get('technical_status')=='failed':
+                    manifest['candidates'].append(dict(id=concept['id'],name=concept['name'],ledger_path=concept['ledger_path'],
+                        technical_status='failed',technical_errors=concept.get('technical_errors',[]),frames=[]))
+                    continue
                 row = next(c for c in ledger.value['candidates'] if c['id']==concept['id'])
                 frames = row.get('rendered_previews', [])
                 check('candidate '+concept['id']+' has five real preview files', len(frames)>=5 and all(
@@ -181,6 +225,9 @@ def start(window, out):
             check('review covers each candidate exactly once', len(rows)==3 and {r.get('id') for r in rows}=={c['id'] for c in concepts})
             for evidence in manifest['candidates']:
                 inspected = next(r for r in rows if r['id']==evidence['id'])
+                if evidence.get('technical_status')=='failed':
+                    check('failed technical candidate cannot be accepted '+evidence['id'],inspected.get('accepted') is False)
+                    continue
                 check('review has named reviewer and observations '+evidence['id'],
                       inspected.get('pixels_inspected') is True and bool(str(inspected.get('reviewer', '')).strip())
                       and bool(str(inspected.get('notes', '')).strip()))
@@ -218,8 +265,7 @@ def start(window, out):
             click(page.ai_apply_button, 'apply reviewed theme')
             check('ordinary apply button stores exact validated theme', theme_hash(theme_in_project())==theme_hash(chosen))
             page._seek(1.5)
-            pump(2)
-            native_frame('applied')
+            final_html_frame('applied')
             state('applied')
             click(page.ai_save_style_button, 'save theme to library')
             matches = [k for k, t in library_themes().items() if theme_hash(t)==theme_hash(chosen)]

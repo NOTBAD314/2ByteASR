@@ -25,7 +25,9 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--settings', type=Path)
-    parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini'))
+    parser.add_argument('--service', choices=('deepseek', 'antigravity', 'grok_account', 'gemini','custom','openai','bailian','codex_cli'))
+    parser.add_argument('--call-budget',type=Path)
+    parser.add_argument('--game-scene',action='store_true',help='Use the fictional game corridor instead of a test pattern')
     parser.add_argument('--model')
     parser.add_argument('--resume-ledger',type=Path,help='Use the ordinary saved-draft file chooser; no new three-candidate generation')
     parser.add_argument('--timeout', type=int, default=2400)
@@ -67,13 +69,9 @@ def main():
     config = out/'config'
     config.mkdir()
     settings_module.save_runtime_settings(settings, config)
-    # Copy the opaque, already-encrypted store. The audit never prints or
-    # persists a decrypted credential and never changes the original store.
+    # Read through the application credential interface in the isolated child;
+    # never export/copy even the encrypted credential store.
     secret_source = Path(os.environ['LOCALAPPDATA'])/'2ByteASR'/'secrets.dat'
-    if args.service not in ('grok_account','antigravity') and secret_source.is_file():
-        secret_target = out/'local'/'2ByteASR'/'secrets.dat'
-        secret_target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(secret_source, secret_target)
 
     env = os.environ.copy()
     env.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), TEMP=str(out/'temp'), TMP=str(out/'temp'),
@@ -81,24 +79,32 @@ def main():
         QT_QPA_PLATFORM='windows', TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='normal-ai',
         TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'), TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', TWOBYTEASR_STARTUP_TRACE=str(out/'startup.jsonl'))
+    if args.service not in ('grok_account','antigravity','codex_cli') and secret_source.is_file():
+        env['TWOBYTEASR_ACCEPTANCE_CREDENTIAL_SOURCE']=str(secret_source)
+    if args.call_budget:env['TWOBYTEASR_AI_CALL_BUDGET']=str(args.call_budget.resolve())
     for name in ('local', 'roaming', 'temp'):
         (out/name).mkdir(exist_ok=True)
     os.environ.update({key: env[key] for key in ('LOCALAPPDATA', 'APPDATA', 'TEMP', 'TMP')})
     from twobyteasr.processes import run_hidden_subprocess
     media = out/'synthetic.mp4'
-    run_hidden_subprocess([root/'tools/ffmpeg/bin/ffmpeg.exe', '-v', 'error', '-y', '-f', 'lavfi', '-i',
-        'testsrc2=size=1280x720:rate=30', '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-an', media],
+    media_input=['-f','lavfi','-i','testsrc2=size=1280x720:rate=30']
+    if args.game_scene:
+        from scripts.synthetic_game_scene import create
+        create(out/'synthetic-game.png')
+        media_input=['-loop','1','-framerate','30','-i',out/'synthetic-game.png']
+    run_hidden_subprocess([root/'tools/ffmpeg/bin/ffmpeg.exe', '-v', 'error', '-y', *media_input,
+        '-t', '6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-an', media],
         check=True, timeout=45, capture_output=True, purpose='synthetic media for normal AI design UI audit')
     from twobyteasr.studio_project import SubtitleProject, StudioMedia, StudioCue, StudioSpeaker, save_project, hydrate_media_contract
     from twobyteasr.studio_helpers import probe_media_identity
-    project = SubtitleProject(media=StudioMedia(str(media), duration_ms=6000, width=1280, height=720),
+    project = SubtitleProject(media=StudioMedia(str(media), duration_ms=6000, width=1920 if args.game_scene else 1280, height=1080 if args.game_scene else 720),
         speakers=[StudioSpeaker('AUDIT', name='测试说话人')],
         cues=[StudioCue('audit-ai', 250, 3250, '这次终于找到出口了', 'AUDIT'),
               StudioCue('audit-next', 3400, 5900, '接下来继续向前走', 'AUDIT')])
     hydrate_media_contract(project, probe_media_identity(str(media)))
     save_project(project, out/'fixture.2byteproj')
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
-        resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',
+        resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',synthetic_game=args.game_scene,
         generation_timeout_override=args.generation_timeout,
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),
         ensure_ascii=False, indent=2), encoding='utf8')
@@ -119,7 +125,7 @@ def main():
             env['TWOBYTEASR_NORMAL_AI_PHASE'] = phase
             with (out/(phase+'-process.log')).open('w', encoding='utf8') as log:
                 child = run_hidden_subprocess(command, cwd=root, env=env, stdout=log, stderr=subprocess.STDOUT,
-                    timeout=args.timeout if phase=='generate' else 90, purpose='normal AI UI '+phase+' audit')
+                    timeout=args.timeout if phase=='generate' else 300, purpose='normal AI UI '+phase+' audit')
             row = dict(phase=phase, exit_code=child.returncode)
             path = out/(phase+'-result.json')
             if path.is_file(): row['result'] = json.loads(path.read_text('utf8'))
