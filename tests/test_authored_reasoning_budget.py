@@ -15,7 +15,7 @@ def test_reasoning_and_artwork_fit_without_mutating_settings():
 
 def test_explicit_deadline_and_other_providers_are_not_extended():
     assert authored_request_budget('deepseek',{},45)[1].concepts==45
-    assert authored_request_budget('deepseek',{'ai_design_cli_timeout_seconds':900})[1].concepts==900
+    assert authored_request_budget('deepseek',{'ai_design_cli_timeout_seconds':900})[1].concepts==1800
     tokens,limits=authored_request_budget('openai',{'ai_design_cli_timeout_seconds':300})
     assert tokens==24000 and limits.concepts==300
     with pytest.raises(InputBudgetError):

@@ -8,6 +8,18 @@ from pathlib import Path
 
 
 def retained_candidate_prefix(raw):
+    from .design_progress import complete_candidate_prefix
+    rows=complete_candidate_prefix(raw)
+    if len(rows)==3:
+        return {'candidates':rows}
+    try:
+        return _retained_partial_third(raw)
+    except (ValueError, TypeError, KeyError):
+        if rows:return {'candidates':rows}
+        raise ValueError('尚未保留完整候选；可保留正文诊断，不能猜补未完成作品') from None
+
+
+def _retained_partial_third(raw):
     if not isinstance(raw,str) or len(raw)>1024*1024:raise ValueError('保留正文大小无效')
     match=re.match(r'\s*\{\s*"candidates"\s*:\s*\[',raw)
     if not match:raise ValueError('截断响应没有可验证的候选集合前缀')

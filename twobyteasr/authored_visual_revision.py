@@ -13,6 +13,11 @@ def saved_payload(ledger):
         from .authored_partial import retained_candidate_prefix
         parsed=retained_candidate_prefix(raw.decode('utf8'))
     else:parsed=response_object(raw.decode('utf8'))
+    resumed=ledger.value.get('resume_assembly')
+    if resumed:
+        assembled=Path(resumed['path']).read_bytes()
+        if digest(assembled)!=resumed['sha256']:raise ValueError('继续生成的候选集合已改变')
+        parsed=json.loads(assembled)
     assembly=ledger.value.get('composition_seed')
     if assembly:
         seed=Path(assembly['path']).read_bytes()
@@ -24,12 +29,12 @@ def saved_payload(ledger):
     return parsed
 
 
-def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
+def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None,stage_event_callback=None):
     """Explicit creative redo: one new candidate, preserved peers, generation budget."""
     from .caption_creative_pipeline import ThemeLedger,digest,canonical,accept_authored_set,AUTHORED_OUTPUT_SCHEMA
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
     from .caption_material_direction import MOTION_DELIVERY,MATERIAL_DIRECTION
-    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE,COMPOSED_OBJECT_EXAMPLE
+    from .design_guidance import load_design_guidance
     from .provider_registry import GLOBAL_PROVIDER_REGISTRY
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .structured_output import response_object
@@ -59,30 +64,38 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
         '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
         '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n被拒绝的原稿：'+canonical(payload['candidates'][index])+
         '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY)
-    prompt+='\n'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE+'\n'+COMPOSED_OBJECT_EXAMPLE
-    if ledger.value['theme']=='Minecraft':prompt+='\n'+MINECRAFT_METHOD
+    guidance, receipt = load_design_guidance(prior.value['raw_user_prompt'])
+    prompt+='\n产品设计skills（本次实际加载）：'+guidance
+    ledger.value['design_skills'] = receipt
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     ledger.value['creative_redo']=dict(candidate_id=candidate_id,feedback=feedback,status='requesting',budget_kind='generation')
     (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8');ledger.save()
     if stage_callback:stage_callback('重新创作方向 '+candidate_id+' · 保留其他候选')
     from .theme_generation_policy import authored_request_budget
     output_tokens,limits=authored_request_budget(selection.provider,settings.get('models',{}),candidate_count=1)
-    request_timeout=limits.concepts if selection.provider=='deepseek' else 180
+    request_timeout=limits.concepts
     ledger.value['authorship_budget']=dict(completion_tokens=output_tokens,total_seconds=request_timeout,
         includes_reasoning=selection.provider=='deepseek')
+    from .design_progress import PublicProgress
+    progress=PublicProgress(request_id+'/redo','重新创作方向 '+candidate_id,request_timeout,event_callback=stage_event_callback,
+        stage_callback=stage_callback,path=ledger.root/'provider-partial.txt')
     try:
         raw=client.complete([dict(role='user',content=prompt)],json_schema=schema,timeout=request_timeout,max_tokens=output_tokens,
-            cancel_check=cancel_check,operation_kind='generate',input_scope=dict(kind='one_full_creative_redo',candidate_id=candidate_id))
+            cancel_check=cancel_check,on_stream_event=progress.stream,_timeout_policy=limits.transport_policy(),
+            operation_kind='generate',input_scope=dict(kind='one_full_creative_redo',candidate_id=candidate_id))
+        progress.finish('complete')
         ledger.raw_response(raw if isinstance(raw,str) else canonical(raw),selection.provider,selection.model)
         value=response_object(raw) if isinstance(raw,str) else raw
         if value.get('candidate',{}).get('id')!=candidate_id:raise ValueError('重新创作返回了错误候选身份')
         payload['candidates'][index]=value['candidate']
-        patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,trace_root=ledger.root)
+        patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+            remaining_seconds=lambda:request_timeout-(time.monotonic()-started),trace_root=ledger.root,stage_event_callback=stage_event_callback)
         if cancel_check and cancel_check():raise ValueError('重新创作已取消')
         result=accept_authored_set(payload,ledger,selection.provider,selection.model,technical_repair=patch,
             candidate_regenerate=regenerate,allow_partial=True,repair_indices={index},cancel_check=cancel_check,request_id=request_id)
         ledger.value['creative_redo']['status']='generated';return result
     except Exception as exc:
+        progress.finish('failed')
         ledger.value['creative_redo'].update(status='failed',error=str(exc)[:600]);raise
     finally:
         ledger.value['creative_redo'].update(elapsed_seconds=time.monotonic()-started,invocation=client.invocation_trace());ledger.save()

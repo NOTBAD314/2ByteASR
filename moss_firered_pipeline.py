@@ -3120,6 +3120,8 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
         if legacy.content_only(''.join(word.text for word in segment.words)) != legacy.content_only(text):
             segment.words = _distributed_words(text, start, end, float(row.get('confidence',.76)), legacy)
         segment.words = legacy.segment_content_timeline(segment, () if primary_words_match else nearby)
+        if primary_words_match:
+            segment.final_timing_owner=f'{backend.upper()} word timestamps'
     if not segments:
         raise RuntimeError(f"{backend} 主力转写没有生成有效文字。")
     legacy.record_run_event(
@@ -4428,7 +4430,10 @@ def process_media(
         if not segment.qwen_text:
             segment.qwen_confidence = 0.0
         segment.final_text = str(segment.text or "")
-        if segment.firered_text and segment.firered_end > segment.firered_start:
+        if str(segment.final_timing_owner).endswith('word timestamps'):
+            segment.final_start=float(segment.start)
+            segment.final_end=float(segment.end)
+        elif segment.firered_text and segment.firered_end > segment.firered_start:
             segment.final_start = float(segment.firered_start)
             segment.final_end = max(
                 segment.final_start + 0.01, float(segment.firered_end)
@@ -4438,15 +4443,15 @@ def process_media(
             segment.final_start = float(segment.start)
             segment.final_end = float(segment.end)
             segment.final_timing_owner = (
-                "MOSS (degraded: FireRed unavailable)"
+                f"{primary_backend.upper()} (degraded: FireRed unavailable)"
                 if firered_failed
-                else "MOSS"
+                else primary_backend.upper()
             )
         segment.final_text_owner = (
-            "MOSS+FireRed+Qwen3" if segment.firered_text and segment.qwen_text
-            else "MOSS+FireRed" if segment.firered_text
-            else "MOSS+Qwen3" if segment.qwen_text
-            else "MOSS"
+            primary_backend.upper()+"+FireRed+Qwen3" if segment.firered_text and segment.qwen_text
+            else primary_backend.upper()+"+FireRed" if segment.firered_text
+            else primary_backend.upper()+"+Qwen3" if segment.qwen_text
+            else primary_backend.upper()
         )
     fused_review_counts = _record_fused_review_classification(
         legacy,

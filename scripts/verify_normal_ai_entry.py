@@ -31,12 +31,14 @@ def main():
     parser.add_argument('--game-frame',type=Path,help='Read-only actual game frame for a six-second composition audit')
     parser.add_argument('--cue-seconds',type=int,choices=(3,6),default=3)
     parser.add_argument('--model')
+    parser.add_argument('--redo-candidate')
+    parser.add_argument('--redo-feedback')
     parser.add_argument('--resume-ledger',type=Path,help='Use the ordinary saved-draft file chooser; no new three-candidate generation')
     parser.add_argument('--import-theme',type=Path,help='Import an existing archive through the ordinary file chooser; no model calls')
     parser.add_argument('--cue-text',default='这次终于找到出口了')
     parser.add_argument('--timeout', type=int, default=2400)
     parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
-    parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..900 s)')
+    parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..3600 s)')
     parser.add_argument('--prompt', default='设计三款清晰的游戏对白字幕：奶白厚字配深色轮廓，分别用折纸、细金属切面、柔和珐琅表现不同材质。主体只围绕字幕，背景透明，不做全屏板。完整保留句子，单行清楚可读；有限入场和退场，持住阶段安静。每个候选以及主题都必须有独立稳定 id 和简洁非空 name。')
     args = parser.parse_args()
     out = args.output.resolve()
@@ -57,8 +59,9 @@ def main():
     args.service=get_active_service(settings)
     args.model=active_service_values(settings)['model']
     if args.generation_timeout is not None:
-        if not 1<=args.generation_timeout<=900:parser.error('--generation-timeout must be 1..900 seconds')
+        if not 1<=args.generation_timeout<=3600:parser.error('--generation-timeout must be 1..3600 seconds')
         settings['models']['ai_design_cli_timeout_seconds']=args.generation_timeout
+        settings['models']['ai_design_wait_mode']='configured'
     if args.service in ('grok_account','antigravity'):
         # This audit uses the CLI's existing account. No API credential (even
         # a legacy flat setting) belongs in its isolated configuration copy.
@@ -114,7 +117,7 @@ def main():
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
         resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',synthetic_game=args.game_scene,
         import_theme=str(args.import_theme.resolve()) if args.import_theme else '',cue_text=args.cue_text,
-        generation_timeout_override=args.generation_timeout,
+        generation_timeout_override=args.generation_timeout,redo_candidate=args.redo_candidate,redo_feedback=args.redo_feedback,
         cue_seconds=args.cue_seconds,game_frame=str(args.game_frame or ''),
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),
         ensure_ascii=False, indent=2), encoding='utf8')

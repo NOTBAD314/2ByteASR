@@ -50,7 +50,7 @@ class AIGenerationProgressWindow(QDialog):
         self.progress.setTextVisible(True)
         layout.addWidget(self.progress)
 
-        self.time_label = QLabel("已耗时 0:00 · 预计 —")
+        self.time_label = QLabel("已耗时 0:00 · 等待真实进展")
         self.time_label.setObjectName("contextMeta")
         layout.addWidget(self.time_label)
 
@@ -92,13 +92,6 @@ class AIGenerationProgressWindow(QDialog):
     # -- updates -----------------------------------------------------------
     def update_stage(self, stage: str) -> None:
         self.stage_label.setText(str(stage or ""))
-        # Rough ETA calibration: output progress maps 15%..78% over ~50s of
-        # typical streaming, so estimate from the current bar position.
-        value = self.progress.value()
-        if self._estimated_total is None and 25 <= value <= 70 and self._started_at:
-            elapsed = time.monotonic() - self._started_at
-            if elapsed > 3.0:
-                self._estimated_total = elapsed * 100.0 / max(1, value)
 
     def update_progress(self, value: int) -> None:
         self.progress.setValue(max(0, min(100, int(value))))
@@ -118,4 +111,4 @@ class AIGenerationProgressWindow(QDialog):
                 f"已耗时 {minutes}:{seconds:02d} · 预计剩余 {r_minutes}:{r_seconds:02d}"
             )
         else:
-            self.time_label.setText(f"已耗时 {minutes}:{seconds:02d} · 预计 —")
+            self.time_label.setText(f"已耗时 {minutes}:{seconds:02d} · 以实际阶段和候选结果为准")

@@ -233,14 +233,17 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
     raise StreamProtocolError('Responses连接结束但未收到完整终态', 'structured_output_truncated')
 
 
-def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat'):
+def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat', total_deadline=None):
     """One cancellable request; never retries a partially received response."""
     import requests
     events = queue.Queue(maxsize=128)
     stop = threading.Event()
     holder = {}
     seconds = float(max(timeout) if isinstance(timeout, tuple) else timeout or 120)
-    deadline = time.monotonic() + seconds
+    deadline = total_deadline if total_deadline is not None else time.monotonic() + seconds
+    network_timeout = timeout if isinstance(timeout,tuple) else (min(10.,seconds),seconds)
+    diagnostics['timeout_policy'] = dict(connect_seconds=network_timeout[0],read_idle_seconds=network_timeout[1],
+                                       total_remaining_seconds=max(0.,deadline-time.monotonic()))
 
     def send(kind, value):
         while not stop.is_set():
@@ -253,7 +256,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
     def work():
         response = None
         try:
-            response = requests.post(url, headers=headers, json=body, stream=True, timeout=(min(10., seconds), seconds))
+            response = requests.post(url, headers=headers, json=body, stream=True, timeout=network_timeout)
             holder['response'] = response
             diagnostics['http_status'] = response.status_code
             diagnostics['content_type'] = str(response.headers.get('Content-Type', ''))

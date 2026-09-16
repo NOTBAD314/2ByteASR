@@ -30,6 +30,10 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/")
 _SOURCE_FILES = {
+    "assets/design-skills/2byteskill/SKILL.md",
+    "assets/design-skills/subtitle-theme-aesthetics/SKILL.md",
+    "assets/design-skills/references/miku.md",
+    "assets/design-skills/references/minecraft.md",
     "assets/fonts/SourceHanSansSC-Heavy.otf",
     "assets/fonts/SourceHanSansSC-Medium.otf",
     "renderer/public/fonts/SourceHanSansSC-Heavy.otf",
@@ -45,6 +49,7 @@ _SOURCE_FILES = {
     "quick_start.py",
     "subtitle_core.py",
     "firered_aed_worker.py",
+    "asr_api_worker.py",
     "qwen_asr_worker.py",
 }
 _RENDERER_SOURCE_ROOTS = ("renderer/public/", "renderer/src/", "renderer/app/")

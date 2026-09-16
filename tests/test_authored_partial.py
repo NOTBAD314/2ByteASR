@@ -25,13 +25,19 @@ def test_retained_prefix_does_not_invent_missing_source_or_change_peers():
 
 
 @pytest.mark.parametrize('mutate',[
-    lambda text:text.replace('"appearance"','"absent_appearance"'),
-    lambda text:text[:len(text)//2],
     lambda text:'{"unrelated":'+text,
+    lambda text:'{"candidates":[{"id":"unfinished',
 ])
 def test_insufficient_or_unrelated_prefix_stays_failed(mutate):
     raw,_=partial_body()
     with pytest.raises(ValueError):retained_candidate_prefix(mutate(raw))
+
+
+def test_one_or_two_complete_rows_survive_without_inventing_missing_rows():
+    rows=candidates()
+    for count in (1,2,3):
+        raw='{"candidates":['+','.join(json.dumps(r) for r in rows[:count])+',{"id":"unfinished'
+        assert retained_candidate_prefix(raw)=={'candidates':rows[:count]}
 
 
 def test_recovery_receipt_keeps_failed_original_and_checks_hash(tmp_path):

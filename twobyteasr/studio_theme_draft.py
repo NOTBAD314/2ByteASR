@@ -102,7 +102,7 @@ class StudioThemeDraftController(QObject):
         event = copy.deepcopy(event)
         self.compiler_phases[event['request_id']] = event
         self.active_stage = event
-        self.last_output = event['last_output_monotonic']
+        self.last_output = event.get('last_output_monotonic') or self.started
         self.detail = event['label'] + (' · 已完成' if event['status']=='complete' else '')
         if event.get('design'):
             self.design = event['design']
@@ -292,6 +292,7 @@ class StudioThemeDraftController(QObject):
         self.operation=self.current.request_id+'/candidate-retry/'+uuid.uuid4().hex
         operation=self.operation;draft=self.current
         self.provider_operation=operation
+        self.active_stage=None;self.started=time.monotonic()
         folder=self.root/'candidate-retries'/uuid.uuid4().hex
         self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
         self.page.ai_generate.setText('取消重新创作' if full_redo else '取消局部微调' if feedback else '取消局部修复')
@@ -306,6 +307,7 @@ class StudioThemeDraftController(QObject):
                     stage_callback=lambda text:self.stage.emit(operation,text))
                 if full_redo:
                     from .authored_visual_revision import redesign_candidate
+                    options['stage_event_callback']=lambda event:self.compiler_event.emit(operation,event)
                     suggestion=redesign_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
                 elif feedback:
                     from .authored_visual_revision import revise_candidate
@@ -504,10 +506,9 @@ class StudioThemeDraftController(QObject):
         state = f'{self.detail} · {elapsed:.0f}s' if limit or self.phase=='PROVIDER' else self.detail
         if self.phase=='PROVIDER':
             active=self.active_stage or {}
-            age=max(0.,time.monotonic()-self.last_output)
-            status={'starting':'等待响应','thinking':'思考中','awaiting_body':'思考已结束，等待正文',
-                'streaming':'接收正文','complete':'正文已返回','stderr':'有诊断输出','active':'有活动'}.get(active.get('provider_state'),'等待响应')
-            state+=f' · 最近活动 {age:.0f}s前 · {status}\n{self.current.provider} / {self.current.model} · 请求 {active.get("request_id",self.current.request_id)}'
+            from .design_progress import status_text
+            state+=' · '+status_text(active,time.monotonic())
+            state+=f'\n{self.current.provider} / {self.current.model} · 请求 {active.get("request_id",self.current.request_id)}'
         metrics = self.animation_metrics
         if metrics:
             state += f" · 动画 {metrics['fps']:.1f}fps / p95 {metrics['p95_ms']:.0f}ms"

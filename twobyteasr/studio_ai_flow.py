@@ -235,17 +235,21 @@ class StudioAIFlowMixin:
         route = str(route_combo.currentData() or "web") if route_combo is not None else "web"
         if route == "web":
             settings_snapshot = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
+            settings_snapshot.setdefault('models',{})['ai_design_wait_mode'] = self.ai_wait_mode.currentData()
             selection = GLOBAL_PROVIDER_REGISTRY.selection(settings_snapshot, stage='polish')
             drafts = self._theme_drafts()
             if not selection.model:
                 raise ValueError('当前 Provider 没有选择模型，请在 AI 设计面板选择模型后重试。')
             draft = drafts.begin(generation, cue_id, scope, selection.provider, selection.model, request_id=request_id)
+            drafts.settings = copy.deepcopy(settings_snapshot)
+            from .theme_generation_policy import ThemeGenerationLimits
+            drafts.provider_budget = ThemeGenerationLimits.from_settings(settings_snapshot['models']).concepts
             provider_operation = drafts.operation
             request_project = copy.deepcopy(project)
             render_root = drafts.root/'compiler'
             cancel_event = drafts.cancel_event
             self._ai_cancel_event = cancel_event
-            self.ai_confidence.setText("先理解字幕与画面，再绘制三个方向；选择后才制作完整动画")
+            self.ai_confidence.setText("理解主题 → 三种美术方向与完整动画 → 实际渲染检查")
             self.ai_preview.setPlainText("正在生成美术规格与视觉方向...")
 
             def web_work():

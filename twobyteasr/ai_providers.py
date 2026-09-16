@@ -332,6 +332,7 @@ class OpenAICompatibleProvider(AIProvider):
                     on_stream_event=on_stream_event,
                     cancel_check=cancel_check,
                     enable_thinking=True if design_thinking else None,
+                    total_deadline=kwargs.get('_total_deadline'),
                 )
                 return text
             except LLMRequestError as exc:
@@ -798,8 +799,16 @@ class CLIProvider(AIProvider):
         def final_text(value):
             previous = state.get('final')
             if previous and str(previous).strip() != str(value).strip():
-                state.update(terminal_error='多个互相冲突的final正文',terminal_category='conflicting_final')
-                return
+                # CLI structured_output may serialize the same JSON with
+                # different whitespace/key order. Compare its meaning first;
+                # genuinely different terminal bodies still fail closed.
+                try:
+                    equivalent = json.loads(previous) == json.loads(value)
+                except (ValueError, TypeError):
+                    equivalent = False
+                if not equivalent:
+                    state.update(terminal_error='多个互相冲突的final正文',terminal_category='conflicting_final')
+                    return
             state['final'] = value
         def stop_reason(reason):
             if reason == 'max_tokens':
@@ -1293,8 +1302,16 @@ class CLIProvider(AIProvider):
         payload_file=None
         request_directory=None
         try:
-            request_directory=tempfile.TemporaryDirectory(prefix='2b-')
+            # A completion must not discover the application's AGENTS.md or
+            # repository skills. Keep the account, isolate the working folder.
+            cli_temp = Path(os.environ.get('USERPROFILE',str(Path.home())))/'AppData/Local/Temp'
+            request_directory=tempfile.TemporaryDirectory(prefix='2b-',dir=cli_temp if cli_temp.is_dir() else None)
             if self.transport==AITransport.GROK_CLI:
+                if '--json-schema' in command:
+                    from .cli_schema import request_schema
+                    wire_schema,schema_preflight=request_schema(json_schema)
+                    command[command.index('--json-schema')+1]=compact(wire_schema)
+                    budget['native_schema_projection']=schema_preflight
                 # Official Grok HeadlessPrompt::from_file parses .json as ACP
                 # content blocks. Verified by installed 1.0.5's empty-array
                 # rejection before model startup; never invent a file scheme.
@@ -1310,6 +1327,7 @@ class CLIProvider(AIProvider):
                 session_id=str(uuid.uuid4())
                 command.extend(['--session-id',session_id])
                 diag['cli_session_id']=session_id
+                _kwargs['_completion_cwd']=request_directory.name
             elif self.transport==AITransport.ANTIGRAVITY_CLI:
                 # agy 1.2.1 official headless stdin protocol: one user event,
                 # one independent conversation; EOF waits for the final turn.
@@ -1317,14 +1335,20 @@ class CLIProvider(AIProvider):
                 del command[index:index+2]
                 command.extend(['--input-format','stream-json'])
                 command[command.index('--output-format')+1]='stream-json'
+                prompt=('This is a pure structured completion request. All task context is inline below. '
+                    'Do not inspect files, read skills, run commands, call tools, or write files. '
+                    'Return only the requested JSON as your final response.\n'+prompt)
                 _kwargs['_input_text']=compact({'event':'user','message':{'content':prompt}})+'\n'
+                _kwargs['_completion_cwd']=request_directory.name
+                command.extend(['--print-timeout',f'{seconds:g}s'])
                 budget.update(transport='official_stdin_ndjson',stdin_utf8_bytes=len(_kwargs['_input_text'].encode('utf8')))
                 if '--json-schema' in command:
                     schema_path=Path(request_directory.name)/'s.json'
-                    from .cli_schema import re2_schema
-                    schema_path.write_text(compact(re2_schema(json_schema)),encoding='utf8')
+                    from .cli_schema import request_schema
+                    wire_schema, schema_preflight = request_schema(json_schema)
+                    schema_path.write_text(compact(wire_schema),encoding='utf8')
                     command[command.index('--json-schema')+1]=str(schema_path)
-                    budget['native_schema_projection']='RE2 patterns; full original local validation retained'
+                    budget['native_schema_projection']=schema_preflight
             else:budget['transport']='argv'
             budget.update(launch_budget(command),transmitted_prompt_utf8_bytes=len(prompt.encode('utf8')),
                           transmitted_prompt_characters=len(prompt))
@@ -1374,7 +1398,7 @@ class CLIProvider(AIProvider):
         if streaming:
             text = self._run_cli_stream(
                 command,
-                cwd=command[command.index('--cwd')+1] if self.transport == AITransport.GROK_CLI else None,
+                cwd=command[command.index('--cwd')+1] if self.transport == AITransport.GROK_CLI else _kwargs.get('_completion_cwd'),
                 purpose=f"{self.purpose} streaming request",
                 timeout=seconds,
                 cancel_check=cancel_check,

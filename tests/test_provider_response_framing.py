@@ -92,7 +92,7 @@ def test_only_full_design_requests_enable_selected_deepseek_planning(monkeypatch
     # Input budgets are tested separately; here exercise the real HTTP body boundary.
     monkeypatch.setattr('twobyteasr.provider_input_budget.prepare_input',lambda messages,**k:(messages,{}))
     calls=[]
-    def send(url,headers,body,*args):calls.append(body);return '{"ok":true}'
+    def send(url,headers,body,*args,**kwargs):calls.append(body);return '{"ok":true}'
     monkeypatch.setattr('twobyteasr.provider_stream.request_chat',send)
     provider.complete([{'role':'user','content':'JSON'}],json_schema={'type':'object'},
         on_stream_event=lambda *_:None,operation_kind=operation,input_scope={'kind':scope})
@@ -114,3 +114,13 @@ def test_real_cli_conflicting_finals_and_nonzero_exit(monkeypatch, tmp_path):
         with pytest.raises(AIProviderError) as exc:
             provider._run_cli_stream([sys.executable, str(script)], purpose='fixture response framing', timeout=3)
         assert exc.value.category == category
+
+
+def test_cli_assistant_and_structured_final_compare_json_contents():
+    from twobyteasr.ai_providers import CLIProvider
+    state={'text':'','thinking':'','final':None,'finished':False}
+    packets=[{'type':'assistant','message':{'content':[{'type':'text','text':'{"candidates":[{"id":"one"}]}'}]}},
+             {'type':'result','is_error':False,'structured_output':{'candidates':[{'id':'one'}]}}]
+    for packet in packets:CLIProvider._consume_cli_stream_line(json.dumps(packet),state,lambda *_:None)
+    assert not state.get('terminal_error') and state['terminal_result']
+    assert json.loads(state['final'])==packets[1]['structured_output']

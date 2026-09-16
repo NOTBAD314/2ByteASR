@@ -20,6 +20,27 @@ def test_full_authored_schema_no_native_lookahead_and_local_url_policy_kept():
     import pytest
     with pytest.raises(ValueError):sanitize_css('.x{background:url(https://example.com/a.png)}',section='cue')
 
+
+def test_projection_delegates_negation_without_rejecting_valid_svg_texture():
+    from twobyteasr.cli_schema import request_schema
+    from twobyteasr.authored_theme_contract import CSS_SCHEMA
+    projected, receipt = request_schema(CSS_SCHEMA)
+    assert receipt['local_only_constraints'] == ['$/allOf/2/not']
+    assert jsonschema.Draft202012Validator(projected).is_valid('.x{color:#fff}')
+    assert jsonschema.Draft202012Validator(projected).is_valid('.x{background:url("data:image/svg+xml,%3Csvg%3E")}')
+    # The transport is advisory; the authoritative contract still rejects URLs.
+    assert not jsonschema.Draft202012Validator(CSS_SCHEMA).is_valid('.x{background:url(https://evil.invalid/a)}')
+
+
+def test_invalid_schema_is_rejected_before_provider_process():
+    import pytest
+    from twobyteasr.cli_schema import request_schema, preflight_request_schema
+    with pytest.raises(ValueError):preflight_request_schema({'pattern':'(?!unsafe)'})
+    with pytest.raises(Exception):request_schema({'type':'string','pattern':'['})
+    for pattern in (r'(?<=x)y', r'(x)\1', r'(?P<name>x)'):
+        wire, receipt=request_schema({'not':{'pattern':pattern}})
+        assert wire == {} and receipt['local_only_constraints'] == ['$/not']
+
 def test_specific_minecraft_theme_title_retained_and_unrelated_theme_rejected(tmp_path):
     import pytest
     ledger=ThemeLedger(tmp_path,'Minecraft像素风格')

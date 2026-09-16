@@ -97,6 +97,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'recognition-delivery':
+        from .recognition_delivery_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'user-feedback-r3':
         from .user_feedback_r3_audit import start
         start(window,output)

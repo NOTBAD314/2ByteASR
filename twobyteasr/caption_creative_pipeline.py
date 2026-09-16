@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-7'
+VERSION='caption-creative-source-8'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -37,6 +37,7 @@ def digest(value):
 def canonical(value):return json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(',',':'),allow_nan=False)
 
 def main_theme(prompt):
+    if re.search(r'初音|Hatsune|Miku',prompt,re.I):return 'Miku'
     if re.search(r'Minecraft|我的世界',prompt,re.I):return 'Minecraft'
     # The Balatro brief explicitly includes Crystal as a counterexample.
     if re.search(r'Balatro|小丑牌',prompt,re.I):return 'Balatro'
@@ -312,10 +313,11 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .web_theme_fonts import FONT_FILES
     from .font_system import windows_font_family_names
     from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY
-    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE,COMPOSED_OBJECT_EXAMPLE
+    from .design_guidance import load_design_guidance
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
+    art_guidance, art_receipt = load_design_guidance(raw)
     install=detect_install_root()
     # Old Balatro feedback includes a pixel face and per-candidate art briefs.
     # It must not silently override paper/metal/Minecraft or an unrelated brief.
@@ -326,6 +328,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         references=[(p,'current-media') for p in reference_frames]+historical,positive=accepted_history,
         negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False] if relevant_history else [])
     ledger.value['visibility_policy']='composed-timeline-v2'
+    ledger.value['design_skills'] = art_receipt
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
         priority=PRIORITY,subtitle_text=cue.text,references=ledger.value['reference_files'],
@@ -347,14 +350,12 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt='先独立创作三个完整动态作品：主题辨识、主体轮廓、材质层次与动作因果优先；再把真实中文纳入构图，最后适配长短句。复杂度不作为审美扣分。分别写艺术契约、设计和入场/持续/出场分镜，再提供完整HTML/CSS与GSAP MotionSpec。只输出一个JSON对象。\n'
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
-    prompt+='\n完整作品设计方法：'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE+'\n'+COMPOSED_OBJECT_EXAMPLE
+    prompt+='\n产品设计skills（本次实际加载）：'+art_guidance
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
     prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
-    if ledger.value['theme']=='Minecraft':
-        prompt+='\nMinecraft作品要求：'+MINECRAFT_METHOD
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -376,32 +377,42 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     started=time.monotonic()
     beat=started;last_progress=0.;last_flush=started;pending=[];body_parts=[]
     phase=dict(name='authored_generation',label='生成三份作者源码',request_id=request_id+'/authored',
-        started_monotonic=started,last_output_monotonic=started,status='running',timeout_seconds=limits.concepts,
-        inactivity_seconds=limits.inactivity,provider_state='starting',output_chars=0)
+        started_monotonic=started,last_output_monotonic=None,last_response_monotonic=None,status='running',timeout_seconds=limits.concepts,
+        inactivity_seconds=limits.inactivity,read_idle_seconds=limits.read_idle,warning_seconds=limits.warning,
+        provider_state='starting',output_chars=0,completed_candidates=0)
     def phase_event():
         ledger.value['provider_phase']=dict(phase);ledger.save()
         if stage_event_callback:stage_event_callback(dict(phase))
     def stream_event(kind,detail):
         nonlocal beat,last_progress,last_flush
-        beat=time.monotonic();phase['last_output_monotonic']=beat
-        phase['provider_state']={'thinking':'thinking','thinking_end':'awaiting_body','delta':'streaming','final':'complete','stderr':'stderr'}.get(kind,'active')
+        from .design_progress import update_phase, complete_candidate_prefix
+        beat=time.monotonic()
+        update_phase(phase,kind,detail,beat)
         if kind=='delta':
-            phase['output_chars']+=len(str(detail));pending.append(str(detail));body_parts.append(str(detail))
+            pending.append(str(detail));body_parts.append(str(detail))
         if pending and on_stream_text and beat-last_flush>=.25:
             on_stream_text(''.join(pending));pending.clear();last_flush=beat
         if beat-last_progress>=1 or kind in ('final','thinking_end'):
+            partial=''.join(body_parts)
+            rows=complete_candidate_prefix(partial)
+            phase['completed_candidates']=len(rows)
+            if partial:
+                (ledger.root/'provider-partial.txt').write_bytes(partial.encode('utf8'))
+                ledger.value['partial_body']=dict(chars=len(partial),sha256=digest(partial),completed=False)
+            if rows:
+                (ledger.root/'completed-candidates.json').write_text(canonical({'candidates':rows}),'utf8')
             phase_event();last_progress=beat
     def generation_cancelled():
         from .ai_providers import AIProviderError
         if cancel_check and cancel_check():return True
         if time.monotonic()-started>limits.concepts:raise AIProviderError('三稿生成达到配置的总时限',category='provider_total_timeout')
-        if time.monotonic()-beat>limits.inactivity:raise AIProviderError('三稿生成长时间无输出活动',category='provider_inactivity_timeout')
+        if time.monotonic()-beat>limits.inactivity:raise AIProviderError('服务超过无响应时限；已保留收到的正文与完整候选，可继续草稿',category='provider_inactivity_timeout')
         return False
     phase_event()
     try:
         raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=output_tokens,json_schema=AUTHORED_OUTPUT_SCHEMA,
             cancel_check=generation_cancelled,on_stream_event=stream_event,operation_kind='generate',
-            input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']})
+            input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']},_timeout_policy=limits.transport_policy())
         phase.update(status='complete',provider_state='complete',finished_monotonic=time.monotonic());phase_event()
         from .provider_diagnostics import redact_diagnostics
         generation_trace=getattr(client,'invocation_trace',lambda:{})()
@@ -440,7 +451,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
                 (ledger.root/'metadata-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
         from .authored_repair import provider_callbacks
         repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
-            remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root)
+            remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root,stage_event_callback=stage_event_callback)
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
             metadata_repair=repair_names,technical_repair=repair_technical,candidate_regenerate=regenerate_candidate,
             cancel_check=cancel_check,request_id=request_id,allow_partial=True)
@@ -506,8 +517,10 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,
         completed=prior.value['raw_response'].get('completed',True))
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
+    from .theme_generation_policy import ThemeGenerationLimits
+    budget=ThemeGenerationLimits.from_settings(settings.get('models',{})).concepts
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
-        remaining_seconds=lambda:90-(time.monotonic()-started),trace_root=ledger.root)
+        remaining_seconds=lambda:budget-(time.monotonic()-started),trace_root=ledger.root)
     return accept_authored_set(parsed,ledger,selection.provider,selection.model,technical_repair=patch,
         candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id,allow_partial=True,repair_indices={index})
 
@@ -557,9 +570,35 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     ledger.raw_response(raw.decode('utf8'),selection.provider,selection.model,completed=original.get('completed',True))
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
     started=time.monotonic()
+    from .theme_generation_policy import ThemeGenerationLimits
+    limits=ThemeGenerationLimits.from_settings(settings.get('models',{}))
     patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
-        remaining_seconds=lambda:180-(time.monotonic()-started),trace_root=ledger.root)
+        remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root)
     try:
+        missing=3-len(parsed['candidates'])
+        if missing:
+            from .design_guidance import load_design_guidance
+            guidance,receipt=load_design_guidance(prior.value['raw_user_prompt'])
+            ledger.value['design_skills']=receipt
+            schema=copy.deepcopy(AUTHORED_OUTPUT_SCHEMA)
+            schema['properties']['candidates'].update(minItems=missing,maxItems=missing)
+            retained_briefs=[{k:r[k] for k in ('id','name','composition_family','art_direction_contract') if k in r} for r in parsed['candidates']]
+            if stage_callback:stage_callback(f'保留已有 {3-missing} 稿，仅补充未完成的 {missing} 稿')
+            message='继续已保存的设计。只生成缺失的候选，不复述或修改已完成候选，id必须不同，美术方向需有明显区别。\n'+guidance+'\n'+canonical(dict(
+                user_prompt=prior.value['raw_user_prompt'],creative_context=prior.value.get('creative_context',{}),retained=retained_briefs,missing_count=missing))
+            addition=client.complete([{'role':'user','content':message}],timeout=max(1.,limits.concepts-(time.monotonic()-started)),
+                max_tokens=24000,json_schema=schema,operation_kind='generate',input_scope={'kind':'resume_missing_candidates','retained_count':3-missing},
+                cancel_check=cancel_check,_timeout_policy=limits.transport_policy())
+            added=response_object(addition)
+            import jsonschema
+            jsonschema.validate(added,schema)
+            if set(r['id'] for r in parsed['candidates']) & set(r['id'] for r in added['candidates']):raise ValueError('补充候选身份与保留候选冲突')
+            (ledger.root/'resume-addition.json').write_text(canonical(added),'utf8')
+            parsed['candidates'].extend(added['candidates'])
+            assembly=ledger.root/'resume-assembled.json';assembly.write_text(canonical(parsed),'utf8')
+            ledger.value['resume_assembly']=dict(retained=3-missing,generated=missing,source_sha256=original['sha256'],
+                path=str(assembly),sha256=digest(assembly.read_bytes()),invocation=client.invocation_trace())
+            ledger.save()
         return accept_authored_set(parsed,ledger,selection.provider,selection.model,
             technical_repair=patch,candidate_regenerate=regenerate,cancel_check=cancel_check,request_id=request_id,allow_partial=True)
     except Exception as exc:

@@ -1,5 +1,6 @@
 """Fresh provider delivery must describe the gates used by the real adapter."""
 import copy
+import json
 from types import SimpleNamespace
 
 import jsonschema
@@ -99,5 +100,8 @@ def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path,
                      'ColorRole', 'background_visible', 'cold_white_core'):
         assert required in prompt
     assert calls[0][1]['json_schema'] == pipeline.AUTHORED_OUTPUT_SCHEMA
-    for required in ('正文属于主体内部','主结构是否有深度','data-block','4096字节','SVG只做图形','example-carrier','不是候选模板','约812px','resolveMs=400'):
+    for required in ('文字从一开始参与','人物不是必需','data-block','4096字节','全画幅','定向重做'):
         assert required in prompt
+    assert 'example-carrier' not in prompt
+    ledger=json.loads((tmp_path/'ledger.json').read_text('utf8'))
+    assert ledger['design_skills']['version']=='theme-art-workflow-20260916.2'

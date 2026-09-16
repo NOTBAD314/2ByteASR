@@ -233,6 +233,31 @@ def start(window, out):
             concepts = drafts.design.get('concepts', [])
             check('exactly three authored provider candidates', len(concepts)==3 and all(c.get('creative_version') for c in concepts))
             check('three candidates keep distinct stable ids', len({c.get('id') for c in concepts})==3)
+            if config.get('redo_candidate'):
+                from PySide6.QtWidgets import QInputDialog,QPlainTextEdit,QDialogButtonBox
+                original_ids=[c['id'] for c in concepts]
+                index=original_ids.index(config['redo_candidate'])
+                dialog=drafts._concept_dialog
+                dialog.grab().save(str(out/'before-redo-cards.png'))
+                prior_operation=drafts.operation
+                def enter_feedback():
+                    prompt=next(w for w in QApplication.topLevelWidgets() if isinstance(w,QInputDialog) and w.isVisible())
+                    field=prompt.findChild(QPlainTextEdit)
+                    check('normal redo feedback editor available',field is not None)
+                    old=QApplication.clipboard().text();QApplication.clipboard().setText(config['redo_feedback'])
+                    QTest.mouseClick(field,Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier);QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier)
+                    QApplication.clipboard().setText(old)
+                    QTest.mouseClick(prompt.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok),Qt.LeftButton)
+                QTimer.singleShot(300,enter_feedback)
+                buttons=[b for b in dialog.findChildren(QPushButton) if b.text()=='重做这个方向']
+                click(buttons[index],'redo this art direction',panel=False)
+                wait(lambda:drafts.operation!=prior_operation and drafts.phase in {'VISUAL_REVIEW','CHOOSING','FAILED','CANCELLED'},
+                     config['review_timeout_seconds'],'new art direction and actual render')
+                if drafts.phase in {'FAILED','CANCELLED'}:raise AssertionError('Actual redo failed: '+drafts.error)
+                wait(lambda:not any(t.name=='theme-direction-previews' and t.is_alive() for t in threading.enumerate()),15,'redo render shutdown')
+                concepts=drafts.design['concepts']
+                check('redo retains stable candidate identities',[c['id'] for c in concepts]==original_ids)
+                result['full_redo']=dict(candidate_id=config['redo_candidate'],feedback=config['redo_feedback'],operation=drafts.operation)
             from .caption_creative_pipeline import ThemeLedger, digest, canonical
             manifest = dict(request_id=drafts.current.request_id, provider=result['provider'], candidates=[])
             for concept in concepts:

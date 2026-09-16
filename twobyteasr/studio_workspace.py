@@ -1958,9 +1958,8 @@ class StudioWorkspaceBuilder:
         page.ai_prompt = QPlainTextEdit()
         page.ai_prompt.setObjectName("aiPromptInput")
         page.ai_prompt.setPlaceholderText(
-            "描述风格+具体物件，点名的物件会被逐件做出来。\n"
-            "例：像素老虎机风：三格卷轴滚动、红黑筹码堆、小丑帽角标、"
-            "卷轴跑马灯、金币光扫，入场卷轴从上砸落"
+            "输入主题即可，例如：初音未来风格 / Minecraft像素风格。\n"
+            "也可以补充构图、色彩、动作或参考；系统会展开成完整作品。"
         )
         # 十六轮用户反馈：原框过高且不像输入框——收敛为两行高的明确输入区。
         page.ai_prompt.setMinimumHeight(58)
@@ -1974,6 +1973,14 @@ class StudioWorkspaceBuilder:
         page.ai_effect_scope.addItem("效果范围：动效丰富视频画面（全画面大动效）", "fullscreen")
         scope_row.addWidget(page.ai_effect_scope, 1)
         prompt_layout.addLayout(scope_row)
+        page.ai_wait_mode = QComboBox()
+        for label, value in [('完整设计 · 最长30分钟','long30'),('完整设计 · 最长15分钟','long15'),
+                             ('复杂设计 · 最长60分钟','long60'),('使用设置中的自定义时限','configured')]:
+            page.ai_wait_mode.addItem(label,value)
+        page.ai_wait_mode.setToolTip('总预算包含生成与技术修复。网络活动、收到正文和完成候选分别显示；可随时安全取消并保留草稿。')
+        page.ai_wait_mode.setCurrentIndex(max(0,page.ai_wait_mode.findData(
+            models.get('ai_design_wait_mode','long30'))))
+        prompt_layout.addWidget(page.ai_wait_mode)
         layout.addWidget(prompt_card)
         page.ai_prompt_section = prompt_card
 

@@ -43,7 +43,7 @@ def compact_patch_context(issues):
     return dict(issues=rows, contexts=contexts)
 
 
-def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None):
+def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callback=None,remaining_seconds=None,trace_root=None,stage_event_callback=None):
     """Shared production callbacks for UI generation and authorized replay."""
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
     def receipt():
@@ -53,6 +53,13 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
                     reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'),
                     invocation_seconds=trace.get('timings',{}).get('total_seconds'),timeout_seconds=trace.get('timeout_seconds'))
     def complete(repair_id,messages,**kwargs):
+        from .design_progress import PublicProgress
+        from .theme_generation_policy import DesignTransportPolicy
+        from pathlib import Path
+        seconds=float(kwargs['timeout'])
+        progress=PublicProgress(repair_id,'修复候选技术字段',seconds,event_callback=stage_event_callback,stage_callback=stage_callback,
+            path=Path(trace_root)/f'repair-partial-{repair_id}.txt' if trace_root else None)
+        kwargs.update(on_stream_event=progress.stream,_timeout_policy=DesignTransportPolicy(total=seconds,read_idle=min(300.,seconds)))
         if trace_root is not None:
             from pathlib import Path
             request=dict(parent_request_id=parent_request_id,repair_request_id=repair_id,
@@ -64,8 +71,9 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
             if trace_root is not None:
                 from pathlib import Path
                 (Path(trace_root)/f'repair-response-{repair_id}.json').write_text(canonical(raw),'utf8')
-            return raw
+            progress.finish('complete');return raw
         except Exception as exc:
+            progress.finish('failed')
             exc.repair_receipt=receipt();raise
         finally:
             if trace_root is not None:
@@ -76,7 +84,9 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
     def seconds(api_limit,cli_limit):
         transport=getattr(client,'transport','');transport=getattr(transport,'value',transport)
         limit=cli_limit if str(transport).endswith('_cli') else api_limit
-        if remaining_seconds is not None:limit=min(limit,float(remaining_seconds()))
+        # Every child owns only the parent's remaining wall-clock budget.
+        # An old 45/90 second constant must not discard a near-finished design.
+        if remaining_seconds is not None:limit=float(remaining_seconds())
         if limit<=0:
             from .ai_providers import AIProviderError
             raise AIProviderError('修复前已达到本次生成总时限',category='provider_total_timeout')

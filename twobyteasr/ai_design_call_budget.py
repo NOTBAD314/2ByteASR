@@ -15,7 +15,8 @@ def install_acceptance_budget(path):
     lock=threading.Lock()
     def guarded(self,messages,**kwargs):
         operation=kwargs.get('operation_kind','general')
-        bucket='generation' if operation=='generate' else 'repair'
+        bucket=('redo' if kwargs.get('input_scope',{}).get('kind')=='one_full_creative_redo'
+                else 'generation') if operation=='generate' else 'repair'
         with lock:
             data=json.loads(path.read_text('utf8')) if path.exists() else dict(limits=dict(generation=12,repair=6),calls=[])
             used=sum(row['bucket']==bucket and row.get('dispatched',True) for row in data['calls'])

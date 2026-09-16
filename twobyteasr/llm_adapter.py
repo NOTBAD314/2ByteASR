@@ -730,6 +730,7 @@ def post_chat_completion_stream(
     on_stream_event=None,
     cancel_check=None,
     enable_thinking=None,
+    total_deadline=None,
 ):
     """One bounded request with byte-safe framing and an explicit final state."""
     import requests
@@ -752,7 +753,8 @@ def post_chat_completion_stream(
     try:
         return request_chat(url, {'Authorization': f'Bearer {api_key}',
             'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
-            body, timeout, diagnostics, on_stream_event or (lambda *_: None), cancel_check)
+            body, timeout, diagnostics, on_stream_event or (lambda *_: None), cancel_check,
+            total_deadline=total_deadline)
     except (StreamProtocolError, requests.RequestException) as exc:
         category = getattr(exc, 'category', 'transport_error')
         diagnostics['failure_category'] = category
@@ -843,7 +845,8 @@ def post_responses(
         try:
             return request_chat(url, {'Authorization': f'Bearer {api_key}',
                 'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
-                body, timeout, diagnostics, on_stream_event, cancel_check, protocol='responses')
+                body, timeout, diagnostics, on_stream_event, cancel_check, protocol='responses',
+                total_deadline=_kwargs.get('_total_deadline'))
         except (StreamProtocolError, requests.RequestException) as exc:
             category = getattr(exc, 'category', 'transport_error')
             diagnostics['failure_category'] = category

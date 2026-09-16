@@ -7,15 +7,30 @@ class ThemeGenerationLimits:
     concepts: float = 90.
     theme: float = 90.
     inactivity: float = 45.
+    read_idle: float = 120.
+    warning: float = 120.
 
     @classmethod
     def from_settings(cls, models, override=None):
-        value = override or models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 90
+        mode = models.get('ai_design_wait_mode', 'configured')
+        value = override or {'long15':900, 'long30':1800, 'long60':3600}.get(mode) or models.get('ai_design_cli_timeout_seconds') or models.get('ai_design_timeout_seconds') or 90
         # Respect the existing user setting. The authored route must not turn
         # a configured 300 s CLI budget into an unconditional 89/90 s limit.
-        try: base = max(1., min(900., float(value)))
+        try: base = max(1., min(3600., float(value)))
         except (ValueError, TypeError): base = 90.
-        return cls(base,base,min(45. if base<=90 else 240.,base))
+        idle = min(base, float(models.get('ai_design_no_response_seconds', 600 if base>900 else 240 if base>90 else 45)))
+        return cls(base, base, max(1.,idle), min(base,max(1.,float(models.get('ai_design_read_idle_seconds',300)))), min(120.,base))
+
+    def transport_policy(self):
+        return DesignTransportPolicy(total=self.concepts,read_idle=self.read_idle,queue=min(30.,self.concepts))
+
+
+@dataclass(frozen=True)
+class DesignTransportPolicy:
+    connect: float = 15.
+    read_idle: float = 300.
+    total: float = 1800.
+    queue: float = 30.
 
 
 def authored_request_budget(provider, models, override=None, *, candidate_count=3):
@@ -31,8 +46,8 @@ def authored_request_budget(provider, models, override=None, *, candidate_count=
     if provider=='deepseek':
         tokens=48000 if candidate_count==3 else 32000
         if override is None:
-            total=min(900.,limits.concepts*2)
-            limits=ThemeGenerationLimits(total,limits.theme,min(240.,total))
+            total=min(3600.,limits.concepts*2) if models.get('ai_design_wait_mode','configured')=='configured' else limits.concepts
+            limits=ThemeGenerationLimits(total,limits.theme,limits.inactivity,limits.read_idle,limits.warning)
     return tokens,limits
 
 

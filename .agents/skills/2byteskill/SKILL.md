@@ -1,46 +1,34 @@
 ---
 name: 2byteskill
-description: 为2ByteASR创建AI字幕视觉方向、静态英雄帧和确定性主题动画，核对Studio、HTML与视频导出；不用于ASR断句或普通整片剪辑。
+description: 2ByteASR 正常生成与重做方向的完整主题作品流程；源文件随应用打包并记录请求哈希。
+version: 2026-09-16.2
 ---
 
-# 2ByteASR 字幕设计与动画
+# 从主题到完整作品
 
-本skill于2026-09-10按用户要求新建，不冒充先前存在的原skill。来源为项目subtitle-theme-aesthetics、HyperFrames官方captions/typography/motion-principles/dynamic-techniques/house-style与GSAP规范、Remotion官方captions/display-captions/markup/interactivity。采用规则与冲突审计在仓库`docs/exec-plans/active/2026-09-10-progressive-filmstrip-v2-theme-runtime.md`（完成后在completed同名文件）。
+用户短输入是足够的创作委托。“初音未来风格”或“Minecraft像素风格”应自动展开为忠于主题的完整作品，不向用户索要专业长 brief。明确区分用户指定、参考画面观察和作者补充；不能擅自混入另一题材。
 
-## 视觉先行
+按以下顺序创作，在候选现有 design_spec、art_direction_contract、MotionContract 字段中留下具体决策，然后交付完整源码：
 
-主题目录先写DESIGN.md：核心隐喻、稳定时整体轮廓、主次关系、字体角色、3–5色职责、材质、Build/Breathe/Resolve节奏、禁止项、每个装饰为何与内容有关。不能解释语义的装饰删除。
+1. 理解主题：提取文化语汇、色彩关系、质感、字体气质和动作性格。参考画面只提供真实信息；未收到像素时不得声称已看图。
+2. 形成美术方向：三个候选的构图重心、主体形式、材质、文字组织与动作逻辑至少三项明显不同。自行提出方向，不套三套预设模板；名字和颜色不同不代表设计不同。
+3. 构图和关键画面：先让6秒作品在1920×1080全画幅成立。文字从一开始参与字号、宽度、留白和主次比例。以真实正文估算行数，再决定主体尺寸；不先画巨大装置再把小字塞在边角。主视觉可以是字体、编织曲面、空间、精致插画或主题实体，不强制底座、厚盒子或铭牌。透明外画布不等于稀疏作品。
+4. 动效分镜：写清入场的触发、展开的传递、稳定阅读时的层次与退出的收束。主动作驱动文字、饰件和光效；多个局部动作可以错峰配合。保持段不要所有元素抖动；不能只对整组淡入淡出。完整动作成立后再适配短cue。
+5. 实现：选择与当前能力匹配的HTML、内联SVG、局部纹理和已打包字体。人物不是必需；没有精致角色绘制能力时，用成熟的非人物构图，禁止用圆头细杆几何小人交差。不得引用不存在的图片、字体或外部脚本。不要为方便参数修改把艺术语言缩成矩形和线条。
+6. 看实际渲染：全画幅看占比、细节看材质与字形、完整动画看节奏，并在真实素材合成中检查阅读。局部放大仅用于检查细节，不得替代全幅质量证据。生成者未看渲染时只能声明“等待视觉检查”。
+7. 定向重做：先描述图中具体失败位置、比例、形体或动作，再改变结构。审美失败应允许重构，而非连续改几处数值自评通过。技术修复保持作品意图；审美重做明确改变构图、比例、材质或运动关系。
 
-新方向先做三个真正不同的静态英雄帧，在实际游戏及浅/深背景以最终尺寸检查。区别来自字形、构图重心、留白、材质及主题元素如何参与文字，不能只是换图标或颜色。修改已选方向不必重做三方案。
+# 技术边界与验收
 
-中文先清晰，再风格化。扫描本地字体覆盖并截图比较；一个主要表现字体，UI字体仅补缺字。字重、字宽、字距和关键词切面服务于内容；不把每字切碎、不让吉祥物遮字。
+MotionSpec是唯一时间轴，宿主提供确定性seek；静态定位层、动作层、正文排版层职责清楚。宿主控制整体位置、缩放和旋转；作者控制组件内部。禁止CSS animation/transition、脚本、网络资源、无限重复、墙钟、随机数和同元素同属性时间冲突。可用属性、轨道数和尺寸以本次技术交付附录为准。
 
-## 单一时间系统
+中文要完整清晰，使用实际正文与长短句验证。HTML承担真实文字，字体打包后预览、保存和导出一致。字幕适配可以压缩动作时长，不能偷偷简化成另一份作品。
 
-新HTML主题优先用HyperFrames兼容的一个paused GSAP timeline，注册window.__timelines。静态HTML/CSS定义英雄帧，结构化MotionSpec经统一编译器建立有限动作；Studio的PlaybackClock和Remotion的frame/fps只提供相同seek时间，不另写动画。
+技术验收只表示结构、时序、资源安全和播放可用。审美自检必须引用实际渲染；用户满意仅由用户确认。保存用户看到的候选源码和哈希，应用、重开、导出不得再次生成替代版本。
 
-placement宿主只拥有用户位置/缩放/旋转，内部motion层拥有动作，内容层拥有文字，遵守ADR-0018。禁止主题改宿主、CSS animation/transition/keyframes、无限repeat、随机数、墙钟及同元素同属性竞争。任意前后seek结果一致，换cue销毁旧实例，结束确定性清除。
+# 产品调用路径
 
-任务明确选Remotion为权威时，预览/导出共用React组件，以useCurrentFrame/interpolate/spring驱动并保持可交互结构；不要同时维护GSAP/CSS另一时钟。旧CSS主题兼容读取不代表允许新生成物继续使用旧时序。
-
-## 内容与动作
-
-Build按视觉重要性建立主题动作；Breathe文字稳定，只允许一个有意义且有限的环境动作；Resolve更快、更明确。短cue压缩动作并保留阅读时间。静止可成为设计的一部分。
-
-不默认逐字弹跳、整行缩放、小图标摇摆、无限呼吸/高光、随机雪花、通用粒子和描边/阴影/发光三重堆叠。HyperFrames整屏广告的装饰数量/满画面/所有元素环境动作不机械套到透明字幕；项目70/25/5用于控制颜色职责，不强迫所有题材使用暗色主体。
-
-## 实屏验收
-
-保存入场/英雄/稳定/出场与浅/深/实际游戏背景截图，GPT亲自看图。逐项判断文字是否主体、是否仍像小贴纸配普通字、单色轮廓是否独特、去动画是否成立、字体有无性格、动作有无语义、是否有无关装饰、三秒能否读清。关键项失败定向返修，不用总分平均放行、不冒称真人批准。
-
-使用已授权Provider实现并进行具体问题驱动的局部返修，最多三轮，仍接近失败样本则换方向；不扩展Provider工具权限，不读取凭据。
-
-运行对应版本的HyperFrames check（0.8.20已整合lint/布局/运动；旧validate/inspect命令以当前CLI为准）、keyframes动画地图并查看结果，未执行不算通过。通用外部MotionSpec编译器不能被静态keyframes解析时，必须记录空结果/shot未执行，改用实际runtime MotionMap与等时间实采关键帧，不生成第二套动作代码来骗过检查。透明主题contrast检查数可能为0，不等于浅底可读。验证长中文、短cue、确定性、透明边界；Studio拖动/play/seek/重开、独立HTML和真实编码视频对照同一主题及placement。公开实测差异和未完成项。
-
-## 本仓库落地入口
-
-- `twobyteasr/web_theme_compiler.py`：DESIGN/三英雄帧/选定稿的Provider分阶段生成与重试；`theme_art_direction_v2.py`提供新提示词和逐项视觉失败门。
-- `twobyteasr/theme_motion.py`校验有限MotionSpec；`renderer/src/webThemeMotion.js`是唯一动作编译器；`webThemeClock.js`向它传时间。
-- `examples/web-themes/snow-slope-look/`为本轮北极熊样例及DESIGN，不标记用户已认可。
-- `scripts/verify_motion_spec.py`、`verify_motion_video.py`、`verify_theme_hyperframes.py`负责实采与导出；真实Studio交互/保存位置再通过`verify_visible_playback.py --mode placement`及`verify_saved_placement_export.py`核对。
-- `docs/adr/0020-shared-theme-gsap-runtime.md`记录边界。不得仅凭schema、无脚本错误、像素一致或CLI零错误放行视觉设计。
+`design_guidance.load_design_guidance`从打包assets读取本文件和审美skill。
+`caption_creative_pipeline.request_creative_options`用于“生成字幕设计”；
+`authored_visual_revision.redesign_candidate`用于“重做这个方向”。
+每次请求的ledger记录文件版本、SHA256、主题参考和provider-prompt.txt，缺失资源应报错而非静默使用旧提示词。

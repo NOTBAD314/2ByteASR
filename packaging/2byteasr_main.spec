@@ -43,6 +43,7 @@ for filename in (
     "moss_worker.py",
     "firered_llm_worker.py",
     "firered_aed_worker.py",
+    "asr_api_worker.py",
     "qwen_asr_worker.py",
     "sensevoice_worker.py",
     "extract_target_speaker.py",
@@ -86,7 +87,7 @@ if _speaker_embed_worker.is_file():
 # P9A-R7: real local FireRed-AED and Qwen3-ASR launchers.  Keep copies in the
 # pyd-free workers directory as well as the install root because packaged
 # startup resolves their paths from both locations across older bundles.
-for _asr_worker in (ROOT / "firered_aed_worker.py", ROOT / "qwen_asr_worker.py", ROOT / "sensevoice_worker.py"):
+for _asr_worker in (ROOT / "firered_aed_worker.py", ROOT / "qwen_asr_worker.py", ROOT / "sensevoice_worker.py", ROOT / "asr_api_worker.py"):
     if _asr_worker.is_file():
         datas.append((str(_asr_worker), "."))
         datas.append((str(_asr_worker), "workers"))
