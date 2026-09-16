@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-3'
+VERSION='caption-creative-source-4'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -131,8 +131,8 @@ def validate_material_contract(contract,theme):
     if not isinstance(contract,dict):raise ValueError('MaterialContract缺失')
     material=str(contract.get('material','')).lower()
     css=theme.get('cueCss','');html=theme.get('cueHtml','')
-    for selector in contract.get('selectors',[]):
-        if selector not in css or selector.lstrip('.') not in html:raise ValueError('材质没有实际图层：'+selector)
+    from .material_contract import validate_material_bindings
+    validate_material_bindings(contract,theme)
     if material=='crystal':
         required=('refraction-layer','highlight-facet','dispersion-edge','surface-reflection','crystal-type-core')
         alphas=[float(m) for m in re.findall(r'rgba\([^)]*,\s*(0?\.\d+)\)',css)]
@@ -234,13 +234,9 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
         # ValidationError.__str__ includes the entire failing instance.
         # Keep provider/user content out of UI messages and traceback tails.
         raise ValueError(f'{path}: 主题结构不符合 {exc.validator} 约束；请只修正该字段后重试。') from None
-    concepts=[];structures=set()
+    concepts=[]
     for candidate in rows:
         row=adapt_candidate(candidate,ledger);theme=row['generated_source']
-        # Compare DOM hierarchy, not cosmetic class names or declared family.
-        structure=''.join(re.findall(r'</?[a-zA-Z]+',theme['cueHtml']))
-        if structure in structures:raise ValueError('三个候选DOM同构，不能只换色与名称')
-        structures.add(structure)
         hero=copy.deepcopy(theme);hero.pop('motionSpec',None)
         spec=row['design_spec'];motion=row['MotionContract']
         concepts.append(dict(id=row['id'],name=row['name'],subject=spec.get('metaphor',row['name']),
@@ -271,11 +267,15 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
     install=detect_install_root()
-    historical=[(install/p['path'],'accepted-history') for p in prefs.get('accepted_history',[]) if p.get('path')]
+    # Old Balatro feedback includes a pixel face and per-candidate art briefs.
+    # It must not silently override paper/metal/Minecraft or an unrelated brief.
+    relevant_history=main_theme(raw)=='Balatro'
+    accepted_history=prefs.get('accepted_history',[]) if relevant_history else []
+    historical=[(install/p['path'],'accepted-history') for p in accepted_history if p.get('path')]
     ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
-        references=[(p,'current-media') for p in reference_frames]+historical,positive=prefs.get('accepted_history',[]),
+        references=[(p,'current-media') for p in reference_frames]+historical,positive=accepted_history,
         negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False])
-    ledger.value['require_readable_first_frame']=True
+    ledger.value['visibility_policy']='composed-timeline-v2'
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
         priority=PRIORITY,subtitle_text=cue.text,references=ledger.value['reference_files'],
@@ -283,7 +283,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
         bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
         font_policy='优先按主题选择已打包字体；Cubic 11适合16bit/CRT，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
-        current_feedback=prefs.get('revision_feedback',[]),negative_rules=prefs.get('negative_rules',[]),
+        current_feedback=prefs.get('revision_feedback',[]) if relevant_history else [],
+        negative_rules=[rule for rule in prefs.get('negative_rules',[]) if relevant_history or not re.search(r'Joker|一行字幕',rule,re.I)],
         material_direction=MATERIAL_DIRECTION)
     ledger.value['creative_context']=creative;ledger.save()
     # Creativity is authoritative; the following is a separate delivery shape.
@@ -297,12 +298,10 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='实际画布是1920×1080，缩小时等比。宿主只提供全画布，不会居中或移到底部：作者必须给自己的构图容器明确的absolute定位，正文完整落在x=3%..97%、y=55%..95%安全区。不能让根仅有position:relative从左上角开始排版。移动或旋转的内层与静态定位外层分开；高光/扫光必须裁在对应字面或材质局部，不能飞出孤立白矩形。三份均检验这一点。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
-    prompt+='\n首帧硬约束：主文字在cue的t=0必须已完整可读。正文及作者祖先的build from.opacity用1，scaleX/scaleY至少0.85，不用全裁切或大幅出屏作为初态；通过小幅位移、倾角、局部材质建立动作。装饰允许从透明入场。真正的cue空隙仍需完全清空。'
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
-    prompt+='\n三稿必须使用不同DOM层级（只更换class、颜色、文案不算）；提交前比较各cueHtml的标签嵌套序列，不能相同。主字幕从第0帧就需可读，build阶段主字opacity不得低于0.55，装饰可透明入场；保留各自材质、构图及完整入场/持续/退场特色。'
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
-    prompt+='\nMaterialContract.selectors也只列实际存在的独立.class，不列后代、复合class或伪元素；该.class需作为完整选择器原样出现在cueCss，并确实对应cueHtml中具有该class的材质层。三个DOM应有真正不同的标签层级、材质层和装饰形态，独立完成每一稿后再合并JSON。'
+    prompt+='\n材质声明只指向实际存在的节点。字幕第一层是完整稳定的字芯，描边在字芯之后绘制；装饰在正文后方或安全留白内。底板按正文尺寸加适量留白，不预设大高度造成空板。用当前brief决定字体与配色，不继承不相关的历史题材。'
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
@@ -451,7 +450,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'],
         references=[(r['path'],r['role']) for r in prior.value.get('reference_files',[])],
         positive=prior.value.get('accepted_positive_references',[]),negative=prior.value.get('negative_references',[]))
-    ledger.value.update(require_readable_first_frame=True,explicit_resume_count=int(prior.value.get('explicit_resume_count',0))+1,
+    ledger.value.update(visibility_policy='composed-timeline-v2',explicit_resume_count=int(prior.value.get('explicit_resume_count',0))+1,
         resumed_from=dict(ledger=str(Path(path).absolute()),request_id=prior.root.parent.name,sha256=original['sha256']),
         creative_context=prior.value.get('creative_context',{}))
     ledger.value['prior_technical_repairs']=copy.deepcopy(prior.value.get('technical_repairs',[]))

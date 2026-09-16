@@ -51,6 +51,12 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
                     reported_usage=trace.get('reported_usage'),actual_cost_usd=trace.get('actual_cost_usd'),
                     invocation_seconds=trace.get('timings',{}).get('total_seconds'),timeout_seconds=trace.get('timeout_seconds'))
     def complete(repair_id,messages,**kwargs):
+        if trace_root is not None:
+            from pathlib import Path
+            request=dict(parent_request_id=parent_request_id,repair_request_id=repair_id,
+                messages=messages,schema=kwargs.get('json_schema'),operation_kind=kwargs.get('operation_kind'),
+                timeout_seconds=kwargs.get('timeout'),input_scope=kwargs.get('input_scope'))
+            (Path(trace_root)/f'repair-input-{repair_id}.json').write_text(canonical(request),'utf8')
         try:
             raw=client.complete(messages,**kwargs)
             if trace_root is not None:
@@ -79,7 +85,8 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         text=('只修改白名单路径，保留全部未授权字段。CSS路径中的value@start:end只表示一个声明值，不能返回整段CSS。'
               '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
               '本协议不接受.a.b复合选择器！只能用已有单一class（如.left，必须对应原目标），或空格/大于号分隔的后代class；不得凭空创建class。'
-              'opacity范围0..1；xPercent/yPercent范围-100..100。主字幕首帧opacity至少0.55，装饰可以透明。'
+              'opacity范围0..1；xPercent/yPercent范围-100..100。允许有意的短暂淡入，合成可读性由渲染检查。'
+              'material_binding只允许在cueHtml补入缺失材质class或aria-hidden=true的必要材质节点；已有节点、正文、属性、层级及CSS全部保持。'
               '返回 {"patches":[{"candidate_index":0,"path":"原path","value":"符合该replacement_schema的值"}]}。'
               '每个path恰好一次，context_ref指向共享DOM/CSS证据。禁止返回完整主题或其他候选。\n'+canonical(dict(
                   parent_request_id=parent_request_id,repair_request_id=repair_id,**compact_patch_context(issues))))
@@ -92,9 +99,9 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         schema=copy.deepcopy(schema)
         schema['properties']['id']={**schema['properties']['id'],'const':brief['candidate_id']}
         text=(f'顶层JSON必须是单个候选对象，第一字段为"id":{canonical(brief["candidate_id"])}。不要包candidates数组、candidate或generated_source外壳。'
-              '其他候选仅提供DOM结构签名，不要输出或修改它们。'
-              '保持原始主题和该候选的设计意图，修复所有列出错误，使用独立DOM标签层级。主文字第一个有效帧必须可读，'
-              'build的正文opacity从1开始，使用位移或缩放等可见动作，装饰可以透明入场。\n'+canonical(brief)
+              '不要输出或修改其他候选。'
+              '保持原始主题和该候选的设计意图，修复所有列出错误；只修改allowed_paths，不重写字体、配色、名称或身份。'
+              '允许有意的短暂揭示和淡入；DOM层级相同不是技术错误。\n'+canonical(brief)
               +'\n实际技术契约：'+AUTHORED_TECHNICAL_DELIVERY+'\nJSON Schema：'+canonical(schema))
         raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(65,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
@@ -297,20 +304,10 @@ def collect_issues(payload,ledger):
                         field_path=prefix+'.'+field,span=[declaration['start'],declaration['end']],
                         context=local_context(source,declaration['selector']),property=declaration['property'])
         spec=source.get('motionSpec',{})
-        body_classes=semantic_body_classes(source.get('cueHtml','')) if ledger.value.get('require_readable_first_frame') else set()
         if isinstance(spec,dict) and isinstance(spec.get('tracks'),list):
             for track_index,track in enumerate(spec['tracks']):
                 if not isinstance(track,dict):continue
                 start=track.get('from');end=track.get('to')
-                selector_classes=re.findall(r'\.([A-Za-z][\w-]*)',str(track.get('selector','')))
-                if (track.get('phase')=='build' and selector_classes and selector_classes[-1] in body_classes
-                        and isinstance(start,dict)):
-                    for prop,minimum in (('opacity',.55),('scaleX',.6),('scaleY',.6)):
-                        value=start.get(prop)
-                        if type(value) in (int,float) and math.isfinite(value) and value<minimum:
-                            add(index,f'{prefix}.motionSpec.tracks[{track_index}].from.{prop}','first_frame_visibility',
-                                schema={'type':'number','minimum':minimum,'maximum':NUMERIC[prop][1]},value=value,
-                                context={'phase':'build','selector':track.get('selector'),'reason':'main text must be readable at its first media frame'})
                 if isinstance(start,dict) and isinstance(end,dict):
                     for state,other,name in ((start,end,'from'),(end,start,'to')):
                         for prop,value in state.items():
@@ -358,7 +355,6 @@ def collect_issues(payload,ledger):
                     add(index,path+'.'+field,'single_value',schema=field_schema,value=None,exists=False)
                 else:add(index,path+'.'+field,'structural',constraint='required')
         else:add(index,path,'structural',constraint=error.validator)
-    structures={}
     for index,row in enumerate(candidates):
         source=row.get('generated_source',{}) if isinstance(row,dict) else {}
         if not isinstance(source,dict):continue
@@ -371,10 +367,6 @@ def collect_issues(payload,ledger):
                 normalized=lambda s:re.sub(r'<(br|hr)\s*/?>',r'<\1/>',re.sub(r'\s+',' ',str(s)).strip().replace("'",'"'))
                 if normalized(markup)!=normalized(sanitized):add(index,prefix+'.'+section+'Html','structural',constraint='HTML sanitization changes author source')
             except ValueError as exc:add(index,prefix+'.'+section+'Html','structural',constraint=str(exc)[:240])
-        if isinstance(source.get('cueHtml'),str):
-            structure=''.join(re.findall(r'</?[a-zA-Z]+',source['cueHtml']))
-            if structure in structures:add(index,f'candidates[{index}]','dom_collision',conflicts_with=structures[structure],signature=structure)
-            else:structures[structure]=index
         # Independently validate semantic contracts, without letting a numeric
         # failure hide a missing material or a different requested theme.
         probe=copy.copy(ledger);probe.value=copy.deepcopy(ledger.value);probe.save=lambda:None
@@ -385,7 +377,18 @@ def collect_issues(payload,ledger):
         if isinstance(row.get('MaterialContract'),dict):
             material=copy.deepcopy(row['MaterialContract'])
             if isinstance(material.get('selectors'),str):material['selectors']=[s.strip() for s in material['selectors'].split(',') if s.strip()]
+            from .material_contract import MaterialBindingError
             try:validate_material_contract(material,source)
+            except MaterialBindingError as exc:
+                local=[i for i in exc.issues if i['repair_scope'] and re.fullmatch(r'\.[A-Za-z][\w-]*',i['selector'])]
+                if local:
+                    add(index,prefix+'.cueHtml','material_binding',schema={'type':'string','minLength':1,'maxLength':14000},
+                        value=source.get('cueHtml',''),allowed_material_classes=[i['selector'][1:] for i in local],
+                        context={'source_html':source.get('cueHtml',''),'material_errors':local,
+                                 'rule':'Only add the missing material layers/classes; preserve all existing nodes, attributes, text and CSS'})
+                for item in exc.issues:
+                    if item not in local:
+                        add(index,f"candidates[{index}].{item['path']}",'material_binding',**item_context(item))
             except (ValueError,KeyError,TypeError) as exc:add(index,f'candidates[{index}].MaterialContract','structural',constraint=str(exc)[:240])
         if not any(issue['candidate_index']==index and issue['category']!='dom_collision' for issue in issues):
             try:adapt_candidate(row,probe)
@@ -403,6 +406,10 @@ def patch_schema(issues):
         'patches':{'type':'array','minItems':len(issues),'maxItems':len(issues),'items':{'anyOf':choices}}}}
 
 
+def item_context(item):
+    return {'actual':item['actual'],'expected':item['expected'],'context':item,'constraint':item['actual']}
+
+
 def apply_patch_transaction(payload,response,issues):
     from .structured_output import response_object
     response=response_object(response)
@@ -416,6 +423,9 @@ def apply_patch_transaction(payload,response,issues):
         if path in seen:raise ValueError('Duplicate repair path')
         seen.add(path);value=patch['value']
         if isinstance(value,float) and not math.isfinite(value):raise ValueError('Nonfinite repair value')
+        if issue.get('allowed_material_classes'):
+            from .material_contract import validate_material_html_edit
+            validate_material_html_edit(get_leaf(payload,path),value,set(issue['allowed_material_classes']))
         if issue.get('span'):
             css.setdefault(issue['field_path'],[]).append((issue,value))
         else:set_leaf(output,path,value)
@@ -509,13 +519,16 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
         receipts.append(record);ledger.save()
         try:
             from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA
+            candidate_issues=[i for i in issues if i['candidate_index']==index]
+            allowed_paths=sorted({i['path'] for i in candidate_issues})
+            # An unknown candidate-wide error is not permission to redesign it.
+            if f'candidates[{index}]' in allowed_paths:
+                raise ValueError('无法安全定位局部修复范围：'+str(candidate_issues))
+            record['allowed_paths']=allowed_paths
             brief=dict(candidate_index=index,candidate_id=working['candidates'][index]['id'],
                 requested_theme=ledger.value['raw_user_prompt'],**compact_patch_context([i for i in issues if i['candidate_index']==index]),
-                require_readable_first_frame=bool(ledger.value.get('require_readable_first_frame')),
-                first_frame_constraint='主字幕首帧opacity至少0.55；保留材质与其余入场、持住、退场动作。装饰可以从透明入场。',
-                previous_design=working['candidates'][index].get('design_spec'),
-                other_structures=[dict(candidate_index=i,signature=''.join(re.findall(r'</?[a-zA-Z]+',row['generated_source']['cueHtml'])))
-                                  for i,row in enumerate(working['candidates']) if i!=index])
+                visibility_policy='composed-timeline-v2',allowed_paths=allowed_paths,
+                original_candidate=working['candidates'][index])
             raw=regenerate_request(brief,request_id,AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']);check()
             if isinstance(raw,RepairResponse):record.update(raw.receipt);raw=raw.value
             from .structured_output import response_object
@@ -525,6 +538,8 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
             working['candidates'][index]=candidate
             changes=changed_paths(before,working)
             if any(not path.startswith(f'candidates[{index}].') for path in changes):raise ValueError('Regeneration changed a different candidate')
+            if any(not any(path==p or path.startswith(p+'.') or path.startswith(p+'[') for p in allowed_paths) for path in changes):
+                raise ValueError('局部结构修复改变了未授权的字体、配色、布局、名称或身份；原候选保留')
             check();record.update(changed_paths=changes,before_hash=digest(before),after_hash=digest(working),validation=verify(working))
             remaining=[i for i in collect_issues(working,ledger) if i['candidate_index']==index]
             if remaining:

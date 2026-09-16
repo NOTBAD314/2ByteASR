@@ -39,14 +39,14 @@ def test_collects_independent_errors_without_mutating_original(tmp_path):
     assert len({i['path'] for i in issues if i['repair']=='patch'})==len([i for i in issues if i['repair']=='patch'])
 
 
-def test_unreadable_out_of_range_opacity_has_one_intersected_patch(tmp_path):
+def test_out_of_range_opacity_keeps_safety_without_aesthetic_minimum(tmp_path):
     rows=candidates();rows[0]['generated_source']['motionSpec']['tracks'][0]['from']['opacity']=-1
     ledger=ThemeLedger(tmp_path,'Balatro');ledger.value['require_readable_first_frame']=True
     issues=collect_issues({'candidates':rows},ledger)
     matching=[i for i in issues if i['path']=='candidates[0].generated_source.motionSpec.tracks[0].from.opacity']
     assert len(matching)==1
-    assert matching[0]['replacement_schema']['minimum']==.55
-    assert {'numeric_range','first_frame_visibility'}<=set(matching[0]['categories'])
+    assert matching[0]['replacement_schema']['minimum']==0
+    assert matching[0]['category']=='numeric_range'
 
 
 def test_child_budget_uses_remaining_parent_and_retains_failed_invocation(tmp_path):
@@ -90,17 +90,13 @@ def test_patch_rejects_changes_outside_a_css_value(tmp_path):
     with pytest.raises(Exception):apply_patch_transaction(data,response,issues)
 
 
-def test_dom_collision_regenerates_only_the_conflicting_candidate(tmp_path):
+def test_same_dom_is_not_a_technical_failure(tmp_path):
     originals=candidates();rows=copy.deepcopy(originals);rows[1]=copy.deepcopy(rows[0]);rows[1]['id']='B'
     data={'candidates':rows};before=copy.deepcopy(data);calls=[]
-    def regenerate(brief,*args):
-        calls.append(brief)
-        assert brief['candidate_index']==1 and 'generated_source' not in brief
-        assert all(set(row)=={'candidate_index','signature'} for row in brief['other_structures'])
-        return originals[1]
+    def regenerate(brief,*args):pytest.fail('DOM shape cannot decide visual diversity')
     result=accept_authored_set(data,ThemeLedger(tmp_path,'Balatro'),'fixture','model',
         technical_repair=lambda *a:pytest.fail('no scalar patch needed'),candidate_regenerate=regenerate)
-    assert len(calls)==1 and data==before
+    assert not calls and data==before
     # Existing safe serialization canonicalizes the HTML void tag spelling.
     assert result.concepts[0]['authored_theme']['cueHtml']==originals[0]['generated_source']['cueHtml'].replace('<br>','<br/>')
     assert result.concepts[2]['authored_theme']['cueCss']==originals[2]['generated_source']['cueCss']
@@ -130,7 +126,7 @@ def test_new_first_frame_contract_does_not_apply_to_hidden_text_copies(tmp_path)
         {'selector':'.outer','phase':'build','from':{'opacity':0},'to':{'opacity':1}}]
     issues=collect_issues({'candidates':rows},ledger)
     paths=[i['path'] for i in issues if i['category']=='first_frame_visibility' and i['candidate_index']==0]
-    assert paths==['candidates[0].generated_source.motionSpec.tracks[0].from.opacity']
+    assert paths==[]
 
 
 def test_exact_legacy_metadata_conversion_preserves_colors_and_selectors(tmp_path):
@@ -172,13 +168,54 @@ def test_repeated_selector_context_fits_budget_without_dropping_paths(tmp_path):
 
 def test_does_not_patch_a_candidate_that_needs_structural_regeneration(tmp_path):
     originals=candidates();rows=copy.deepcopy(originals)
-    rows[1]=copy.deepcopy(rows[0]);rows[1]['id']='B'
+    rows[1]['generated_source']['cueHtml']='<script>unsafe</script>'+rows[1]['generated_source']['cueHtml']
     rows[1]['generated_source']['motionSpec']['tracks'][0]['from']['opacity']=-1
     calls=[]
     result=accept_authored_set({'candidates':rows},ThemeLedger(tmp_path,'Balatro'),'fixture','model',
         technical_repair=lambda *a:pytest.fail('replaced structure must not consume a patch request'),
         candidate_regenerate=lambda brief,*args:(calls.append(brief) or originals[1]))
     assert len(result.concepts)==3 and len(calls)==1
+
+
+def test_missing_material_and_numeric_error_share_one_local_transaction(tmp_path):
+    rows=candidates();before=copy.deepcopy(rows)
+    source=rows[0]['generated_source']
+    source['cueHtml']=source['cueHtml'].replace('foil-shimmer','missing-layer')
+    source['motionSpec']['tracks'][0]['from']['opacity']=-1
+    calls=[]
+    def patch(issues,*args):
+        calls.append(issues)
+        patches=[]
+        for issue in issues:
+            if issue['category']=='material_binding':
+                value=source['cueHtml']+'<i class="foil-shimmer" aria-hidden="true"></i>'
+            else:value=0
+            patches.append(dict(candidate_index=issue['candidate_index'],path=issue['path'],value=value))
+        return {'patches':patches}
+    result=accept_authored_set({'candidates':rows},ThemeLedger(tmp_path,'Balatro'),'fixture','model',technical_repair=patch)
+    assert len(calls)==1 and len(result.concepts)==3
+    assert result.concepts[0]['authored_theme']['appearance']==before[0]['generated_source']['appearance']
+    assert result.concepts[1]['authored_theme']['cueCss']==before[1]['generated_source']['cueCss']
+
+
+def test_material_repair_rejects_text_layout_and_font_edits():
+    from twobyteasr.material_contract import validate_material_html_edit
+    original='<div class="card"><span class="text">{{text}}</span></div>'
+    validate_material_html_edit(original,original+'<i class="foil" aria-hidden="true"></i>',{'foil'})
+    validate_material_html_edit(original,original.replace('class="card"','class="card foil"'),{'foil'})
+    for changed in (original.replace('text"','text moved"'),original.replace('{{text}}','wrong'),
+                    '<div class="foil" aria-hidden="true">'+original+'</div>'):
+        with pytest.raises(ValueError):validate_material_html_edit(original,changed,{'foil'})
+
+
+def test_material_binding_checks_nodes_and_effective_rules_not_substrings():
+    from twobyteasr.material_contract import validate_material_bindings
+    contract={'selectors':['.paper']}
+    validate_material_bindings(contract,{'cueHtml':'<div class="paper folded"></div>',
+        'cueCss':'.paper.folded{background:#fff}'})
+    for html,css in [('<div class="paper-other"></div>','.paper{color:red}'),
+                     ('<div class="paper"></div>','/* .paper */ .other{color:red}')]:
+        with pytest.raises(ValueError):validate_material_bindings(contract,{'cueHtml':html,'cueCss':css})
 
 
 def test_selector_conversion_preserves_exact_nodes_and_never_chooses_parent():

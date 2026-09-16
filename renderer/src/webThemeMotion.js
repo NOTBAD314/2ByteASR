@@ -15,8 +15,9 @@
     runtime.__2byteUnmountMotion(root);
     if(!runtime.gsap)throw new Error('GSAP runtime is missing');
     const duration=Math.max(.05,durationMs/1000);
-    const build=Math.min(spec.buildMs/1000,duration*.20);
-    const resolve=Math.min(spec.resolveMs/1000,duration*.15);
+    const shortCue=durationMs<=100;
+    const build=shortCue?0:Math.min(spec.buildMs/1000,duration*.20);
+    const resolve=shortCue?0:Math.min(spec.resolveMs/1000,duration*.15);
     const hold=duration-build-resolve;
     const scale=(root.closest('.wt-scope')?.clientHeight||1080)/1080;
     const id=compositionId||root.dataset.compositionId||`2byte-cue-${++serial}`;
@@ -27,6 +28,27 @@
     try{context.add(()=>{
       timeline=runtime.gsap.timeline({paused:true});
       timeline.set(root,{opacity:1},0);
+      if(shortCue){
+        // Below a few display frames, preserve the author's settled reading
+        // pose for the entire cue. Never extend it or borrow the previous cue.
+        const poses=new Map();
+        for(const phase of ['build','breathe','resolve'])for(const track of spec.tracks){
+          if(track.phase!==phase)continue;
+          const targets=Array.from(root.querySelectorAll(track.selector));
+          if(!targets.length)throw new Error(`MotionSpec selector has no target: ${track.selector}`);
+          for(const target of targets){
+            const pose=poses.get(target)||{};
+            for(const [property,value] of Object.entries(phase==='build'?track.to:track.from)){
+              if(phase==='build'||!(property in pose))pose[property]=
+                ['x','y','backgroundPositionX','backgroundPositionY'].includes(property)?value*scale:value;
+            }
+            poses.set(target,pose);
+          }
+        }
+        for(const [target,pose] of poses)timeline.set(target,pose,0);
+        timeline.set(root,{opacity:0},duration);
+        return;
+      }
       for(const track of spec.tracks){
         const targets=Array.from(root.querySelectorAll(track.selector));
         if(!targets.length)throw new Error(`MotionSpec selector has no target: ${track.selector}`);

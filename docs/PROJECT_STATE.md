@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-16 · AI字幕质量轮进行中**：bc35原件已离线复现；A缺`.pixel-block`，子重生成仍缺层并因正文淡入opacity=0触发旧首帧门；旧DOM同构门误判C，子串匹配还漏检B/C材质节点。当前开发改为真实节点绑定、明确局部事务与diff、合成时间线可读性、50–100ms稳定姿态及题材限定历史反馈。32项作者契约回归通过；人工校准及r3实际稿worker/生产关键帧一致，r3视觉缺陷仍重现。**尚未进行本轮真实服务比较、Studio完整闭环或新包，未宣称AI完成**。详见[活动计划](exec-plans/active/2026-09-16-ai-design-quality-and-reliability.md)与[ADR0038](adr/0038-composed-visibility-and-local-material-repair.md)。已有用户README修改保留。
+
 **2026-09-16 · r3独立反馈修复包已交付，AI视觉质量未通过**：生产提交 `eff720b45085a9513c4cede30a12ee2fbb6342fe`，SourceSHA `b615b5c372bc6077c3c77d42999810b3da28a18bc24c4658b19b70ae37f4a757`；`dist/user-acceptance-20260916-r3/2ByteASR/2ByteASR.exe`。607构建输入、595原文件/317编译模块/1spec/4主题资源Build Truth零差异；24个相关测试文件按最新复测合计321 passed，未重跑全库。V/A职责、九行共用三列、离线片段右键真实文件框、原子片段/空组删除及撤销保存新进程重开，源码和最终EXE正常UI均通过27+4项；11组实际PCM、三/四字幕及4秒实际导出通过。当前175%与实际125%轨头图保留。最终EXE的新生成请求 `40930336a41d469db7a8b5cbf0d917c7` 使用原DeepSeek/deepseek-v4-pro、无旧稿/响应复用，64.984秒返回正文、75.172秒形成三稿15预览；Astra逐图审核全部拒绝（中文字阶梯、底板过重、金属横条切正文），未应用/保存主题/重开主题，**AI全闭环未过**。保留原文、预览、审核与首次失败；历史严格性能门原状态不变。默认启动器/默认包/r2/用户配置/已有README修改保持，不push。详见[本轮完成计划及限制](exec-plans/completed/2026-09-16-r3-user-feedback.md)和随包README。
 
 **2026-09-16 · 用户故障修复独立验收包已交付**：生产提交 `39f5249e122446d75411c6a293dfa09529ddb89e`，SourceSHA `50c4b73be4eb3ed49764271492535a3a7d6a64b103c446c0d1dc2dacc2247e94`（604 输入）；`dist/user-acceptance-20260916-r2/2ByteASR/2ByteASR.exe`，Build Truth 592 原文件 / 315 编译模块 / 1 spec / 4 主题资源零差异。48 个相关测试文件 **390 passed / 0 failed / 0 errors / 0 skipped**，编译、发布卫生及构建输入一致检查通过；本轮未重跑全库套件。
