@@ -18,15 +18,14 @@ from .processes import run_hidden_subprocess
 from .studio_project import MediaAsset, SubtitleProject, VideoTrack, studio_data_root
 from .timeline_theme import TimelinePalette, mix, rgba_color
 from .themed_icons import paint_cached_icon
+from .studio_track_header import ACTIONS, action_at, button_rect, paint_button, CONTROL_LEFT
 
 
 VIDEO_TRACK_HEIGHT = 58
 CANDIDATE_LANE_HEIGHT = 18
 VIDEO_TRACK_HEADER_ACTIONS = {
-    "enabled": QRectF(132, 0, 22, VIDEO_TRACK_HEIGHT),
-    "muted": QRectF(156, 0, 22, VIDEO_TRACK_HEIGHT),
-    "locked": QRectF(180, 0, 22, VIDEO_TRACK_HEIGHT),
-    "more": QRectF(204, 0, 22, VIDEO_TRACK_HEIGHT),
+    action: button_rect('video', action, QRectF(0, 0, 228, VIDEO_TRACK_HEIGHT))
+    for action in ACTIONS['video']
 }
 
 
@@ -168,12 +167,8 @@ def _format_duration(ms: int) -> str:
     return f"{minutes:02d}:{seconds:02d}"
 
 
-def video_track_header_action_at(x: float) -> str:
-    value = float(x)
-    for action, rect in VIDEO_TRACK_HEADER_ACTIONS.items():
-        if rect.left() <= value < rect.right():
-            return action
-    return ""
+def video_track_header_action_at(x: float, y=None, row=None) -> str:
+    return action_at('video', x, y, row)
 
 
 def video_track_accent(palette: TimelinePalette, track_id: str) -> QColor:
@@ -200,7 +195,7 @@ def paint_video_track_header(
     hovered_action: str = "",
     role_label: str = "",
 ) -> None:
-    """Paint one video-lane header (id/name + eye/volume/lock/more icons).
+    """Paint one video-lane header (id/name + eye/lock/delete icons).
 
     2026-09-06（四图反馈·图二）：公开为模块级入口——WaveformTimeline 的
     头部列快速重绘路径（悬停/选中 invalidation）此前只重画音频轨与说话人轨
@@ -246,30 +241,17 @@ def paint_video_track_header(
     )
     icons = {
         "enabled": "fa5s.eye" if enabled else "fa5s.eye-slash",
-        "muted": "fa5s.volume-mute" if muted else "fa5s.volume-up",
         "locked": "fa5s.lock" if locked else "fa5s.unlock",
         "more": "fa5s.trash-alt",
     }
-    for action, base in VIDEO_TRACK_HEADER_ACTIONS.items():
-        rect = QRectF(base.left(), track.top(), base.width(), track.height())
-        icon_box = QRectF(rect.left() + 2, track.top() + 20, 18, 18)
+    for action in ACTIONS['video']:
         active = (
             action == hovered_action
             or (action == "enabled" and not enabled)
-            or (action == "muted" and muted)
             or (action == "locked" and locked)
         )
-        if active:
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(palette.header_hover))
-            painter.drawRoundedRect(icon_box.adjusted(-2, -2, 2, 2), 4, 4)
-        paint_cached_icon(
-            painter,
-            icons[action],
-            palette.header_icon,
-            icon_box.toRect(),
-            state="hover" if active else "normal",
-        )
+        paint_button(painter, palette, 'video', action, track, icons[action],
+                     active=active, disabled=action == 'more' and locked)
 
 
 def paint_video_track(

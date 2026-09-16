@@ -81,8 +81,81 @@ class StudioAIFlowMixin:
         return value
 
     def _request_ai_suggestion(self) -> None:
-        if not self.project or not self.selected_cue_id:
+        # Cancellation must work even if selection changed during generation.
+        if self._ai_request_active:
+            self._launch_ai_suggestion()
             return
+        pending = getattr(self, '_ai_preparing_request', None)
+        if pending:
+            self._ai_preparing_request = None
+            self._ai_start_feedback(pending, 'cancelled', '已取消准备，可重新生成')
+            return
+        context = dict(request_id=uuid.uuid4().hex, cue_id=str(self.selected_cue_id or ''),
+                       started=time.monotonic(), worker_started=False, cache_used=False)
+        self._ai_preparing_request = context
+        self._ai_start_feedback(context, 'preparing', '正在准备设计…')
+        project = self.project
+
+        def prepare():
+            if self._ai_preparing_request is not context:
+                return
+            try:
+                if self.project is not project or project is None:
+                    raise ValueError('请先打开字幕工程，再生成设计。')
+                if not project.cues:
+                    raise ValueError('工程中没有字幕。请先生成、导入或添加一条字幕。')
+                cue = next((c for c in project.cues if c.id == context['cue_id']), None)
+                if cue is None:
+                    raise ValueError('请先在时间轴或字幕列表中选中一条字幕，再点击“生成字幕设计”。')
+                if not cue.text.strip():
+                    raise ValueError('所选字幕没有文字。请先输入字幕正文，再生成设计。')
+                if self.selected_cue_id != cue.id:
+                    raise ValueError('字幕选择已改变，请确认目标后重新生成。')
+                self._launch_ai_suggestion(request_id=context['request_id'])
+                self._ai_start_feedback(context, 'started', '')
+            except Exception as exc:
+                drafts = getattr(self, '_theme_draft_coordinator', None)
+                if drafts is not None and drafts.current and drafts.current.request_id == context['request_id']:
+                    drafts._failed(drafts.operation, str(exc), 'preparation_failed')
+                self._ai_start_feedback(context, 'failed', str(exc))
+            finally:
+                if self._ai_preparing_request is context:
+                    self._ai_preparing_request = None
+        QTimer.singleShot(0, prepare)
+
+    def _ai_start_feedback(self, context, status, message):
+        context.update(status=status, message=message, worker_started=status == 'started',
+                       elapsed_seconds=round(time.monotonic()-context['started'], 3))
+        self._ai_last_start = context
+        self._studio_trace('AI_DESIGN_START', **context)
+        # Persist the identity before Provider/worker creation, including failures
+        # which have no ThemeDraft yet. No prompt or credentials are recorded.
+        try:
+            root = studio_data_root()/'logs/theme-starts'
+            root.mkdir(parents=True, exist_ok=True)
+            (root/(context['request_id']+'.json')).write_text(json.dumps(context,ensure_ascii=False,indent=2), 'utf8')
+        except OSError:
+            pass
+        if status == 'started':
+            return
+        preparing = status == 'preparing'
+        if not preparing:
+            self._ai_request_active = False
+            if self._ai_cancel_event is not None:
+                self._ai_cancel_event.set()
+            self._ai_cancel_event = None
+            self._set_ai_input_sections_visible(True)
+        self.ai_generate.setEnabled(True)
+        self.ai_generate.setText('取消准备' if preparing else '生成字幕设计')
+        self._show_ai_progress_bar(preparing)
+        self.ai_suggestion_card.show()
+        self.ai_suggestion_title.setText('正在准备设计' if preparing else '设计尚未生成')
+        self.ai_confidence.setText(message)
+        self.ai_preview.setPlainText(message+'\n请求：'+context['request_id'])
+        self._show_studio_hint(message)
+        self._scroll_ai_panel_into_view(self.ai_generate)
+
+    def _launch_ai_suggestion(self, *, request_id=None) -> None:
         if self._ai_request_active:
             drafts = getattr(self, '_theme_draft_coordinator', None)
             if drafts is not None and drafts.phase in {'PROVIDER','RENDERING','EXPORTING'}:
@@ -161,7 +234,9 @@ class StudioAIFlowMixin:
             settings_snapshot = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
             selection = GLOBAL_PROVIDER_REGISTRY.selection(settings_snapshot, stage='polish')
             drafts = self._theme_drafts()
-            draft = drafts.begin(generation, cue_id, scope, selection.provider, selection.model)
+            if not selection.model:
+                raise ValueError('当前 Provider 没有选择模型，请在 AI 设计面板选择模型后重试。')
+            draft = drafts.begin(generation, cue_id, scope, selection.provider, selection.model, request_id=request_id)
             provider_operation = drafts.operation
             request_project = copy.deepcopy(project)
             render_root = drafts.root/'compiler'
@@ -203,7 +278,8 @@ class StudioAIFlowMixin:
                         else:
                             drafts.failed.emit(provider_operation, str(exc), getattr(exc,'category','provider_error'))
 
-            threading.Thread(target=web_work, daemon=True, name="studio-ai-web").start()
+            self._ai_worker = threading.Thread(target=web_work, daemon=True, name="studio-ai-web")
+            self._ai_worker.start()
             return
 
         def work():

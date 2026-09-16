@@ -664,7 +664,7 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
     removed_audio_ids = {
         group.audio_track_id
         for group in project.av_track_groups
-        if group.video_track_id and group.video_track_id not in valid_video_ids
+        if group.linked and group.video_track_id and group.video_track_id not in valid_video_ids
     }
     project.av_track_groups = [
         group
@@ -686,6 +686,10 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
     for video_index, video_track in enumerate(project.video_tracks, 1):
         group = group_by_video.get(video_track.id)
         audio_track = audio_tracks.get(group.audio_track_id) if group else None
+        # Detached audio owns its timing/content. Validation must not recreate,
+        # trim or delete its clips when the former video changes.
+        if group is not None and not group.linked:
+            continue
         if audio_track is None:
             audio_id = _next_audio_track_id(project, video_index)
             audio_track = AudioTrack(

@@ -1706,6 +1706,13 @@ class StudioWorkspaceBuilder:
         page.video_audio_owner_label.setWordWrap(True)
         audio_layout.addWidget(page.video_audio_owner_label)
         layout.addWidget(audio_box)
+        # Retain legacy inspector state bindings for old projects, while all
+        # user-facing sound operations live on the corresponding A lane.
+        audio_box.hide()
+        audio_hint = QLabel('声音开关、Solo 和音量请在对应的 A 波形行调整。')
+        audio_hint.setWordWrap(True)
+        audio_hint.setObjectName('contextEmpty')
+        layout.addWidget(audio_hint)
         layout.addStretch(1)
         for control in [
             *page.video_transform_controls, page.video_fit_mode, page.video_audio_enabled, page.video_audio_solo,

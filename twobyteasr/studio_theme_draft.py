@@ -56,7 +56,7 @@ class StudioThemeDraftController(QObject):
         self.timer.timeout.connect(self._tick)
         page.destroyed.connect(lambda: self.cancel_event.set())
 
-    def begin(self, generation, cue_id, scope='subtitle', provider='', model=''):
+    def begin(self, generation, cue_id, scope='subtitle', provider='', model='', *, request_id=None):
         from .studio_commands import cue_by_id
         from .studio_project import studio_data_root
         self.cancel_event.set()
@@ -65,7 +65,7 @@ class StudioThemeDraftController(QObject):
         self.user_cancelled = False
         cue = cue_by_id(self.page.project, cue_id)
         speaker = next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id), '')
-        self.current = ThemeDraft(uuid.uuid4().hex, generation, cue_id, cue.text, speaker,
+        self.current = ThemeDraft(request_id or uuid.uuid4().hex, generation, cue_id, cue.text, speaker,
                                   scope, provider, model)
         self.project = self.page.project
         self.root = studio_data_root()/'logs/theme-drafts'/self.current.request_id

@@ -284,16 +284,7 @@ class StudioMediaPoolPanel(QWidget):
         asset_id = self.selected_asset_id()
         if project is None or not asset_id:
             return
-        current = next(
-            (asset for asset in project.media_pool if asset.asset_id == asset_id),
-            None,
-        )
-        path, _selected = QFileDialog.getOpenFileName(
-            self, "重新定位素材", "", MEDIA_FILTER
-        )
-        if not path:
-            return
-        self.page.media_availability.begin_relink(asset_id, path)
+        self.page.media_availability.choose_relink(asset_id)
 
     def _remove_unused(self) -> None:
         project = self.page.project

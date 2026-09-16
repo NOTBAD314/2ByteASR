@@ -779,7 +779,7 @@ class StudioVideoFlowMixin:
         )
         video_track_id = str(getattr(group, "video_track_id", "") or "")
         if action in {'muted', 'solo'}:
-            if video_track_id:
+            if video_track_id and group.linked:
                 self._video_track_action(video_track_id, action)
             else:
                 from .studio_media_commands import media_graph_command
@@ -851,24 +851,24 @@ class StudioVideoFlowMixin:
         except KeyError:
             return
         menu = create_studio_menu(self)
-        from .studio_track_delete import delete_track
-        menu.addAction("删除轨道    Delete",lambda:delete_track(self,'video',track_id))
-        menu.addAction("轨道音量…    G", lambda: self._show_track_gain(track_id))
+        from .studio_track_delete import delete_track, delete_clips, delete_label
+        menu.addAction(delete_label(project,'video',track_id)+"    Delete",lambda:delete_track(self,'video',track_id))
         primary_id = primary_video_track_id(project)
         if clip_id:
             clip = next((item for item in track.clips if item.id == clip_id), None)
             if clip is not None:
+                asset = next((a for a in project.media_pool if a.asset_id == clip.asset_id), None)
+                if asset is not None and asset.offline:
+                    menu.addAction('重新链接素材…',
+                        lambda asset_id=asset.asset_id: self.media_availability.choose_relink(asset_id))
+                    menu.addSeparator()
                 if track_id == primary_id:
                     remove = menu.addAction(
                         _icon("fa5s.trash-alt"), "删除主轨片段"
                     )
                     remove.setEnabled(not sequence_of(project).video_track_locked)
                     remove.triggered.connect(
-                        lambda: self.undo_stack.push(
-                            delete_video_segments_command(
-                                project, [clip_id], self._sequence_changed
-                            )
-                        )
+                        lambda: delete_clips(self, track_id, [clip_id])
                     )
                 else:
                     toggle_clip = menu.addAction(
@@ -911,15 +911,7 @@ class StudioVideoFlowMixin:
                     remove = menu.addAction(_icon("fa5s.trash-alt"), "删除视频片段")
                     remove.setEnabled(not track.locked)
                     remove.triggered.connect(
-                        lambda: self.undo_stack.push(
-                            media_graph_command(
-                                project,
-                                "删除视频片段",
-                                lambda working: remove_video_clip(
-                                    working, track_id, clip_id
-                                ),
-                            )
-                        )
+                        lambda: delete_clips(self, track_id, [clip_id])
                     )
                 menu.addSeparator()
         rename = menu.addAction(_icon("fa5s.edit"), "重命名轨道")
@@ -929,16 +921,6 @@ class StudioVideoFlowMixin:
             "停用轨道" if track.enabled else "启用轨道",
         )
         enabled.triggered.connect(lambda: self._video_track_action(track_id, "enabled"))
-        muted = menu.addAction(
-            _icon("fa5s.volume-up" if track.muted else "fa5s.volume-mute"),
-            "恢复声音" if track.muted else "静音轨道",
-        )
-        muted.triggered.connect(lambda: self._video_track_action(track_id, "muted"))
-        solo = menu.addAction(
-            _icon("fa5s.headphones"),
-            "取消独奏" if getattr(track, "soloed", False) else "独奏此轨",
-        )
-        solo.triggered.connect(lambda: self._video_track_action(track_id, "solo"))
         locked = menu.addAction(
             _icon("fa5s.unlock" if track.locked else "fa5s.lock"),
             "解锁轨道" if track.locked else "锁定轨道",

@@ -46,8 +46,8 @@ def add_subtitle_track(page):
 
 
 class DeleteTrackCommand(QUndoCommand):
-    def __init__(self, project, kind, track_id, page=None):
-        super().__init__('删除字幕轨道' if kind == 'subtitle' else '删除音视频轨组' if kind == 'video' else '删除音轨')
+    def __init__(self, project, kind, track_id, page=None, *, clip_ids=None):
+        super().__init__('删除视频片段及关联音频' if clip_ids is not None else delete_label(project, kind, track_id))
         self.project, self.page = project, page
         self.kind, self.track_id = kind, track_id
         self.fields = ('cues', 'speakers') if kind == 'subtitle' else ('video_tracks', 'audio_tracks', 'av_track_groups')
@@ -80,19 +80,41 @@ class DeleteTrackCommand(QUndoCommand):
             videos = {track_id} if kind == 'video' else set()
             audios = {track_id} if kind == 'audio' else set()
             for group in project.av_track_groups:
-                if group.video_track_id in videos or group.audio_track_id in audios:
+                if group.linked and (group.video_track_id in videos or group.audio_track_id in audios):
                     videos.add(group.video_track_id);audios.add(group.audio_track_id)
             tracks = [t for t in (*project.video_tracks,*project.audio_tracks) if t.id in videos | audios]
             if not tracks:raise KeyError(track_id)
             if any(t.locked for t in tracks):raise ValueError('关联轨道已锁定，请先解锁')
+            from .studio_media_pool import primary_video_track_id
+            if primary_video_track_id(project) in videos and self.before_sequence.video_track_locked:
+                raise ValueError('视频轨道已锁定，请先解锁')
+            if clip_ids is not None:
+                ids = set(clip_ids)
+                target = next(t for t in self.after['video_tracks'] if t.id == track_id)
+                if not ids or not ids <= {c.id for c in target.clips}:raise KeyError('所选片段已不存在')
+                target.clips = [c for c in target.clips if c.id not in ids]
+                for sound in self.after['audio_tracks']:
+                    if sound.id in audios:
+                        sound.clips = [c for c in sound.clips if c.linked_video_clip_id not in ids]
+                if track_id == primary_video_track_id(project):
+                    self.after_sequence.segments = [s for s in self.after_sequence.segments if s.id not in ids]
+                    self.after_sequence.empty_timeline = not self.after_sequence.segments
+                    self.sequence_changed = True
+                # Only this edit's now-empty group is eligible for removal.
+                if target.clips or any(t.clips for t in self.after['audio_tracks'] if t.id in audios):
+                    videos.clear();audios.clear()
             self.after['video_tracks'] = [t for t in self.after['video_tracks'] if t.id not in videos]
             self.after['audio_tracks'] = [t for t in self.after['audio_tracks'] if t.id not in audios]
+            for sound in self.after['audio_tracks']:
+                if sound.linked_video_track_id in videos:
+                    sound.linked_video_track_id = ''
+                    for clip in sound.clips:
+                        clip.linked_video_clip_id = '';clip.link_group_id = ''
             self.after['av_track_groups'] = [g for g in self.after['av_track_groups'] if g.video_track_id not in videos and g.audio_track_id not in audios]
             self.after_state['audio_solo_track_ids'] = [key for key in self.after_state.get('audio_solo_track_ids', []) if key not in videos | audios]
             gains = self.after_state.get('audio_track_gain_db')
             if isinstance(gains, dict):
                 for key in videos | audios:gains.pop(key,None)
-            from .studio_media_pool import primary_video_track_id
             if primary_video_track_id(project) in videos:
                 from .studio_edit_sequence import VideoSegment
                 new_primary = next(iter(self.after['video_tracks']), None)
@@ -156,6 +178,21 @@ def delete_track(page, kind, track_id):
     page.undo_stack.push(command)
 
 
+def delete_label(project, kind, track_id):
+    if kind == 'subtitle':return '删除字幕轨道'
+    paired = any(g.linked and track_id == (g.video_track_id if kind == 'video' else g.audio_track_id)
+                 for g in project.av_track_groups)
+    return '删除视频及关联音频轨' if paired else '删除视频轨道' if kind == 'video' else '删除音频轨道'
+
+
+def delete_clips(page, track_id, clip_ids):
+    if page.project is None:return
+    try:command = DeleteTrackCommand(page.project, 'video', track_id, page, clip_ids=clip_ids)
+    except (ValueError, KeyError) as exc:
+        page.save_state.setText(str(exc));return
+    page.undo_stack.push(command)
+
+
 def delete_current(page):
     if page._editing_has_focus():return
     timeline = page.timeline
@@ -163,16 +200,15 @@ def delete_current(page):
     if timeline.hasFocus() and header:
         delete_track(page,*header)
         return
-    # A selected overlay clip retains clip deletion, never its containing lane.
+    if timeline.hasFocus() and timeline.selected_segment_ids:
+        from .studio_media_pool import primary_video_track_id
+        delete_clips(page, primary_video_track_id(page.project), timeline.selected_segment_ids)
+        return
     clip_id = str(getattr(timeline,'selected_video_clip_id','') or '')
     if timeline.hasFocus() and clip_id and not timeline.selected_segment_ids:
-        from .studio_media_commands import media_graph_command
-        from .studio_media_pool import remove_video_clip
         track = next((t for t in page.project.video_tracks if any(c.id==clip_id for c in t.clips)),None)
         if track:
-            if track.locked:page.save_state.setText('轨道已锁定，请先解锁');return
-            page.undo_stack.push(media_graph_command(page.project,'删除视频片段',lambda p:remove_video_clip(p,track.id,clip_id)))
-            timeline.selected_video_clip_id=''
+            delete_clips(page,track.id,[clip_id])
             return
     return page.cue_controller.delete_current()
 
@@ -180,6 +216,14 @@ def delete_current(page):
 def track_menu(page, kind, track_id, pos):
     from .studio_theme import create_studio_menu
     menu = create_studio_menu(page)
-    if kind == 'audio':menu.addAction('轨道音量…',lambda:page._show_track_gain(track_id))
-    menu.addAction('删除轨道    Delete',lambda:delete_track(page,kind,track_id))
+    if kind == 'audio':
+        track = next((t for t in page.project.audio_tracks if t.id == track_id), None)
+        if track is None:return
+        menu.addAction('轨道音量…    G',lambda:page._show_track_gain(track_id))
+        menu.addAction('恢复声音' if track.muted else '静音轨道',lambda:page._audio_track_action(track_id,'muted'))
+        menu.addAction('取消 Solo' if track.soloed else 'Solo / 独听此轨',lambda:page._audio_track_action(track_id,'solo'))
+        missing = {a.asset_id for a in page.project.media_pool if a.offline}
+        clip = next((c for c in track.clips if c.asset_id in missing and c.timeline_in_ms <= page.timeline.playhead_ms < c.timeline_out_ms),None)
+        if clip:menu.addAction('重新链接素材…',lambda:page.media_availability.choose_relink(clip.asset_id))
+    menu.addAction(delete_label(page.project,kind,track_id)+'    Delete',lambda:delete_track(page,kind,track_id))
     menu.exec(pos)

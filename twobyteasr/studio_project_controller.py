@@ -264,11 +264,7 @@ class StudioProjectController:
         if asset is None:
             page.media_availability.show_media()
             return
-        path, _ = QFileDialog.getOpenFileName(
-            page, "重新定位源媒体", "",
-            "媒体文件 (*.mp4 *.mkv *.mov *.webm *.flv *.avi *.wav *.mp3 *.m4a *.flac *.aac);;所有文件 (*)")
-        if path:
-            page.media_availability.begin_relink(asset.asset_id, path)
+        page.media_availability.choose_relink(asset.asset_id)
 
     def _attach_media_to_current(
         self,

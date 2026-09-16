@@ -1,0 +1,96 @@
+import copy
+import os
+from types import SimpleNamespace
+os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+import pytest
+from PySide6.QtCore import QRectF
+from PySide6.QtGui import QUndoStack
+from PySide6.QtWidgets import QApplication, QPushButton, QLabel, QPlainTextEdit
+from twobyteasr.studio_project import SubtitleProject, StudioMedia, StudioCue, AudioClip, save_project, load_project, sync_linked_av_contract
+from twobyteasr.studio_media_pool import create_video_track, add_video_clip, set_video_track_state
+from twobyteasr.studio_edit_sequence import sequence_of
+from twobyteasr.studio_track_delete import DeleteTrackCommand
+from twobyteasr.studio_track_header import ACTIONS, button_rect, action_at
+
+@pytest.fixture(scope='module')
+def app():return QApplication.instance() or QApplication([])
+
+@pytest.fixture
+def project(tmp_path,app):
+ p=SubtitleProject(media=StudioMedia(str(tmp_path/'same.mp4'),duration_ms=6000,width=640,height=360),cues=[StudioCue('cue',500,4500,'保留字幕')]);p.validate()
+ p.media_pool[0].audio_metadata['has_audio']=True
+ set_video_track_state(p,'V1',locked=False);sequence_of(p).video_track_locked=False
+ t=create_video_track(p);add_video_clip(p,t.id,p.media_pool[0].asset_id,source_out_ms=2000)
+ sync_linked_av_contract(p)
+ for asset in p.media_pool:asset.offline=False
+ return p
+
+def test_header_geometry_identical_with_height_dpi_and_fixed_hit_slots():
+ for height in (36,52,58,84,120):
+  row=QRectF(0,111,228,height)
+  for col in range(3):
+   boxes=[button_rect(k,ACTIONS[k][col],row) for k in ACTIONS]
+   assert len({(r.x(),r.y(),r.width(),r.height()) for r in boxes})==1
+   for kind in ACTIONS:
+    box=boxes[0];assert action_at(kind,box.center().x(),box.center().y(),row)==ACTIONS[kind][col]
+    assert action_at(kind,box.center().x(),box.top()-1,row)==''
+ assert 'muted' not in ACTIONS['video']
+
+def test_last_clip_group_removal_undo_redo_save(project,tmp_path):
+ p=project;t=p.video_tracks[1];g=p.av_track_groups[1];a=next(t for t in p.audio_tracks if t.id==g.audio_track_id)
+ a.soloed=True;a.muted=True;p.studio_state['audio_track_gain_db']={a.id:-7}
+ before=copy.deepcopy((p.video_tracks,p.audio_tracks,p.av_track_groups,p.cues,p.styles,p.studio_state))
+ stack=QUndoStack();stack.push(DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id]))
+ assert len(p.video_tracks)==1 and len(p.audio_tracks)==1 and p.cues==before[3]
+ assert p.video_tracks[0].clips[0].asset_id==t.clips[0].asset_id
+ stack.undo();assert (p.video_tracks,p.audio_tracks,p.av_track_groups,p.cues,p.styles,p.studio_state)==before
+ stack.redo();save_project(p,tmp_path/'saved.2byteproj');new=load_project(tmp_path/'saved.2byteproj')
+ assert len(new.video_tracks)==1 and len(new.audio_tracks)==1
+
+def test_nonlast_primary_delete_leaves_gap_and_cues(project):
+ p=project;t=p.video_tracks[0]
+ from twobyteasr.studio_edit_commands import razor_video_command
+ stack=QUndoStack();stack.push(razor_video_command(p,3000))
+ t=p.video_tracks[0];before=copy.deepcopy(p.cues);remaining=copy.deepcopy(t.clips[-1])
+ stack.push(DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id]))
+ assert p.video_tracks[0].clips==[remaining]
+ assert sequence_of(p).segments[0].timeline_in_ms==3000 and p.cues==before
+ assert len(p.video_tracks)==2
+
+def test_detached_audio_and_locked_pair(project):
+ p=project;t=p.video_tracks[1];g=p.av_track_groups[1];a=next(t for t in p.audio_tracks if t.id==g.audio_track_id)
+ a.locked=True
+ with pytest.raises(ValueError,match='锁定'):DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id])
+ a.locked=False;g.linked=False;before=copy.deepcopy(a.clips)
+ stack=QUndoStack();stack.push(DeleteTrackCommand(p,'video',t.id,clip_ids=[t.clips[0].id]))
+ assert len(p.audio_tracks)==2
+ assert [(c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms) for c in a.clips]==[(c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms) for c in before]
+ assert next(x for x in p.audio_tracks if x.id==a.id).clips
+ stack.undo();assert p.av_track_groups[1].linked is False
+
+def test_video_visibility_does_not_change_audio_mix(project):
+ from twobyteasr.audio_graph import capture_audio_graph
+ p=project;before=capture_audio_graph(p)['segments'];set_video_track_state(p,'V2',enabled=False)
+ after=capture_audio_graph(p)['segments']
+ assert len(before)==len(after) and {x['track_id'] for x in before}=={'V1','V2'}
+ assert [(x['source_path'],x['source_in_ms'],x['gain_db']) for x in before]==[(x['source_path'],x['source_in_ms'],x['gain_db']) for x in after]
+
+def test_new_generate_preflight_visible_identity_and_recovery(app,project,tmp_path,monkeypatch):
+ import twobyteasr.studio_ai_flow as module
+ monkeypatch.setattr(module,'studio_data_root',lambda:tmp_path)
+ class Page(module.StudioAIFlowMixin):
+  def _studio_trace(self,*args,**kwargs):pass
+  def _show_ai_progress_bar(self,*args):pass
+  def _set_ai_input_sections_visible(self,*args):pass
+  def _show_studio_hint(self,message):self.hint=message
+  def _scroll_ai_panel_into_view(self,*args):pass
+  def _launch_ai_suggestion(self,**kwargs):self.launches.append(kwargs);raise RuntimeError('worker 创建失败')
+ page=Page();page.project=project;page.selected_cue_id='';page._ai_request_active=False;page._ai_cancel_event=None
+ page.ai_generate=QPushButton();page.ai_suggestion_card=QLabel();page.ai_suggestion_title=QLabel();page.ai_confidence=QLabel();page.ai_preview=QPlainTextEdit();page.launches=[]
+ page.ai_generate.clicked.connect(page._request_ai_suggestion)
+ page.ai_generate.click();first=page._ai_last_start['request_id'];assert page.ai_generate.text()=='取消准备'
+ app.processEvents();assert '选中一条字幕' in page.hint and not page.launches and page.ai_generate.isEnabled()
+ page.selected_cue_id='cue';page.ai_generate.click();second=page._ai_last_start['request_id'];app.processEvents()
+ assert first!=second and page.launches==[dict(request_id=second)] and 'worker 创建失败' in page.hint
+ assert not page._ai_request_active and page.ai_generate.isEnabled()
+ page.ai_generate.click();page.ai_generate.click();app.processEvents();assert len(page.launches)==1 and '已取消' in page.hint

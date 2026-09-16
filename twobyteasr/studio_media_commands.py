@@ -96,7 +96,7 @@ class MediaGraphCommand(QUndoCommand):
         if pool_changed:
             dirty |= DirtyDomain.MEDIA_POOL
         old_sources = {asset.asset_id: asset.canonical_source for asset in self.project.media_pool}
-        relinks = {old_sources[asset.asset_id]: asset.canonical_source for asset in media_pool
+        relinks = {asset.asset_id: asset.canonical_source for asset in media_pool
                    if asset.asset_id in old_sources and old_sources[asset.asset_id] != asset.canonical_source}
         if relinks:
             dirty |= DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION | DirtyDomain.SEQUENCE_STRUCTURE
@@ -123,6 +123,9 @@ class MediaGraphCommand(QUndoCommand):
             (track for track in video_tracks if track.id == primary_id),
             None,
         )
+        primary_clips = {clip.id: clip.asset_id for clip in primary_track.clips} if primary_track else {}
+        primary_asset_id = next((clip.asset_id for clip in primary_track.clips
+                                 if old_sources.get(clip.asset_id) == self.project.media.path), '') if primary_track else ''
         target_primary_lock = (
             bool(primary_track.locked)
             if primary_track is not None
@@ -143,17 +146,17 @@ class MediaGraphCommand(QUndoCommand):
                 if key in (state or {}):self.project.studio_state[key] = copy.deepcopy(state[key])
                 else:self.project.studio_state.pop(key, None)
             if relinks:
-                self.project.media.path = relinks.get(self.project.media.path, self.project.media.path)
-                primary_asset=next((a for a in self.project.media_pool if a.canonical_source==self.project.media.path),None)
+                self.project.media.path = relinks.get(primary_asset_id, self.project.media.path)
+                primary_asset=next((a for a in self.project.media_pool if a.asset_id==primary_asset_id and a.asset_id in relinks),None)
                 if primary_asset:
                     self.project.media.duration_ms=primary_asset.duration_ms
                     self.project.media.width=int(primary_asset.video_metadata.get('width') or 0)
                     self.project.media.height=int(primary_asset.video_metadata.get('height') or 0)
                     self.project.media.fingerprint=primary_asset.fingerprint
                     self.project.media.display_name=primary_asset.display_name
-                sequence.source_path = relinks.get(sequence.source_path, sequence.source_path)
+                sequence.source_path = relinks.get(primary_asset_id, sequence.source_path)
                 for segment in sequence.segments:
-                    segment.source_path = relinks.get(segment.source_path, segment.source_path)
+                    segment.source_path = relinks.get(primary_clips.get(segment.id), segment.source_path)
             sequence_of(self.project).video_track_locked = target_primary_lock
 
     def redo(self) -> None:

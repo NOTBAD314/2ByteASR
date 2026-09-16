@@ -1857,9 +1857,9 @@ class SubtitleStudioPage(
         if sequence.video_track_locked or not selected:
             return
         with self._interaction_runtime_audit.measure("Delete"):
-            self.undo_stack.push(
-                delete_video_segments_command(project, selected, self._sequence_changed)
-            )
+            from .studio_track_delete import delete_clips
+            from .studio_media_pool import primary_video_track_id
+            delete_clips(self, primary_video_track_id(project), selected)
 
     def _select_all_timeline_cues(self) -> None:
         if not self.project:

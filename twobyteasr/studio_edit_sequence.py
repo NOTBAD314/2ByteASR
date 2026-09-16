@@ -340,7 +340,9 @@ class EditSequence:
             segment.validate()
             if not segment.source_path:
                 segment.source_path = self.source_path
-        self.normalize_timeline()
+        # Validation preserves authored positions. Closing gaps is an explicit
+        # ripple operation, never a side effect of delete/undo/save/reopen.
+        self.segments.sort(key=lambda segment: (segment.timeline_in_ms, segment.id))
         for candidate in self.clip_candidates:
             candidate.validate()
         for marker in self.markers:
@@ -616,6 +618,13 @@ def runtime_of(project: SubtitleProject) -> EditSequenceRuntime:
         # Materialize the same full-source identity sequence as the migration
         # boundary instead of treating the empty mapping as an empty timeline.
         sequence = identity_sequence(media)
+        from .studio_media_pool import primary_video_track_id
+        primary = next((t for t in project.video_tracks if t.id == primary_video_track_id(project)), None)
+        if primary is not None and primary.clips:
+            assets = {a.asset_id: a for a in project.media_pool}
+            sequence.segments = [VideoSegment(c.id, assets[c.asset_id].canonical_source,
+                c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms)
+                for c in primary.clips if c.asset_id in assets]
     runtime = EditSequenceRuntime(sequence)
     setattr(project, "_edit_sequence_runtime", runtime)
     return runtime
@@ -746,7 +755,7 @@ def split_at_playhead(sequence: EditSequence, playhead_ms: int) -> EditSequence:
     right.timeline_in_ms = time
     index = result.segments.index(segment)
     result.segments[index:index + 1] = [left, right]
-    result.normalize_timeline()
+    result.validate()
     result.selected_segment_id = left.id
     return result
 

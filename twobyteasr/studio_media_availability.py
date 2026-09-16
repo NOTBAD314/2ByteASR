@@ -28,7 +28,7 @@ class StudioMediaAvailability(QObject):
         self.label.setWordWrap(True)
         row.addWidget(self.label, 1)
         self.relink = QPushButton('重新链接 / 查看素材')
-        self.relink.clicked.connect(self.show_media)
+        self.relink.clicked.connect(self.choose_offline)
         row.addWidget(self.relink)
         layout.addWidget(self.banner)
         self.banner.hide()
@@ -44,10 +44,49 @@ class StudioMediaAvailability(QObject):
         self.page._show_context_panel()
         self.page.context_drawer.setCurrentIndex(self.page.media_pool_tab_index)
 
+    def choose_offline(self):
+        from PySide6.QtWidgets import QInputDialog
+        project = self.page.project
+        missing = [a for a in project.media_pool if a.offline] if project else []
+        if not missing:
+            self.show_media()
+            return
+        selected = str(self.page.timeline.selected_video_clip_id or self.page.timeline.selected_segment_id or '')
+        asset_id = next((c.asset_id for t in project.video_tracks for c in t.clips if c.id == selected), '')
+        asset = next((a for a in missing if a.asset_id == asset_id), None)
+        if asset is None and len(missing) == 1:
+            asset = missing[0]
+        if asset is None:
+            labels = [f'{a.display_name} — {a.canonical_source} [{a.asset_id}]' for a in missing]
+            label, ok = QInputDialog.getItem(self.page, '重新链接素材', '选择需要重新链接的脱机素材：', labels, 0, False)
+            if not ok or self.page.project is not project:
+                return
+            asset = missing[labels.index(label)]
+        self.choose_relink(asset.asset_id)
+
+    def choose_relink(self, asset_id):
+        from pathlib import Path
+        from PySide6.QtWidgets import QFileDialog
+        from .studio_media_pool_ui import MEDIA_FILTER
+        project = self.page.project
+        asset = next((a for a in project.media_pool if a.asset_id == asset_id), None) if project else None
+        if asset is None:
+            self.page.save_state.setText('该素材已不在当前工程中，请重新选择')
+            return
+        # Nonexistent/network source directories must not trap the file picker.
+        initial = Path.home()
+        source = Path(asset.canonical_source)
+        if not str(source).startswith(('\\\\', '//')) and source.parent.is_dir():
+            initial = source.parent
+        path, _ = QFileDialog.getOpenFileName(self.page, '重新链接素材', str(initial), MEDIA_FILTER)
+        if path and self.page.project is project:
+            self.begin_relink(asset_id, path)
+
     def cancel_relink(self):
         self.relink_generation += 1
         self.relink_cancel.set()
         self.page.media_pool_panel.relink_button.setText('重新定位')
+        self.page.save_state.setText('素材检查已结束')
 
     def begin_relink(self, asset_id, path):
         self.cancel_relink()
@@ -67,8 +106,12 @@ class StudioMediaAvailability(QObject):
                 result = probe_sources([path], decode=True, timeout=6, cancel_check=cancelled)[path]
                 if not cancelled():
                     self.relink_checked.emit(project, asset_id, old_path, generation, result)
-            except (InterruptedError, RuntimeError):
+            except InterruptedError:
                 pass
+            except Exception as exc:
+                if not cancelled():
+                    self.relink_checked.emit(project, asset_id, old_path, generation,
+                        dict(status='error', reason=f'素材检查失败：{exc}', path=path))
         threading.Thread(target=work, name='studio-media-relink', daemon=True).start()
 
     def apply_relink(self, project, asset_id, old_path, generation, result):
@@ -94,6 +137,9 @@ class StudioMediaAvailability(QObject):
             warnings.append('所选素材的时长与原素材不同。')
         if asset.video_metadata.get('width') and not identity.get('has_video'):
             warnings.append('所选素材没有视频流。')
+        if asset.audio_metadata.get('has_audio') is not False and any(
+                c.asset_id == asset_id for t in project.audio_tracks for c in t.clips) and not identity.get('has_audio'):
+            warnings.append('所选素材没有音轨，对应音频将无声；原有音频剪辑与音量设置仍会保留。')
         if warnings and QMessageBox.question(page, '所选素材与原素材不一致',
                 '\n'.join(warnings) + '\n\n仍要重新链接并保留现有剪辑吗？',
                 QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:

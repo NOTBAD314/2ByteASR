@@ -1060,11 +1060,9 @@ class StudioCueController:
                 if segment.id in selected_segments
             ]
             if not sequence.video_track_locked and targets:
-                self.session.undo_stack.push(
-                    delete_video_segments_command(
-                        project, targets, self.page._sequence_changed
-                    )
-                )
+                from .studio_track_delete import delete_clips
+                from .studio_media_pool import primary_video_track_id
+                delete_clips(self.page, primary_video_track_id(project), targets)
             return
         selected = set(self.selected_cue_ids())
         targets = [

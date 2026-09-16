@@ -16,7 +16,7 @@ def audio_graph_signature(project):
                c.enabled,getattr(c,'audio_enabled',True),getattr(c,'playback_rate',1.)) for c in t.clips))
         for t in (*project.video_tracks,*project.audio_tracks))
     return (id(project),tracks,tuple((a.asset_id,a.canonical_source,a.offline,repr(a.audio_metadata)) for a in project.media_pool),
-        tuple((g.video_track_id,g.audio_track_id) for g in project.av_track_groups),
+        tuple((g.video_track_id,g.audio_track_id,g.linked) for g in project.av_track_groups),
         tuple(sorted(state.get('audio_track_gain_db',{}).items())),
         tuple(sorted(solo_track_ids(project))),
         tuple((k,repr(v)) for k,v in state.items() if k.startswith('audio_') or k=='selected_video_track_id'))
@@ -25,10 +25,11 @@ def audio_graph_signature(project):
 def capture_audio_graph(project):
     from .studio_media_pool import effective_audio_master_track_id, primary_video_track_id
     assets = {a.asset_id:a for a in project.media_pool}
-    linked = {g.video_track_id:g.audio_track_id for g in project.av_track_groups}
+    associated = {g.video_track_id for g in project.av_track_groups}
+    linked = {g.video_track_id:g.audio_track_id for g in project.av_track_groups if g.linked}
     audio = {a.id:a for a in project.audio_tracks}
     layers = []
-    tracks = list(project.video_tracks)+[t for t in project.audio_tracks if t.id not in linked.values()]
+    tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]+[t for t in project.audio_tracks if t.id not in linked.values()]
     for track in tracks:
         sound = audio.get(linked.get(track.id), track)
         standalone = track.id not in linked and track in project.audio_tracks
