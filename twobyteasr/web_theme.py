@@ -643,7 +643,7 @@ class WebThemeDocument:
         self.cue_css = sanitize_css(self.cue_css, section="cue")
         if self.motion_spec:
             from .theme_motion import validate_motion_spec
-            try:self.motion_spec=validate_motion_spec(self.motion_spec)
+            try:self.motion_spec=validate_motion_spec(self.motion_spec,cue_html=self.cue_html)
             except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc
             if re.search(r'@keyframes|(?:^|[;{])\s*(?:animation(?:-[\w-]+)?|transition(?:-[\w-]+)?)\s*:',self.stage_css+'\n'+self.cue_css,re.I):
                 raise WebThemeValidationError('GSAP主题必须使用静态CSS，不能再含CSS animation/transition')
@@ -715,7 +715,7 @@ class WebThemeDocument:
             raise WebThemeValidationError(f"web theme 版本不受支持：{version}")
         if 'motionSpec' in payload:
             from .theme_motion import validate_motion_spec
-            try:validate_motion_spec(payload['motionSpec'])
+            try:validate_motion_spec(payload['motionSpec'],cue_html=str(payload.get('cueHtml','')))
             except ValueError as exc:raise WebThemeValidationError(str(exc)) from exc
         return cls(
             name=payload.get("name", ""),

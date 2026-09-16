@@ -15,6 +15,8 @@ from html.parser import HTMLParser
 import jsonschema
 from .motion_spec_repair import changed_paths
 from .theme_motion import NUMERIC,MOTION_STATE_SCHEMA,SELECTOR,HOST_SELECTORS,validate_motion_spec
+from .theme_motion import MOTION_OUTPUT_SCHEMA
+MOTION_OUTPUT_SELECTOR_SCHEMA=MOTION_OUTPUT_SCHEMA['properties']['tracks']['items']['properties']['selector']
 
 
 @dataclass(frozen=True)
@@ -203,37 +205,7 @@ def local_context(source,selector):
                               if classes.intersection(re.findall(r'\.([A-Za-z][\w-]*)',d['selector']))])
 
 
-def selector_targets(markup, selector):
-    """Match the authored class-only CSS subset, including compound classes.
-
-    This is validation, not a new executable selector language. Motion still
-    uses SELECTOR; conversion is allowed only for the exact same DOM nodes.
-    """
-    selector=str(selector).strip()
-    part=r'(?:\.[A-Za-z][\w-]*)+'
-    if not re.fullmatch(part+r'(?:(?:\s*>\s*|\s+)'+part+r')*',selector):return None
-    tokens=re.findall(part+r'|>',selector)
-    class Nodes(HTMLParser):
-        def __init__(self):super().__init__();self.rows=[];self.stack=[]
-        def handle_starttag(self,tag,attrs):
-            index=len(self.rows);self.rows.append((set(dict(attrs).get('class','').split()),self.stack[-1] if self.stack else None))
-            if tag not in ('br','hr','img','input','meta','link'):self.stack.append(index)
-        def handle_startendtag(self,tag,attrs):
-            self.handle_starttag(tag,attrs)
-            if self.stack and self.stack[-1]==len(self.rows)-1:self.stack.pop()
-        def handle_endtag(self,tag):
-            if self.stack:self.stack.pop()
-    dom=Nodes();dom.feed(markup)
-    def match(node,end):
-        if node is None or not set(re.findall(r'\.([A-Za-z][\w-]*)',tokens[end]))<=dom.rows[node][0]:return False
-        if end==0:return True
-        parent=dom.rows[node][1]
-        if tokens[end-1]=='>':return match(parent,end-2)
-        while parent is not None:
-            if match(parent,end-1):return True
-            parent=dom.rows[parent][1]
-        return False
-    return {index for index in range(len(dom.rows)) if match(index,len(tokens)-1)}
+from .theme_dom import selector_targets
 
 
 def equivalent_motion_selector(markup, selector):
@@ -380,6 +352,25 @@ def collect_issues(payload,ledger):
         source=row.get('generated_source',{}) if isinstance(row,dict) else {}
         if not isinstance(source,dict):continue
         prefix=f'candidates[{index}].generated_source'
+        from .motion_ownership import MotionOwnershipError
+        try:validate_motion_spec(source.get('motionSpec'),cue_html=source.get('cueHtml',''))
+        except MotionOwnershipError as exc:
+            for conflict in exc.issues:
+                if conflict['category']=='motion_target':
+                    ti=conflict['track_indices'][0]
+                    add(index,f'{prefix}.motionSpec.tracks[{ti}].selector','selector',
+                        schema=copy.deepcopy(MOTION_OUTPUT_SELECTOR_SCHEMA),value=source['motionSpec']['tracks'][ti]['selector'],
+                        context={**local_context(source,conflict['selector']),'diagnostic':conflict})
+                else:
+                    for ti in conflict['track_indices']:
+                        track=source['motionSpec']['tracks'][ti]
+                        for field in ('start','end'):
+                            add(index,f'{prefix}.motionSpec.tracks[{ti}].{field}','motion_conflict',
+                                schema={'type':'number','minimum':0,'maximum':1},value=track.get(field,0 if field=='start' else 1),
+                                exists=field in track,context={'diagnostic':conflict,'tracks':[
+                                    {'index':n,**source['motionSpec']['tracks'][n]} for n in conflict['track_indices']],
+                                    'rule':'只调整这些动作的相位内窗口；保留from/to、阶段、目标与全部动作。start<end，使用共享边界；不得删除或关闭动画。'})
+        except (ValueError,KeyError,TypeError):pass
         for section in ('cue','stage'):
             markup=source.get(section+'Html','')
             if not isinstance(markup,str):continue

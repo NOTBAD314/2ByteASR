@@ -47,7 +47,7 @@ MOTION_OUTPUT_SCHEMA={'type':'object','required':['version','runtime','tracks'],
                 'from':MOTION_STATE_SCHEMA,'to':MOTION_STATE_SCHEMA}}}}}
 
 
-def validate_motion_spec(value):
+def validate_motion_spec(value, *, cue_html=None, duration_ms=3000):
     if not isinstance(value,dict) or value.get('version')!=1 or value.get('runtime')!='gsap':
         raise ValueError('motionSpec 必须为 version=1、runtime=gsap 的对象')
     def number(v,low,high,path='motionSpec'):
@@ -57,7 +57,7 @@ def validate_motion_spec(value):
     result=dict(version=1,runtime='gsap',buildMs=number(value.get('buildMs',320),0,800,'motionSpec.buildMs'),resolveMs=number(value.get('resolveMs',180),0,500,'motionSpec.resolveMs'),tracks=[])
     tracks=value.get('tracks')
     if not isinstance(tracks,list) or not 1<=len(tracks)<=32:raise ValueError('MotionSpec 需要1–32条有限动作')
-    ownership={};breathe=0
+    breathe=0
     for track_index,row in enumerate(tracks):
         if not isinstance(row,dict):raise ValueError('MotionSpec track必须是对象')
         selector=str(row.get('selector',''))
@@ -90,13 +90,12 @@ def validate_motion_spec(value):
                 elif prop=='transformOrigin' and isinstance(v,str) and re.fullmatch(ORIGIN_PATTERN,v):item[prop]=v
                 else:raise ValueError(f'MotionSpec不支持属性/值：{prop}')
             clean.append(item)
-        for prop in before:
-            intervals=ownership.setdefault((selector,phase,prop),[])
-            if any(start<last and end>first for first,last in intervals):raise ValueError('MotionSpec同一属性存在重叠动画')
-            intervals.append((start,end))
         item=dict(selector=selector,phase=phase,start=start,end=end,ease=ease,**{'from':clean[0],'to':clean[1]})
         if 'repeat' in row:item['repeat']=repeat
         if 'yoyo' in row:item['yoyo']=yoyo
         result['tracks'].append(item)
     if breathe>8:raise ValueError('阅读阶段最多八个有界动作；各属性仍需独立且有限')
+    from .motion_ownership import motion_ownership_issues,MotionOwnershipError
+    issues=motion_ownership_issues(result,cue_html,duration_ms)
+    if issues:raise MotionOwnershipError(issues)
     return result
