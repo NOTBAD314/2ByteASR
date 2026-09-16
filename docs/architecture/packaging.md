@@ -1,5 +1,9 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-16 · r3反馈修复独立包**：`dist/user-acceptance-20260916-r3/2ByteASR/2ByteASR.exe`，生产提交`eff720b45085a9513c4cede30a12ee2fbb6342fe` / SourceSHA `b615b5c372bc6077c3c77d42999810b3da28a18bc24c4658b19b70ae37f4a757`，607固定输入；595原文件/317编译模块/1spec/4主题资源Build Truth零差异。EXE12,520,328字节，SHA256 `cd676a783c9b0bc9d37ed148fe37d0f2054dfc94bbd2d69371f9854777c2e204`，复用现有环境独立构建110.140秒。metadata dirty=true仅原有用户文档修改；cac223b/f887c1e中间构建作废。完整onedir、README、verification一并保留，默认入口及r2未变。
+
+最终eff720b进程实际点击新生成、离线片段菜单真实文件框、最后片段删除成对空行及撤销均已走通；正常UI27+4项、11组PCM、三/四字幕及4秒导出通过。新请求`40930336a41d469db7a8b5cbf0d917c7`的三稿15图被Astra全部拒绝，AI应用保存重开闭环未过；不得把新请求有返回表述成AI全功能验收通过。24文件最新复测汇总321通过，历史短cue/严格性能门未改。身份与证据见[本轮计划](../exec-plans/completed/2026-09-16-r3-user-feedback.md)。
+
 **2026-09-16 · 用户故障独立包**：`dist/user-acceptance-20260916-r2/2ByteASR/2ByteASR.exe`，版本0.2.0，渠道`user-acceptance-20260916-r2`；生产提交`39f5249e122446d75411c6a293dfa09529ddb89e` / SourceSHA `50c4b73be4eb3ed49764271492535a3a7d6a64b103c446c0d1dc2dacc2247e94`，604输入。48文件390项相关回归通过后固定输入构建；最终包592原文件/315编译模块/1spec/4主题资源Build Truth零差异。EXE 12,507,087字节、SHA256 `160d231c1fb08581b5bf70a1880744f07ec615025a3fcebe8012faace5d75a5c`；完整目录16,278文件 / 1,460,185,637字节。构建metadata的dirty=true来自原有用户文档修改，不是未固定的生产源码。
 
 复用现有`.venv-main`和本轮构建缓存，r2构建87.045秒；`TWOBYTEASR_BUILD_METADATA`指向的文件须命名为`2byteasr_build.json`，spec按basename复制，应用只读取该固定名字。首次误用带r2后缀名称已在首次Build Truth暴露，修正为同份metadata后才执行最终`package-*-final`验收，不把此前中止运行计为通过。各独立正常UI实例记录packaged/提交/SourceSHA，配置及单实例命名空间隔离到tmp，避免转交旧应用。
