@@ -132,6 +132,10 @@ def test_relink_warning_cancel_and_decode_failure_never_mutate(project,app,monke
  # Old generation and old source results cannot touch a later selection.
  StudioMediaAvailability.apply_relink(controller,p,asset.asset_id,asset.canonical_source,2,result)
  assert len(messages)==2
+ # A replacement only 20ms shorter must still warn, even if edits fit.
+ result['identity'].update(duration_ms=5980,has_audio=True)
+ StudioMediaAvailability.apply_relink(controller,p,asset.asset_id,asset.canonical_source,3,result)
+ assert '比原素材短' in messages[-1] and p==before and page.undo_stack.count()==0
 
 
 def test_waveform_relink_rejects_cache_for_old_source(project):

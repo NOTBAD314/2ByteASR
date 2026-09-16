@@ -137,6 +137,9 @@ class StudioAIFlowMixin:
         except OSError:
             pass
         if status == 'started':
+            console = getattr(self, 'ai_stream_console', None)
+            if console is not None:
+                console.setPlaceholderText('正在生成设计…\n请求：'+context['request_id'])
             return
         preparing = status == 'preparing'
         if not preparing:
@@ -676,6 +679,10 @@ class StudioAIFlowMixin:
             AIDesignStage.FAILED.value: "Provider 请求失败",
         }
         self.ai_confidence.setText(labels.get(stage, stage))
+        console = getattr(self, 'ai_stream_console', None)
+        if console is not None:
+            request_id = str(getattr(getattr(drafts, 'current', None), 'request_id', ''))
+            console.setPlaceholderText(labels.get(stage, stage)+'\n请求：'+request_id)
         self._studio_trace(
             "AI_DESIGN_STAGE",
             generation=generation,

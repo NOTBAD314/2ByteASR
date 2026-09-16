@@ -5,6 +5,10 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-16：r3新生成有真实返回，但当前Provider结果未通过
+
+正常生成入口现先分配UUID和准备反馈，缺cue/正文等明确报错；最终包f887c1e真实新请求 `5e5f17e9c5f949e1a44e60a1669d6caa` 使用原DeepSeek/deepseek-v4-pro配置、无旧稿复用，56.094秒返回正文，73.828秒因有限修复后候选B仍有first_frame_visibility/name single_value/ease structural错误而失败。保留原响应和诊断，未应用/保存主题/新进程重开主题，AI全闭环未通过。源码请求 `e1da319ca9f44e839386653bf399abc7` 返回三稿15预览，但Astra本人因空心破碎字、游戏合成正文不可见和长板雷同全拒绝；不重新包装成成功。证据在 `tmp/user-feedback-r3/{package-ai-new,source-ai-new}` 及新包verification，后续质量修复需保持真实作者来源与拒绝记录。
+
 ### 2026-09-16：HTML冷启动先显示近似LIVE预览
 
 最终独立包39f5249保存并重开折纸主题：约3.3秒自动截图仅有近似LIVE镜像，缺完整边框且布局不同；不能视作完整视觉恢复证据。另一个全新实例从启动等待15秒，HTML worker接管后真实WGC确认完整边框/布局与应用时一致；保存工程字节SHA保持。未改主题、未追加生成。功能闭环通过，但最初数秒视觉差异仍存在；记录于`tmp/user-acceptance-20260916/package-ai-reopen-observe/{after-15s.png,capture.json}`，不是冷启动时延达标声明。

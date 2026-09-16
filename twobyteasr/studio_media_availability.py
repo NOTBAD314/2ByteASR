@@ -131,9 +131,11 @@ class StudioMediaAvailability(QObject):
                             for clip in track.clips if clip.asset_id == asset_id), default=0)
         warnings = []
         duration = int(identity.get('duration_ms') or 0)
-        if duration and duration < required_end - 100:
+        if duration and duration < required_end:
             warnings.append('所选素材比已编辑的源时间范围短，超出部分会显示空白或静音。')
-        if abs(duration - int(asset.duration_ms or 0)) > max(3000, asset.duration_ms * .02):
+        if duration and duration < int(asset.duration_ms or 0):
+            warnings.append('所选素材比原素材短；将保留原片段时间和源入出点。')
+        elif abs(duration - int(asset.duration_ms or 0)) > max(3000, asset.duration_ms * .02):
             warnings.append('所选素材的时长与原素材不同。')
         if asset.video_metadata.get('width') and not identity.get('has_video'):
             warnings.append('所选素材没有视频流。')
