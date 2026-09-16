@@ -24,4 +24,7 @@ def test_specific_minecraft_theme_title_retained_and_unrelated_theme_rejected(tm
     import pytest
     ledger=ThemeLedger(tmp_path,'Minecraft像素风格')
     ledger.stage('art_direction_contract',{'theme':'Minecraft草地方块小场景'},require_semantics=True)
+    # The design_spec schema has no required duplicate theme label. Its
+    # source remains bound to the accepted art contract and raw brief hash.
+    ledger.stage('design_spec',{'core_metaphor':'草土浮岛'},require_semantics=True)
     with pytest.raises(ValueError):ledger.stage('art_direction_contract',{'theme':'terminal'},require_semantics=True)

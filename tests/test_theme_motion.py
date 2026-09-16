@@ -56,6 +56,14 @@ def test_repeat_and_pixel_step_material_roundtrip():
     with pytest.raises(ValueError,match='阅读'):validate_motion_spec(s)
 
 
+def test_fixed_back_recoil_keeps_authored_collision_intent():
+    s=spec();s['tracks'][0]['ease']='back.out(1.7)'
+    assert validate_motion_spec(s)==s
+    for unsafe in ('back.out(100)','back.out(1.7);alert(1)','elastic.out(1,0.01)'):
+        s['tracks'][0]['ease']=unsafe
+        with pytest.raises(ValueError):validate_motion_spec(s)
+
+
 @pytest.mark.parametrize('ease',['steps(1)','steps(33)','steps(-1)','steps(8);alert(1)'])
 def test_pixel_step_ease_is_a_finite_whitelist(ease):
     s=spec();s['tracks'][0]['ease']=ease

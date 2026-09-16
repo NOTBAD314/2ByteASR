@@ -140,7 +140,92 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None):
     return body
 
 
-def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None):
+def responses_final(packet, diagnostics):
+    """Validate a Responses terminal object before exposing authored source."""
+    if not isinstance(packet, dict):
+        raise StreamProtocolError('Responses终态必须为对象')
+    request_id = packet.get('id')
+    if request_id:
+        previous = diagnostics.get('request_id')
+        if previous and previous != request_id:
+            raise StreamProtocolError('同一响应流出现冲突请求身份', 'conflicting_final')
+        diagnostics['request_id'] = str(request_id)[:160]
+    usage = packet.get('usage') or {}
+    for source, target in [('input_tokens', 'prompt_tokens'), ('output_tokens', 'completion_tokens'), ('total_tokens', 'total_tokens')]:
+        diagnostics[target] = usage.get(source)
+    diagnostics['reasoning_tokens'] = (usage.get('output_tokens_details') or {}).get('reasoning_tokens')
+    status = packet.get('status')
+    diagnostics['finish_reason'] = status
+    if status != 'completed' or packet.get('error'):
+        reason = (packet.get('incomplete_details') or {}).get('reason')
+        category = 'structured_output_truncated' if reason == 'max_output_tokens' or status == 'incomplete' else 'provider_terminal_error'
+        raise StreamProtocolError(f'Responses未完整结束（status={status}, reason={reason}）', category)
+    parts = []
+    for item in packet.get('output') or []:
+        if item.get('type') not in {'reasoning', 'message'}:
+            raise StreamProtocolError('主题请求返回工具调用，缺少独立最终正文', 'provider_tool_request')
+        for block in item.get('content') or []:
+            if block.get('type') == 'refusal':
+                raise StreamProtocolError('Provider拒绝生成', 'provider_terminal_error')
+            if block.get('type') == 'output_text':
+                if not isinstance(block.get('text'), str):
+                    raise StreamProtocolError('Responses正文必须为字符串')
+                parts.append(block['text'])
+    content = ''.join(parts) or packet.get('output_text') or ''
+    if not isinstance(content, str) or not content.strip():
+        raise StreamProtocolError('Responses已结束但没有正文', 'provider_no_body')
+    return content
+
+
+def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None):
+    parts = []
+    diagnostics.update(protocol='responses_sse', event_count=0, content_chars=0)
+    for data in sse_data(chunks, diagnostics, cancel_check):
+        diagnostics['event_count'] += 1
+        try:
+            packet = json.loads(data)
+        except json.JSONDecodeError:
+            raise StreamProtocolError('无效Responses SSE事件') from None
+        if not isinstance(packet, dict):
+            raise StreamProtocolError('Responses SSE事件必须为对象')
+        kind = packet.get('type')
+        response = packet.get('response') or {}
+        request_id = response.get('id')
+        if request_id:
+            previous = diagnostics.get('request_id')
+            if previous and previous != request_id:
+                raise StreamProtocolError('同一响应流出现冲突请求身份', 'conflicting_final')
+            diagnostics['request_id'] = str(request_id)[:160]
+        if kind == 'response.output_text.delta':
+            delta = packet.get('delta')
+            if not isinstance(delta, str):
+                raise StreamProtocolError('Responses delta必须为字符串')
+            parts.append(delta)
+            diagnostics['content_chars'] += len(delta)
+            emit('delta', delta)
+        elif kind in {'response.completed', 'response.incomplete', 'response.failed'}:
+            content = responses_final(response, diagnostics)
+            if parts and content != ''.join(parts):
+                raise StreamProtocolError('Responses终态与流式正文不一致', 'conflicting_final')
+            if not parts:
+                emit('delta', content)
+            if cancel_check and cancel_check():
+                raise StreamProtocolError('流式请求已取消', 'cancelled')
+            diagnostics.update(completed=True, content_chars=len(content), content_sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
+            emit('final', '')
+            return content
+        elif kind == 'error':
+            raise StreamProtocolError('Responses返回错误事件', 'provider_terminal_error')
+        elif kind == 'response.output_item.added' and (packet.get('item') or {}).get('type') not in {'reasoning', 'message'}:
+            raise StreamProtocolError('主题请求返回工具调用', 'provider_tool_request')
+        else:
+            # Only actual provider packets report activity; never manufacture
+            # keep-alives or expose private reasoning content in the UI.
+            emit('stage', '模型正在生成' if kind != 'response.created' else '请求已接收')
+    raise StreamProtocolError('Responses连接结束但未收到完整终态', 'structured_output_truncated')
+
+
+def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat'):
     """One cancellable request; never retries a partially received response."""
     import requests
     events = queue.Queue(maxsize=128)
@@ -184,17 +269,25 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                 diagnostics.update(raw_bytes=len(raw), protocol='chat_completions_json')
                 try:
                     packet = json.loads(raw.decode('utf-8'))
-                    choices = packet['choices']
-                    if len(choices) != 1:
+                    if protocol == 'responses':
+                        content = responses_final(packet, diagnostics)
+                        reason = 'stop'
+                        choices = None
+                    else:
+                        choices = packet['choices']
+                    if choices is None:
+                        pass
+                    elif len(choices) != 1:
                         raise StreamProtocolError('单候选请求收到多个choice', 'conflicting_final')
-                    choice = choices[0]
-                    content = choice['message']['content']
-                    reason = choice['finish_reason']
+                    else:
+                        choice = choices[0]
+                        content = choice['message']['content']
+                        reason = choice['finish_reason']
                 except (UnicodeError, ValueError, KeyError, TypeError) as exc:
                     if isinstance(exc, StreamProtocolError):
                         raise
                     raise StreamProtocolError('Provider返回无效的JSON协议对象') from None
-                diagnostics.update(finish_reason=reason, request_id=packet.get('id'), content_chars=len(content) if isinstance(content, str) else 0)
+                diagnostics.update(protocol=f'{"responses" if protocol == "responses" else "chat_completions"}_json', finish_reason=reason, request_id=packet.get('id'), content_chars=len(content) if isinstance(content, str) else 0)
                 if reason != 'stop':
                     raise StreamProtocolError(f'Provider未完整生成正文（finish_reason={reason}）', 'structured_output_truncated' if reason == 'length' else 'provider_terminal_error')
                 if not isinstance(content, str) or not content.strip():
@@ -202,7 +295,8 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                 diagnostics.update(completed=True, content_sha256=hashlib.sha256(content.encode('utf-8')).hexdigest())
                 send('delta', content)
             else:
-                content = chat_body(response.iter_content(chunk_size=1024), diagnostics, send, stop.is_set)
+                parser = responses_body if protocol == 'responses' else chat_body
+                content = parser(response.iter_content(chunk_size=1024), diagnostics, send, stop.is_set)
             send('complete', content)
         except BaseException as exc:
             send('error', exc)

@@ -361,11 +361,12 @@ class OpenAICompatibleProvider(AIProvider):
                 api_key=self.endpoint["api_key"],
                 url=self.endpoint["url"],
                 max_tokens=max_tokens,
-                temperature=temperature,
+                temperature=None if operation is not None else temperature,
                 timeout=timeout,
                 json_schema=dict(json_schema) if isinstance(json_schema, Mapping) else None,
                 json_mode=operation is not None,
                 cancel_check=cancel_check,
+                on_stream_event=on_stream_event,
                 provider=self.endpoint.get("provider", "openai"),
                 base_url=self.endpoint.get("base_url", ""),
                 stage=stage,
@@ -490,7 +491,7 @@ class CLIProvider(AIProvider):
             try:packet=json.loads(line)
             except ValueError:continue
             if not isinstance(packet,dict):continue
-            for value in (packet,packet.get('message')):
+            for value in (packet,packet.get('message'),packet.get('step_update')):
                 if not isinstance(value,dict):continue
                 usage=value.get('usage')
                 if isinstance(usage,dict):
@@ -725,7 +726,11 @@ class CLIProvider(AIProvider):
                         request_diagnostics['ttft_ms']=round(self.last_timings['first_body_seconds']*1000,3)
             elif line.strip():
                 emit("stderr", line.strip()[-600:])
+                if 'no output produced' in line.lower() and 'auto-denied' in line.lower():
+                    state.update(terminal_error='无头模型试图调用未获允许的工具，CLI已拒绝；未返回主题正文。',
+                                 terminal_category='permission_denied',finished=True)
         def response_complete():
+            if state.get('terminal_error'):return True
             if state.get('tool_use') and not state.get('final'):return False
             if state.get('final') or state.get('finished') and (state.get('text') or state.get('terminal_result')):
                 return True

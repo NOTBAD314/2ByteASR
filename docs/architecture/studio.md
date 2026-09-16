@@ -1,6 +1,8 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
-2026-09-16 Minecraft 轮进行中：MotionSpec 的 Python 预检与共享浏览器 runtime 统一整数微秒、实际节点和属性的半开窗口，顺序相位合法，别名重叠精确诊断；repeat/yoyo 只细分原窗口。预检在 GSAP context 创建前，失败/重挂载清理实例。参见 ADR0039；这项运行修复不代表 Minecraft 视觉验收通过。上轮 CRT 审美结论已被用户否定。
+2026-09-16 Minecraft 轮进行中：MotionSpec 的 Python 预检与共享浏览器 runtime 统一整数微秒、实际节点和属性的半开窗口，顺序相位合法，别名重叠精确诊断；repeat/yoyo 只细分原窗口。预检在 GSAP context 创建前，失败/重挂载清理实例。有限缓动增加固定back.out(1.7)，不接受任意表达式。参见 ADR0039；这项运行修复不代表 Minecraft 视觉验收通过。上轮 CRT 审美结论已被用户否定。
+
+交互式Responses请求走同一付费请求的SSE或其JSON响应，不静默重发；完成事件与逐段正文必须一致，截断/失败保留request_id及已知usage，取消关闭连接。JSON模式完整契约仍本地校验。CLI无头工具被拒且无输出时立即失败，不扩权。协议依据[OpenAI Responses](https://developers.openai.com/api/reference/typescript/resources/beta/subresources/responses/methods/create)。
 
 当前创作入口为source-5：只带相关历史，6秒作品先于短cue适配，不固定长条/底部构图。方向预览生成全部144帧/24fps MP4与完整画幅GIF播放窗口；静态卡片明确标为细节放大。每个候选可完整重做（generation调用）或局部微调（repair调用）。完整重做保留真实单候选原响应及带哈希的同伴集合，恢复时显式合并并核验，不把合并数据伪称模型原文。选择后仍复用作者源码，重新创建运行实例并做短长句/实际像素校验。agy原生schema使用RE2兼容投影，完整原schema及安全规则保留在本地校验。
 

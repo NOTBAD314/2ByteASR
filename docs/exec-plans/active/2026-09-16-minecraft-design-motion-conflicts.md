@@ -38,6 +38,8 @@
 旧runtime真实浏览器重放3秒/50/100/300/500/1500/5000ms，仅500ms报错。B opacity依次为build[0,.06]、breathe[.29500000000000004,.42500000000000004]、resolve[.425,.46249999999999997]秒；合法共享边界浮点误差5.551115123125783e-17被严格重叠比较误拒。实际命中DIV.redstone-text（DOM索引3），错误track为2；timelineCount=0，排除旧实例残留。Python按selector/phase检查所以放行。重复mount不是此例根因，但仍需生命周期与别名回归。
 
 ## Progress
+- 2026-09-16：真实生成已用5/6、局部修复2/6；另有两次本地发送前拒绝（预算/RE2 schema），保留原尝试及dispatched=false证据。第二次DeepSeek三稿离线技术修正后均能渲染，但A平面方格/孤立招牌、B机关零散、C紫色纹理占据整幅，Astra全部拒绝。gpt-4.1-mini三稿技术失败；Gemini CLI尝试工具被其权限策略拒绝，未放宽权限。Astra第5次于146.453秒远端断开、无返回正文或usage，不算视觉失败。最后一次完整生成留给新独立EXE。
+- 误判/传输修复：design_spec没有必填theme，缺失时不再误拒，art_direction_contract仍强制Minecraft；仅新增有限ease back.out(1.7)，保留碰撞回弹。Gemini明确auto-denied/no-output stderr立即终止，step_update实际usage纳入记录。Responses增加单次SSE、完整终态/正文一致/usage/取消检查，无静默付费重试；依据OpenAI官方Responses事件协议。47项协议/CLI/schema/运动测试、27项既有流式/身份/预算/重链接测试通过；轨道/删除/音频/词库62项通过。未重跑全库。
 - 创作/预览实施：移除通用纸角、币缘、CRT示例及无关历史反馈；Minecraft主题单独保真，先6秒作品再适配，取消强制下三分之一构图。三方向完整24fps/144帧视频与12fps窗口循环、放大细节/真实全画幅标识已接入，完整重做与局部修复分开计费。23项创作/UI、28项预算/身份/应用、21项CLI/时序测试通过，实际Qt动画播放及关闭销毁通过。尚待新稿的真实审美验收及最终包；不将测试原红石动画视为合格作品。
 - 模型比较暂况：DeepSeek第1次在14k输出上限截断，127.938秒/21752 tokens；OpenAI首次实际请求56.297秒/15590 tokens，1次局部修复6.078秒/3126 tokens，三稿仍不满足技术契约，未给视觉分。生成上限改24k并同步输入预算。OpenAI先前本地预算拒绝、agy先前本地RE2 schema拒绝都保留为未发送模型的尝试。agy传输schema兼容修复后正在真实请求。费用未知，6/6总上限未变。
 - 原8aa7 B从provider-original到ledger到compiler，cueHtml/cueCss/stageHtml/stageCss/motionSpec逐字段完全一致；tmp/minecraft-motion-20260916/brief-chain.json记录哈希。排除该稿在编译过程中丢失材质/节点/动作。

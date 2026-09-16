@@ -8,7 +8,7 @@ NUMERIC={'opacity':(0,1),'x':(-1920,1920),'y':(-1080,1080),'xPercent':(-100,100)
          'backgroundPositionX':(-1920,1920),'backgroundPositionY':(-1080,1080),
          'strokeDashoffset':(-10000,10000)}
 EASES={'none','power1.in','power1.out','power1.inOut','power2.in','power2.out','power2.inOut',
-       'power3.in','power3.out','power3.inOut','sine.in','sine.out','sine.inOut','expo.out','expo.in'}
+       'power3.in','power3.out','power3.inOut','sine.in','sine.out','sine.inOut','expo.out','expo.in','back.out(1.7)'}
 SELECTOR=re.compile(r'^\.[A-Za-z][\w-]*(?:(?:\s+|\s*>\s*)\.[A-Za-z][\w-]*)*(?::(?:first-child|last-child|nth-child\([1-9]\d?\)|nth-last-child\([1-9]\d?\)))?$')
 HOST_SELECTORS=('.wt-cue','.wt-stage','.wt-scope','.subtitle-placement','.theme-motion')
 CLIP_PATH_PATTERN=r'(?:inset|polygon)\([\d.%,\s-]+\)'

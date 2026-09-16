@@ -70,6 +70,19 @@ def test_agy_thinking_delta_is_never_final_body():
     assert not state['text'] and not state['final']
 
 
+def test_headless_tool_denial_is_terminal_without_relaxing_permissions(monkeypatch,tmp_path):
+    monkeypatch.setattr('twobyteasr.studio_project.studio_data_root',lambda:tmp_path)
+    provider=AntigravityCLIProvider(executable='agy.exe')
+    def run(command,**kwargs):
+        kwargs['on_line']('stderr','jetski: no output produced — command permission was auto-denied.\n')
+        assert kwargs['stop_when']()
+        return subprocess.CompletedProcess(command,0,'','auto-denied')
+    monkeypatch.setattr(provider,'_run_cli_command',run)
+    with pytest.raises(AIProviderError) as caught:
+        provider._run_cli_stream(['agy.exe'],purpose='test',timeout=360)
+    assert caught.value.category=='permission_denied'
+
+
 def test_cli_requests_have_independent_process_and_diagnostic_state():
     provider = GrokCLIProvider(executable='grok.exe', model='grok-4.6')
     with ThreadPoolExecutor(4) as pool:

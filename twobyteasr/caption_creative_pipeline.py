@@ -69,7 +69,9 @@ class ThemeLedger:
         temp.write_text(json.dumps(self.value,ensure_ascii=False,indent=2),encoding='utf8');temp.replace(path)
         return path
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
-        if require_semantics and self.value['theme']=='Minecraft' and not re.search(r'Minecraft|我的世界',str(payload.get('theme','')),re.I):
+        if (require_semantics and self.value['theme']=='Minecraft'
+                and (name=='art_direction_contract' or payload.get('theme'))
+                and not re.search(r'Minecraft|我的世界',str(payload.get('theme','')),re.I)):
             raise ValueError(name+': missing Minecraft theme')
         if require_semantics and self.value['theme']=='Balatro':
             # Preserve the requested subject without making every material

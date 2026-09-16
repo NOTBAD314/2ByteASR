@@ -780,6 +780,7 @@ def post_responses(
     key_source="",
     json_mode=False,
     cancel_check=None,
+    on_stream_event=None,
     **_kwargs,
 ):
     """Call the OpenAI Responses API and return its final text output."""
@@ -833,6 +834,25 @@ def post_responses(
     _invocation_started = time.perf_counter()
     _DIAGNOSTIC_LOCAL.value = dict(provider=provider, model=model, request_mode='responses',
         output_delivery=body.get('text', {}).get('format', {}).get('type', 'text'))
+    if on_stream_event is not None:
+        from .provider_stream import request_chat, StreamProtocolError
+        body['stream'] = True
+        diagnostics = _DIAGNOSTIC_LOCAL.value
+        diagnostics['stream'] = True
+        try:
+            return request_chat(url, {'Authorization': f'Bearer {api_key}',
+                'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
+                body, timeout, diagnostics, on_stream_event, cancel_check, protocol='responses')
+        except (StreamProtocolError, requests.RequestException) as exc:
+            category = getattr(exc, 'category', 'transport_error')
+            diagnostics['failure_category'] = category
+            raise LLMRequestError(str(exc), category=category, diagnostics=diagnostics) from exc
+        finally:
+            _DIAGNOSTIC_LOCAL.value = dict(diagnostics)
+            record_llm_invocation(stage=stage, provider=provider, model=model, base_url=base_url,
+                url=url, request_mode='responses_stream', key_source=key_source,
+                key_present=bool(api_key), status_code=diagnostics.get('http_status'),
+                duration_ms=(time.perf_counter()-_invocation_started)*1000.)
     # Parent cancellation must not wait for a non-streaming response. A late
     # response is closed and discarded; the request is never retried here.
     done, stop = threading.Event(), threading.Event()
