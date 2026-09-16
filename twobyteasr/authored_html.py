@@ -32,6 +32,9 @@ def html_problems(markup):
             if tag not in _ALLOWED_TAG_NAMES:self.issues.append(where+' 标签不在白名单')
             for name,value in attrs:
                 if name.casefold() not in allowed_attrs:self.issues.append(where+'.'+name+' 属性不在白名单')
+                if name.casefold()=='data-block':
+                    from .theme_texture_resource import valid_data_block
+                    if not valid_data_block(value):self.issues.append(where+'.data-block 必须为1–48字符的声明性标识')
                 if any(t in (value or '').casefold() for t in _FORBIDDEN_ATTR_VALUE_TOKENS):self.issues.append(where+'.'+name+' 属性值含禁止结构')
             if not closed and tag not in _VOID_TAGS:self.stack.append(tag)
         def handle_endtag(self,tag):

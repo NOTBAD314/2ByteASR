@@ -81,6 +81,25 @@ def test_provider_keeps_finish_metadata_and_does_not_retry(monkeypatch):
     assert exc.value.category == 'structured_output_truncated' and len(calls) == 1
 
 
+@pytest.mark.parametrize('operation,scope,thinking',[
+    ('generate','three_new_candidates',True),('generate','one_full_creative_redo',True),
+    ('local_patch','single_candidate',False),('polish','transcript',False)])
+def test_only_full_design_requests_enable_selected_deepseek_planning(monkeypatch,operation,scope,thinking):
+    from twobyteasr.ai_providers import OpenAICompatibleProvider
+    from twobyteasr.llm_adapter import get_last_llm_response_diagnostics
+    provider=OpenAICompatibleProvider(endpoint=dict(provider='deepseek',model='fixture',api_key='fixture',
+        url='https://api.deepseek.com/chat/completions',base_url='https://api.deepseek.com'))
+    # Input budgets are tested separately; here exercise the real HTTP body boundary.
+    monkeypatch.setattr('twobyteasr.provider_input_budget.prepare_input',lambda messages,**k:(messages,{}))
+    calls=[]
+    def send(url,headers,body,*args):calls.append(body);return '{"ok":true}'
+    monkeypatch.setattr('twobyteasr.provider_stream.request_chat',send)
+    provider.complete([{'role':'user','content':'JSON'}],json_schema={'type':'object'},
+        on_stream_event=lambda *_:None,operation_kind=operation,input_scope={'kind':scope})
+    assert calls[0]['thinking']=={'type':'enabled' if thinking else 'disabled'}
+    assert calls[0]['model']=='fixture' and calls[0]['response_format']=={'type':'json_object'}
+
+
 def test_real_cli_conflicting_finals_and_nonzero_exit(monkeypatch, tmp_path):
     from twobyteasr.ai_providers import CLIProvider, AIProviderError
     monkeypatch.setenv('LOCALAPPDATA', str(tmp_path/'local'))

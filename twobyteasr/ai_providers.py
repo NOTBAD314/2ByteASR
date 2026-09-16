@@ -285,6 +285,10 @@ class OpenAICompatibleProvider(AIProvider):
         self.last_invocation_trace = dict(provider_id=self.provider_id,model=self.model,reported_usage=None)
         operation=kwargs.pop('operation_kind',None)
         scope=kwargs.pop('input_scope',None)
+        # Plan full visual compositions; precision patches retain fast mode.
+        design_thinking=(operation=='generate' and isinstance(scope,dict)
+            and scope.get('kind') in {'three_new_candidates','one_full_creative_redo'}
+            and self.endpoint.get('provider')=='deepseek')
         crops=kwargs.pop('image_crops',None)
         comparison=kwargs.pop('image_comparison',False)
         search=kwargs.pop('enable_search',False)
@@ -327,6 +331,7 @@ class OpenAICompatibleProvider(AIProvider):
                     key_source=str(self.endpoint.get("key_source") or ""),
                     on_stream_event=on_stream_event,
                     cancel_check=cancel_check,
+                    enable_thinking=True if design_thinking else None,
                 )
                 return text
             except LLMRequestError as exc:
@@ -382,6 +387,7 @@ class OpenAICompatibleProvider(AIProvider):
                                     if diagnostics.get(key) is not None} or None,
                     actual_cost_usd=None, timings=dict(getattr(self, 'last_timings', {})))
         response_format = kwargs.pop("response_format", None)
+        if design_thinking:kwargs['enable_thinking']=True
         if json_schema is not None:
             response_format = {"type": "json_object"}
         if kwargs.get("request_diagnostics") is not None:

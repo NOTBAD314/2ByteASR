@@ -34,7 +34,7 @@ STATIC_CSS_FORBIDDEN = (
 CSS_SCHEMA = {'type': 'string', 'maxLength': _MAX_CSS_CHARS, 'allOf': [
     {'not': {'pattern': STATIC_CSS_FORBIDDEN}},
     {'not': {'pattern': '|'.join(_literal_pattern(t) for t in _FORBIDDEN_CSS_TOKENS)}},
-    {'not': {'pattern': _literal_pattern('url(') + r'(?!\s*#)'}},
+    {'not': {'pattern': _literal_pattern('url(') + r'''(?!\s*(?:["']?\s*#|["']data:image/svg\+xml,))'''}},
 ]}
 PALETTE_SCHEMA = {'type': 'object', 'required': ['primary', 'text'], 'properties': {
     'primary': HEX_COLOR, 'text': HEX_COLOR,
@@ -91,3 +91,10 @@ AUTHORED_TECHNICAL_DELIVERY = f'''以下是实际作者源码入口和选中后�
 8. 实际渲染：主字幕必须绑定 build 和 resolve，目标应是实际承载正文的内部元素或其作者祖先，不能只让装饰运动；buildMs/resolveMs要留出真实可见的有限动作，两端from/to属性集合完全相同，实际同一节点同一属性的窗口不重叠，顺序阶段合法。先用6秒真实中文完成完整作品，再做短句、多行和短cue适配；保持段正文完整，左右在0.03..0.97内、上下在0.03..0.98内并留描边余量。构图由主题决定，不强制狭长条或底部居中。整体不透明像素覆盖不能超过40%，透明区域让视频可见。6秒预览会检查建立、阅读和退出的连续动画，正文入退场须有真实像素变化，保持段不透明度至少0.5。技术通过不等于视觉通过，仍需实际看图。
 9. 可读性按合成时间线验证：没有入场时首个呈现帧就是正确正文；有明确入场时允许短暂揭示或opacity=0，默认尽早可读，装饰可以继续入场。不逐轨要求可见；父容器、遮罩、裁切、位置与字层共同决定结果。50–100ms短cue由宿主直接呈现稳定阅读姿态，不改cue时间。缓存未准备、旧字或占位仍是运行错误。
 提交前自检完整JSON、stageHtml空、白名单、字体token、颜色、六用途、材质实层及MotionSpec；视觉质量需看实际预览。'''
+
+# A single bounded exception to the external/data URL prohibition above. Both
+# the full import validator and aggregate repair diagnostics use the same parser.
+AUTHORED_TECHNICAL_DELIVERY=AUTHORED_TECHNICAL_DELIVERY.replace(
+    '禁止@import/expression/behavior/-moz-binding/javascript及任何外部/data URL；仅允许url(#内部SVG引用)，引用id必须实际存在。',
+    '禁止@import/expression/behavior/-moz-binding/javascript及网络、文件、任意data URL。允许url(#内部SVG引用)，仅用于SVG paint/filter/clip，不能作为CSS background-image。背景纹理另支持有引号的url("data:image/svg+xml,百分号编码SVG")：解码≤4096字节、≤64节点、宽高1–1024；只支持svg/g/rect/circle/ellipse/line/polyline/polygon/path及数值几何、纯色#RGB或#RRGGBB fill/stroke/opacity。禁止script/style/事件/href/image/foreignObject/动画/字体/递归引用/DTD/实体。复杂纹理直接使用白名单内联SVG或CSS渐变。所有纹理随主题内嵌，不依赖外部文件。')
+AUTHORED_TECHNICAL_DELIVERY+='\n额外声明性属性仅允许data-block，值为1–48个英文数字下划线连字符且英文字母开头；用于内部标识/CSS选择，不会执行代码，MotionSpec仍仅选择class。其余任意data-*仍禁止。'

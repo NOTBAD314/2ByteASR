@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-16当前：source-6将认可作品的通用设计方法接入普通生成和完整重做，共享立体材质/正文载体/因果动作指导，不返回固定模板。完整DeepSeek视觉创作显式启用推理，精确修复/其他业务保持原策略；不修改默认Provider或用户时限。CSS资源只额外接受有界静态SVG纹理data URL，全部URL逐一校验并阻断转义绕过；data-block为有长度约束的单一声明属性，其他任意属性仍拒绝。档案导入入口独立于草稿显隐；卡片区分动画技术就绪与视觉待检查。见ADR0041。认可原作的应用/保存/导出还原已验证，正常新生成稳定性仍待独立三轮检验。
+
 2026-09-16 Minecraft 轮进行中：MotionSpec 的 Python 预检与共享浏览器 runtime 统一整数微秒、实际节点和属性的半开窗口，顺序相位合法，别名重叠精确诊断；repeat/yoyo 只细分原窗口。预检在 GSAP context 创建前，失败/重挂载清理实例。有限缓动增加固定back.out(1.7)，不接受任意表达式。参见 ADR0039；这项运行修复不代表 Minecraft 视觉验收通过。上轮 CRT 审美结论已被用户否定。
 
 交互式Responses请求走同一付费请求的SSE或其JSON响应，不静默重发；完成事件与逐段正文必须一致，截断/失败保留request_id及已知usage，取消关闭连接。JSON模式完整契约仍本地校验。CLI无头工具被拒且无输出时立即失败，不扩权。协议依据[OpenAI Responses](https://developers.openai.com/api/reference/typescript/resources/beta/subresources/responses/methods/create)。

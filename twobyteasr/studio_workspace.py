@@ -2214,7 +2214,9 @@ class StudioWorkspaceBuilder:
         page.ai_import_archive_button.setObjectName("studioButton")
         page.ai_import_archive_button.setToolTip("从 .2byte-theme 档案（theme.html/theme.json）载入主题")
         page.ai_import_archive_button.clicked.connect(page._import_ai_theme_archive)
-        refine_layout.addWidget(page.ai_import_archive_button, 1)
+        # Existing archives must be importable before any AI draft exists.
+        # The draft card and refinement row are deliberately hidden initially.
+        layout.addWidget(page.ai_import_archive_button)
         page.ai_workshop_button = QPushButton("AI 字幕工坊…")
         page.ai_workshop_button.setObjectName("studioButton")
         page.ai_workshop_button.setToolTip(

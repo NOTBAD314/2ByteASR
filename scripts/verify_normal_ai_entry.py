@@ -32,6 +32,8 @@ def main():
     parser.add_argument('--cue-seconds',type=int,choices=(3,6),default=3)
     parser.add_argument('--model')
     parser.add_argument('--resume-ledger',type=Path,help='Use the ordinary saved-draft file chooser; no new three-candidate generation')
+    parser.add_argument('--import-theme',type=Path,help='Import an existing archive through the ordinary file chooser; no model calls')
+    parser.add_argument('--cue-text',default='这次终于找到出口了')
     parser.add_argument('--timeout', type=int, default=2400)
     parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
     parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..900 s)')
@@ -105,12 +107,13 @@ def main():
     from twobyteasr.studio_helpers import probe_media_identity
     project = SubtitleProject(media=StudioMedia(str(media), duration_ms=6000, width=1920 if args.game_scene else 1280, height=1080 if args.game_scene else 720),
         speakers=[StudioSpeaker('AUDIT', name='测试说话人')],
-        cues=[StudioCue('audit-ai', 250, 250+args.cue_seconds*1000, '这次终于找到出口了', 'AUDIT'),
+        cues=[StudioCue('audit-ai', 250, 250+args.cue_seconds*1000, args.cue_text, 'AUDIT'),
               StudioCue('audit-next', 400+args.cue_seconds*1000, 2900+args.cue_seconds*1000, '接下来继续向前走', 'AUDIT')])
     hydrate_media_contract(project, probe_media_identity(str(media)))
     save_project(project, out/'fixture.2byteproj')
     (out/'run-config.json').write_text(json.dumps(dict(service=args.service, model=args.model, prompt=args.prompt,
         resume_ledger=str(args.resume_ledger.resolve()) if args.resume_ledger else '',synthetic_game=args.game_scene,
+        import_theme=str(args.import_theme.resolve()) if args.import_theme else '',cue_text=args.cue_text,
         generation_timeout_override=args.generation_timeout,
         cue_seconds=args.cue_seconds,game_frame=str(args.game_frame or ''),
         review_timeout_seconds=max(60, args.timeout-180), source_settings_sha256=hashlib.sha256(original).hexdigest()),

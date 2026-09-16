@@ -29,6 +29,7 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     from .caption_creative_pipeline import ThemeLedger,digest,canonical,accept_authored_set,AUTHORED_OUTPUT_SCHEMA
     from .authored_theme_contract import AUTHORED_TECHNICAL_DELIVERY
     from .caption_material_direction import MOTION_DELIVERY,MATERIAL_DIRECTION
+    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE
     from .provider_registry import GLOBAL_PROVIDER_REGISTRY
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .structured_output import response_object
@@ -58,6 +59,8 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
         '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
         '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n被拒绝的原稿：'+canonical(payload['candidates'][index])+
         '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY)
+    prompt+='\n'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE
+    if ledger.value['theme']=='Minecraft':prompt+='\n'+MINECRAFT_METHOD
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     ledger.value['creative_redo']=dict(candidate_id=candidate_id,feedback=feedback,status='requesting',budget_kind='generation')
     (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8');ledger.save()

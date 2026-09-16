@@ -49,7 +49,8 @@ class ThemeConceptDialog(QDialog):
             inside.addWidget(QLabel('主体细节放大图 · 完整动画中查看实际画面占比'))
             motion=concept.get('motion_preview',{})
             ready=motion.get('status')=='motion_ready'
-            status=QLabel('动画已构建 · 6 秒入场/保持/出场' if ready else '尚无完整动画预览')
+            reviewed=concept.get('visual_review',{}).get('accepted') is True
+            status=QLabel(('动画已构建 · 画面审核通过' if reviewed else '动画已构建 · 视觉质量待检查') if ready else '尚无完整动画预览')
             inside.addWidget(status)
             if ready:
                 play=QPushButton('播放完整动画 · 查看实际占比');inside.addWidget(play)

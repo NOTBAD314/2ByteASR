@@ -89,7 +89,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               '本协议不接受.a.b复合选择器！只能用已有单一class（如.left，必须对应原目标），或空格/大于号分隔的后代class；不得凭空创建class。'
               'opacity范围0..1；xPercent/yPercent范围-100..100。允许有意的短暂淡入，合成可读性由渲染检查。'
               'material_binding只允许在cueHtml补入缺失材质class或aria-hidden=true的必要材质节点；已有节点、正文、属性、层级及CSS全部保持。'
-              'css_url表示原值含禁止URL：禁止url(data:)、http、https及外部资源，只允许url(#已有SVG-id)；用纯CSS渐变重现该局部纹理，必须替换原非法值。'
+              'css_url表示原值含不支持或危险资源：禁止网络/文件/脚本/任意data资源；可用受控静态SVG纹理或等价CSS渐变保留局部材质。url(#id)仅是SVG paint/filter引用，不能当CSS background-image；不要删除纹理来过关。'
               '返回 {"patches":[{"candidate_index":0,"path":"原path","value":"符合该replacement_schema的值"}]}。'
               '每个path恰好一次，context_ref指向共享DOM/CSS证据。禁止返回完整主题或其他候选。\n'+canonical(dict(
                   parent_request_id=parent_request_id,repair_request_id=repair_id,**compact_patch_context(issues))))
@@ -286,13 +286,15 @@ def collect_issues(payload,ledger):
             if not isinstance(css,str):continue
             for declaration in css_values(css):
                 value=declaration['value']
-                urls=list(re.finditer(r'url\(\s*([^)]*)\)',value,re.I))
-                invalid=any(not m.group(1).strip().strip('\"\'').startswith('#') for m in urls)
-                invalid=invalid or any(token.casefold() in value.casefold() for token in _FORBIDDEN_CSS_TOKENS)
+                from .theme_texture_resource import checked_css_urls
+                try:
+                    remaining=checked_css_urls(value)
+                    invalid=any(token.casefold() in remaining.casefold() for token in _FORBIDDEN_CSS_TOKENS)
+                except ValueError:invalid=True
                 if invalid:
                     path=prefix+'.'+field+f"::value@{declaration['start']}:{declaration['end']}"
                     add(index,path,'css_url',schema={'type':'string','minLength':1,'maxLength':4096},value=value,
-                        expected='无data/外部URL的纯CSS纹理值，或引用已有SVG节点的url(#id)；不能原样返回非法值',
+                        expected='仅内部SVG引用、受控静态SVG纹理data URL或等价CSS纹理；禁止网络、脚本、递归资源。保留全部材质。',
                         field_path=prefix+'.'+field,span=[declaration['start'],declaration['end']],
                         context=local_context(source,declaration['selector']),property=declaration['property'])
         spec=source.get('motionSpec',{})

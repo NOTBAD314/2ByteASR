@@ -82,6 +82,7 @@ def chat_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None):
             raise StreamProtocolError(f'$.sse[{count}]: expected object; received {type(packet).__name__}')
         if packet.get('error'):
             raise StreamProtocolError('Provider返回错误事件', 'provider_terminal_error')
+        if isinstance(packet.get('model'),str):diagnostics['response_model']=packet['model'][:160]
         if packet.get('id'):
             request_id = str(packet['id'])
             previous = diagnostics.get('request_id')
@@ -148,6 +149,7 @@ def responses_final(packet, diagnostics):
     """Validate a Responses terminal object before exposing authored source."""
     if not isinstance(packet, dict):
         raise StreamProtocolError('Responses终态必须为对象')
+    if isinstance(packet.get('model'),str):diagnostics['response_model']=packet['model'][:160]
     request_id = packet.get('id')
     if request_id:
         previous = diagnostics.get('request_id')

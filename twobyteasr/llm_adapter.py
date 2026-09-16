@@ -729,6 +729,7 @@ def post_chat_completion_stream(
     key_source="",
     on_stream_event=None,
     cancel_check=None,
+    enable_thinking=None,
 ):
     """One bounded request with byte-safe framing and an explicit final state."""
     import requests
@@ -738,10 +739,10 @@ def post_chat_completion_stream(
     if response_format is not None:
         body['response_format'] = response_format
     caps = llm_provider_capabilities(provider, base_url)
-    # Match the existing structured non-streaming request policy. The same
-    # selected model remains in use; reserve this operation's budget for code.
-    if response_format is not None and caps['supports_deepseek_thinking']:
-        body['thinking'] = {'type': 'disabled'}
+    # Visual authorship may explicitly request planning; repairs retain the
+    # structured fast policy. The selected model and user settings stay intact.
+    if caps['supports_deepseek_thinking'] and (enable_thinking is not None or response_format is not None):
+        body['thinking'] = {'type': 'enabled' if enable_thinking is True else 'disabled'}
     elif response_format is not None and caps['supports_enable_thinking']:
         body['enable_thinking'] = False
     diagnostics = dict(provider=provider, model=model, stream=True,

@@ -66,7 +66,7 @@ _VOID_TAGS: frozenset[str] = frozenset({"br", "stop", "circle", "rect", "ellipse
 
 _ALLOWED_ATTRS: frozenset[str] = frozenset({
     "class", "id",
-    "aria-hidden", "data-semantic-text",
+    "aria-hidden", "data-semantic-text", "data-block",
     # SVG geometry / paint.  Values are checked for forbidden substrings.
     "d", "cx", "cy", "r", "rx", "ry", "x", "y", "width", "height", "viewBox",
     "points", "transform", "fill", "stroke", "stroke-width", "stroke-linecap",
@@ -84,7 +84,7 @@ _FORBIDDEN_ATTR_VALUE_TOKENS: tuple[str, ...] = (
 )
 _FORBIDDEN_CSS_TOKENS: tuple[str, ...] = (
     "@import", "expression(", "behavior:", "-moz-binding", "javascript:",
-    "url(data:", "url(http", "url(https", "url('//", 'url("//', "</",
+    "url(http", "url(https", "url('//", 'url("//', "</",
 )
 _ALLOWED_TAG_NAMES = _ALLOWED_TAGS | frozenset(name.casefold() for name in _ALLOWED_TAGS)
 _CANONICAL_ATTR_NAMES = {name.casefold(): name for name in _ALLOWED_ATTRS}
@@ -142,6 +142,9 @@ def _sanitize_html_text(text: str, section: str) -> str:
                 if name not in _ALLOWED_ATTRS:
                     continue
                 cleaned = str(value if value is not None else "").strip()
+                if name=='data-block':
+                    from .theme_texture_resource import valid_data_block
+                    if not valid_data_block(cleaned):raise WebThemeValidationError('data-block must be a bounded declarative identifier')
                 if name == 'id' and (not re.fullmatch(r'[A-Za-z_][\w:.-]*', cleaned)
                                      or cleaned in {'wt-cue', 'wt-frame', 'wt-theme-data'}):
                     raise WebThemeValidationError(f'{section} HTML 含无效或保留的 id')
@@ -203,14 +206,14 @@ def sanitize_css(source: str, *, section: str) -> str:
 def _sanitize_css_text(text: str, section: str) -> str:
     comments = re.compile(r"/\*.*?\*/", re.DOTALL)
     cleaned = comments.sub(" ", text)
-    lowered = cleaned.casefold()
+    from .theme_texture_resource import checked_css_urls
+    try:lowered = checked_css_urls(cleaned).casefold()
+    except ValueError as exc:raise WebThemeValidationError(f'{section} CSS resource: {exc}') from exc
     for token in _FORBIDDEN_CSS_TOKENS:
         if token in lowered:
             raise WebThemeValidationError(
                 f"{section} CSS 含禁止结构 {token!r}（禁止外链/脚本钩子）"
             )
-    if "url(" in lowered and not re.search(r"url\(\s*#", lowered):
-        raise WebThemeValidationError(f"{section} CSS 仅允许 url(#内部引用)")
     return text
 
 

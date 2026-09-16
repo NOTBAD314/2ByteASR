@@ -95,7 +95,9 @@ def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path,
     for required in ('stageHtml 必须为空字符串', '不得自行创建宿主', '8192', '32768', '400',
                      'HTML 白名单', 'style 属性', 'HTML 注释', '{{words}}', '.wt-w',
                      '主字幕必须绑定 build 和 resolve', '相同DOM标签树合法',
-                     'aria-hidden', 'data-semantic-text', '0.55', '0.97', '0.98',
+                     'aria-hidden', 'data-semantic-text', '0.03', '0.97', '0.98',
                      'ColorRole', 'background_visible', 'cold_white_core'):
         assert required in prompt
     assert calls[0][1]['json_schema'] == pipeline.AUTHORED_OUTPUT_SCHEMA
+    for required in ('正文属于主体内部','主结构是否有深度','data-block','4096字节','SVG只做图形'):
+        assert required in prompt

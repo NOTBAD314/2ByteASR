@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-5'
+VERSION='caption-creative-source-6'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -312,6 +312,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .web_theme_fonts import FONT_FILES
     from .font_system import windows_font_family_names
     from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY
+    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
@@ -346,13 +347,14 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt='先独立创作三个完整动态作品：主题辨识、主体轮廓、材质层次与动作因果优先；再把真实中文纳入构图，最后适配长短句。复杂度不作为审美扣分。分别写艺术契约、设计和入场/持续/出场分镜，再提供完整HTML/CSS与GSAP MotionSpec。只输出一个JSON对象。\n'
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
+    prompt+='\n完整作品设计方法：'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
     prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
     if ledger.value['theme']=='Minecraft':
-        prompt+='\nMinecraft作品要求：A方块搭建小场景，草顶/泥土断面/石块/木件有统一像素尺度与体积，分组从不同方向卡位，碰撞尘屑反馈、文字装配、环境微动、退出拆解。B红石装置，明确的路径转折/节点/火把/活塞或机械构件；信号依次传播→节点通电→机关打开带出正文，局部错峰脉冲，退出断电闭合，路径不能穿过正文。C末影空间，可辨认黑曜石结构/紫色传送面/珍珠或眼睛；珍珠引出像素汇聚，主体从空间形成，内外不同层次流动，退出吸回。三稿轮廓与动作逻辑不同；不要把它们画成同一长条换色。隐藏正文后仍有完整的Minecraft主题结构，普通绿色终端框不合格。用安全inline SVG、像素纹理渐变和多层程序图形做材质，不限于几个纯色矩形。两个theme字段均明确Minecraft。'
+        prompt+='\nMinecraft作品要求：'+MINECRAFT_METHOD
     if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)

@@ -88,9 +88,10 @@ def start(window, out):
                 if value.get('webTheme')}
 
     def final_html_frame(label):
+        target_stage_ms=1750 if config.get('import_theme') else 1500
         wait(lambda: getattr(page,'_advanced_canvas_source_kind','')=='web_live'
              and getattr(page,'_web_live_published_cue','')=='audit-ai'
-             and abs(getattr(page.advanced_cue_overlay,'_web_frame_context',{}).get('web_stage_ms',-1)-1500)<80,
+             and abs(getattr(page.advanced_cue_overlay,'_web_frame_context',{}).get('web_stage_ms',-1)-target_stage_ms)<80,
              35,'current authored HTML pixels, not temporary LIVE approximation')
         result.setdefault('html_presentations',[]).append(dict(label=label,
             context=dict(page.advanced_cue_overlay._web_frame_context),
@@ -145,7 +146,7 @@ def start(window, out):
             page.video.set_paused(True)
             page._set_review_mode(False)
             page.select_cue('audit-ai')
-            page._seek(1.5)
+            page._seek(1.75 if config.get('import_theme') else 1.5)
             pump(.5)
             if phase=='reopen':
                 expected = json.loads((out/'expected-theme.json').read_text('utf8'))
@@ -155,9 +156,51 @@ def start(window, out):
                 check('new process keeps nonempty theme name', theme_in_project().get('name')==expected['name'])
                 check('new process keeps stable theme id', theme_in_project().get('id')==expected['id'])
                 final_html_frame('reopened')
+                if config.get('import_theme'):
+                    page.video.controller.screenshot_to_file(out/'reopened-canvas.png',mode='window')
                 state('reopened')
                 export_short()
                 result['passed'] = True
+                return
+
+            if config.get('import_theme'):
+                from .web_theme import import_theme_archive
+                archive=Path(config['import_theme'])
+                original_bytes=archive.read_bytes()
+                chosen=import_theme_archive(archive)
+                result['import_provenance']=dict(path=str(archive),archive_sha256=hashlib.sha256(original_bytes).hexdigest(),
+                    theme_hash=theme_hash(chosen),model_calls=0)
+                QApplication.setAttribute(Qt.AA_DontUseNativeDialogs,True)
+                def choose_archive():
+                    dialog=next(w for w in QApplication.topLevelWidgets() if isinstance(w,QFileDialog) and w.isVisible())
+                    field=dialog.findChild(QLineEdit,'fileNameEdit')
+                    field.setText(str(archive));QTest.keyClick(field,Qt.Key_Return)
+                page.context_drawer.setCurrentIndex(0)
+                QTimer.singleShot(300,choose_archive)
+                click(page.ai_import_archive_button,'import existing theme archive')
+                drafts=page._theme_drafts()
+                wait(lambda:drafts.phase in {'READY','APPLIED','FAILED'},120,'ordinary archive validation')
+                check('archive import validated',drafts.is_valid())
+                check('archive import preserves complete source',theme_hash(drafts.current.theme)==theme_hash(chosen))
+                result['import_validation']=drafts.evidence
+                click(page.ai_apply_button,'apply imported complete theme')
+                check('applied archive source unchanged',theme_hash(theme_in_project())==theme_hash(chosen))
+                page._seek(1.75);final_html_frame('applied');state('applied')
+                if page.video.controller:
+                    page.video.controller.screenshot_to_file(out/'applied-canvas.png',mode='window')
+                click(page.ai_save_style_button,'save imported theme to library')
+                matches=[k for k,t in library_themes().items() if theme_hash(t)==theme_hash(chosen)]
+                check('saved library preserves complete source',len(matches)==1)
+                click(page.save_button,'save imported theme project',panel=False)
+                wait(lambda:page.undo_stack.isClean(),15,'ordinary imported project save')
+                from .studio_project import load_project
+                saved=load_project(out/'fixture.2byteproj')
+                cue=next(c for c in saved.cues if c.id=='audit-ai')
+                check('saved project preserves complete source',theme_hash(saved.style_recipes[cue.style_id]['webTheme'])==theme_hash(chosen))
+                check('reference archive untouched',archive.read_bytes()==original_bytes)
+                write('expected-theme.json',dict(theme_hash=theme_hash(chosen),name=chosen['name'],id=chosen['id'],
+                    selected_id='',library_ids=matches,request_id=drafts.current.request_id))
+                state('saved-before-close');result['passed']=True
                 return
 
             check('configured model retained by actual provider registry', selection.model==config['model'])
@@ -218,6 +261,8 @@ def start(window, out):
                 'and candidates: [{id, pixels_inspected: true, reviewer, notes, scores: {theme,color,material,composition,typography}}]. '
                 'Record actual observations and scores; a rejected candidate must not be marked passed.')
             write('review-needed.json', manifest)
+            concept_dialog=getattr(drafts,'_concept_dialog',None)
+            if concept_dialog is not None:concept_dialog.grab().save(str(out/'direction-cards.png'))
             state('awaiting-actual-visual-review')
             wait(lambda: (out/'review.json').is_file(), config['review_timeout_seconds'], 'actual visual review file')
             review = json.loads((out/'review.json').read_text('utf8'))
