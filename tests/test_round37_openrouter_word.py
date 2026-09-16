@@ -225,17 +225,12 @@ def test_transcribe_rows_use_word_tokens_for_real_timing(monkeypatch):
     )
     assert rows[0]["tokens"], "字级响应必须产出 tokens"
 
-    legacy = MagicMock()
-    legacy.clean_subtitle_text = lambda s: str(s)
-    legacy.content_only = lambda s: str(s)
-    legacy.WordUnit = lambda a, b, c, d: {"start": a, "end": b, "text": c}
-    legacy.SpeechSegment = lambda **kw: kw
-    legacy.record_run_event = lambda *a, **k: None
+    import subtitle_core as legacy
     segments = pipeline.build_alternate_primary_segments(rows, [], legacy, "api")
-    words = segments[0]["words"]
+    words = segments[0].words
     # 真字级时间：每个字自己的 start/end，而非匀速平摊（匀速时 4 字在 3.6s
     # 内每字恰 0.9s——此处首字 0.2-0.8、末字 2.4-3.8 明显不等宽）
-    assert words[0]["start"] == pytest.approx(0.2)
-    assert words[-1]["end"] == pytest.approx(3.8)
-    durations = [w["end"] - w["start"] for w in words]
+    assert words[0].start == pytest.approx(0.2)
+    assert words[-1].end == pytest.approx(3.8)
+    durations = [w.end - w.start for w in words]
     assert max(durations) - min(durations) > 0.5, "字时长应不等宽（真实语速）"

@@ -3098,6 +3098,28 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                 primary_source=str(row.get("source") or f"{backend}-primary"),
             )
         )
+        segment = segments[-1]
+        # Independent text is evidence, never a replacement word sequence for
+        # an unrelated API transcript. Project matching anchors onto this text.
+        nearby = [token for token in (timeline_tokens or [])
+                  if float(token.get('end',0)) >= start and float(token.get('start',0)) <= end]
+        raw_firered = legacy.clean_subtitle_text(''.join(str(token.get('text','')) for token in nearby))
+        candidate, similarity = legacy.best_alternate_window(text, raw_firered)
+        coverage = legacy.firered_anchor_coverage(segment, nearby)
+        if candidate and similarity >= .42 and coverage['coverage'] >= .55:
+            window = _firered_token_window(nearby, start, end)
+            if window:
+                segment.firered_text = candidate
+                segment.alternate_text = candidate
+                segment.alternate_context = raw_firered
+                segment.firered_start = window['start']
+                segment.firered_end = window['end']
+                segment.firered_alignment_confidence = min(window['confidence'], coverage['coverage'])
+                segment.reference_consensus = similarity
+        primary_words_match = bool(row.get('tokens')) and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text)
+        if legacy.content_only(''.join(word.text for word in segment.words)) != legacy.content_only(text):
+            segment.words = _distributed_words(text, start, end, float(row.get('confidence',.76)), legacy)
+        segment.words = legacy.segment_content_timeline(segment, () if primary_words_match else nearby)
     if not segments:
         raise RuntimeError(f"{backend} 主力转写没有生成有效文字。")
     legacy.record_run_event(
@@ -3901,45 +3923,6 @@ def process_media(
             ),
         )
 
-    if legacy.PARALLEL_CPU_VAD and primary_backend == "moss":
-        print("   [并行加速] FireRedVAD 与 MOSS 同时运行。")
-        legacy.record_run_event("local_stages_parallel", stages=["moss", "firered_vad"])
-        parallel_results = run_parallel_stages(
-            legacy,
-            {"moss": run_moss_stage, "vad": run_vad_stage},
-            thread_name_prefix="moss-vad",
-            cancel_poll=_parallel_cancel_poll,
-        )
-        moss_payload = parallel_results["moss"]
-        speech_regions = parallel_results["vad"]
-    else:
-        if primary_backend == "moss":
-            moss_payload = run_moss_stage()
-            speech_regions = run_vad_stage()
-        else:
-            speech_regions = run_vad_stage()
-            moss_payload = run_moss_stage()
-    stage_index = 3
-
-    # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
-    # This is project evidence, independent of Stage 9 cache identities.
-    from twobyteasr.speaker_recovery import candidate_snapshot
-    runtime_context.speaker_recovery = candidate_snapshot(
-        moss_payload.get("segments", []), (), runtime_context.expected_speakers,
-    ) if moss_payload.get("segments") else {}
-    if not moss_payload.get("segments"):
-        raise RuntimeError(f"{primary_backend} 主力转写没有生成可用片段。")
-
-    moss_last_end = max(float(item["end"]) for item in moss_payload["segments"])
-    vad_last_end = max(float(item["end"]) for item in speech_regions)
-    if vad_last_end - moss_last_end > 0.50:
-        legacy.add_review_item(
-            moss_last_end,
-            "主力转写提前结束",
-            f"{primary_backend} 到 {moss_last_end:.2f}s，FireRedVAD 人声到 {vad_last_end:.2f}s；尾段不自动臆造文字",
-            priority=3,
-        )
-
     def run_firered_stage():
         timeline_backend = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local"))
         if timeline_backend == "off":
@@ -4068,6 +4051,60 @@ def process_media(
                 )
                 if timeline_backend == "local" else None
             ),
+        )
+
+    firered_early = None
+    api_overlap = False
+    if (primary_backend == "api" and legacy.PARALLEL_GPU_ASR
+            and legacy.USE_FIRERED_BOUNDARY_REFINEMENT and legacy.FIRERED_ASR_BACKEND == "local"):
+        from twobyteasr.asr_progress import api_local_admission
+        admission = api_local_admission(_gpu_runtime_snapshot(), audio_bytes=getattr(shared_audio, "nbytes", 0))
+        legacy.record_run_event("api_local_admission", **admission)
+        api_overlap = admission["admitted"]
+    if api_overlap:
+        speech_regions = run_vad_stage()
+        moss_payload = {}
+        legacy.record_run_event("local_stages_parallel", stages=["primary_api", "firered"], max_workers=2)
+        parallel_results = run_parallel_stages(legacy, {"primary":run_moss_stage, "firered":run_firered_stage},
+            thread_name_prefix="api-firered", cancel_poll=_parallel_cancel_poll)
+        moss_payload, firered_early = parallel_results["primary"], parallel_results["firered"]
+    elif legacy.PARALLEL_CPU_VAD and primary_backend == "moss":
+        print("   [并行加速] FireRedVAD 与 MOSS 同时运行。")
+        legacy.record_run_event("local_stages_parallel", stages=["moss", "firered_vad"])
+        parallel_results = run_parallel_stages(
+            legacy,
+            {"moss": run_moss_stage, "vad": run_vad_stage},
+            thread_name_prefix="moss-vad",
+            cancel_poll=_parallel_cancel_poll,
+        )
+        moss_payload = parallel_results["moss"]
+        speech_regions = parallel_results["vad"]
+    else:
+        if primary_backend == "moss":
+            moss_payload = run_moss_stage()
+            speech_regions = run_vad_stage()
+        else:
+            speech_regions = run_vad_stage()
+            moss_payload = run_moss_stage()
+    stage_index = 3
+
+    # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
+    # This is project evidence, independent of Stage 9 cache identities.
+    from twobyteasr.speaker_recovery import candidate_snapshot
+    runtime_context.speaker_recovery = candidate_snapshot(
+        moss_payload.get("segments", []), (), runtime_context.expected_speakers,
+    ) if moss_payload.get("segments") else {}
+    if not moss_payload.get("segments"):
+        raise RuntimeError(f"{primary_backend} 主力转写没有生成可用片段。")
+
+    moss_last_end = max(float(item["end"]) for item in moss_payload["segments"])
+    vad_last_end = max(float(item["end"]) for item in speech_regions)
+    if vad_last_end - moss_last_end > 0.50:
+        legacy.add_review_item(
+            moss_last_end,
+            "主力转写提前结束",
+            f"{primary_backend} 到 {moss_last_end:.2f}s，FireRedVAD 人声到 {vad_last_end:.2f}s；尾段不自动臆造文字",
+            priority=3,
         )
 
     def run_qwen_stage():
@@ -4240,7 +4277,7 @@ def process_media(
                 gpu_status=gpu_status,
                 min_vram_gb=round(min_vram_gb, 2),
             )
-        firered_result = run_firered_stage()
+        firered_result = firered_early if firered_early else run_firered_stage()
         qwen_chunks = None
 
     # Stage 4 remains canonical for audit/count/cache provenance.  Stage 5

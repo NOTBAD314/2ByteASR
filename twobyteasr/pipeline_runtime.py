@@ -18,10 +18,10 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
 
     ``cancel_poll`` is invoked between completion polls; it should raise the
     queue's cancellation exception (e.g. ``CancelledError``) to stop waiting.
-    On cancellation the not-yet-started futures are cancelled and the executor
-    is released without blocking on worker threads — stage bodies are
-    responsible for polling the cancellation token, so they exit on their own
-    shortly after.  A stage *failure* still waits for siblings to finish,
+    On cancellation not-yet-started futures are cancelled and running stage
+    coordinators are joined before the queue can reset its runtime context.
+    Stage bodies must poll cancellation and terminate their owned processes.
+    A stage *failure* also waits for siblings to finish,
     because callers rely on the sibling releasing its GPU/CPU resources before
     the serial fallback retries.
     """
@@ -35,6 +35,8 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
 
     results = {}
     reviews = []
+    if cancel_poll is not None:
+        cancel_poll()
     pool = ThreadPoolExecutor(
         max_workers=len(runners), thread_name_prefix=thread_name_prefix
     )
@@ -57,10 +59,10 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
                 results[name] = value
                 reviews.extend(stage_reviews)
     except (CancelledError, KeyboardInterrupt):
-        # 取消路径：不再等待兄弟阶段，由其循环内取消轮询自行退出。
+        # Never reset the shared context while a local stage can still write.
         for future in pending.values():
             future.cancel()
-        pool.shutdown(wait=False, cancel_futures=True)
+        pool.shutdown(wait=True, cancel_futures=True)
         raise
     except BaseException:
         # 阶段失败路径：等兄弟阶段结束再抛，调用方显存回退依赖此顺序。
@@ -267,6 +269,8 @@ def complete_media_run(
                     )
         except Exception as exc:
             print(f"   [警告] Subtitle Studio 项目初始化失败，原始 ASR 输出已保留：{exc}")
+            output_details['project_error'] = str(exc)
+            output_details['project'] = ''
             legacy.record_run_event("studio_project_failed", error=str(exc))
 
     def deliver_outputs():
@@ -284,7 +288,7 @@ def complete_media_run(
         deliver_outputs,
     )
     elapsed = time.perf_counter() - started
-    degraded = any(
+    degraded = bool(output_details.get('project_error')) or any(
         legacy.review_item_severity(item) in {"error", "warning"}
         for item in review_items
         if isinstance(item, dict)

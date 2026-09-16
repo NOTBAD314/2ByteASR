@@ -53,6 +53,7 @@ def main() -> None:
     parser.add_argument("--manifest", required=True)
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-dir", required=True)
+    parser.add_argument('--batch-size', type=int, default=1)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     source = root / "third_party" / "FireRedASR2S"
@@ -70,7 +71,22 @@ def main() -> None:
     model = None
     dtype_probe = None
     original_bf16_check = None
+    telemetry = {'audio_read_ms':0., 'features_ms':0., 'cpu_to_gpu_ms':0.,
+                 'encoder_ms':0., 'decode_ms':0., 'alignment_ms':0., 'batches':[],
+                 'warmup':'first_batch_included', 'oom_retries':0,'batch_retries':0}
+    restores=[]
+    def measure(owner, name, key, *, cuda=False):
+        original=getattr(owner,name)
+        def measured(*args,**kwargs):
+            if cuda:torch.cuda.synchronize()
+            tick=time.perf_counter()
+            try:return original(*args,**kwargs)
+            finally:
+                if cuda:torch.cuda.synchronize()
+                telemetry[key]+=(time.perf_counter()-tick)*1000
+        setattr(owner,name,measured);restores.append((owner,name,original))
     try:
+        torch.cuda.reset_peak_memory_stats()
         load_started = time.perf_counter()
         _emit("loading", python=sys.executable, model_path=str(Path(args.model_dir).resolve()), pid=os.getpid())
         # FireRed's config selects BF16 on newer CUDA cards, while torchaudio
@@ -90,29 +106,70 @@ def main() -> None:
             _emit("model_dtype", dtype=str(parameter.dtype), device=str(parameter.device))
         except Exception:
             pass
-        _emit("loaded", elapsed_ms=round((time.perf_counter() - load_started) * 1000.0, 3))
+        load_ms=(time.perf_counter()-load_started)*1000
+        _emit("loaded", elapsed_ms=round(load_ms,3))
+        import kaldiio
+        measure(kaldiio,'load_mat','audio_read_ms')
+        measure(model.model.encoder,'forward','encoder_ms',cuda=True)
+        measure(model.model.decoder,'batch_beam_search','decode_ms',cuda=True)
+        measure(model.model,'get_token_timestamp_torchaudio','alignment_ms',cuda=True)
+        measure(torch.Tensor,'cuda','cpu_to_gpu_ms',cuda=True)
+        extractor=model.feat_extractor
+        class TimedFeatures:
+            def __call__(self,*args,**kwargs):
+                tick=time.perf_counter();reading=telemetry['audio_read_ms']
+                try:return extractor(*args,**kwargs)
+                finally:telemetry['features_ms']+=(time.perf_counter()-tick)*1000-(telemetry['audio_read_ms']-reading)
+        model.feat_extractor=TimedFeatures()
         results = []
         inference_started = time.perf_counter()
-        for job in jobs:
-            value = model.transcribe([str(job.get("segment_id"))], [str(job["path"])])[0]
-            timestamps = []
-            for item in value.get("timestamp") or []:
-                if len(item) < 3:
-                    continue
-                token, start, end = item[0], float(item[1]), float(item[2])
-                if str(token).strip() and end > start:
-                    timestamps.append({"text": str(token), "start": start, "end": end})
-            results.append({
-                "segment_id": int(job["segment_id"]),
-                "text": str(value.get("text") or ""),
-                "confidence": float(value.get("confidence", 0.0) or 0.0),
-                "timestamp": timestamps,
-            })
+        batch_size=max(1,min(4,args.batch_size))
+        offset=0
+        while offset<len(jobs):
+            batch=jobs[offset:offset+batch_size];tick=time.perf_counter()
+            try:
+                values=model.transcribe([str(job['segment_id']) for job in batch],[str(job['path']) for job in batch])
+                if len(values)!=len(batch):
+                    raise RuntimeError('FireRed inference did not return every input chunk (possible caught CUDA failure)')
+            except (torch.cuda.OutOfMemoryError, RuntimeError) as exc:
+                if batch_size<=1:raise
+                batch_size=max(1,batch_size//2);telemetry['batch_retries']+=1
+                if 'out of memory' in str(exc).lower():telemetry['oom_retries']+=1
+                gc.collect();torch.cuda.empty_cache()
+                _emit('concurrency_reduced',batch_size=batch_size,error_type=type(exc).__name__)
+                continue
+            by_id={str(value.get('uttid')):value for value in values}
+            batch_rows=[]
+            for index,job in enumerate(batch):
+                value=by_id.get(str(job['segment_id']),values[index])
+                timestamps=[]
+                for item in value.get('timestamp') or []:
+                    if len(item)<3:continue
+                    token,start,end=item[0],float(item[1]),float(item[2])
+                    if str(token).strip() and end>start:timestamps.append({'text':str(token),'start':start,'end':end})
+                row={'segment_id':int(job['segment_id']),'text':str(value.get('text') or ''),
+                     'confidence':float(value.get('confidence',0.) or 0.),'timestamp':timestamps}
+                results.append(row)
+                batch_rows.append(dict(row,offset=job['offset'],duration=job['duration']))
+            offset+=len(batch)
+            elapsed_ms=(time.perf_counter()-tick)*1000
+            telemetry['batches'].append({'size':len(batch),'elapsed_ms':round(elapsed_ms,3)})
+            _emit('batch_completed',completed_chunks=offset,total_chunks=len(jobs),
+                processed_start=round(float(batch[0]['offset']),3),
+                processed_end=round(float(batch[-1]['offset'])+float(batch[-1]['duration']),3),
+                elapsed_ms=round(elapsed_ms,3),rows=batch_rows)
         if not any(item.get("timestamp") or item.get("text") for item in results):
             raise RuntimeError("FireRedASR2-AED returned no parsed output")
-        _atomic_write(Path(args.output), {"results": results, "load_ms": round((time.perf_counter() - load_started) * 1000.0, 3), "inference_ms": round((time.perf_counter() - inference_started) * 1000.0, 3)})
+        telemetry.update(device=str(next(model.model.parameters()).device),dtype=str(next(model.model.parameters()).dtype),
+            batch_size=batch_size,beam_size=3,coverage='full_audio_overlapping_windows',chunk_count=len(jobs),
+            chunk_seconds=[round(float(job['duration']),3) for job in jobs],
+            peak_allocated_bytes=torch.cuda.max_memory_allocated(),peak_reserved_bytes=torch.cuda.max_memory_reserved(),
+            first_result_ms=round(load_ms+telemetry['batches'][0]['elapsed_ms'],3))
+        _atomic_write(Path(args.output), {"results": results, "load_ms":round(load_ms,3),
+            "inference_ms":round((time.perf_counter()-inference_started)*1000,3),'telemetry':telemetry})
         _emit("completed", raw_result_count=len(results), parsed_segment_count=sum(bool(item.get("timestamp") or item.get("text")) for item in results))
     finally:
+        for owner,name,original in reversed(restores):setattr(owner,name,original)
         if dtype_probe is not None:
             functional, original = dtype_probe
             functional.forced_align = original

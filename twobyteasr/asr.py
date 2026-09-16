@@ -1422,6 +1422,10 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     validate_qwen_asr_endpoint(endpoint)
     requests_module = requests_module or requests_package
     wav_data = _pcm16_wav_bytes(audio)
+    request_token = get_runtime_context().cancellation_token
+    def check_request_cancelled():
+        if request_token is not None:request_token.raise_if_cancelled()
+        else:_raise_if_queue_cancelled()
     protocol = endpoint.get("protocol", "dashscope_multimodal")
     if protocol == "dashscope_multimodal":
         data_uri = "data:audio/wav;base64," + base64.b64encode(wav_data).decode("ascii")
@@ -1502,7 +1506,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     # 尊重 Retry-After），且全部请求过进程级自适应节流器——并发下也不会
     # 在限流窗口内连环撞墙（用户实录 590 块大面积 429 根因）。
     for attempt in range(6):
-        _raise_if_queue_cancelled()
+        check_request_cancelled()
         _ASR_API_THROTTLE.acquire()
         try:
             if is_openrouter_json:
@@ -1556,6 +1560,7 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                     json=body,
                     timeout=(10, 180),
                 )
+            check_request_cancelled()
             payload = response.json()
             if response.status_code == 200:
                 _ASR_API_THROTTLE.report_success()
@@ -1587,29 +1592,44 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         except Exception as exc:
             last_error = exc
         if attempt < 5:
-            time.sleep(min(20.0, 1.5 * (2 ** attempt)))
+            until=time.monotonic()+min(20.0,1.5*(2**attempt))
+            while time.monotonic()<until:
+                check_request_cancelled();time.sleep(min(.1,max(0.,until-time.monotonic())))
     raise RuntimeError(str(last_error or "ASR API 请求失败。"))
 
 
-def _transcribe_qwen_api(audio_path, chunks):
+def _transcribe_api_owned(audio_path, chunks, *, publish_primary=False):
+    from .asr_api_process import transcribe
+    return transcribe(audio_path,chunks,publish_primary=publish_primary)
+
+
+def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint=None, _context=None):
     from twobyteasr.llm_config import asr_api_display, qwen_asr_endpoint_from_settings
 
     runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
-    endpoint = qwen_asr_endpoint_from_settings(runtime_settings)
+    endpoint = _endpoint or qwen_asr_endpoint_from_settings(runtime_settings)
     display = asr_api_display(endpoint)
-    context = build_qwen_asr_context(audio_path)
+    context = _context if _context is not None else build_qwen_asr_context(audio_path)
     workers = max(1, min(6, int(CLOUD_BATCH_WORKERS), len(chunks)))
     started = time.perf_counter()
     results = [None] * len(chunks)
     print(f"   使用 {display}，{workers} 路并发转写短块...")
     pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="qwen-asr-api")
+    from .asr_progress import PrimaryProgress
+    progress = PrimaryProgress(audio_path,len(chunks),publish_primary=publish_primary)
     rate_limited = False
     failed_indices: set[int] = set()
     try:
-        futures = {
-            pool.submit(call_qwen_asr_api, item["audio"][0], context, endpoint=endpoint): index
-            for index, item in enumerate(chunks)
-        }
+        iterator = iter(enumerate(chunks))
+        futures = {}
+        def submit_next():
+            item = next(iterator, None)
+            if item is None:return
+            index, chunk = item
+            future = pool.submit(call_qwen_asr_api, chunk["audio"][0], context, endpoint=endpoint)
+            futures[future] = index
+            return future
+        for _ in range(workers):submit_next()
         # 轮询完成（与 run_parallel_stages 同款）：as_completed 的迭代本身
         # 会阻塞等待下一个 future，取消检查永远执行不到；这里在每轮等待
         # 前先检查取消，用户取消后 50ms 内即退出。
@@ -1622,7 +1642,9 @@ def _transcribe_qwen_api(audio_path, chunks):
                 continue
             for future in done:
                 pending.discard(future)
-                index = futures[future]
+                index = futures.pop(future)
+                next_future = submit_next()
+                if next_future is not None:pending.add(next_future)
                 try:
                     result = future.result()
                 except CancelledError:
@@ -1639,6 +1661,7 @@ def _transcribe_qwen_api(audio_path, chunks):
                     rows = _api_transcription_rows(result, chunks[index])
                     if rows:
                         results[index] = rows
+                    progress.complete(index, results[index] or [])
                     continue
                 if content_only(result):
                     results[index] = [
@@ -1648,6 +1671,7 @@ def _transcribe_qwen_api(audio_path, chunks):
                             "text": result,
                         }
                     ]
+                progress.complete(index,results[index] or [])
     except CancelledError:
         # P1-5：取消路径不等待在途 HTTP 请求（不再因 with 语义的
         # shutdown(wait=True) 阻塞最长 180 秒）。worker task
@@ -1701,6 +1725,9 @@ def _transcribe_qwen_api(audio_path, chunks):
             f"   [警告] {display}：{len(failed_indices)} 个短块最终失败"
             f"（约 {missing_ms / 1000:.0f} 秒素材无字幕，可重跑识别补齐）"
         )
+    for index, rows in enumerate(results):
+        if rows and index not in progress.completed:progress.complete(index,rows,force=index==len(results)-1)
+    progress.complete(max(progress.completed,default=0),[],force=True)
     references = [row for item in results if item for row in item]
     if not references:
         hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""
@@ -2245,7 +2272,7 @@ def transcribe_qwen_reference(
             return []
 
         if backend == "api":
-            return _transcribe_qwen_api(audio_path, chunks)
+            return _transcribe_api_owned(audio_path, chunks, publish_primary=api_primary)
         if backend != "local":
             return []
 
@@ -2388,7 +2415,8 @@ def write_pcm16_wav(path, audio):
         wav_file.writeframes(pcm.tobytes())
 
 
-def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, model_path, entrypoint):
+def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, model_path, entrypoint,
+                             input_text=None, event_handler=None):
     """Run a model worker and return parsed JSON plus process telemetry."""
     from twobyteasr.processes import popen_hidden_subprocess, stop_process_tree
 
@@ -2400,13 +2428,71 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
         command, purpose=f"{model_id} ASR worker", process_factory=subprocess.Popen,
         stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         encoding="utf-8", errors="replace", env=environment,
+        stdin=subprocess.PIPE if input_text is not None else None,
     )
+    # Drain both pipes continuously, publish completed work, and own cancellation.
+    import queue
+    from collections import deque
+    from .cache import record_run_event
+    lines=queue.Queue(maxsize=256)
+    record_run_event('asr_worker_started',backend=model_id.lower(),pid=process.pid)
+    stop_readers=threading.Event()
+    captured={'stdout':deque(maxlen=200),'stderr':deque(maxlen=200)}
+    def read_pipe(pipe,kind):
+        try:
+            for line in iter(pipe.readline,''):
+                while not stop_readers.is_set():
+                    try:lines.put((kind,line),timeout=.1);break
+                    except queue.Full:pass
+                if stop_readers.is_set():break
+        finally:pipe.close()
+    readers=[threading.Thread(target=read_pipe,args=(pipe,kind),daemon=True)
+             for pipe,kind in ((process.stdout,'stdout'),(process.stderr,'stderr'))]
+    for reader in readers:reader.start()
+    deadline=started_perf+max(60.,float(os.environ.get('TWOBYTEASR_ASR_WORKER_TIMEOUT','3600')))
     try:
-        stdout, stderr = process.communicate(timeout=max(60.0, float(os.environ.get("TWOBYTEASR_ASR_WORKER_TIMEOUT", "3600"))))
-    except subprocess.TimeoutExpired as exc:
+        if input_text is not None:
+            process.stdin.write(input_text)
+            process.stdin.close()
+        while process.poll() is None or any(t.is_alive() for t in readers) or not lines.empty():
+            _raise_if_queue_cancelled()
+            if time.perf_counter()>deadline:raise RuntimeError(f'{model_id} worker timeout')
+            try:kind,line=lines.get(timeout=.1)
+            except queue.Empty:continue
+            captured[kind].append(line)
+            if event_handler is not None and line.startswith('[2BYTEASR_API] '):
+                event_handler(json.loads(line[len('[2BYTEASR_API] '):]))
+                continue
+            marker='[2BYTEASR_FIRERED_AED] '
+            if line.startswith(marker):
+                try:event=json.loads(line[len(marker):])
+                except (ValueError,TypeError):continue
+                if event.get('event')=='batch_completed':
+                    record_run_event('asr_evidence_delta',backend='firered',state='provisional_evidence',
+                        worker_pid=process.pid,**{key:value for key,value in event.items() if key!='event'})
+                elif event.get('event') in {'loading','loaded','model_dtype','concurrency_reduced'}:
+                    record_run_event('asr_worker_progress',backend='firered',worker_pid=process.pid,
+                        worker_state=event['event'],**{key:value for key,value in event.items() if key!='event'})
+        _raise_if_queue_cancelled()
+    except BaseException:
+        # Windows venv launchers are parents of the actual Python worker.
+        # taskkill completion may precede descendant handle release.
+        import psutil
+        try:children=psutil.Process(process.pid).children(recursive=True)
+        except psutil.Error:children=[]
         stop_process_tree(process)
-        stdout, stderr = process.communicate()
-        raise RuntimeError(f"{model_id} worker timeout: {(stderr or exc.stderr or '')[-2000:]}") from None
+        _,pending_children=psutil.wait_procs(children,timeout=3)
+        for child in pending_children:
+            try:child.kill()
+            except psutil.NoSuchProcess:pass
+        if pending_children:psutil.wait_procs(pending_children,timeout=3)
+        raise
+    finally:
+        stop_readers.set()
+        for reader in readers:reader.join(timeout=5)
+        record_run_event('asr_worker_exited',backend=model_id.lower(),pid=process.pid,
+            returncode=process.poll(),readers_stopped=not any(t.is_alive() for t in readers))
+    stdout,stderr=''.join(captured['stdout']),''.join(captured['stderr'])
     elapsed_ms = (time.perf_counter() - started_perf) * 1000.0
     if process.returncode != 0:
         raise RuntimeError(f"{model_id} worker failed (exit {process.returncode}): {(stderr or stdout or '')[-3000:]}")
@@ -2423,6 +2509,9 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
         and "RuntimeError" in (stderr or "")
     )
     if model_id == "FIRERED":
+        record_run_event('firered_performance',load_ms=payload.get('load_ms'),
+            inference_ms=payload.get('inference_ms'),worker_elapsed_ms=elapsed_ms,
+            **dict(payload.get('telemetry') or {}))
         record_run_event(
             "FIRERED_RAW_SCHEMA",
             producer="firered_aed_worker",
@@ -2450,6 +2539,9 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
             "FIRERED_ALIGNMENT_DTYPE_SAMPLES": alignment_samples,
             "FIRERED_FORCED_ALIGN_ERROR": forced_align_error,
         } if model_id == "FIRERED" else {
+            'pid':process.pid,'device':'network','elapsed_ms':elapsed_ms,'result_rows':count,
+            'owned_process_exited':process.poll() is not None,
+        } if model_id == 'PRIMARY_API' else {
             "QWEN_PYTHON_EXECUTABLE": command[0],
             "QWEN_WORKER_ENTRYPOINT": entrypoint,
             "QWEN_MODEL_PATH": model_path,
@@ -2505,6 +2597,7 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir):
     if not os.path.isfile(runtime) or not os.path.isfile(worker):
         raise RuntimeError(f"FireRed worker runtime missing: python={runtime}, worker={worker}")
     with tempfile.TemporaryDirectory(prefix="firered_aed_worker_") as temp_dir:
+        segmentation_started=time.perf_counter()
         jobs = []
         offset = 0.0
         chunk_index = 0
@@ -2522,6 +2615,9 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir):
         Path(manifest).write_text(
             json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
         )
+        from .cache import record_run_event
+        record_run_event('firered_audio_prepared',elapsed_ms=round((time.perf_counter()-segmentation_started)*1000,3),
+            chunk_count=len(jobs),audio_seconds=audio_seconds,coverage='full_audio',batch_size=1)
         payload = _run_isolated_asr_worker(
             [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", firered_dir],
             output, model_id="FIRERED", audio_input="shared_audio", model_path=firered_dir,
@@ -2654,7 +2750,7 @@ def transcribe_firered_reference(audio_source, audio_seconds, *, beam_size=3, fo
         raise RuntimeError(
             f"FireRed-AED runtime missing: source={FIRERED_SOURCE_DIR!r}, model={firered_dir!r}"
         )
-    if getattr(sys, "frozen", False):
+    if getattr(sys, "frozen", False) or str(_legacy_runtime_value('PRIMARY_ASR_BACKEND','')) == 'api':
         audio = audio_source if not isinstance(audio_source, (str, bytes, os.PathLike)) else decode_audio_to_array(audio_source)
         try:
             return _transcribe_firered_worker(audio, min(float(audio_seconds), len(audio) / AUDIO_SAMPLE_RATE), firered_dir)

@@ -79,13 +79,14 @@ def test_api_primary_uses_10s_chunks(monkeypatch):
     """backend_override='api'（主力路径）必须用 10s 短块；复核保持 25s。"""
     captured = {}
 
-    def _fake_transcribe(audio_path, chunks):
+    def _fake_transcribe(audio_path, chunks, *, publish_primary=False):
+        captured['publish_primary'] = publish_primary
         captured["spans"] = [
             (round(c["start"], 3), round(c["end"], 3)) for c in chunks
         ]
         return [{"start": c["start"], "end": c["end"], "text": "文"} for c in chunks]
 
-    monkeypatch.setattr(asr, "_transcribe_qwen_api", _fake_transcribe)
+    monkeypatch.setattr(asr, "_transcribe_api_owned", _fake_transcribe)
     monkeypatch.setattr(asr, "decode_audio_to_array", lambda path: _audio(26.0))
     import subtitle_core
 
@@ -98,10 +99,12 @@ def test_api_primary_uses_10s_chunks(monkeypatch):
         "audio.wav", regions, shared_audio=None, backend_override="api"
     )
     assert captured["spans"] == [(0.0, 10.0), (10.0, 20.0), (20.0, 24.2)]
+    assert captured['publish_primary'] is True
 
     # 复核（无 override，backend=api）：保持 25s 上限，整块一行
     asr.transcribe_qwen_reference("audio.wav", regions, shared_audio=None)
     assert captured["spans"] == [(0.0, 24.2)]
+    assert captured['publish_primary'] is False
 
 
 def test_api_not_in_incremental_primary_backends():

@@ -457,6 +457,7 @@ def run_media_queue(
                         media_path, srt_path, run_options.output_review_track
                     )
                     media_status = "success"
+                    report_payload = {}
                     if os.path.isfile(report_json):
                         try:
                             report_payload = json.loads(
@@ -473,6 +474,10 @@ def run_media_queue(
                         if run_options.studio_project_path and len(normalized_paths) == 1
                         else canonical_project_path(media_path)
                     )
+                    outputs = report_payload.get('result',{}).get('outputs',{}) or report_payload.get('outputs',{})
+                    project_error = str(outputs.get('project_error') or '')
+                    if outputs.get('project'):
+                        project_candidate = Path(outputs['project'])
 
                     result = MediaResult(
                         media_path=media_path,
@@ -483,7 +488,8 @@ def run_media_queue(
                         review_path=review_path,
                         report_json_path=report_json if os.path.isfile(report_json) else "",
                         report_text_path=report_text if os.path.isfile(report_text) else "",
-                        project_path=str(project_candidate) if project_candidate.is_file() else "",
+                        project_path=str(project_candidate) if not project_error and project_candidate.is_file() else "",
+                        error=('工程交付失败，字幕输出已保存，可从结果页恢复：'+project_error) if project_error else '',
                         elapsed_seconds=float(elapsed),
                     )
                     results.append(result)

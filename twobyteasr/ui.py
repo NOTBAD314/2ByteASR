@@ -5176,6 +5176,11 @@ class MainWindow(QWidget):
         self.progress_bar.setValue(0)
         self.progress_bar.setTextVisible(False)
         layout.addWidget(self.progress_bar)
+        self.recognition_live_status = QLabel('等待真实识别结果；文字将在已完成批次返回后显示')
+        self.recognition_live_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.recognition_live_status.setWordWrap(True)
+        layout.addWidget(self.recognition_live_status)
+        self._recognition_live_work = {}
         self._progress_motion = QPropertyAnimation(self.progress_bar, b"value", self)
         self._progress_motion.setDuration(460)
         self._progress_motion.setEasingCurve(QEasingCurve.Type.OutCubic)
@@ -5480,6 +5485,10 @@ class MainWindow(QWidget):
         self.open_priority_review_button.hide()
         row.addWidget(self.open_priority_review_button)
         row.addWidget(self.open_studio_result_button)
+        self.recover_recognition_button = AnimatedButton('恢复已有识别结果…')
+        self.recover_recognition_button.setObjectName('softAction')
+        self.recover_recognition_button.clicked.connect(self._recover_recognition_output)
+        row.addWidget(self.recover_recognition_button)
         row.addWidget(open_subtitles)
         row.addWidget(open_reports)
         row.addStretch(1)
@@ -7932,6 +7941,9 @@ class MainWindow(QWidget):
             self._completed_stages.clear()
             self._skipped_stages = set()
             self._recognition_terminal = ''
+            self._recognition_live_work = {}
+            if hasattr(self,'recognition_live_status'):
+                self.recognition_live_status.setText('正在准备识别任务；临时转写将在实际批次完成后显示')
             self._failed_stages.clear()
             self.event_log.clear()
             self.console_log.clear()
@@ -8106,9 +8118,35 @@ class MainWindow(QWidget):
         elapsed = max(0, int(time.perf_counter() - self.started_at))
         minutes, seconds = divmod(elapsed, 60)
         self.stage_elapsed.setText(f"{minutes:02d}:{seconds:02d}")
+        work = getattr(self, '_recognition_live_work', {})
+        if work and hasattr(self,'recognition_live_status'):
+            now=time.monotonic()
+            self.recognition_live_status.setText('\n'.join(
+                row['label']+(f' · 距最近有效结果 {int(max(0,now-row["at"]))} 秒' if row['at'] else ' · 尚无转写结果')
+                for row in work.values()))
 
     def _handle_event(self, event):
-        if event.kind in {'studio_project_saving', 'studio_project_saved'}:
+        if event.kind in {'asr_progress','asr_evidence_delta','asr_worker_progress','asr_wait'}:
+            payload=event.payload; backend=str(payload.get('backend','asr'))
+            if event.kind=='asr_wait':
+                label=str(payload.get('message') or 'API请求进行中，等待真实返回')
+            elif event.kind=='asr_evidence_delta':
+                rows=payload.get('rows') or []
+                text=' / '.join(str(row.get('text',''))[:100] for row in rows[-2:])
+                label=(f'FireRed 独立临时证据 {payload.get("completed_chunks",0)}/{payload.get("total_chunks",0)} 批'
+                    f' · 音频 {payload.get("processed_start",0):.1f}–{payload.get("processed_end",0):.1f} 秒 · {text}')
+            elif event.kind=='asr_progress':
+                ranges=payload.get('processed_ranges_ms') or []
+                position=f' · 最近音频 {ranges[-1][0]/1000:.1f}–{ranges[-1][1]/1000:.1f} 秒' if ranges else ''
+                label=f'API 返回 {payload.get("completed_batches",0)}/{payload.get("total_batches",0)} 批 · {payload.get("cue_count",0)} 条临时转写'+position
+            else:
+                label='FireRed · '+{'loading':'正在加载模型','loaded':'模型加载完成，等待推理结果',
+                    'model_dtype':'设备与精度已确认','concurrency_reduced':'已降低批次并发，重试当前批次'}.get(payload.get('worker_state'),'准备中')
+            if not hasattr(self,'_recognition_live_work'):self._recognition_live_work={}
+            prior=self._recognition_live_work.get(backend,{})
+            self._recognition_live_work[backend]={'label':label,'at':time.monotonic() if event.kind in {'asr_progress','asr_evidence_delta'} else prior.get('at')}
+            self._update_progress_clock()
+        elif event.kind in {'studio_project_saving', 'studio_project_saved'}:
             label = '正在保存工程' if event.kind=='studio_project_saving' else '工程已保存，准备载入 Studio'
             self._append_feed('交付', label, BLUE)
             if getattr(self, '_studio_recognition_context', None):
@@ -8117,8 +8155,8 @@ class MainWindow(QWidget):
             if getattr(self, "_studio_recognition_context", None):
                 self.studio_page.apply_recognition_cue_delta(event.payload)
             cue_count = len(event.payload.get("cues", ()) or ())
-            label = "最终字幕" if event.payload.get("state") == "final" else "增量字幕"
-            self._append_feed(label, f"已接收 {cue_count} 条可编辑字幕", BLUE)
+            label = "最终字幕" if event.payload.get("state") == "final" else "临时转写（待校对）"
+            self._append_feed(label, f"已接收 {cue_count} 条", BLUE)
         elif event.kind == "stage_started":
             self._stage_total = max(1, event.stage_total)
             self._current_media_index = max(1, event.media_index)
@@ -8231,6 +8269,19 @@ class MainWindow(QWidget):
         dialog.finished.connect(clear_dialog)
         dialog.open()
 
+    def _recover_recognition_output(self):
+        report_path=getattr(self,'_last_recognition_report','')
+        if not report_path or not Path(report_path).is_file():
+            report_path,_=QFileDialog.getOpenFileName(self,'选择已有字幕任务报告','','任务报告 (*.json)')
+        if not report_path:return
+        try:
+            from .recognition_recovery import recover_report
+            path=recover_report(report_path)
+            self._last_studio_project=str(path)
+            self.open_studio_project(path,mode='edit',source='recognition_recovery')
+        except Exception as exc:
+            QMessageBox.warning(self,'恢复未完成',str(exc)+'\n原工程及字幕输出保持不变。')
+
     def _handle_result(self, result):
         self._release_run_state()
         self._progress_timer.stop()
@@ -8293,6 +8344,7 @@ class MainWindow(QWidget):
             self.result_icon.setPixmap(_icon('fa5s.exclamation-circle',AMBER).pixmap(QSize(72,72)))
         rows = []
         self._last_studio_project = ""
+        self._last_recognition_report = next((item.report_json_path for item in result.results if item.report_json_path),'')
         completion_theme = _active_theme_definition()
         for item in result.results:
             status_spec = {
@@ -8354,13 +8406,17 @@ class MainWindow(QWidget):
             # 任务通知，否则只剩藏在字幕列表里的芯片，用户无感知。
             self._show_task_notification(*_completion_notification_spec(result))
         if studio_context and result.successes:
-            target = str(studio_context.get("project_path", ""))
+            target = str(next((item.project_path for item in result.successes
+                if os.path.normcase(os.path.abspath(item.media_path)) == os.path.normcase(os.path.abspath(studio_context.get('media_path','')))),''))
             if target and any(
                 os.path.normcase(os.path.abspath(item.media_path))
                 == os.path.normcase(os.path.abspath(studio_context.get("media_path", "")))
                 for item in result.successes
             ):
                 QTimer.singleShot(0, lambda path=target: self._finish_studio_recognition(path))
+            elif not target:
+                self.studio_page.fail_recognition_runtime('字幕输出已保存，工程交付未完成；请在结果页点击“恢复已有识别结果”')
+                self._switch_page(2)
 
     def _handle_unexpected_error(self, message: str):
         self._release_run_state()
