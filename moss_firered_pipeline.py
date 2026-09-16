@@ -4330,11 +4330,15 @@ def process_media(
 
     if analysis_transcript:
         qwen_chunks = []
+        legacy.record_run_event('stage_skipped', index=6, total=stage_total,
+            label='独立文字复核', resource='未启用', reason='analysis_transcript')
     elif qwen_chunks is None and legacy.USE_QWEN_ASR_REFERENCE:
         qwen_chunks = run_qwen_stage()
     elif qwen_chunks is None:
         # 开关关闭时不执行 Qwen 阶段（含旧缓存命中），避免复用旧复核证据。
         qwen_chunks = []
+        legacy.record_run_event('stage_skipped', index=6, total=stage_total,
+            label='独立文字复核', resource='未启用', reason='review_backend_off')
     stage_index = 6
     segments = attach_qwen_review_evidence(segments, qwen_chunks, legacy)
     segments, _restored_dialogue_count = restore_qwen_supported_dialogue_segments(

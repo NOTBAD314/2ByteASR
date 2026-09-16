@@ -195,85 +195,94 @@ def complete_media_run(
             )
         )
 
+    def write_studio_project():
+        try:
+            from twobyteasr.studio_project import create_studio_outputs
+    
+            media_path = str(getattr(runtime_context, "media_path", "") or "")
+            if not media_path:
+                # Existing RuntimeContext versions do not own the media path. Derive it
+                # only when the legacy report has an active media record.
+                active_report = getattr(legacy.task_reporting, "_active_report", None) or {}
+                media_path = str(active_report.get("media", {}).get("path") or "")
+            if media_path:
+                report_json_path, _report_text_path = legacy.task_reporting.report_paths_for_media(
+                    media_path
+                )
+                output_details.update(
+                    create_studio_outputs(
+                        media_path,
+                        cues,
+                        txt_path=txt_path,
+                        srt_path=srt_path if include_srt else "",
+                        report_path=report_json_path,
+                        segments=segments,
+                        generation_metadata={
+                            "models": dict(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
+                            "model_statuses": dict(model_statuses or {}),
+                            "created_by": "2ByteASR recognition pipeline",
+                            "recognition_purpose": str(getattr(runtime_context, "recognition_purpose", "final") or "final"),
+                            "analysis_transcript": str(getattr(runtime_context, "recognition_purpose", "final") or "final") == "analysis",
+                            "asr_manifest_key": str(getattr(runtime_context, "asr_manifest_key", "") or ""),
+                            "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
+                            "speaker_recovery": dict(getattr(runtime_context, "speaker_recovery", {}) or {}),
+                            "terminology_status": dict(getattr(runtime_context,"terminology_status",{}) or {}),
+                            "polishing_summary": dict(getattr(runtime_context,"polishing_summary",{}) or {}),
+                        },
+                        glossary_ids=getattr(runtime_context, "enabled_glossary_ids", ()),
+                        target_project_path=str(
+                            getattr(runtime_context, "studio_project_path", "") or ""
+                        ),
+                    )
+                )
+                print(f"   [Subtitle Studio] {output_details['project']}")
+                provisional = list(getattr(runtime_context, "asr_provisional_cues", ()) or ())
+                if provisional:
+                    from twobyteasr.studio_project import load_project
+    
+                    completed_project = load_project(output_details["project"])
+                    legacy.record_run_event(
+                        "cue_delta",
+                        source_path=media_path,
+                        manifest_key=str(getattr(runtime_context, "asr_manifest_key", "") or ""),
+                        backend=str(getattr(legacy, "PRIMARY_ASR_BACKEND", "") or ""),
+                        chunk_index=-1,
+                        state="final",
+                        reused=False,
+                        cues=[
+                            {
+                                "id": cue.id,
+                                "start_ms": cue.start_ms,
+                                "end_ms": cue.end_ms,
+                                "text": cue.text,
+                                "speaker_id": cue.speaker_id,
+                                "style_id": cue.style_id,
+                                "state": "final",
+                            }
+                            for cue in completed_project.cues
+                        ],
+                        replacement_mapping=dict(
+                            completed_project.generation_metadata.get("asr_replacement_mapping", {})
+                        ),
+                    )
+        except Exception as exc:
+            print(f"   [警告] Subtitle Studio 项目初始化失败，原始 ASR 输出已保留：{exc}")
+            legacy.record_run_event("studio_project_failed", error=str(exc))
+
+    def deliver_outputs():
+        write_all_outputs()
+        legacy.record_run_event("studio_project_saving", project_path=str(getattr(runtime_context, "studio_project_path", "") or ""))
+        write_studio_project()
+        if output_details.get("project"):
+            legacy.record_run_event("studio_project_saved", project_path=output_details["project"], cue_count=len(cues))
+
     legacy.run_timed_stage(
         stage_index,
         stage_total,
         "写入输出文件" if include_srt else "写入 TXT 文稿",
         "磁盘",
-        write_all_outputs,
+        deliver_outputs,
     )
-    try:
-        from twobyteasr.studio_project import create_studio_outputs
-
-        media_path = str(getattr(runtime_context, "media_path", "") or "")
-        if not media_path:
-            # Existing RuntimeContext versions do not own the media path. Derive it
-            # only when the legacy report has an active media record.
-            active_report = getattr(legacy.task_reporting, "_active_report", None) or {}
-            media_path = str(active_report.get("media", {}).get("path") or "")
-        if media_path:
-            report_json_path, _report_text_path = legacy.task_reporting.report_paths_for_media(
-                media_path
-            )
-            output_details.update(
-                create_studio_outputs(
-                    media_path,
-                    cues,
-                    txt_path=txt_path,
-                    srt_path=srt_path if include_srt else "",
-                    report_path=report_json_path,
-                    segments=segments,
-                    generation_metadata={
-                        "models": dict(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
-                        "model_statuses": dict(model_statuses or {}),
-                        "created_by": "2ByteASR recognition pipeline",
-                        "recognition_purpose": str(getattr(runtime_context, "recognition_purpose", "final") or "final"),
-                        "analysis_transcript": str(getattr(runtime_context, "recognition_purpose", "final") or "final") == "analysis",
-                        "asr_manifest_key": str(getattr(runtime_context, "asr_manifest_key", "") or ""),
-                        "asr_provisional_cues": list(getattr(runtime_context, "asr_provisional_cues", ()) or ()),
-                        "speaker_recovery": dict(getattr(runtime_context, "speaker_recovery", {}) or {}),
-                        "terminology_status": dict(getattr(runtime_context,"terminology_status",{}) or {}),
-                        "polishing_summary": dict(getattr(runtime_context,"polishing_summary",{}) or {}),
-                    },
-                    glossary_ids=getattr(runtime_context, "enabled_glossary_ids", ()),
-                    target_project_path=str(
-                        getattr(runtime_context, "studio_project_path", "") or ""
-                    ),
-                )
-            )
-            print(f"   [Subtitle Studio] {output_details['project']}")
-            provisional = list(getattr(runtime_context, "asr_provisional_cues", ()) or ())
-            if provisional:
-                from twobyteasr.studio_project import load_project
-
-                completed_project = load_project(output_details["project"])
-                legacy.record_run_event(
-                    "cue_delta",
-                    source_path=media_path,
-                    manifest_key=str(getattr(runtime_context, "asr_manifest_key", "") or ""),
-                    backend=str(getattr(legacy, "PRIMARY_ASR_BACKEND", "") or ""),
-                    chunk_index=-1,
-                    state="final",
-                    reused=False,
-                    cues=[
-                        {
-                            "id": cue.id,
-                            "start_ms": cue.start_ms,
-                            "end_ms": cue.end_ms,
-                            "text": cue.text,
-                            "speaker_id": cue.speaker_id,
-                            "style_id": cue.style_id,
-                            "state": "final",
-                        }
-                        for cue in completed_project.cues
-                    ],
-                    replacement_mapping=dict(
-                        completed_project.generation_metadata.get("asr_replacement_mapping", {})
-                    ),
-                )
-    except Exception as exc:
-        print(f"   [警告] Subtitle Studio 项目初始化失败，原始 ASR 输出已保留：{exc}")
-        legacy.record_run_event("studio_project_failed", error=str(exc))
     elapsed = time.perf_counter() - started
     degraded = any(
         legacy.review_item_severity(item) in {"error", "warning"}

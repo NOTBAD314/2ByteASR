@@ -9,6 +9,15 @@ from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLayout, QHBoxLayout
 
 
+def project_file_identity(path):
+    """Atomic saves at the same path invalidate a previously loaded project."""
+    try:
+        stat = Path(path).stat()
+        return (stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns)
+    except OSError:
+        return None
+
+
 class StudioReadiness(QObject):
     loaded = Signal(int, object, str)
     player_loaded = Signal(int, object, str)
@@ -22,6 +31,7 @@ class StudioReadiness(QObject):
         self.active = False
         self.ready = False
         self.path = ''
+        self.loaded_file_identity = None
         self.profile = {}
         self.on_ready = None
         self.completed = set()
@@ -84,16 +94,23 @@ class StudioReadiness(QObject):
     def begin(self, path, *, skip_dirty_guard=False):
         page = self.page
         path = str(Path(path).resolve())
-        if self.ready and self.path == path and page.project is not None:
+        file_identity = project_file_identity(path)
+        if (self.ready and self.path == path and page.project is not None
+                and file_identity is not None and self.loaded_file_identity == file_identity):
             self.profile = {'kind': 'hot', 'total_ms': 0., 'stages_ms': {}, 'gui_gaps_ms': []}
             self._finish()
             return
+        if self.ready and self.path == path:
+            page._studio_trace('PROJECT_RELOAD_REQUIRED', project_path=path,
+                reason='saved_file_changed', previous_identity=self.loaded_file_identity,
+                current_identity=file_identity)
         if page.project is not None and not skip_dirty_guard:
             if not page.project_controller.dirty_guard.confirm('打开工程'):
                 return
         self.generation += 1
         epoch = self.generation
         self.path, self.active, self.ready = path, True, False
+        self.requested_file_identity = file_identity
         self.started = self.last_tick = time.perf_counter()
         self.profile = {'kind': 'warm' if getattr(self, '_ever_ready', False) else 'cold',
                         'stages_ms': {}, 'gui_gaps_ms': []}
@@ -238,6 +255,7 @@ class StudioReadiness(QObject):
                 self.label.setText(pending[0])
                 return
             self.active, self.ready = False, True
+            self.loaded_file_identity = self.requested_file_identity
             self._ever_ready = True
             self.timer.stop()
             self.profile['total_ms'] = round((time.perf_counter()-self.started)*1000, 3)
@@ -254,7 +272,7 @@ class StudioReadiness(QObject):
         self.timer.stop()
         self.steps = None
         self.profile['error'] = {'stage': stage, 'message': error}
-        self.label.setText(f'{stage}失败\n{error}')
+        self.label.setText(f'{stage}失败\n{error}\n工程文件仍保留，可重试载入：\n{self.path}')
         self.retry.show()
 
     def cancel(self):

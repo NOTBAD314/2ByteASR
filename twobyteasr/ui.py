@@ -3927,9 +3927,10 @@ class MainWindow(QWidget):
                 mode=str(mode),
                 project_path=str(project_path or ""),
             )
-        self._open_subtitle_studio(project_path, mode=mode)
+        self._open_subtitle_studio(project_path, mode=mode,
+            skip_dirty_guard=source == 'studio_recognition')
 
-    def _open_subtitle_studio(self, project_path=None, *, mode="edit"):
+    def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False):
         transition_started = time.perf_counter()
         # Resolve the Studio shell before changing the stack so the first
         # Studio paint already owns the final geometry.
@@ -3962,6 +3963,11 @@ class MainWindow(QWidget):
         if candidate and Path(candidate).is_file():
             def ready():
                 project = self.studio_page.project
+                if skip_dirty_guard:
+                    self._refresh_progress_cards()
+                    self.studio_page._studio_trace('RECOGNITION_LOADED', project_path=candidate,
+                        cue_count=len(project.cues) if project else 0,
+                        project_id=project.project_id if project else '')
                 profile_id = str(project.studio_state.get("profile_id", "")) if project else ""
                 profile = self.profile_store.get(profile_id)
                 if profile is not None:
@@ -3970,7 +3976,7 @@ class MainWindow(QWidget):
                     self.studio_page._activate_filter("priority")
                 elif mode == "render":
                     self.studio_page._open_render_dialog()
-            self.studio_page.open_project(candidate, on_ready=ready)
+            self.studio_page.open_project(candidate, on_ready=ready, skip_dirty_guard=skip_dirty_guard)
         else:
             self.studio_page.show_project_hub()
 
@@ -4044,6 +4050,9 @@ class MainWindow(QWidget):
     def _finish_studio_recognition(self, project_path: str) -> None:
         target = Path(str(project_path or ""))
         if not target.is_file():
+            self.progress_stage.setText('字幕已生成，工程载入失败')
+            self.progress_resource.setText(f'工程文件未找到：{target}；请从结果页打开已保存的字幕')
+            self._switch_page(2)
             return
         dialog = getattr(self, "_completion_dialog", None)
         if dialog is not None:
@@ -4088,6 +4097,10 @@ class MainWindow(QWidget):
             if box.clickedButton() is keep_button:
                 studio.note_recognition_kept_in_memory()
                 return
+        self.progress_stage.setText('正在载入 Studio')
+        self.progress_resource.setText(str(target))
+        self.studio_page._studio_trace('RECOGNITION_HANDOFF', project_path=str(target),
+            same_open=bool(same_open), edited_during_run=bool(edited_during_run))
         self.open_studio_project(target, mode="edit", source="studio_recognition")
 
     def _open_application_settings(self, initial_section=None):
@@ -5287,6 +5300,8 @@ class MainWindow(QWidget):
 
         self._active_stages = {}
         self._completed_stages = set()
+        self._skipped_stages = set()
+        self._recognition_terminal = ''
         self._failed_stages = set()
         self._stage_total = 11
         self._current_media_index = 1
@@ -7915,6 +7930,8 @@ class MainWindow(QWidget):
             self.started_at = time.perf_counter()
             self._active_stages.clear()
             self._completed_stages.clear()
+            self._skipped_stages = set()
+            self._recognition_terminal = ''
             self._failed_stages.clear()
             self.event_log.clear()
             self.console_log.clear()
@@ -8012,6 +8029,7 @@ class MainWindow(QWidget):
 
     def _refresh_progress_cards(self):
         language = getattr(self, "_ui_language", "zh")
+        terminal = getattr(self, '_recognition_terminal', '')
         phase_stages = (
             set(range(1, 8)),
             {8},
@@ -8022,14 +8040,20 @@ class MainWindow(QWidget):
         for index, (card, ids) in enumerate(zip(self.phase_cards, phase_stages)):
             if ids & self._failed_stages:
                 state = "failed"
-            elif ids <= self._completed_stages:
+            elif ids <= self._completed_stages or terminal in {'success', 'degraded_success'}:
                 state = "done"
             elif ids & active_ids:
                 state = "active"
             else:
                 state = "pending"
             card.set_state(state)
-        if active_ids:
+        if terminal:
+            self.running_indicator.set_running(False)
+            self.progress_stage.setText({'success':'完成','degraded_success':'完成，有需复核项',
+                'failed':'任务结束，有失败项','cancelled':'任务已取消'}.get(terminal,'任务结束'))
+            self.progress_resource.setText('字幕文件与工程交付状态见结果页')
+            self.active_tasks_label.setText('识别子任务已退出')
+        elif active_ids:
             focus_id = max(active_ids)
             focus = self._active_stages[focus_id]
             self.progress_stage.setText(translate(focus["label"], language))
@@ -8061,6 +8085,8 @@ class MainWindow(QWidget):
         media_index = max(1, self._current_media_index)
         fraction = ((media_index - 1) + finished / total_stages) / media_total
         value = max(0, min(1000, int(round(fraction * 1000))))
+        if terminal in {'success', 'degraded_success'}:
+            value = 1000
         if self.progress_bar.value() != value:
             self._progress_motion.stop()
             self._progress_motion.setStartValue(self.progress_bar.value())
@@ -8070,6 +8096,9 @@ class MainWindow(QWidget):
         self.progress_context.setText(
             f"素材 {media_index} / {media_total}  ·  已完成 {finished} / {total_stages} 个阶段"
         )
+        if terminal:
+            skipped = len(getattr(self, '_skipped_stages', ()))
+            self.progress_context.setText(f'任务已结束 · {finished - skipped} 个阶段完成 · {skipped} 个阶段不适用')
 
     def _update_progress_clock(self):
         if not self.started_at:
@@ -8079,7 +8108,12 @@ class MainWindow(QWidget):
         self.stage_elapsed.setText(f"{minutes:02d}:{seconds:02d}")
 
     def _handle_event(self, event):
-        if event.kind == "cue_delta":
+        if event.kind in {'studio_project_saving', 'studio_project_saved'}:
+            label = '正在保存工程' if event.kind=='studio_project_saving' else '工程已保存，准备载入 Studio'
+            self._append_feed('交付', label, BLUE)
+            if getattr(self, '_studio_recognition_context', None):
+                self.studio_page.set_recognition_runtime_stage(label, str(event.payload.get('project_path','')))
+        elif event.kind == "cue_delta":
             if getattr(self, "_studio_recognition_context", None):
                 self.studio_page.apply_recognition_cue_delta(event.payload)
             cue_count = len(event.payload.get("cues", ()) or ())
@@ -8106,10 +8140,15 @@ class MainWindow(QWidget):
                 else:
                     stage = "准备模型"
                 self.studio_page.set_recognition_runtime_stage(stage, label)
-        elif event.kind == "stage_completed":
+        elif event.kind in {"stage_completed", "stage_skipped"}:
             self._active_stages.pop(event.stage_index, None)
             self._completed_stages.add(event.stage_index)
-            self._append_feed("完成", f"{event.label} · {event.elapsed_seconds:.1f} 秒", GREEN)
+            if event.kind == 'stage_skipped':
+                if not hasattr(self, '_skipped_stages'):self._skipped_stages=set()
+                self._skipped_stages.add(event.stage_index)
+                self._append_feed('跳过', f'{event.label} · 本次配置不适用', BLUE)
+            else:
+                self._append_feed("完成", f"{event.label} · {event.elapsed_seconds:.1f} 秒", GREEN)
         elif event.kind in {"stage_failed", "media_failed"}:
             if event.stage_index:
                 self._active_stages.pop(event.stage_index, None)
@@ -8196,7 +8235,11 @@ class MainWindow(QWidget):
         self._release_run_state()
         self._progress_timer.stop()
         self.result_exit_code = result.exit_code
-        self.progress_bar.setValue(1000)
+        self._recognition_terminal = ('failed' if result.failures else 'cancelled' if result.cancelled
+            else 'degraded_success' if any(item.status=='degraded_success' for item in result.results) else 'success')
+        self._active_stages.clear()
+        if hasattr(self, '_progress_motion'):self._progress_motion.stop()
+        self._refresh_progress_cards()
         self.workflow.set_active(3, finished=True)
         success_count = len(result.successes)
         failure_count = len(result.failures)
@@ -8206,7 +8249,8 @@ class MainWindow(QWidget):
         elif cancel_count:
             color, icon_name, title = AMBER, "fa5s.stop-circle", "任务已取消"
         else:
-            color, icon_name, title = GREEN, "fa5s.check-circle", "字幕生成完成"
+            color, icon_name, title = GREEN, "fa5s.check-circle", (
+                '完成，有需复核项' if self._recognition_terminal=='degraded_success' else '字幕生成完成')
         self.result_icon.setPixmap(_icon(icon_name, color).pixmap(QSize(72, 72)))
         self.result_title.setText(title)
         self.result_summary.setText(
@@ -8253,6 +8297,7 @@ class MainWindow(QWidget):
         for item in result.results:
             status_spec = {
                 "success": ("完成", completion_theme.success, completion_theme.accent_soft),
+                "degraded_success": ("完成，有需复核项", completion_theme.warning, completion_theme.warning_soft),
                 "failed": ("失败", completion_theme.danger, completion_theme.danger_soft),
                 "cancelled": ("取消", completion_theme.warning, completion_theme.warning_soft),
                 "skipped": ("跳过", completion_theme.focus, completion_theme.selected),
@@ -8265,6 +8310,7 @@ class MainWindow(QWidget):
                 self._last_srt_dir = str(Path(item.srt_path).parent)
             if getattr(item, "project_path", "") and Path(item.project_path).is_file():
                 self._last_studio_project = item.project_path
+                details.append(f'工程（可重新载入）：{html.escape(item.project_path)}')
             if item.report_text_path:
                 details.append(f"报告：{html.escape(item.report_text_path)}")
             if item.error:

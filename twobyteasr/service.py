@@ -539,7 +539,8 @@ def run_media_queue(
             total_elapsed = time.perf_counter() - queue_started
             legacy.record_run_event(
                 "run_completed",
-                success_count=sum(item.status == "success" for item in results),
+                success_count=sum(item.status in {"success", "degraded_success"} for item in results),
+                degraded_count=sum(item.status == "degraded_success" for item in results),
                 failure_count=sum(item.status == "failed" for item in results),
                 cancelled_count=sum(item.status == "cancelled" for item in results),
                 skipped_count=sum(item.status == "skipped" for item in results),

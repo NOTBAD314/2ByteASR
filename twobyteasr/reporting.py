@@ -130,6 +130,12 @@ def record_media_event(event, **payload):
             _active_report["stages"].append(
                 {"index": payload.get("index"), "label": payload.get("label"), "resource": payload.get("resource"), "status": "running"}
             )
+        elif event == 'stage_skipped':
+            _active_report['stages'].append({
+                'index': payload.get('index'), 'label': payload.get('label'),
+                'resource': payload.get('resource'), 'status': 'skipped',
+                'reason': payload.get('reason', 'not_applicable'), 'elapsed_seconds': 0.0,
+            })
         elif event in {"stage_completed", "stage_failed", "stage_cancelled"}:
             for stage in reversed(_active_report["stages"]):
                 if stage.get("label") == payload.get("label") and stage.get("status") == "running":

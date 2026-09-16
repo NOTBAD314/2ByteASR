@@ -196,6 +196,24 @@ def _release_after_result(window):
     )
 
 
+def test_degraded_completion_keeps_studio_handoff(window, monkeypatch, tmp_path):
+    import json
+    target = tmp_path / 'recovered.2byteproj'
+    target.write_text('{}')
+    report = tmp_path / 'report.json'
+    report.write_text(json.dumps({'status': 'degraded_success', 'result': {'cue_count': 1127},
+        'polishing_summary': {'success_batches': 54, 'success_cues': 858, 'fallback_cues': 0},
+        'review_severity_counts': {'warning': 3, 'review': 68}}))
+    window._studio_recognition_context = {'media_path': 'dummy.mp4', 'project_path': str(target)}
+    calls = []
+    monkeypatch.setattr(window, '_finish_studio_recognition', calls.append)
+    window._handle_result(QueueResult((MediaResult('dummy.mp4', 'degraded_success',
+        project_path=str(target), report_json_path=str(report)),), 637.847))
+    app.processEvents()
+    assert calls == [str(target)]
+    assert not window._run_in_progress
+
+
 def test_case_a_second_start_during_preparation_is_rejected(window, monkeypatch):
     """Case A：第一次进入配置准备阶段，第二次立即调用 → 拒绝。"""
     enter = threading.Event()
