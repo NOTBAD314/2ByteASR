@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-6'
+VERSION='caption-creative-source-7'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -312,7 +312,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .web_theme_fonts import FONT_FILES
     from .font_system import windows_font_family_names
     from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY
-    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE
+    from .caption_art_guidance import ART_METHOD,MINECRAFT_METHOD,SAFE_TEXTURE_EXAMPLE,COMPOSED_OBJECT_EXAMPLE
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
     raw=instruction if raw_user_prompt is None else raw_user_prompt
@@ -347,7 +347,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt='先独立创作三个完整动态作品：主题辨识、主体轮廓、材质层次与动作因果优先；再把真实中文纳入构图，最后适配长短句。复杂度不作为审美扣分。分别写艺术契约、设计和入场/持续/出场分镜，再提供完整HTML/CSS与GSAP MotionSpec。只输出一个JSON对象。\n'
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
-    prompt+='\n完整作品设计方法：'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE
+    prompt+='\n完整作品设计方法：'+ART_METHOD+'\n'+SAFE_TEXTURE_EXAMPLE+'\n'+COMPOSED_OBJECT_EXAMPLE
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
