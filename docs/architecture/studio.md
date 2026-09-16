@@ -444,6 +444,8 @@ LIVE保留整个构图，物理viewport超过960×540等量面积时整体缩放
 
 文本显示补充：ResolvedCaptionStyle在字体加载后按安全宽度软换行，保存的cue原文/字号/时间不变，显式换行保留；Qt/ASS/Remotion使用同一显示文本。HTML以已加载字体和作者明确文本区域完成一次稳定排版，忽略临时收缩宽度，播放tick不重新测量。默认不透明正文先描边后填充，避免Cubic11细笔画被居中描边覆盖；作者显式paint-order/透明填充仍保留。
 
+2026-09-16定高文本区域补充：仅HTML作者明确height或绝对top+bottom限定的区域，长句换行仍超高时，字体屏障中一次性搜索可容纳的显示字号，按比例适配字距/描边并保留原行高比例；auto-height仍保留作者字号，替换短句重新取作者字号。保存数据不变，不改构图/动作或在播放中缩放。超出最低可读字号仍放不下则caption_layout.overflow并拒绝验证，不能靠部分可见像素通过。详见[ADR0040](../adr/0040-bounded-authored-text-well.md)。
+
 cue.transform.web_placement是可选归一化位置；旧position_x/y按PlayRes只读兼容。VisualCueSnapshot.layout.webPlacement传到LIVE configure/live_text与Remotion WebThemeCue，HTML档案亦用同一webThemeClock.js。宿主subtitle-placement与作者theme-motion/wt-cue分层，位置变更不再被播放时丢弃。见[ADR-0018](../adr/0018-web-subtitle-placement.md)；真实Studio/成片门进度以当前活计划为准。
 
 ## 独立预览合成与filmstrip（2026-09-10）

@@ -22,5 +22,7 @@ def composed_text_probe(session, visible_png, diagnostics):
         changed=int((crop>8).sum())
         rows.append(dict(text=run['text'],changed_pixels=changed,
             contributing=changed>=max(3,int(w*h*.002))))
+    layout_overflow=bool(diagnostics.get('caption_layout',{}).get('overflow'))
     return dict(method='same-time semantic text hidden/restored, premultiplied RGBA difference',
-        changed_pixels=int((delta>8).sum()),runs=rows,passed=bool(rows) and all(r['contributing'] for r in rows))
+        changed_pixels=int((delta>8).sum()),runs=rows,layout_overflow=layout_overflow,
+        passed=bool(rows) and not layout_overflow and all(r['contributing'] for r in rows))

@@ -104,6 +104,26 @@ def test_max_content_well_does_not_round_short_caption_into_two_lines(renderer):
     assert d['caption_layout']['fitted'][0]['fontSize']==32
 
 
+def test_fixed_height_well_fits_long_text_then_restores_short_size(renderer):
+    _,theme=fixture('')
+    theme['cueHtml']='<div class="plaque"><div class="caption" data-semantic-text="true">{{text}}</div></div>'
+    theme['cueCss']='.plaque{position:absolute;left:100px;top:200px;width:600px;height:180px;overflow:hidden}.caption{position:absolute;inset:20px;display:flex;align-items:center;justify-content:center;font-family:var(--wt-font);font-size:var(--wt-size);line-height:1.2;color:white;text-align:center}'
+    before=deepcopy(theme)
+    text='就算这句话很长也应该完整呈现每一个中文字，不应裁掉后半句，这是最后六个字'
+    renderer.live_set(theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False),width=1920,height=1080)
+    png=renderer.live_pause(cue_ms=1500,stage_ms=1500)
+    diagnostic=renderer._live_request({'type':'live_diagnostics'},timeout=10)['diagnostics']
+    layout=diagnostic['caption_layout'];box=Image.open(BytesIO(png)).getchannel('A').getbbox()
+    assert not layout['overflow'] and layout['fitted'][0]['fontSize']<90
+    assert box and box[1]>=220 and box[3]<=360
+    assert diagnostic['cue_text'].replace('\n','')==text
+    renderer.live_text(text='短句',speaker='',duration_ms=3000)
+    renderer.live_pause(cue_ms=1500,stage_ms=1500)
+    short=renderer._live_request({'type':'live_diagnostics'},timeout=10)['diagnostics']['caption_layout']
+    assert short['fitted'][0]['fontSize']==90 and not short['overflow']
+    assert theme==before
+
+
 def test_theme_own_font_does_not_inherit_another_faces_weight():
     look=effective_appearance({'appearance':{'fontFamily':'Source Han Sans SC Heavy','bold':False}})
     assert look['fontWeight']==900

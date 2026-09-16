@@ -35,7 +35,7 @@
         // mascot. Use its real layout width, not the whole video safe width.
         // A stroke layer is often a max-content grid item. Its own width
         // can exceed the authored text well, so include bounded ancestors.
-        let usable=available, parent=node.parentElement;
+        let usable=available, height=Infinity, parent=node.parentElement;
         while(parent && parent!==root){
           // Ignore shrink-to-fit widths: their pre-wrap width may have been
           // resolved using a temporary face. Only authored bounded wells
@@ -43,8 +43,18 @@
           const typed=parent.computedStyleMap?.();
           const width=String(typed?.get('width')||'auto');
           const maxWidth=String(typed?.get('max-width')||'none');
+          const parentStyle=getComputedStyle(parent);
+          const authoredHeight=String(typed?.get('height')||'auto');
+          const insetHeight=['absolute','fixed'].includes(parentStyle.position)
+            && parentStyle.top!=='auto' && parentStyle.bottom!=='auto';
+          if(parent.clientHeight>0 && (insetHeight || !['auto','max-content','min-content','fit-content'].includes(authoredHeight))){
+            const resolvedHeight=parseFloat(parentStyle.height);
+            const verticalInset=parentStyle.boxSizing==='border-box'
+              ? ['paddingTop','paddingBottom','borderTopWidth','borderBottomWidth'].reduce((sum,key)=>sum+(parseFloat(parentStyle[key])||0),0) : 0;
+            height=Math.min(height,Number.isFinite(resolvedHeight) ? resolvedHeight-verticalInset
+              : parent.clientHeight-(parseFloat(parentStyle.paddingTop)||0)-(parseFloat(parentStyle.paddingBottom)||0));
+          }
           if(parent.clientWidth>0 && (!['auto','max-content','min-content','fit-content'].includes(width)||maxWidth!=='none')){
-            const parentStyle=getComputedStyle(parent);
             // clientWidth is integer-rounded: subtracting fractional padding
             // from it can make a two-character max-content well wrap by .02px.
             const resolvedWidth=parseFloat(parentStyle.width);
@@ -59,7 +69,8 @@
           }
           parent=parent.parentElement;
         }
-        return {node,family,size,spacing,measured,usable};
+        return {node,family,size,authoredSize:size,spacing,measured,usable,height,
+          lineRatio:(parseFloat(css.lineHeight)||size*1.2)/size,stroke:parseFloat(css.webkitTextStrokeWidth)||0};
       });
       for(const row of records){
         for(const [key,value] of Object.entries({whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'anywhere',
@@ -72,6 +83,30 @@
         if(css.paintOrder==='normal' && css.webkitTextFillColor!=='transparent' && css.webkitTextFillColor!=='rgba(0, 0, 0, 0)')
           row.node.style.paintOrder='stroke fill';
       }
+      // Only bounded authored text wells may reduce display size. Auto-height
+      // captions retain the requested size and soft-wrap as before. Measure
+      // layout dimensions (not animated/transformed screen bounds), once per
+      // text replacement, with no mutation of source, layout or motion tracks.
+      for(const row of records){
+        if(!Number.isFinite(row.height) || row.node.offsetHeight<=row.height+.5)continue;
+        const setSize=size=>{
+          const ratio=size/row.authoredSize;
+          row.node.style.fontSize=`${size}px`;
+          row.node.style.lineHeight=String(row.lineRatio);
+          row.node.style.letterSpacing=`${row.spacing*ratio}px`;
+          row.node.style.webkitTextStrokeWidth=`${row.stroke*ratio}px`;
+        };
+        let low=Math.min(row.size,Math.max(8,(scope?.clientHeight||1080)/1080*16)),high=row.size;
+        setSize(low);
+        if(row.node.offsetHeight<=row.height+.5){
+          for(let i=0;i<12;i++){
+            const mid=(low+high)/2;setSize(mid);
+            if(row.node.offsetHeight<=row.height+.5 && row.node.scrollWidth<=row.node.clientWidth+1)low=mid;
+            else high=mid;
+          }
+        }
+        row.size=low;setSize(low);
+      }
       // Resolve once behind the font barrier, never during playback ticks.
       // A Range reports actual rendered line boxes, including per-word spans.
       for(const row of records){
@@ -80,8 +115,10 @@
         row.width=row.node.getBoundingClientRect().width;
       }
       const result={fontLoaded:loaded,lineCount:Math.max(0,...records.map(row=>row.lines)),maxWidth:available,
-        overflow:records.some(row=>row.node.scrollWidth>row.node.clientWidth+1),
-        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,width:row.width,unwrappedWidth:row.measured,lineCount:row.lines})),locked:true};
+        overflow:records.some(row=>row.node.scrollWidth>row.node.clientWidth+1 || row.node.offsetHeight>row.height+.5),
+        fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,authoredFontSize:row.authoredSize,
+          height:row.node.offsetHeight,maxHeight:Number.isFinite(row.height)?row.height:null,
+          width:row.width,unwrappedWidth:row.measured,lineCount:row.lines})),locked:true};
       root.__captionLayout=result;
       root.style.visibility='';
       return result;
