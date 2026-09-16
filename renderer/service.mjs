@@ -742,6 +742,7 @@ const handleMessage = async (message) => {
       viewport: [innerWidth, innerHeight],
       dpr: devicePixelRatio,
       fonts_ready: document.fonts.status==='loaded',
+      caption_layout: document.querySelector('.wt-cue')?.__captionLayout || null,
       cue_text: document.querySelector('.wt-cue')?.textContent || '',
       semantic_text_runs: (() => {
         const cue=document.querySelector('.wt-cue');if(!cue)return [];

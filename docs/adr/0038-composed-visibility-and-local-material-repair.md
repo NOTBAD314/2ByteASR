@@ -17,3 +17,5 @@ bc35原始A的MaterialContract.selectors[0]=.pixel-block在CSS中存在，但HTM
 保持段和50–100ms首尾新增真实浏览器合成探针：同一时刻隐藏语义正文、截图、恢复，对预乘RGBA差分，捕捉祖先opacity、clip、mask使正文没有像素贡献的情况。它是不可见检测，不把有像素贡献冒称视觉可读。2026-09-16 composed-visibility 七项真实browser试验通过（合法入场首帧为空、保持段、父隐藏、clip空、mask空、50ms首尾）；Astra仍承担配色、比例及局部遮字的视觉检查。
 
 初步证据：bc35-before/after保留原件SHA；作者修复与管线32项回归通过；人工校准主题worker/生产三关键帧MAE=0，50/100ms首尾可读；r3九帧worker/生产最大MAE约0.000162且Astra直接看图重现大底板/压字。还不代表Studio与新EXE闭环已完成。
+
+共享排版的正文及装饰副本可用宽度须按祖先实际content box计算，扣除padding和border，并允许不足1px的浏览器舍入误差；不能将clientWidth的padding区域当作正文宽度。不修改原主题源码、字体或字号。诊断暴露caption_layout，结合实际长短句原图复验；像素贡献探针本身不能证明每个字都未被裁切。

@@ -75,6 +75,35 @@ def test_entire_cue_and_smaller_preview_keep_geometry(tmp_path,renderer):
     assert all(run['fontSize']=='90px' for run in diagnostic['semantic_text_runs'])
 
 
+def test_padded_text_well_and_decorative_copy_share_readable_width(renderer):
+    _,theme=fixture('')
+    theme['appearance'].update(fontFamily='Cubic 11',fontWeight=400,fontSize=48)
+    theme['cueHtml']='<div class="well"><div class="main" data-semantic-text="true">{{text}}</div><div class="copy" aria-hidden="true">{{text}}</div></div>'
+    theme['cueCss']='.well{position:absolute;left:3%;width:94%;bottom:8%;padding:18px 50px;border:4px solid #333;overflow:hidden}.main,.copy{font-family:var(--wt-font);font-size:var(--wt-size);line-height:1.2;color:#00ff00}.copy{position:absolute;top:18px;left:50px;opacity:.1}'
+    text='就算这句话很长也应该完整呈现每一个中文字，不应裁掉后半句，这是最后六个字'
+    renderer.live_set(theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False),width=1280,height=720)
+    renderer.live_pause(cue_ms=1500,stage_ms=1500)
+    d=renderer._live_request({'type':'live_diagnostics'},timeout=10)['diagnostics']
+    # 94vw minus the two borders and actual horizontal padding; both the
+    # reading layer and the absolute-positioned copy must wrap inside it.
+    assert len(d['caption_layout']['fitted'])==2
+    assert all(r['width']<=1096 for r in d['caption_layout']['fitted'])
+    assert {r['lineCount'] for r in d['caption_layout']['fitted']}=={2}
+    assert not d['caption_layout']['overflow']
+
+
+def test_max_content_well_does_not_round_short_caption_into_two_lines(renderer):
+    _,theme=fixture('')
+    theme['appearance'].update(fontFamily='Cubic 11',fontWeight=400,fontSize=48)
+    theme['cueHtml']='<div class="well"><div class="main">{{text}}</div></div>'
+    theme['cueCss']='.well{position:absolute;left:3%;bottom:8%;width:max-content;max-width:94%;padding:1.2vh 2.2vh;border:4px solid #333}.main{font-family:var(--wt-font);font-size:var(--wt-size);line-height:1.2;color:#00ff00}'
+    renderer.live_set(theme_archive_html(theme,sample_text='短句',duration_seconds=.05,auto_replay=False),width=1280,height=720)
+    renderer.live_pause(cue_ms=0,stage_ms=0)
+    d=renderer._live_request({'type':'live_diagnostics'},timeout=10)['diagnostics']
+    assert d['caption_layout']['lineCount']==1
+    assert d['caption_layout']['fitted'][0]['fontSize']==32
+
+
 def test_theme_own_font_does_not_inherit_another_faces_weight():
     look=effective_appearance({'appearance':{'fontFamily':'Source Han Sans SC Heavy','bold':False}})
     assert look['fontWeight']==900

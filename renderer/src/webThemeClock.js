@@ -43,8 +43,20 @@
           const typed=parent.computedStyleMap?.();
           const width=String(typed?.get('width')||'auto');
           const maxWidth=String(typed?.get('max-width')||'none');
-          if(parent.clientWidth>0 && (!['auto','max-content','min-content','fit-content'].includes(width)||maxWidth!=='none'))
-            usable=Math.min(usable,parent.clientWidth);
+          if(parent.clientWidth>0 && (!['auto','max-content','min-content','fit-content'].includes(width)||maxWidth!=='none')){
+            const parentStyle=getComputedStyle(parent);
+            // clientWidth is integer-rounded: subtracting fractional padding
+            // from it can make a two-character max-content well wrap by .02px.
+            const resolvedWidth=parseFloat(parentStyle.width);
+            const inset=parentStyle.boxSizing==='border-box'
+              ? ['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth'].reduce((sum,key)=>sum+(parseFloat(parentStyle[key])||0),0) : 0;
+            const contentWidth=Number.isFinite(resolvedWidth) ? resolvedWidth-inset
+              : parent.clientWidth-(parseFloat(parentStyle.paddingLeft)||0)-(parseFloat(parentStyle.paddingRight)||0);
+            // Used CSS widths are rounded again at subpixel layout boundaries.
+            // A subpixel allowance prevents an otherwise fitting final glyph
+            // from wrapping; this never grants an extra whole glyph of width.
+            usable=Math.min(usable,Math.max(1,Math.ceil(contentWidth)));
+          }
           parent=parent.parentElement;
         }
         return {node,family,size,spacing,measured,usable};
