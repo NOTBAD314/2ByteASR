@@ -13,18 +13,38 @@ def material_binding_issues(contract, source):
     html, css = source.get('cueHtml', ''), source.get('cueCss', '')
     css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
     declarations = list(css_values(css))
+    from .theme_dom import ThemeDOM
+    dom=ThemeDOM(html)
+    # SVG presentation attributes are real paint, not missing CSS. Recognize
+    # them only on SVG geometry/inheritable SVG containers; the normal HTML
+    # sanitizer still validates every attribute and URL before rendering.
+    svg_tags={'svg','g','path','rect','circle','ellipse','line','polyline','polygon'}
+    painted=set()
+    for node,row in enumerate(dom.rows):
+        if row['tag'] not in svg_tags:continue
+        parent=node
+        resolved={}
+        while parent is not None and dom.rows[parent]['tag'] in svg_tags:
+            attrs=dom.rows[parent]['attrs']
+            for prop in ('fill','stroke'):
+                if prop in attrs and prop not in resolved:resolved[prop]=str(attrs[prop]).strip().casefold()
+            parent=dom.rows[parent]['parent']
+        if any(value not in ('','none','transparent') for value in resolved.values()):painted.add(node)
+    for node in tuple(painted):
+        parent=dom.rows[node]['parent']
+        while parent is not None and dom.rows[parent]['tag'] in {'g','svg'}:
+            painted.add(parent);parent=dom.rows[parent]['parent']
+    styled=set(painted)
+    for declaration in declarations:
+        for rule in declaration['selector'].split(','):
+            matched = dom.targets(re.sub(r'::(?:before|after)$', '', rule.strip()))
+            if matched:styled.update(matched)
     issues = []
     for index, selector in enumerate(contract.get('selectors', [])):
         targets = selector_targets(html, selector)
         related = [d for d in declarations if selector in [s.strip() for s in d['selector'].split(',')]]
         # Shared, compound and ancestor rules are valid when they style the
         # bound node. Substring occurrences in comments/values are not proof.
-        styled = set()
-        for declaration in declarations:
-            for rule in declaration['selector'].split(','):
-                matched = selector_targets(html, re.sub(r'::(?:before|after)$', '', rule.strip()))
-                if matched:
-                    styled.update(matched)
         actual = None
         if targets is None:
             actual = f'{selector!r} 使用了未支持的材质绑定语法'

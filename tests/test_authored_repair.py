@@ -241,6 +241,18 @@ def test_selector_conversion_preserves_exact_nodes_and_never_chooses_parent():
     assert equivalent_motion_selector(ambiguous,'.shard.left') is None
 
 
+def test_svg_presentation_paint_is_material_without_redundant_css():
+    from twobyteasr.material_contract import validate_material_bindings
+    contract={'selectors':['.soil','.grain']}
+    validate_material_bindings(contract,dict(cueHtml='<svg viewBox="0 0 80 80"><polygon class="soil" points="0,0 80,0 80,80" fill="#845632"/><g fill="#654321"><rect class="grain" width="8" height="8"/></g></svg>',cueCss=''))
+    validate_material_bindings({'selectors':['.soil']},dict(cueHtml='<svg><g class="soil"><path d="M0 0H80V40Z" fill="#845632"/></g></svg>',cueCss=''))
+    for markup in ('<div class="soil" fill="#845632"></div>',
+                   '<svg><rect class="soil" fill="none"/></svg>',
+                   '<svg fill="#845632"><rect class="soil" fill="none"/></svg>',
+                   '<svg><rect class="soil"/></svg>'):
+        with pytest.raises(ValueError):validate_material_bindings({'selectors':['.soil']},dict(cueHtml=markup,cueCss=''))
+
+
 def test_html_collects_all_unsupported_parts_and_accepts_safe_serialization():
     from twobyteasr.authored_html import html_problems,html_signature
     from twobyteasr.web_theme import sanitize_html

@@ -9,7 +9,7 @@ class ThemeDOM(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         index=len(self.rows);attrs=dict(attrs)
-        self.rows.append(dict(tag=tag,classes=set(attrs.get('class','').split()),
+        self.rows.append(dict(tag=tag,attrs=attrs,classes=set(attrs.get('class','').split()),
             parent=self.stack[-1] if self.stack else None))
         if tag not in ('br','hr','img','input','meta','link'):self.stack.append(index)
 
