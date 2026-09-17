@@ -104,4 +104,11 @@
   - `scripts/verify_flv_optimized_media.py`（32min FLV）17 项检查全过：remux 1.0s/498MB/s、packet 数一致、二次打开 0ms、PyAV seek 38ms→1ms、coarse 146ms、full 1.5s、暖开 1ms、五档 zoom 0.01–14ms、取消无残留 ffmpeg。
   - `scripts/verify_flv_waveform_timeline.py`（offscreen 真绘制）7 项全过：partial 20% zoom 重绘 11.5ms、LOD 0↔6 切换、LOADING 文案像素可见。
 - 文档：studio.md 新增 2026-09-17 节；KNOWN_ISSUES 记 KI-35；本计划更新。
-- 未做（明确）：EXE 未重建（待用户验收源码行为后随下次打包轮走）；真屏用户验收待反馈。
+- 2026-09-17 冻结与入位（用户授权"冻结当前功能修改，按现有正式打包流程重建 EXE"）：
+  - staged 构建 188s（.venv-main/PyInstaller 6.22.2，dist-staging）；Build Truth 630/334/1/4 零差异；
+  - 冻结验收 `scripts/verify_flv_frozen_smoke.py` 三跑全绿（staged×2 + 默认路径）：包内 remux 0.53–0.58s、
+    全量波形 1.42–1.47s、trace 落 studio-open.log、无残留 ffmpeg、优雅退出；冒烟写入包目录的
+    startup log/settings 已清回构建原貌（16295 文件与 staging 一致）；
+  - 旧默认包 8cd1730 备份 `dist-prev-8cd1730-prebuild`；`swap_staged_build.ps1` 入位，EXE SHA 与 staged 一致；
+  - 坑：Git Bash 下 robocopy 参数被吞出空备份目录，改 Python copytree；Build Truth 需 .venv-main。
+- 未做（明确）：真屏用户验收待反馈（默认入口已可直接试用）。
