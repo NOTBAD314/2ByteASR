@@ -808,6 +808,9 @@ class StudioProjectController:
         profile["窗口打开总计"] = perf_counter() - profile_started
         page.last_open_profile = profile
         page._studio_trace("OPEN_FINISHED", project_path=str(self.session.project_path), cue_count=len(project.cues), media_exists=media_exists)
+        # A successful open settles any pending recognition reload; failures
+        # keep it so the next Studio entry retries automatically.
+        page._pending_recognition_reload = ""
         if needs_contract_probe and media_exists and hasattr(page, "_schedule_project_media_probe"):
             page._schedule_project_media_probe(project, project_id)
         def deferred_open_analysis() -> None:

@@ -3918,7 +3918,7 @@ class MainWindow(QWidget):
         self.workshop_page.restore_active_navigation()
         self._switch_page(self.workshop_page)
 
-    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical"):
+    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None):
         """Canonical Studio navigation entry for every project-opening source."""
         if hasattr(self, "studio_page"):
             self.studio_page._studio_trace(
@@ -3928,9 +3928,31 @@ class MainWindow(QWidget):
                 project_path=str(project_path or ""),
             )
         self._open_subtitle_studio(project_path, mode=mode,
-            skip_dirty_guard=source == 'studio_recognition')
+            skip_dirty_guard=source == 'studio_recognition', on_ready=on_ready)
 
-    def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False):
+    def _retry_pending_recognition_reload(self):
+        """Reload a recognition handoff that failed to land earlier.
+
+        The saved subtitles exist; only the in-app reload can have failed
+        (readiness timeout/cancel). Retrying on the next Studio entry keeps
+        the user from having to reopen the project from the library.
+        """
+        studio = getattr(self, "studio_page", None)
+        pending = str(getattr(studio, "_pending_recognition_reload", "") or "")
+        if not pending:
+            return
+        if studio is not None:
+            studio._pending_recognition_reload = ""
+        target = Path(pending)
+        if not target.is_file():
+            return
+        if studio is not None:
+            studio._studio_trace(
+                "StudioSubtitleRefresh", retry=True, project_path=str(target)
+            )
+        self.open_studio_project(str(target), mode="edit", source="studio_recognition")
+
+    def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False, on_ready=None):
         transition_started = time.perf_counter()
         # Resolve the Studio shell before changing the stack so the first
         # Studio paint already owns the final geometry.
@@ -3976,9 +3998,21 @@ class MainWindow(QWidget):
                     self.studio_page._activate_filter("priority")
                 elif mode == "render":
                     self.studio_page._open_render_dialog()
+            if on_ready is not None:
+                _base_ready = ready
+
+                def ready(_base=_base_ready, _extra=on_ready):  # noqa: F811
+                    _base()
+                    try:
+                        _extra(self.studio_page)
+                    except Exception as exc:
+                        self.studio_page._studio_trace(
+                            "RECOGNITION_RESTORE_FAILED", error=str(exc)
+                        )
             self.studio_page.open_project(candidate, on_ready=ready, skip_dirty_guard=skip_dirty_guard)
         else:
             self.studio_page.show_project_hub()
+            self._retry_pending_recognition_reload()
 
     def _return_to_settings(self):
         self._refresh_available_asr_choices()
@@ -4064,6 +4098,8 @@ class MainWindow(QWidget):
         self._refresh_media_summary()
         # 四十二轮：识别转后台后，用户可能在识别期间继续编辑工程。有编辑时
         # 不再无条件重载（会静默丢弃），改为二选；无编辑保持原行为直接重载。
+        # 2026-09-17：编辑判定改用 undo 栈计数——autosave 代次会被无编辑的
+        # 周期保存顶掉，曾把无编辑的交接误判成"识别期间有编辑"。
         studio = getattr(self, "studio_page", None)
         try:
             same_open = (
@@ -4074,14 +4110,21 @@ class MainWindow(QWidget):
         except (OSError, ValueError):
             same_open = False
         edited_during_run = False
-        if same_open:
-            started_generation = getattr(studio, "_recognition_autosave_generation", None)
-            current_generation = getattr(studio, "_autosave_generation", None)
+        if same_open and studio is not None:
+            started_undo = getattr(studio, "_recognition_undo_count", None)
+            current_undo = int(studio.undo_stack.count()) if getattr(studio, "undo_stack", None) is not None else 0
             edited_during_run = (
-                started_generation is not None
-                and current_generation is not None
-                and int(current_generation) != int(started_generation)
+                started_undo is not None
+                and int(current_undo) != int(started_undo)
             )
+        # 无字幕且无编辑的工程没有任何"保留"价值，直接重载，不再弹问题框。
+        if (
+            same_open
+            and studio is not None
+            and getattr(studio.project, "cues", None) is not None
+            and len(studio.project.cues) == 0
+        ):
+            edited_during_run = False
         if same_open and edited_during_run:
             box = QMessageBox(self)
             box.setWindowTitle("识别完成")
@@ -4097,11 +4140,52 @@ class MainWindow(QWidget):
             if box.clickedButton() is keep_button:
                 studio.note_recognition_kept_in_memory()
                 return
+        # 保留用户当前的观察位置：重载只换数据，不重置视口（用户 2026-09-17 §2.3/2.4）。
+        view_state = None
+        if studio is not None:
+            timeline = getattr(studio, "timeline", None)
+            view_state = {
+                "playhead_ms": int(getattr(timeline, "playhead_ms", 0) or 0),
+                "visible_start_ms": int(getattr(timeline, "visible_start_ms", 0) or 0),
+                "visible_duration_ms": int(getattr(timeline, "visible_duration_ms", 0) or 0),
+                "selected_cue_id": str(getattr(studio, "selected_cue_id", "") or ""),
+            }
+            # 就绪门超时/取消会让这次重载静默失败；挂起待重载，Studio 下次
+            # 进入时自动重试，用户不必回工程库手动重开。
+            studio._pending_recognition_reload = str(target)
+
+        def _restore_after_reload(page):
+            cues = len(getattr(getattr(page, "project", None), "cues", ()) or ())
+            page._studio_trace(
+                "StudioSubtitleRefresh",
+                asr_completed=True,
+                segments=cues,
+                project_model_updated=True,
+                timeline_updated=True,
+                subtitle_list_updated=True,
+            )
+            state = view_state or {}
+            timeline = getattr(page, "timeline", None)
+            if timeline is None:
+                return
+            duration = int(getattr(timeline, "_project_duration_ms", 0) or 0)
+            start = max(0, min(int(state.get("visible_start_ms", 0) or 0), max(0, duration - 1000)))
+            span = max(1, int(state.get("visible_duration_ms", 0) or 0))
+            if duration:
+                timeline.set_visible_window(start, min(span, duration))
+            timeline.set_playhead(int(state.get("playhead_ms", 0) or 0))
+            selected = str(state.get("selected_cue_id", "") or "")
+            if selected:
+                cues_by_id = getattr(timeline, "_timeline_cue_by_id", {}) or {}
+                if selected in cues_by_id:
+                    page.select_cue(selected)
+
         self.progress_stage.setText('正在载入 Studio')
         self.progress_resource.setText(str(target))
         self.studio_page._studio_trace('RECOGNITION_HANDOFF', project_path=str(target),
             same_open=bool(same_open), edited_during_run=bool(edited_during_run))
-        self.open_studio_project(target, mode="edit", source="studio_recognition")
+        self.open_studio_project(target, mode="edit", source="studio_recognition",
+                                 on_ready=_restore_after_reload)
 
     def _open_application_settings(self, initial_section=None):
         """One shared settings entry for every workspace (Recognition/Library/Studio)."""

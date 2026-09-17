@@ -274,6 +274,18 @@ class StudioReadiness(QObject):
         self.profile['error'] = {'stage': stage, 'message': error}
         self.label.setText(f'{stage}失败\n{error}\n工程文件仍保留，可重试载入：\n{self.path}')
         self.retry.show()
+        # 2026-09-17：识别交接的 reload 在此静默失败过——字幕已写入工程文件
+        # 但 Studio 保持旧数据，用户只能回工程库重开。失败必须可见且可重试。
+        try:
+            self.page._studio_trace('STUDIO_OPEN_FAILED', project_path=self.path,
+                                    stage=str(stage), error=str(error))
+        except Exception:
+            pass
+        pending = str(getattr(self.page, '_pending_recognition_reload', '') or '')
+        if pending and pending == self.path:
+            notifier = getattr(self.page, 'fail_recognition_runtime', None)
+            if callable(notifier):
+                notifier('工程载入未完成，字幕已写入工程文件；返回 Studio 将自动重载')
 
     def cancel(self):
         self.page.timeline.setUpdatesEnabled(True)
@@ -282,6 +294,12 @@ class StudioReadiness(QObject):
         self.steps = None
         self.timer.stop()
         self.on_ready = None
+        try:
+            pending = str(getattr(self.page, '_pending_recognition_reload', '') or '')
+            self.page._studio_trace('STUDIO_OPEN_CANCELLED', project_path=self.path,
+                                    had_pending_recognition_reload=bool(pending))
+        except Exception:
+            pass
         self.overlay.hide()
         self.page._request_return_home()
 
