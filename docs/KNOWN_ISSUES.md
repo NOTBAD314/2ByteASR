@@ -51,6 +51,10 @@ reference-quality-20260916-r1（a1d274e）保留并验证认可f0d…三份原�
 
 上述原始/校准证据和根因范围见[本轮交接](reports/archive/2026-09-12-storage-boundary-cli/README.md)与[活动计划](exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md)。
 
+### KI-37 ⚪ continuous proxy 构建期间播放仍按洞长冻结（2026-09-18）
+
+代理构建真机约 30s（首次）；期间播放走 optimized+洞映射，过洞仍是"时钟停走+视频冻结"的诚实呈现（边界跳转优化未做——次选方案未实施）。构建完成即自动换绑 continuous.mkv。重复打开命中缓存无此窗口。另外：高级 web 帧迟到时现回退 native 近似，"近似帧→web 帧换帧"的一瞬视觉跳变属预期。
+
 ### KI-36 🟡 gappy 直播媒体上叠加轨与导出链未做内容域映射（2026-09-17）
 
 2026-09-17 II 轮把工程时间轴切到音频内容域并映射 mpv 主轨/音频引擎（AVSyncMap），但 **V2+ 叠加轨**（WMF/ffmpeg 代理层按文件时间戳 seek）与**导出链**（ffmpeg 烧录按 cue 时间寻址源）仍按时间戳域——含洞 FLV 上叠加层画面与成片字幕相对主轨会偏累计洞长。主轨预览/播放/字幕/波形已对齐；受影响用户在 gappy 媒体上应只用主轨，或等后续把映射下沉到 overlay seek 与 export 源区间换算。手动校正（音画同步…）可临时补偿主轨观感，不作用于导出。

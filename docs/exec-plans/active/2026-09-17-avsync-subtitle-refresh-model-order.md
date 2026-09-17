@@ -70,3 +70,43 @@
     相关回归 163 过（1 失败=KI-35 HEAD 既有）；上一轮 FLV 优化套件全绿。
 - 文档：studio.md 2026-09-17 II 节、PROJECT_STATE 顶条、KI-36（叠加轨/导出域映射未做）。
 - 未做（明确）：EXE 未重建；真机播放验收待用户（map 已在缓存，重开工程即用）。
+
+
+---
+
+# 追加轮 2026-09-18 · 预设字幕消失 / 长FLV播放卡顿 / 剪辑助手体验
+
+## 根因与修复
+
+- **P0 字幕消失（renderer 层）**：真机日志+工程45实锤——web 主题预设把 3839 cue 全部翻到 advanced 路由，
+  `_ass_preview_revision` 把 advanced cue **从 live ASS 编译剔除**（ass_event_count=0），逐 cue 等 web
+  发布（CACHE_MISS 后 250~400ms），迟到/失败即"其它字幕消失、只有当前 cue 可见"；数据层全程完好。
+  修复：①advanced cue 常驻 live ASS 轨（LIVE 近似兜底）；②所有权层 advanced 无帧时回退 NATIVE
+  （复用既有 overlay-先撤/native-后恢复 防双渲染）；③[SubtitlePreset] 日志。
+- **P0 播放卡顿**：①绑定确认——mpv 早已在 optimized（MEDIA_CLOCK_OWNER 日志），但连续播放期间永不
+  换绑新工件（旧策略只在 pause/seek 时采纳）；②洞呈现——mpv 按时间戳走，1~7s 断流洞=真冻结。
+  修复：**continuous playback proxy**——PyAV 包级 stream-copy remux，把联合洞从后续包时间戳折叠掉
+  （每流独立洞表；洞内散包钳洞起点；dts 单调保护；EOF flush 包跳过）。真机 18.4GB：扫描 10.7s+
+  代理 30.5s，包数逐一致（870537+680104），时长 14553.9→14509.0s，复扫无洞，跨洞 30s 解码 1.1s。
+  绑定：playback_source 驱动整链（remux→扫描→代理）；代理就绪即换绑（[StudioPlaybackSource]）；
+  代理绑定时 AVSyncMap 折叠为恒等+手动校正；缩略图同步换代理。[PlaybackPerf] 每 10s 报
+  seek_requests_10s/丢帧统计（防 seek 反馈环回归；切换才 seek 的机制保持）。
+- **P1 滚轮**：根因=QListWidget ScrollPerPixel 把 singleStep 派生成**整卡高度**（320px），
+  一格=3×320=**960px**（跳 2~3 卡）。SmoothCardList 接管 wheelEvent：notch→110px，触控板 pixelDelta 直通。
+- **P1 分析质量**：prompt 重写（event_summary=事件概括禁字幕复述；clip_reason=编辑判断禁数据罗列；
+  hook 6-20 字；context_required low/medium/high；敢给保留意见）；schema 加四字段+长度约束；
+  解析映射+旧字段回退；卡片重设（hook→为什么值得剪(accent section)→发生了什么(轻 section)→
+  单行观众反应→2×2 动作；原始弹幕降入详情；卡片高 221~235px）；agy 评审两处修复
+  （section 同级混淆→差异化；460px 下按钮 4 列挤压→阈值 520）。
+
+## 验证
+
+- 新测试：test_preset_subtitle_survival 7 项（100cue×多预设×undo×保存重开×渲染层两不变量）；
+  test_p0_playback_and_assistant 5 项（proxy 包一致/链路自驱动/map 折叠/滚轮 110px/五字段解析）。
+- 相关回归：样式/字幕 56 + 剪辑助手邻接 85 + FLV 套件 37 全绿。
+- 真机：用户缓存已生成 continuous.mkv（18.39GB）+ 含每流洞表的 sync-map.json，下次启动自动绑定。
+
+## 限制
+
+- 卡片离屏渲染无产品字体/主题（裸环境 tofu），真屏视觉待用户；分析文案质量需真实 LLM 运行验证。
+- 代理构建期间（真机 ~30s）播放仍走 optimized+洞映射（边界跳转）；构建完成即换绑。
