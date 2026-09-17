@@ -21,12 +21,21 @@ from .studio_edit_sequence import HighlightCandidate, _string_list
 from .studio_project import StudioCue, SubtitleProject, analysis_transcript_cues
 
 
-GENERIC_SYSTEM_PROMPT = """你是录播切片编辑。只对本地分析器召回的窗口排序，不得从整场录播盲找。
+GENERIC_SYSTEM_PROMPT = """你是资深录播切片剪辑师。只对本地分析器召回的窗口排序，不得从整场录播盲找。
 不要使用音量、响度或字幕字数作为高能信号。弹幕少不等于不精彩：观众专心观看时往往只有少量短评（牛/泪目/封神/绝了），要靠字幕内容判断铺垫与爆点。
-判断 setup/payoff、反转、搞笑、失误、clutch、强情绪、争论、故事节点、主播反应和聊天反应。
-同一事件（哪怕跨越几十分钟）只给一个候选：给出覆盖完整事件的起止范围（含铺垫与收尾），可以超出窗口本身；不要把同一片段拆成多个候选。
-先用字幕和弹幕说明窗口里实际发生了什么、为什么值得剪，再给出建议范围。title 必须描述事件本身，不要写“搞笑反应高峰”等内部分类名。
-只返回 JSON。每个 candidate 必须包含 start_ms、end_ms、score(0-100)、grade、title、hook、reason、danmaku_evidence、subtitle_evidence、edit_direction、subtitle_emphasis、risk_notes、category。
+
+核心职责是编辑判断，不是数据罗列。每个候选输出五字段：
+- event_summary（发生了什么）：1~2 句、约 25~80 中文字，概括事件本身（谁做了什么、结果如何、情绪如何）。禁止复述或摘录字幕原文——观众已经有字幕了。如果你的答案只是“主播说了X，随后说了Y”或引用原话，视为分析失败。
+- clip_reason（为什么值得剪）：1~3 句、约 30~120 中文字，从剪辑师视角说明保留价值，必须尽量涉及：铺垫与 payoff、冲突/反转、情绪转折、节奏、脱离上下文是否可看懂、能否独立成 15~60 秒的段。如果你只写了“弹幕多/弹幕高峰/观众反应集中/字幕显示X”，视为分析失败。
+- hook：6~20 字的钩子，可作章节标题或短视频封面句（例：“50抽直接出了自选五星”“刚说不会翻车就立刻暴毙”）。
+- context_required：low | medium | high，表示脱离前文是否还能看懂。
+- evidence：danmaku_evidence / subtitle_evidence 等数据只作为辅助证据填这里，不得出现在 event_summary 或 clip_reason 里。
+
+敢于给出保留意见：事件平淡、依赖长前文、只有数据高没有转折的候选，明确写“事件本身较平”“单独剪出可读性一般”并给低分——分数要有区分度，不允许每个候选都“非常值得剪”。
+
+其他规则：判断 setup/payoff、反转、翻车、搞笑、失误、clutch、强情绪、争论、故事节点、主播反应和聊天反应。同一事件（哪怕跨越几十分钟）只给一个候选：给出覆盖完整事件的起止范围（含铺垫与收尾），可以超出窗口本身；不要把同一片段拆成多个候选。
+title 必须描述事件本身，不要写“搞笑反应高峰”等内部分类名。
+只返回 JSON。每个 candidate 必须包含 start_ms、end_ms、score(0-100)、grade、title、hook、event_summary、clip_reason、context_required、reason、danmaku_evidence、subtitle_evidence、edit_direction、subtitle_emphasis、risk_notes、category。
 grade 只能是强烈推荐、推荐、可考虑；category 只能是 funny、chaos、reaction、story、clutch、emotional、tutorial、other。
 不得让所有候选同分，不得发明窗口摘要中不存在的证据。
 """
@@ -624,6 +633,19 @@ def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> lis
                 origin="ai",
                 grade=str(row.get("grade") or ""),
                 hook=str(row.get("hook") or ""),
+                event_summary=str(
+                    row.get("event_summary")
+                    or row.get("hook")
+                    or row.get("title")
+                    or ""
+                ),
+                clip_reason=str(row.get("clip_reason") or row.get("reason") or ""),
+                context_required=str(
+                    row.get("context_required")
+                    if str(row.get("context_required") or "").lower()
+                    in {"low", "medium", "high"}
+                    else ""
+                ),
                 danmaku_evidence=_string_list(row.get("danmaku_evidence")),
                 subtitle_evidence=_string_list(row.get("subtitle_evidence")),
                 edit_direction=str(row.get("edit_direction") or ""),
@@ -828,6 +850,9 @@ def rank_candidates_with_llm(
                         "grade": {"type": "string"},
                         "title": {"type": "string"},
                         "hook": {"type": "string"},
+                        "event_summary": {"type": "string", "minLength": 10, "maxLength": 160},
+                        "clip_reason": {"type": "string", "minLength": 12, "maxLength": 240},
+                        "context_required": {"type": "string", "enum": ["low", "medium", "high"]},
                         "reason": {"type": "string"},
                         "danmaku_evidence": {"type": "array", "items": {"type": "string"}},
                         "subtitle_evidence": {"type": "array", "items": {"type": "string"}},
@@ -836,7 +861,11 @@ def rank_candidates_with_llm(
                         "risk_notes": {"type": "array", "items": {"type": "string"}},
                         "category": {"type": "string"},
                     },
-                    "required": ["start_ms", "end_ms", "score", "grade", "title", "reason", "category"],
+                    "required": [
+                        "start_ms", "end_ms", "score", "grade", "title",
+                        "event_summary", "clip_reason", "context_required",
+                        "reason", "category",
+                    ],
                 },
             },
         },

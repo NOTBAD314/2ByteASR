@@ -58,6 +58,78 @@ class HighlightAnalyzeWorker(QThread):
         self.finished_ok.emit(result)
 
 
+class SmoothCardList(QListWidget):
+    """Tall card lists must not inherit Qt's item-height singleStep.
+
+    ScrollPerPixel mode derives singleStep from sizeHintForRow (≈ one card),
+    so a wheel notch scrolled singleStep × wheelScrollLines ≈ 960px — the
+    user's "one notch skips 2–3 cards". Notches scroll a fixed ~110px here;
+    trackpad pixelDelta keeps Qt's native pixel scrolling (smooth).
+    """
+
+    WHEEL_NOTCH_PX = 110
+
+    def wheelEvent(self, event):
+        pixel = event.pixelDelta()
+        if pixel is not None and not pixel.isNull():
+            super().wheelEvent(event)
+            return
+        notches = event.angleDelta().y() / 120.0
+        if not notches:
+            super().wheelEvent(event)
+            return
+        bar = self.verticalScrollBar()
+        bar.setValue(int(round(bar.value() - notches * self.WHEEL_NOTCH_PX)))
+        event.accept()
+
+
+def _clamp_label_lines(label: QLabel, max_lines: int) -> None:
+    """Cap a wrapped label's height to a few lines; details hold the rest."""
+    metrics = label.fontMetrics()
+    label.setMaximumHeight(max(1, max_lines) * metrics.lineSpacing() + metrics.descent())
+
+
+def _section_frame(title: str, body_text: str, theme, *, accent: bool):
+    """Light section card: thin left accent + soft tint, never a heavy panel."""
+    from PySide6.QtWidgets import QFrame, QVBoxLayout
+
+    frame = QFrame()
+    suffix = "Why" if accent else "What"
+    frame.setObjectName(f"highlightSection{suffix}")
+    edge = getattr(theme, "accent", "#33CC66")
+    soft = getattr(theme, "surface", "#1E1E22")
+    border = getattr(theme, "border", "#3A3A40")
+    if accent:
+        # 为什么值得剪：主题 accent 左缘 + 同族浅底，视觉权重最高但不做重色块。
+        frame.setStyleSheet(
+            f"QFrame#highlightSectionWhy {{"
+            f" background: {soft}; border: 1px solid {border};"
+            f" border-left: 3px solid {edge}; border-radius: 6px; }}"
+            " QLabel { background: transparent; border: none; }"
+        )
+    else:
+        # 发生了什么：轻一档——无填充、细边、无 accent，避免与上方 section 同级。
+        frame.setStyleSheet(
+            f"QFrame#highlightSectionWhat {{"
+            f" background: transparent; border: 1px solid {border};"
+            f" border-left: 3px solid {border}; border-radius: 6px; }}"
+            " QLabel { background: transparent; border: none; }"
+        )
+    box = QVBoxLayout(frame)
+    box.setContentsMargins(9, 6, 9, 6)
+    box.setSpacing(2)
+    head = QLabel(title)
+    head.setObjectName("contextEmpty")
+    box.addWidget(head)
+    body = QLabel(body_text)
+    body.setObjectName("highlightReason" if accent else "highlightDetails")
+    body.setWordWrap(True)
+    box.addWidget(body)
+    frame.body = body
+    frame.head = head
+    return frame
+
+
 class HighlightCandidateCard(QFrame):
     preview_requested = Signal(str)
     accept_requested = Signal(str)
@@ -69,6 +141,7 @@ class HighlightCandidateCard(QFrame):
         self.candidate_id = candidate.id
         self.setObjectName("highlightCandidateCard")
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        theme = theme_definition(theme_key())
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 9, 10, 9)
         layout.setSpacing(5)
@@ -85,21 +158,54 @@ class HighlightCandidateCard(QFrame):
         clock.setToolTip("建议剪辑范围（包含铺垫、爆点与收尾）")
         heading.addWidget(clock)
         layout.addLayout(heading)
-        event_label = QLabel("发生了什么")
-        event_label.setObjectName("contextEmpty")
-        layout.addWidget(event_label)
-        event_summary = candidate.hook or candidate.title or "等待补充事件摘要"
-        event_text = QLabel(event_summary)
-        event_text.setObjectName("highlightTitle")
-        event_text.setWordWrap(True)
-        layout.addWidget(event_text)
-        why_label = QLabel("为什么值得剪")
-        why_label.setObjectName("contextEmpty")
-        layout.addWidget(why_label)
-        reason = QLabel(candidate.reason or "等待补充判断理由")
-        reason.setObjectName("highlightReason")
-        reason.setWordWrap(True)
-        layout.addWidget(reason)
+
+        # 2026-09-18 信息层级（用户规约）：hook 事件钩子 → 为什么值得剪（视觉最重）
+        # → 发生了什么 → 单行观众反应摘要；原始弹幕/引用一律只进详情。
+        hook_text = QLabel(candidate.hook or candidate.title or "等待补充事件摘要")
+        hook_text.setObjectName("highlightTitle")
+        hook_text.setWordWrap(True)
+        _clamp_label_lines(hook_text, 2)
+        layout.addWidget(hook_text)
+
+        why = _section_frame(
+            "为什么值得剪",
+            candidate.clip_reason or candidate.reason or "等待补充编辑判断",
+            theme, accent=True,
+        )
+        _clamp_label_lines(why.body, 4)
+        layout.addWidget(why)
+
+        what = _section_frame(
+            "发生了什么",
+            candidate.event_summary or candidate.hook or candidate.title or "",
+            theme, accent=False,
+        )
+        _clamp_label_lines(what.body, 3)
+        layout.addWidget(what)
+
+        summary_bits = []
+        signal = candidate.danmaku_signal or {}
+        if isinstance(signal, dict) and signal.get("raw_count"):
+            bits = [f"弹幕{signal.get('raw_count')}"]
+            if signal.get("spike"):
+                bits.append(f"峰值{signal.get('spike')}x")
+            if signal.get("chaos_hits"):
+                bits.append(f"惊叹{signal.get('chaos_hits')}")
+            if signal.get("funny_hits"):
+                bits.append(f"笑声{signal.get('funny_hits')}")
+            summary_bits.append("观众反应 " + " · ".join(str(bit) for bit in bits))
+        elif candidate.danmaku_evidence or candidate.subtitle_evidence:
+            summary_bits.append(
+                f"证据 弹幕{len(candidate.danmaku_evidence)} · 字幕{len(candidate.subtitle_evidence)}"
+            )
+        if candidate.context_required:
+            summary_bits.append(f"上下文 {candidate.context_required}")
+        evidence_summary = QLabel("   ".join(summary_bits))
+        evidence_summary.setObjectName("contextEmpty")
+        evidence_summary.setWordWrap(True)
+        evidence_summary.setVisible(bool(summary_bits))
+        layout.addWidget(evidence_summary)
+
         signal_in = candidate.signal_in_ms if candidate.signal_in_ms is not None else candidate.source_in_ms
         signal_out = candidate.signal_out_ms if candidate.signal_out_ms is not None else candidate.source_out_ms
         # 标题行已展示建议保留范围；核心窗与其一致时不再重复整行
@@ -119,11 +225,11 @@ class HighlightCandidateCard(QFrame):
             # Skip quotes already surfaced by the evidence rows above.
             if any(quote in line for line in evidence_lines):
                 continue
-            evidence_lines.append(f"“{quote}”")
+            evidence_lines.append(f"\u201c{quote}\u201d")
         evidence = QLabel("\n".join(evidence_lines))
         evidence.setObjectName("highlightEvidence")
         evidence.setWordWrap(True)
-        evidence.setVisible(bool(evidence_lines))
+        evidence.setVisible(False)  # 原始弹幕默认不占主卡片，随详情展开
         details = QLabel("\n".join(filter(None, (
             f"建议范围：{_clock_range(candidate.source_in_ms, candidate.source_out_ms)}",
             f"上下文范围：{_clock_range(candidate.context_in_ms, candidate.context_out_ms)}"
@@ -163,7 +269,7 @@ class HighlightCandidateCard(QFrame):
         self._reflow_actions()
 
     def _reflow_actions(self):
-        columns=4 if self.width()>=420 else 2
+        columns=4 if self.width()>=520 else 2
         if columns==self._action_columns:return False
         self._action_columns=columns
         while self._action_grid.count():self._action_grid.takeAt(0)
@@ -505,7 +611,7 @@ class HighlightAssistantPanel(QWidget):
             f"QListWidget {{ color: {theme.text}; background: {theme.surface}; "
             f"border: 1px solid {theme.border}; border-radius: 8px; }}"
         )
-        self.results = QListWidget()
+        self.results = SmoothCardList()
         self.results.setMinimumHeight(190)
         self.results.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.results.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
@@ -526,7 +632,7 @@ class HighlightAssistantPanel(QWidget):
         bin_header_layout.addWidget(self.clear_bin_button)
         self.bin_header.hide()
         candidates_layout.addWidget(self.bin_header)
-        self.bin = QListWidget()
+        self.bin = SmoothCardList()
         self.bin.setMinimumHeight(72)
         self.bin.setMaximumHeight(190)
         self.bin.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
