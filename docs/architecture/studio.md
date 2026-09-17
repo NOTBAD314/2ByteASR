@@ -1,5 +1,15 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-17 FLV 优化副本与渐进波形
+
+`indexed_media.py`（`GLOBAL_INDEXED_MEDIA`）从"FLV→MKV seek 索引"升级为**无损优化副本**服务：FLV 先按 codec 门控（video∈{h264,hevc,av1} 且 audio∈{aac,mp3,ac3,eac3,flac,alac}）尝试 **MP4** remux（`-copyts -start_at_zero -c copy -avoid_negative_ts disabled -movflags +faststart`，MKV fallback 用 `-f matroska`），失败或校验不通过自动降级 MKV，仍失败回退原文件并记录；`-progress pipe:1` 提供百分比、可取消、页面关闭时 `cancel_all()`；v2 缓存键 `optimize-v2|path|size|mtime`，旧 `seek-v1` MKV 缓存继续直接复用。**原始 FLV 永不被修改**，消费方（mpv 主轨预览、叠加/音频层、时间线 filmstrip 缩略图）一律经 `resolve()` 非阻塞换绑。
+
+波形管线（`waveform_cache.py`）改为四段渐进发布，cache key 仍按**原始文件**身份（remux 无损，容器换代不使波形失效）：① coarse 头部（原文件顺序解码前 120s@2kHz）秒级出现；② FLV 等 remux 完成后由 `generate_outline_from_media` 在**优化副本**上以单进程多输入 `-ss` 采样整段轮廓 outline 级（FLV 上绝不随机 seek）；③ 全量 16kHz 解码从优化副本顺序读取，`_LivePyramid` 边解码边把 lod0 bucket 追加式归约进各层 LOD 文件，每个发布 tick 原子写 `metadata.json`（coverage_end_ms/各层 frames/`incomplete:true`）并向前台提交快照——**不做 staging→rename**（Windows 下读者持有 memmap 时目录 rename 会失败），读者只读 metadata 声明范围内数据；④ 完成后 `incomplete` 移除。中断后重开在优化副本上 `-ss coverage_end` **续算**（各层未归约尾行从盘上重建，无空洞），结果与一次全量解码逐位一致。
+
+`WaveformCache.choose_level` 在分辨率适配外增加**覆盖判断**：加载中细层级够不到窗口时回退到能覆盖的粗层级（典型为 outline），完整缓存行为不变；zoom 永远是对已有 mmap 数据重采样（envelope 缓存键含视口像素宽），不触发音频解码。时间线音频泳道在 LOADING 态绘制进度文案（"正在优化媒体 x%…/正在生成音频波形… x%"，`waveform_progress_signal` 从 worker 线程回传）。诊断走 `GLOBAL_STUDIO_TRACE`：`MEDIA_OPTIMIZE`（cache_hit/remux_time/fallback）、`WAVEFORM`（coarse/outline/first_partial/full_complete 各段耗时）、`WaveformLOD`（层级切换与 render_ms）。
+
+验收：`scripts/verify_flv_optimized_media.py`（32min 合成 FLV：remux 1.0s/498MB/s stream copy、包级 packet 数一致、二次打开 0ms 命中、PyAV seek 38ms→1ms、波形 coarse 146ms/全量 1.5s/暖开 1ms、五档 zoom 0.01-14ms、取消后无残留 ffmpeg）与 `scripts/verify_flv_waveform_timeline.py`（offscreen 真绘制：partial 20% 时 zoom 重绘 11.5ms、LOD 0↔6 切换、LOADING 文案像素可见）；单测 `tests/test_flv_optimized_media.py` 12 项（含页面级端到端）。
+
 2026-09-16 source-8最终包验收：生产0108cca的两个普通短输入分别发出全新333/361秒请求，实际加载2byteskill/审美skill/对应主题参考哈希；三个候选均技术可渲染但审美拒绝。最后初音A从“重做这个方向”结构重做160.766秒，内容hash91b6f462c87e075bc5926e4f53ff9a8b1276588a848693d88e0e1b7314c52aca，经过助手实际全画幅/细节/完整动画自检；正常应用保存49门、新进程重开导出7门通过。额外真实动态视频片段六秒180帧导出通过。用户审美未确认；普通短输入稳定性仍未通过。包内1127条原任务恢复闭环已通过，覆盖下方“最终EXE仍需验证”的过程描述。
 
 2026-09-16本轮源码：source-8由design_guidance加载打包的2byteskill、subtitle-theme-aesthetics及匹配的主题参考，正常生成与完整重做都记录版本、SHA和实际prompt。不再发送强制盒体示例。主题理解、构图、动作和实际渲染反馈进入普通候选/重做路径；三稿合法不等于审美通过。默认显式长等待30分钟，可选15/60分钟，子修复共享剩余预算，Responses与Chat均传递总deadline和独立读取时限。CLI服务schema投影保留本地完整安全检查；同内容JSON不同格式不再被误判冲突final。详见ADR0042。原任务1127条字幕的源码恢复、编辑播放、保存新进程重开已验证，最终EXE仍需本轮验证。
