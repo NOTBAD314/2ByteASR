@@ -50,6 +50,16 @@ def main() -> int:
     env.pop("QT_QPA_PLATFORM", None)
 
     report: dict = {"exe": str(exe), "project": str(Path(args.project).resolve())}
+    # 波形完成阈值按工程时长推导（此前写死 700s，只适配旧 12 分钟模板）。
+    coverage_target_ms = 700_000
+    try:
+        project_payload = json.loads(Path(args.project).read_text(encoding="utf-8"))
+        media_ms = int((project_payload.get("media") or {}).get("duration_ms") or 0)
+        if media_ms > 0:
+            coverage_target_ms = max(60_000, int(media_ms * 0.9))
+    except (OSError, ValueError, TypeError):
+        pass
+    report["coverage_target_ms"] = coverage_target_ms
     failures: list[str] = []
 
     def check(name: str, ok: bool, detail: str = "") -> None:
@@ -80,7 +90,7 @@ def main() -> int:
                 except (OSError, ValueError):
                     continue
                 if (not payload.get("incomplete", False)
-                        and int(payload.get("coverage_end_ms", 0)) >= 700_000
+                        and int(payload.get("coverage_end_ms", 0)) >= coverage_target_ms
                         and all((meta.parent / level["file"]).is_file()
                                 for level in payload.get("levels", []))):
                     waveform_done_at = time.monotonic() - started
