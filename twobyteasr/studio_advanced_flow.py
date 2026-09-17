@@ -2320,7 +2320,14 @@ class StudioAdvancedFlowMixin:
             # （用户实测"特效字幕结束后下一条普通字幕直接消失"）。
             and (audio_cue_inside or audio_only_promotion)
             and page_ready
-            and not advanced
+            # 2026-09-18（P0 回归修复）：advanced cue 的 web 帧未就绪/失败时
+            # 兜底到 NATIVE——live ASS 轨现在常驻全部 cue（LIVE 近似），不再
+            # 让播头字幕整段空白；帧就绪后上方 canvas_should_show 分支接管，
+            # 并按既有换轨安全（overlay 先撤、native 再恢复）隐藏 native。
+            and (
+                not advanced
+                or (advanced and not canvas_should_show and not compositor_promotion)
+            )
             and not audio_only_promotion
         ):
             desired_owner = VisualOwner.NATIVE

@@ -2969,6 +2969,38 @@ class StudioStyleController:
         self.session.undo_stack.push(command)
         page._show_studio_hint(f"已粘贴样式到 {len(cue_ids)} 条字幕")
 
+    def _trace_subtitle_preset(self, preset_id: str, cue_ids, cue_count_before: int, *, scope: str) -> None:
+        """[SubtitlePreset]：样式事务后一条诊断——cue 集合与显示项必须不变。"""
+        page = self.page
+        project = self.session.project
+        if project is None:
+            return
+        try:
+            from .style_recipe import recipe_payload_for_style, route_recipe
+            advanced = sum(
+                1 for cue in project.cues
+                if isinstance(
+                    recipe_payload_for_style(project.style_recipes, cue.style_id), Mapping
+                )
+                and route_recipe(
+                    recipe_payload_for_style(project.style_recipes, cue.style_id)
+                ).engine == "remotion"
+            )
+        except Exception:
+            advanced = -1
+        page._studio_trace(
+            "SubtitlePreset",
+            preset=str(preset_id),
+            scope=str(scope),
+            targets=len(cue_ids),
+            cue_count_before=int(cue_count_before),
+            cue_count_after=len(project.cues),
+            model_rows=(page.cue_model.rowCount() if hasattr(page, "cue_model") else -1),
+            timeline_items=(len(page.timeline._cues_by_start) if hasattr(page, "timeline") else -1),
+            advanced_routed_cues=int(advanced),
+            ass_events=(len(project.cues) - len(getattr(page, "_advanced_ass_hidden", set()))),
+        )
+
     def _apply_style(self, *, replace_preset: bool = False) -> None:
         page = self.page
         if not self.session.project:
@@ -2984,8 +3016,11 @@ class StudioStyleController:
                 command = preset_command(self.session.project, cue_ids, patch,
                     apply_geometry=bool(getattr(page, 'style_apply_geometry', None)
                                         and page.style_apply_geometry.isChecked()), changed=page._changed)
+                cue_count_before = len(self.session.project.cues)
                 if command is not None:
                     self.session.undo_stack.push(command)
+                self._trace_subtitle_preset(preset_id, cue_ids, cue_count_before,
+                                            scope=str(page.style_scope.currentData() or "current"))
                 if hasattr(page, 'ensure_active_subtitle_renderer'):
                     page.ensure_active_subtitle_renderer(reason='preset_patch')
                 return
@@ -3202,6 +3237,7 @@ class StudioStyleController:
         ) and self.session.project.styles == styles and self.session.project.effects == effects and self.session.project.style_recipes == style_recipes:
             return
         text_before = {cue_id: cue_by_id(self.session.project, cue_id).text for cue_id in cue_ids}
+        cue_count_before = len(self.session.project.cues)
         if len(cue_ids) == 1:
             command = SetCuePresentationCommand(
                     self.session.project,
@@ -3234,6 +3270,8 @@ class StudioStyleController:
                 changed=page._changed,
             )
         self.session.undo_stack.push(command)
+        self._trace_subtitle_preset(preset_id, cue_ids, cue_count_before,
+                                    scope=str(page.style_scope.currentData() or "current"))
         page._motion_contract_dirty = False
         selected_after = self.session._cue_lookup.get(self.session.selected_cue_id)
         payload_after = self.session.project.style_recipes.get(selected_after.style_id, {}) if selected_after else {}

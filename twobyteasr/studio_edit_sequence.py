@@ -156,6 +156,11 @@ class HighlightCandidate:
     origin: str = "ai"  # ai | manual
     grade: str = ""
     hook: str = ""
+    # 2026-09-18：剪辑分析五字段（用户规约）——事件概括与编辑判断分离，
+    # 弹幕/字幕只作 evidence。旧工程缺省为空，UI 自动回退旧字段。
+    event_summary: str = ""
+    clip_reason: str = ""
+    context_required: str = ""
     danmaku_evidence: list[str] = field(default_factory=list)
     subtitle_evidence: list[str] = field(default_factory=list)
     edit_direction: str = ""
