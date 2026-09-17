@@ -1203,6 +1203,7 @@ class StudioVideoFlowMixin:
             self._preview_path_project = self.project
             self._preview_resolved_paths = {}
             self._preview_indexed_paths = {}
+            self._preview_source_kinds = {}
         cache = getattr(self, "_preview_resolved_paths", None)
         if cache is None:
             cache = self._preview_resolved_paths = {}
@@ -1216,17 +1217,58 @@ class StudioVideoFlowMixin:
         if not resolved.lower().endswith(".flv"):
             return resolved
         from .indexed_media import GLOBAL_INDEXED_MEDIA
-        indexed = GLOBAL_INDEXED_MEDIA.resolve(resolved)
+        playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(resolved)
+        indexed = str(playback) if playback is not None else GLOBAL_INDEXED_MEDIA.resolve(resolved)
+        if kind == "original":
+            indexed = resolved
         active = getattr(self, "_preview_indexed_paths", None)
         if active is None:
             active = self._preview_indexed_paths = {}
+        kinds = getattr(self, "_preview_source_kinds", None)
+        if kinds is None:
+            kinds = self._preview_source_kinds = {}
         video = getattr(self, "video", None)
         clock = getattr(video, "_playback_clock", None)
+        paused = bool(getattr(video, "_paused", True))
+        exact_seek = bool(getattr(clock, "exact_seek_pending", False))
         # Adopt a completed cache at a transport boundary, never interrupt
         # uninterrupted playback just because a background copy has finished.
-        if resolved not in active or bool(getattr(video, "_paused", True)) or bool(getattr(clock, "exact_seek_pending", False)):
+        # A continuous proxy may also be adopted just before a known joint-gap
+        # boundary — playback would freeze there on the gappy copy anyway, so
+        # the switch replaces a multi-second stall with one boundary hop.
+        near_gap = False
+        if active.get(resolved) != indexed and not paused and not exact_seek:
+            playhead_ms = int(getattr(getattr(self, "timeline", None), "playhead_ms", 0) or 0)
+            near_gap = GLOBAL_INDEXED_MEDIA.next_gap_after(resolved, playhead_ms, window_ms=2500) is not None
+        if resolved not in active or paused or exact_seek or near_gap or (
+            kind == "proxy" and kinds.get(resolved) != "proxy"
+        ):
+            if active.get(resolved) != indexed or kinds.get(resolved) != kind:
+                self._studio_trace(
+                    "StudioPlaybackSource",
+                    original=resolved,
+                    optimized=str(playback) if playback is not None else "",
+                    optimized_ready=playback is not None,
+                    active_source=indexed,
+                    kind=kind,
+                    reason=("proxy_ready" if kind == "proxy" and kinds.get(resolved) != "proxy" else
+                            "near_gap_boundary" if near_gap else
+                            "exact_seek" if exact_seek else
+                            "paused" if paused else "first_resolve"),
+                )
             active[resolved] = indexed
+            kinds[resolved] = kind
         return active.get(resolved, resolved)
+
+    def _active_playback_kind(self, path: str) -> str:
+        resolved = str(path)
+        try:
+            resolved = str(Path(path).resolve())
+        except (OSError, ValueError):
+            pass
+        if not resolved.lower().endswith(".flv"):
+            return "original"
+        return str(getattr(self, "_preview_source_kinds", {}).get(resolved, "original"))
 
     def _multitrack_preview_layers(self, timeline_ms: int) -> list[dict[str, object]]:
         """Resolve all active clips in stable V1 -> Vn paint order."""
@@ -1733,7 +1775,7 @@ class StudioVideoFlowMixin:
         auto = GLOBAL_INDEXED_MEDIA.sync_map(source)
         if auto is None:
             return
-        from .avsync import SyncOverride
+        from .avsync import AVSyncMap, SyncOverride
 
         overrides = [
             SyncOverride(
@@ -1743,7 +1785,20 @@ class StudioVideoFlowMixin:
             for item in (project.studio_state.get("av_sync_overrides") or [])
             if isinstance(item, dict)
         ]
-        effective = auto.with_overrides(overrides) if overrides else auto
+        # When preview consumers are bound to the continuous proxy, its
+        # timestamps already ARE the audio content clock: fold the gap map
+        # away (manual corrections still apply on top).
+        playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(source)
+        if kind == "proxy":
+            effective = AVSyncMap(
+                (),
+                source_duration_ms=int(
+                    auto.content_duration_ms or auto.source_duration_ms or 0
+                ),
+                overrides=overrides,
+            )
+        else:
+            effective = auto.with_overrides(overrides) if overrides else auto
         identity = effective.to_dict()
         if getattr(self, "_applied_av_sync_map", None) == identity:
             return

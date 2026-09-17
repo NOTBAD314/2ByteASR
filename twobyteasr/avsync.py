@@ -11,6 +11,7 @@ observations/seeks translate at a single boundary.
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -68,6 +69,7 @@ class AVSyncMap:
         *,
         source_duration_ms: int | None = None,
         overrides: Iterable[SyncOverride] = (),
+        stream_holes: Mapping[str, Iterable[tuple[int, int]]] | None = None,
     ) -> None:
         # The content clock follows AUDIO. Joint holes shift both worlds;
         # video-only holes are reported but never shift the audio clock (the
@@ -76,6 +78,16 @@ class AVSyncMap:
             gap for gap in gaps if gap.audio
         )
         self.all_gaps: tuple[TimestampGap, ...] = tuple(gaps)
+        # Per-stream hole schedules ((start_ms, end_ms), ...). Hole boundaries
+        # differ slightly per stream (video frame vs AAC alignment), so the
+        # continuous proxy folds each stream by its own holes.
+        holes = dict(stream_holes or {})
+        self.video_holes: tuple[tuple[int, int], ...] = tuple(
+            (int(a), int(b)) for a, b in holes.get("video", ())
+        )
+        self.audio_holes: tuple[tuple[int, int], ...] = tuple(
+            (int(a), int(b)) for a, b in holes.get("audio", ())
+        )
         self.source_duration_ms = int(source_duration_ms or 0)
         self.overrides: tuple[SyncOverride, ...] = tuple(
             sorted(overrides, key=lambda item: (item.at_ms, item.offset_ms))
@@ -137,6 +149,10 @@ class AVSyncMap:
         return {
             "schema_version": AV_SYNC_MAP_SCHEMA,
             "source_duration_ms": self.source_duration_ms,
+            "stream_holes": {
+                "video": [list(item) for item in self.video_holes],
+                "audio": [list(item) for item in self.audio_holes],
+            },
             "gaps": [
                 {
                     "start_ms": gap.start_ms,
@@ -171,10 +187,19 @@ class AVSyncMap:
             SyncOverride(at_ms=int(item["at_ms"]), offset_ms=int(item["offset_ms"]))
             for item in payload.get("overrides", ())
         )
+        holes = payload.get("stream_holes") or {}
         return cls(
             gaps,
             source_duration_ms=int(payload.get("source_duration_ms", 0) or 0),
             overrides=overrides,
+            stream_holes={
+                key: tuple(
+                    (int(item[0]), int(item[1]))
+                    for item in (holes.get(key) or ())
+                    if isinstance(item, (list, tuple)) and len(item) >= 2
+                )
+                for key in ("video", "audio")
+            },
         )
 
     @classmethod
@@ -305,7 +330,18 @@ def scan_timestamp_gaps(
         except Exception:
             duration = 0
 
-    sync_map = AVSyncMap(merged, source_duration_ms=duration)
+    sync_map = AVSyncMap(
+        merged,
+        source_duration_ms=duration,
+        stream_holes={
+            "video": [
+                (int(start * 1000), int(end * 1000)) for start, end in video_gaps
+            ],
+            "audio": [
+                (int(start * 1000), int(end * 1000)) for start, end in audio_gaps
+            ],
+        },
+    )
     audio_holes = sum(1 for gap in merged if gap.audio)
     status = "healthy" if not merged and not negative_jumps else "warning"
     result = AVSyncScanResult(
@@ -360,3 +396,146 @@ __all__ = [
     "AVSyncMap", "AVSyncScanResult", "TimestampGap", "SyncOverride",
     "scan_timestamp_gaps", "load_sync_map", "save_sync_map",
 ]
+
+
+# ------------------------------------------------- continuous playback proxy
+
+
+def build_continuous_proxy(
+    source_path: str | Path,
+    sync_map: "AVSyncMap",
+    target_path: str | Path,
+    *,
+    cancelled: Callable[[], bool] | None = None,
+    on_progress: Callable[[int], None] | None = None,
+) -> Path:
+    """Packet-remux the optimized copy with joint gaps folded out.
+
+    Stream copy only — no decode, no filters, no genpts: every packet payload
+    is byte-identical; only pts/dts are shifted down by the cumulative joint
+    gap time. The result is a continuous-timeline mirror of the audio content
+    clock that preview consumers (mpv, audio engine, thumbnails) can bind
+    with an identity map, so a 1–7 s livestream dropout no longer freezes
+    playback for its full wall-clock length.
+    """
+    import av
+
+    source = Path(source_path)
+    target = Path(target_path)
+    video_schedule = list(sync_map.video_holes) or [
+        (gap.start_ms, gap.end_ms) for gap in sync_map.gaps if gap.video
+    ]
+    audio_schedule = list(sync_map.audio_holes) or [
+        (gap.start_ms, gap.end_ms) for gap in sync_map.gaps if gap.audio
+    ]
+    if not video_schedule and not audio_schedule:
+        raise ValueError("continuous proxy requires a sync map with gaps")
+    temporary = target.with_name(f".{target.name}.{os.getpid()}.partial.mkv")
+    input_container = av.open(str(source))
+    try:
+        output_container = av.open(str(temporary), "w", format="matroska")
+        try:
+            stream_map = {}
+            for stream in input_container.streams:
+                out_stream = output_container.add_stream_from_template(stream)
+                stream_map[stream.index] = out_stream
+            # Per-stream folding cursors: file order interleaves streams and
+            # dropouts leave stray in-hole packets, so a single global cursor
+            # can fold a later packet below an earlier one (muxer EINVAL).
+            schedules = {}
+            for stream in input_container.streams:
+                codec_type = str(getattr(stream, "type", "") or "")
+                if codec_type == "video":
+                    schedules[stream.index] = video_schedule
+                elif codec_type == "audio":
+                    schedules[stream.index] = audio_schedule
+                else:
+                    schedules[stream.index] = []
+            cursors = {
+                stream.index: [0, 0.0, None] for stream in input_container.streams
+            }
+            packets = 0
+            for packet in input_container.demux():
+                if cancelled and cancelled():
+                    raise InterruptedError("continuous proxy cancelled")
+                packets += 1
+                if packets % 200_000 == 0 and on_progress is not None:
+                    on_progress(packets)
+                out_stream = stream_map.get(packet.stream.index)
+                if out_stream is None:
+                    continue
+                if packet.dts is None and packet.pts is None:
+                    # Demux flush sentinel at EOF (no payload, no timestamps);
+                    # muxing it into matroska fails with EINVAL.
+                    continue
+                in_base = packet.stream.time_base
+                out_base = out_stream.time_base
+
+                def to_ms(value) -> float:
+                    return float(value * in_base) * 1000.0
+
+                def from_ms(value_ms: float) -> int:
+                    return int(round(value_ms / 1000.0 / float(out_base)))
+
+                # Per-stream shift anchored on DTS; pts/dts deltas survive
+                # untouched, in-hole strays clamp to the hole start, and the
+                # folded timeline never moves backwards within a stream.
+                cursor = cursors[packet.stream.index]
+                stream_gaps = schedules.get(packet.stream.index, [])
+                anchor_ms = (
+                    to_ms(packet.dts) if packet.dts is not None
+                    else to_ms(packet.pts) if packet.pts is not None
+                    else None
+                )
+                if anchor_ms is not None and stream_gaps:
+                    gap_index, shift_ms, last_folded = cursor
+                    while (
+                        gap_index < len(stream_gaps)
+                        and anchor_ms >= stream_gaps[gap_index][1]
+                    ):
+                        shift_ms += (
+                            stream_gaps[gap_index][1] - stream_gaps[gap_index][0]
+                        )
+                        gap_index += 1
+                    folded_dts = anchor_ms - shift_ms
+                    if (
+                        gap_index < len(stream_gaps)
+                        and anchor_ms > stream_gaps[gap_index][0]
+                    ):
+                        folded_dts = stream_gaps[gap_index][0] - (
+                            shift_ms
+                            - (stream_gaps[gap_index][1] - stream_gaps[gap_index][0])
+                        )
+                    if last_folded is not None and folded_dts < last_folded:
+                        folded_dts = last_folded
+                    cursor[:] = [gap_index, shift_ms, folded_dts]
+                    if packet.dts is not None:
+                        packet.dts = from_ms(folded_dts)
+                    if packet.pts is not None:
+                        folded_pts = to_ms(packet.pts) - shift_ms
+                        if folded_pts < folded_dts:
+                            folded_pts = folded_dts
+                        packet.pts = from_ms(folded_pts)
+                # Do NOT set packet.time_base: values are already in the
+                # output stream's units and av 17 rejects muxing after a
+                # time_base reassignment on an incoming packet.
+                packet.stream = out_stream
+                output_container.mux(packet)
+        finally:
+            output_container.close()
+        os.replace(temporary, target)
+        return target
+    finally:
+        input_container.close()
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def continuous_proxy_ready(cache_dir: str | Path) -> Path | None:
+    path = Path(cache_dir) / "continuous.mkv"
+    return path if path.is_file() else None
+
+
+__all__.extend(["build_continuous_proxy", "continuous_proxy_ready"])

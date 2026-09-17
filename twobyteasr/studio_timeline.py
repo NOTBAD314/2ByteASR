@@ -1221,10 +1221,12 @@ class WaveformTimeline(QWidget):
                 if not path or tout<=tin:return
                 if str(path).lower().endswith(".flv"):
                     # PyAV seeks on a raw FLV linearly scan the file; route
-                    # thumbnails through the lossless optimized copy instead
-                    # (resolve() kicks preparation and adopts it when ready).
+                    # thumbnails through the lossless optimized copy (or the
+                    # continuous proxy once built) — resolve()/playback_source
+                    # kick preparation and adopt it when ready.
                     from .indexed_media import GLOBAL_INDEXED_MEDIA
-                    path = GLOBAL_INDEXED_MEDIA.resolve(str(path))
+                    playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(str(path))
+                    path = str(playback) if playback is not None else GLOBAL_INDEXED_MEDIA.resolve(str(path))
                 rect=video_rects.get(track_id,QRectF())
                 if rect.bottom()<0 or rect.top()>=self.height():return
                 left,right=self._time_to_x(tin),self._time_to_x(tout)

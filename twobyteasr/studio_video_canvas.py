@@ -1971,6 +1971,64 @@ class MpvCanvas(QFrame):
         except (RuntimeError, TypeError, ValueError):
             pass
 
+    def _track_playback_perf(self, *, paused: bool | None = None) -> None:
+        """[PlaybackPerf]: bounded-window seek counters + mpv drop statistics.
+
+        Continuous playback must never need per-tick seeks to stay in sync;
+        a normal 10 s window showing dozens of seek_requests is a bug signal.
+        """
+        counters = getattr(self, "_perf_counters", None)
+        if counters is None:
+            counters = self._perf_counters = {
+                "seek_requests": [],
+                "window_started": time.monotonic(),
+                "playing": False,
+            }
+            timer = QTimer(self)
+            timer.setInterval(10_000)
+            timer.timeout.connect(self._emit_playback_perf)
+            self._perf_timer = timer
+        if paused is not None:
+            counters["playing"] = not bool(paused)
+            if counters["playing"] and not self._perf_timer.isActive():
+                self._perf_timer.start()
+            elif paused and self._perf_timer.isActive():
+                self._perf_timer.start()  # keep sampling briefly while paused too
+
+    def _emit_playback_perf(self) -> None:
+        counters = getattr(self, "_perf_counters", None)
+        if counters is None:
+            return
+        now = time.monotonic()
+        window = max(0.001, now - counters["window_started"])
+        seeks = [t for t in counters["seek_requests"] if now - t <= window]
+        counters["seek_requests"] = []
+        counters["window_started"] = now
+        stats = {}
+        controller = self.controller
+        if controller is not None:
+            observed = getattr(controller, "observed_property", None)
+            if callable(observed):
+                for name, key in (
+                    ("drop-frame-count", "dropped_frames"),
+                    ("vo-drop-frame-count", "vo_delayed"),
+                    ("mistimed-frame-count", "mistimed_frames"),
+                ):
+                    try:
+                        stats[key] = observed(name, None)
+                    except Exception:
+                        stats[key] = None
+        page = self._studio_page()
+        if page is not None:
+            page._studio_trace(
+                "PlaybackPerf",
+                seek_requests_10s=len(seeks),
+                playing=bool(counters.get("playing")),
+                **stats,
+            )
+        if not counters.get("playing"):
+            self._perf_timer.stop()
+
     def seek(
         self,
         seconds: float,
@@ -1986,6 +2044,10 @@ class MpvCanvas(QFrame):
             return
         if not self.controller:
             return
+        counters = getattr(self, "_perf_counters", None)
+        if counters is not None:
+            counters["seek_requests"].append(time.monotonic())
+        self._track_playback_perf()
         content_seconds = max(0.0, float(seconds))
         target = self._clamp_position(self._content_to_source_seconds(content_seconds))
         # The playback clock must stay in one time domain. With clip mapping
@@ -2037,6 +2099,7 @@ class MpvCanvas(QFrame):
                 self.visual_position() * 1000, paused=paused, reason='timeline_gap_pause')
             self._adopt_playback_snapshot(snapshot)
             return
+        self._track_playback_perf(paused=paused)
         if paused:
             self._buffered_play_pending = False
             self._buffered_play_timer.stop()

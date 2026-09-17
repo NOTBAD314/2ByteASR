@@ -41,6 +41,7 @@ class IndexedMediaCache:
         self._status = {}
         self._cancel_events: dict[str, threading.Event] = {}
         self._sync_scans: dict[str, bool] = {}
+        self._proxy_builds: dict[str, bool] = {}
 
     # ------------------------------------------------------------------ API
 
@@ -108,6 +109,39 @@ class IndexedMediaCache:
             ).start()
         return None
 
+    def playback_source(self, source: str):
+        """Best preview-timebase artifact: proxy > optimized > (None, original)."""
+        source = str(source)
+        if not source.lower().endswith(".flv"):
+            return None, "original"
+        self.resolve(source)
+        target = self.optimized_target(source)
+        if target is not None:
+            from .avsync import continuous_proxy_ready
+            proxy = continuous_proxy_ready(target.parent)
+            if proxy is not None:
+                return proxy, "proxy"
+            # No proxy yet: make sure the timestamp scan (and, for gappy
+            # media, the proxy build) has been kicked — polling this method
+            # alone must drive the whole chain.
+            self.sync_map(source)
+            return target, "optimized"
+        return None, "original"
+
+    def next_gap_after(self, source: str, content_ms: int, window_ms: int = 2000):
+        """Nearest audio-clock hole within window after content_ms, if any."""
+        from .avsync import load_sync_map
+        target = self.optimized_target(str(source))
+        if target is None:
+            return None
+        sync_map = load_sync_map(target.parent)
+        if sync_map is None:
+            return None
+        for gap in sync_map.gaps:
+            if gap.start_ms - window_ms <= content_ms <= gap.end_ms + 500:
+                return gap
+        return None
+
     def _scan_sync_map(self, source: str, target: Path) -> None:
         from .avsync import scan_timestamp_gaps, save_sync_map
         try:
@@ -122,6 +156,8 @@ class IndexedMediaCache:
                 "status": result.status, "events": result.event_count,
                 "total_gap_ms": result.map.total_gap_ms,
             })
+            if result.map.gaps:
+                self._schedule_continuous_proxy(source, target, result.map)
         except Exception as exc:
             GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                 "source": source, "stage": "av_sync_scan_failed",
@@ -130,6 +166,45 @@ class IndexedMediaCache:
         finally:
             with self._lock:
                 self._sync_scans.pop(source, None)
+
+    def _schedule_continuous_proxy(self, source: str, target: Path, sync_map) -> None:
+        """Fold the joint gaps into a packet-identical continuous preview copy."""
+        from .avsync import build_continuous_proxy, continuous_proxy_ready
+        if continuous_proxy_ready(target.parent) is not None:
+            return
+        with self._lock:
+            building = self._proxy_builds.get(source, False)
+            if building:
+                return
+            self._proxy_builds[source] = True
+        threading.Thread(
+            target=self._build_continuous_proxy,
+            args=(source, target, sync_map),
+            daemon=True,
+            name="studio-continuous-proxy",
+        ).start()
+
+    def _build_continuous_proxy(self, source: str, target: Path, sync_map) -> None:
+        from .avsync import build_continuous_proxy
+        started = time.perf_counter()
+        try:
+            proxy = build_continuous_proxy(target, sync_map, target.parent / "continuous.mkv")
+            GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                "source": source, "stage": "continuous_proxy_ready",
+                "target": str(proxy),
+                "proxy_time_s": round(time.perf_counter() - started, 2),
+                "size_bytes": proxy.stat().st_size,
+                "folded_gaps": len(sync_map.gaps),
+                "folded_ms": sync_map.total_gap_ms,
+            })
+        except Exception as exc:
+            GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                "source": source, "stage": "continuous_proxy_failed",
+                "error": str(exc)[-300:],
+            })
+        finally:
+            with self._lock:
+                self._proxy_builds.pop(source, None)
 
     def wait_optimized(
         self, source: str, *, cancelled=None, timeout: float | None = None,
