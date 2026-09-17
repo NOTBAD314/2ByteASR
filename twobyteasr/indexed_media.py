@@ -40,6 +40,7 @@ class IndexedMediaCache:
         # source -> {'state','progress','container','target','error','started_at'}
         self._status = {}
         self._cancel_events: dict[str, threading.Event] = {}
+        self._sync_scans: dict[str, bool] = {}
 
     # ------------------------------------------------------------------ API
 
@@ -74,6 +75,61 @@ class IndexedMediaCache:
         if target and target != str(source) and Path(target).is_file():
             return Path(target)
         return None
+
+    def sync_map(self, source: str):
+        """Cached AVSyncMap for an FLV source, or None while unknown.
+
+        Kicks (once) a background timestamp scan on the optimized copy when
+        no map is cached yet. The scan is a single sequential demux read —
+        never an extra concurrent reader of the original file.
+        """
+        from .avsync import load_sync_map
+        source = str(source)
+        if not source.lower().endswith(".flv"):
+            return None
+        self.resolve(source)
+        target = self.optimized_target(source)
+        if target is None:
+            return None
+        cached = load_sync_map(target.parent)
+        if cached is not None:
+            return cached
+        with self._lock:
+            scanning = self._sync_scans.setdefault(source, False)
+            should_scan = not scanning
+            if should_scan:
+                self._sync_scans[source] = True
+        if should_scan:
+            threading.Thread(
+                target=self._scan_sync_map,
+                args=(source, target),
+                daemon=True,
+                name="studio-avsync-scan",
+            ).start()
+        return None
+
+    def _scan_sync_map(self, source: str, target: Path) -> None:
+        from .avsync import scan_timestamp_gaps, save_sync_map
+        try:
+            from .audio_engine import studio_ffmpeg_path
+            ffprobe = studio_ffmpeg_path().with_name(
+                "ffprobe.exe" if os.name == "nt" else "ffprobe"
+            )
+            result = scan_timestamp_gaps(target, ffprobe)
+            save_sync_map(target.parent, result.map)
+            GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                "source": source, "stage": "av_sync_scan",
+                "status": result.status, "events": result.event_count,
+                "total_gap_ms": result.map.total_gap_ms,
+            })
+        except Exception as exc:
+            GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                "source": source, "stage": "av_sync_scan_failed",
+                "error": str(exc)[-300:],
+            })
+        finally:
+            with self._lock:
+                self._sync_scans.pop(source, None)
 
     def wait_optimized(
         self, source: str, *, cancelled=None, timeout: float | None = None,

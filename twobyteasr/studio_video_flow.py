@@ -956,6 +956,8 @@ class StudioVideoFlowMixin:
         )
         menu.addSeparator()
         menu.addAction(_icon("fa5s.plus"), "新建视频轨", self._add_video_track)
+        if track_id == primary_id and str(project.media.path or "").lower().endswith(".flv"):
+            menu.addAction(_icon("fa5s.sliders-h"), "音画同步校正…", self._av_sync_manual_correction)
         menu.exec(global_pos)
 
     def _trim_video_clip_dialog(self, track_id: str, clip_id: str) -> None:
@@ -1713,7 +1715,128 @@ class StudioVideoFlowMixin:
                 f" · {telemetry.get('state', 'IDLE')}"
             )
 
+    def _maybe_apply_av_sync_map(self) -> None:
+        """Adopt the AV sync map once the background scan has produced it.
+
+        The project timeline runs in audio-content time regardless; the map
+        only translates mpv seeks/observations and the audio engine's input
+        seeks. Identity maps (healthy media) never change behaviour.
+        """
+        project = getattr(self, "project", None)
+        if project is None:
+            return
+        source = str(project.media.path or "")
+        if not source.lower().endswith(".flv"):
+            return
+        from .indexed_media import GLOBAL_INDEXED_MEDIA
+
+        auto = GLOBAL_INDEXED_MEDIA.sync_map(source)
+        if auto is None:
+            return
+        from .avsync import SyncOverride
+
+        overrides = [
+            SyncOverride(
+                at_ms=int(item.get("at_ms", 0) or 0),
+                offset_ms=int(item.get("offset_ms", 0) or 0),
+            )
+            for item in (project.studio_state.get("av_sync_overrides") or [])
+            if isinstance(item, dict)
+        ]
+        effective = auto.with_overrides(overrides) if overrides else auto
+        identity = effective.to_dict()
+        if getattr(self, "_applied_av_sync_map", None) == identity:
+            return
+        self._applied_av_sync_map = identity
+        self.video.set_av_sync_map(effective)
+        engine = getattr(self, "audio_engine", None)
+        if engine is not None:
+            engine.set_av_sync_map(effective)
+        content_ms = int(effective.content_duration_ms or 0)
+        if 0 < content_ms < int(project.media.duration_ms or 0):
+            project.media.duration_ms = content_ms
+            for asset in project.media_pool:
+                try:
+                    same = str(Path(asset.canonical_source).resolve()) == str(Path(source).resolve())
+                except (OSError, ValueError):
+                    same = False
+                if same:
+                    asset.duration_ms = content_ms
+            timeline = getattr(self, "timeline", None)
+            if timeline is not None:
+                timeline._rebuild_cue_index()
+                timeline._sync_scrollbars()
+                timeline.update()
+        self._studio_trace(
+            "AVSyncMap",
+            applied=True,
+            gaps=len(effective.gaps),
+            total_gap_ms=effective.total_gap_ms,
+            content_duration_ms=content_ms,
+            overrides=len(overrides),
+        )
+
+    def _reset_av_sync_map(self) -> None:
+        self._applied_av_sync_map = None
+        video = getattr(self, "video", None)
+        if video is not None:
+            video.set_av_sync_map(None)
+        engine = getattr(self, "audio_engine", None)
+        if engine is not None:
+            engine.set_av_sync_map(None)
+
+    def _av_sync_manual_correction(self) -> None:
+        """Manual piecewise correction: shift video from the playhead on.
+
+        Entering 0 clears every manual correction. Corrections apply on top
+        of the automatic gap map and persist with the project.
+        """
+        project = getattr(self, "project", None)
+        if project is None:
+            return
+        from PySide6.QtWidgets import QInputDialog
+
+        playhead_ms = int(getattr(self.timeline, "playhead_ms", 0) or 0)
+        existing = [
+            f"{item.get('at_ms', 0) / 1000:.1f}s {item.get('offset_ms', 0):+d}ms"
+            for item in (project.studio_state.get("av_sync_overrides") or [])
+            if isinstance(item, dict)
+        ]
+        hint = "；".join(existing[-3:]) if existing else "无"
+        text, ok = QInputDialog.getText(
+            self,
+            "音画同步校正",
+            "偏移毫秒数（正值：画面延后；负值：画面提前）。\n"
+            f"从当前播放头 {playhead_ms / 1000:.1f}s 起生效；输入 0 清除全部手动校正。\n"
+            f"已有校正：{hint}",
+        )
+        if not ok:
+            return
+        try:
+            value = int(round(float(str(text).strip())))
+        except ValueError:
+            return
+        if value == 0:
+            project.studio_state["av_sync_overrides"] = []
+        else:
+            project.studio_state.setdefault("av_sync_overrides", []).append(
+                {"at_ms": playhead_ms, "offset_ms": value}
+            )
+        self._applied_av_sync_map = None
+        self._maybe_apply_av_sync_map()
+        changed = getattr(self, "_changed", None)
+        if callable(changed):
+            changed()
+        self._studio_trace(
+            "AVSyncMap",
+            manual_correction=True,
+            at_ms=playhead_ms,
+            offset_ms=value,
+            overrides=len(project.studio_state.get("av_sync_overrides") or []),
+        )
+
     def _sync_multitrack_preview_at(self, timeline_ms: int) -> None:
+        self._maybe_apply_av_sync_map()
         preview = self._activate_multitrack_preview(timeline_ms)
         if preview is None:
             return

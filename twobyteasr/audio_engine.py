@@ -170,8 +170,14 @@ def build_audio_decode_command(
     pcm_format: str = "s16le",
     gain_db: float = 0.,
     source_out_ms: int | None = None,
+    av_sync_map=None,
 ) -> list[str]:
     from .studio_track_gain import gain_amplitude
+    # Window positions are audio-content ms; a gappy recording's file
+    # timestamps need the AV sync map translation before the input seek.
+    seek_ms = int(source_ms)
+    if av_sync_map is not None and not av_sync_map.is_identity and seek_ms >= 250:
+        seek_ms = int(av_sync_map.content_to_source_ms(seek_ms))
     filters = []
     # Input -ss at/near zero skips AAC priming twice in the bundled FFmpeg.
     # Decode the short head normally and trim samples after decoding instead.
@@ -179,17 +185,17 @@ def build_audio_decode_command(
     if head_ms:
         filters.extend((f"atrim=start={head_ms/1000:.6f}", "asetpts=PTS-STARTPTS"))
     if source_out_ms is not None:
-        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000:.6f}")
+        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000.0:.6f}")
     if source_out_ms is not None and abs(rate-1.) > .000001:
         filters.append("apad=pad_dur=0.1")
     filters.append(_atempo_chain(rate))
     if gain_db:
         filters.append(f"volume={gain_amplitude(gain_db):.9f}")
     if source_out_ms is not None:
-        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000/max(.125,rate):.6f}")
+        filters.append(f"atrim=duration={max(0, source_out_ms-source_ms)/1000.0/max(.125,rate):.6f}")
     return [
         str(Path(ffmpeg)), "-hide_banner", "-loglevel", "error", "-nostdin",
-        *(["-ss", f"{max(0, int(source_ms)) / 1000.0:.6f}"] if source_ms >= 250 else []),
+        *(["-ss", f"{max(0, seek_ms) / 1000.0:.6f}"] if seek_ms >= 250 else []),
         "-i", str(Path(source)),
         "-vn", "-sn", "-dn", "-af", ",".join(filters),
         "-f", str(pcm_format), "-ac", str(max(1, int(channels))),
@@ -198,7 +204,8 @@ def build_audio_decode_command(
 
 
 def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
-                            sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le", separate=False):
+                            sample_rate=SAMPLE_RATE, channels=CHANNELS, pcm_format="s16le", separate=False,
+                            av_sync_map=None):
     """Align each input at the same project instant before a single PCM mix."""
     from .studio_track_gain import gain_amplitude
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-nostdin"]
@@ -211,7 +218,10 @@ def build_audio_mix_command(ffmpeg, layers, *, transport_rate=1.0,
                         for x in layers),default=0.) if all(x.get('source_out_ms') is not None for x in layers) else None
     for index, layer in enumerate(layers):
         source_ms = max(0, int(layer.get('source_ms', 0)))
-        command += (["-ss", f"{source_ms/1000:.6f}"] if source_ms >= 250 else [])
+        seek_ms = source_ms
+        if av_sync_map is not None and not av_sync_map.is_identity and seek_ms >= 250:
+            seek_ms = int(av_sync_map.content_to_source_ms(seek_ms))
+        command += (["-ss", f"{seek_ms/1000:.6f}"] if seek_ms >= 250 else [])
         command += ["-i", str(layer['source_path'])]
         head = f"atrim=start={source_ms/1000:.6f},asetpts=PTS-STARTPTS," if 0 < source_ms < 250 else ""
         rate = max(.125, float(layer.get('playback_rate') or 1.) * transport_rate)
@@ -485,6 +495,7 @@ class _AudioEngineWorker(QObject):
         self._stop_event = threading.Event()
         self._source_path = ""
         self._source_start_ms = 0
+        self._av_sync_map = None
         self._decoder_command_start_ms = 0
         self._startup_requested_source_ms = 0
         self._requested_source_ms = 0
@@ -907,12 +918,14 @@ class _AudioEngineWorker(QObject):
             channels=self._output_spec.channels if self._output_spec is not None else CHANNELS,
             pcm_format="f32le",
             gain_db=0., source_out_ms=self._source_out_ms,
+            av_sync_map=self._av_sync_map,
         )
         if len(self._mix_layers) > 1:
             command = build_audio_mix_command(
                 self.ffmpeg_path, self._mix_layers, transport_rate=self._transport_rate,
                 sample_rate=self._output_spec.sample_rate, channels=self._output_spec.channels,
                 pcm_format="f32le", separate=True,
+                av_sync_map=self._av_sync_map,
             )
         self._decoder_command = list(command)
         from .processes import popen_hidden_subprocess
@@ -1059,6 +1072,15 @@ class _AudioEngineWorker(QObject):
     def synchronize(self, payload: object) -> None:
         try:
             request = dict(payload) if isinstance(payload, Mapping) else {}
+            map_payload = request.get("av_sync_map")
+            if map_payload:
+                from .avsync import AVSyncMap
+                try:
+                    self._av_sync_map = AVSyncMap.from_dict(map_payload)
+                except (ValueError, KeyError, TypeError):
+                    self._av_sync_map = None
+            else:
+                self._av_sync_map = None
             request_generation = int(request.get("session_generation") or 0)
             if request_generation < self._session_generation:
                 return
@@ -1315,6 +1337,18 @@ class StudioAudioEngine(QObject):
         self._sync_inflight = False
         self._pending_sync: dict[str, Any] | None = None
         self._last_source_request = None
+        self._av_sync_map_payload = None
+
+    def set_av_sync_map(self, sync_map) -> None:
+        """Carry the AV sync map inside every synchronize payload.
+
+        Kept as a plain dict so the isolated audio endpoint process
+        reconstructs it after the pipe crossing without pickle coupling.
+        """
+        if sync_map is not None and not sync_map.is_identity:
+            self._av_sync_map_payload = sync_map.to_dict()
+        else:
+            self._av_sync_map_payload = None
         self._request_generation = 0
         self._last_payload = {}
         self._draining = False
@@ -1378,6 +1412,8 @@ class StudioAudioEngine(QObject):
         volume: float,
     ) -> None:
         payload = dict(layer or {})
+        if self._av_sync_map_payload is not None:
+            payload["av_sync_map"] = self._av_sync_map_payload
         if self._draining and not audible:
             return
         self._draining = False

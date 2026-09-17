@@ -162,6 +162,7 @@ class StudioMediaFlowMixin:
         self._waveform_pending_media.clear()
         with self._waveform_inflight_lock:
             self._waveform_inflight.clear()
+        self._reset_av_sync_map()
         if hasattr(self, "timeline"):
             self.timeline.set_cache(None)
 
@@ -997,6 +998,11 @@ class StudioMediaFlowMixin:
             else:
                 self._recognition_replace_baseline_ids = None
             self._recognition_autosave_generation = int(getattr(self, "_autosave_generation", 0) or 0)
+            # 2026-09-17：真实编辑判定基准——undo 栈只在真实编辑时增长；
+            # autosave 代次会被无编辑的周期保存顶掉。
+            self._recognition_undo_count = int(
+                self.undo_stack.count() if getattr(self, "undo_stack", None) is not None else 0
+            )
             if modal is not None:
                 modal.hide_content()
             self._recognition_running = True

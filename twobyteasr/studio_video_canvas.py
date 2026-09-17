@@ -876,8 +876,9 @@ class MpvCanvas(QFrame):
                 # rejected without any error reaching this side, silently
                 # losing the restored playhead (post errors are fire-and-
                 # forget on the actor).
-                target = self._clamp_position(max(0.0, float(start_seconds)))
-                snapshot = self._playback_clock.begin_seek(int(target * 1000))
+                start_content = max(0.0, float(start_seconds))
+                target = self._clamp_position(self._content_to_source_seconds(start_content))
+                snapshot = self._playback_clock.begin_seek(int(start_content * 1000))
                 self._adopt_playback_snapshot(snapshot, emit=False)
                 if not self.controller.post_load_at(
                     media_path, target, generation=self._playback_clock.generation
@@ -1115,7 +1116,7 @@ class MpvCanvas(QFrame):
 
     def set_media_time_mapping(
         self, mapping: Mapping[str, object] | MediaTimeMapping | None,
-        *, has_video: bool | None = None,
+        *, has_video: bool = None,
     ) -> None:
         """Install the canonical source/stream timestamp contract for the media."""
         self._media_time_mapping = (
@@ -1124,6 +1125,36 @@ class MpvCanvas(QFrame):
         )
         if has_video is not None:
             self._media_has_video = bool(has_video)
+
+    def set_av_sync_map(self, sync_map) -> None:
+        """Install the source-timestamp ↔ audio-content mapping (gappy FLVs).
+
+        Identity/None restores exact legacy behaviour: the project timeline
+        and mpv observations share one domain. With a real map the clock runs
+        in audio-content time; mpv seeks and observations translate at this
+        boundary only (user spec 2026-09-17 §1.6).
+        """
+        from .avsync import AVSyncMap
+        self._av_sync_map = sync_map if isinstance(sync_map, AVSyncMap) else None
+        applied = self._av_sync_map is not None and not self._av_sync_map.is_identity
+        page = self._studio_page()
+        if page is not None:
+            page._studio_trace(
+                "AV_SYNC_MAP_APPLIED", applied=bool(applied),
+                total_gap_ms=(self._av_sync_map.total_gap_ms if applied else 0),
+            )
+
+    def _content_to_source_seconds(self, seconds: float) -> float:
+        sync_map = getattr(self, "_av_sync_map", None)
+        if sync_map is None or sync_map.is_identity:
+            return float(seconds)
+        return sync_map.content_to_source_ms(float(seconds) * 1000.0) / 1000.0
+
+    def _source_to_content_ms(self, source_ms: float) -> float:
+        sync_map = getattr(self, "_av_sync_map", None)
+        if sync_map is None or sync_map.is_identity:
+            return float(source_ms)
+        return sync_map.source_to_content_ms(float(source_ms))
 
     def set_external_clock_enabled(self, enabled: bool) -> None:
         enabled = bool(enabled and self._external_clock_provider)
@@ -1187,7 +1218,7 @@ class MpvCanvas(QFrame):
         )
         self._external_clock_source_generation = source_generation
         snapshot, accepted, _reason = self._playback_clock.observe(
-            self._source_position_to_project_ms(observed_ms / 1000.0),
+            self._source_position_to_project_ms(observed_ms / 1000.0, content_domain=True),
             source_generation=source_generation,
             actor_sequence=sequence,
             observed_monotonic_ts=observed_at,
@@ -1465,8 +1496,14 @@ class MpvCanvas(QFrame):
         self._project_source_in_ms = int(source_in_ms)
         self._project_playback_rate = max(0.01, float(playback_rate or 1.0))
 
-    def _source_position_to_project_ms(self, source_seconds: float) -> float:
+    def _source_position_to_project_ms(
+        self, source_seconds: float, *, content_domain: bool = False
+    ) -> float:
         source_ms = max(0.0, float(source_seconds) * 1000.0)
+        if not content_domain:
+            # mpv reports file timestamps; the project clock runs in audio
+            # content time whenever an AV sync map is active.
+            source_ms = self._source_to_content_ms(source_ms)
         if not self._project_time_mapping_enabled:
             return source_ms
         return self._media_time_mapping.source_to_project_ms(
@@ -1949,18 +1986,19 @@ class MpvCanvas(QFrame):
             return
         if not self.controller:
             return
-        target = self._clamp_position(seconds)
+        content_seconds = max(0.0, float(seconds))
+        target = self._clamp_position(self._content_to_source_seconds(content_seconds))
         # The playback clock must stay in one time domain. With clip mapping
-        # disabled (primary route) the clock runs in SOURCE time and mpv
-        # observations arrive in source time; seeding begin_seek with the
-        # project timeline ms would make the acknowledgement gate reject every
-        # observation for SEEK_ACK_TIMEOUT (playhead frozen at the optimistic
-        # target). Multitrack playback enables the mapping, so project ms is
-        # the clock domain there.
+        # disabled (primary route) the clock runs in the timeline (audio
+        # content) domain and mpv observations are translated into it; seeding
+        # begin_seek with another domain would make the acknowledgement gate
+        # reject every observation for SEEK_ACK_TIMEOUT (playhead frozen at
+        # the optimistic target). Multitrack playback enables the clip
+        # mapping, so project ms is the clock domain there.
         if project_ms is not None and self._project_time_mapping_enabled:
             clock_ms = max(0, int(project_ms))
         else:
-            clock_ms = target * 1000.0
+            clock_ms = content_seconds * 1000.0
         trace = self._active_seek_trace
         display_seconds = clock_ms / 1000.0
         if trace is None or abs(float(trace.get("target_seconds", -1.0)) - display_seconds) > 0.001:
