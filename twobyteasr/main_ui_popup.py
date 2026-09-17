@@ -246,6 +246,10 @@ class FramelessPopupCombo(QComboBox):
         super().__init__(parent)
         self._popup = _ComboPopup(self)
         self._suppress_show_until_click_release = False
+        # 2026-09-17：selectedFirst 只在每个 widget 生命周期内生效一次（首次
+        # 打开置顶）；此后列表保持稳定，点击/换项不再改变行位置。最近使用
+        # 的置顶在下次构建（重开页面/重启）时随选中恢复自然出现。
+        self._selected_first_applied = False
 
     def setEditable(self, editable):
         previous = self.lineEdit()
@@ -277,8 +281,21 @@ class FramelessPopupCombo(QComboBox):
             return
         # 四十轮：selectedFirst——模型/服务商长列表打开时当前选中项置于第一行，
         # 用户不必滚动寻找（用户实录："点开后就应该是在第一行第一个"）。
-        if self.property("selectedFirst"):
+        # 2026-09-17 改为一次性：仅首次打开置顶；会话内点击模型后列表不再
+        # 跳行（用户反馈"点击以后立即跑到第一行"打断配置）。
+        if self.property("selectedFirst") and not self._selected_first_applied:
+            self._selected_first_applied = True
             self._move_current_to_front()
+            try:
+                from .runtime_trace import GLOBAL_STUDIO_TRACE
+                GLOBAL_STUDIO_TRACE.emit("ASRModelOrder", {
+                    "selected": self.currentText(),
+                    "last_used_saved": True,
+                    "session_reorder": False,
+                    "note": "pinned-once-per-widget",
+                })
+            except Exception:
+                pass
         self._popup.show_animated()
 
     def _move_current_to_front(self):

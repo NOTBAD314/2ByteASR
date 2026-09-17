@@ -690,7 +690,7 @@ def test_api_key_dialog_has_style_combo_and_selected_first():
         combo for combo in combos if combo.count() >= len(ui_module.ASR_API_PRESETS)
     )
     assert provider_combo.property("selectedFirst") is True
-    # selectedFirst：showPopup 把当前项移到第 0 行
+    # selectedFirst（2026-09-17 起一次性）：仅首次 showPopup 把当前项移到第 0 行
     app.processEvents()
     provider_combo.showPopup()
     assert provider_combo.currentData() == "qwen_filetrans"
@@ -700,7 +700,8 @@ def test_api_key_dialog_has_style_combo_and_selected_first():
     window.deleteLater()
 
 
-def test_selected_first_moves_current_item_to_front():
+def test_selected_first_moves_current_item_to_front_once_per_widget():
+    """首次打开置顶一次；会话内再次选择/打开不再改变行位置（2026-09-17）。"""
     from PySide6.QtWidgets import QApplication
 
     from twobyteasr.main_ui_popup import FramelessPopupCombo
@@ -715,4 +716,23 @@ def test_selected_first_moves_current_item_to_front():
     assert combo.currentIndex() == 0
     assert combo.currentText() == "C"
     combo.hidePopup()
+    order_after_first = [combo.itemText(i) for i in range(combo.count())]
+    assert order_after_first == ["C", "A", "B", "D"]
+    # 用户改选 D（如点击模型后的配置动作）——列表不重排
+    combo.setCurrentIndex(combo.findText("D"))
+    combo.showPopup()
+    combo.hidePopup()
+    order_after_select = [combo.itemText(i) for i in range(combo.count())]
+    assert order_after_select == order_after_first
+    # 新 widget（下次构建/重开页面）恢复按当前选中置顶
+    fresh = FramelessPopupCombo()
+    fresh.setProperty("selectedFirst", True)
+    for index, name in enumerate(["C", "A", "B", "D"]):
+        fresh.addItem(name, index)
+    fresh.setCurrentIndex(fresh.findText("D"))
+    fresh.showPopup()
+    assert fresh.currentText() == "D"
+    assert [fresh.itemText(i) for i in range(fresh.count())] == ["D", "C", "A", "B"]
+    fresh.hidePopup()
     combo.deleteLater()
+    fresh.deleteLater()
