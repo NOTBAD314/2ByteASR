@@ -1,5 +1,16 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-17 II · 长FLV音画同步 / 识别交接刷新 / 模型列表会话稳定
+
+**AV sync map（P1）**：真实 4h 直播 FLV 诊断定案——**14 处 A/V 同位同时长 timestamp gap**（直播断流，录制器两路时间戳一起前跳；累计 45.2s，首洞 5902.5s=1:38:22）。时间戳本身健康（PTS 偏移全程恒定、两路内容时长互匹配），错位来自**按时间戳寻址（mpv，master 时钟）与连续解码（ASR 提取、音频引擎 `-ss+atrim=duration` 窗口）两种消费方式的分歧**——每过一个洞差一个洞长，字幕落在内容域、mpv 在时间戳域。`-copyts` 把 gap 原样带进优化副本（实证），**不需要调整**。方案：工程时间轴=**音频内容域**（字幕/波形/音频 PCM 天然一致，零改动），`twobyteasr/avsync.py` 的 `AVSyncMap`（洞→分段线性映射，音频侧洞定义内容钟）在两个单点翻译：①`studio_video_canvas` 观测漏斗 `_source_position_to_project_ms`（mpv 时间戳→内容 ms，洞处时钟自然停走=视频冻结+音频静音，诚实呈现断流）与 seek/loadfile 的 mpv 目标（内容→时间戳，`seek(seconds=…, project_ms=…)` 双参管线本就支持）；②音频引擎命令构建器的 `-ss`（`av_sync_map` 随 synchronize payload 过管道到隔离音频进程，序列化 dict）。洞检测 `scan_timestamp_gaps`：ffprobe packet 流（不解码）在**优化副本**上单次顺序读（18GB 实测 **14.6s**），缓存 `sync-map.json` 于优化副本旁，`[AVSyncCheck]`/`AVSyncMap` 进 studio trace；健康 FLV=恒等映射零行为差异。手动分段校正：主轨头右键"音画同步校正…"（播放头起偏移 ms，0=清除），存 `studio_state.av_sync_overrides` 叠加在自动 map 上。已验证 map 落入用户缓存（14 洞/45,244ms）。
+
+**识别交接刷新（P2）**：真机日志定案——handoff 的 reload 走 `StudioReadiness` gate，**fail（30s 超时）/cancel 完全无 trace 无通知**，Studio 静默保留 0 字幕旧工程（用户只能回工程库重开）；且 `edited_during_run` 用 autosave 代次判定，无编辑的周期保存也会顶掉代次误弹"保留编辑"框。修复：`STUDIO_OPEN_FAILED/CANCELLED` trace + 芯片提示 + `_pending_recognition_reload` 挂起（成功 OPEN_FINISHED 清除；下次进 Studio 自动重试 `_retry_pending_recognition_reload`）；编辑判定改 **undo 栈计数**（0 字幕工程免弹框）；交接重载经 on_ready **保留 playhead/zoom/scroll/selection**；`[StudioSubtitleRefresh]`（asr_completed/segments/project_model_updated/timeline_updated/subtitle_list_updated）。数据链本身（reload→hydrate→cue_model）一直正确——坏的是可达性。
+
+**模型列表（P3）**：`FramelessPopupCombo.selectedFirst` 从"每次打开把选中项搬到第 0 行"改为**每 widget 生命周期一次**（首次打开置顶）——会话内点击模型/配置不再跳行，最近使用在下次构建（重开/重启）随选中恢复置顶；last_used 经既有保存事务（开始识别/保存按钮 `save_runtime_settings`）持久化；`[ASRModelOrder]` trace。round40 断言同步更新。
+
+**回归边界**：叠加轨（V2+）与导出链的 seek/烧录仍按时间戳域（gappy 媒体上建议只用主轨，见 KNOWN_ISSUES）；音频窗口跨洞时洞内欠载=静音（断流事实，非 bug）。`tests/test_avsync_subtitle_refresh_model_order.py` 10 项 + round40 更新版 + 上一轮 FLV 套件全绿（163 相关回归过，1 失败=KI-35 既有）。
+
+
 ## 2026-09-17 FLV 优化副本与渐进波形
 
 `indexed_media.py`（`GLOBAL_INDEXED_MEDIA`）从"FLV→MKV seek 索引"升级为**无损优化副本**服务：FLV 先按 codec 门控（video∈{h264,hevc,av1} 且 audio∈{aac,mp3,ac3,eac3,flac,alac}）尝试 **MP4** remux（`-copyts -start_at_zero -c copy -avoid_negative_ts disabled -movflags +faststart`，MKV fallback 用 `-f matroska`），失败或校验不通过自动降级 MKV，仍失败回退原文件并记录；`-progress pipe:1` 提供百分比、可取消、页面关闭时 `cancel_all()`；v2 缓存键 `optimize-v2|path|size|mtime`，旧 `seek-v1` MKV 缓存继续直接复用。**原始 FLV 永不被修改**，消费方（mpv 主轨预览、叠加/音频层、时间线 filmstrip 缩略图）一律经 `resolve()` 非阻塞换绑。
