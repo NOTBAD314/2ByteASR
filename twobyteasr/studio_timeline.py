@@ -1219,6 +1219,12 @@ class WaveformTimeline(QWidget):
             views=[]
             def collect(path,tin,tout,sin,sout,track_id,owner):
                 if not path or tout<=tin:return
+                if str(path).lower().endswith(".flv"):
+                    # PyAV seeks on a raw FLV linearly scan the file; route
+                    # thumbnails through the lossless optimized copy instead
+                    # (resolve() kicks preparation and adopts it when ready).
+                    from .indexed_media import GLOBAL_INDEXED_MEDIA
+                    path = GLOBAL_INDEXED_MEDIA.resolve(str(path))
                 rect=video_rects.get(track_id,QRectF())
                 if rect.bottom()<0 or rect.top()>=self.height():return
                 left,right=self._time_to_x(tin),self._time_to_x(tout)
@@ -1407,6 +1413,7 @@ class WaveformTimeline(QWidget):
             self._last_waveform_envelope_stats = cached[2]
             return QTransform.fromTranslate(left, rect.center().y()).map(cached[1])
         self._paint_envelope_misses = getattr(self, '_paint_envelope_misses', 0) + 1
+        envelope_started = perf_counter()
         try:
             _level, pairs = cache.read_window(source_in, source_out, pixels)
         except (OSError, ValueError):
@@ -1432,11 +1439,34 @@ class WaveformTimeline(QWidget):
         envelope.closeSubpath()
         self._last_waveform_envelope_stats = dict(level=_level.level,
             milliseconds_per_bucket=_level.milliseconds_per_frame,
-            buckets=len(pairs), vertices=len(upper)+len(lower))
+            buckets=len(pairs), vertices=len(upper)+len(lower),
+            render_ms=round((perf_counter()-envelope_started)*1000.0, 2))
+        self._trace_waveform_lod(_level, self._last_waveform_envelope_stats)
         paths[key] = (cache, envelope, self._last_waveform_envelope_stats)
         while len(paths) > 32:
             paths.pop(next(iter(paths)))
         return QTransform.fromTranslate(left, rect.center().y()).map(envelope)
+
+    def _trace_waveform_lod(self, level, stats: dict) -> None:
+        """Log LOD selection only on change or slow rebuilds — zoom stays cheap to diagnose."""
+        signature = (level.file, int(level.frames))
+        slow = float(stats.get('render_ms') or 0.0) > 30.0
+        last = getattr(self, '_waveform_lod_last', None)
+        if signature == last and not slow:
+            return
+        self._waveform_lod_last = signature
+        try:
+            from .runtime_trace import GLOBAL_STUDIO_TRACE
+            GLOBAL_STUDIO_TRACE.emit("WaveformLOD", {
+                "level": int(level.level), "level_file": level.file,
+                "level_frames": int(level.frames),
+                "milliseconds_per_bucket": round(float(level.milliseconds_per_frame), 2),
+                "buckets": int(stats.get('buckets') or 0),
+                "vertices": int(stats.get('vertices') or 0),
+                "render_ms": float(stats.get('render_ms') or 0.0),
+            })
+        except Exception:
+            pass
 
     def _paint_linked_audio_tracks(
         self,
@@ -1561,6 +1591,23 @@ class WaveformTimeline(QWidget):
             painter.setPen(QPen(mix(palette.grid_minor, palette.background, 0.4), 1))
             painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.restore()
+        if self.waveform_state == "LOADING" and self.waveform_message:
+            first_rect = next(iter(rects.values()), None)
+            if first_rect is not None:
+                message_font = painter.font()
+                message_font.setPointSize(9)
+                painter.setFont(message_font)
+                painter.setPen(QColor(palette.waveform_header_text))
+                painter.drawText(
+                    QRectF(
+                        self.TRACK_HEADER_WIDTH + 12,
+                        first_rect.top(),
+                        self._content_right() - self.TRACK_HEADER_WIDTH - 24,
+                        first_rect.height(),
+                    ),
+                    Qt.AlignmentFlag.AlignVCenter,
+                    self.waveform_message,
+                )
 
     def update(self, *args):
         # Every edit/hover/theme update invalidates the static timeline. The

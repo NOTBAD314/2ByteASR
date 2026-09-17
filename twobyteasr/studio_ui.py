@@ -217,6 +217,8 @@ class SubtitleStudioPage(
 
     waveform_ready_signal = Signal(int, str, str, object)
 
+    waveform_progress_signal = Signal(int, str, str)
+
     waveform_failed_signal = Signal(int, str, str)
 
     startup_milestone_signal = Signal(str, object)
@@ -485,6 +487,7 @@ class SubtitleStudioPage(
         self._waveform_threads: set[threading.Thread] = set()
         self._waveform_cancel_event = threading.Event()
         self._waveform_last_ready_media = ""
+        self._waveform_last_progress_text = ""
         self._waveform_pending_media: list[str] = []
         self._media_ingest_generation = 0
         self._media_ingest_project_token = ""
@@ -636,6 +639,7 @@ class SubtitleStudioPage(
                 app.installNativeEventFilter(self._native_key_filter)
         self.waveform_ready_signal.connect(self._waveform_ready)
         self.waveform_failed_signal.connect(self._waveform_failed)
+        self.waveform_progress_signal.connect(self._waveform_progress)
         self.startup_milestone_signal.connect(
             self._apply_startup_milestone_signal, Qt.ConnectionType.QueuedConnection
         )
@@ -2792,6 +2796,8 @@ class SubtitleStudioPage(
             drafts.invalidate()
         provider_cancelled = GLOBAL_PROVIDER_SERVICE.cancel_all()
         proxy_cancelled = GLOBAL_MEDIA_SERVICE.cancel_all()
+        from .indexed_media import GLOBAL_INDEXED_MEDIA
+        optimize_cancelled = GLOBAL_INDEXED_MEDIA.cancel_all()
         close_checkpoint("services_cancelled")
         for timer_name in (
             "_initial_preview_timer", "_preview_timer", "_edit_preview_timer",

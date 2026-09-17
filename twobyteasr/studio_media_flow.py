@@ -1365,7 +1365,51 @@ class StudioMediaFlowMixin:
         ffmpeg = root / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
         self._waveform_generation += 1
         generation = self._waveform_generation
-        self.timeline.set_waveform_state("LOADING", "分析音频…")
+        self.timeline.set_waveform_state("LOADING", "正在生成音频波形…")
+
+        from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+        def trace_log(event: str, fields: dict) -> None:
+            GLOBAL_STUDIO_TRACE.emit(event, {"media_path": media_key, **fields})
+
+        def resolve_duration_ms() -> int:
+            duration = 0
+            if self.project is not None:
+                if str(Path(self.project.media.path).resolve()) == media_key:
+                    duration = int(self.project.media.duration_ms or 0)
+                for asset in self.project.media_pool:
+                    if str(Path(asset.canonical_source).resolve()) == media_key:
+                        duration = max(duration, int(asset.duration_ms or 0))
+            if not duration and self.project is not None:
+                mapping = getattr(self.project, "studio_state", {}).get("media_time_mapping", {})
+                duration = int(dict(mapping).get("duration_ms", 0) or 0)
+            return duration
+
+        def decode_source_resolver():
+            if Path(media_key).suffix.lower() != ".flv":
+                return None
+            from .indexed_media import GLOBAL_INDEXED_MEDIA
+
+            def report(status: dict) -> None:
+                if cancel_event.is_set():
+                    return
+                if status.get("state") == "RUNNING":
+                    percent = int(float(status.get("progress") or 0.0) * 100)
+                    self.waveform_progress_signal.emit(
+                        generation, media_key, f"正在优化媒体 {percent}%…"
+                    )
+
+            self.waveform_progress_signal.emit(
+                generation, media_key, "正在优化媒体，为快速预览做准备…"
+            )
+            path = GLOBAL_INDEXED_MEDIA.wait_optimized(
+                media_key, cancelled=cancel_event.is_set, on_status=report,
+            )
+            if path and str(Path(path).resolve()) != media_key:
+                trace_log("WAVEFORM", {"stage": "optimized_source_ready", "target": str(path)})
+                return path
+            trace_log("WAVEFORM", {"stage": "optimized_source_unavailable"})
+            return None
 
         def work():
             try:
@@ -1400,6 +1444,9 @@ class StudioMediaFlowMixin:
                         ResourceKind.WAVEFORM,
                         cancelled=cancel_event.is_set,
                     ),
+                    decode_source_resolver=decode_source_resolver,
+                    duration_ms=resolve_duration_ms(),
+                    log=trace_log,
                 )
             except InterruptedError:
                 self._runtime_cache.telemetry.record(
@@ -1417,6 +1464,19 @@ class StudioMediaFlowMixin:
             self._waveform_threads.add(worker)
         worker.start()
 
+    def _waveform_progress(self, generation: int, media_key: str, text: str) -> None:
+        if generation != self._waveform_generation:
+            return
+        if self._waveform_last_progress_text == text:
+            return
+        self._waveform_last_progress_text = text
+        label = getattr(self, "save_state", None)
+        if label is not None:
+            label.setText(text)
+        timeline = getattr(self, "timeline", None)
+        if timeline is not None and timeline.waveform_state in {"EMPTY", "LOADING"}:
+            timeline.set_waveform_state("LOADING", text)
+
     def _waveform_ready(
         self,
         generation: int,
@@ -1429,6 +1489,20 @@ class StudioMediaFlowMixin:
             self.timeline.set_waveform_state("READY")
             self._waveform_last_ready_media = media_key
             self._studio_mark_startup_milestone("WAVEFORM_VISIBLE", media_path=media_key, stage=stage)
+            if stage == "partial":
+                duration = 0
+                if self.project is not None:
+                    if str(Path(self.project.media.path).resolve()) == media_key:
+                        duration = int(self.project.media.duration_ms or 0)
+                    for asset in self.project.media_pool:
+                        if str(Path(asset.canonical_source).resolve()) == media_key:
+                            duration = max(duration, int(asset.duration_ms or 0))
+                coverage = int(cache.metadata.coverage_end_ms or 0)
+                if duration > 0 and coverage < duration:
+                    self._waveform_progress(
+                        generation, media_key,
+                        f"正在生成音频波形… {min(99, int(coverage * 100 / duration))}%",
+                    )
             if stage == "full":
                 self._studio_mark_startup_milestone("WAVEFORM_COMPLETE", media_path=media_key)
                 self._start_next_project_waveform(media_key)
