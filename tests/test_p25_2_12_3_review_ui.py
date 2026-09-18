@@ -67,6 +67,7 @@ STUDIO_SIGNALS = {
     'ai_web_adjust_signal',
     'ai_web_theme_signal',
     'library_records_ready_signal',
+    'library_cover_ready_signal',
     'recognition_cancel_requested',
     'recognition_detail_requested',
 
@@ -104,6 +105,7 @@ STUDIO_SIGNAL_SIGNATURES = {
     "cover_ready_signal(QString,QString)",
     "waveform_ready_signal(int,QString,QString,PyObject)",
     "waveform_progress_signal(int,QString,QString)",
+    "library_cover_ready_signal(QString,int,int,QImage)",
     "waveform_failed_signal(int,QString,QString)",
     "startup_milestone_signal(QString,PyObject)",
     "media_ingest_ready_signal(PyObject)",

@@ -86,6 +86,8 @@ class _ProjectCard(QToolButton):
 
 
 class StudioHubMixin:
+    _LIBRARY_BUILD_BATCH = 8
+
     def _apply_hub_paper_texture(self, widget: QWidget) -> None:
         """Create one deterministic warm paper tile; never repaint it per frame."""
         tile = QPixmap(96, 96)
@@ -237,6 +239,9 @@ class StudioHubMixin:
         self._hub_render_signature = signature
         self._hub_display_records = records
         self._update_resume_project(records[0] if records and not query else None)
+        saved_scroll = None
+        if hasattr(self, "project_library_scroll"):
+            saved_scroll = self.project_library_scroll.verticalScrollBar().value()
         while self.all_projects_layout.count():
             item = self.all_projects_layout.takeAt(0)
             if item and item.widget() is not None:
@@ -249,45 +254,106 @@ class StudioHubMixin:
                 item.widget().deleteLater()
         self._hub_card_widgets = []
         self._hub_row_widgets = []
-        card_items: list[QToolButton] = []
+        self._library_cover_labels = {}
+        self._library_build_generation = getattr(self, "_library_build_generation", 0) + 1
+        generation = self._library_build_generation
         for column in range(8):
             # Each grid cell contains an entire flex row, not one card. Giving
             # unused grid columns a card width doubled the minimum width.
             self.all_projects_layout.setColumnMinimumWidth(column, 0)
             self.all_projects_layout.setColumnStretch(column, 0)
-        for index, record in enumerate(records):
-            card = self._build_project_card(record, card_width)
-            self._hub_card_widgets.append(card)
-            card_items.append(card)
-            path = Path(str(record.get("path", "")))
-            source_path = Path(str(record.get("source_media") or ""))
-            cover = Path(str(record.get("cover_path") or ""))
-            if bool(record.get("_needs_metadata_repair")):
-                self._queue_project_metadata_repair(record)
-            elif not cover.is_file() and source_path.is_file() and path.is_file() and self._studio_preferences().get("auto_cover", True) is not False:
-                self._queue_project_cover_backfill(record)
-            self._add_project_list_row(record)
-        for row_index in range(0, len(card_items), columns):
-            row_host = QWidget(self.all_projects_host)
-            row_host.setMinimumWidth(min(
-                columns * card_width + gap * max(0, columns - 1),
-                self._library_visible_content_width(),
-            ))
-            row_host.setMinimumHeight(card_items[row_index].height())
-            row_layout = QHBoxLayout(row_host)
-            row_layout.setContentsMargins(0, 0, 0, 0)
-            row_layout.setSpacing(gap)
-            for card in card_items[row_index:row_index + columns]:
-                row_layout.addWidget(card)
-            row_layout.addStretch(1)
-            self.all_projects_layout.addWidget(row_host, row_index // columns, 0)
-        self.all_projects_layout.activate()
-        self.project_list_layout.activate()
+
+        # 2026-09-18 III 工程库懒加载：卡片/列表行分批创建（每批 8 个，
+        # QTimer(0) 链），首屏立即可操作，后续滚动中补齐；重建/筛选/切管理
+        # 态通过 generation 失效旧批次。封面解码在后台线程出 QImage。
+        pending_records = list(records)
+        pending_cards: list[QToolButton] = []
+        batch_timer = getattr(self, "_library_build_timer", None)
+        if batch_timer is None:
+            batch_timer = self._library_build_timer = QTimer(self)
+            batch_timer.setSingleShot(True)
+        try:
+            batch_timer.timeout.disconnect()
+        except (RuntimeError, TypeError):
+            pass
         self.all_projects_heading.setVisible(True)
         self.all_projects_stack.setVisible(bool(records))
         self.project_library_empty.setVisible(not records)
         self.resume_hero.setVisible(bool(records) and not query)
         self._sync_resume_hero_geometry()
+        restored = [False]
+
+        def restore_scroll_once():
+            if restored[0] or saved_scroll is None:
+                return
+            restored[0] = True
+            bar = self.project_library_scroll.verticalScrollBar()
+            if saved_scroll <= bar.maximum():
+                bar.setValue(saved_scroll)
+
+        def build_batch() -> None:
+            if generation != getattr(self, "_library_build_generation", 0):
+                return  # 新一次重建/筛选已接管，本批作废
+            batch = pending_records[:self._LIBRARY_BUILD_BATCH]
+            del pending_records[:self._LIBRARY_BUILD_BATCH]
+            for record in batch:
+                card = self._build_project_card(record, card_width)
+                self._hub_card_widgets.append(card)
+                pending_cards.append(card)
+                path = Path(str(record.get("path", "")))
+                source_path = Path(str(record.get("source_media") or ""))
+                cover = Path(str(record.get("cover_path") or ""))
+                if bool(record.get("_needs_metadata_repair")):
+                    self._queue_project_metadata_repair(record)
+                elif not cover.is_file() and source_path.is_file() and path.is_file() and self._studio_preferences().get("auto_cover", True) is not False:
+                    self._queue_project_cover_backfill(record)
+                self._add_project_list_row(record)
+            # 按整行落位卡片网格
+            while len(pending_cards) >= columns:
+                row_cards = pending_cards[:columns]
+                del pending_cards[:columns]
+                row_host = QWidget(self.all_projects_host)
+                row_host.setMinimumWidth(min(
+                    columns * card_width + gap * max(0, columns - 1),
+                    self._library_visible_content_width(),
+                ))
+                row_host.setMinimumHeight(row_cards[0].height())
+                row_layout = QHBoxLayout(row_host)
+                row_layout.setContentsMargins(0, 0, 0, 0)
+                row_layout.setSpacing(gap)
+                for card in row_cards:
+                    row_layout.addWidget(card)
+                row_layout.addStretch(1)
+                self.all_projects_layout.addWidget(
+                    row_host, self.all_projects_layout.count(), 0)
+            restore_scroll_once()
+            if pending_records:
+                batch_timer.start(0)
+                return
+            # 尾行
+            if pending_cards:
+                row_host = QWidget(self.all_projects_host)
+                row_host.setMinimumWidth(min(
+                    len(pending_cards) * card_width + gap * max(0, len(pending_cards) - 1),
+                    self._library_visible_content_width(),
+                ))
+                row_host.setMinimumHeight(pending_cards[0].height())
+                row_layout = QHBoxLayout(row_host)
+                row_layout.setContentsMargins(0, 0, 0, 0)
+                row_layout.setSpacing(gap)
+                for card in pending_cards:
+                    row_layout.addWidget(card)
+                row_layout.addStretch(1)
+                self.all_projects_layout.addWidget(
+                    row_host, self.all_projects_layout.count(), 0)
+                pending_cards.clear()
+            self.all_projects_layout.activate()
+            self.project_list_layout.activate()
+            restore_scroll_once()
+
+        batch_timer.timeout.connect(build_batch)
+        build_batch()
+        self._start_library_cover_worker()
         self._set_project_library_view(getattr(self, "_project_library_view_mode", "card"), refresh=False)
         self._hub_viewport_width = self.project_library_scroll.viewport().width()
         self._library_update_manage_bar()
@@ -307,6 +373,75 @@ class StudioHubMixin:
         cover = Path(str(record.get("cover_path") or ""))
         pixmap = QPixmap(str(cover)) if cover.is_file() else QPixmap()
         return pixmap if not pixmap.isNull() else QPixmap()
+
+    # 2026-09-18 III：工程库封面解码/缩放移出 GUI 线程。worker 产出目标
+    # 尺寸 QImage（文件 IO+平滑缩放都在后台），GUI 侧只 fromImage 贴 label。
+    def _enqueue_library_cover(self, record: dict[str, object], width: int, height: int, label) -> None:
+        try:
+            from PySide6.QtGui import QImage
+        except ImportError:
+            return
+        cover = Path(str(record.get("cover_path") or ""))
+        if not cover.is_file():
+            return
+        key = (str(cover), int(width), int(height))
+        self._library_cover_labels.setdefault(key, []).append(label)
+        queue = getattr(self, "_library_cover_queue", None)
+        if queue is None:
+            import queue as _queue
+            queue = self._library_cover_queue = _queue.Queue()
+            self._library_cover_queued = set()
+        if key not in self._library_cover_queued and queue.qsize() < 400:
+            self._library_cover_queued.add(key)
+            queue.put(key)
+
+    def _start_library_cover_worker(self) -> None:
+        if getattr(self, "_library_cover_thread", None) is not None:
+            return
+        if not hasattr(self, "library_cover_ready_signal"):
+            return
+        if getattr(self, "_library_cover_queue", None) is None:
+            import queue as _queue
+            self._library_cover_queue = _queue.Queue()
+            self._library_cover_queued = set()
+        self.library_cover_ready_signal.connect(self._on_library_cover_ready)
+        queue = self._library_cover_queue
+
+        def worker():
+            from PySide6.QtGui import QImage, Qt as _Qt
+            while True:
+                key = queue.get()
+                if key is None:
+                    return
+                path, width, height = key
+                try:
+                    image = QImage(path)
+                    if not image.isNull():
+                        image = image.scaled(
+                            width, height,
+                            _Qt.AspectRatioMode.KeepAspectRatioByExpanding,
+                            _Qt.TransformationMode.SmoothTransformation,
+                        )
+                        self.library_cover_ready_signal.emit(path, width, height, image)
+                except RuntimeError:
+                    pass  # 页面关闭后信号对象可能已析构
+
+        import threading as _threading
+        thread = _threading.Thread(target=worker, name="studio-library-covers", daemon=True)
+        self._library_cover_thread = thread
+        thread.start()
+
+    def _on_library_cover_ready(self, path: str, width: int, height: int, image) -> None:
+        from PySide6.QtGui import QImage, QPixmap
+        if not isinstance(image, QImage) or image.isNull():
+            return
+        key = (str(path), int(width), int(height))
+        labels = getattr(self, "_library_cover_labels", {}).pop(key, None) or []
+        pixmap = QPixmap.fromImage(image)
+        from shiboken6 import isValid
+        for label in labels:
+            if isValid(label):
+                label.setPixmap(pixmap)
 
     @staticmethod
     def _placeholder_cover(width: int, height: int) -> QPixmap:
@@ -365,8 +500,9 @@ class StudioHubMixin:
         cover_label = QLabel()
         cover_label.setObjectName("projectCardCover")
         cover_label.setFixedSize(cover_width, cover_height)
-        cover_label.setPixmap(self._cover_pixmap(record, cover_width, cover_height))
+        cover_label.setPixmap(self._placeholder_cover(cover_width, cover_height))
         cover_label.setScaledContents(True)
+        self._enqueue_library_cover(record, cover_width, cover_height, cover_label)
         media_layout.addWidget(cover_label, 0, 0)
         status = QLabel(status_text)
         status.setObjectName("projectCardStatus")
@@ -460,8 +596,9 @@ class StudioHubMixin:
         cover = QLabel()
         cover.setObjectName("projectCardCover")
         cover.setFixedSize(104, 58)
-        cover.setPixmap(self._cover_pixmap(record, 104, 58))
+        cover.setPixmap(self._placeholder_cover(104, 58))
         cover.setScaledContents(True)
+        self._enqueue_library_cover(record, 104, 58, cover)
         layout.addWidget(cover, 0, Qt.AlignmentFlag.AlignVCenter)
         text = QVBoxLayout()
         text.setSpacing(4)
@@ -637,6 +774,7 @@ class StudioHubMixin:
             _project, summary, needs_repair = library_project_snapshot(project_path, record)
             record.update(summary)
             record["_needs_metadata_repair"] = bool(needs_repair)
+            record["_summary_loaded"] = True
             return record
 
         for recent_index, item in enumerate(recent):
@@ -902,7 +1040,13 @@ class StudioHubMixin:
 
     @staticmethod
     def _library_record_is_empty(record: dict[str, object]) -> bool:
-        """空工程 = 无字幕且无可用源媒体（截图中的测试空档全部命中此判据）。"""
+        """空工程 = 摘要已确认的前提下，无字幕且无可用源媒体。
+
+        2026-09-18 III："尚未加载"不等于"空工程"——解析失败的回退记录没有
+        _summary_loaded 标记，禁止被批量删除命中。
+        """
+        if not record.get("_summary_loaded"):
+            return False
         count = int(record.get("cue_count", 0) or 0)
         if count:
             return False

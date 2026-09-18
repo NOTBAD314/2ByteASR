@@ -36,6 +36,7 @@ HUB_METHODS = (
 STUDIO_SIGNALS = {
     "ai_provider_progress_signal",
     "library_records_ready_signal",
+    "library_cover_ready_signal",
     "recognition_cancel_requested",
     "recognition_detail_requested",
     "return_requested",
@@ -125,6 +126,7 @@ def test_project_hub_behavior_mixin_structure_and_resolution():
         name
         for name, value in StudioHubMixin.__dict__.items()
         if not name.startswith("__") and name not in HUB_METHODS and not callable(value)
+        and not name.isupper()  # 类常量（如 _LIBRARY_BUILD_BATCH 分批大小）
     }
     assert issubclass(SubtitleStudioPage, QWidget)
     assert SubtitleStudioPage.__mro__[:3] == (

@@ -60,6 +60,8 @@ def _hub_page(tmp_path, monkeypatch, hub_project_dir, records_spec):
     monkeypatch.setattr("twobyteasr.studio_hub.project_library_root", lambda: hub_project_dir)
     QApplication.instance() or QApplication([])
     page = SubtitleStudioPage()
+    # 同步走真实扫描路径（含 enrich/_summary_loaded），不等待后台线程
+    page._hub_library_records = page._project_library_records()
     page._rebuild_project_library()
     return page, settings
 
@@ -146,6 +148,7 @@ def test_batch_delete_removes_files_and_recent_metadata(tmp_path, monkeypatch, h
             lambda *args, **kwargs: QMessageBox.StandardButton.Yes,
         )
         page._delete_selected_library_projects()
+        page._hub_library_records = None  # 删除后走 recent 记录直读路径（真机由后台扫描刷新）
         app = QApplication.instance()
         app.processEvents()
         remaining = sorted(path.name for path in hub_project_dir.glob("*.2byteproj"))

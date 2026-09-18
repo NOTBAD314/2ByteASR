@@ -28,6 +28,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QCursor,
+    QImage,
     QKeySequence,
     QKeyEvent,
     QMouseEvent,
@@ -214,6 +215,8 @@ class SubtitleStudioPage(
 
     cover_ready_signal = Signal(str, str)
     library_records_ready_signal = Signal(object)
+    # 2026-09-18 III：工程库封面后台解码完成（worker 线程发 QImage，GUI 转 QPixmap）
+    library_cover_ready_signal = Signal(str, int, int, QImage)
 
     waveform_ready_signal = Signal(int, str, str, object)
 
