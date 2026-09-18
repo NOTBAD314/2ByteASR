@@ -125,7 +125,7 @@ def test_page_extract_messages_carry_text_and_focus():
     )
     payload = json.loads(messages[1]["content"])
     assert payload["text"] == "安比 电属性 强攻"
-    assert "通行短名" in messages[0]["content"] and "程序会验证" in messages[0]["content"]
+    assert "通行的短名" in messages[0]["content"] and "程序会验证" in messages[0]["content"]
     assert "names" in messages[0]["content"]
 
 
