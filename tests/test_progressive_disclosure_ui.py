@@ -194,9 +194,9 @@ def test_model_card_has_badges_and_traceable_metrics_without_fake_scores():
     assert card.accuracy_bar._evidence["available"] is True
     assert card.accuracy_bar._evidence["value"] == "97"
     assert str(card.accuracy_bar._evidence["note"]).startswith(
-        "中文通用识别 · 官方同表评测 · CER 3.05%"
+        "FireRed 官方同表 · 普通话 4 集均值 CER 3.05%"
     )
-    assert "不是识别正确率百分比" in str(card.accuracy_bar._evidence["tooltip"])
+    assert "不是识别正确率" in str(card.accuracy_bar._evidence["tooltip"])
     assert "97" in card.accuracy_bar.accessibleName()
     assert "准确" in card.accuracy_bar.accessibleName()
     assert card.info_host.objectName() == "workshopCardInfo"

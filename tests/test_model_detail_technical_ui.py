@@ -238,9 +238,9 @@ def test_workshop_metrics_use_verified_group_scores_with_official_evidence():
     accuracy = _metric_evidence(firered, "accuracy")
     assert accuracy["available"] is True
     assert accuracy["value"] == "97"
-    assert str(accuracy["note"]).startswith("中文通用识别 · 官方同表评测 · CER 3.05%")
+    assert str(accuracy["note"]).startswith("FireRed 官方同表 · 普通话 4 集均值 CER 3.05%")
     assert accuracy["score"] == int(accuracy["value"])
-    assert "不是识别正确率百分比" in str(accuracy["tooltip"])
+    assert "不是识别正确率" in str(accuracy["tooltip"])
     assert "来源" in str(accuracy["tooltip"])
     assert "accuracy" not in get_profile("firered").get("twobyte", {})
     assert "speed" not in get_profile("firered").get("twobyte", {})
@@ -250,17 +250,26 @@ def test_workshop_metrics_use_verified_group_scores_with_official_evidence():
     assert _metric_evidence(firered, "accuracy", "timeline")["score"] == 97
 
     speed = _metric_evidence(qwen, "speed", "review")
-    assert speed["available"] is False
-    assert speed["score"] is None
-    assert "本机实测" in str(speed["note"])
+    assert speed["available"] is True  # 2026-09-18 V+：公开资料速度参考分默认显示
+    assert speed["score"] == 30 and speed["value"] == "约 30"  # 估算分带“约”
+    assert "估算" in str(speed["note"]) or "同级类推" in str(speed["note"])
 
     align_evidence = _metric_evidence(aligner, "accuracy", "timeline")
     assert align_evidence["caption"] == "对齐精度"
     assert "AAS" in str(align_evidence["note"])  # 对齐精度不与 CER/WER 混算
     assert align_evidence["score"] == 100
 
-    # 无同组数据的模型不编分。
+    # API 有明确型号 → 公开参考分；未配置密钥不影响（预设默认型号解析）。
     api_model = next(item for item in MODELS if item.key == "qwen_api")
     api_evidence = _metric_evidence(api_model, "accuracy")
-    assert api_evidence["score"] is None
-    assert "暂无同组可比数据" in str(api_evidence["note"])
+    assert api_evidence["available"] is True and api_evidence["score"] == 85
+    assert "同系" in str(api_evidence["note"])
+    # 英语专用模型在中文场景明确“不支持”，不硬给中文分。
+    canary = next(item for item in MODELS if item.key == "canary_qwen")
+    canary_evidence = _metric_evidence(canary, "accuracy")
+    assert canary_evidence["score"] is None
+    assert "不支持" in str(canary_evidence["note"])
+    # 真未知：不自动给 50/80/90 默认分。
+    omni = next(item for item in MODELS if item.key == "omni_asr_llm_7b")
+    omni_evidence = _metric_evidence(omni, "accuracy")
+    assert omni_evidence["score"] is None and omni_evidence["note"]
