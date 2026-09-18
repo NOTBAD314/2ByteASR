@@ -825,6 +825,7 @@ def run_full_library_update(
     # ---- 阶段 3：确定性种子（title 属性）+ 页面文本抽名（AI）合并
     emit("名称提取", "程序收割目录属性名 + 逐页 AI 抽名（程序验证名称在页面中）…")
     seen_terms = {quote_normalize_term(term.term) for term in candidates}
+    existing_norm = {quote_normalize_term(term) for term in existing_terms}
     seed_by_norm: dict[str, SearchedTerm] = {}
 
     def _plant_seeds(html: str, plain: str, catalog: dict) -> None:
@@ -832,7 +833,7 @@ def run_full_library_update(
         key, label = _COVERS_SEED_CATEGORY.get(covers, ("other", "其他"))
         for name in harvest_title_names(html):
             norm = quote_normalize_term(name)
-            if norm in existing or norm in seen_terms or norm in seed_by_norm:
+            if norm in existing_norm or norm in seen_terms or norm in seed_by_norm:
                 continue
             if name not in plain and norm not in quote_normalize_term(plain):
                 continue  # title 属性也要过包含性验证（防模板噪音）

@@ -90,7 +90,7 @@ ROSTER_HTML = """
 <tr><td>安比</td><td>电</td></tr>
 <tr><td>「11号」</td><td>火</td></tr>
 <tr><td>编辑</td><td>噪音</td></tr></table>
-<ul><li>青衣</li><li>朱鸢</li></ul>
+<ul><li><a href="/zzz/青衣" title="青衣">青衣</a></li><li>朱鸢</li></ul>
 </body></html>
 """
 
