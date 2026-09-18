@@ -1652,6 +1652,33 @@ class StudioVideoFlowMixin:
         switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
         switch_seek_posted = False
         if switched:
+            # 2026-09-18：精确 seek 挂起时，本函数拿到的 timeline_ms 可能是跟随
+            # 定时器尚未传播的旧播放头——用它换绑 loadfile 会吞掉刚发出的 seek
+            # （真机复现：开工程首 seek 5872s 落回恢复播放头 7061s）。换绑目标
+            # 必须采纳时钟的乐观 seek 位置。
+            pending_clock = getattr(self.video, "_playback_clock", None)
+            if pending_clock is not None and bool(getattr(pending_clock, "exact_seek_pending", False)):
+                # pending 目标以 seek trace 为准；画布尚未绑媒时 visual_position
+                # 仍是 0（真机二次复现：采纳 visual 位置把首 seek 换绑到了 0s）。
+                pending_trace = getattr(self.video, "_active_seek_trace", None)
+                pending_s = float(pending_trace.get("target_seconds", -1.0)) if isinstance(pending_trace, dict) else -1.0
+                if pending_s < 0:
+                    try:
+                        pending_s = float(self.video.visual_position())
+                    except (RuntimeError, ValueError, TypeError):
+                        pending_s = -1.0
+                optimistic_ms = int(pending_s * 1000) if pending_s >= 0 else int(timeline_ms)
+                if pending_s >= 0 and abs(optimistic_ms - int(timeline_ms)) > 250:
+                    remapped = timeline_to_source(sequence_of(self.project), optimistic_ms)
+                    adopted = remapped.source_ms if remapped is not None else int(target["source_ms"])
+                    self._studio_trace(
+                        "VIDEO_REBIND_ADOPTED_PENDING_SEEK",
+                        stale_timeline_ms=int(timeline_ms),
+                        adopted_project_ms=optimistic_ms,
+                        adopted_source_ms=int(adopted),
+                    )
+                    target["source_ms"] = int(adopted)
+                    timeline_ms = optimistic_ms
             self._studio_trace('VIDEO_PREVIEW_REBIND',previous_key=self._active_video_preview_key,
                 preview_key=key,source_path=source_path,project_ms=int(timeline_ms),
                 playback_generation=self.video.playback_position_snapshot().playback_generation)
