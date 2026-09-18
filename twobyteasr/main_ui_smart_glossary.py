@@ -455,7 +455,7 @@ class SmartGlossaryDialog(QWidget):
         return str(getattr(self, "_mode_key", "builtin"))
 
     def _refresh_builtin_hint(self):
-        from twobyteasr.smart_glossary import BuiltinGlossarySource
+        from twobyteasr.smart_glossary import BuiltinGlossarySource, build_candidates
 
         root = Path(__file__).resolve().parents[1]
         payload = {}
@@ -466,7 +466,10 @@ class SmartGlossaryDialog(QWidget):
         except (OSError, ValueError, TypeError):
             pass
         source = BuiltinGlossarySource(payload, root)
-        count = len(source.collect(self.game_name))
+        raw_count = len(source.collect(self.game_name))
+        # 统一口径：词条数按去重后计（与术语库主列表一致），
+        # 原始资料记录数另行标注，不与词条数混淆。
+        count = len(build_candidates(source.collect(self.game_name)))
         version = "v1"
         found = source._profile_for(self.game_name)
         if found:
@@ -475,9 +478,17 @@ class SmartGlossaryDialog(QWidget):
             if updated:
                 version = updated if updated.lower().startswith("v") else f"v{updated}"
         if current_language() == "en":
-            subtitle = f"{count} terms · {version} · verified" if count else "No built-in references"
+            subtitle = (
+                f"{count} terms · {version} · verified"
+                if count
+                else "No built-in references"
+            )
+            if count and raw_count != count:
+                subtitle += f" ({raw_count} raw records, deduplicated)"
         else:
-            subtitle = f"{count} 条 · {version} · 已校验" if count else "暂无内置参考"
+            subtitle = f"{count} 词条 · {version} · 已校验" if count else "暂无内置参考"
+            if count and raw_count != count:
+                subtitle += f"（原始资料 {raw_count} 条，去重后 {count} 词条）"
         label = self._source_subtitles.get("builtin")
         if label is not None:
             label.setText(subtitle)

@@ -172,11 +172,16 @@ class TermGameListRow(QFrame):
 # No per-row QWidget creation (no setCellWidget for chips or action buttons).
 # Category is painted; actions handled via clicked -> edit (bulk delete via toolbar).
 class _TermMappingsModel(QAbstractTableModel):
-    HEADERS = ["术语 / 纠错", "分类", "来源", "操作"]
+    HEADERS = ["术语 / 纠错", "分类", "来源", "状态", "操作"]
+    STATUS_LABELS = {
+        "confirmed": "已确认",
+        "reference": "参考",
+        "hidden": "已隐藏",
+    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._rows: list[dict] = []  # term_text, category, origin, raw, source, target
+        self._rows: list[dict] = []
         self._language = current_language()
 
     def set_language(self, language: str):
@@ -206,7 +211,7 @@ class _TermMappingsModel(QAbstractTableModel):
         return len(self._rows)
 
     def columnCount(self, parent=QModelIndex()):
-        return 4
+        return 5
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if orientation == Qt.Orientation.Horizontal and role == Qt.ItemDataRole.DisplayRole:
@@ -225,14 +230,28 @@ class _TermMappingsModel(QAbstractTableModel):
             if col == 1:
                 return translate(r.get("category", "其他"), self._language)
             if col == 2:
-                return translate(r.get("origin", ""), self._language)
+                return " / ".join(r.get("origin_labels", ()) or ())
             if col == 3:
-                return "Edit  Delete" if self._language == "en" else "编辑  删除"
+                status = str(r.get("status", "reference"))
+                if self._language == "en":
+                    return {
+                        "confirmed": "Confirmed",
+                        "reference": "Reference",
+                        "hidden": "Hidden",
+                    }.get(status, status)
+                return self.STATUS_LABELS.get(status, status)
+            if col == 4:
+                actions = r.get("actions", ())
+                return "  ".join(actions)
             return ""
         if role == Qt.ItemDataRole.UserRole:
             return r.get("raw", {})
         if role == Qt.ItemDataRole.UserRole + 1:
             return (r.get("source"), r.get("target"))
+        if role == Qt.ItemDataRole.UserRole + 2:
+            return str(r.get("status", ""))
+        if role == Qt.ItemDataRole.ToolTipRole:
+            return r.get("tooltip", "")
         return None
 
     def data_for_row(self, row: int):
@@ -286,6 +305,84 @@ class _CategoryPillDelegate(QStyledItemDelegate):
         return QSize(max(72, option.fontMetrics.horizontalAdvance(text) + 32), 34)
 
 
+class _StatusPillDelegate(QStyledItemDelegate):
+    """Compact status pill: confirmed (green), reference (neutral), hidden (muted)."""
+
+    PALETTE = {
+        "confirmed": ("#e2efdd", "#43754b", "#c6dcc2"),
+        "reference": ("#f3efe6", "#6d6a5f", "#e3dccc"),
+        "hidden": ("#eeeae4", "#9a968b", "#ddd8cf"),
+    }
+
+    def paint(self, painter, option, index):
+        painter.save()
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        status = str(index.data(Qt.ItemDataRole.UserRole + 2) or "reference")
+        bg, fg, br = self.PALETTE.get(status, self.PALETTE["reference"])
+        if option.state & QStyle.StateFlag.State_Selected:
+            painter.fillRect(option.rect, QColor(GREEN_SUBTLE))
+        painter.setFont(option.font)
+        fm = painter.fontMetrics()
+        pill_width = min(option.rect.width() - 10, max(44, fm.horizontalAdvance(text) + 18))
+        pill_height = min(22, max(18, option.rect.height() - 8))
+        r = QRect(
+            option.rect.x() + (option.rect.width() - pill_width) // 2,
+            option.rect.y() + (option.rect.height() - pill_height) // 2,
+            pill_width,
+            pill_height,
+        )
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
+        painter.setBrush(QColor(bg))
+        painter.setPen(QPen(QColor(br), 1))
+        painter.drawRoundedRect(r, pill_height // 2, pill_height // 2)
+        painter.setPen(QColor(fg))
+        tw = fm.horizontalAdvance(text)
+        tx = r.x() + max(0, (r.width() - tw) // 2)
+        ty = r.y() + (r.height() + fm.ascent() - fm.descent()) // 2 - 1
+        painter.drawText(tx, ty, text)
+        painter.restore()
+
+    def sizeHint(self, option, index):
+        text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
+        return QSize(max(56, option.fontMetrics.horizontalAdvance(text) + 26), 34)
+
+
+# profile / 图鉴文件里的英文分类 key → 中文展示（用户可见层绝不显示内部字段名）。
+_REFERENCE_CATEGORY_LABELS = {
+    "character": "角色",
+    "spirit": "角色",
+    "skill": "技能",
+    "item": "物品",
+    "equipment": "装备",
+    "material": "材料",
+    "merchandise_name": "周边",
+    "merchandise_term": "周边",
+    "boss": "Boss",
+    "location": "地点",
+    "region": "地点",
+    "mechanic": "机制",
+    "game_mechanic": "机制",
+    "game_system": "机制",
+    "faction": "阵营",
+    "event": "活动",
+    "community": "玩家用语",
+    "spoken_game_abbreviation": "玩家用语",
+    "spoken_skill_abbreviation": "玩家用语",
+    "game_term": "游戏术语",
+    "game_collocation": "常用搭配",
+    "common_collocation": "常用搭配",
+    "art_term": "美术术语",
+    "term": "术语",
+    "currency": "货币",
+    "other": "其他",
+}
+
+
+def _reference_category_label(raw: str) -> str:
+    key = str(raw or "").strip().casefold()
+    return _REFERENCE_CATEGORY_LABELS.get(key, str(raw or "其他").strip() or "其他")
+
+
 class TermLibraryDialog(QWidget):
     """术语库与学习记录（C 轮重排）。
 
@@ -321,6 +418,9 @@ class TermLibraryDialog(QWidget):
         self._canonical = canonical
         self._game_identity = game_identity
         self.state = {"game": "", "mappings": [], "builtin_names": [], "loaded": []}
+        self._update_worker = None
+        self._search_visible = False
+        self._builtin_expanded = False
         # P0 perf: in-memory cache so switching between games (e.g. 原神 <-> 异环) is instant after first load.
         # 650 rows should switch in <200ms when cached. We still pay the first load cost once per game.
         self._mappings_cache: dict[str, list] = {}
@@ -362,31 +462,41 @@ class TermLibraryDialog(QWidget):
         return self.owner.game_box.currentText()
 
     def builtin_for_game(self, game_name):
+        """(全部参考名, 资料构成, 已隐藏参考名)——统一主列表的数据底座。"""
         saved = self.legacy.RUNTIME_GAME_NAME
         self.legacy.RUNTIME_GAME_NAME = game_name
         try:
-            names, loaded = self.legacy.load_active_game_lexicon_names()
+            names, loaded = self.legacy.load_active_game_lexicon_names(
+                include_hidden=True
+            )
             profile_terms = getattr(
                 self.legacy,
                 "builtin_reference_terms_for_game",
-                lambda _name: [],
-            )(game_name)
+                lambda _name, **_kwargs: [],
+            )(game_name, include_hidden=True)
             names = list(dict.fromkeys([*names, *profile_terms]))
             if profile_terms:
                 loaded = [
                     *loaded,
                     ("profile", len(profile_terms), len(set(profile_terms))),
                 ]
-            return names, loaded
+            hidden = sorted(
+                getattr(
+                    self.legacy, "hidden_reference_terms_for_game", lambda _name: set()
+                )(game_name)
+            )
+            return names, loaded, hidden
         finally:
             self.legacy.RUNTIME_GAME_NAME = saved
 
     def _reference_entries_for_game(self, game_name):
+        """内置参考条目（含隐藏标记与 profile 别名/分类），用于统一主列表。"""
         if game_name in self._builtin_entry_cache:
             return self._builtin_entry_cache[game_name]
-        names = set(self._builtin_cache.get(game_name, ([], []))[0])
-        category_labels = {"skill": "技能", "spirit": "角色"}
-        entries: dict[str, dict[str, str]] = {}
+        cache = self._builtin_cache.get(game_name, ([], [], []))
+        names = set(cache[0])
+        hidden = set(cache[2] if len(cache) > 2 else ())
+        entries: dict[str, dict] = {}
         saved = self.legacy.RUNTIME_GAME_NAME
         self.legacy.RUNTIME_GAME_NAME = game_name
         try:
@@ -395,20 +505,65 @@ class TermLibraryDialog(QWidget):
                     payload = json.loads(Path(path).read_text(encoding="utf-8-sig"))
                 except (OSError, ValueError, TypeError):
                     continue
-                raw_category = str(payload.get("category") or "其他")
-                category = category_labels.get(raw_category.casefold(), raw_category)
+                category = _reference_category_label(str(payload.get("category") or "其他"))
                 source = str(payload.get("attribution") or Path(path).name)
                 for item in payload.get("entries", []):
                     if not isinstance(item, dict):
                         continue
                     name = str(item.get("name") or "").strip()
                     if name and name in names:
-                        entries.setdefault(name, {"name": name, "category": category, "source": source})
+                        entries.setdefault(
+                            name,
+                            {
+                                "name": name,
+                                "category": category,
+                                "source": source,
+                                "aliases": [],
+                                "hidden": name in hidden,
+                            },
+                        )
+            profiles = getattr(self.legacy, "load_game_profiles", lambda: {})()
+            for profile_name, profile in profiles.items():
+                if self._game_identity(str(profile.get("identity", profile_name))) != self._game_identity(game_name):
+                    continue
+                for item in profile.get("terms", []):
+                    if not isinstance(item, dict):
+                        continue
+                    canonical = str(item.get("canonical") or "").strip()
+                    if not canonical or canonical not in names:
+                        continue
+                    entry = entries.setdefault(
+                        canonical,
+                        {
+                            "name": canonical,
+                            "category": "其他",
+                            "source": "内置资料",
+                            "aliases": [],
+                            "hidden": canonical in hidden,
+                        },
+                    )
+                    category = _reference_category_label(str(item.get("category") or ""))
+                    if category and category != "其他":
+                        entry["category"] = category
+                    for alias in item.get("aliases", []):
+                        alias = str(alias or "").strip()
+                        if alias and alias != canonical and alias not in entry["aliases"]:
+                            entry["aliases"].append(alias)
+                break
         finally:
             self.legacy.RUNTIME_GAME_NAME = saved
         for name in names:
-            entries.setdefault(name, {"name": name, "category": "其他", "source": "内置资料"})
-        result = list(entries.values())
+            entries.setdefault(
+                name,
+                {
+                    "name": name,
+                    "category": "其他",
+                    "source": "内置资料",
+                    "aliases": [],
+                    "hidden": name in hidden,
+                },
+            )
+        result = sorted(entries.values(), key=lambda entry: entry["name"])
         self._builtin_entry_cache[game_name] = result
         return result
 
@@ -515,11 +670,10 @@ class TermLibraryDialog(QWidget):
         self.add_game_button.clicked.connect(self.create_game)
         toolbar.addWidget(self.add_game_button)
         layout.addLayout(toolbar)
-        # 术语搜索（默认折叠，🔍 展开）
+        # 术语搜索：常显（统一主列表的搜索+筛选入口）
         self.search = QLineEdit()
         self.search.setPlaceholderText("搜索术语、错词、正确写法或来源…")
         self.search.setClearButtonEnabled(True)
-        self.search.hide()
         self.search.textChanged.connect(self.apply_filter)
         layout.addWidget(self.search)
 
@@ -636,6 +790,54 @@ class TermLibraryDialog(QWidget):
         quick_add_row.addWidget(self.add_term_button)
         quick_add.addLayout(quick_add_row)
         content_header_layout.addWidget(quick_add_panel)
+
+        # C4b AI 更新：页面直接选 AI（复用已配置凭证，仅本次覆盖）→ 联网建立/更新词库
+        ai_panel = QFrame()
+        ai_panel.setObjectName("termQuickAdd")
+        ai_layout = QVBoxLayout(ai_panel)
+        ai_layout.setContentsMargins(10, 7, 8, 7)
+        ai_layout.setSpacing(5)
+        ai_title_row = QHBoxLayout()
+        self.ai_update_title = QLabel("AI 联网更新")
+        self.ai_update_title.setObjectName("termQuickAddTitle")
+        ai_title_row.addWidget(self.ai_update_title)
+        self.ai_capability_label = QLabel()
+        self.ai_capability_label.setObjectName("statusBadgeMuted")
+        ai_title_row.addStretch(1)
+        ai_title_row.addWidget(self.ai_capability_label)
+        ai_layout.addLayout(ai_title_row)
+        ai_row = QHBoxLayout()
+        ai_row.setSpacing(7)
+        self.ai_service_combo = FramelessPopupCombo()
+        self.ai_service_combo.setToolTip("使用哪个 AI 执行本次检索整理（复用已配置的登录/密钥，不改动全局设置）")
+        self.ai_service_combo.setMaximumWidth(170)
+        self.ai_service_combo.currentIndexChanged.connect(self._on_ai_service_changed)
+        ai_row.addWidget(self.ai_service_combo)
+        self.ai_model_combo = FramelessPopupCombo()
+        self.ai_model_combo.setEditable(True)
+        self.ai_model_combo.setMaximumWidth(190)
+        self.ai_model_combo.currentIndexChanged.connect(self._refresh_ai_capability_label)
+        ai_row.addWidget(self.ai_model_combo)
+        self.ai_update_button = AnimatedButton("联网更新当前词库")
+        self.ai_update_button.setObjectName("primary")
+        self.ai_update_button.setIcon(_icon("fa5s.globe", SURFACE))
+        self.ai_update_button.clicked.connect(self._start_ai_update)
+        ai_row.addWidget(self.ai_update_button)
+        self.ai_batch_button = AnimatedButton("批量更新…")
+        self.ai_batch_button.setObjectName("outline")
+        self.ai_batch_button.setIcon(_icon("fa5s.layer-group", GREEN))
+        self.ai_batch_button.clicked.connect(self._open_batch_update)
+        ai_row.addWidget(self.ai_batch_button)
+        self.ai_history_button = AnimatedButton("更新记录")
+        self.ai_history_button.setObjectName("flat")
+        self.ai_history_button.clicked.connect(self._open_update_history)
+        ai_row.addWidget(self.ai_history_button)
+        ai_layout.addLayout(ai_row)
+        self.ai_update_status = QLabel("")
+        self.ai_update_status.setObjectName("termReferencePolicy")
+        self.ai_update_status.hide()
+        ai_layout.addWidget(self.ai_update_status)
+        content_header_layout.addWidget(ai_panel)
         content_layout.addWidget(content_header)
 
         content_body = QWidget()
@@ -657,12 +859,41 @@ class TermLibraryDialog(QWidget):
         self.import_terms.clicked.connect(self.show_import_dialog)
         term_tools.addWidget(self.import_terms)
         term_tools.addStretch(1)
-        self.current_search_button = AnimatedButton("搜索当前词库")
-        self.current_search_button.setObjectName("outline")
-        self.current_search_button.setIcon(_icon("fa5s.search", MUTED))
-        self.current_search_button.clicked.connect(self._toggle_search)
-        term_tools.addWidget(self.current_search_button)
         content_body_layout.addLayout(term_tools)
+
+        # 统一筛选行：分类 + 状态（内置参考默认展示，不再藏在折叠区）
+        filter_row = QHBoxLayout()
+        filter_row.setSpacing(6)
+        filter_row.addWidget(QLabel("筛选"))
+        self.filter_category = FramelessPopupCombo()
+        self.filter_category.addItem("全部分类", "")
+        self.filter_category.setMinimumWidth(110)
+        self.filter_category.currentIndexChanged.connect(self.apply_filter)
+        filter_row.addWidget(self.filter_category)
+        self.filter_status = FramelessPopupCombo()
+        for label, value in (
+            ("全部状态", ""),
+            ("已确认", "confirmed"),
+            ("参考", "reference"),
+            ("已隐藏", "hidden"),
+        ):
+            self.filter_status.addItem(label, value)
+        self.filter_status.setMinimumWidth(110)
+        self.filter_status.currentIndexChanged.connect(self.apply_filter)
+        filter_row.addWidget(self.filter_status)
+        filter_row.addStretch(1)
+        self.bulk_confirm = AnimatedButton("确认所选参考")
+        self.bulk_confirm.setObjectName("outline")
+        self.bulk_confirm.setIcon(_icon("fa5s.check", GREEN))
+        self.bulk_confirm.clicked.connect(self.confirm_selected_references)
+        self.bulk_confirm.setEnabled(False)
+        filter_row.addWidget(self.bulk_confirm)
+        self.bulk_hide = AnimatedButton("隐藏所选")
+        self.bulk_hide.setObjectName("flat")
+        self.bulk_hide.clicked.connect(self.hide_selected_references)
+        self.bulk_hide.setEnabled(False)
+        filter_row.addWidget(self.bulk_hide)
+        content_body_layout.addLayout(filter_row)
 
         self.learning_panel = QFrame()
         self.learning_panel.setObjectName("termLearningSuggestions")
@@ -701,8 +932,9 @@ class TermLibraryDialog(QWidget):
         learning_layout.addLayout(learning_actions)
         content_body_layout.addWidget(self.learning_panel)
 
-        # 已确认术语 — P0-5: QTableView + model + delegate (no per-row QWidget for 650 rows)
-        self.learned_title = QLabel("已确认术语")
+        # 统一术语表 — P0-5: QTableView + model + delegate (no per-row QWidget for 650 rows)
+        # 内置参考与已确认词条同表展示：来源/状态分列，隐藏词通过筛选可见可恢复。
+        self.learned_title = QLabel("术语列表")
         self.learned_title.setObjectName("termLearnedTitle")
         content_body_layout.addWidget(self.learned_title)
         self.listing = QTableView()
@@ -710,6 +942,7 @@ class TermLibraryDialog(QWidget):
         self._term_model = _TermMappingsModel(self)
         self.listing.setModel(self._term_model)
         self.listing.setItemDelegateForColumn(1, _CategoryPillDelegate(self.listing))
+        self.listing.setItemDelegateForColumn(3, _StatusPillDelegate(self.listing))
         self.listing.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
         self.listing.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.listing.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -717,18 +950,20 @@ class TermLibraryDialog(QWidget):
         self.listing.verticalHeader().hide()
         # Double-click row to edit (no per-cell editors)
         self.listing.doubleClicked.connect(self._on_table_double_click)
-        # Click on "操作" column (col 3) triggers edit (no per-row QWidgets).
+        # Click on the "操作" column (col 4) triggers the primary row action.
         self.listing.clicked.connect(self._on_table_clicked)
         header = self.listing.horizontalHeader()
-        # Term stretches; category fixed wide enough for full "其他/角色/Boss"
+        # Term stretches; category/status fixed wide enough for full labels
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Fixed)
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Fixed)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Fixed)
         header.setMinimumSectionSize(48)
         header.setFixedHeight(38)
         self.listing.setColumnWidth(1, 86)   # P0-5: >=72-88px guarantees full "其他/角色/Boss/物品/技能/阵营/地点"
-        self.listing.setColumnWidth(3, 110)
+        self.listing.setColumnWidth(3, 84)
+        self.listing.setColumnWidth(4, 110)
         # Reasonable row height so it doesn't look collapsed (QTableView has no per-row setRowHeight on model rows easily; use vertical header default + stylesheet hint)
         self.listing.verticalHeader().setDefaultSectionSize(36)
         # Selection change still drives toolbar enablement
@@ -737,7 +972,7 @@ class TermLibraryDialog(QWidget):
         except Exception:
             pass
         content_body_layout.addWidget(self.listing, 3)
-        # 空态：不画大空白列表，换成居中的引导（含智能建词入口）
+        # 空态：区分"还没有词库内容"与"没有符合筛选条件的词条"
         self.listing_empty = QWidget()
         self.listing_empty.setObjectName("termMappingEmpty")
         empty_layout = QVBoxLayout(self.listing_empty)
@@ -765,60 +1000,17 @@ class TermLibraryDialog(QWidget):
         self.listing_empty_import.setIcon(_icon("fa5s.file-import", GREEN))
         self.listing_empty_import.clicked.connect(self.show_import_dialog)
         empty_actions.addWidget(self.listing_empty_import)
+        self.listing_empty_smart = AnimatedButton("智能建词")
+        self.listing_empty_smart.setObjectName("outline")
+        self.listing_empty_smart.setIcon(_icon("fa5s.magic", GREEN))
+        self.listing_empty_smart.clicked.connect(self.open_smart_build)
+        empty_actions.addWidget(self.listing_empty_smart)
+        self.listing_empty_actions = empty_actions
         empty_actions.addStretch(1)
         empty_layout.addLayout(empty_actions)
         empty_layout.addStretch(1)
         self.listing_empty.hide()
         content_body_layout.addWidget(self.listing_empty, 3)
-
-        # C6 内置参考：默认折叠
-        self.builtin_toggle = AnimatedButton("内置参考")
-        self.builtin_toggle.setObjectName("linkButton")
-        self.builtin_toggle.setIcon(_icon("fa5s.chevron-right"))
-        self.builtin_toggle.setToolTip("内置词库只提供弱候选，点击展开查看")
-        self.builtin_toggle.clicked.connect(self._toggle_builtin)
-        content_body_layout.addWidget(self.builtin_toggle)
-        self.builtin_panel = QFrame()
-        self.builtin_panel.setObjectName("termReferencePanel")
-        self.builtin_panel.setMinimumHeight(220)
-        builtin_panel_layout = QVBoxLayout(self.builtin_panel)
-        builtin_panel_layout.setContentsMargins(10, 9, 10, 9)
-        builtin_panel_layout.setSpacing(7)
-        builtin_tools = QHBoxLayout()
-        builtin_tools.setSpacing(6)
-        self.builtin_search = QLineEdit()
-        self.builtin_search.setPlaceholderText("搜索参考条目…")
-        self.builtin_search.setClearButtonEnabled(True)
-        self.builtin_search.textChanged.connect(self.refresh_builtin)
-        builtin_tools.addWidget(self.builtin_search, 1)
-        self.builtin_category = FramelessPopupCombo()
-        self.builtin_category.addItem("全部分类", "")
-        self.builtin_category.setMinimumWidth(110)
-        self.builtin_category.currentIndexChanged.connect(self.refresh_builtin)
-        builtin_tools.addWidget(self.builtin_category)
-        self.builtin_select_category = AnimatedButton("全选当前分类")
-        self.builtin_select_category.setObjectName("outline")
-        self.builtin_select_category.clicked.connect(self._select_visible_references)
-        builtin_tools.addWidget(self.builtin_select_category)
-        self.builtin_add_selected = AnimatedButton("加入已确认术语")
-        self.builtin_add_selected.setObjectName("outline")
-        self.builtin_add_selected.setIcon(_icon("fa5s.plus", GREEN))
-        self.builtin_add_selected.clicked.connect(self._add_selected_references)
-        builtin_tools.addWidget(self.builtin_add_selected)
-        builtin_panel_layout.addLayout(builtin_tools)
-        self.builtin_policy = QLabel(
-            "启用词库后，参考条目会按本批声音证据筛选为弱候选；不会直接机械替换字幕。"
-        )
-        self.builtin_policy.setObjectName("termReferencePolicy")
-        self.builtin_policy.setWordWrap(True)
-        builtin_panel_layout.addWidget(self.builtin_policy)
-        self.builtin = QListWidget()
-        self.builtin.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection)
-        self.builtin.setMinimumHeight(130)
-        self.builtin.hide()
-        builtin_panel_layout.addWidget(self.builtin, 1)
-        self.builtin_panel.hide()
-        content_body_layout.addWidget(self.builtin_panel, 2)
         content_layout.addWidget(content_body, 1)
 
         # C7 + D1：本批词库状态 + 底部动作行（删除术语与删除游戏分离）
@@ -867,6 +1059,7 @@ class TermLibraryDialog(QWidget):
         layout.addLayout(body, 1)
 
         self.refresh_learning_suggestions()
+        self._refresh_ai_choices()
 
         for game_name in games:
             self.add_game_item(game_name)
@@ -967,7 +1160,8 @@ class TermLibraryDialog(QWidget):
             return 0
         if game_name not in self._builtin_cache:
             self._builtin_cache[game_name] = self.builtin_for_game(game_name)
-        return len(self._builtin_cache[game_name][0])
+        names, _loaded, hidden = self._builtin_cache[game_name]
+        return len([name for name in names if name not in set(hidden)])
 
     def _game_type_label(self, game_name):
         content_type = getattr(
@@ -1036,61 +1230,198 @@ class TermLibraryDialog(QWidget):
 
         return category_label(str(item.get("category") or "其他").strip())
 
+    def _unified_term_rows(self) -> list[dict]:
+        """Merge learned mappings and builtin references into one row universe.
+
+        来源/状态/启用是三个概念：来源标签可叠加（内置参考 + 已确认），
+        状态列表达参考/已确认/已隐藏，是否用于本批由底部开关控制。
+        """
+        game_name = self.state["game"]
+        if not game_name:
+            return []
+        mappings = self.state.get("mappings") or []
+        references = self._reference_entries_for_game(game_name)
+        reference_by_name = {entry["name"]: entry for entry in references}
+        rows: list[dict] = []
+        confirmed_names = set()
+        for item in mappings:
+            if not isinstance(item, dict):
+                continue
+            source = str(item.get("from", ""))
+            target = str(item.get("to", ""))
+            if not source or not target:
+                continue
+            origin_label = self._mapping_origin(item)
+            category = self._mapping_category(item)
+            reason = str(item.get("reason", ""))
+            updated = str(item.get("updated", ""))
+            if source == target:
+                confirmed_names.add(target)
+                reference = reference_by_name.get(target)
+                origin_labels = [origin_label]
+                if reference is not None:
+                    origin_labels.append("内置参考")
+                aliases = list(reference.get("aliases", ())) if reference else []
+                term_text = target + (f"（别名 {'、'.join(aliases[:3])}）" if aliases else "")
+                rows.append({
+                    "term_text": term_text,
+                    "category": (reference or {}).get("category") or category,
+                    "origin_labels": origin_labels,
+                    "status": "confirmed",
+                    "raw": dict(item),
+                    "source": source,
+                    "target": target,
+                    "reference": reference,
+                    "actions": ("编辑", "删除"),
+                    "tooltip": "\n".join(filter(None, [
+                        f"来源：{' / '.join(origin_labels)}",
+                        f"更新：{updated}" if updated else "",
+                        (reference or {}).get("source", "") if reference else "",
+                    ])),
+                    "searchable": " ".join([target, *aliases, category, *origin_labels, reason]).lower(),
+                })
+            else:
+                rows.append({
+                    "term_text": f"{source} → {target}",
+                    "category": category,
+                    "origin_labels": [origin_label],
+                    "status": "confirmed",
+                    "raw": dict(item),
+                    "source": source,
+                    "target": target,
+                    "reference": None,
+                    "actions": ("编辑", "删除"),
+                    "tooltip": "\n".join(filter(None, [
+                        f"纠错映射：{source} → {target}",
+                        f"来源：{origin_label}",
+                        f"更新：{updated}" if updated else "",
+                    ])),
+                    "searchable": f"{source} {target} {category} {origin_label}".lower(),
+                })
+        for entry in references:
+            name = entry["name"]
+            if name in confirmed_names:
+                continue  # already shown as a confirmed row with 内置参考 source
+            hidden = bool(entry.get("hidden"))
+            aliases = list(entry.get("aliases", ()))
+            term_text = name + (f"（别名 {'、'.join(aliases[:3])}）" if aliases else "")
+            rows.append({
+                "term_text": term_text,
+                "category": entry.get("category", "其他"),
+                "origin_labels": ["内置参考"],
+                "status": "hidden" if hidden else "reference",
+                "raw": None,
+                "source": name,
+                "target": name,
+                "reference": entry,
+                "actions": ("恢复",) if hidden else ("确认", "隐藏"),
+                "tooltip": "\n".join(filter(None, [
+                    f"资料：{entry.get('source', '')}",
+                    "用户已隐藏，不参与识别弱候选" if hidden else "参考词条：按本批声音证据筛选为弱候选，不会直接机械替换字幕",
+                ])),
+                "searchable": " ".join([name, *aliases, entry.get("category", ""), entry.get("source", "")]).lower(),
+            })
+        return rows
+
+    def _term_stats(self) -> dict[str, int]:
+        rows = self._unified_term_rows()
+        stats = {"total": len(rows), "confirmed": 0, "reference": 0, "hidden": 0}
+        for row in rows:
+            stats[row.get("status", "reference")] = stats.get(row.get("status", "reference"), 0) + 1
+        return stats
+
     def refresh_learned(self):
-        """P0-5: populate QTableView model only. No per-row QWidget creation.
-        This keeps 650-row switches cheap (paint only)."""
+        """Populate the unified term table (learned + builtin references)."""
         import time as _t
         _t_rows0 = _t.perf_counter()
         game_name = self.state["game"]
-        # state["mappings"] already populated by refresh_current_game (cached or disk)
         self._term_model.set_language(current_language())
         query = self.search.text().strip().lower()
+        rows = self._unified_term_rows() if game_name else []
+        # 分类筛选（保持当前选择，重建列表）
+        categories = sorted({str(row.get("category", "")) for row in rows if row.get("category")})
+        current_category = str(self.filter_category.currentData() or "")
+        existing_categories = [
+            str(self.filter_category.itemData(index) or "")
+            for index in range(self.filter_category.count())
+        ]
+        desired_categories = ["", *categories]
+        if existing_categories != desired_categories:
+            self.filter_category.blockSignals(True)
+            self.filter_category.clear()
+            self.filter_category.addItem("全部分类", "")
+            for category in categories:
+                self.filter_category.addItem(category, category)
+            category_index = self.filter_category.findData(current_category)
+            self.filter_category.setCurrentIndex(max(0, category_index))
+            self.filter_category.blockSignals(False)
+        category_filter = str(self.filter_category.currentData() or "")
+        status_filter = str(self.filter_status.currentData() or "")
         items_for_model = []
-        for item in (self.state.get("mappings") or []):
-            source = str(item.get("from", ""))
-            target = str(item.get("to", ""))
-            reason = str(item.get("reason", ""))
-            sources = " / ".join(map(str, item.get("sources", ())))
-            category = self._mapping_category(item)
-            origin = self._mapping_origin(item)
-            searchable = f"{source} {target} {reason} {sources} {category} {origin}".lower()
-            if query and query not in searchable:
+        for row in rows:
+            if query and query not in str(row.get("searchable", "")):
                 continue
-            term_text = target if source == target else f"{source} → {target}"
-            items_for_model.append({
-                "term_text": term_text,
-                "category": category,
-                "origin": origin,
-                "raw": dict(item),
-                "source": source,
-                "target": target,
-            })
-        # Set model data (this is "row creation" cost now — just list of dicts + reset)
+            if category_filter and str(row.get("category", "")) != category_filter:
+                continue
+            if status_filter and str(row.get("status", "")) != status_filter:
+                continue
+            items_for_model.append(row)
         _t_model0 = _t.perf_counter()
         self._term_model.set_data(items_for_model)
         _t_model1 = _t.perf_counter()
-        # Update title/count
+        # 标题计数（统一口径：去重后的词条宇宙）
+        stats = {"total": len(rows), "confirmed": 0, "reference": 0, "hidden": 0}
+        for row in rows:
+            stats[row.get("status", "reference")] = stats.get(row.get("status", "reference"), 0) + 1
         if current_language() == "en":
-            learned = f"Confirmed terms · {len(self.state.get('mappings', []))} total"
-            if query:
-                learned += f" · showing {len(items_for_model)}"
+            title = f"Terms · {stats['total']} total"
+            title += f" · {stats['confirmed']} confirmed · {stats['reference']} reference"
+            if stats["hidden"]:
+                title += f" · {stats['hidden']} hidden"
+            if query or category_filter or status_filter:
+                title += f" · showing {len(items_for_model)}"
         else:
-            learned = (
-                f"已确认术语 · 共 {len(self.state.get('mappings', []))} 条"
-                + (f"，当前显示 {len(items_for_model)} 条" if query else "")
-            )
-        self.learned_title.setText(learned)
+            title = f"术语列表 · 共 {stats['total']} 词条（{stats['confirmed']} 已确认 · {stats['reference']} 参考"
+            title += f" · {stats['hidden']} 已隐藏" if stats["hidden"] else ""
+            title += "）"
+            if query or category_filter or status_filter:
+                title += f"，当前显示 {len(items_for_model)} 条"
+        self.learned_title.setText(title)
         has_rows = len(items_for_model) > 0
         self.listing.setVisible(has_rows)
+        # 空态区分：完全没词 vs 筛选后没词
         self.listing_empty.setVisible(not has_rows)
+        if rows:
+            self.listing_empty_title.setText("没有符合筛选条件的词条")
+            self.listing_empty_label.setText("调整搜索词或筛选条件，即可看到全部词条。")
+            for button in (
+                getattr(self, "listing_empty_build", None),
+                getattr(self, "listing_empty_import", None),
+                getattr(self, "listing_empty_smart", None),
+            ):
+                if button is not None:
+                    button.hide()
+        else:
+            self.listing_empty_title.setText("让识别更懂你的游戏")
+            self.listing_empty_label.setText("加入角色名、地点和专有词，可以减少同音词误识别。")
+            for button in (
+                getattr(self, "listing_empty_build", None),
+                getattr(self, "listing_empty_import", None),
+                getattr(self, "listing_empty_smart", None),
+            ):
+                if button is not None:
+                    button.show()
         _t_rows1 = _t.perf_counter()
         try:
             if GUI_PROFILE_ENABLED:
                 print(f"[perf] Term rows model_set ~{int((_t_model1-_t_model0)*1000)}ms  total_refresh_learned ~{int((_t_rows1-_t_rows0)*1000)}ms  shown={len(items_for_model)}")
         except Exception:
             pass
+        self.update_remove_action()
 
     def refresh_learning_suggestions(self):
+        from .glossary_learning import ORIGIN_LABELS
+
         pending = self._learning_store.pending()
         game_name = str(self.state.get("game", "") or "")
         if game_name:
@@ -1112,21 +1443,23 @@ class TermLibraryDialog(QWidget):
             contexts = [str(item) for item in entry.get("contexts", []) if str(item).strip()]
             projects = [Path(str(item)).stem for item in entry.get("projects", []) if str(item).strip()]
             source_note = f" · {projects[-1]}" if projects else ""
+            origin_label = ORIGIN_LABELS.get(
+                str(entry.get("origin") or ""), "手动修改"
+            )
             item = QListWidgetItem(
                 f"{entry.get('corrected_term', '')}  ·  曾由「{entry.get('original_term', '')}」修正 "
-                f"{int(entry.get('occurrence_count', 0))} 次{source_note}"
+                f"{int(entry.get('occurrence_count', 0))} 次 · {origin_label}{source_note}"
             )
             item.setData(Qt.ItemDataRole.UserRole, str(entry.get("id", "")))
             confidence = float(entry.get("confidence", 0.0) or 0.0)
-            tooltip = [f"置信度：{confidence:.0%}"]
+            tooltip = [f"置信度：{confidence:.0%}", f"修改类型：{origin_label}"]
             if projects:
-                tooltip.append("来源：" + "、".join(projects[-3:]))
+                tooltip.append("来源工程：" + "、".join(projects[-3:]))
             tooltip.extend(contexts[-3:])
-            item.setToolTip("\n".join(tooltip) or "来源：用户人工修改")
+            item.setToolTip("\n".join(tooltip) or f"来源：{origin_label}")
             self.learning_list.addItem(item)
         self.learning_count.setText(f"{len(pending)} 条待学习")
         self.learning_panel.setVisible(bool(pending))
-        self.learned_title.setVisible(not pending)
         if pending:
             self.learning_list.selectAll()
 
@@ -1135,6 +1468,9 @@ class TermLibraryDialog(QWidget):
         return [str(item.data(Qt.ItemDataRole.UserRole) or "") for item in selected]
 
     def _learning_destination(self, mode):
+        """Project/Profile binding only — never the game that happens to be
+        selected in the sidebar, so unbound corrections cannot silently land
+        in an unrelated library."""
         if mode == "project":
             project = getattr(getattr(self.owner, "studio_page", None), "project", None)
             if project and project.glossary_ids:
@@ -1144,7 +1480,7 @@ class TermLibraryDialog(QWidget):
             glossaries = getattr(profile, "glossary_ids", None)
             if glossaries:
                 return str(glossaries[0])
-        return str(self.state.get("game", "") or self.game_box_text()).strip()
+        return ""
 
     def _accept_learning_suggestions(self, mode):
         candidate_ids = self._selected_learning_ids()
@@ -1153,7 +1489,10 @@ class TermLibraryDialog(QWidget):
             self._show_toast("请选择要接受的自动学习建议。")
             return
         if not destination:
-            self._show_toast("请先选择词库，再接受建议。")
+            self._show_toast(
+                "该来源工程 / Profile 未绑定游戏词库，无法确定入库目标。"
+                "请先在工程或 Profile 中关联词库（不会写入当前侧栏选中的游戏）。"
+            )
             return
         accepted = self._learning_store.accept(
             candidate_ids,
@@ -1175,64 +1514,86 @@ class TermLibraryDialog(QWidget):
         self.refresh_learning_suggestions()
         self._show_toast(f"已忽略 {ignored} 条建议。")
 
-    def refresh_builtin(self, *_args):
-        query = self.builtin_search.text().strip().casefold()
+    # ------------------------- unified table bulk actions -------------------------
+
+    def _selected_rows_by_status(self) -> dict[str, list[dict]]:
+        result: dict[str, list[dict]] = {}
+        for idx in self.listing.selectionModel().selectedRows(0):
+            row = self._term_model.data_for_row(idx.row())
+            if not row:
+                continue
+            status = str(row.get("status", ""))
+            if status == "confirmed" and row.get("raw") is None:
+                continue
+            result.setdefault(status, []).append(row)
+        return result
+
+    def confirm_selected_references(self):
+        """把所选内置参考加入已确认（from==to 的用户确认映射）。"""
         game_name = self.state.get("game", "")
-        entries = self._reference_entries_for_game(game_name) if game_name else []
-        categories = sorted({entry["category"] for entry in entries if entry.get("category")})
-        current_category = str(self.builtin_category.currentData() or "")
-        existing_categories = [
-            str(self.builtin_category.itemData(index) or "")
-            for index in range(self.builtin_category.count())
+        if not game_name:
+            return
+        rows = self._selected_rows_by_status().get("reference", [])
+        added = 0
+        for row in rows:
+            reference = row.get("reference") or {}
+            name = str(reference.get("name") or row.get("source") or "").strip()
+            if name and self.legacy.add_learned_mapping(
+                game_name,
+                name,
+                name,
+                category=str(reference.get("category") or "其他"),
+                origin="用户确认",
+            ):
+                added += 1
+        if added:
+            self._mappings_cache.pop(game_name, None)
+            self._builtin_entry_cache.pop(game_name, None)
+            self.refresh_current_game()
+            self._refresh_game_item_counts()
+            self._show_toast(f"已确认 {added} 条参考词条。")
+        elif rows:
+            self._show_toast("所选参考已在已确认词条中。")
+
+    def hide_selected_references(self):
+        """隐藏/恢复所选参考词：隐藏词不再进入识别弱候选，也不会被更新复活。"""
+        game_name = self.state.get("game", "")
+        if not game_name:
+            return
+        by_status = self._selected_rows_by_status()
+        setter = getattr(self.legacy, "set_reference_terms_hidden", None)
+        if setter is None:
+            self._show_toast("当前版本不支持隐藏参考词条。")
+            return
+        hidden_count = 0
+        restored_count = 0
+        to_hide = [
+            str((row.get("reference") or {}).get("name") or row.get("source") or "")
+            for row in by_status.get("reference", [])
         ]
-        desired_categories = ["", *categories]
-        if existing_categories != desired_categories:
-            self.builtin_category.blockSignals(True)
-            self.builtin_category.clear()
-            self.builtin_category.addItem("全部分类", "")
-            for category in categories:
-                self.builtin_category.addItem(category, category)
-            category_index = self.builtin_category.findData(current_category)
-            self.builtin_category.setCurrentIndex(max(0, category_index))
-            self.builtin_category.blockSignals(False)
-        category_filter = str(self.builtin_category.currentData() or "")
-        self.builtin.clear()
-        for entry in entries:
-            name = entry["name"]
-            category = entry["category"]
-            if query and query not in f"{name} {category} {entry.get('source', '')}".casefold():
-                continue
-            if category_filter and category != category_filter:
-                continue
-            item = QListWidgetItem(f"{name}  ·  {category}")
-            item.setData(Qt.ItemDataRole.UserRole, dict(entry))
-            item.setToolTip(entry.get("source", ""))
-            self.builtin.addItem(item)
-        loaded = self.state["loaded"]
-        if loaded:
-            if current_language() == "en":
-                summary = ", ".join(f"{label} {unique}" for label, _count, unique in loaded)
-                suffix = (
-                    f" · {len(self.state['builtin_names'])} total, {self.builtin.count()} shown"
-                    if query else f" · {summary}"
-                )
-                self.builtin_toggle.setText(f"Built-in references{suffix}")
-            else:
-                loaded_labels = {"skill": "技能", "spirit": "精灵", "profile": "资料"}
-                summary = "、".join(
-                    f"{loaded_labels.get(str(label), label)} {unique} 个"
-                    for label, _count, unique in loaded
-                )
-                suffix = (
-                    f" · 共 {len(self.state['builtin_names'])} 个，当前显示 {self.builtin.count()} 个"
-                    if query else f" · {summary}"
-                )
-                self.builtin_toggle.setText(f"内置参考{suffix}")
-        else:
-            self.builtin_toggle.setText(
-                "This content has no built-in library" if current_language() == "en"
-                else "当前游戏没有内置词库"
-            )
+        to_restore = [
+            str((row.get("reference") or {}).get("name") or row.get("source") or "")
+            for row in by_status.get("hidden", [])
+        ]
+        to_hide = [name for name in to_hide if name.strip()]
+        to_restore = [name for name in to_restore if name.strip()]
+        if to_hide:
+            hidden_count = setter(game_name, to_hide, True) or 0
+        if to_restore:
+            restored_count = setter(game_name, to_restore, False) or 0
+        if hidden_count or restored_count:
+            self._builtin_cache.pop(game_name, None)
+            self._builtin_entry_cache.pop(game_name, None)
+            self.refresh_current_game()
+            self._refresh_game_item_counts()
+            message = []
+            if hidden_count:
+                message.append(f"已隐藏 {hidden_count} 条")
+            if restored_count:
+                message.append(f"已恢复 {restored_count} 条")
+            self._show_toast("；".join(message) + "。")
+        elif to_hide or to_restore:
+            self._show_toast("没有可更改的参考词条。")
 
     def refresh_current_game(self):
         import time as _t
@@ -1280,12 +1641,14 @@ class TermLibraryDialog(QWidget):
                 # "JSON parse" is inside legacy call for this baseline; we log disk+parse combined as requested.
             # model "reset" = state assignment above; now row creation (model) + paint below
             if game_name in self._builtin_cache:
-                self.state["builtin_names"], self.state["loaded"] = self._builtin_cache[game_name]
+                cached = self._builtin_cache[game_name]
+                self.state["builtin_names"], self.state["loaded"] = cached[0], cached[1]
             else:
                 t_b0 = _t.perf_counter()
-                self.state["builtin_names"], self.state["loaded"] = self.builtin_for_game(game_name)
+                names, loaded, hidden = self.builtin_for_game(game_name)
                 t_b1 = _t.perf_counter()
-                self._builtin_cache[game_name] = (self.state["builtin_names"], self.state["loaded"])
+                self.state["builtin_names"], self.state["loaded"] = names, loaded
+                self._builtin_cache[game_name] = (names, loaded, hidden)
                 if GUI_PROFILE_ENABLED:
                     print(f"[perf] Term builtin load {game_name!r} ~{int((t_b1-t_b0)*1000)}ms")
         else:
@@ -1297,22 +1660,24 @@ class TermLibraryDialog(QWidget):
         t_row0 = _t.perf_counter()
         self.refresh_learned()
         self.refresh_learning_suggestions()
-        self.refresh_builtin()
         t_row1 = _t.perf_counter()
         if GUI_PROFILE_ENABLED:
             print(f"[perf] Term row creation (model set) ~{int((t_row1-t_row0)*1000)}ms")
+        stats = self._term_stats()
         self.selected_stats.setText(
             (
-                f"{len(self.state['mappings'])} confirmed"
+                f"{stats['confirmed']} confirmed"
                 if current_language() == "en"
-                else f"{len(self.state['mappings'])} 条已确认"
+                else f"{stats['confirmed']} 条已确认"
             ) if game_name else translate("尚未选择", current_language())
         )
         self.official_stats.setText(
             (
-                f"{len(self.state['builtin_names'])} references"
+                f"{stats['reference']} references"
+                + (f" · {stats['hidden']} hidden" if stats["hidden"] else "")
                 if current_language() == "en"
-                else f"{len(self.state['builtin_names'])} 条参考"
+                else f"{stats['reference']} 条参考"
+                + (f" · {stats['hidden']} 已隐藏" if stats["hidden"] else "")
             )
             if game_name
             else translate("0 条参考", current_language())
@@ -1346,16 +1711,16 @@ class TermLibraryDialog(QWidget):
         for widget in (
             self.search,
             self.listing,
-            self.builtin,
-            self.builtin_search,
-            self.builtin_category,
-            self.builtin_select_category,
-            self.builtin_add_selected,
+            self.filter_category,
+            self.filter_status,
             self.term_editor,
             self.term_category,
             self.add_term_button,
             self.smart_build_button,
             self.import_terms,
+            self.ai_update_button,
+            self.ai_batch_button,
+            self.ai_history_button,
         ):
             widget.setEnabled(enabled)
         is_current = enabled and self._current_game_in_batch()
@@ -1389,13 +1754,24 @@ class TermLibraryDialog(QWidget):
         self.update_remove_action()
 
     def update_remove_action(self):
-        selected = len(self.listing.selectionModel().selectedRows(0))
+        by_status = self._selected_rows_by_status()
+        confirmed_rows = by_status.get("confirmed", [])
+        reference_rows = by_status.get("reference", [])
+        hidden_rows = by_status.get("hidden", [])
+        selected = len(confirmed_rows) + len(reference_rows) + len(hidden_rows)
         self.remove_terms.setText(
             (f"Delete selected terms ({selected})" if selected else "Delete selected terms")
             if current_language() == "en"
             else (f"删除所选术语（{selected}）" if selected else "删除所选术语")
         )
-        self.remove_terms.setEnabled(bool(selected))
+        self.remove_terms.setEnabled(bool(confirmed_rows))
+        if hasattr(self, "bulk_confirm"):
+            self.bulk_confirm.setEnabled(bool(reference_rows))
+        if hasattr(self, "bulk_hide"):
+            self.bulk_hide.setText(
+                "恢复所选" if hidden_rows and not reference_rows else "隐藏所选"
+            )
+            self.bulk_hide.setEnabled(bool(reference_rows or hidden_rows))
 
     # ------------------------------------------------------------ 交互
 
@@ -1420,7 +1796,12 @@ class TermLibraryDialog(QWidget):
         )
         # Use cached counts if available for instant badge
         mcount = len(self._mappings_cache.get(game_name, [])) if game_name else 0
-        bcount = len(self._builtin_cache.get(game_name, ([],[]))[0]) if game_name else 0
+        cached_builtin = self._builtin_cache.get(game_name)
+        bcount = (
+            len([name for name in cached_builtin[0] if name not in set(cached_builtin[2])])
+            if cached_builtin and len(cached_builtin) > 2
+            else 0
+        )
         if game_name:
             self.selected_stats.setText(
                 (
@@ -1446,67 +1827,18 @@ class TermLibraryDialog(QWidget):
 
     def apply_filter(self, _text=""):
         self.refresh_learned()
-        self.refresh_builtin()
         if self.state["game"]:
+            stats = self._term_stats()
             self.selected_stats.setText(
-                f"{len(self.state['mappings'])} confirmed"
+                f"{stats['confirmed']} confirmed"
                 if current_language() == "en"
-                else f"{len(self.state['mappings'])} 条已确认"
+                else f"{stats['confirmed']} 条已确认"
             )
 
     def _toggle_search(self):
-        self._search_visible = not self._search_visible
-        self.search.setVisible(self._search_visible)
-        if self._search_visible:
-            self.search.setFocus()
-        else:
-            self.search.clear()
-            self.refresh_learned()
-
-    def _toggle_builtin(self):
-        self._builtin_expanded = not self._builtin_expanded
-        self.builtin_panel.setVisible(self._builtin_expanded)
-        self.builtin.setVisible(self._builtin_expanded)
-        if self._builtin_expanded:
-            self.listing.hide()
-            self.listing_empty.hide()
-        else:
-            self.refresh_learned()
-        self.builtin_toggle.setIcon(
-            _icon("fa5s.chevron-down" if self._builtin_expanded else "fa5s.chevron-right")
-        )
-
-    def _select_visible_references(self):
-        for index in range(self.builtin.count()):
-            item = self.builtin.item(index)
-            if item is not None and not item.isHidden():
-                item.setSelected(True)
-
-    def _add_selected_references(self):
-        game_name = self.state.get("game", "")
-        if not game_name:
-            return
-        added = 0
-        for item in self.builtin.selectedItems():
-            entry = item.data(Qt.ItemDataRole.UserRole)
-            if not isinstance(entry, dict):
-                continue
-            name = str(entry.get("name") or "").strip()
-            if name and self.legacy.add_learned_mapping(
-                game_name,
-                name,
-                name,
-                category=str(entry.get("category") or "其他"),
-                origin="用户确认",
-            ):
-                added += 1
-        if added:
-            self._mappings_cache.pop(game_name, None)
-            self.refresh_current_game()
-            self._refresh_game_item_counts()
-            self._show_toast(f"已将 {added} 条参考加入已确认术语。")
-        else:
-            self._show_toast("所选参考已在已确认术语中。")
+        self.search.setVisible(True)
+        self.search.setFocus()
+        self.search.selectAll()
 
     def create_game(self):
         game_name = self._canonical(self.game_input.text())
@@ -1674,6 +2006,8 @@ class TermLibraryDialog(QWidget):
             origin="手动",
         ):
             self.term_editor.clear()
+            self._mappings_cache.pop(game_name, None)
+            self._builtin_entry_cache.pop(game_name, None)
             if not self.state.get("game"):
                 self.state["game"] = game_name
                 self.add_game_item(game_name, select=True)
@@ -1823,6 +2157,8 @@ class TermLibraryDialog(QWidget):
                 return
             self.legacy.delete_learned_mappings(game_name, [(source, target)])
             _cleanup()
+            self._mappings_cache.pop(game_name, None)
+            self._builtin_entry_cache.pop(game_name, None)
             self.refresh_current_game()
 
         def _cancel():
@@ -1931,14 +2267,14 @@ class TermLibraryDialog(QWidget):
         self._show_delete_confirm(key)
 
     def remove_selected_terms(self):
-        """P0-5: use model data, not QTableWidget .item()."""
+        """Delete user-confirmed mappings; builtin reference rows revert to 参考 status."""
         game_name = self.state["game"]
         if not game_name:
             return
         keys = []
         for idx in self.listing.selectionModel().selectedRows(0):
             rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
-            if rd:
+            if rd and rd.get("status") == "confirmed" and rd.get("raw"):
                 st = (rd.get("source"), rd.get("target"))
                 if st[0] and st[1]:
                     keys.append(st)
@@ -1956,11 +2292,40 @@ class TermLibraryDialog(QWidget):
     def _on_table_clicked(self, idx: QModelIndex):
         if not idx.isValid():
             return
-        # Only react on the 操作 column (col 3) for quick edit
-        if idx.column() == 3:
-            rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
-            if rd and rd.get("raw"):
-                self.edit_mapping(rd["raw"])
+        # Only react on the 操作 column (col 4) for the row's primary action.
+        if idx.column() != 4:
+            return
+        rd = self._term_model.data_for_row(idx.row()) if hasattr(self, "_term_model") else None
+        if not rd:
+            return
+        status = str(rd.get("status", ""))
+        if status == "confirmed" and rd.get("raw"):
+            self.edit_mapping(rd["raw"])
+        elif status == "reference":
+            # 确认单条参考（from==to 用户确认映射）
+            game_name = self.state.get("game", "")
+            reference = rd.get("reference") or {}
+            name = str(reference.get("name") or rd.get("source") or "").strip()
+            if game_name and name and self.legacy.add_learned_mapping(
+                game_name,
+                name,
+                name,
+                category=str(reference.get("category") or "其他"),
+                origin="用户确认",
+            ):
+                self._mappings_cache.pop(game_name, None)
+                self._builtin_entry_cache.pop(game_name, None)
+                self.refresh_current_game()
+                self._show_toast(f"已确认「{name}」。")
+        elif status == "hidden":
+            game_name = self.state.get("game", "")
+            name = str((rd.get("reference") or {}).get("name") or rd.get("source") or "")
+            setter = getattr(self.legacy, "set_reference_terms_hidden", None)
+            if game_name and name and setter and setter(game_name, [name], False):
+                self._builtin_cache.pop(game_name, None)
+                self._builtin_entry_cache.pop(game_name, None)
+                self.refresh_current_game()
+                self._show_toast(f"已恢复「{name}」。")
 
     def show_import_dialog(self):
         """P0: Warm hosted import sheet inside TermLibrary content (no native SpringDialog)."""
@@ -2171,3 +2536,224 @@ class TermLibraryDialog(QWidget):
             host.resize(980, 720)
             host.show()
             QTimer.singleShot(0, self.refresh_current_game)
+
+    # ------------------------- AI 联网更新（game-term-search Skill） -------------------------
+
+    def _refresh_ai_choices(self):
+        """填充 AI 服务/模型选择器：跟随全局 + 各已配置服务（复用现有凭证）。"""
+        from .glossary_skill_ui import list_ai_services
+
+        settings = self.legacy.RUNTIME_SETTINGS
+        services = list_ai_services(settings)
+        current_service = str(self.ai_service_combo.currentData() or "")
+        self.ai_service_combo.blockSignals(True)
+        self.ai_service_combo.clear()
+        self.ai_service_combo.addItem("跟随全局校对 AI", "")
+        for service in services:
+            label = service["label"]
+            if not service["ready"]:
+                label += "（未配置）"
+            elif not service["search"]:
+                label += "（无联网）"
+            self.ai_service_combo.addItem(label, service["service"])
+        self.ai_service_combo.blockSignals(False)
+        if current_service:
+            index = self.ai_service_combo.findData(current_service)
+            if index >= 0:
+                self.ai_service_combo.setCurrentIndex(index)
+        self._on_ai_service_changed()
+
+    def _on_ai_service_changed(self, *_args):
+        """换服务 → 填充该服务可用模型目录（不发起网络请求）。"""
+        from .llm_config import active_service_values, resolved_service_values
+
+        settings = self.legacy.RUNTIME_SETTINGS
+        service_id = str(self.ai_service_combo.currentData() or "")
+        previous_model = str(self.ai_model_combo.currentText() or "")
+        values = (
+            active_service_values(settings)
+            if not service_id
+            else resolved_service_values(settings, service_id)
+        )
+        models = [str(model) for model in values.get("models", ()) if str(model).strip()]
+        self.ai_model_combo.blockSignals(True)
+        self.ai_model_combo.clear()
+        model = str(values.get("model") or "")
+        for candidate in ([model] if model else []) + [
+            item for item in models if item != model
+        ]:
+            self.ai_model_combo.addItem(candidate)
+        if not self.ai_model_combo.count() and previous_model:
+            self.ai_model_combo.addItem(previous_model)
+        self.ai_model_combo.blockSignals(False)
+        self._refresh_ai_capability_label()
+
+    def _refresh_ai_capability_label(self, *_args):
+        from .glossary_skill import detect_search_capability
+
+        capability = detect_search_capability(self._ai_update_settings())
+        if capability["provider_search"]:
+            self.ai_capability_label.setText("● 支持联网检索")
+            self.ai_capability_label.setToolTip(capability["reason"])
+        else:
+            self.ai_capability_label.setText("○ 无服务端搜索")
+            self.ai_capability_label.setToolTip(
+                f"{capability['reason']}；仍可用智能建词的本地资料整理。"
+            )
+
+    def _ai_update_settings(self) -> dict:
+        from .glossary_skill import settings_with_service_override
+
+        service_id = str(self.ai_service_combo.currentData() or "")
+        model = str(self.ai_model_combo.currentText() or "").strip()
+        settings = dict(self.legacy.RUNTIME_SETTINGS)
+        if service_id:
+            settings = settings_with_service_override(settings, service_id, model)
+        return settings
+
+    def _set_ai_update_busy(self, busy: bool, note: str = ""):
+        self.ai_update_button.setEnabled(not busy and bool(self.state.get("game")))
+        self.ai_batch_button.setEnabled(not busy)
+        self.ai_update_status.setVisible(bool(note))
+        self.ai_update_status.setText(note)
+
+    def _start_ai_update(self):
+        from .glossary_skill import GlossarySearchError, detect_search_capability
+        from .glossary_skill_ui import GlossaryUpdateWorker
+
+        game_name = self.state.get("game", "")
+        if not game_name:
+            self._show_toast("请先选择要更新的游戏词库。")
+            return
+        settings = self._ai_update_settings()
+        capability = detect_search_capability(settings)
+        if not capability["provider_search"]:
+            self._show_toast(
+                "当前 AI 不支持联网检索（缺少服务端搜索）。"
+                "请在左侧选择 Grok/Antigravity CLI 或百炼；或使用智能建词的本地资料整理。"
+            )
+            return
+        if self._update_worker is not None and self._update_worker.isRunning():
+            self._show_toast("已有更新任务在运行。")
+            return
+        stage_labels = {
+            "检索来源": "检索来源", "提取候选": "读取资料 / 提取候选", "去重/比较": "去重 / 与现有词库比较",
+        }
+        self._set_ai_update_busy(True, f"[{game_name}] 检索来源…（联网调用所选 AI，可能需要数分钟）")
+
+        def on_stage(stage: str, note: str):
+            self._set_ai_update_busy(True, f"[{game_name}] {stage_labels.get(stage, stage)} {note}".rstrip() + "…")
+
+        def on_diff(_game, result):
+            self._set_ai_update_busy(False)
+            self._open_update_review(game_name, result)
+
+        def on_failed(_game, code: str, message: str):
+            self._set_ai_update_busy(False)
+            if code == "cancelled":
+                self._show_toast("已取消本次更新。")
+                return
+            self.ai_update_status.setText(f"更新失败（{code}）：{message}")
+            self.ai_update_status.show()
+            self._show_toast(f"更新失败：{message[:80]}")
+
+        self._update_worker = GlossaryUpdateWorker(self.legacy, game_name, settings, self)
+        self._update_worker.stage_changed.connect(on_stage)
+        self._update_worker.finished_diff.connect(on_diff)
+        self._update_worker.failed.connect(on_failed)
+        self._update_worker.start()
+
+    def _open_update_review(self, game_name: str, result):
+        from .glossary_skill_ui import GlossaryUpdateReviewDialog
+
+        mw = self.owner
+        content = GlossaryUpdateReviewDialog(
+            self.owner, game_name, result, mw._modal_host.body if hasattr(mw, "_modal_host") else self
+        )
+
+        def on_applied(_game, added, duplicates):
+            self._mappings_cache.pop(game_name, None)
+            self._builtin_entry_cache.pop(game_name, None)
+            self.refresh_current_game()
+            self._refresh_game_item_counts()
+            extra = f"（{duplicates} 条已存在，未重复入库）" if duplicates else ""
+            self._show_toast(f"已应用 {added} 条更新{extra}。")
+
+        content.applied.connect(on_applied)
+        if hasattr(mw, "_modal_host"):
+            mw._modal_host.show_content(
+                content,
+                title=f"联网更新预览｜{game_name}",
+                size=(860, 640),
+                min_size=(640, 480),
+            )
+        else:
+            from twobyteasr.main_ui_dialogs import SpringDialog
+            host = SpringDialog(self)
+            host.setWindowTitle(f"联网更新预览｜{game_name}")
+            lay = QVBoxLayout(host)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(content, 1)
+            host.resize(860, 640)
+            host.show()
+
+    def _open_batch_update(self):
+        from .glossary_skill_ui import BatchUpdateDialog
+
+        games = []
+        for index in range(self.game_list.count()):
+            item = self.game_list.item(index)
+            name = str(item.data(Qt.ItemDataRole.UserRole) or "")
+            if name and name != self.state.get("game"):
+                games.append(name)
+        games.sort()
+        mw = self.owner
+        content = BatchUpdateDialog(
+            self.owner, games, self._ai_update_settings,
+            mw._modal_host.body if hasattr(mw, "_modal_host") else self,
+        )
+
+        def on_batch_finished(_summary):
+            self._mappings_cache.clear()
+            self._builtin_entry_cache.clear()
+            self._builtin_cache.clear()
+            self.refresh_current_game()
+            self._refresh_game_item_counts()
+
+        content.batch_finished.connect(on_batch_finished)
+        if hasattr(mw, "_modal_host"):
+            mw._modal_host.show_content(
+                content,
+                title="批量更新游戏词库",
+                size=(640, 560),
+                min_size=(520, 440),
+            )
+        else:
+            from twobyteasr.main_ui_dialogs import SpringDialog
+            host = SpringDialog(self)
+            host.setWindowTitle("批量更新游戏词库")
+            lay = QVBoxLayout(host)
+            lay.setContentsMargins(0, 0, 0, 0)
+            lay.addWidget(content, 1)
+            host.resize(640, 560)
+            host.show()
+
+    def _open_update_history(self):
+        from .glossary_skill_ui import GlossaryUpdateHistoryDialog
+
+        game_name = self.state.get("game", "")
+        if not game_name:
+            self._show_toast("请先选择游戏。")
+            return
+        mw = self.owner
+        content = GlossaryUpdateHistoryDialog(
+            self.owner, game_name, mw._modal_host.body if hasattr(mw, "_modal_host") else self
+        )
+        if hasattr(mw, "_modal_host"):
+            def _after():
+                self.refresh_current_game()
+            mw._modal_host.show_content(
+                content, title=f"更新记录｜{game_name}", size=(640, 520), on_closed=_after,
+            )
+        else:
+            content.show()

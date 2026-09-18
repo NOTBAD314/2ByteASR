@@ -238,6 +238,7 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
         "术语 / 纠错",
         "分类",
         "来源",
+        "状态",
         "操作",
     ]
     assert isinstance(dialog.listing.itemDelegateForColumn(1), _CategoryPillDelegate)
@@ -248,7 +249,9 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
             {
                 "term_text": f"术语 {row}",
                 "category": categories[row % len(categories)],
-                "origin": "手动",
+                "origin_labels": ["手动"],
+                "status": "reference",
+                "actions": ("确认", "隐藏"),
             }
             for row in range(650)
         ]
@@ -261,6 +264,8 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
         "技能",
         "物品",
     ]
+    assert model.index(0, 2).data() == "手动"
+    assert model.index(0, 3).data() == "参考"
     assert all(
         dialog.listing.indexWidget(model.index(row, column)) is None
         for row in range(model.rowCount())
@@ -280,7 +285,10 @@ def test_term_library_uses_structured_table_and_adaptive_category_badges():
         if content_body_layout.itemAt(index).layout() is dialog.term_tools_layout
     )
     assert tools_index < content_body_layout.indexOf(dialog.listing)
-    assert dialog.current_search_button.text() == "搜索当前词库"
+    # 统一搜索常显 + 分类/状态筛选在表头上方
+    assert not dialog.search.isHidden()
+    assert dialog.filter_category.count() >= 1
+    assert dialog.filter_status.count() == 4
     assert "QTableView#termMappingTable" in APP_QSS
     assert "QTableWidget#termMappingTable" not in APP_QSS
     dialog.close()
@@ -317,15 +325,16 @@ def test_term_reference_picker_filters_selects_and_confirms_without_mutating_ref
     win = _window()
     dialog = TermLibraryDialog(win)
     dialog.state["game"] = "洛克王国：世界"
+    dialog.state["mappings"] = []
     dialog.state["builtin_names"] = ["抓挠", "迪莫", "水球球"]
     dialog.state["loaded"] = [("skill", 1, 1), ("spirit", 2, 2)]
     dialog._builtin_cache["洛克王国：世界"] = (
-        list(dialog.state["builtin_names"]), list(dialog.state["loaded"])
+        list(dialog.state["builtin_names"]), list(dialog.state["loaded"]), []
     )
     dialog._builtin_entry_cache["洛克王国：世界"] = [
-        {"name": "抓挠", "category": "技能", "source": "洛克王国 BWIKI"},
-        {"name": "迪莫", "category": "角色", "source": "洛克王国 BWIKI"},
-        {"name": "水球球", "category": "角色", "source": "洛克王国 BWIKI"},
+        {"name": "抓挠", "category": "技能", "source": "洛克王国 BWIKI", "aliases": [], "hidden": False},
+        {"name": "迪莫", "category": "角色", "source": "洛克王国 BWIKI", "aliases": [], "hidden": False},
+        {"name": "水球球", "category": "角色", "source": "洛克王国 BWIKI", "aliases": [], "hidden": False},
     ]
     captured = []
     monkeypatch.setattr(
@@ -337,17 +346,30 @@ def test_term_reference_picker_filters_selects_and_confirms_without_mutating_ref
     monkeypatch.setattr(dialog, "_refresh_game_item_counts", lambda: None)
     monkeypatch.setattr(dialog, "_show_toast", lambda *_args, **_kwargs: None)
 
-    dialog.refresh_builtin()
-    dialog.builtin_category.setCurrentIndex(dialog.builtin_category.findData("角色"))
-    assert dialog.builtin.count() == 2
-    dialog._select_visible_references()
-    dialog._add_selected_references()
+    # 统一主列表：内置参考默认展示，不再是折叠区
+    dialog.refresh_learned()
+    assert dialog._term_model.rowCount() == 3
+    statuses = {
+        dialog._term_model.data_for_row(row)["source"]: dialog._term_model.index(row, 3).data()
+        for row in range(3)
+    }
+    assert statuses == {"抓挠": "参考", "迪莫": "参考", "水球球": "参考"}
 
+    # 分类筛选：只留"角色"
+    dialog.filter_category.setCurrentIndex(dialog.filter_category.findData("角色"))
+    assert dialog._term_model.rowCount() == 2
+    visible_names = {
+        dialog._term_model.data_for_row(row)["source"]
+        for row in range(dialog._term_model.rowCount())
+    }
+    assert visible_names == {"迪莫", "水球球"}
+
+    # 选中并确认参考词条
+    dialog.listing.selectAll()
+    dialog.confirm_selected_references()
     assert [item[1] for item in captured] == ["迪莫", "水球球"]
     assert all(item[3]["origin"] == "用户确认" for item in captured)
     assert dialog.state["builtin_names"] == ["抓挠", "迪莫", "水球球"]
-    assert "弱候选" in dialog.builtin_policy.text()
-    assert "不会直接机械替换" in dialog.builtin_policy.text()
     dialog.close()
     win.close()
 

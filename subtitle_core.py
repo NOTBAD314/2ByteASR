@@ -858,9 +858,14 @@ def load_enabled_game_lexicon_names():
     return list(dict.fromkeys(names)), loaded
 
 
-def load_active_game_lexicon_names():
-    """读取当前内容 profile 的完整本地图鉴（浏览/单库语义）。"""
+def load_active_game_lexicon_names(include_hidden: bool = False):
+    """读取当前内容 profile 的完整本地图鉴（浏览/单库语义）。
+
+    用户明确隐藏的参考词默认不返回（弱候选/统计都不再包含），
+    术语库管理界面用 include_hidden=True 列出"已隐藏"行以便恢复。
+    """
     expected_identity = runtime_game_identity(RUNTIME_GAME_NAME)
+    hidden = set() if include_hidden else hidden_reference_terms_for_game(RUNTIME_GAME_NAME)
     names = []
     loaded = []
     for path in active_profile_lexicon_paths():
@@ -874,6 +879,7 @@ def load_active_game_lexicon_names():
                 clean_subtitle_text(item.get("name", ""))
                 for item in entries
                 if isinstance(item, dict) and clean_subtitle_text(item.get("name", ""))
+                and clean_subtitle_text(item.get("name", "")) not in hidden
             ]
             names.extend(current)
             loaded.append(
@@ -954,8 +960,9 @@ def _profile_term_is_user_confirmed(item):
     return "user_verified" in source or "user_manual" in source or "manual_srt" in source
 
 
-def builtin_reference_terms_for_game(game_name):
+def builtin_reference_terms_for_game(game_name, include_hidden: bool = False):
     identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    hidden = set() if include_hidden else hidden_reference_terms_for_game(game_name)
     result = []
     for name, profile in load_game_profiles().items():
         if runtime_game_identity(str(profile.get("identity", name))) != identity:
@@ -964,10 +971,65 @@ def builtin_reference_terms_for_game(game_name):
             if not isinstance(item, dict) or _profile_term_is_user_confirmed(item):
                 continue
             canonical = clean_subtitle_text(item.get("canonical", ""))
-            if canonical:
+            if canonical and canonical not in hidden:
                 result.append(canonical)
         break
     return list(dict.fromkeys(result))
+
+
+def _learned_payload_save(payload):
+    try:
+        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+        atomic_write_json(LEARNED_TERMS_PATH, payload)
+        return True
+    except OSError:
+        return False
+
+
+def hidden_reference_terms_for_game(game_name):
+    """User-hidden builtin reference words for one game (persistent exclusion).
+
+    Later AI updates / builtin refreshes must never resurrect these.
+    """
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    if not identity:
+        return set()
+    entry = load_learned_term_payload().get("games", {}).get(identity, {})
+    if not isinstance(entry, dict):
+        return set()
+    return {
+        clean_subtitle_text(item)
+        for item in entry.get("hidden_reference_terms", [])
+        if clean_subtitle_text(item)
+    }
+
+
+def set_reference_terms_hidden(game_name, names, hidden: bool) -> int:
+    """Hide (or restore) builtin reference words for one game."""
+    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    if not identity:
+        return 0
+    targets = {clean_subtitle_text(item) for item in names if clean_subtitle_text(item)}
+    if not targets:
+        return 0
+    payload = load_learned_term_payload()
+    entry = payload.setdefault("games", {}).setdefault(
+        identity, {"game": canonicalize_runtime_game_name(game_name), "mappings": []}
+    )
+    current = {
+        clean_subtitle_text(item)
+        for item in entry.get("hidden_reference_terms", [])
+        if clean_subtitle_text(item)
+    }
+    changed = current.copy()
+    if hidden:
+        changed |= targets
+    else:
+        changed -= targets
+    if changed == current:
+        return 0
+    entry["hidden_reference_terms"] = sorted(changed)
+    return len(targets) if _learned_payload_save(payload) else 0
 
 
 def hidden_runtime_game_profile_ids():
