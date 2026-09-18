@@ -229,11 +229,13 @@ class StudioHubMixin:
             records.sort(key=lambda record: (str(record.get("last_opened", "")), str(record.get("updated_at", ""))), reverse=True)
         viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
         columns, card_width, gap = self._library_grid_metrics(viewport_width)
-        signature = (repr(records), query, sort_mode, columns, card_width, theme_key())
+        selection_mode = bool(getattr(self, "_library_selection_mode", False))
+        signature = (repr(records), query, sort_mode, columns, card_width, theme_key(), selection_mode)
         if signature == getattr(self, "_hub_render_signature", None):
             self._sync_resume_hero_geometry()
             return
         self._hub_render_signature = signature
+        self._hub_display_records = records
         self._update_resume_project(records[0] if records and not query else None)
         while self.all_projects_layout.count():
             item = self.all_projects_layout.takeAt(0)
@@ -246,6 +248,7 @@ class StudioHubMixin:
                 item.widget().hide()
                 item.widget().deleteLater()
         self._hub_card_widgets = []
+        self._hub_row_widgets = []
         card_items: list[QToolButton] = []
         for column in range(8):
             # Each grid cell contains an entire flex row, not one card. Giving
@@ -287,6 +290,7 @@ class StudioHubMixin:
         self._sync_resume_hero_geometry()
         self._set_project_library_view(getattr(self, "_project_library_view_mode", "card"), refresh=False)
         self._hub_viewport_width = self.project_library_scroll.viewport().width()
+        self._library_update_manage_bar()
 
     def _project_status(self, record: dict[str, object]) -> tuple[str, str]:
         path = Path(str(record.get("path", "")))
@@ -346,7 +350,10 @@ class StudioHubMixin:
         card.setToolTip(f"{name}\n{source_path if str(source_path) else '无源媒体'}\n{path}")
         card.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         card.customContextMenuRequested.connect(lambda _pos, target=str(path): self._recent_project_menu(target))
-        card.clicked.connect(lambda _checked=False, target=str(path): self._open_recent_project_card(target))
+        card._library_item_path = str(path)
+        card.clicked.connect(
+            lambda checked=False, target=str(path): self._library_item_clicked(target, checked)
+        )
         layout = QVBoxLayout(card)
         layout.setContentsMargins(10, 10, 10, 10)
         layout.setSpacing(8)
@@ -395,6 +402,12 @@ class StudioHubMixin:
         more.clicked.connect(lambda _checked=False, target=str(path): self._recent_project_menu(target))
         actions.addWidget(more)
         layout.addLayout(actions)
+        if bool(getattr(self, "_library_selection_mode", False)):
+            selected = getattr(self, "_library_selected_paths", None) or set()
+            card.setCheckable(True)
+            card.setChecked(str(path) in selected)
+            open_button.setEnabled(False)
+            more.setEnabled(False)
         return card
 
     @staticmethod
@@ -437,8 +450,9 @@ class StudioHubMixin:
         row.customContextMenuRequested.connect(
             lambda _pos, target=str(path): self._recent_project_menu(target)
         )
+        row._library_item_path = str(path)
         row.clicked.connect(
-            lambda _checked=False, target=str(path): self._open_recent_project_card(target)
+            lambda checked=False, target=str(path): self._library_item_clicked(target, checked)
         )
         layout = QHBoxLayout(row)
         layout.setContentsMargins(12, 10, 12, 10)
@@ -498,6 +512,16 @@ class StudioHubMixin:
             lambda _checked=False, target=str(path): self._recent_project_menu(target)
         )
         layout.addWidget(more, 0, Qt.AlignmentFlag.AlignVCenter)
+        if bool(getattr(self, "_library_selection_mode", False)):
+            selected = getattr(self, "_library_selected_paths", None) or set()
+            row.setCheckable(True)
+            row.setChecked(str(path) in selected)
+            open_button.setEnabled(False)
+            more.setEnabled(False)
+        row_widgets = getattr(self, "_hub_row_widgets", None)
+        if row_widgets is None:
+            row_widgets = self._hub_row_widgets = []
+        row_widgets.append(row)
         self.project_list_layout.addWidget(row)
 
     def _update_resume_project(self, record: dict[str, object] | None) -> None:
@@ -822,6 +846,164 @@ class StudioHubMixin:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         self._refresh_studio_empty_state()
+
+    def _set_library_manage_mode(self, enabled: bool) -> None:
+        """Batch-selection mode: cards/list rows become checkable, clicks toggle."""
+        enabled = bool(enabled)
+        if enabled == bool(getattr(self, "_library_selection_mode", False)):
+            return
+        self._library_selection_mode = enabled
+        if not enabled:
+            self._library_selected_paths = set()
+        button = getattr(self, "project_manage_button", None)
+        if button is not None:
+            button.blockSignals(True)
+            button.setChecked(enabled)
+            button.setText("完成" if enabled else "管理")
+            button.blockSignals(False)
+        bar = getattr(self, "project_manage_bar", None)
+        if bar is not None:
+            bar.setVisible(enabled)
+        if hasattr(self, "studio_empty"):
+            self._rebuild_project_library()
+
+    def _library_item_clicked(self, target: str, checked: bool) -> None:
+        if getattr(self, "_library_selection_mode", False):
+            self._set_library_item_selected(target, checked)
+        else:
+            self._open_recent_project_card(target)
+
+    def _set_library_item_selected(self, target: str, selected: bool) -> None:
+        selected_paths = getattr(self, "_library_selected_paths", None)
+        if selected_paths is None:
+            selected_paths = self._library_selected_paths = set()
+        key = str(Path(str(target)))
+        if selected:
+            selected_paths.add(key)
+        else:
+            selected_paths.discard(key)
+        self._library_update_manage_bar()
+
+    def _library_update_manage_bar(self) -> None:
+        label = getattr(self, "project_manage_count_label", None)
+        if label is None:
+            return
+        count = len(getattr(self, "_library_selected_paths", None) or ())
+        label.setText(f"已选 {count} 项")
+        delete = getattr(self, "project_delete_button", None)
+        if delete is not None:
+            delete.setEnabled(count > 0)
+
+    def _iter_library_item_widgets(self):
+        for widget in list(getattr(self, "_hub_card_widgets", ()) or ()):
+            yield widget
+        for widget in list(getattr(self, "_hub_row_widgets", ()) or ()):
+            yield widget
+
+    @staticmethod
+    def _library_record_is_empty(record: dict[str, object]) -> bool:
+        """空工程 = 无字幕且无可用源媒体（截图中的测试空档全部命中此判据）。"""
+        count = int(record.get("cue_count", 0) or 0)
+        if count:
+            return False
+        source_value = str(record.get("source_media") or "").strip()
+        return (not source_value) or (not Path(source_value).is_file())
+
+    def _library_select_empty_projects(self) -> None:
+        self._library_select_displayed(
+            predicate=lambda record: self._library_record_is_empty(record)
+        )
+
+    def _library_select_displayed(self, *, predicate=None, select_all: bool = False) -> None:
+        records = list(getattr(self, "_hub_display_records", ()) or ())
+        if select_all:
+            targets = {str(record.get("path", "")) for record in records}
+        elif predicate is not None:
+            targets = {str(record.get("path", "")) for record in records if predicate(record)}
+        else:
+            targets = set()
+        selected = getattr(self, "_library_selected_paths", None)
+        if selected is None:
+            selected = self._library_selected_paths = set()
+        selected.clear()
+        selected.update(targets)
+        for widget in self._iter_library_item_widgets():
+            path = getattr(widget, "_library_item_path", "")
+            if path:
+                widget.setChecked(path in selected)
+        self._library_update_manage_bar()
+
+    def _remove_recent_project_metadata_batch(self, targets: set[str]) -> None:
+        if not targets:
+            return
+        settings = studio_settings_path()
+        try:
+            payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
+        except (OSError, ValueError, TypeError):
+            payload = {}
+        payload["recent_projects"] = [
+            item for item in payload.get("recent_projects", [])
+            if not isinstance(item, dict) or str(item.get("path", "")) not in targets
+        ]
+        settings.parent.mkdir(parents=True, exist_ok=True)
+        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+    def _delete_selected_library_projects(self) -> None:
+        selected = set(getattr(self, "_library_selected_paths", None) or ())
+        if not selected:
+            return
+        records = {
+            str(record.get("path", "")): record
+            for record in (getattr(self, "_hub_display_records", ()) or ())
+        }
+        targets = [path for path in selected if path in records]
+        if not targets:
+            self._library_update_manage_bar()
+            return
+        preview = "\n".join(
+            f"· {str(records[path].get('name') or Path(path).stem)}" for path in targets[:6]
+        )
+        if len(targets) > 6:
+            preview += f"\n… 以及另外 {len(targets) - 6} 个"
+        answer = studio_message_box(
+            self,
+            QMessageBox.Icon.Warning,
+            "删除所选工程",
+            f"确定删除 {len(targets)} 个工程？\n\n{preview}\n\n"
+            "仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        deleted: list[str] = []
+        failed: list[str] = []
+        for path in targets:
+            try:
+                Path(path).unlink(missing_ok=True)
+                deleted.append(path)
+            except OSError:
+                failed.append(path)
+        self._remove_recent_project_metadata_batch(set(deleted))
+        self._studio_trace(
+            "LibraryBatchDelete",
+            requested=len(targets),
+            deleted=len(deleted),
+            failed=len(failed),
+        )
+        self._library_selected_paths = set()
+        self._refresh_studio_empty_state()
+        self._library_update_manage_bar()
+        if failed:
+            studio_message_box(
+                self,
+                QMessageBox.Icon.Warning,
+                "部分工程未能删除",
+                f"{len(failed)} 个工程文件删除失败（可能正被占用）：\n"
+                + "\n".join(Path(path).name for path in failed[:5]),
+                QMessageBox.StandardButton.Ok,
+                QMessageBox.StandardButton.Ok,
+            )
 
     def _recent_project_menu(self, target: str) -> None:
         menu = create_studio_menu(self)
