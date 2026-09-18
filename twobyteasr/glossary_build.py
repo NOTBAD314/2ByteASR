@@ -258,6 +258,31 @@ def harvest_title_names(html: str, *, limit: int = 200) -> list[str]:
     return names
 
 
+def fetch_mediawiki_parse(page_url: str, *, requests_module=None) -> str:
+    """MediaWiki api.php?action=parse 旁路：绕过 BWIKI 边缘缓存的空卡片变体页。"""
+    import requests as requests_lib
+    from urllib.parse import unquote, urlparse, urlunparse
+
+    requests_module = requests_module or requests_lib
+    parsed = urlparse(str(page_url))
+    page = unquote(str(parsed.path).rstrip("/").split("/")[-1])
+    if not page:
+        raise ValueError("URL 里没有页面名。")
+    api = urlunparse((parsed.scheme, parsed.netloc, "/api.php", "", "", ""))
+    response = requests_module.get(
+        api,
+        params={"action": "parse", "page": page, "format": "json", "prop": "text"},
+        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/126.0"},
+        timeout=(8, 25),
+    )
+    response.raise_for_status()
+    data = response.json()
+    html = str(((data.get("parse") or {}).get("text") or {}).get("*") or "")
+    if len(html) < 500:
+        raise ValueError("api.php 返回内容过短。")
+    return html
+
+
 def _payload_preview(payload: Any) -> str:
     if isinstance(payload, dict):
         return ",".join(f"{key}:{type(value).__name__}" for key, value in list(payload.items())[:8])[:200]
@@ -876,21 +901,32 @@ def run_full_library_update(
         if not html:
             continue
         plain = _plain_text(html)
-        covers_lower = str(catalog.get("covers") or "").casefold()
-        roster_page = any(k in covers_lower for k in _ROSTER_COVERS_KEYWORDS)
-        seed_names = harvest_title_names(html)
-        if roster_page and len(seed_names) < 10:
-            # BWIKI 边缘缓存偶发返回无卡片的空变体（f6 实测同 URL 两次结果不同）：
-            # 名单页收割数过低时重抓一次，取更完整的那份。
+        host = urlparse(url).netloc.lower()
+        # title 收割只对 biligame 图鉴/筛选页有意义：其卡片网格每个条目都带
+        # title="名称"；维基页的 title 是任意链接目标（声优/UI 词，f7 实测噪音）。
+        harvestable = "biligame.com" in host
+        seed_names = harvest_title_names(html) if harvestable else []
+        if harvestable and len(seed_names) < 10:
+            # BWIKI 边缘缓存偶发返回无卡片的空变体（f6/f7 引擎连抓多页时实测，
+            # 交互式单抓又正常）：先重抓一次，仍空则走 api.php?action=parse 旁路。
             emit("资料抓取", f"{_site_label(url)} 名单变体过空（{len(seed_names)} 名），重抓…")
             try:
                 retry_html = fetch_web_text(url, timeout=(8, 25))
                 retry_names = harvest_title_names(retry_html)
                 if len(retry_names) > len(seed_names):
                     html, plain, seed_names = retry_html, _plain_text(retry_html), retry_names
-                    pages[url] = html
-            except Exception:  # noqa: BLE001 - 重抓失败沿用原页
+            except Exception:  # noqa: BLE001 - 重抓失败走 api.php
                 pass
+            if len(seed_names) < 10:
+                try:
+                    api_html = fetch_mediawiki_parse(url)
+                    api_names = harvest_title_names(api_html)
+                    if len(api_names) > len(seed_names):
+                        emit("资料抓取", f"{_site_label(url)} api.php 旁路成功（{len(api_names)} 名）")
+                        html, plain, seed_names = api_html, _plain_text(api_html), api_names
+                except Exception as exc:  # noqa: BLE001 - 旁路失败沿用现有页
+                    emit("资料抓取", f"{_site_label(url)} api.php 旁路失败：{str(exc)[:60]}")
+            pages[url] = html
         _plant_seeds(seed_names, plain, catalog)
         chunks = [
             plain[i : i + PAGE_CHUNK_CHARS]
