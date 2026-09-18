@@ -297,7 +297,13 @@ def build_visual_cue_snapshot(
     runtime = getattr(project, '_studio_state_runtime', None)
     cue = runtime.cue_by_id.get(cue_id) if runtime is not None else None
     if cue is None:
-        cue = next(item for item in project.cues if item.id == cue_id)
+        # 2026-09-19 P0：剪辑视图的派生 id（"源id#段id"）解析回源 cue；
+        # 视图重建间隙里已消失的陈旧 id 返回 None（预热器跳过即可）。
+        from .studio_edit_sequence import source_cue_id_of
+        resolved_id = source_cue_id_of(str(cue_id))
+        cue = next((item for item in project.cues if item.id == resolved_id), None)
+    if cue is None:
+        return None
     resolved = resolve_cue_visual(project, cue)
     style = resolved.style
     from .resolved_caption_style import resolve_caption_style

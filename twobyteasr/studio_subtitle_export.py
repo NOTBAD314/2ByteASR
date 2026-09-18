@@ -94,6 +94,17 @@ def _project_for_cues(project: SubtitleProject, cues: Iterable[StudioCue]) -> Su
     return subset
 
 
+def _export_view_cues(project: SubtitleProject):
+    """导出口径=当前活动序列的 timeline 域投影（2026-09-19 P0）。
+
+    剪辑模式导出的是这段剪辑（序列时间从 00:00 起）；完整录播导出全集。
+    project.cues 永远保持全集+源时间，不因导出被改写。
+    """
+    from .studio_edit_sequence import projected_cues
+
+    return projected_cues(project, domain="timeline")
+
+
 def _compile_json(project: SubtitleProject) -> str:
     speakers = {speaker.id: speaker.name for speaker in project.speakers}
     payload = {
@@ -110,19 +121,20 @@ def _compile_json(project: SubtitleProject) -> str:
                 "speaker_name": speakers.get(cue.speaker_id, cue.speaker_id),
                 "style_id": cue.style_id,
             }
-            for cue in sorted(project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
+            for cue in sorted(_export_view_cues(project), key=lambda item: (item.start_ms, item.end_ms, item.id))
         ],
     }
     return json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
 
 
 def _compile_format(project: SubtitleProject, format_name: str) -> str:
+    view = _export_view_cues(project)
     if format_name == "srt":
-        return compile_srt(project.cues)
+        return compile_srt(view)
     if format_name == "ass":
-        return compile_ass(project)
+        return compile_ass(project, cues=view)
     if format_name == "txt":
-        return compile_txt(project)
+        return compile_txt(project, cues=view)
     if format_name == "json":
         return _compile_json(project)
     raise ValueError(f"unsupported subtitle format: {format_name}")

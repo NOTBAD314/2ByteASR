@@ -184,6 +184,8 @@ class ProjectStateRuntime:
         clone._subscribers = []
         clone._active = None
         clone._cue_by_id = {}
+        clone._view_by_id = {}
+        clone._view_cues = ()
         clone._cue_starts = ()
         clone._cue_order = ()
         clone._cue_prefix_max_end = ()
@@ -203,7 +205,7 @@ class ProjectStateRuntime:
         index = bisect.bisect_right(self._cue_starts, value) - 1
         matches: list[StudioCue] = []
         while index >= 0 and self._cue_prefix_max_end[index] > value:
-            cue = self._cue_by_id[self._cue_order[index]]
+            cue = self._view_by_id[self._cue_order[index]]
             if cue.start_ms <= value < cue.end_ms:
                 matches.append(cue)
             index -= 1
@@ -214,14 +216,31 @@ class ProjectStateRuntime:
         start, end = int(start_ms), int(end_ms)
         stop = bisect.bisect_left(self._cue_starts, end)
         return tuple(
-            self._cue_by_id[cue_id]
+            self._view_by_id[cue_id]
             for cue_id in self._cue_order[:stop]
-            if self._cue_by_id[cue_id].end_ms > start
+            if self._view_by_id[cue_id].end_ms > start
         )
 
     def reindex_cues(self, project: "SubtitleProject") -> None:
-        self._cue_by_id = {cue.id: cue for cue in project.cues}
-        ordered = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+        # 2026-09-19 P0：剪辑序列下索引的是"投影视图"（派生 cue，序列
+        # 时间）。双映射：_view_by_id 供 cues_at/visible_cues 做序列域
+        # 查询；_cue_by_id（对外命令回写入口）把派生 id 解析回源 cue
+        # 对象——编辑作用于源数据，投影在事务重建时刷新。
+        from .studio_edit_sequence import projected_cues, source_cue_id_of
+
+        view = projected_cues(project, domain="timeline")
+        self._view_cues = view
+        self._view_by_id = {cue.id: cue for cue in view}
+        if view is project.cues:
+            self._cue_by_id = dict(self._view_by_id)
+        else:
+            source_by_id = {cue.id: cue for cue in project.cues}
+            self._cue_by_id = dict(source_by_id)
+            for cue in view:
+                resolved = source_by_id.get(source_cue_id_of(cue.id))
+                if resolved is not None:
+                    self._cue_by_id[cue.id] = resolved
+        ordered = sorted(view, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
         self._cue_order = tuple(str(cue.id) for cue in ordered)
         self._cue_starts = tuple(int(cue.start_ms) for cue in ordered)
         running_end = 0
@@ -230,6 +249,11 @@ class ProjectStateRuntime:
             running_end = max(running_end, int(cue.end_ms))
             prefix.append(running_end)
         self._cue_prefix_max_end = tuple(prefix)
+
+    @property
+    def view_cues(self) -> tuple["StudioCue", ...]:
+        """当前活动序列的展示 cue（identity=源列表；剪辑=派生投影）。"""
+        return tuple(self._view_cues) if hasattr(self, "_view_cues") else tuple()
 
     def subscribe(self, callback: DeltaSubscriber) -> None:
         if callback not in self._subscribers:

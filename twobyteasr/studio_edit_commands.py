@@ -254,10 +254,11 @@ def delete_video_segments_command(
 ) -> EditSequenceCommand:
     before = sequence_of(project)
     if before.video_track_locked:
-        return EditSequenceCommand(project, before, project.cues, "删除视频片段", changed)
+        return EditSequenceCommand(project, before, None, "删除视频片段", changed)
     after = delete_segments(before, segment_ids)
-    after_cues = remap_cues(project.cues, before, after)
-    return EditSequenceCommand(project, after, after_cues, "删除视频片段", changed)
+    # 非破坏式（2026-09-19 P0）：字幕由活动序列投影，删除段内的字幕
+    # 自然从视图消失，源全集保持不变。
+    return EditSequenceCommand(project, after, None, "删除视频片段", changed)
 
 
 def generate_edit_command(
@@ -271,8 +272,11 @@ def generate_edit_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    after_cues = remap_cues(project.cues, current, after)
-    return EditSequenceCommand(project, after, after_cues, "根据候选生成剪辑", changed)
+    # 2026-09-19 P0：非破坏式——project.cues 保持全集+源时间，剪辑只是
+    # 视图投影（列表/时间轴/ASS/导出按活动序列派生）。此前 remap_cues
+    # 物理丢弃区间外字幕，"返回完整录播"永远只能拿回幸存子集，且自动
+    # 保存把片段子集写成了完整工程数据（用户实测 496→15 条）。
+    return EditSequenceCommand(project, after, None, "根据候选生成剪辑", changed)
 
 
 def restore_full_sequence_command(
@@ -285,8 +289,8 @@ def restore_full_sequence_command(
     after.clip_candidates = copy.deepcopy(current.clip_candidates)
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
-    after_cues = remap_cues(project.cues, current, after)
-    return EditSequenceCommand(project, after, after_cues, "返回完整录播", changed)
+    # 同上：非破坏式。全集从未离开 project.cues，恢复即切回 identity 视图。
+    return EditSequenceCommand(project, after, None, "返回完整录播", changed)
 
 
 def replace_candidates_command(

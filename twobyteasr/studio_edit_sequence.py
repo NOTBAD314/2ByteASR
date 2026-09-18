@@ -705,6 +705,98 @@ def timeline_duration_ms(project: SubtitleProject) -> int:
     )
 
 
+# ---------------------------------------------------------------------------
+# 非破坏式剪辑投影（2026-09-19 P0）。
+#
+# 历史缺陷：generate_edit/restore_full 通过 remap_cues 物理改写 project.cues
+# ——生成剪辑时区间外字幕被丢弃、"返回完整录播"只能映射回幸存子集，且
+# 自动保存把片段展示数据写成了完整工程数据（用户实测 496→15 条）。
+# 现在 project.cues 永远保持全集+源时间；剪辑序列是纯视图：
+# 列表/时间轴/active 高亮/导出走 timeline 域投影，mpv 原生 ASS 走 source
+# 域投影（mpv 在 mapped 模式下时钟恒在源域，序列时间事件永不命中=
+# "剪辑模式视频无字幕"的根因）。派生 cue id 携带来源段，同一来源片段
+# 被使用多次时各实例天然区分。
+CUE_DERIVATION_MARK = "#"
+
+
+def derived_cue_id(cue_id: str, segment_id: str) -> str:
+    return f"{cue_id}{CUE_DERIVATION_MARK}{segment_id}"
+
+
+def is_derived_cue_id(cue_id: str) -> bool:
+    return CUE_DERIVATION_MARK in str(cue_id or "")
+
+
+def source_cue_id_of(cue_id: str) -> str:
+    text = str(cue_id or "")
+    return text.split(CUE_DERIVATION_MARK, 1)[0] if CUE_DERIVATION_MARK in text else text
+
+
+def projected_cues(
+    project: SubtitleProject,
+    *,
+    domain: str = "timeline",
+    min_visible_ms: int = 40,
+) -> list[StudioCue]:
+    """按当前活动序列派生展示 cue（identity 序列零开销直通源列表）。
+
+    domain="timeline"：序列时间（字幕列表/时间轴/active 查询/导出）。
+    domain="source"：源时间+按段裁边（mpv 域 native ASS；同一源 cue 在多
+    实例中只保留一个事件避免 libass 重影）。
+    跨入点/出点的 cue 只在派生结果中裁边，源 cue 永不被修改。
+    """
+    sequence = sequence_of(project)
+    if sequence.is_identity() or not sequence.segments:
+        return project.cues
+    cues = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    output: list[StudioCue] = []
+    seen_source: set[str] = set() if domain == "source" else None
+    for cue in cues:
+        for segment in sequence.segments:
+            overlap_in = max(int(cue.start_ms), int(segment.source_in_ms))
+            overlap_out = min(int(cue.end_ms), int(segment.source_out_ms))
+            if overlap_out - overlap_in < max(1, int(min_visible_ms)):
+                continue
+            item = copy.deepcopy(cue)
+            item.id = derived_cue_id(cue.id, segment.id)
+            if domain == "source":
+                item.start_ms, item.end_ms = overlap_in, overlap_out
+            else:
+                offset = int(segment.timeline_in_ms) - int(segment.source_in_ms)
+                item.start_ms = overlap_in + offset
+                item.end_ms = overlap_out + offset
+            output.append(item)
+            if seen_source is not None:
+                seen_source.add(str(cue.id))
+                break  # source 域同 cue 只留一个（重复段重影防护）
+    output.sort(key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+    return output
+
+
+def map_timing_to_source(
+    project: SubtitleProject,
+    cue: StudioCue,
+    start_ms: int,
+    end_ms: int,
+) -> tuple[int, int] | None:
+    """把序列域的计时编辑目标映射回源域；无法无损映射时返回 None。
+
+    源 cue 完整落在单个段内（未被裁边）时按段偏移平移；跨界/被裁边的
+    cue 的源计时保持不变（剪辑模式下拖动边界手势对源数据不做半吊子改写）。
+    """
+    sequence = sequence_of(project)
+    if sequence.is_identity():
+        return int(start_ms), int(end_ms)
+    for segment in sequence.segments:
+        if (
+            int(segment.source_in_ms) <= int(cue.start_ms)
+            and int(cue.end_ms) <= int(segment.source_out_ms)
+        ):
+            offset = int(segment.timeline_in_ms) - int(segment.source_in_ms)
+            return int(start_ms) - offset, int(end_ms) - offset
+    return None
+
+
 def segment_at(sequence: EditSequence, timeline_ms: int) -> VideoSegment | None:
     time = int(timeline_ms)
     for segment in sequence.segments:

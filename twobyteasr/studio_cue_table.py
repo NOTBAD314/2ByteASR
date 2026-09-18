@@ -54,10 +54,17 @@ def _speaker_color(project: SubtitleProject | None, speaker_id: str, palette: Ti
     return QColor(fallbacks[stable % len(fallbacks)])
 
 
+def _source_key(cue: StudioCue) -> str:
+    """工程状态映射（状态/审核/QC）按源 cue id 键控；派生 id 解析回源。"""
+    from .studio_edit_sequence import source_cue_id_of
+
+    return source_cue_id_of(str(cue.id))
+
+
 def _cue_status(project: SubtitleProject | None, cue: StudioCue) -> str:
     statuses = project.studio_state.get("cue_statuses", {}) if project else {}
     if isinstance(statuses, dict):
-        value = str(statuses.get(cue.id, "") or "").strip().lower()
+        value = str(statuses.get(_source_key(cue), "") or "").strip().lower()
         if value in {"pending", "issue", "done"}:
             return value
     if not cue.text.strip() or cue.end_ms <= cue.start_ms:
@@ -67,13 +74,13 @@ def _cue_status(project: SubtitleProject | None, cue: StudioCue) -> str:
 
 def _cue_review_level(project: SubtitleProject | None, cue: StudioCue) -> str:
     risks = cached_review_risks(project)
-    row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
+    row = risks.get(_source_key(cue), {}) if isinstance(risks, dict) else {}
     return str(row.get("level", "confident")) if isinstance(row, dict) else "confident"
 
 
 def _cue_review_score(project: SubtitleProject | None, cue: StudioCue) -> int:
     risks = cached_review_risks(project)
-    row = risks.get(cue.id, {}) if isinstance(risks, dict) else {}
+    row = risks.get(_source_key(cue), {}) if isinstance(risks, dict) else {}
     try:
         return int(row.get("score", 0)) if isinstance(row, dict) else 0
     except (TypeError, ValueError):
@@ -82,7 +89,7 @@ def _cue_review_score(project: SubtitleProject | None, cue: StudioCue) -> int:
 
 def _cue_explicitly_confirmed(project: SubtitleProject | None, cue: StudioCue) -> bool:
     statuses = project.studio_state.get("cue_statuses", {}) if project else {}
-    return isinstance(statuses, dict) and str(statuses.get(cue.id, "")).lower() == "done"
+    return isinstance(statuses, dict) and str(statuses.get(_source_key(cue), "")).lower() == "done"
 
 
 class CueTableModel(QAbstractTableModel):
@@ -104,11 +111,19 @@ class CueTableModel(QAbstractTableModel):
     def _rebuild_rows(self) -> None:
         self._rows = []
         self._cue_row_lookup = {}
+        self._view_cues = []
         if not self.project:
             return
+        # 2026-09-19 P0：列表展示的是当前活动序列的投影视图（identity
+        # 序列零开销直通源列表；剪辑模式=派生 cue+序列时间）。行索引与
+        # cue_at 全部走 _view_cues；状态/审核/QC 查找按源 id 解析。
+        from .studio_edit_sequence import projected_cues
+
+        view = projected_cues(self.project, domain="timeline")
+        self._view_cues = view
         needle = self.query.casefold().strip()
         scope = set(self.scope_ids) if self.scope_ids is not None else None
-        for row, cue in enumerate(self.project.cues):
+        for row, cue in enumerate(view):
             if scope is not None:
                 if cue.id not in scope:
                     continue
@@ -120,7 +135,7 @@ class CueTableModel(QAbstractTableModel):
                 if _cue_explicitly_confirmed(self.project, cue) or _cue_review_level(self.project, cue) == "confident":
                     continue
             elif self.filter_status == "critical":
-                issues = cached_qc_result(self.project).for_cue(cue.id)
+                issues = cached_qc_result(self.project).for_cue(_source_key(cue))
                 if _cue_explicitly_confirmed(self.project, cue) or not any(
                     issue.severity == QCSeverity.CRITICAL for issue in issues
                 ):
@@ -134,13 +149,13 @@ class CueTableModel(QAbstractTableModel):
         # Priority, follows the same chronological order as the timeline.
         self._rows.sort(
             key=lambda source_row: (
-                self.project.cues[source_row].start_ms,
+                self._view_cues[source_row].start_ms,
                 source_row,
-                self.project.cues[source_row].id,
+                self._view_cues[source_row].id,
             )
         )
         self._cue_row_lookup = {
-            self.project.cues[source_row].id: row
+            self._view_cues[source_row].id: row
             for row, source_row in enumerate(self._rows)
         }
 
@@ -169,7 +184,7 @@ class CueTableModel(QAbstractTableModel):
         return self._rows[row]
 
     def cue_at(self, row: int) -> StudioCue:
-        return self.project.cues[self.source_row(row)]
+        return self._view_cues[self.source_row(row)]
 
     def row_for_cue_id(self, cue_id: str) -> int:
         return self._cue_row_lookup.get(str(cue_id), -1)

@@ -470,7 +470,16 @@ class WaveformTimeline(QWidget):
         return None, np.concatenate(chunks, axis=0)
 
     def _rebuild_cue_index(self) -> None:
-        cues = sorted(self.project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id)) if self.project else []
+        # 2026-09-19 P0：时间轴字幕索引消费当前活动序列的投影视图
+        # （identity=源列表直通；剪辑=派生 cue+序列时间）。源全集在
+        # project.cues 中永不被剪辑操作改写。
+        if self.project:
+            from .studio_edit_sequence import projected_cues
+
+            view_cues = projected_cues(self.project, domain="timeline")
+        else:
+            view_cues = []
+        cues = sorted(view_cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
         self._cues_by_start = cues
         self._timeline_cue_by_id = {cue.id: cue for cue in cues}
         self._timeline_row_by_id = {

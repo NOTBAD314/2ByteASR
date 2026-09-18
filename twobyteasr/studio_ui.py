@@ -2273,20 +2273,29 @@ class SubtitleStudioPage(
         super().keyPressEvent(event)
 
     def _refresh_cue_list_summary(self) -> None:
-        total = len(self.project.cues) if self.project else 0
+        # 2026-09-19 P0：统计芯片口径=当前活动序列的投影视图（与列表/
+        # 时间轴一致）；QC 查找按源 id 解析。
+        if self.project:
+            from .studio_edit_sequence import projected_cues
+            from .studio_cue_table import _source_key
+
+            view_cues = projected_cues(self.project, domain="timeline")
+        else:
+            view_cues = []
+        total = len(view_cues)
         self.jump_spin.setRange(1, max(1, total))
         self.cue_total_label.setText(f"/ {total}")
         if not self.project:
             return
         counts = {"all": total, "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
-        for cue in self.project.cues:
+        for cue in view_cues:
             status = _cue_status(self.project, cue)
             counts[status] += 1
             if not _cue_explicitly_confirmed(self.project, cue) and _cue_review_level(self.project, cue) == "suggested":
                 counts["priority"] += 1
             if not _cue_explicitly_confirmed(self.project, cue) and any(
                 issue.severity == QCSeverity.CRITICAL
-                for issue in cached_qc_result(self.project).for_cue(cue.id)
+                for issue in cached_qc_result(self.project).for_cue(_source_key(cue))
             ):
                 counts["critical"] += 1
         captions = {"all": "全部", "priority": "建议确认", "critical": "需要检查", "pending": "待确认", "issue": "有问题", "done": "已完成"}

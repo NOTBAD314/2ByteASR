@@ -249,7 +249,8 @@ class StudioVideoFlowMixin:
             self.save_state.setToolTip(source)
             return
         after_sequence = delete_segments(before_sequence, [str(segment_id)])
-        after_cues = remap_cues(project.cues, before_sequence, after_sequence)
+        # 2026-09-19 P0：非破坏式——上移叠加轨不改写字幕全集（投影视图
+        # 随序列自动正确）。
         timeline_in = int(segment.timeline_in_ms)
 
         def mutate(working):
@@ -282,7 +283,7 @@ class StudioVideoFlowMixin:
             self.save_state.setToolTip(str(exc))
             return
         sequence_command = EditSequenceCommand(
-            project, after_sequence, after_cues, "片段上移到叠加轨", self._sequence_changed
+            project, after_sequence, None, "片段上移到叠加轨", self._sequence_changed
         )
         self.undo_stack.push(
             CompositeMediaCommand("片段上移到叠加轨", [graph_command, sequence_command])

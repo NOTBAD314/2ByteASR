@@ -193,7 +193,7 @@ def _dialogue_line(
     )
 
 
-def compile_ass(project: SubtitleProject, *, frame_rate=None) -> str:
+def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any] | None = None) -> str:
     project.validate()
     play_res_x = max(1, int(project.render_settings.get("play_res_x", 1920)))
     play_res_y = max(1, int(project.render_settings.get("play_res_y", 1080)))
@@ -204,7 +204,7 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None) -> str:
     from .caption_frame_time import project_frame_rate
     if frame_rate is None:frame_rate=project_frame_rate(project)
     return _compile_ass_records(
-        cues=project.cues,
+        cues=cues if cues is not None else project.cues,
         frame_rate=frame_rate,
         styles=project.styles,
         speakers=project.speakers,
@@ -408,9 +408,9 @@ def _compile_ass_records(
     return "\n".join(lines) + "\n"
 
 
-def compile_txt(project: SubtitleProject) -> str:
+def compile_txt(project: SubtitleProject, *, cues=None) -> str:
     project.validate()
     ordered: Iterable[StudioCue] = sorted(
-        project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)
+        cues if cues is not None else project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id)
     )
     return "\n".join(cue.text.replace("\r", " ").replace("\n", " ") for cue in ordered) + "\n"

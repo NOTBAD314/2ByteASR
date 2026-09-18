@@ -309,12 +309,31 @@ class StudioRevisionStore:
         self.mapping_revision = 1
         self.visual_revision = 1
         self._cues = tuple(RenderCueDTO.capture(cue) for cue in project.cues)
+        self._render_cues = self._capture_render_cues()
         self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
         self._speakers = tuple(SpeakerDTO.capture(speaker) for speaker in project.speakers)
         self._effects = freeze_json(project.effects)
         self._recipes = freeze_json(project.style_recipes)
         self._persistence = self._capture_persistence(revision)
         self.render = self._capture_render(revision)
+
+    def _capture_render_cues(self) -> tuple:
+        """2026-09-19 P0：预览渲染（native ASS）用 source 域投影。
+
+        mpv 在 mapped 序列下时钟恒在源域——此前 ASS 事件是 remap 出来的
+        序列时间，剪辑模式视频字幕永不命中。identity 序列零开销直通
+        （直接复用持久化捕获的同一批 DTO，不重复 capture）。
+        持久化（autosave/保存）仍捕获 project.cues 全集，永不被片段视图
+        污染。
+        """
+        from .studio_edit_sequence import projected_cues, sequence_of
+
+        if sequence_of(self.project).is_identity():
+            return tuple(self._cues)
+        return tuple(
+            RenderCueDTO.capture(cue)
+            for cue in projected_cues(self.project, domain="source")
+        )
 
     def _capture_render(self, revision: int) -> SubtitleRenderRevision:
         settings = self.project.render_settings
@@ -326,7 +345,7 @@ class StudioRevisionStore:
             visual_revision=self.visual_revision,
             play_res_x=max(1, int(settings.get("play_res_x", 1920))),
             play_res_y=max(1, int(settings.get("play_res_y", 1080))),
-            cues=self._cues,
+            cues=self._render_cues,
             styles=self._styles,
             speakers=self._speakers,
             effects=self._effects,
@@ -390,6 +409,9 @@ class StudioRevisionStore:
                     for item in self._cues
                     if item.id in current
                 )
+            # 文本/时间编辑也要反映进 source 域投影（剪辑模式重派生；
+            # identity 走快路径复用 _cues）。
+            self._render_cues = self._capture_render_cues()
         if dirty & _STYLE_DIRTY:
             self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
             self._effects = freeze_json(project.effects)
@@ -398,6 +420,9 @@ class StudioRevisionStore:
             self._speakers = tuple(SpeakerDTO.capture(speaker) for speaker in project.speakers)
         if dirty & _MAPPING_DIRTY:
             self.mapping_revision += 1
+            # 序列结构变化会改变 source 域投影（预览 ASS 的 cue 集合与
+            # 裁边时间），必须重捕获渲染 cue。
+            self._render_cues = self._capture_render_cues()
         if dirty & _VISUAL_DIRTY:
             self.visual_revision += 1
         self.render = self._capture_render(delta.revision)

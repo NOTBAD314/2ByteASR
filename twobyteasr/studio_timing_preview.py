@@ -77,6 +77,8 @@ class CueTimingPreview(QObject):
         generation=self._warm_generation
         width,height=page._advanced_preview_size()
         snapshot=build_visual_cue_snapshot(page.project,cue_id,width=width,height=height,fps=30.)
+        if snapshot is None:  # 派生 id 已随视图重建失效：跳过该预热项
+            QTimer.singleShot(0,self._warm_next);return
         if snapshot.stable_hash() in self._cache:
             QTimer.singleShot(0,self._warm_next);return
         self._warm_busy=True

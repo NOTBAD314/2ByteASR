@@ -111,8 +111,16 @@ TextLearningObserver = Callable[[QUndoCommand, bool], None]
 
 
 def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
+    """按 id 取 cue；剪辑模式下派生 id（"源id#段id"）解析回源 cue。
+
+    命令因此始终作用于源数据（project.cues 全集），投影在事务重建时
+    刷新——生成/返回剪辑不再触碰字幕，人工编辑天然跨视图保留。
+    """
+    from .studio_edit_sequence import source_cue_id_of
+
+    resolved = source_cue_id_of(str(cue_id))
     for cue in project.cues:
-        if cue.id == cue_id:
+        if cue.id == resolved:
             return cue
     raise KeyError(f"cue not found: {cue_id}")
 
@@ -132,14 +140,30 @@ class SetCueFieldsCommand(QUndoCommand):
         super().__init__(text)
         self.project = project
         self.cue_id = str(cue_id)
+        from .studio_edit_sequence import map_timing_to_source, source_cue_id_of
+        self.source_cue_id = source_cue_id_of(self.cue_id)
         cue = cue_by_id(project, self.cue_id)
+        # 剪辑模式下 UI 提交的是序列域时间；映射回源域（裁边 cue 无法
+        # 无损映射时忽略计时改动，其余字段照常）。identity 序列零变化。
+        if {"start_ms", "end_ms"} & set(changes):
+            start = int(changes.get("start_ms", cue.start_ms))
+            end = int(changes.get("end_ms", cue.end_ms))
+            mapped = map_timing_to_source(project, cue, start, end)
+            if mapped is None:
+                changes = {k: v for k, v in changes.items() if k not in {"start_ms", "end_ms"}}
+            else:
+                changes = dict(changes)
+                if "start_ms" in changes:
+                    changes["start_ms"] = mapped[0]
+                if "end_ms" in changes:
+                    changes["end_ms"] = mapped[1]
         self.before = {key: copy.deepcopy(getattr(cue, key)) for key in changes}
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
         self.changed = changed
         self.origin = MutationOrigin(origin)
         self.learning_observer = learning_observer
         self.learning_meta = dict(learning_meta) if learning_meta else None
-        self._manual_before = project.studio_state.get('manual_caption_text', {}).get(self.cue_id)
+        self._manual_before = project.studio_state.get('manual_caption_text', {}).get(self.source_cue_id)
 
     def _apply(self, values: Mapping[str, object]) -> None:
         text_applied = False
@@ -149,13 +173,13 @@ class SetCueFieldsCommand(QUndoCommand):
             cue = cue_by_id(self.project, self.cue_id)
             if 'text' in values:
                 manual = self.project.studio_state.setdefault('manual_caption_text', {})
-                if self.origin in {MutationOrigin.ASR, MutationOrigin.LLM} and self.cue_id in manual:
+                if self.origin in {MutationOrigin.ASR, MutationOrigin.LLM} and self.source_cue_id in manual:
                     return
                 if self.origin in {MutationOrigin.USER_EDIT, MutationOrigin.MODEL_ADOPTION, MutationOrigin.SEARCH_REPLACE}:
                     if values is self.before:
-                        if self._manual_before is None: manual.pop(self.cue_id, None)
-                        else: manual[self.cue_id] = self._manual_before
-                    else: manual[self.cue_id] = str(values['text'])
+                        if self._manual_before is None: manual.pop(self.source_cue_id, None)
+                        else: manual[self.source_cue_id] = self._manual_before
+                    else: manual[self.source_cue_id] = str(values['text'])
                 text_applied = True
             appearance_changed = bool(
                 set(values)
@@ -172,7 +196,7 @@ class SetCueFieldsCommand(QUndoCommand):
             self.project,
             action_id=self.text(),
             dirty=_field_domains(values),
-            cue_ids=(self.cue_id,),
+            cue_ids=(self.source_cue_id,),
             mutate=mutate,
             changed=self.changed,
         )
@@ -1240,8 +1264,23 @@ class EditCueIntervalsCommand(QUndoCommand):
     def __init__(self, project, values, changed=None):
         super().__init__("调整字幕时间与轨道")
         self.project, self.changed = project, changed
-        self.after = {str(key): (int(v.start_ms), int(v.end_ms), str(v.speaker_id))
-                      for key, v in values.items()}
+        # 2026-09-19 P0：values 的键可能是剪辑视图的派生 id（"源id#段id"），
+        # 时间是序列域——解析回源 id 并映射回源域；裁边 cue 保持源计时。
+        from .studio_edit_sequence import map_timing_to_source, source_cue_id_of
+        source_by_id = {cue.id: cue for cue in project.cues}
+        resolved: dict[str, tuple[int, int, str]] = {}
+        for key, value in values.items():
+            source_id = source_cue_id_of(str(key))
+            cue = source_by_id.get(source_id)
+            if cue is None:
+                raise KeyError(f"edited cue no longer exists: {key}")
+            mapped = map_timing_to_source(
+                project, cue, int(value.start_ms), int(value.end_ms)
+            )
+            if mapped is None:
+                mapped = (int(cue.start_ms), int(cue.end_ms))
+            resolved[source_id] = (mapped[0], mapped[1], str(value.speaker_id))
+        self.after = resolved
         self.before = {cue.id: (cue.start_ms, cue.end_ms, cue.speaker_id)
                        for cue in project.cues if cue.id in self.after}
         if len(self.before) != len(self.after):
@@ -1285,7 +1324,11 @@ class RepairDisplayHandoffsCommand(EditCueIntervalsCommand):
 class BatchTimingCommand(QUndoCommand):
     def __init__(self, project: SubtitleProject, values: Mapping[str, tuple[int, int]], text: str = "Timing offset", changed: ChangedCallback | None = None) -> None:
         super().__init__(text)
-        self.project, self.after, self.changed = project, {str(k): tuple(map(int, v)) for k, v in values.items()}, changed
+        # 2026-09-19 P0：values 键可能是剪辑视图派生 id——解析回源 id
+        # （输入时间本身来自 project.cues 报告，已是源域，不做映射）。
+        from .studio_edit_sequence import source_cue_id_of
+        self.project, self.changed = project, changed
+        self.after = {source_cue_id_of(str(k)): tuple(map(int, v)) for k, v in values.items()}
         self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in self.after}
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")
