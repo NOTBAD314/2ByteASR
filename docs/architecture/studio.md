@@ -1,5 +1,10 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-18 II · 8x 播放回归修复
+
+**速度迁移（P0 根因）**：`switch_media_at_async`/`load()` 换绑后显式 `post_set_speed(self._playback_rate)`——mpv 控制器跨工程 reload 存活且 loadfile 不重置 speed，识别前 2x 残留对上重载后 1x 传输层就是"UI 1x 画面 N x"+追随器纠偏风暴（日志实测 2.0→163x 失控）。**时间域属性化**：canvas `_playback_time_domain`（source|content），`_preview_media_path` 绑定与 `_maybe_apply_av_sync_map` 双点设置；proxy=content 恒等（绝不二次过洞映射=§5 双映射防线），original/optimized=source 过 AVSyncMap。**[SeekTrace]**：程序 seek 记 reason/project_target/mapped_media_target/source/time_domain/duration/clamped/blocked；NaN/None 输入（**Python `max(0.0,nan)=0.0` 陷阱，先于钳位检查**）与非零目标的负映射→阻断+暂停+记录，绝不 seek(0)；超时长钳到 duration。**[PlaybackClockDebug]**：PlaybackPerf 10s 窗口读 mpv 实际 speed，与 UI 传输速率差>0.06 即点名。
+
+**代理 time_base 规范化 + 采用门**：optimized MP4 流 time_base 任意（1/16000、1/44100），PyAV 模板 mux 对非 1/1000 输入的时间戳改写会塌缩（12s→2.4s）——`build_continuous_proxy` 先 ffmpeg `-c copy` 规范化 1/1000 MKV（`_normalize_to_millisecond_mkv`，已 1/1000 则跳过）再包级折叠+显式钉输出 tb；`validate_continuous_proxy` ffprobe 时长门（容差 2s）在**构建完成**与**adoption**（旧产物无 v2 标记时一次性验证）双点执行，失衡即删+回退 optimized+AVSyncMap（`continuous.json` generator_version=2/expected_duration_ms）。MKV 输入路径不变（真机 18.4GB 代理验证 14508999ms 通过）。
 ## 2026-09-18 III · 工程库懒加载 / 播头连续跟随 / 缩略图恢复点 / AI 断句
 
 **工程库懒加载**：`_rebuild_project_library` 改分批创建（`_LIBRARY_BUILD_BATCH=8`，QTimer(0) 链，`_library_build_generation` 失效旧批次——重建/筛选/切管理态即作废）；封面解码移后台线程（worker 出**目标尺寸 QImage**，`library_cover_ready_signal` 回 GUI `QPixmap.fromImage`，label 注册表按 (path,w,h) 派发，占位先行）；滚动位置跨重建保持；`_library_record_is_empty` 要求 `_summary_loaded`（enrich 成功才置位，解析失败回退记录不得判空=批量删除护栏）。compact 列表仍全量参与搜索/排序（records 级过滤与卡片创建解耦）。

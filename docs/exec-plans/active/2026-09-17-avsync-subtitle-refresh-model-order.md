@@ -110,3 +110,47 @@
 
 - 卡片离屏渲染无产品字体/主题（裸环境 tofu），真屏视觉待用户；分析文案质量需真实 LLM 运行验证。
 - 代理构建期间（真机 ~30s）播放仍走 optimized+洞映射（边界跳转）；构建完成即换绑。
+
+
+---
+
+# 追加轮 2026-09-18 II · P0 8x 播放回归
+
+## 根因（真机日志取证）
+
+- **Bug A（UI 1x/画面 ~8x）**：用户会话 10:59–11:00 的 MEDIA_CLOCK_POSITION
+  采样显示实际推进速率 **1.76→2.00→3.26→5.48→34.8→163x 失控正反馈**，PLAYBACK_HEALTH
+  的 clock.playback_rate 在 1.0↔2.0 之间震荡。机制：**mpv 控制器跨识别 reload 存活**，
+  loadfile 换绑不重置 speed——识别前观看用的 2x 残留，重载后传输层/UI 归 1x；
+  音频引擎以 1x 供 PCM、mpv 视频 2x → A/V/字幕三失同步；传输追随器每 tick 纠偏
+  seek，形成"观测→纠正→更超前→更大纠正"风暴（用户感知的 8x 快进）。
+- **Bug B（多次 seek 后回 00:00）**：§10 预言的路径实锤——Python `max(0.0, nan)`
+  返回 **0.0**，NaN/非法映射目标在钳位层静默变成 seek(0)；配合风暴中的漂移
+  纠正 seek 即表现为"突然回零且仍 8x"。代理文件本身无辜：头/尾 PTS、包数
+  （870537+680104）、时长（14553.9→14509.0）全部验证正确。
+
+## 修复
+
+1. **速度迁移**：`switch_media_at_async`/`load()` 换绑后显式把控制器 speed
+   压回 `self._playback_rate`（传输层真值），旧残留速率不再跨换绑存活。
+2. **[PlaybackClockDebug]**：PlaybackPerf 10s 窗口读 mpv 实际 `speed` 属性，
+   与 UI/传输速率差 >0.06 立即点名（ui_speed/mpv_speed/source/time_domain/map_active）。
+3. **时间域属性化（§6/§7）**：canvas `_playback_time_domain`（source|content），
+   在 `_preview_media_path` 绑定与 `_maybe_apply_av_sync_map` 双点设置；
+   proxy=content 恒等、绝不二次过洞映射（防 §5 双映射）。
+4. **[SeekTrace] + 禁静默回零（§11/§12）**：每次程序 seek 记录
+   reason/project_target/mapped/source/time_domain/duration/clamped/blocked；
+   输入 NaN/None（先于钳位检查，max(0,nan)=0 陷阱）或非零目标映射为负时
+   **阻断+暂停+记录**，绝不 seek(0)；超时长钳到 duration 而非 0。
+5. **代理采用门（§18/§19/§20）**：构建后立即 ffprobe 时长验证
+   （容差 2s；8x 塌缩=0.125 比例直接拒）+ `continuous.json` v2 标记
+   （generator_version/expected_duration_ms）；旧无标记产物在 adoption 时一次性
+   验证（用户真机 14508999ms 验证通过并补标记），失败即删并回退 optimized+AVSyncMap。
+
+## 验证
+
+- `tests/test_p0_8x_regression.py` 5 项：time_base rescale（源时长-洞精确折叠+
+  帧级 PTS 抽样）/ 8x 时长塌缩拒用 / 内容域双映射旁路+源域恢复 / NaN·负映射
+  永不回零+超界钳 duration / 换绑把 stale speed 2x 压回 1x。
+- 真机 18.4GB 驱动（real_playback_driver）：代理绑定后 1x 播放 20s 采样速率、
+  mpv speed 恒 1、100 次随机 seek（含洞簇 5880–5925 与边界）无静默回零。
