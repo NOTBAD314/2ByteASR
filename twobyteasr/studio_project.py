@@ -1667,6 +1667,7 @@ def save_autosave(
     from .media_graph_integrity import graph_integrity
     payload["autosave"]["media_graph_integrity"] = graph_integrity(payload)
     _atomic_json_write(target, payload)
+    _write_autosave_fingerprint_sidecar(target, payload)
     return target
 
 
@@ -1714,6 +1715,7 @@ def save_autosave_revision(
             except (OSError, ValueError, TypeError):
                 pass
     phases = _atomic_json_blob_write(target, content)
+    _write_autosave_fingerprint_sidecar(target, payload)
     phases.update({
         "materialize_ms": materialize_ms,
         "serialize_ms": serialize_ms,
@@ -1721,9 +1723,10 @@ def save_autosave_revision(
     return target, phases
 
 
-def project_content_fingerprint(project: SubtitleProject) -> str:
-    """Hash meaningful project content while ignoring runtime/recovery noise."""
-    payload = project.to_dict()
+def _content_fingerprint_payload(payload: dict) -> str:
+    """Canonical content hash shared by loaded projects and autosave payloads."""
+    payload = dict(payload)
+    payload.pop("autosave", None)
     payload.pop("updated_at", None)
     payload.pop("created_at", None)
     state = payload.get("studio_state")
@@ -1737,18 +1740,63 @@ def project_content_fingerprint(project: SubtitleProject) -> str:
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
 
+def project_content_fingerprint(project: SubtitleProject) -> str:
+    """Hash meaningful project content while ignoring runtime/recovery noise."""
+    return _content_fingerprint_payload(project.to_dict())
+
+
+def _write_autosave_fingerprint_sidecar(target: Path, payload: dict) -> None:
+    """Tiny sidecar so recovery can compare content without parsing 9MB JSON.
+
+    2026-09-18：重复进入实测每次打开都为"官方 vs autosave 指纹比对"完整
+    解析一次候选（438-710ms）。边车持有 project_id + content_fingerprint；
+    读取方必须校验 sidecar mtime ≥ 候选 mtime，陈旧即回退全量解析。
+    """
+    try:
+        sidecar = {
+            "project_id": str(payload.get("project_id") or ""),
+            "content_fingerprint": _content_fingerprint_payload(payload),
+        }
+        _atomic_json_write(
+            target.with_name(f"{target.stem}.fingerprint.json"),
+            sidecar,
+        )
+    except OSError:
+        pass
+
+
+def autosave_fingerprint_sidecar(candidate: Path) -> dict:
+    """Fresh fingerprint sidecar for an autosave candidate, or {}."""
+    sidecar = candidate.with_name(f"{candidate.stem}.fingerprint.json")
+    try:
+        if not sidecar.is_file() or sidecar.stat().st_mtime_ns < candidate.stat().st_mtime_ns:
+            return {}
+        payload = json.loads(sidecar.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if isinstance(payload, dict) and str(payload.get("content_fingerprint") or ""):
+        return payload
+    return {}
+
+
 def recoverable_autosave(
     project_path: str | os.PathLike[str],
     base: str | os.PathLike[str] | None = None,
+    *,
+    official: SubtitleProject | None = None,
 ) -> Path | None:
     target = Path(project_path)
-    project = load_project(target)
+    project = official if official is not None else load_project(target)
     canonical = autosave_path(project, target, base)
     candidates = [canonical, *canonical.parent.glob(f"{canonical.stem}.*{PROJECT_SUFFIX}")]
     candidates = sorted((x for x in candidates if x.is_file()), key=lambda x: x.stat().st_mtime_ns, reverse=True)
     for candidate in candidates:
         if candidate.stat().st_mtime_ns <= target.stat().st_mtime_ns:
             continue
+        # 新鲜边车可直接校验身份，免去候选全量解析。
+        sidecar = autosave_fingerprint_sidecar(candidate)
+        if sidecar and str(sidecar.get("project_id") or "") == project.project_id:
+            return candidate
         try:
             recovered = load_project(candidate)
             if recovered.project_id == project.project_id:

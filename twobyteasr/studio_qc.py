@@ -1043,15 +1043,34 @@ class SubtitleQCEngine:
     ) -> QCResult:
         context = self._context(project, terminology)
         selected = None if cue_ids is None else {str(item) for item in cue_ids}
-        issues: dict[str, tuple[QCIssue, ...]] = {}
+        cues = [
+            cue for cue in context.ordered
+            if selected is None or cue.id in selected
+        ]
+        return QCResult(self.evaluate_cues(context, cues))
+
+    def build_context(
+        self,
+        project: SubtitleProject,
+        *,
+        terminology: Iterable[TerminologyEntry] = (),
+    ) -> "_QCContext":
+        """Reusable context for sliced scans（2026-09-18 进入路径分片 QC）。"""
+        return self._context(project, terminology)
+
+    def evaluate_cues(
+        self,
+        context: "_QCContext",
+        cues: Sequence[StudioCue],
+    ) -> dict[str, tuple[QCIssue, ...]]:
+        """Evaluate an explicit cue slice against a prebuilt context."""
         severity_order = {QCSeverity.CRITICAL: 0, QCSeverity.WARNING: 1, QCSeverity.INFO: 2}
-        for cue in context.ordered:
-            if selected is not None and cue.id not in selected:
-                continue
+        issues: dict[str, tuple[QCIssue, ...]] = {}
+        for cue in cues:
             rows = [issue for rule in self.rules for issue in rule.evaluate(cue, context)]
             rows.sort(key=lambda issue: (severity_order[issue.severity], issue.category.value, issue.label))
             issues[cue.id] = tuple(rows)
-        return QCResult(issues)
+        return issues
 
     def analyze_incremental(
         self,

@@ -491,19 +491,8 @@ class StudioReviewMixin:
             setattr(self.project, "_qc_result", result)
             setattr(self.project, "_review_risks_cache", risks_cache)
         else:
-            result = self._qc_engine.analyze(
-                self.project,
-                terminology=self._qc_terminology,
-            )
-            risks = review_risks_from_qc(result)
-            setattr(self.project, "_qc_result", result)
-            setattr(
-                self.project,
-                "_review_risks_cache",
-                {cue_id: risk.to_dict() for cue_id, risk in risks.items()},
-            )
-            self._safe_fix_plan = build_safe_fix_plan(self.project, self._qc_engine.config)
-            self._refresh_safe_fix_preview()
+            self._start_chunked_qc_scan()
+            return
         self._qc_full_scan_pending = False
         self._pending_qc_cue_ids.difference_update(cue_ids or set())
         if self.selected_cue_id:
@@ -513,6 +502,77 @@ class StudioReviewMixin:
 
     def _safe_fix_project_changed(self) -> None:
         self._changed()
+
+    _QC_SCAN_CHUNK = 400
+
+    def _start_chunked_qc_scan(self) -> None:
+        """全量 QC 分片执行：每片 400 cue，QTimer 链让事件循环呼吸。
+
+        2026-09-18 进入路径实测（3839 cue 真实工程）：同步全扫即使有
+        纯函数缓存仍阻塞 GUI ~600-900ms，且发生在首帧就绪前——mpv 早已
+        loadfile，首帧 IPC 事件却在等 GUI 线程释放。分片后无 >150ms 单段
+        阻塞；编辑/切工程通过 token 失效让旧扫描作废重扫，语义与同步版
+        一致（小编辑走增量路径不受影响）。
+        """
+        project = self.project
+        if project is None:
+            return
+        self._qc_scan_token = getattr(self, "_qc_scan_token", 0) + 1
+        token = self._qc_scan_token
+        self._qc_scan_started_at = perf_counter()
+        engine = self._qc_engine
+        terminology = tuple(self._qc_terminology or ())
+        context = engine.build_context(project, terminology=terminology)
+        ordered = list(context.ordered)
+        collected: dict[str, tuple] = {}
+        cursor = 0
+        timer = getattr(self, "_qc_scan_timer", None)
+        if timer is None:
+            timer = self._qc_scan_timer = QTimer(self)
+            timer.setSingleShot(True)
+        try:
+            timer.timeout.disconnect()
+        except (RuntimeError, TypeError):
+            pass
+
+        def step() -> None:
+            nonlocal cursor
+            if token != getattr(self, "_qc_scan_token", 0) or self.project is not project:
+                return
+            chunk = ordered[cursor:cursor + self._QC_SCAN_CHUNK]
+            cursor += self._QC_SCAN_CHUNK
+            collected.update(engine.evaluate_cues(context, chunk))
+            if cursor < len(ordered):
+                timer.start(0)
+                return
+            self._finish_chunked_qc_scan(project, QCResult(collected))
+
+        timer.timeout.connect(step)
+        timer.start(0)
+
+    def _finish_chunked_qc_scan(self, project, result: QCResult) -> None:
+        risks = review_risks_from_qc(result)
+        setattr(project, "_qc_result", result)
+        setattr(
+            project,
+            "_review_risks_cache",
+            {cue_id: risk.to_dict() for cue_id, risk in risks.items()},
+        )
+        self._safe_fix_plan = build_safe_fix_plan(project, self._qc_engine.config)
+        self._refresh_safe_fix_preview()
+        self._qc_full_scan_pending = False
+        self._pending_qc_cue_ids.clear()
+        self._studio_trace(
+            "QC_SCAN_FINISHED",
+            cues=len(result.issues_by_cue),
+            elapsed_ms=round((perf_counter() - float(getattr(self, "_qc_scan_started_at", 0.0) or 0.0)) * 1000, 1),
+        )
+        if getattr(self.cue_model, "filter_status", "") in {"priority", "critical"}:
+            self.cue_model.refresh()
+        if self.selected_cue_id:
+            cue = self._cue_lookup.get(self.selected_cue_id)
+            if cue is not None:
+                self._refresh_current_review_context(cue)
 
     def _apply_safe_fixes(self) -> None:
         if not self.project:

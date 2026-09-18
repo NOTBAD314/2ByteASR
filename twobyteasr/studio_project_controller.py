@@ -883,7 +883,7 @@ class StudioProjectController:
         self, project_path: Path, official: SubtitleProject, *, single_shot_fn
     ) -> tuple[SubtitleProject, bool]:
         page = self.page
-        candidate = recoverable_autosave(project_path)
+        candidate = recoverable_autosave(project_path, official=official)
         page._studio_trace(
             "RECOVERY",
             official_path=str(project_path),
@@ -891,6 +891,19 @@ class StudioProjectController:
             decision="none" if candidate is None else "inspect",
         )
         if candidate is None:
+            return official, False
+        # 快路径：新鲜指纹边车与官方内容一致 → 无需解析候选即可断定
+        # "自动保存不比正式新"（重复进入实测省 438-710ms/次）。
+        from .studio_project import autosave_fingerprint_sidecar, project_content_fingerprint
+        sidecar = autosave_fingerprint_sidecar(candidate)
+        if sidecar and str(sidecar.get("content_fingerprint") or "") == project_content_fingerprint(official):
+            page._studio_trace(
+                "RECOVERY",
+                official_path=str(project_path),
+                autosave_path=str(candidate),
+                chosen_path=str(project_path),
+                decision="official_unchanged_fast",
+            )
             return official, False
         try:
             if project_content_fingerprint(load_project(candidate)) == project_content_fingerprint(official):

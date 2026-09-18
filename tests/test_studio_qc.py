@@ -6,6 +6,7 @@ from PySide6.QtGui import QUndoStack
 from twobyteasr.studio_commands import ApplySafeFixesCommand
 from twobyteasr.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
 from twobyteasr.studio_qc import (
+    QCResult,
     QCCategory,
     QCSeverity,
     SubtitleQCEngine,
@@ -277,3 +278,30 @@ def test_p4_cross_speaker_overlap_stays_critical():
 
     assert types.get("overlap") == QCSeverity.CRITICAL, "跨说话人重叠仍是高风险"
     assert "merge_overlap_suggestion" not in types
+
+
+def test_sliced_scan_matches_full_analyze_and_chunks_are_bounded():
+    """分片扫描（进入路径 2026-09-18）与全量 analyze 结果逐 cue 一致。"""
+    cues = []
+    for index in range(300):
+        text = "正常字幕"
+        if index % 7 == 0:
+            text = "这是一条在极短时间里完全读不完的字幕"
+        cues.append(StudioCue(f"c-{index}", index * 1_200, index * 1_200 + 200, text, speaker_id="S01"))
+    cues.append(StudioCue("dup-1", 400_000, 400_900, "重复内容", speaker_id="S01"))
+    cues.append(StudioCue("dup-2", 401_000, 401_900, "重复内容", speaker_id="S01"))
+    project = _project(cues)
+    engine = SubtitleQCEngine()
+    full = engine.analyze(project)
+
+    context = engine.build_context(project)
+    collected: dict[str, tuple] = {}
+    chunk = 137  # 非整除切片，覆盖边界
+    ordered = list(context.ordered)
+    for start in range(0, len(ordered), chunk):
+        collected.update(engine.evaluate_cues(context, ordered[start:start + chunk]))
+    sliced = QCResult(collected)
+
+    assert set(sliced.issues_by_cue) == set(full.issues_by_cue)
+    for cue_id, rows in full.issues_by_cue.items():
+        assert list(sliced.issues_by_cue[cue_id]) == list(rows), cue_id
