@@ -182,10 +182,8 @@ def test_settings_loader_keeps_openrouter_verbose_protocol():
 
 
 def test_workshop_card_registered():
-    from twobyteasr.model_workshop import (
-        _REFERENCE_INDICES,
-        MODELS,
-    )
+    from twobyteasr.model_benchmarks import best_score
+    from twobyteasr.model_workshop import MODELS
 
     card = next(
         (m for m in MODELS if m.key == "mai_transcribe_2_word"), None
@@ -193,8 +191,11 @@ def test_workshop_card_registered():
     assert card is not None, "工坊必须有字级通道卡片"
     assert card.api_preset == "openrouter_word"
     assert card.role == "api"
-    assert "mai_transcribe_2_word" in _REFERENCE_INDICES["primary"]
-    assert "mai_transcribe_2_word" in _REFERENCE_INDICES["api"]
+    # 2026-09-18 轮：MAI-Transcribe-2 没有公开可核实的横评数据，
+    # 不允许任何占位分数——所有场景都不计分。
+    for scene in ("zh", "zh_long", "zh_dialect", "en", "align"):
+        assert best_score("mai_transcribe_2_word", "accuracy", scene) is None
+        assert best_score("mai_transcribe_2_word", "speed", scene) is None
 
 
 def test_transcribe_rows_use_word_tokens_for_real_timing(monkeypatch):

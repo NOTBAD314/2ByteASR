@@ -190,11 +190,14 @@ def test_model_card_has_badges_and_traceable_metrics_without_fake_scores():
     assert isinstance(card.accuracy_bar, RatingBar)
     assert not hasattr(model, "accuracy")
     assert not hasattr(model, "speed")
+    # 2026-09-18 轮：分数来自核实的同组基准（FireRed 官方同表普通话 4 集均值）。
     assert card.accuracy_bar._evidence["available"] is True
-    assert card.accuracy_bar._evidence["value"] == "100"
-    assert str(card.accuracy_bar._evidence["note"]).startswith("官方 CER ")
-    assert "并非真实识别正确率" in str(card.accuracy_bar._evidence["tooltip"])
-    assert "92" not in card.accuracy_bar.accessibleName()
+    assert card.accuracy_bar._evidence["value"] == "97"
+    assert str(card.accuracy_bar._evidence["note"]).startswith(
+        "中文通用识别 · 官方同表评测 · CER 3.05%"
+    )
+    assert "不是识别正确率百分比" in str(card.accuracy_bar._evidence["tooltip"])
+    assert "97" in card.accuracy_bar.accessibleName()
     assert "准确" in card.accuracy_bar.accessibleName()
     assert card.info_host.objectName() == "workshopCardInfo"
     assert card.metrics_host.objectName() == "workshopCardMetrics"

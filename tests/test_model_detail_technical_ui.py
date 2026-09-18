@@ -225,27 +225,42 @@ def test_every_workshop_model_has_fully_english_technical_metadata(model):
     assert han == []
 
 
-def test_workshop_metrics_use_role_scoped_reference_indices_with_official_evidence():
+def test_workshop_metrics_use_verified_group_scores_with_official_evidence():
+    """2026-09-18 轮：占位参考指数退役，卡片分数来自核实基准组。"""
     from twobyteasr.model_evaluation_metadata import get_profile
     from twobyteasr.model_workshop import _metric_evidence
 
-    for key in ("moss", "firered", "qwen_local"):
-        model = next(item for item in MODELS if item.key == key)
-        accuracy = _metric_evidence(model, "accuracy")
-        assert accuracy["available"] is True
-        assert 10 <= int(accuracy["value"]) <= 100
-        assert str(accuracy["note"]).startswith("官方 ")
-        assert accuracy["score"] == int(accuracy["value"])
-        assert "并非真实识别正确率" in str(accuracy["tooltip"])
-        assert "Dataset:" in str(accuracy["tooltip"])
-        assert "accuracy" not in get_profile(key).get("twobyte", {})
-        assert "speed" not in get_profile(key).get("twobyte", {})
-
-    qwen = next(item for item in MODELS if item.key == "qwen_local")
-    speed = _metric_evidence(qwen, "speed", "review")
-    assert speed["value"] == "68"
-    assert speed["note"].startswith("参考估计")
-
     firered = next(item for item in MODELS if item.key == "firered")
-    assert _metric_evidence(firered, "accuracy", "timeline")["score"] == 100
-    assert _metric_evidence(firered, "accuracy", "primary")["score"] == 94
+    firered_llm = next(item for item in MODELS if item.key == "firered_llm")
+    qwen = next(item for item in MODELS if item.key == "qwen_local")
+    aligner = next(item for item in MODELS if item.key == "qwen_aligner")
+
+    accuracy = _metric_evidence(firered, "accuracy")
+    assert accuracy["available"] is True
+    assert accuracy["value"] == "97"
+    assert str(accuracy["note"]).startswith("中文通用识别 · 官方同表评测 · CER 3.05%")
+    assert accuracy["score"] == int(accuracy["value"])
+    assert "不是识别正确率百分比" in str(accuracy["tooltip"])
+    assert "来源" in str(accuracy["tooltip"])
+    assert "accuracy" not in get_profile("firered").get("twobyte", {})
+    assert "speed" not in get_profile("firered").get("twobyte", {})
+
+    assert _metric_evidence(firered_llm, "accuracy", "primary")["score"] == 100
+    assert _metric_evidence(qwen, "accuracy", "review")["score"] == 88
+    assert _metric_evidence(firered, "accuracy", "timeline")["score"] == 97
+
+    speed = _metric_evidence(qwen, "speed", "review")
+    assert speed["available"] is False
+    assert speed["score"] is None
+    assert "本机实测" in str(speed["note"])
+
+    align_evidence = _metric_evidence(aligner, "accuracy", "timeline")
+    assert align_evidence["caption"] == "对齐精度"
+    assert "AAS" in str(align_evidence["note"])  # 对齐精度不与 CER/WER 混算
+    assert align_evidence["score"] == 100
+
+    # 无同组数据的模型不编分。
+    api_model = next(item for item in MODELS if item.key == "qwen_api")
+    api_evidence = _metric_evidence(api_model, "accuracy")
+    assert api_evidence["score"] is None
+    assert "暂无同组可比数据" in str(api_evidence["note"])

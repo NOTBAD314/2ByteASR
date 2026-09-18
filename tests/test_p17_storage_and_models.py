@@ -9,7 +9,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
 
 from twobyteasr.model_storage import residual_files, scan_storage, verify_model_files  # noqa: E402
-from twobyteasr.model_workshop import MODELS, ModelWorkshopPage, _reference_index  # noqa: E402
+from twobyteasr.model_workshop import MODELS, ModelWorkshopPage  # noqa: E402
 from twobyteasr.download_sources import resolve_from_lock  # noqa: E402
 
 
@@ -30,10 +30,6 @@ def test_advanced_models_use_pinned_official_metadata_and_remain_unselectable():
         "canary_qwen": ("nvidia/canary-qwen-2.5b", 5119123006, ".venv-canary-qwen"),
         "omni_asr_llm_7b": ("facebook/omniASR-LLM-7B", 31205174710, ".venv-omni-asr"),
     }
-    indices = {
-        "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
-        "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
-    }
     assert ADVANCED_KEYS <= by_key.keys()
     for key, (repository, size, environment) in expected.items():
         model = by_key[key]
@@ -45,7 +41,6 @@ def test_advanced_models_use_pinned_official_metadata_and_remain_unselectable():
         assert spec["download_bytes"] == size
         assert spec["runtime_environment"] == environment
         assert len(spec["revision"]) == 40
-        assert (_reference_index(model, "accuracy", "primary"), _reference_index(model, "speed", "primary")) == indices[key]
 
 
 def test_advanced_models_reuse_existing_source_resolver():
