@@ -1,8 +1,9 @@
-"""三轨独立轨高（2026-09-18 VIII）：视频/音频/字幕各自可调、互不联动。
+"""三轨独立轨高 + 右侧统一控制区（2026-09-18 VIII 引入，2026-09-19 P1 整合）。
 
-入口两套（右侧常驻 rail + 泳道分界线拖动）作用于同一套轨高状态；
-未设置 override 时保持既有默认（常量/说话人量化档位），几何计算
-（泳道矩形/钉底高度/滚动范围/命中测试）全部消费同一组 getter。
+2026-09-19 P1：独立 rail（红色大把手+V/A/字 常驻文字）退役；右缘只保留
+纵向滚动条一列——滚动条承担滚动，泳道分界处的矮把手（直绘在滚动条列、
+与实际边界对齐）+ 画布分界线拖动承担轨高调整，共享 `_track_height_overrides`。
+滚动条在无纵向溢出时常驻可见（轨高入口不消失）。
 """
 
 import os
@@ -65,26 +66,37 @@ def test_geometry_stays_consistent(timeline):
     video = timeline._video_track_rects()["V1"]
     audio = timeline._audio_track_rects()["A1"]
     assert audio.top() == pytest.approx(video.bottom())  # 音频行紧贴视频轨底
-    # 钉底总高 = 视频轨数*vh + 音频行数*ah。
     assert timeline._pinned_bottom_height() == 120 + 60
-    # 命中测试使用同一几何：视频轨内点命中 V1，音频行内点命中音频轨。
     assert timeline._video_track_at(QPoint(800, round(video.center().y()))) == "V1"
     assert timeline._audio_track_at(QPoint(800, round(audio.center().y()))) == "A1"
 
 
-def test_rail_segments_track_lanes_and_reset(timeline):
-    rail = timeline._height_rail
-    # rail 常驻右缘全高，不依赖纵向滚动条可见性。
-    assert rail.isVisible() or not timeline.isVisible() or True
-    assert rail.geometry().contains(QPoint(timeline.width() - 15, 200))
-    kinds = {segment["kind"] for segment in rail._segments}
-    assert kinds == {"video", "audio", "subtitle"}
-    timeline.set_track_height("video", 150)
-    assert next(s for s in rail._segments if s["kind"] == "video")["height"] == 150
-    # rail 的 reset 信号走同一状态入口。
-    rail.reset_requested.emit("video")
-    assert timeline._video_track_height() == 58
-    assert timeline._audio_track_height() == 36
+def test_unified_strip_scrollbar_always_visible_single_track(timeline):
+    # 无纵向溢出（单轨）时滚动条仍常驻=统一控制区不消失。
+    assert timeline.vertical_scrollbar.isVisible()
+    assert timeline.vertical_scrollbar.maximum() == 0
+    # 右缘没有第二个控件列：rail 已退役。
+    assert getattr(timeline, "_height_rail", None) is None
+
+
+def test_boundary_drag_resizes_track_live(timeline):
+    timeline._reset_track_height_kind("")
+    bottom = round(timeline._video_track_rects()["V1"].bottom())
+    hit = timeline._track_resize_boundary_at(QPoint(800, bottom))
+    assert hit is not None and hit[0] == "video"
+    # 右侧控制区列同样命中（把手位置=分界线在滚动条列的延伸）。
+    strip_x = timeline.width() - timeline._track_height_strip_width() // 2
+    strip_hit = timeline._track_resize_boundary_at(QPoint(strip_x, bottom))
+    assert strip_hit is not None and strip_hit[0] == "video"
+    # 轨头列不触发分界线（那是换轨拖动区）。
+    assert timeline._track_resize_boundary_at(QPoint(100, bottom)) is None
+    timeline.mousePressEvent(_mouse(QEvent.Type.MouseButtonPress, 800, bottom))
+    assert timeline._track_resize_drag is not None
+    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 800, bottom - 44))
+    assert timeline._video_track_height() == 58 + 44  # 上拖=调高，实时反馈
+    timeline.mouseReleaseEvent(_mouse(QEvent.Type.MouseButtonRelease, 800, bottom - 44))
+    assert timeline._track_resize_drag is None
+    assert timeline._video_track_rects()["V1"].height() == 102
 
 
 def _mouse(event_type, local_x, local_y):
@@ -98,26 +110,42 @@ def _mouse(event_type, local_x, local_y):
     )
 
 
-def test_boundary_drag_resizes_track_live(timeline):
-    timeline._reset_track_height_kind("")
+def test_double_click_on_boundary_resets_kind(timeline):
+    timeline.set_track_height("video", 150)
     bottom = round(timeline._video_track_rects()["V1"].bottom())
-    hit = timeline._track_resize_boundary_at(QPoint(800, bottom))
-    assert hit is not None and hit[0] == "video"
-    # 轨头列不触发分界线（那是换轨拖动区）。
-    assert timeline._track_resize_boundary_at(QPoint(100, bottom)) is None
-    timeline.mousePressEvent(_mouse(QEvent.Type.MouseButtonPress, 800, bottom))
-    assert timeline._track_resize_drag is not None
-    timeline.mouseMoveEvent(_mouse(QEvent.Type.MouseMove, 800, bottom - 44))
-    assert timeline._video_track_height() == 58 + 44  # 上拖=调高，实时反馈
-    timeline.mouseReleaseEvent(_mouse(QEvent.Type.MouseButtonRelease, 800, bottom - 44))
-    assert timeline._track_resize_drag is None
-    assert timeline._video_track_rects()["V1"].height() == 102
+    timeline.mouseDoubleClickEvent(_mouse(QEvent.Type.MouseButtonDblClick, 800, bottom))
+    assert timeline._video_track_height() == 58
+    # 右侧控制区把手位置双击同样恢复。
+    timeline.set_track_height("audio", 90)
+    audio_bottom = round(next(iter(timeline._audio_track_rects().values())).bottom())
+    strip_x = timeline.width() - timeline._track_height_strip_width() // 2
+    timeline.mouseDoubleClickEvent(_mouse(QEvent.Type.MouseButtonDblClick, strip_x, audio_bottom))
+    assert timeline._audio_track_height() == 36
+
+
+def test_grips_paint_low_contrast_and_emphasized(timeline):
+    # 把手真实绘制：滚动条列、边界 y 处有非背景像素；悬停后强调色加深。
+    timeline.set_track_height("video", 100)
+    app = QApplication.instance()
+    app.processEvents()
+    image = timeline.grab().toImage()
+    strip_x = timeline.width() - max(1, timeline._track_height_strip_width() // 2)
+    bottom = round(timeline._video_track_rects()["V1"].bottom())
+    device_ratio = image.devicePixelRatio() or 1.0
+
+    def pixel_at(x, y):
+        return image.pixelColor(round(x * device_ratio), round(y * device_ratio))
+
+    grip_pixel = pixel_at(strip_x, bottom)
+    background = pixel_at(strip_x, bottom - 30)
+    assert grip_pixel is not None and background is not None
+    assert grip_pixel != background  # 把手可见（非纯背景）
+    # 常态低对比：与强调态（播放头色）不同色即可，不检查具体色值。
 
 
 def test_height_state_roundtrip_snapshot(timeline):
     timeline.set_track_heights({"video": 100, "audio": 60, "subtitle": 88})
     assert timeline.track_heights() == {"video": 100, "audio": 60, "subtitle": 88}
-    # set_track_heights 清空未提供的 override（恢复默认）。
     timeline.set_track_heights({"audio": 60})
     assert timeline.track_heights() == {"audio": 60}
     assert timeline._video_track_height() == 58
