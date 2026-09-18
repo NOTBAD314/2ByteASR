@@ -202,11 +202,15 @@ except Exception:
 # Verified same-protocol benchmark groups → relative scores (1-100).
 # Pure data + pure functions; snapshot ships with the app (offline-safe).
 from twobyteasr.model_benchmarks import (
+    API_MODEL_ALIASES as _BENCHMARK_API_ALIASES,
     DEFAULT_SCENE as _DEFAULT_BENCHMARK_SCENE,
     SCENES as _BENCHMARK_SCENES,
     assert_primary_groups_unique as _assert_primary_groups_unique,
     best_score as _benchmark_best_score,
     groups_for_model as _benchmark_groups_for_model,
+    reference_api_model as _benchmark_reference_api_model,
+    reference_entry as _benchmark_reference_entry,
+    reference_gap as _benchmark_reference_gap,
     scene_label as _benchmark_scene_label,
     secondary_record as _benchmark_secondary_record,
     source_type_label as _benchmark_source_type_label,
@@ -1111,17 +1115,89 @@ def _official_rtf_note(model: WorkshopModel, language: str) -> str:
     return ""
 
 
+def _reference_evidence(
+    model: WorkshopModel,
+    entry: dict,
+    kind: str,
+    caption: str,
+    scene_name: str,
+    language: str,
+    suffix: str = "",
+) -> dict[str, object]:
+    """第三层：2ByteASR 参考指数（公开基准换算 / 跨表校准 / 综合估算）。"""
+    from twobyteasr.model_benchmarks import REFERENCE_INDEX_VERSION
+
+    score = int(entry["score"])
+    approx = bool(entry.get("approx"))
+    value = f"约 {score}" if approx else str(score)
+    note = f"{entry['label']} · {entry['reason']}"
+    if suffix:
+        note = f"{suffix} · {note}"
+    tooltip = "\n".join((
+        f"{translate(caption, language)}：{value}/100",
+        translate("2ByteASR 参考指数：1–100 相对选型参考，不是识别正确率。", language),
+        (translate("估算分（约）：依据间接证据的档位/校准推导，不是官方同台成绩。", language)
+         if approx else translate("换算分：来自公开评测表的相对换算。", language)),
+        f"{translate('比较场景', language)}: {scene_name}",
+        f"{translate('依据类型', language)}: {entry['label']}",
+        f"{translate('推导', language)}: {entry['reason']}",
+        entry["detail"],
+        f"{translate('来源', language)}: {' ; '.join(entry['sources'])}",
+        f"{translate('参考版本', language)}: {REFERENCE_INDEX_VERSION} · "
+        + translate("核实 2026-09-18", language),
+    ))
+    if suffix:
+        tooltip = suffix + "\n" + tooltip
+    return {
+        "available": True,
+        "value": value,
+        "note": note,
+        "score": score,
+        "approx": approx,
+        "tooltip": tooltip,
+        "caption": caption,
+        "group_id": "reference",
+        "basis": entry["basis"],
+    }
+
+
+def _api_model_suffix(model: WorkshopModel, api_model: str | None) -> str:
+    """API 卡当前配置型号与预设默认不一致时的透明标注。"""
+    if not model.api_preset:
+        return ""
+    from .ui import ASR_API_PRESETS
+
+    preset = ASR_API_PRESETS.get(model.api_preset) or {}
+    default_id = str(preset.get("model") or "")
+    current = str(api_model or "").strip()
+    if not current or not default_id or current.lower() == default_id.lower():
+        return ""
+    if current.lower() in _BENCHMARK_API_ALIASES:
+        return (
+            f"{translate('已按当前型号', current_language())} {current}"
+            + translate("（托管路由未验证）", current_language())
+        )
+    return (
+        f"{translate('当前型号', current_language())} {current} "
+        + translate("未单独收录，按预设默认", current_language())
+        + f" {default_id} "
+        + translate("给参考", current_language())
+    )
+
+
 def _metric_evidence(
     model: WorkshopModel,
     kind: str,
     role: str | None = None,
     scene: str = _DEFAULT_BENCHMARK_SCENE,
+    api_model: str | None = None,
 ) -> dict[str, object]:
-    """同组相对分（1–100）+ 原始指标；无同组数据时如实显示，不编造分数。
+    """2ByteASR 参考指数（第三层，卡片默认）+ 严格同组（第二层，兜底/技术说明）。
 
-    分数绑定「比较场景 + 基准组 + 参照集合 + 公式版本」；搜索/筛选/安装态
-    不影响分数。对齐类模型（ALIGNMENT）的 accuracy 走对齐场景并显示 AAS，
-    不与 CER/WER 混算。
+    第三层综合直接评测、可解释归一化（跨表校准经共同参照 turbo 锚）与间接证据
+    档位，覆盖面优先；估算分带"约"与依据，永不伪装官方成绩。分数绑定
+    REFERENCE_INDEX_VERSION 的固定参照目录，搜索/筛选/安装态不影响。
+    对齐类模型（ALIGNMENT）的 accuracy 走对齐场景（AAS），不与 CER/WER 混算。
     """
     language = current_language()
     scene_key = str(scene or _DEFAULT_BENCHMARK_SCENE)
@@ -1129,8 +1205,41 @@ def _metric_evidence(
     if kind == "accuracy" and "ALIGNMENT" in (model.asr_capabilities or ()):
         scene_key = "align"
         caption = "对齐精度"
-    result = _benchmark_best_score(model.key, kind, scene_key)
     scene_name = _benchmark_scene_label(scene_key, language)
+
+    # 自定义入口：按用户配置的 model id 匹配已知模型。
+    if model.key == "custom_asr_api" and api_model:
+        api_entry = _benchmark_reference_api_model(api_model, kind, scene_key)
+        if api_entry is not None and not api_entry.get("unsupported"):
+            suffix = f"{api_entry.get('matched_model', api_model)} {translate('参考', language)}"
+            return _reference_evidence(
+                model, api_entry, kind, caption, scene_name, language, suffix=suffix
+            )
+
+    entry = _benchmark_reference_entry(model.key, kind, scene_key)
+    if entry is not None and entry.get("unsupported"):
+        return {
+            "available": False,
+            "value": "—",
+            "note": f"{scene_name} · " + translate("不支持该场景语言", language)
+            + f"（{entry['reason']}）",
+            "score": None,
+            "tooltip": "\n".join((
+                translate("该模型在当前场景明确不支持，不给参考分。", language),
+                entry["reason"],
+                f"{translate('比较场景', language)}: {scene_name}",
+            )),
+            "caption": caption,
+            "group_id": "",
+        }
+    if entry is not None:
+        suffix = _api_model_suffix(model, api_model) if model.api_preset else ""
+        return _reference_evidence(
+            model, entry, kind, caption, scene_name, language, suffix=suffix
+        )
+
+    # 第二层兜底：严格同组（对齐等有直接组的场景仍优先真实表）。
+    result = _benchmark_best_score(model.key, kind, scene_key)
     if result is not None:
         group = result["group"]
         score = result["score"]
@@ -1140,9 +1249,7 @@ def _metric_evidence(
         note = f"{scene_name} · {evidence_label} · {raw}"
         tooltip = "\n".join((
             f"{translate(caption, language)}：{score}/100",
-            translate(
-                "同组相对指数：100 = 该基准组相对最佳，不是识别正确率百分比。", language
-            ),
+            translate("同组相对指数：100 = 该基准组相对最佳，不是识别正确率百分比。", language),
             f"{translate('比较场景', language)}: {scene_name}",
             f"{translate('基准组', language)}: {group.label if language == 'zh' else group.label_en}",
             f"{translate('原始指标', language)}: {raw}（{translate('越低越好', language) if group.direction == 'lower' else translate('越高越好', language)}）",
@@ -1160,31 +1267,33 @@ def _metric_evidence(
             "caption": caption,
             "group_id": group.group_id,
         }
-    # 无同组数据：不换算成任何分数（不造 0/50/100）。
+    # 真缺失：写明具体缺口，不编分（不造 0/50/100）。
+    gap = _benchmark_reference_gap(model.key, kind)
     if kind == "speed":
         rtf_note = _official_rtf_note(model, language)
-        parts = [translate("暂无同组速度数据 · 待本机实测", language)]
+        parts = [gap or translate("暂无公开速度数据 · 待本机实测", language)]
         if rtf_note:
             parts.append(rtf_note)
         note = " · ".join(parts)
+        value = translate("待测", language)
     else:
-        note = f"{scene_name} · " + translate("暂无同组可比数据", language)
         secondary = _benchmark_secondary_record(model.key, kind, scene_key)
+        note = gap or (scene_name + " · " + translate("暂无同组可比数据", language))
         if secondary is not None:
             note += (
-                " · "
-                + translate("另有同表数据", language)
+                " · " + translate("另有同表数据", language)
                 + f" {secondary.metric} {secondary.entries[model.key]:g}{secondary.unit}"
                 + f"（{secondary.label}，{translate('见技术说明', language)}）"
             )
+        value = "—"
     return {
         "available": False,
-        "value": translate("待测", language) if kind == "speed" else "—",
+        "value": value,
         "note": note,
         "score": None,
         "tooltip": "\n".join((
-            translate("暂无同组可比数据：当前场景没有可与该模型直接比较的同协议公开评测。", language),
-            translate("不把缺失数据换算成分数；可切换上方“排序与筛选”中的比较场景。", language),
+            gap or translate("暂无同组可比数据：没有可与该模型直接比较的同协议公开评测。", language),
+            translate("不把缺失数据换算成分数；可切换“排序与筛选”中的比较场景。", language),
             f"{translate('比较场景', language)}: {scene_name}",
         )),
         "caption": caption,
@@ -2342,7 +2451,7 @@ class ModelCard(QFrame):
         metrics = QVBoxLayout(self.metrics_host)
         metrics.setContentsMargins(0, 0, 0, 0)
         metrics.setSpacing(4)
-        self.reference_index_label = QLabel("同组相对评分")
+        self.reference_index_label = QLabel("2ByteASR 参考指数")
         self.reference_index_label.setObjectName("workshopReferenceIndex")
         metrics.addWidget(self.reference_index_label)
         metric_row = QHBoxLayout()
@@ -2483,13 +2592,15 @@ class ModelCard(QFrame):
         self.state_badge.style().unpolish(self.state_badge)
         self.state_badge.style().polish(self.state_badge)
 
-    def set_reference_role(self, role: str, scene: str | None = None):
-        # role 保留给卡片其它语义；评分只随“比较场景 + 基准组”变化。
+    def set_reference_role(
+        self, role: str, scene: str | None = None, api_model: str | None = None
+    ):
+        # role 保留给卡片其它语义；评分随「比较场景 + 实际解析型号」变化。
         self.accuracy_bar.set_evidence(
-            _metric_evidence(self.model, "accuracy", role, scene)
+            _metric_evidence(self.model, "accuracy", role, scene, api_model)
         )
         self.speed_bar.set_evidence(
-            _metric_evidence(self.model, "speed", role, scene)
+            _metric_evidence(self.model, "speed", role, scene, api_model)
         )
 
 
@@ -3134,6 +3245,7 @@ class ModelTechnicalDialog(QWidget):
         *,
         role: str | None = None,
         scene: str | None = None,
+        api_model: str | None = None,
     ):
         super().__init__(parent)
         self.model = model
@@ -3141,6 +3253,7 @@ class ModelTechnicalDialog(QWidget):
         self.benchmark_scene = str(
             scene if scene in _BENCHMARK_SCENES else _DEFAULT_BENCHMARK_SCENE
         )
+        self.api_model = str(api_model or "")
         self.setObjectName("technicalDetails")
         self.setStyleSheet(build_workshop_qss())
         self.setMinimumSize(590, 500)
@@ -3418,10 +3531,12 @@ class ModelTechnicalDialog(QWidget):
         tw = profile.get("twobyte") or {}
         reason = tw.get("reason") or ""
         accuracy = _metric_evidence(
-            self.model, "accuracy", self.reference_role, self.benchmark_scene
+            self.model, "accuracy", self.reference_role, self.benchmark_scene,
+            self.api_model,
         )
         speed = _metric_evidence(
-            self.model, "speed", self.reference_role, self.benchmark_scene
+            self.model, "speed", self.reference_role, self.benchmark_scene,
+            self.api_model,
         )
         eval_text = (
             translate(str(accuracy.get("caption") or "准确度"), language) + "：" +
@@ -3438,6 +3553,7 @@ class ModelTechnicalDialog(QWidget):
             tone="evaluation",
         )
 
+        self._add_reference_index_section(body, language)
         self._add_scoring_basis_section(body, language)
 
         # Official resources stay with the scrollable technical content; only
@@ -3615,6 +3731,56 @@ class ModelTechnicalDialog(QWidget):
             link.setOpenExternalLinks(True)
             box.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(section)
+
+    def _add_reference_index_section(self, layout: QVBoxLayout, language: str):
+        """第三层：2ByteASR 参考评分及推导（公开换算 / 跨表校准 / 综合估算）。"""
+        from twobyteasr.model_benchmarks import REFERENCE_INDEX_VERSION
+
+        lines = [
+            translate(
+                "综合直接评测、跨表校准（经共同参照模型）与间接证据档位的 1–100 选型参考；"
+                "100 = 当前参考版本与适用场景内的相对领先，不是识别正确率。", language
+            ),
+            f"{translate('参考版本', language)}: {REFERENCE_INDEX_VERSION}"
+            f" · {translate('参照目录固定，不随搜索/筛选/安装态变化', language)}",
+        ]
+        if self.api_model:
+            lines.append(
+                f"{translate('当前解析型号', language)}: {self.api_model}"
+            )
+        for kind, kind_label in (("accuracy", "准确度"), ("speed", "速度")):
+            lines.append("")
+            kind_caption = kind_label
+            if kind == "accuracy" and "ALIGNMENT" in (self.model.asr_capabilities or ()):
+                kind_caption = "对齐精度"
+            lines.append(f"◆ {translate(kind_caption, language)}")
+            found = False
+            for scene_key in _BENCHMARK_SCENES:
+                evidence = _metric_evidence(
+                    self.model, kind, self.reference_role, scene_key, self.api_model
+                )
+                if evidence is None:
+                    continue
+                scene_name = _benchmark_scene_label(scene_key, language)
+                if evidence.get("available"):
+                    found = True
+                    lines.append(
+                        f"   {scene_name}: {evidence['value']}/100"
+                        f"（{translate('依据', language)}: {evidence['note']}）"
+                    )
+                elif evidence.get("group_id") == "" and "不支持" in str(evidence.get("note")):
+                    lines.append(f"   {scene_name}: {evidence['note']}")
+            gap = _benchmark_reference_gap(self.model.key, kind)
+            if gap:
+                found = True
+                lines.append(f"   {translate('缺口', language)}: {gap}")
+            if not found:
+                lines.append("   " + translate("暂无参考数据", language))
+        self._add_section(
+            layout,
+            translate("2ByteASR 参考评分及推导", language),
+            "\n".join(lines),
+        )
 
     def _add_scoring_basis_section(self, layout: QVBoxLayout, language: str):
         """评分依据：基准组、原始指标、公式与来源，全部可追溯。"""
@@ -4248,7 +4414,7 @@ class ModelWorkshopPage(QWidget):
         self.detail_rec_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.detail_rec_reason)
         layout.addSpacing(6)
-        self.detail_metric_section = QLabel("同组相对评分")
+        self.detail_metric_section = QLabel("2ByteASR 参考指数")
         self.detail_metric_section.setObjectName("workshopSection")
         layout.addWidget(self.detail_metric_section)
         self.capability_rows: list[RatingBar] = []
@@ -4756,6 +4922,20 @@ class ModelWorkshopPage(QWidget):
         self.sort_filter_popover.move(button.mapToGlobal(button.rect().bottomLeft()))
         self.sort_filter_popover.show()
 
+    def _api_model_for(self, model: WorkshopModel) -> str:
+        """API 卡当前实际型号：活动 provider 用已保存值，否则用预设默认。"""
+        if not model.api_preset:
+            return ""
+        from .ui import ASR_API_PRESETS
+
+        models = dict(self.runtime_settings.get("models", {}) or {})
+        active = str(models.get("qwen_asr_api_provider", "") or "")
+        if active == model.api_preset:
+            current = str(models.get("qwen_asr_api_model", "") or "")
+            if current:
+                return current
+        return str((ASR_API_PRESETS.get(model.api_preset) or {}).get("model") or "")
+
     def _scene_changed(self, checked=False):
         if not checked:
             return
@@ -4769,7 +4949,9 @@ class ModelWorkshopPage(QWidget):
         QSettings("2ByteASR", "ModelWorkshop").setValue("benchmark_scene", self._benchmark_scene)
         # 场景只改评分口径：排序与筛选语义不变（分数本来就与筛选无关）。
         for card in self._cards.values():
-            card.set_reference_role(self.browser_role, self._benchmark_scene)
+            card.set_reference_role(
+                self.browser_role, self._benchmark_scene, self._api_model_for(card.model)
+            )
         self._refresh_detail()
 
     def _sort_changed(self, checked=False):
@@ -4822,7 +5004,9 @@ class ModelWorkshopPage(QWidget):
         visibility = []
         for model in ordered:
             card = self._cards[model.key]
-            card.set_reference_role(self.browser_role, self._benchmark_scene)
+            card.set_reference_role(
+                self.browser_role, self._benchmark_scene, self._api_model_for(model)
+            )
             haystack = " ".join(
                 (model.name, model_scene(model), model.mode, model.proof, model.description)
             ).casefold()
@@ -4906,11 +5090,17 @@ class ModelWorkshopPage(QWidget):
             }.get(model.key, "适合当前 2ByteASR 工作流角色。")
             self.detail_rec_reason.setText(translate(rationale, language))
         detail_evidence = (
-            _metric_evidence(model, "accuracy", self.browser_role, self._benchmark_scene),
-            _metric_evidence(model, "speed", self.browser_role, self._benchmark_scene),
+            _metric_evidence(
+                model, "accuracy", self.browser_role, self._benchmark_scene,
+                self._api_model_for(model),
+            ),
+            _metric_evidence(
+                model, "speed", self.browser_role, self._benchmark_scene,
+                self._api_model_for(model),
+            ),
         )
         self.detail_metric_section.setText(
-            translate("同组相对评分", language)
+            translate("2ByteASR 参考指数", language)
             + " · "
             + _benchmark_scene_label(self._benchmark_scene, language)
         )
@@ -5163,11 +5353,12 @@ class ModelWorkshopPage(QWidget):
             else "本地模型：音频留在本机。下载一次后可离线使用。"
         )
         profile = _technical_profile(model)
+        api_model = self._api_model_for(model)
         accuracy = _metric_evidence(
-            model, "accuracy", self.browser_role, self._benchmark_scene
+            model, "accuracy", self.browser_role, self._benchmark_scene, api_model
         )
         speed = _metric_evidence(
-            model, "speed", self.browser_role, self._benchmark_scene
+            model, "speed", self.browser_role, self._benchmark_scene, api_model
         )
         location = "云端推理" if online else f"本机运行，占用 {model.size}"
         return (
@@ -5203,11 +5394,12 @@ class ModelWorkshopPage(QWidget):
                 host_parent = mw._modal_host.body
             except Exception:
                 host_parent = None
-        cache_key = (model.key, self.browser_role, self._benchmark_scene)
+        cache_key = (model.key, self.browser_role, self._benchmark_scene, self._api_model_for(model))
         content = self._technical_cache.get(cache_key)
         if content is None:
             content = ModelTechnicalDialog(
-                model, host_parent, role=self.browser_role, scene=self._benchmark_scene
+                model, host_parent, role=self.browser_role, scene=self._benchmark_scene,
+                api_model=self._api_model_for(model),
             )
             self._technical_cache[cache_key] = content
         else:
