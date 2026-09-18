@@ -438,7 +438,14 @@ def fetch_catalog_pages(
     """
     pages: dict[str, str] = {}
     last_biligame_at = 0.0
-    for catalog in catalogs[:MAX_CATALOG_PAGES]:
+    # 名单页（角色类）优先抓：BWIKI 对连发不同页的会话限流（567/空变体），
+    # 越早抓 P(完整页) 越高；角色名单是覆盖率的根基。
+    ordered = sorted(
+        catalogs[:MAX_CATALOG_PAGES],
+        key=lambda c: 0 if any(k in str(c.get("covers") or "").casefold() for k in ("character", "角色", "代理"))
+        else 1,
+    )
+    for catalog in ordered:
         if cancel_check is not None and cancel_check():
             break
         url = str(catalog.get("url") or "")
@@ -446,8 +453,8 @@ def fetch_catalog_pages(
             continue
         if "biligame.com" in urlparse(url).netloc.lower():
             gap = time.time() - last_biligame_at
-            if gap < 4.0:
-                time.sleep(4.0 - gap)
+            if gap < 8.0:
+                time.sleep(8.0 - gap)
             last_biligame_at = time.time()
         try:
             html = fetch_web_text(url, timeout=(8, 25))
