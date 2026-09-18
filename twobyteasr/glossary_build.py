@@ -954,11 +954,17 @@ def run_full_library_update(
             roster_page = any(k in covers_lower for k in _ROSTER_COVERS_KEYWORDS)
             planted = len(seed_by_norm) - before_page  # 本页净种下数
             if roster_page and planted < 20:
-                emit("资料抓取", f"{_site_label(url)} 疑似空变体（种下 {planted} 名），重抓…")
-                for attempt_html in (
-                    _try_fetch(url),
-                    _try_mediawiki_parse(url, emit),
-                ):
+                emit("资料抓取", f"{_site_label(url)} 疑似空变体（种下 {planted} 名），交替重试…")
+                # BWIKI 反爬对连发会话非确定性降级（同进程前台复刻也复现不稳定）：
+                # 页面直抓 / api.php 旁路交替 ×3，间隔 20s 给限流窗口降温。
+                for attempt in range(3):
+                    if cancel_check is not None and cancel_check():
+                        break
+                    if attempt:
+                        time.sleep(20.0)
+                    attempt_html = (
+                        _try_fetch(url) if attempt % 2 == 0 else _try_mediawiki_parse(url, emit)
+                    )
                     if not attempt_html:
                         continue
                     attempt_names = harvest_title_names(attempt_html)
@@ -968,7 +974,7 @@ def run_full_library_update(
                         html, plain = attempt_html, _plain_text(attempt_html)
                         pages[url] = html
                         emit("资料抓取", f"{_site_label(url)} 变体换页成功（种子 {before}→{len(seed_by_norm)}）")
-                    if len(seed_by_norm) >= 20:
+                    if len(seed_by_norm) - before_page >= 20:
                         break
         chunks = [
             plain[i : i + PAGE_CHUNK_CHARS]
