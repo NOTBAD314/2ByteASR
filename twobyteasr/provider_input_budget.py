@@ -35,6 +35,9 @@ POLICIES={
     'general':InputPolicy(32768,16384,65536,3,768,160_000,1_500_000),
     'polish':InputPolicy(20000,8192,32768,0,0,0,180_000),
     'domain_terms':InputPolicy(18000,8192,32768,0,0,0,160_000),
+    # 联网词库更新：64 词条 × 全证据字段（sources/evidence）≈ 9-12k 输出；
+    # 沿用 domain_terms 的 8k 输出上限，实测会让模型丢弃全部来源字段。
+    'glossary_update':InputPolicy(18000,16000,49152,0,0,0,240_000),
     'group':InputPolicy(20000,8192,32768,0,0,0,180_000),
 }
 

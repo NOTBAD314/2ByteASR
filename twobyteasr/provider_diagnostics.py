@@ -53,9 +53,12 @@ def collect_search_evidence(packet, evidence):
     if (packet.get('event')=='step_update' and step.get('state')=='DONE'
             and step.get('step_type')=='tool' and step.get('tool_name') in {'search_web','web_search'}):
         info=step.get('tool_info') or {}
-        if info.get('output') and not info.get('error'):
+        if not info.get('error'):
+            # A completed search-tool step is itself proof the search ran, even
+            # when the stream omits the output body (agy step_updates carry no
+            # tool output; URLs then come from the structured reply + spot fetch).
             evidence.append({'tool':step['tool_name'],'step_index':step.get('step_index'),
-                'urls':list(dict.fromkeys(re.findall(r'https://[^\s<>"\\]+',str(info['output']))))})
+                'urls':list(dict.fromkeys(re.findall(r'https://[^\s<>"\\]+',str(info.get('output') or ''))))})
 
 
 def diagnostic_phases(trace):
