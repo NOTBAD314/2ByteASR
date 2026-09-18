@@ -162,6 +162,10 @@ def main() -> int:
         # 有界面的真实联网闭环（真实 UI+真实引擎；默认不写词库，截图+结果 JSON 留证）
         from twobyteasr.glossary_ui_loop import main as glossary_ui_loop
         return glossary_ui_loop(sys.argv[2:])
+    if len(sys.argv) > 2 and sys.argv[1] == '--playback-audit':
+        # 真实工程播放验收自检（源码与冻结 EXE 同链路；不写用户工程/素材）
+        from twobyteasr.playback_audit_selftest import main as playback_audit
+        return playback_audit(sys.argv[2:])
     if len(sys.argv) > 2 and sys.argv[1] == '--studio-screen-probe':
         from twobyteasr.visible_pixel_probe import main as screen_probe_main
         screen_probe_main(sys.argv[2])

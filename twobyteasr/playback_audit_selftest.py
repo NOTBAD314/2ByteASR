@@ -118,46 +118,105 @@ def main(argv: list[str]) -> int:
         marker = Path(playback).parent / "continuous.json"
         check("proxy_marker_v2", marker.is_file(), str(marker))
 
-    # 让换绑/映射生效
-    _pump(app, 5.0)
+    # 让换绑/映射生效：等 mpv 实际加载到当前 playback 源（热重建代理时
+    # 会经历 loadfile 重载，重载窗口里的 unpause 会被吞）
+    def _canvas_media_path() -> str:
+        return str(getattr(page.video, "_media_path", "") or "")
+
+    rebind_deadline = time.monotonic() + 60.0
+    while time.monotonic() < rebind_deadline:
+        current = _canvas_media_path()
+        if playback is not None and current and Path(current) == Path(playback):
+            break
+        _pump(app, 1.0)
+    report["canvas_bound"] = _canvas_media_path()
+    check("canvas_bound_playback_source",
+          playback is not None and Path(_canvas_media_path()) == Path(playback),
+          f"{_canvas_media_path()} vs {playback}")
+
+    def _mpv_observed(name: str):
+        ctrl = page.video.controller
+        if ctrl is None:
+            return None
+        try:
+            return ctrl.observed_property(name, None)
+        except Exception:
+            return None
+
+    # mpv 必须真的加载了文件（duration 观测非空）。offscreen 假窗口会让
+    # loadfile 静默失败：时钟自跑 1x 但视频根本没在播——那种"1x"是假绿。
+    file_loaded = False
+    deadline = time.monotonic() + 60.0
+    while time.monotonic() < deadline:
+        if _mpv_observed("duration") is not None:
+            file_loaded = True
+            break
+        _pump(app, 2.0)
+    report["mpv_duration_observed"] = _mpv_observed("duration")
+    check("mpv_file_loaded", file_loaded,
+          f"duration={_mpv_observed('duration')}")
+
+    def _ensure_playing(timeout: float = 30.0) -> None:
+        """unpause 带重试：重载/音频就绪门未开时单次 set_paused(False)
+        可能被吞——按'用户再按一次播放'的语义重发，直到 mpv time-pos
+        真实推进（本地时钟外推不算数）。"""
+        last_pos = page.video.visual_position()
+        last_t = time.monotonic()
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            _pump(app, 1.0)
+            tp = _mpv_observed("time-pos")
+            pos = page.video.visual_position()
+            advanced = tp is not None and tp > 0.05
+            if advanced and pos > last_pos + 0.05:
+                return
+            if time.monotonic() - last_t >= 3.0:
+                page.video.set_paused(False)
+                last_t = time.monotonic()
+            last_pos = pos
 
     def audit_rate(label: str, seek_seconds: float, window: float = 12.0) -> float | None:
         page.video.set_speed(1.0)
         page.video.seek(float(seek_seconds), project_ms=int(seek_seconds * 1000))
         _pump(app, 3.0)
         page.video.set_paused(False)
-        _pump(app, 2.0)
+        _ensure_playing(30.0)
         samples = []
         t0 = time.monotonic()
         while time.monotonic() - t0 < window:
             app.processEvents()
             pos = page.video.visual_position()
-            speed = None
-            ctrl = page.video.controller
-            if ctrl is not None:
-                try:
-                    speed = ctrl.observed_property("speed", None)
-                except Exception:
-                    speed = None
-            samples.append((time.monotonic() - t0, pos, speed))
+            speed = _mpv_observed("speed")
+            time_pos = _mpv_observed("time-pos")
+            samples.append((time.monotonic() - t0, pos, speed, time_pos))
             time.sleep(0.2)
         page.video.set_paused(True)
         wall = samples[-1][0] - samples[0][0]
         advanced = samples[-1][1] - samples[0][1]
         rate = advanced / max(0.1, wall)
+        # 真视频推进率：直接用 mpv 的 time-pos 观测差分（免疫本地时钟外推）
+        tp_first = next((s[3] for s in samples if s[3] is not None), None)
+        tp_last = next((s[3] for s in reversed(samples) if s[3] is not None), None)
+        tp_rate = ((tp_last - tp_first) / wall) if tp_first is not None and tp_last is not None else None
         speeds = {s[2] for s in samples if s[2] is not None}
-        live_mpv = any(s is not None for s in (s[2] for s in samples))
+        live_mpv = tp_first is not None and tp_last is not None
         report[label] = {
             "wall_s": round(wall, 1), "advanced_s": round(advanced, 2),
-            "rate": round(rate, 3), "mpv_speeds": sorted(str(s) for s in speeds),
-            "live_mpv_observations": bool(live_mpv),
+            "clock_rate": round(rate, 3),
+            "mpv_time_pos_rate": round(tp_rate, 3) if tp_rate is not None else None,
+            "mpv_speeds": sorted(str(s) for s in speeds),
+            "live_mpv_time_pos": bool(live_mpv),
             "start_pos": round(samples[0][1], 2), "end_pos": round(samples[-1][1], 2),
+            "mpv_time_pos": [None if s[3] is None else round(s[3], 2) for s in samples[::4]],
         }
-        check(f"{label}_mpv_live", live_mpv, str(sorted(str(s) for s in speeds)))
+        check(f"{label}_mpv_live", live_mpv,
+              f"time_pos {tp_first}->{tp_last}")
         check(f"{label}_mpv_speed_1x", all(abs(float(s) - 1.0) < 0.06 for s in speeds),
               str(sorted(str(s) for s in speeds)))
-        check(f"{label}_rate_1x", 0.8 <= rate <= 1.25, f"rate={rate:.2f}x")
-        return rate
+        effective = tp_rate if tp_rate is not None else rate
+        check(f"{label}_rate_1x", 0.8 <= effective <= 1.25,
+              f"mpv_time_pos_rate={tp_rate} clock_rate={rate:.2f}")
+        return effective
 
     # ---------------------------------------------------- 2. 三段 1x 真速
     audit_rate("rate_head", 30.0, 15.0)
@@ -169,6 +228,7 @@ def main(argv: list[str]) -> int:
     page.video.seek(tail_start, project_ms=int(tail_start * 1000))
     _pump(app, 3.0)
     page.video.set_paused(False)
+    _ensure_playing(30.0)
     tail_samples = []
     t0 = time.monotonic()
     while time.monotonic() - t0 < 35.0:
@@ -176,7 +236,7 @@ def main(argv: list[str]) -> int:
         tail_samples.append((time.monotonic() - t0, page.video.visual_position()))
         time.sleep(0.25)
     page.video.set_paused(True)
-    end_s = duration_ms / 1000.0
+    end_s = max(duration_ms, int(page.timeline._duration_ms())) / 1000.0
     beyond = [p for _, p in tail_samples if p > end_s + 5.0]
     restarts = sum(
         1 for i in range(1, len(tail_samples))
@@ -196,10 +256,14 @@ def main(argv: list[str]) -> int:
     bounded_ok = True
     details = []
     try:
+        # 工程打开后 media.duration_ms 可能被更新为内容时长；边界必须用
+        # 时间轴自己的工程时长（=max(序列/片段/cue)）判定，而不是开工程
+        # 时的快照。
+        live_duration = int(timeline._duration_ms())
         raw = timeline._x_to_time(timeline.width() * 200)
         bounded = timeline._bounded_time_ms(raw)
-        bounded_ok &= bounded <= duration_ms and bounded >= 0
-        details.append(f"raw={raw} bounded={bounded} duration={duration_ms}")
+        bounded_ok &= 0 <= bounded <= live_duration
+        details.append(f"raw={raw} bounded={bounded} live_duration={live_duration}")
         # 真实拖拽事件：按下→拖出右缘→释放
         ruler_y = max(2, timeline.RULER_HEIGHT // 2)
         x_inside = timeline.TRACK_HEADER_WIDTH + 50
@@ -216,11 +280,11 @@ def main(argv: list[str]) -> int:
         timeline.mousePressEvent(press)
         timeline.mouseMoveEvent(move)
         app.processEvents()
-        bounded_ok &= 0 <= timeline.playhead_ms <= duration_ms
+        bounded_ok &= 0 <= timeline.playhead_ms <= live_duration
         details.append(f"after_drag playhead={timeline.playhead_ms}")
         timeline.mouseReleaseEvent(release)
         app.processEvents()
-        bounded_ok &= 0 <= timeline.playhead_ms <= duration_ms
+        bounded_ok &= 0 <= timeline.playhead_ms <= live_duration
         details.append(f"after_release playhead={timeline.playhead_ms}")
     except Exception as exc:  # pragma: no cover
         bounded_ok = False
