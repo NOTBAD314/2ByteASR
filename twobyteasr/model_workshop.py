@@ -199,6 +199,24 @@ try:
 except Exception:
     _get_eval_profile = None  # type: ignore
 
+# Verified same-protocol benchmark groups → relative scores (1-100).
+# Pure data + pure functions; snapshot ships with the app (offline-safe).
+from twobyteasr.model_benchmarks import (
+    DEFAULT_SCENE as _DEFAULT_BENCHMARK_SCENE,
+    SCENES as _BENCHMARK_SCENES,
+    assert_primary_groups_unique as _assert_primary_groups_unique,
+    best_score as _benchmark_best_score,
+    groups_for_model as _benchmark_groups_for_model,
+    scene_label as _benchmark_scene_label,
+    secondary_record as _benchmark_secondary_record,
+    source_type_label as _benchmark_source_type_label,
+)
+
+try:
+    _assert_primary_groups_unique()
+except Exception:  # pragma: no cover - data invariant guard
+    raise
+
 
 @dataclass(frozen=True)
 class WorkshopModel:
@@ -360,7 +378,7 @@ MODELS = (
         "English ASR · 标点与大小写",
         "本地 · 独立 NVIDIA NeMo Runtime",
         "预计下载 4.77 GiB",
-        "参考指数仅适用于官方支持的 English ASR 场景",
+        "英语 OpenASR 榜单同表最佳（Mean WER 5.63% / RTFx 418）",
         "FastConformer + Qwen 的英文语音模型。权重可独立下载；NeMo Adapter 通过 Windows 实测前不会加入当前识别方案。",
         (("英文准确度", 97), ("英文速度", 100), ("多语言", 12)),
         (),
@@ -1077,138 +1095,100 @@ def _technical_profile(model: WorkshopModel) -> dict[str, str]:
     return _TECHNICAL_PROFILES.get(model.key, {})
 
 
-def _metric_number(value: object) -> float | None:
-    match = re.search(r"-?\d+(?:\.\d+)?", str(value or ""))
-    return float(match.group(0)) if match else None
-
-
-def _relative_metric_score(model: WorkshopModel, benchmark: dict, kind: str) -> int | None:
-    """Normalize only records explicitly assigned to one audited group."""
-    group = str(benchmark.get("comparison_group") or "").strip()
-    value = _metric_number(benchmark.get("value"))
-    if not group or value is None:
-        return None
-    peers: list[tuple[str, float]] = []
-    for candidate in MODELS:
-        for item in _technical_profile(candidate).get("benchmarks", []):
-            if not isinstance(item, dict) or str(item.get("comparison_group") or "") != group:
-                continue
-            metric = str(item.get("metric") or "").lower()
-            accuracy_metric = any(key in metric for key in ("cer", "wer", "aas"))
-            if (kind == "accuracy") != accuracy_metric:
-                continue
-            peer_value = _metric_number(item.get("value"))
-            if peer_value is not None:
-                peers.append((candidate.key, peer_value))
-                break
-    if len({key for key, _value in peers}) < 2:
-        return None
-    values = [peer_value for _key, peer_value in peers]
-    best, worst = min(values), max(values)
-    if best == worst:
-        return 100
-    higher_is_better = "高" in str(benchmark.get("direction") or "")
-    score = (
-        10 + 90 * (value - best) / (worst - best)
-        if higher_is_better
-        else 10 + 90 * (worst - value) / (worst - best)
-    )
-    return max(10, min(100, int(round(score))))
-
-
-# Product-level indices for quick comparison within the selected workflow
-# role. They remain separate from official benchmark evidence.
-_REFERENCE_INDICES = {
-    "primary": {
-        "moss": (100, 72), "firered": (94, 74), "qwen_local": (96, 62),
-        "sensevoice": (78, 100), "paraformer": (87, 96), "whisper": (89, 80),
-        "funasr_nano": (93, 68), "qwen_api": (88, 94), "groq_api": (86, 100),
-        "openai_api": (95, 84), "custom_asr_api": (70, 70),
-        "mai_transcribe_2_word": (93, 88),
-        "qwen_audio_asr_flash": (93, 96),
-        "qwen_audio_filetrans": (94, 62),
-        "firered_llm": (100, 70), "glm_asr_nano": (95, 90),
-        "canary_qwen": (97, 100), "omni_asr_llm_7b": (92, 25),
-    },
-    "timeline": {
-        "firered": (100, 76), "qwen_aligner": (96, 82),
-        "paraformer": (88, 100), "whisper": (82, 84),
-    },
-    "review": {
-        "qwen_local": (100, 68), "sensevoice": (80, 100),
-        "whisper": (92, 84), "funasr_nano": (96, 72),
-        "qwen_api": (91, 95), "groq_api": (88, 100),
-        "openai_api": (96, 86), "custom_asr_api": (70, 70),
-    },
-    "api": {
-        "qwen_api": (91, 95), "qwen_audio_asr_flash": (93, 96),
-        "groq_api": (88, 100), "openai_api": (96, 86),
-        "mai_transcribe_2_word": (93, 88),
-        "qwen_audio_filetrans": (94, 62),
-        "custom_asr_api": (70, 70),
-    },
-}
-
-
-def _reference_index(model: WorkshopModel, kind: str, role: str | None = None) -> int:
-    accuracy, speed = _REFERENCE_INDICES.get(str(role or model.role), {}).get(
-        model.key, (70, 70)
-    )
-    return accuracy if kind == "accuracy" else speed
+def _official_rtf_note(model: WorkshopModel, language: str) -> str:
+    """官方 RTF 仅作参考（硬件/协议各异），绝不参与速度评分。"""
+    profile = _technical_profile(model)
+    for item in profile.get("benchmarks", []):
+        if not isinstance(item, dict):
+            continue
+        metric = str(item.get("metric") or "").lower()
+        if "rtf" in metric and "rtfx" not in metric:
+            hardware = str(item.get("hardware") or "官方未声明")
+            return (
+                f"{translate('官方参考 RTF', language)} {item.get('value')}（{hardware}）"
+                f"· {translate('不同硬件不互比', language)}"
+            )
+    return ""
 
 
 def _metric_evidence(
-    model: WorkshopModel, kind: str, role: str | None = None
+    model: WorkshopModel,
+    kind: str,
+    role: str | None = None,
+    scene: str = _DEFAULT_BENCHMARK_SCENE,
 ) -> dict[str, object]:
-    """Show a 2ByteASR role index while retaining traceable official evidence."""
-    profile = _technical_profile(model)
+    """同组相对分（1–100）+ 原始指标；无同组数据时如实显示，不编造分数。
+
+    分数绑定「比较场景 + 基准组 + 参照集合 + 公式版本」；搜索/筛选/安装态
+    不影响分数。对齐类模型（ALIGNMENT）的 accuracy 走对齐场景并显示 AAS，
+    不与 CER/WER 混算。
+    """
     language = current_language()
-    benchmarks = [item for item in profile.get("benchmarks", []) if isinstance(item, dict)]
-    if kind == "accuracy":
-        keys = ("cer", "wer", "aas")
-        empty = translate("无可比公开数值", language)
-    else:
-        keys = ("rtf", "速度", "speed", "throughput", "latency")
-        empty = translate("待本机实测", language)
-    match = next(
-        (item for item in benchmarks if any(
-            key in str(item.get("metric", "")).lower() for key in keys
-        )),
-        None,
-    )
-    score = _reference_index(model, kind, role)
-    role_label = str(role or model.role)
-    if match is None:
-        return {
-            "available": False,
-            "value": str(score),
-            "note": f"{translate('参考估计', language)} · {empty}",
-            "score": score,
-            "tooltip": (
-                f"2ByteASR 参考指数：{score}/100\n"
-                + translate("仅用于快速比较当前角色模型，并非真实识别正确率。", language)
-                + f"\nRole: {role_label}"
+    scene_key = str(scene or _DEFAULT_BENCHMARK_SCENE)
+    caption = "准确度" if kind == "accuracy" else "速度"
+    if kind == "accuracy" and "ALIGNMENT" in (model.asr_capabilities or ()):
+        scene_key = "align"
+        caption = "对齐精度"
+    result = _benchmark_best_score(model.key, kind, scene_key)
+    scene_name = _benchmark_scene_label(scene_key, language)
+    if result is not None:
+        group = result["group"]
+        score = result["score"]
+        metric = group.metric
+        raw = f"{metric} {result['value']:g}{group.unit}"
+        evidence_label = _benchmark_source_type_label(group.source_type, language)
+        note = f"{scene_name} · {evidence_label} · {raw}"
+        tooltip = "\n".join((
+            f"{translate(caption, language)}：{score}/100",
+            translate(
+                "同组相对指数：100 = 该基准组相对最佳，不是识别正确率百分比。", language
             ),
+            f"{translate('比较场景', language)}: {scene_name}",
+            f"{translate('基准组', language)}: {group.label if language == 'zh' else group.label_en}",
+            f"{translate('原始指标', language)}: {raw}（{translate('越低越好', language) if group.direction == 'lower' else translate('越高越好', language)}）",
+            f"{translate('评测口径', language)}: {group.protocol}",
+            f"{translate('来源', language)}: {group.source_name}",
+            f"URL: {group.source_url}",
+            f"{translate('核实日期', language)}: {group.verified} · {translate('公式', language)}: {result['formula']}",
+        ))
+        return {
+            "available": True,
+            "value": str(score),
+            "note": note,
+            "score": score,
+            "tooltip": tooltip,
+            "caption": caption,
+            "group_id": group.group_id,
         }
-    metric = str(match.get("metric") or translate("官方指标", language))
-    value = str(match.get("value") or "—")
-    dataset = str(match.get("dataset") or translate("官方测试集", language))
-    tooltip = "\n".join((
-        f"2ByteASR 参考指数：{score}/100",
-        translate("仅用于快速比较当前角色模型，并非真实识别正确率。", language),
-        f"Role: {role_label}",
-        f"Dataset: {dataset}",
-        f"Metric: {metric} {value}",
-        f"{translate('硬件', language)}: {match.get('hardware') or '—'}",
-        f"Runtime: {match.get('runtime') or '—'}",
-        f"Source: {match.get('source_url') or match.get('source') or '—'}",
-    ))
+    # 无同组数据：不换算成任何分数（不造 0/50/100）。
+    if kind == "speed":
+        rtf_note = _official_rtf_note(model, language)
+        parts = [translate("暂无同组速度数据 · 待本机实测", language)]
+        if rtf_note:
+            parts.append(rtf_note)
+        note = " · ".join(parts)
+    else:
+        note = f"{scene_name} · " + translate("暂无同组可比数据", language)
+        secondary = _benchmark_secondary_record(model.key, kind, scene_key)
+        if secondary is not None:
+            note += (
+                " · "
+                + translate("另有同表数据", language)
+                + f" {secondary.metric} {secondary.entries[model.key]:g}{secondary.unit}"
+                + f"（{secondary.label}，{translate('见技术说明', language)}）"
+            )
     return {
-        "available": True,
-        "value": str(score),
-        "note": f"{translate('官方', language)} {metric} {value}",
-        "score": score,
-        "tooltip": tooltip,
+        "available": False,
+        "value": translate("待测", language) if kind == "speed" else "—",
+        "note": note,
+        "score": None,
+        "tooltip": "\n".join((
+            translate("暂无同组可比数据：当前场景没有可与该模型直接比较的同协议公开评测。", language),
+            translate("不把缺失数据换算成分数；可切换上方“排序与筛选”中的比较场景。", language),
+            f"{translate('比较场景', language)}: {scene_name}",
+        )),
+        "caption": caption,
+        "group_id": "",
     }
 
 
@@ -1341,11 +1321,13 @@ class RatingBar(QWidget):
         value = str(evidence.get("value") or "—")
         note = str(evidence.get("note") or "")
         self._track.set_score(evidence.get("score"))
-        self._caption.setText(translate(self._label, current_language()))
+        caption = str(evidence.get("caption") or self._label)
+        self._current_caption = caption
+        self._caption.setText(translate(caption, current_language()))
         self._word.setText(value)
         self._word.setToolTip(value)
         self._note.setText(note)
-        self.setAccessibleName(f"{translate(self._label, current_language())}, {value}, {note}")
+        self.setAccessibleName(f"{translate(caption, current_language())}, {value}, {note}")
         self.setToolTip(str(evidence.get("tooltip") or translate(
             "仅展示可追溯官方证据；不同数据集、指标和硬件不换算成统一分数。",
             current_language(),
@@ -2360,7 +2342,7 @@ class ModelCard(QFrame):
         metrics = QVBoxLayout(self.metrics_host)
         metrics.setContentsMargins(0, 0, 0, 0)
         metrics.setSpacing(4)
-        self.reference_index_label = QLabel("2ByteASR 参考指数")
+        self.reference_index_label = QLabel("同组相对评分")
         self.reference_index_label.setObjectName("workshopReferenceIndex")
         metrics.addWidget(self.reference_index_label)
         metric_row = QHBoxLayout()
@@ -2501,11 +2483,14 @@ class ModelCard(QFrame):
         self.state_badge.style().unpolish(self.state_badge)
         self.state_badge.style().polish(self.state_badge)
 
-    def set_reference_role(self, role: str):
+    def set_reference_role(self, role: str, scene: str | None = None):
+        # role 保留给卡片其它语义；评分只随“比较场景 + 基准组”变化。
         self.accuracy_bar.set_evidence(
-            _metric_evidence(self.model, "accuracy", role)
+            _metric_evidence(self.model, "accuracy", role, scene)
         )
-        self.speed_bar.set_evidence(_metric_evidence(self.model, "speed", role))
+        self.speed_bar.set_evidence(
+            _metric_evidence(self.model, "speed", role, scene)
+        )
 
 
 class _DownloadTitleBar(QFrame):
@@ -3142,10 +3127,20 @@ class ModelTechnicalDialog(QWidget):
     def refresh_theme_palette(self) -> None:
         self.setStyleSheet(build_workshop_qss())
 
-    def __init__(self, model: WorkshopModel, parent=None, *, role: str | None = None):
+    def __init__(
+        self,
+        model: WorkshopModel,
+        parent=None,
+        *,
+        role: str | None = None,
+        scene: str | None = None,
+    ):
         super().__init__(parent)
         self.model = model
         self.reference_role = str(role or model.role)
+        self.benchmark_scene = str(
+            scene if scene in _BENCHMARK_SCENES else _DEFAULT_BENCHMARK_SCENE
+        )
         self.setObjectName("technicalDetails")
         self.setStyleSheet(build_workshop_qss())
         self.setMinimumSize(590, 500)
@@ -3422,11 +3417,15 @@ class ModelTechnicalDialog(QWidget):
         # datasets, metrics and hardware are never normalized into a score.
         tw = profile.get("twobyte") or {}
         reason = tw.get("reason") or ""
-        accuracy = _metric_evidence(self.model, "accuracy", self.reference_role)
-        speed = _metric_evidence(self.model, "speed", self.reference_role)
+        accuracy = _metric_evidence(
+            self.model, "accuracy", self.reference_role, self.benchmark_scene
+        )
+        speed = _metric_evidence(
+            self.model, "speed", self.reference_role, self.benchmark_scene
+        )
         eval_text = (
-            translate("准确度", language) + "：" + str(accuracy["value"]) +
-            "（" + str(accuracy["note"]) + "）" +
+            translate(str(accuracy.get("caption") or "准确度"), language) + "：" +
+            str(accuracy["value"]) + "（" + str(accuracy["note"]) + "）" +
             "\n" + translate("速度", language) + "：" + str(speed["value"]) +
             "（" + str(speed["note"]) + "）" +
             "\n" + translate("推荐理由", language) + "：" +
@@ -3438,6 +3437,8 @@ class ModelTechnicalDialog(QWidget):
             eval_text,
             tone="evaluation",
         )
+
+        self._add_scoring_basis_section(body, language)
 
         # Official resources stay with the scrollable technical content; only
         # the close command remains fixed at the bottom of the modal.
@@ -3615,6 +3616,75 @@ class ModelTechnicalDialog(QWidget):
             box.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(section)
 
+    def _add_scoring_basis_section(self, layout: QVBoxLayout, language: str):
+        """评分依据：基准组、原始指标、公式与来源，全部可追溯。"""
+        from twobyteasr.model_benchmarks import SCORE_FORMULA_VERSION, score_in_group
+
+        groups = _benchmark_groups_for_model(self.model.key)
+        lines = [
+            translate(
+                "卡片分数 = 同组相对指数：round(100 × sqrt(组内最佳 / 当前值))（错误率类），"
+                "100 = 该基准组相对最佳，不是识别正确率百分比。",
+                language,
+            ),
+            translate(
+                "分数绑定「比较场景 + 基准组 + 参照集合 + 公式版本」，与搜索/筛选/安装状态无关。",
+                language,
+            ) + f"  公式 {SCORE_FORMULA_VERSION}",
+        ]
+        if not groups:
+            lines.append(
+                translate(
+                    "该模型暂无同组可比数据（没有同来源、同协议的公开横评表覆盖它），"
+                    "因此不显示分数，避免把占位值伪装成评测结论。",
+                    language,
+                )
+            )
+        for group in groups:
+            result = score_in_group(group, self.model.key)
+            direction = (
+                translate("越低越好", language)
+                if group.direction == "lower"
+                else translate("越高越好", language)
+            )
+            score_text = (
+                f"{result['score']}/100"
+                if result is not None and not result["solo"]
+                else translate("不显示分数（该表仅此一家来源，无法横比）", language)
+            )
+            scene_name = _benchmark_scene_label(group.scene, language)
+            lines.append("")
+            lines.append(
+                f"◆ {scene_name} · {group.label if language == 'zh' else group.label_en}"
+            )
+            lines.append(
+                f"   {translate('原始指标', language)}: {group.metric} "
+                f"{group.entries[self.model.key]:g}{group.unit}（{direction}） · "
+                f"{translate('评分', language)}: {score_text}"
+            )
+            lines.append(f"   {translate('评测口径', language)}: {group.protocol}")
+            lines.append(
+                f"   {translate('来源', language)}: {group.source_name} · "
+                f"{_benchmark_source_type_label(group.source_type, language)}"
+            )
+            lines.append(f"   URL: {group.source_url}")
+            lines.append(
+                f"   {translate('核实日期', language)}: {group.verified}"
+            )
+            if group.reference_rows:
+                refs = "；".join(
+                    f"{row.label} {row.value:g}{group.unit}" for row in group.reference_rows
+                )
+                lines.append(f"   {translate('同表外部参照', language)}: {refs}")
+            if group.notes and group.notes != "solo_source":
+                lines.append(f"   {translate('备注', language)}: {group.notes}")
+        self._add_section(
+            layout,
+            translate("评分依据（同组相对分）", language),
+            "\n".join(lines),
+            tone="evaluation",
+        )
+
     @staticmethod
     def _add_facts_section(
         layout: QVBoxLayout,
@@ -3732,6 +3802,10 @@ class ModelWorkshopPage(QWidget):
         self._sort_mode = str(stored.value("sort_mode", "recommended"))
         if self._sort_mode not in {"recommended", "size"}:
             self._sort_mode = "recommended"
+        # 比较场景绑定评分口径：切换场景 = 切换基准组，不改变排序与筛选。
+        self._benchmark_scene = str(stored.value("benchmark_scene", _DEFAULT_BENCHMARK_SCENE))
+        if self._benchmark_scene not in _BENCHMARK_SCENES:
+            self._benchmark_scene = _DEFAULT_BENCHMARK_SCENE
         self._filter_chips = set(stored.value("filter_chips", []) or [])
         self.setObjectName("modelWorkshopRoot")
         self.setStyleSheet(build_workshop_qss())
@@ -4038,6 +4112,21 @@ class ModelWorkshopPage(QWidget):
             self._sort_group.addButton(radio)
             radio.toggled.connect(self._sort_changed)
             pop.addWidget(radio)
+        # 比较场景：决定卡片相对分使用哪个基准组（入口收进排序与筛选弹层，
+        # 不新增工具栏；切换不影响排序/筛选/安装状态）。
+        pop.addWidget(QLabel("比较场景"))
+        self._scene_group = QButtonGroup(self.sort_filter_popover)
+        self._scene_group.setExclusive(True)
+        for key, (label_zh, _label_en) in _BENCHMARK_SCENES.items():
+            radio = QRadioButton(label_zh)
+            radio.setProperty("scene", key)
+            radio.setChecked(key == self._benchmark_scene)
+            radio.setToolTip(
+                "相对评分的比较口径；无该场景同组数据的模型会如实显示“暂无同组数据”"
+            )
+            self._scene_group.addButton(radio)
+            radio.toggled.connect(self._scene_changed)
+            pop.addWidget(radio)
         pop.addWidget(QLabel("筛选"))
         self._filter_buttons: dict[str, QPushButton] = {}
         # "all" clears other filters → show everything for this role.
@@ -4159,9 +4248,9 @@ class ModelWorkshopPage(QWidget):
         self.detail_rec_reason.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.detail_rec_reason)
         layout.addSpacing(6)
-        section = QLabel("2ByteASR 参考指数")
-        section.setObjectName("workshopSection")
-        layout.addWidget(section)
+        self.detail_metric_section = QLabel("同组相对评分")
+        self.detail_metric_section.setObjectName("workshopSection")
+        layout.addWidget(self.detail_metric_section)
         self.capability_rows: list[RatingBar] = []
         for label in ("准确度", "速度"):
             bar = RatingBar(
@@ -4667,6 +4756,22 @@ class ModelWorkshopPage(QWidget):
         self.sort_filter_popover.move(button.mapToGlobal(button.rect().bottomLeft()))
         self.sort_filter_popover.show()
 
+    def _scene_changed(self, checked=False):
+        if not checked:
+            return
+        button = self._scene_group.checkedButton()
+        if button is None:
+            return
+        scene = str(button.property("scene") or _DEFAULT_BENCHMARK_SCENE)
+        if scene == self._benchmark_scene:
+            return
+        self._benchmark_scene = scene if scene in _BENCHMARK_SCENES else _DEFAULT_BENCHMARK_SCENE
+        QSettings("2ByteASR", "ModelWorkshop").setValue("benchmark_scene", self._benchmark_scene)
+        # 场景只改评分口径：排序与筛选语义不变（分数本来就与筛选无关）。
+        for card in self._cards.values():
+            card.set_reference_role(self.browser_role, self._benchmark_scene)
+        self._refresh_detail()
+
     def _sort_changed(self, checked=False):
         if not checked:
             return
@@ -4717,7 +4822,7 @@ class ModelWorkshopPage(QWidget):
         visibility = []
         for model in ordered:
             card = self._cards[model.key]
-            card.set_reference_role(self.browser_role)
+            card.set_reference_role(self.browser_role, self._benchmark_scene)
             haystack = " ".join(
                 (model.name, model_scene(model), model.mode, model.proof, model.description)
             ).casefold()
@@ -4801,8 +4906,13 @@ class ModelWorkshopPage(QWidget):
             }.get(model.key, "适合当前 2ByteASR 工作流角色。")
             self.detail_rec_reason.setText(translate(rationale, language))
         detail_evidence = (
-            _metric_evidence(model, "accuracy", self.browser_role),
-            _metric_evidence(model, "speed", self.browser_role),
+            _metric_evidence(model, "accuracy", self.browser_role, self._benchmark_scene),
+            _metric_evidence(model, "speed", self.browser_role, self._benchmark_scene),
+        )
+        self.detail_metric_section.setText(
+            translate("同组相对评分", language)
+            + " · "
+            + _benchmark_scene_label(self._benchmark_scene, language)
         )
         for bar, evidence in zip(self.capability_rows, detail_evidence):
             bar.set_evidence(evidence)
@@ -5053,8 +5163,12 @@ class ModelWorkshopPage(QWidget):
             else "本地模型：音频留在本机。下载一次后可离线使用。"
         )
         profile = _technical_profile(model)
-        accuracy = _metric_evidence(model, "accuracy", self.browser_role)
-        speed = _metric_evidence(model, "speed", self.browser_role)
+        accuracy = _metric_evidence(
+            model, "accuracy", self.browser_role, self._benchmark_scene
+        )
+        speed = _metric_evidence(
+            model, "speed", self.browser_role, self._benchmark_scene
+        )
         location = "云端推理" if online else f"本机运行，占用 {model.size}"
         return (
             f"隐私与费用\n{privacy}\n\n"
@@ -5066,7 +5180,8 @@ class ModelWorkshopPage(QWidget):
             f"主要优点\n{profile.get('strengths', model.description)}\n\n"
             f"主要限制\n{profile.get('limits', '实际效果会受音频质量、语言和硬件配置影响。')}\n\n"
             f"技术说明\n使用方式：{model.mode}\n"
-            f"官方证据：准确度 {accuracy['value']}（{accuracy['note']}） / "
+            f"同组证据：{accuracy.get('caption', '准确度')} {accuracy['value']}"
+            f"（{accuracy['note']}） / "
             f"速度 {speed['value']}（{speed['note']}）\n"
             f"来源：{profile.get('source', model.proof)}"
         )
@@ -5088,11 +5203,11 @@ class ModelWorkshopPage(QWidget):
                 host_parent = mw._modal_host.body
             except Exception:
                 host_parent = None
-        cache_key = (model.key, self.browser_role)
+        cache_key = (model.key, self.browser_role, self._benchmark_scene)
         content = self._technical_cache.get(cache_key)
         if content is None:
             content = ModelTechnicalDialog(
-                model, host_parent, role=self.browser_role
+                model, host_parent, role=self.browser_role, scene=self._benchmark_scene
             )
             self._technical_cache[cache_key] = content
         else:
