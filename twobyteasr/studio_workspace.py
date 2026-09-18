@@ -11,6 +11,7 @@ import os
 from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QShortcut
 from PySide6.QtWidgets import (
+    QMenu,
     QAbstractItemView,
     QAbstractSpinBox,
     QButtonGroup,
@@ -901,6 +902,16 @@ class StudioWorkspaceBuilder:
         page.snap_toggle.setToolTip("拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）")
         page.snap_toggle.toggled.connect(page._toggle_timeline_snap)
         timeline_toolbar.addWidget(page.snap_toggle)
+        refine_button = QPushButton("AI 断句")
+        refine_button.setObjectName("studioButton")
+        refine_button.setToolTip("LLM 优化断句与句内节奏：拆分长句、给独立语气词加空格（可撤销）")
+        refine_menu = QMenu(refine_button)
+        act_selected = refine_menu.addAction("选中范围试跑")
+        act_all = refine_menu.addAction("全工程执行")
+        act_selected.triggered.connect(lambda: page.run_sentence_refine(whole_project=False))
+        act_all.triggered.connect(lambda: page.run_sentence_refine(whole_project=True))
+        refine_button.clicked.connect(lambda: refine_menu.exec(refine_button.mapToGlobal(refine_button.rect().bottomLeft())))
+        timeline_toolbar.addWidget(refine_button)
         # Keep editing / transport / view as three stable groups. Single-cue
         # commands move into a menu without changing their callbacks.
         hidden_timeline=[]

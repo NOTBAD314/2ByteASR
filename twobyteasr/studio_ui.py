@@ -136,6 +136,7 @@ from .studio_helpers import (
     render_style_sample,
 )
 from .studio_hub import StudioHubMixin
+from .studio_sentence_refine_ui import StudioSentenceRefineMixin
 from .studio_cue_controller import StudioCueController
 from .studio_project_controller import StudioProjectController
 from .studio_review_ui import StudioReviewMixin
@@ -189,6 +190,7 @@ _ORIGINAL_SAVE_AUTOSAVE = save_autosave
 
 class SubtitleStudioPage(
     StudioHubMixin,
+    StudioSentenceRefineMixin,
     StudioReviewMixin,
     StudioProjectFlowMixin,
     StudioMediaFlowMixin,
