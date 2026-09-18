@@ -1330,44 +1330,66 @@ class MpvCanvas(QFrame):
         page = self._studio_page()
         if page is not None:
             owner = "AUDIO" if self._external_clock_active() else "MPV"
-            source_media_ms = self._last_mpv_time_pos_ms
-            if source_media_ms is None:
-                source_media_ms = self._media_time_mapping.project_to_source_ms(
-                    float(snapshot.presentation_media_ms),
-                    timeline_in_ms=self._project_timeline_in_ms,
-                    source_in_ms=self._project_source_in_ms,
-                    playback_rate=self._project_playback_rate,
+            # 2026-09-18 D2 心跳降采样：heartbeat 快照仅 1Hz 落盘；暂停/倍速/时钟
+            # 属主/媒体源变化立即落盘。此前每 150ms 无条件两行长行——暂停态挂机
+            # 数小时即数百 MB 日志，后台渲染线程持续磁盘写 + GIL 竞争。非心跳
+            # 来源（seek/observe/mutation）保持全量，诊断语义不变。
+            now_mono = time.monotonic()
+            owner_changed = owner != getattr(self, "_media_clock_owner_logged", None)
+            source_changed = str(self._media_path or "") != getattr(self, "_media_clock_source_logged", None)
+            state_changed = (
+                self._paused != previous_paused
+                or self._playback_rate != previous_rate
+                or owner_changed
+                or source_changed
+            )
+            heartbeat_gated = (
+                str(snapshot.source) == "heartbeat"
+                and not state_changed
+                and now_mono - getattr(self, "_media_clock_log_at", 0.0) < 1.0
+            )
+            if not heartbeat_gated:
+                self._media_clock_log_at = now_mono
+                self._media_clock_owner_logged = owner
+                self._media_clock_source_logged = str(self._media_path or "")
+                source_media_ms = self._last_mpv_time_pos_ms
+                if source_media_ms is None:
+                    source_media_ms = self._media_time_mapping.project_to_source_ms(
+                        float(snapshot.presentation_media_ms),
+                        timeline_in_ms=self._project_timeline_in_ms,
+                        source_in_ms=self._project_source_in_ms,
+                        playback_rate=self._project_playback_rate,
+                    )
+                media_fields = {
+                    "project_time_ms": round(float(snapshot.presentation_media_ms), 3),
+                    "source_media_time_ms": round(float(source_media_ms), 3),
+                    "video_stream_pts_ms": round(
+                        self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "video"), 3
+                    ),
+                    "audio_stream_pts_ms": round(
+                        self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "audio"), 3
+                    ),
+                    "mpv_time_pos": round(float(source_media_ms) / 1000.0, 6),
+                    "timeline_position_ms": round(float(snapshot.presentation_media_ms), 3),
+                    "audio_clock_position_ms": (
+                        round(float(source_media_ms), 3) if not self._media_has_video else None
+                    ),
+                    "video_frame_pts_ms": self._last_video_frame_pts_ms,
+                    "audio_observed_pts_ms": self._last_audio_pts_ms,
+                }
+                page._studio_trace(
+                    "MEDIA_CLOCK_POSITION",
+                    owner=owner,
+                    position_ms=round(float(snapshot.presentation_media_ms), 3),
+                    **media_fields,
+                    source=str(snapshot.source),
                 )
-            media_fields = {
-                "project_time_ms": round(float(snapshot.presentation_media_ms), 3),
-                "source_media_time_ms": round(float(source_media_ms), 3),
-                "video_stream_pts_ms": round(
-                    self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "video"), 3
-                ),
-                "audio_stream_pts_ms": round(
-                    self._media_time_mapping.source_to_stream_pts_ms(source_media_ms, "audio"), 3
-                ),
-                "mpv_time_pos": round(float(source_media_ms) / 1000.0, 6),
-                "timeline_position_ms": round(float(snapshot.presentation_media_ms), 3),
-                "audio_clock_position_ms": (
-                    round(float(source_media_ms), 3) if not self._media_has_video else None
-                ),
-                "video_frame_pts_ms": self._last_video_frame_pts_ms,
-                "audio_observed_pts_ms": self._last_audio_pts_ms,
-            }
-            page._studio_trace(
-                "MEDIA_CLOCK_POSITION",
-                owner=owner,
-                position_ms=round(float(snapshot.presentation_media_ms), 3),
-                **media_fields,
-                source=str(snapshot.source),
-            )
-            page._studio_trace(
-                "MEDIA_CLOCK_OWNER",
-                owner=owner,
-                has_video=bool(self._media_has_video),
-                source_path=str(self._media_path or ""),
-            )
+                page._studio_trace(
+                    "MEDIA_CLOCK_OWNER",
+                    owner=owner,
+                    has_video=bool(self._media_has_video),
+                    source_path=str(self._media_path or ""),
+                )
         if emit and (
             position_changed
             or self._paused != previous_paused
@@ -1995,6 +2017,15 @@ class MpvCanvas(QFrame):
             elif paused and self._perf_timer.isActive():
                 self._perf_timer.start()  # keep sampling briefly while paused too
 
+    # mpv 累计丢帧计数 → 窗口增量字段。属性名以捆绑 mpv v0.41 实测为准，
+    # 读取失败/该上下文不可用时记 "N/A"，绝不默认填 0。
+    _MPV_PERF_COUNTER_PROPERTIES = (
+        ("decoder-frame-drop-count", "decoder_dropped"),
+        ("frame-drop-count", "vo_dropped"),
+        ("vo-delayed-frame-count", "vo_delayed"),
+        ("mistimed-frame-count", "mistimed"),
+    )
+
     def _emit_playback_perf(self) -> None:
         counters = getattr(self, "_perf_counters", None)
         if counters is None:
@@ -2004,27 +2035,46 @@ class MpvCanvas(QFrame):
         seeks = [t for t in counters["seek_requests"] if now - t <= window]
         counters["seek_requests"] = []
         counters["window_started"] = now
-        stats = {}
         controller = self.controller
-        if controller is not None:
-            observed = getattr(controller, "observed_property", None)
+        observed = getattr(controller, "observed_property", None)
+        stats: dict[str, object] = {}
+        last = counters.setdefault("last_cumulative", {})
+        for name, key in self._MPV_PERF_COUNTER_PROPERTIES:
+            value = None
             if callable(observed):
-                for name, key in (
-                    ("drop-frame-count", "dropped_frames"),
-                    ("vo-drop-frame-count", "vo_delayed"),
-                    ("mistimed-frame-count", "mistimed_frames"),
-                ):
-                    try:
-                        stats[key] = observed(name, None)
-                    except Exception:
-                        stats[key] = None
+                try:
+                    value = observed(name, None)
+                except Exception:
+                    value = None
+            if not isinstance(value, (int, float)):
+                stats[key] = "N/A"
+                last.pop(key, None)
+                continue
+            previous = last.get(key)
+            # 换源/重载后 mpv 累计计数归零：当前值小于上窗值即按重置重算增量。
+            delta = value if (previous is None or value < previous) else value - previous
+            last[key] = value
+            stats[key] = int(delta)
+        vf_fps = None
+        if callable(observed):
+            try:
+                vf_fps = observed("estimated-vf-fps", None)
+            except Exception:
+                vf_fps = None
         page = self._studio_page()
         if page is not None:
             page._studio_trace(
                 "PlaybackPerf",
                 seek_requests_10s=len(seeks),
                 playing=bool(counters.get("playing")),
-                **stats,
+                window_s=round(window, 1),
+                decoder_dropped_10s=stats.get("decoder_dropped"),
+                vo_dropped_10s=stats.get("vo_dropped"),
+                vo_delayed_10s=stats.get("vo_delayed"),
+                mistimed_10s=stats.get("mistimed"),
+                estimated_vf_fps=(
+                    round(float(vf_fps), 2) if isinstance(vf_fps, (int, float)) else "N/A"
+                ),
             )
         if not counters.get("playing"):
             self._perf_timer.stop()

@@ -188,6 +188,15 @@ class _MpvCommandActor:
         "sub-visibility",
         "track-list",
         "path",
+        # [PlaybackPerf] 窗口增量来源。mpv v0.41 实测：decoder-frame-drop-count /
+        # frame-drop-count / vo-delayed-frame-count / estimated-vf-fps 有效；
+        # 旧代码的 drop-frame-count、vo-drop-frame-count 在该版本不存在（恒
+        # property not found），mistimed-frame-count 依赖 vsync 上下文（拿不到记 N/A）。
+        "decoder-frame-drop-count",
+        "frame-drop-count",
+        "vo-delayed-frame-count",
+        "mistimed-frame-count",
+        "estimated-vf-fps",
     )
 
     def __init__(self, controller: "MpvController") -> None:
