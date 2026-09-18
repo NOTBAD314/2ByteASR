@@ -1380,13 +1380,14 @@ class CollapsibleFrame(QFrame):
         self.chevron.setIconSize(QSize(14, 14))
 
     def set_expanded(self, expanded: bool, animate: bool = True):
-        from .ui_motion import MOTION_PANEL_MS, motion_duration
+        from .ui_motion import MOTION_STANDARD_MS, motion_duration
         self._expanded = bool(expanded)
         # 留 6px 余量：不同系统字体度量差异会导致 sizeHint 低估、内容被截
         target = self.content.sizeHint().height() + 6 if expanded else 0
         self.content.setVisible(True)
         self.content.setMinimumHeight(0)
-        duration = motion_duration(MOTION_PANEL_MS)
+        # 展开 180ms / 收起 150ms：收起不承载阅读内容，短一档让连续开关更干脆。
+        duration = motion_duration(MOTION_STANDARD_MS if expanded else 150)
         if animate and duration and self.isVisible() and target <= 360:
             self.animation.stop()
             self.animation.setDuration(duration)
