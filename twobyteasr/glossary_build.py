@@ -209,6 +209,42 @@ def _clean_extracted_name(raw: str) -> str:
     return name
 
 
+_TITLE_ATTR = re.compile(r'title="([^"]{2,16})"')
+
+# covers 提示 → 确定性种子的类别
+_COVERS_SEED_CATEGORY = {
+    "characters": ("character", "角色"),
+    "weapons": ("equipment", "装备"),
+    "items": ("item", "物品"),
+    "skills": ("skill", "技能"),
+    "enemies": ("boss", "Boss"),
+    "locations": ("location", "地点"),
+    "mechanics": ("mechanic", "机制"),
+}
+
+
+def harvest_title_names(html: str, *, limit: int = 200) -> list[str]:
+    """目录页 title="名称" 链接属性的确定性收割（BWIKI 图鉴页名单就在这里）。
+
+    名单页把每个条目渲染成 <a title="克拉蕾" href="/zzz/克拉蕾">——比 AI 抽名
+    稳定得多；返回值仍是页面自有数据（page_verified 锚点不变）。
+    """
+    names: list[str] = []
+    seen: set[str] = set()
+    for raw in _TITLE_ATTR.findall(str(html or "")):
+        name = _clean_extracted_name(raw)
+        if not name:
+            continue
+        norm = quote_normalize_term(name)
+        if norm in seen:
+            continue
+        seen.add(norm)
+        names.append(name)
+        if len(names) >= limit:
+            break
+    return names
+
+
 def _payload_preview(payload: Any) -> str:
     if isinstance(payload, dict):
         return ",".join(f"{key}:{type(value).__name__}" for key, value in list(payload.items())[:8])[:200]
@@ -282,7 +318,7 @@ def build_catalog_messages(game_name: str, *, content_type: str = "game", today:
 要求：
 - 联网检索并给出 3-8 个目录页，每页必须是你真实检索到、确实存在的公开 HTTPS 页面。
 - 优先选择"完整列表"型页面：角色列表/代理人一览、武器或装备图鉴、道具图鉴、技能一览、Boss/敌人列表。不要给单个角色的详情页。
-- **优先静态可读的列表页**（维基百科的 XX角色列表 条目、官方网站名单页）；避免 fandom.com（反爬 403）与纯 JS 渲染页（程序抓不到名称）。
+- **优先静态可读的列表页**（维基百科的 XX角色列表 条目、官方网站名单页）；避免 fandom.com（反爬 403）、纯 JS 渲染页与英文维基页（中文字幕用不上英文名）。
 - 中文简体页面优先；URL 里可带 zh-cn 变体参数。
 - 同一 covers 类别至多 3 页；不同 covers 尽量互补。
 - current_version 填该内容当前正式版本号（检索不到留空）；version_note 一句话说明最近版本新增方向。
@@ -502,6 +538,10 @@ def normalize_page_names(
         norm = quote_normalize_term(name)
         # 包含性验证：AI 抽的名称必须真实出现在页面文本里（防模型自由联想）。
         if norm not in plain_norm and name not in plain_text:
+            dropped += 1
+            continue
+        # 纯拉丁名（en.wiki 页常见）对中文语音字幕收益低：社区通道另行补充。
+        if name.isascii() and not name.isdigit():
             dropped += 1
             continue
         if norm in existing or norm in seen_terms:
@@ -782,9 +822,30 @@ def run_full_library_update(
             "目录页全部抓取失败（网络或站点拒绝），请稍后重试或改用增量更新。",
         )
 
-    # ---- 阶段 3：页面文本抽名（AI 读页面节选 + 程序包含性验证）
-    emit("名称提取", "逐页读取文本并提取名称（程序验证名称确实在页面中）…")
+    # ---- 阶段 3：确定性种子（title 属性）+ 页面文本抽名（AI）合并
+    emit("名称提取", "程序收割目录属性名 + 逐页 AI 抽名（程序验证名称在页面中）…")
     seen_terms = {quote_normalize_term(term.term) for term in candidates}
+    seed_by_norm: dict[str, SearchedTerm] = {}
+
+    def _plant_seeds(html: str, plain: str, catalog: dict) -> None:
+        covers = str(catalog.get("covers") or "")
+        key, label = _COVERS_SEED_CATEGORY.get(covers, ("other", "其他"))
+        for name in harvest_title_names(html):
+            norm = quote_normalize_term(name)
+            if norm in existing or norm in seen_terms or norm in seed_by_norm:
+                continue
+            if name not in plain and norm not in quote_normalize_term(plain):
+                continue  # title 属性也要过包含性验证（防模板噪音）
+            seed_by_norm[norm] = SearchedTerm(
+                term=name,
+                category=label,
+                category_key=key,
+                priority="recommended",
+                sources=({"url": str(catalog.get("url") or ""), "title": str(catalog.get("title") or "")[:80]},),
+                evidence="目录页条目属性（确定性收割）",
+                verification="page_verified",
+            )
+            seen_terms.add(norm)
     chunk_total = 0
     for catalog in catalogs:
         url = str(catalog.get("url") or "")
@@ -801,6 +862,7 @@ def run_full_library_update(
         if not html:
             continue
         plain = _plain_text(html)
+        _plant_seeds(html, plain, catalog)
         chunks = [
             plain[i : i + PAGE_CHUNK_CHARS]
             for i in range(0, len(plain), PAGE_CHUNK_CHARS)
@@ -853,8 +915,24 @@ def run_full_library_update(
                      batch_done=chunk_done, batch_total=chunk_total, candidates=len(candidates))
                 continue
             names_verified_dropped += dropped
-            candidates.extend(terms)
-            enrich_kept += len(terms)
+            for term in terms:
+                seed = seed_by_norm.get(quote_normalize_term(term.term))
+                if seed is not None:
+                    # AI 行命中确定性种子：升级别名/分类/优先级，保留种子来源
+                    seed_by_norm[quote_normalize_term(term.term)] = SearchedTerm(
+                        term=seed.term,
+                        category=term.category,
+                        category_key=term.category_key,
+                        aliases=term.aliases or seed.aliases,
+                        priority=term.priority,
+                        formality=term.formality,
+                        sources=seed.sources,
+                        evidence=term.evidence or seed.evidence,
+                        verification="page_verified",
+                    )
+                else:
+                    candidates.append(term)
+                    enrich_kept += 1
             if on_candidates is not None:
                 on_candidates(list(candidates))
             emit(
@@ -869,6 +947,14 @@ def run_full_library_update(
                     game_name, catalogs, [], set([f"{url}#{chunk_index}"]), candidates,
                     current_version, version_note, False,
                 ))
+
+    seeded = [term for _norm, term in seed_by_norm.items()]
+    if seeded:
+        candidates.extend(seeded)
+        enrich_kept += len(seeded)
+        emit("名称提取", f"确定性收割 {len(seeded)} 个目录条目名已并入候选")
+        if on_candidates is not None:
+            on_candidates(list(candidates))
 
     if not candidates:
         # 兜底：AI 抽名全部失败时退回程序结构化提取（表格首列/列表）。
