@@ -442,7 +442,7 @@ class StudioReviewMixin:
         self.timeline.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._refresh_review_summary_strip()
 
-    def _refresh_review_risks(self, cue_ids: set[str] | None = None) -> None:
+    def _refresh_review_risks(self, cue_ids: set[str] | None = None, *, sync: bool = False) -> None:
         if not self.project:
             return
         if cue_ids and hasattr(self.project, "_qc_result"):
@@ -491,7 +491,7 @@ class StudioReviewMixin:
             setattr(self.project, "_qc_result", result)
             setattr(self.project, "_review_risks_cache", risks_cache)
         else:
-            self._start_chunked_qc_scan()
+            self._start_chunked_qc_scan(sync=bool(sync))
             return
         self._qc_full_scan_pending = False
         self._pending_qc_cue_ids.difference_update(cue_ids or set())
@@ -505,7 +505,7 @@ class StudioReviewMixin:
 
     _QC_SCAN_CHUNK = 400
 
-    def _start_chunked_qc_scan(self) -> None:
+    def _start_chunked_qc_scan(self, *, sync: bool = False) -> None:
         """全量 QC 分片执行：每片 400 cue，QTimer 链让事件循环呼吸。
 
         2026-09-18 进入路径实测（3839 cue 真实工程）：同步全扫即使有
@@ -548,6 +548,16 @@ class StudioReviewMixin:
             self._finish_chunked_qc_scan(project, QCResult(collected))
 
         timer.timeout.connect(step)
+        if sync:
+            # 同步模式（测试/需要立即可用的调用方）：直接跑完全部分片。
+            # 末片之前的 step 会 arm 定时器，循环后必须停掉，避免额外一拍
+            # 触发二次 finish。
+            while (token == getattr(self, "_qc_scan_token", 0)
+                   and self.project is project
+                   and cursor < len(ordered)):
+                step()
+            timer.stop()
+            return
         timer.start(0)
 
     def _finish_chunked_qc_scan(self, project, result: QCResult) -> None:
