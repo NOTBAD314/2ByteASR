@@ -51,8 +51,9 @@ _ALIASES_TO_KEY = {
     value.casefold(): key for key, value in CATEGORY_LABELS.items()
 }
 
-# 「11号」与「「11号」」这类仅差包裹引号的条目在比对/去重时视为同一个词。
-_QUOTE_WRAP = "「」『』《》〈〉【】[]()（）\"'“”‘’ "
+# 「11号」与「「11号」」这类仅差包裹引号的条目在比对/去重时视为同一个词；
+# 间隔号/连字符变体（零号·安比 vs 零号安比）同样归一（qn 只是匹配键，不改展示）。
+_QUOTE_WRAP = "「」『』《》〈〉【】[]()（）\"'“”‘’ ·‧・．–—-_"
 
 
 def quote_normalize_term(text: str) -> str:

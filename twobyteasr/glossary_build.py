@@ -445,10 +445,11 @@ def build_page_extract_messages(
         "mechanics": "以机制/玩法名为主",
     }
     focus = hint_labels.get(str(covers_hint), "以该页的主体名词为主")
-    system = f"""你是游戏字幕术语整理员。当前系统日期是 {today}。下面是《{game_name}》一个目录/图鉴页的文本节选（程序已抓取的真实页面内容）。从中提取面向语音字幕的术语清单，**只提取文本节选中确实出现的名称**：
+    system = f"""你是游戏字幕术语整理员。当前系统日期是 {today}。下面是《{game_name}》一个目录/图鉴页的文本节选（程序已抓取的真实页面内容）。从中提取面向语音字幕的术语清单：
 
-- name：页面中的原词（保持原文写法，不要改写/翻译/缩写）；正文里的角色全名取最常用短名时必须原词出现在文本中。
-- category 从给定枚举选；aliases 给社区/直播常用叫法（文本或常识中确定才给，≤3 个）；昵称只能放 aliases，不得当 name。
+- **name 用直播/社区通行的短名**（如角色常用名、简称）：短名作为页面文本的子串出现即可（程序会验证）；页面用全名/官方长名/英文名时，全名与英文名放 aliases，不要当 name。
+- 中文名优先做 name；纯英文名仅在该实体没有中文名时才作 name。
+- category 从给定枚举选；aliases 补社区/直播叫法（≤3 个，有把握才给）；昵称只能放 aliases，不得当 name。
 - priority：角色名/高频机制 core；常用名词 recommended；长尾 optional；界面词、运营词、纯系统名词不要返回。
 - evidence 一句话（≤40 字）。
 - {focus}。返回 JSON 的数组键名必须是 **names**。
