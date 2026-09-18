@@ -15,6 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from difflib import SequenceMatcher
 from enum import Enum
+from functools import lru_cache
 from typing import Any, Iterable, Mapping, Protocol, Sequence
 
 from .studio_project import StudioCue, SubtitleProject
@@ -231,6 +232,10 @@ def _compact(value: Any) -> str:
     return normalize_candidate_text(value)
 
 
+# 2026-09-18：进入路径 QC 全扫实测 672ms/3839 cue，其中 normalize_* 与
+# segmentation_equivalent 对相同文本/文本对被重复求值（等价判定、votes、
+# 冲突分类各算一遍）。三者均为 str→str 纯函数，有界缓存不改变任何结果。
+@lru_cache(maxsize=16384)
 def normalize_candidate_text(value: Any, *, normalize_punctuation: bool = True) -> str:
     """Normalize only for candidate comparison; never mutates cue text."""
     text = unicodedata.normalize("NFKC", _visible_text(value)).strip().casefold()
@@ -265,6 +270,7 @@ def normalize_spoken_text(value: Any) -> str:
     return re.sub(r"\d+", lambda match: _spoken_integer(match.group()), text)
 
 
+@lru_cache(maxsize=8192)
 def segmentation_equivalent(current: str, evidence: str) -> bool:
     """True when evidence differs only by punctuation or neighboring boundaries."""
     left = normalize_spoken_text(current)
