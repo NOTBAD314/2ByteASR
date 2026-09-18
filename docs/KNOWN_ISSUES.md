@@ -51,6 +51,13 @@ reference-quality-20260916-r1（a1d274e）保留并验证认可f0d…三份原�
 
 上述原始/校准证据和根因范围见[本轮交接](reports/archive/2026-09-12-storage-boundary-cli/README.md)与[活动计划](exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md)。
 
+### KI-38 ⚪ 工程关闭期两个 teardown 竞态异常（2026-09-18 记录，无功能影响）
+
+`show_project_hub`/`close_page` 收尾窗口内：①播放头跟随定时器晚到一拍，`_position_changed` 在
+`project=None` 后触发 `timeline_duration_ms(None)` → AttributeError（Qt 信号层吞掉、仅 stderr 打印）；
+②音频引擎某关闭路径引用 `_draining` 属性不存在。两者在 5 轮进入/退出真机验证中均未影响关闭耗时
+（72-288ms）与后续轮次，但 stderr 有噪声；修复入口：关闭链先停跟随定时器/补 `_draining` 定义。
+
 ### KI-37 ⚪ continuous proxy 构建期间播放仍按洞长冻结（2026-09-18）
 
 代理构建真机约 30s（首次）；期间播放走 optimized+洞映射，过洞仍是"时钟停走+视频冻结"的诚实呈现（边界跳转优化未做——次选方案未实施）。构建完成即自动换绑 continuous.mkv。重复打开命中缓存无此窗口。另外：高级 web 帧迟到时现回退 native 近似，"近似帧→web 帧换帧"的一瞬视觉跳变属预期。

@@ -1,5 +1,17 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-18 II · 进入路径分片 QC / recovery 指纹边车 / 换绑采纳挂起 seek / 诊断修正
+
+**进入路径（QC 分片）**：全量 QC 扫描改为 `_start_chunked_qc_scan`——`SubtitleQCEngine.build_context/evaluate_cues`（analyze 复用同实现，逐 cue 结果与同步版逐一致），400 cue/片经单发 QTimer 链在 GUI 线程分批执行；`_qc_scan_token` 失效保证编辑/切工程时旧扫描作废重扫（编辑期小改仍走 analyze_incremental 增量路径，不变）；完成时统一落 `_qc_result/_review_risks_cache/_safe_fix_plan` 并按需刷新 priority/critical 过滤。`_refresh_review_risks(sync=True)` 供测试/同步调用方。动机：同步全扫在首帧前阻塞 1322ms，mpv 已 loadfile 但首帧确认走 GUI 线程 IPC。QC 纯函数（`normalize_candidate_text`/`segmentation_equivalent`）加有界 lru_cache——同一文本对在等价判定/votes/冲突分类被重复求值，真实工程全扫 672→334ms。
+
+**recovery 指纹边车**：`save_autosave`/`save_autosave_revision` 写主文件同时落 `<stem>.fingerprint.json`（`_content_fingerprint_payload` 与 `project_content_fingerprint` 同一规范化，含 project_id）；`recoverable_autosave(official=已载对象)` 免官方二次解析；`autosave_fingerprint_sidecar` 校验 mtime 新鲜性，`_resolve_project_recovery` 命中"边车指纹==官方指纹"直接判定 official_unchanged_fast（免 9MB 候选解析，重复进入 438-710→12-114ms）。旧 autosave 无边车回退原路径，格式不变。
+
+**换绑采纳挂起 seek（修首跳吞 seek）**：`_activate_multitrack_preview` 换绑分支在 `exact_seek_pending` 时用 `_active_seek_trace["target_seconds"]`（挂起精确 seek 目标）替换可能过期的 `timeline_ms`（跟随定时器未传播），并重映射 source_ms——否则冷缓存首次会话的 original→proxy 换绑链会把用户首个跳转吞回恢复播放头。勿用 `visual_position()`：画布未绑媒时它是 0。
+
+**PlaybackPerf v2 + 心跳降采样**：mpv 属性以捆绑 v0.41 IPC 实测为准——有效 `decoder-frame-drop-count`/`frame-drop-count`/`vo-delayed-frame-count`/`estimated-vf-fps`（已入 OBSERVED_PROPERTIES），`drop-frame-count`/`vo-drop-frame-count` 不存在（旧代码恒 None 根因），`mistimed-frame-count` 情境性 unavailable→记 "N/A" 不默认 0；窗口报累计计数**增量**（当前值<上窗值=换源归零，按当前值重算）。MEDIA_CLOCK_POSITION/OWNER 心跳快照 1Hz 采样落盘，暂停/倍速/属主/媒体源变化立即落盘，非 heartbeat 来源（seek/observe/mutation）全量——暂停挂机不再刷数百 MB 日志。GUI 停顿测量方法论：dispatcher awake→aboutToBlock 忙段（awake 间隔含空闲，会高估）；呈现帧率以 estimated-vf-fps 为准（QTimer/paintEvent/标称 FPS 均不替代）。
+
+**工程库批量管理**：`StudioHubMixin` 选择模式（`_set_library_manage_mode`，卡片/列表行 QToolButton checkable 化、路径键控勾选集合、管理栏=计数+选中空工程+全选+删除+完成、Esc 快捷退出）；空工程判据=cue_count==0 且无可用源媒体；删除语义同单卡右键（unlink .2byteproj+批量清 recent_projects），`[LibraryBatchDelete]` trace。
+
 ## 2026-09-18 · 预设渲染兜底 / continuous proxy / 剪辑助手
 
 **预设字幕消失（P0）**：`_ass_preview_revision` 不再按 remotion 路由剔除 cue——advanced cue 常驻 live ASS 轨作 LIVE 近似；`ensure_active_subtitle_renderer` 在 advanced 无帧（迟到/失败）时所有权回退 NATIVE，帧就绪后按既有 overlay-先撤/native-后恢复换轨（无双渲染）。不变量：应用样式前后 cue 数/model/timeline/ASS 事件数不变（test_preset_subtitle_survival）。[SubtitlePreset] 在两个 push 点记录 preset/scope/cue_count/route 计数。
