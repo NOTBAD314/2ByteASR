@@ -85,6 +85,26 @@ class FilmstripCache(QObject):
         self.identities[source]=(now,value)
         return value
 
+    def _decode_source(self,source):
+        """FLV 抽帧一律走无损优化副本；remux 未就绪返回 None（退避等待）。
+
+        key/身份永远基于原始（canonical）路径——绘制端查询的就是它；
+        解码在 worker 内解析优化副本。此前 collect 侧把视图路由到
+        optimized/proxy 身份、paint 侧查 canonical 身份，两者永不相等，
+        解码出的格子永远画不上（FLV 缩略图长期占位的深层根因），
+        且代理重建还会整批换 key。remux 失败时退回原始文件（慢但可用）。
+        """
+        if not source.lower().endswith('.flv'):
+            return source
+        from .indexed_media import GLOBAL_INDEXED_MEDIA
+        GLOBAL_INDEXED_MEDIA.resolve(source)  # 非阻塞 kick，remux 未启动时点火
+        optimized = GLOBAL_INDEXED_MEDIA.optimized_target(source)
+        if optimized is not None:
+            return str(optimized)
+        if GLOBAL_INDEXED_MEDIA.status(source).get('state') == 'FAILED':
+            return source
+        return None
+
     def key(self,source,source_ms,width=128,lod_ms=1000):
         return f'{self.identity(source)}-t{max(0,int(source_ms))}-{width}x72-lod{int(lod_ms)}-srgb3'
 
@@ -284,11 +304,17 @@ class FilmstripCache(QObject):
                     if self._cancelled(generation):continue
                     source=job[1]
                     identity=key.split('-')[0]
-                    handle_key=(source,identity)
+                    decode_source=self._decode_source(source)
+                    if decode_source is None:
+                        # FLV 优化副本尚未就绪：不扫原始大文件、不计失败，
+                        # 1s 退避等 remux 完成（worker 下轮自动重解析）。
+                        with self.condition:self.retry_after[key]=time.perf_counter()+1.0
+                        continue
+                    handle_key=(decode_source,identity)
                     if handle_key not in containers:
                         # 3s 开窗余量：波形全量解码与缩略图常共用优化副本，
                         # 冷盘/IO 风暴下 1s 超时曾把整批可视格打成永久失败。
-                        container=av.open(source,timeout=(3.,3.))
+                        container=av.open(decode_source,timeout=(3.,3.))
                         stream=container.streams.video[0]
                         # Full-frame decoding is required for dense subsecond
                         # samples; frame threading avoids serial slice-only H264.
