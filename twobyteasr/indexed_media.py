@@ -117,9 +117,44 @@ class IndexedMediaCache:
         self.resolve(source)
         target = self.optimized_target(source)
         if target is not None:
-            from .avsync import continuous_proxy_ready
+            from .avsync import (
+                continuous_proxy_marker, continuous_proxy_ready,
+                validate_continuous_proxy, write_continuous_proxy_marker,
+            )
             proxy = continuous_proxy_ready(target.parent)
             if proxy is not None:
+                # §20 采用门：只有带 v2 标记（或一次性通过时长验证的旧
+                # 产物）才可投用；验证失败即删除并回退 optimized。
+                if not continuous_proxy_marker(target.parent).is_file():
+                    from .avsync import load_sync_map
+                    cached = load_sync_map(target.parent)
+                    expected = int(
+                        (cached.content_duration_ms or 0)
+                        if cached is not None else 0
+                    )
+                    ok, reason = validate_continuous_proxy(
+                        target.parent, self._ffprobe_path(),
+                        expected_duration_ms=expected,
+                    )
+                    if not ok:
+                        try:
+                            proxy.unlink(missing_ok=True)
+                        except OSError:
+                            pass
+                        GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                            "source": source,
+                            "stage": "continuous_proxy_rejected",
+                            "reason": reason,
+                            "at": "adoption",
+                        })
+                        self.sync_map(source)
+                        return target, "optimized"
+                    write_continuous_proxy_marker(
+                        target.parent,
+                        expected_duration_ms=expected,
+                        folded_gaps=len(cached.gaps) if cached is not None else 0,
+                        folded_ms=cached.total_gap_ms if cached is not None else 0,
+                    )
                 return proxy, "proxy"
             # No proxy yet: make sure the timestamp scan (and, for gappy
             # media, the proxy build) has been kicked — polling this method
@@ -127,6 +162,12 @@ class IndexedMediaCache:
             self.sync_map(source)
             return target, "optimized"
         return None, "original"
+
+    def _ffprobe_path(self) -> Path:
+        from .audio_engine import studio_ffmpeg_path
+        return studio_ffmpeg_path().with_name(
+            "ffprobe.exe" if os.name == "nt" else "ffprobe"
+        )
 
     def next_gap_after(self, source: str, content_ms: int, window_ms: int = 2000):
         """Nearest audio-clock hole within window after content_ms, if any."""
@@ -188,7 +229,31 @@ class IndexedMediaCache:
         from .avsync import build_continuous_proxy
         started = time.perf_counter()
         try:
+            from .avsync import write_continuous_proxy_marker, validate_continuous_proxy
             proxy = build_continuous_proxy(target, sync_map, target.parent / "continuous.mkv")
+            expected_ms = int(sync_map.content_duration_ms or 0)
+            ok, reason = validate_continuous_proxy(
+                target.parent, self._ffprobe_path(), expected_duration_ms=expected_ms
+            )
+            if not ok:
+                # §18/§19：比例失衡的代理绝不能投用（8x 折叠=时长塌缩到
+                # 1/8 的直接拦截位）。删除产物，回退 optimized+AVSyncMap。
+                try:
+                    proxy.unlink(missing_ok=True)
+                except OSError:
+                    pass
+                GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
+                    "source": source, "stage": "continuous_proxy_rejected",
+                    "reason": reason,
+                    "expected_duration_ms": expected_ms,
+                })
+                return
+            write_continuous_proxy_marker(
+                target.parent,
+                expected_duration_ms=expected_ms,
+                folded_gaps=len(sync_map.gaps),
+                folded_ms=sync_map.total_gap_ms,
+            )
             GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                 "source": source, "stage": "continuous_proxy_ready",
                 "target": str(proxy),
@@ -196,6 +261,7 @@ class IndexedMediaCache:
                 "size_bytes": proxy.stat().st_size,
                 "folded_gaps": len(sync_map.gaps),
                 "folded_ms": sync_map.total_gap_ms,
+                "validated": reason,
             })
         except Exception as exc:
             GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {

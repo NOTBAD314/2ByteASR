@@ -1258,6 +1258,13 @@ class StudioVideoFlowMixin:
                 )
             active[resolved] = indexed
             kinds[resolved] = kind
+        video = getattr(self, "video", None)
+        if video is not None:
+            # §6：original/optimized=源时间域（观测/seek 过 AVSyncMap）；
+            # continuous proxy=内容时间域（恒等，绝不过洞映射=防双映射）。
+            video._set_playback_time_domain(
+                "content" if kinds.get(resolved) == "proxy" else "source"
+            )
         return active.get(resolved, resolved)
 
     def _active_playback_kind(self, path: str) -> str:
@@ -1826,6 +1833,12 @@ class StudioVideoFlowMixin:
             )
         else:
             effective = auto.with_overrides(overrides) if overrides else auto
+        video = getattr(self, "video", None)
+        if video is not None:
+            # §6：域与映射同源设置——proxy=内容域（恒等），其余=源域。
+            video._set_playback_time_domain(
+                "content" if kind == "proxy" else "source"
+            )
         identity = effective.to_dict()
         if getattr(self, "_applied_av_sync_map", None) == identity:
             return

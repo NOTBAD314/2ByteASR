@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Mapping
 
-from .processes import popen_hidden_subprocess
+from .processes import popen_hidden_subprocess, run_hidden_subprocess
 from .runtime_trace import GLOBAL_STUDIO_TRACE
 
 
@@ -401,6 +401,51 @@ __all__ = [
 # ------------------------------------------------- continuous playback proxy
 
 
+def _normalize_to_millisecond_mkv(source: Path, target: Path) -> Path:
+    probe = run_hidden_subprocess(
+        [
+            _ffprobe_executable(), "-v", "error",
+            "-show_entries", "stream=time_base", "-of", "json", str(source),
+        ],
+        purpose="probe proxy source time bases",
+        capture_output=True, timeout=60, check=False,
+    )
+    try:
+        payload = json.loads(probe.stdout or "{}")
+        bases = {s.get("time_base") for s in payload.get("streams", [])}
+    except (ValueError, AttributeError, TypeError):
+        bases = set()
+    if bases and bases <= {"1/1000"}:
+        return source
+    normalized = target.with_name(f".norm.{target.stem}.{os.getpid()}.mkv")
+    from .audio_engine import studio_ffmpeg_path
+
+    result = run_hidden_subprocess(
+        [
+            str(studio_ffmpeg_path()), "-hide_banner", "-loglevel", "error",
+            "-nostdin", "-y", "-i", str(source), "-map", "0", "-c", "copy",
+            str(normalized),
+        ],
+        purpose="normalize proxy source to 1/1000 mkv",
+        capture_output=True, timeout=1800, check=False,
+    )
+    if int(result.returncode) != 0 or not normalized.is_file():
+        try:
+            normalized.unlink(missing_ok=True)
+        except OSError:
+            pass
+        return source
+    return normalized
+
+
+def _ffprobe_executable() -> Path:
+    from .audio_engine import studio_ffmpeg_path
+
+    return studio_ffmpeg_path().with_name(
+        "ffprobe.exe" if os.name == "nt" else "ffprobe"
+    )
+
+
 def build_continuous_proxy(
     source_path: str | Path,
     sync_map: "AVSyncMap",
@@ -422,6 +467,11 @@ def build_continuous_proxy(
 
     source = Path(source_path)
     target = Path(target_path)
+    # §4 time_base 陷阱（2026-09-18 8x 回归根因之一）：optimized MP4 的流
+    # time_base 是 1/16000、1/44100 等任意值，PyAV 模板 mux 对非 1/1000
+    # 输入的时间戳改写不可靠（时长塌缩 ~5-16x）。先经一次 ffmpeg -c copy
+    # 规范成 1/1000 MKV，再走已验证的包级折叠。包数/编解码不变。
+    source = _normalize_to_millisecond_mkv(source, target)
     video_schedule = list(sync_map.video_holes) or [
         (gap.start_ms, gap.end_ms) for gap in sync_map.gaps if gap.video
     ]
@@ -436,8 +486,16 @@ def build_continuous_proxy(
         output_container = av.open(str(temporary), "w", format="matroska")
         try:
             stream_map = {}
+            from fractions import Fraction
+
             for stream in input_container.streams:
                 out_stream = output_container.add_stream_from_template(stream)
+                # 输入已规范化为 1/1000；显式钉住输出流 time_base，
+                # 杜绝 muxer 侧任意 time_base 造成的时间戳塌缩。
+                try:
+                    out_stream.time_base = Fraction(1, 1000)
+                except Exception:
+                    pass
                 stream_map[stream.index] = out_stream
             # Per-stream folding cursors: file order interleaves streams and
             # dropouts leave stray in-hole packets, so a single global cursor
@@ -531,6 +589,78 @@ def build_continuous_proxy(
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
+        if source != Path(source_path):
+            try:
+                source.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+PROXY_GENERATOR_VERSION = 2
+PROXY_DURATION_TOLERANCE_MS = 2_000
+
+
+def continuous_proxy_marker(cache_dir: str | Path) -> Path:
+    return Path(cache_dir) / "continuous.json"
+
+
+def write_continuous_proxy_marker(
+    cache_dir: str | Path, *, expected_duration_ms: int, folded_gaps: int, folded_ms: int
+) -> Path:
+    marker = continuous_proxy_marker(cache_dir)
+    marker.write_text(
+        json.dumps(
+            {
+                "generator_version": PROXY_GENERATOR_VERSION,
+                "expected_duration_ms": int(expected_duration_ms),
+                "folded_gaps": int(folded_gaps),
+                "folded_ms": int(folded_ms),
+                "file": "continuous.mkv",
+            },
+            ensure_ascii=False,
+            indent=1,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    return marker
+
+
+def validate_continuous_proxy(
+    cache_dir: str | Path,
+    ffprobe_path: str | Path,
+    *,
+    expected_duration_ms: int,
+) -> tuple[bool, str]:
+    """§18/§19 采用门：时长比例失衡（如 8x 折叠=0.125 比例）直接拒用。
+
+    Returns (ok, reason). ok=False 时调用方必须 fallback 到 optimized+AVSyncMap。
+    """
+    proxy = Path(cache_dir) / "continuous.mkv"
+    if not proxy.is_file():
+        return False, "missing"
+    try:
+        result = run_hidden_subprocess(
+            [
+                str(ffprobe_path), "-v", "error",
+                "-show_entries", "format=duration",
+                "-of", "json", str(proxy),
+            ],
+            purpose="validate continuous proxy",
+            capture_output=True,
+            timeout=60,
+            check=False,
+        )
+        payload = json.loads(result.stdout or "{}")
+        duration_ms = int(float(payload["format"]["duration"]) * 1000)
+    except (OSError, ValueError, KeyError, TypeError):
+        return False, "probe_failed"
+    if expected_duration_ms <= 0:
+        return True, "no_reference"
+    delta = abs(duration_ms - expected_duration_ms)
+    if delta > PROXY_DURATION_TOLERANCE_MS:
+        return False, f"duration_mismatch {duration_ms} vs {expected_duration_ms} (delta {delta}ms)"
+    return True, f"ok {duration_ms}ms"
 
 
 def continuous_proxy_ready(cache_dir: str | Path) -> Path | None:
@@ -538,4 +668,8 @@ def continuous_proxy_ready(cache_dir: str | Path) -> Path | None:
     return path if path.is_file() else None
 
 
-__all__.extend(["build_continuous_proxy", "continuous_proxy_ready"])
+__all__.extend([
+    "build_continuous_proxy", "continuous_proxy_ready",
+    "continuous_proxy_marker", "write_continuous_proxy_marker",
+    "validate_continuous_proxy", "PROXY_GENERATOR_VERSION",
+])

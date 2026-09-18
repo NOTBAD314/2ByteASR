@@ -6,6 +6,7 @@ import copy
 import os
 import queue
 import threading
+import math
 import time
 import traceback
 import uuid
@@ -878,6 +879,10 @@ class MpvCanvas(QFrame):
                 # forget on the actor).
                 start_content = max(0.0, float(start_seconds))
                 target = self._clamp_position(self._content_to_source_seconds(start_content))
+                self._trace_seek(
+                    "load_at_start", project_target_s=start_content,
+                    mapped_media_target_s=target,
+                )
                 snapshot = self._playback_clock.begin_seek(int(start_content * 1000))
                 self._adopt_playback_snapshot(snapshot, emit=False)
                 if not self.controller.post_load_at(
@@ -885,6 +890,14 @@ class MpvCanvas(QFrame):
                 ):
                     self.controller.load(media_path)
             self._media_attached = True
+            # 控制器跨 reload 存活且 loadfile 不重置 speed：把传输速率显式
+            # 压回，防止旧 2x 残留（2026-09-18 P0 8x 根因）。
+            post_speed = getattr(self.controller, "post_set_speed", None)
+            transport_rate = max(0.1, min(8.0, float(self._playback_rate or 1.0)))
+            if callable(post_speed):
+                post_speed(transport_rate)
+            else:
+                self.controller.set_speed(transport_rate)
             self._set_interpolation_base(0.0, paused=True, reason="media_opening")
             if ass_path and Path(ass_path).is_file():
                 self._subtitle_load_attempts = 0
@@ -2130,6 +2143,29 @@ class MpvCanvas(QFrame):
                     round(float(vf_fps), 2) if isinstance(vf_fps, (int, float)) else "N/A"
                 ),
             )
+            # [PlaybackClockDebug]（§2）：UI/传输速率 vs mpv 实际 speed 失配
+            # 立即点名——"UI 1x 画面 8x"回归的第一现场。
+            ui_speed = float(self._playback_rate or 1.0)
+            mpv_speed = None
+            if callable(observed):
+                try:
+                    mpv_speed = observed("speed", None)
+                except Exception:
+                    mpv_speed = None
+            try:
+                mpv_speed_value = float(mpv_speed) if mpv_speed is not None else None
+            except (TypeError, ValueError):
+                mpv_speed_value = None
+            if mpv_speed_value is not None and abs(mpv_speed_value - ui_speed) > 0.06:
+                sync_map = getattr(self, "_av_sync_map", None)
+                page._studio_trace(
+                    "PlaybackClockDebug",
+                    ui_speed=ui_speed,
+                    mpv_speed=mpv_speed_value,
+                    source=str(getattr(self, "_media_path", "") or "")[-80:],
+                    time_domain=getattr(self, "_playback_time_domain", "source"),
+                    map_active=bool(sync_map is not None and not sync_map.is_identity),
+                )
         if not counters.get("playing"):
             self._perf_timer.stop()
 
@@ -2152,8 +2188,50 @@ class MpvCanvas(QFrame):
         if counters is not None:
             counters["seek_requests"].append(time.monotonic())
         self._track_playback_perf()
-        content_seconds = max(0.0, float(seconds))
-        target = self._clamp_position(self._content_to_source_seconds(content_seconds))
+        # §10/§12：Python 的 max(0.0, nan) 返回 0.0——NaN 目标若先过钳位
+        # 就会静默变成 seek(0)。输入先做有限性检查。
+        try:
+            requested = float(seconds)
+        except (TypeError, ValueError):
+            requested = float("nan")
+        if not math.isfinite(requested):
+            self._trace_seek(
+                "mapping_invalid", project_target_s=-1.0,
+                mapped_media_target_s=-1.0, blocked="nan_or_none",
+            )
+            self.set_paused(True)
+            return
+        content_seconds = max(0.0, requested)
+        mapped = self._content_to_source_seconds(content_seconds)
+        # §12 禁止静默回零：映射产物非法（NaN/None）或非零目标被映射成
+        # 负值时，绝不允许 clamp 把它变成 0 播放——保持当前位置、暂停、
+        # 记录错误。只有用户显式 seek 到 0 才允许落 0。
+        if mapped != mapped or mapped is None:  # NaN/None guard
+            self._trace_seek(
+                "mapping_invalid", project_target_s=content_seconds,
+                mapped_media_target_s=-1.0, blocked="nan_or_none",
+            )
+            self.set_paused(True)
+            return
+        if content_seconds > 1.0 and mapped < 0.0:
+            self._trace_seek(
+                "mapping_negative", project_target_s=content_seconds,
+                mapped_media_target_s=mapped, blocked="negative",
+            )
+            self.set_paused(True)
+            return
+        clamped = False
+        duration = float(getattr(self, "_duration", 0.0) or 0.0)
+        target = self._clamp_position(mapped)
+        if duration > 0 and target > duration:
+            target = duration
+            clamped = True
+        if abs(target - mapped) > 0.001:
+            clamped = True
+        self._trace_seek(
+            "programmatic", project_target_s=content_seconds,
+            mapped_media_target_s=target, clamped=clamped,
+        )
         # The playback clock must stay in one time domain. With clip mapping
         # disabled (primary route) the clock runs in the timeline (audio
         # content) domain and mpv observations are translated into it; seeding
