@@ -159,3 +159,73 @@
 - groq_api 与 whisper 共用 large-v3-turbo checkpoint：准确度（OpenASR Mean WER 7.83%）随模型
   转移并标注"托管侧未实测"；速度不互推。
 - WhisperX 默认对齐模型不含中文（Qwen 官方表中文列无数值佐证）→ 不作为中文字级对齐候选。
+
+---
+
+# 追记 · 2026-09-18 V+ 产品方向纠正：参考指数三层结构
+
+## 用户纠正（本轮目标）
+
+上一轮"只有主基准组能上卡 + 无本机测试不显示速度 + API 无同组成绩不给分"过度限制，
+大量卡片变"—/待测"影响实际使用。纠正为：**严格管理原始证据，灵活生成产品参考分**。
+
+## 三层结构（复用现有代码，未大规模重构）
+
+1. 原始评测记录：`GROUPS` + profiles（保留，只存可核实事实）。
+2. 严格同组比较：sqrt 引擎（保留，技术说明展示）。
+3. **2ByteASR 参考指数（新，卡片默认显示）**：`_REFERENCE_INDEX`（ref-v2-2026-09-18）——
+   direct 公开换算 / calibrated 跨表校准 / tier 5 分粒度档位 / same_family 同系换算 /
+   official 官方环境参考；估算分显示"约 N"；每条带 label/reason/detail/sources。
+
+## 重新检索纠正（2026-09-18）
+
+- **Artificial Analysis 非流式榜单（AA-WER v2）**：英语 ~8h（AgentTalk 50%+VoxPopuli 25%+
+  Earnings22 25%，whisper 归一化）；Speed Factor=音频时长/API 响应耗时（含网络，7 天中位）。
+  第一手实测覆盖我们的 API 卡：**MAI-Transcribe-2 WER 2.0%（榜内最佳）/SF 323.6**、
+  **Groq turbo 4.6%/170.9**、**GPT Transcribe 3.3%/40.8**（gpt-4o 4.0/36.3、mini 4.5/43.1）。
+  上轮"API 全家族无公开同协议数据"结论错误，予以纠正。
+- **跨榜校准锚**：whisper-large-v3-turbo 双榜同模型——OpenASR Mean WER 7.83 vs AA 4.6
+  （比值 1.70）、RTFx 200.19 vs SF 170.9（比值 1.17）。英语参考分统一到 AA 尺度
+  （MAI 2.0 为榜内最佳定 100 参照），OpenASR 三家经锚换算：canary 78 / glm 70 / turbo 66。
+- 速度统一尺度：canary RTFx 418=100（本参考目录公开速度最佳）。
+
+## 覆盖结果（19 个注册模型）
+
+- 中文准确度 16/19 有分：直接换算 3（FireRed-LLM 100/AED 97/Qwen3 88）+ 估算 13；
+  canary 明确"不支持中文"；omni_asr 准确度真未知（无逐语言公开成绩）；qwen_aligner 走对齐精度 100。
+- 速度 18/19 有公开参考分（qwen_aligner 无公开对齐速度=具体缺口；custom 按配置型号匹配）。
+- API 卡全部有分（未配置密钥不影响）；型号切换/别名/未收录型号均有透明标注。
+
+## 估算分推导速查（全部在 _REFERENCE_INDEX detail 字段）
+
+| 模型 | 分 | 一句话推导 |
+|---|---|---|
+| moss zh | 约80 | AISHELL-4 同表最佳（胜 Doubao/Gemini3/ElevenLabs），长音频多人口径不与朗读集直比 |
+| funasr_nano zh | 约78 | Qwen 表 WS net 6.35 经 Qwen3 锚 88 校准：88×sqrt(4.97/6.35) |
+| sensevoice zh | 约75 | 论文同表全胜 Whisper-L-v3，跨集区间 63-95 取档 |
+| paraformer zh | 约70 | AISHELL-1 1.95/WS 6.97 对照 FireRed 0.57/4.53，区间 52-78 取中低 |
+| whisper zh | 约60 | large-v3 经 Qwen 表换算约 62 × turbo 轻微退化 |
+| glm zh | 约75 | 官方自述均错最低；中文成绩图为图片无文本数值（中文证据有限） |
+| qwen 系 API zh | 约85 | 托管 flash 未单独公布，按本地 1.7B 官方 88 同系取档 |
+| groq zh | 约60 | turbo checkpoint 模型级转移（托管路由未验证） |
+| mai zh | 约75 | AA 英语榜最佳 2.0% + 多语言声明；中文未验证（通用参考） |
+| openai zh | 约65 | GPT-4o-Transcribe 中文集两极（Fleurs-zh 2.44 优/WS 15.30·32.27 差） |
+| 速度估算 | 各 | RTFx 折算/官方 RTF 跨硬件/SF 实测/服务档位，detail 逐条说明 |
+
+## 修正的上轮错误/遗漏
+
+1. AA 榜单存在且覆盖 MAI/Groq/OpenAI——"API 无公开数据"结论错误。
+2. WhisperX 中文无数值佐证保留，但不再作为"API 全不给分"的理由。
+3. SenseVoice/Paraformer/Fun-Nano/MOSS 上轮因"非主组"全部无分——本轮全部恢复。
+4. 速度"待本机实测"整列——改为公开参考分默认+本机实测可选。
+
+## 测试
+
+新增 `tests/test_model_reference_index.py` 20 项 + 更新 2 处存量断言；
+工坊批次 162 通过；round38 既有失败 stash 复核仍为 HEAD 存量（术语库轮工作区）。
+
+## UI 验证（tmp/workshop-bench-20260918/v2_*.png）
+
+中文场景本地卡全部有分（约80/97/100/88/约78/约75/约70/约60）；API 页签 MAI 约75/95、
+Qwen 约85/约40（未配置密钥）；详情标题"2ByteASR 参考指数 · 中文通用识别"；
+技术说明三层区块齐全；五场景切换/6 次整页 grab 47ms 无卡顿。
