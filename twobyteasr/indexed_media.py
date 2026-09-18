@@ -42,6 +42,9 @@ class IndexedMediaCache:
         self._cancel_events: dict[str, threading.Event] = {}
         self._sync_scans: dict[str, bool] = {}
         self._proxy_builds: dict[str, bool] = {}
+        # 2026-09-18 P0 残余：构建产物未过时长门的源，一次会话内不再重试
+        # （否则 map 命中→排期→构建→拒用→再排期 无限循环）。
+        self._proxy_failures: set[str] = set()
 
     # ------------------------------------------------------------------ API
 
@@ -94,6 +97,11 @@ class IndexedMediaCache:
             return None
         cached = load_sync_map(target.parent)
         if cached is not None:
+            # 2026-09-18 P0 残余：map 命中即早退，坏代理被采用门删除后
+            # 永远无人重建（用户 6.4GB 工程实测：336s 塌缩产物删了就没了，
+            # 长洞 FLV 的连续代理功能一次性丢失）。缓存命中也要排期重建。
+            if cached.gaps:
+                self._schedule_continuous_proxy(source, target, cached)
             return cached
         with self._lock:
             scanning = self._sync_scans.setdefault(source, False)
@@ -214,6 +222,8 @@ class IndexedMediaCache:
         if continuous_proxy_ready(target.parent) is not None:
             return
         with self._lock:
+            if source in self._proxy_failures:
+                return
             building = self._proxy_builds.get(source, False)
             if building:
                 return
@@ -242,6 +252,8 @@ class IndexedMediaCache:
                     proxy.unlink(missing_ok=True)
                 except OSError:
                     pass
+                with self._lock:
+                    self._proxy_failures.add(source)
                 GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                     "source": source, "stage": "continuous_proxy_rejected",
                     "reason": reason,
@@ -264,6 +276,8 @@ class IndexedMediaCache:
                 "validated": reason,
             })
         except Exception as exc:
+            with self._lock:
+                self._proxy_failures.add(source)
             GLOBAL_STUDIO_TRACE.emit("MEDIA_OPTIMIZE", {
                 "source": source, "stage": "continuous_proxy_failed",
                 "error": str(exc)[-300:],

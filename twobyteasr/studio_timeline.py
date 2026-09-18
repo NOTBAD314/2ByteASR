@@ -296,6 +296,20 @@ class WaveformTimeline(QWidget):
     def _duration_ms(self) -> int:
         return self._project_duration_ms
 
+    def _bounded_time_ms(self, milliseconds: float | int) -> int:
+        """所有指针→时间定位的唯一边界：0 ≤ t ≤ 工程时长。
+
+        2026-09-18 P1：拖拽/点击把 x 线性外推到视口右缘之外（一次宽甩即
+        +N 小时），playhead_ms 无上界 → 1.5h 工程被拖到 3h+。工程时长 =
+        max(序列/视频片段/cue)——合法的更晚内容（片段超出主轨）仍可延长；
+        无工程（duration=0）保持原行为不设上界。
+        """
+        value = max(0, int(milliseconds))
+        duration = self._duration_ms()
+        if duration > 0:
+            value = min(value, duration)
+        return value
+
     def _waveform_pairs(self, content_width: int):
         start = self.visible_start_ms
         end = self.visible_start_ms + self.visible_duration_ms
@@ -832,7 +846,7 @@ class WaveformTimeline(QWidget):
     def _paint_playhead_at(self, milliseconds: int) -> None:
         """Invalidate only the old and new transport cursor, including drag."""
         previous = self.playhead_ms
-        next_value = max(0, int(milliseconds))
+        next_value = self._bounded_time_ms(milliseconds)
         if next_value == previous:
             return
         self.playhead_ms = next_value
@@ -2551,7 +2565,7 @@ class WaveformTimeline(QWidget):
             self._scrub_drag = True
             self.interaction_changed.emit(True)
             self.setCursor(Qt.CursorShape.SizeHorCursor)
-            milliseconds = self._x_to_time(event.position().x())
+            milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
             self._paint_playhead_at(milliseconds)
             self.seek_requested.emit(milliseconds / 1000.0)
             event.accept()
@@ -2722,7 +2736,7 @@ class WaveformTimeline(QWidget):
                         self.interaction_changed.emit(True)
                         self.update(video_rect.toAlignedRect())
                         return
-            self.seek_requested.emit(click_ms / 1000.0)
+            self.seek_requested.emit(self._bounded_time_ms(click_ms) / 1000.0)
             self.update(video_rect.toAlignedRect())
             return
         if candidate_rect is not None and candidate_rect.contains(point) and point.x() >= self.TRACK_HEADER_WIDTH:
@@ -3112,7 +3126,7 @@ class WaveformTimeline(QWidget):
         if self._scrub_drag:
             point = event.position().toPoint()
             if point.x() >= self.TRACK_HEADER_WIDTH:
-                milliseconds = self._x_to_time(event.position().x())
+                milliseconds = self._bounded_time_ms(self._x_to_time(point.x()))
                 self._paint_playhead_at(milliseconds)
                 self.seek_requested.emit(milliseconds / 1000.0)
             event.accept()
@@ -3378,7 +3392,9 @@ class WaveformTimeline(QWidget):
             self._segment_drag = None
             self.interaction_changed.emit(False)
             if not drag.get("moved"):
-                self.seek_requested.emit(self._x_to_time(event.position().x()) / 1000.0)
+                self.seek_requested.emit(
+                    self._bounded_time_ms(self._x_to_time(event.position().x())) / 1000.0
+                )
             elif drag.get("target_track_id"):
                 self.video_segment_lift_requested.emit(
                     str(drag["segment_id"]), str(drag["target_track_id"])
@@ -3391,7 +3407,9 @@ class WaveformTimeline(QWidget):
             self._clip_drag = None
             self.interaction_changed.emit(False)
             if not drag.get("moved"):
-                self.seek_requested.emit(self._x_to_time(event.position().x()) / 1000.0)
+                self.seek_requested.emit(
+                    self._bounded_time_ms(self._x_to_time(event.position().x())) / 1000.0
+                )
             elif str(drag["mode"]) == "move":
                 source_track = str(drag["track_id"])
                 if drag.get("swap_target_id"):
@@ -3434,7 +3452,7 @@ class WaveformTimeline(QWidget):
                 and point.y() < self.RULER_HEIGHT
                 and point.x() >= self.TRACK_HEADER_WIDTH
             ):
-                milliseconds = self._x_to_time(event.position().x())
+                milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
                 self.playhead_ms = milliseconds
                 self.seek_requested.emit(milliseconds / 1000.0)
                 self.update()
@@ -3453,7 +3471,7 @@ class WaveformTimeline(QWidget):
             self.interaction_changed.emit(False)
             moved = rect.width() >= QApplication.startDragDistance() or rect.height() >= QApplication.startDragDistance()
             if not moved:
-                milliseconds = self._x_to_time(event.position().x())
+                milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
                 self.playhead_ms = milliseconds
                 self.seek_requested.emit(milliseconds / 1000.0)
             elif self.project:

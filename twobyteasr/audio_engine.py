@@ -1338,6 +1338,11 @@ class StudioAudioEngine(QObject):
         self._pending_sync: dict[str, Any] | None = None
         self._last_source_request = None
         self._av_sync_map_payload = None
+        # 7c4fb89 只在 set_av_sync_map 里初始化这组状态：synchronize
+        # 先到（未设置过映射的工程）就 AttributeError。__init__ 兜底。
+        self._draining = False
+        self._request_generation = 0
+        self._last_payload: dict[str, Any] = {}
 
     def set_av_sync_map(self, sync_map) -> None:
         """Carry the AV sync map inside every synchronize payload.
