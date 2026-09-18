@@ -199,6 +199,32 @@ def test_progress_updates_counters(manager, app):
     assert task.progress_line().startswith("分批整理")
 
 
+def test_queued_cancel_message_and_remove(manager, app, monkeypatch):
+    """排队即取消的任务：文案=已取消排队（无检查点语义）；终态任务可移除。"""
+    import threading as _threading
+
+    gate = _threading.Event()
+
+    def fake(legacy, game, settings, **kw):
+        gate.wait(timeout=5)
+        return _fake_result()
+
+    monkeypatch.setattr(gbuild, "run_full_library_update", fake)
+    first, _ = manager.submit("绝区零", "full", {})     # 占住队列（阻塞在 gate）
+    task_id, _ = manager.submit("原神", "full", {})     # 排队
+    task = manager.get(task_id)
+    assert task.status == "queued" and task.started is False
+    # 排队任务不可移除（先取消）
+    assert manager.remove(task_id) is False
+    manager.cancel(task_id)
+    assert task.status == "cancelled"
+    assert "已取消排队" in task.progress_line()
+    assert manager.remove(task_id) is True
+    assert manager.get(task_id) is None
+    gate.set()
+    assert _spin(app, lambda: manager.get(first).status == "finished")
+
+
 def test_pending_for_game_and_mode_labels(manager, app):
     task_id, _ = manager.submit("绝区零", "full", {})
     assert manager.pending_for_game("绝区零") is not None

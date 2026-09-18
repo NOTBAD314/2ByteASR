@@ -49,6 +49,7 @@ class GlossaryTaskState:
     batch_total: int = 0
     candidates: int = 0
     cancel_requested: bool = False
+    started: bool = False                 # 是否真正开始执行（排队即取消的任务没有检查点）
     last_event_at: float = field(default_factory=time.time)
     finished_at: float = 0.0
     partial_candidates: list = field(default_factory=list)
@@ -77,6 +78,8 @@ class GlossaryTaskState:
             alias = sum(1 for d in diffs if getattr(d, "change_type", "") == "alias_supplement")
             return f"完成：候选 {self.candidates} · 新增 {new} · 别名补充 {alias}"
         if self.status == "cancelled":
+            if not self.started:
+                return "已取消排队（未开始执行）"
             return "已取消（已完成批次保留，可从检查点继续）"
         if self.status == "failed":
             return f"失败：{self.error[:60]}"
@@ -167,6 +170,7 @@ class GlossaryUpdateManager(QObject):
     """应用级单例：任务队列 + 生命周期信号。UI 任务栏 / 按钮语义都读它。"""
 
     task_added = Signal(str)                     # task_id
+    task_removed = Signal(str)                   # task_id（终态任务被移出）
     task_progress = Signal(str)                  # task_id（读 state 拿最新字段）
     task_finished = Signal(str, str, object)     # task_id, game, result
     task_failed = Signal(str, str, str, str)     # task_id, game, code, message
@@ -286,8 +290,20 @@ class GlossaryUpdateManager(QObject):
             for task in self._tasks.values()
             if task.mode == "full"
             and task.status in {"cancelled", "failed"}
+            and task.started
             and (not game_name or task.game == game_name)
         ]
+
+    def remove(self, task_id: str) -> bool:
+        """把终态任务移出任务栏（不影响已入库结果与检查点文件）。"""
+        task = self._tasks.get(str(task_id or ""))
+        if task is None or task.status in {"queued", "running"}:
+            return False
+        self._tasks.pop(task.task_id, None)
+        self._settings_by_task.pop(task.task_id, None)
+        self._resume_by_task.pop(task.task_id, None)
+        self.task_removed.emit(task.task_id)
+        return True
 
     # ------------------------------------------------------------ 调度
     def _pump(self):
@@ -314,6 +330,7 @@ class GlossaryUpdateManager(QObject):
             runner.finished.connect(self._on_runner_done)
             self._runner = runner
             task.status = "running"
+            task.started = True
             task.last_event_at = time.time()
             runner.start()
             self.task_progress.emit(task.task_id)

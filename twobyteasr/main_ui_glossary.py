@@ -2650,6 +2650,7 @@ class TermLibraryDialog(QWidget):
         if not self._task_manager_wired:
             manager = self._task_manager
             manager.task_added.connect(lambda _tid: self._on_task_structure_changed())
+            manager.task_removed.connect(lambda _tid: self._on_task_structure_changed())
             manager.task_progress.connect(lambda _tid: self._on_task_progress())
             manager.task_finished.connect(self._on_task_finished)
             manager.task_failed.connect(self._on_task_failed)
@@ -2661,6 +2662,9 @@ class TermLibraryDialog(QWidget):
             self.ai_task_strip.request_review.connect(self._on_task_review)
             self.ai_task_strip.request_cancel.connect(self._on_task_cancel)
             self.ai_task_strip.request_resume.connect(self._on_task_resume)
+            self.ai_task_strip.request_remove.connect(
+                lambda tid: self._task_manager.remove(tid)
+            )
             host = self.ai_update_status.parent()
             if host is not None:
                 host.layout().insertWidget(host.layout().indexOf(self.ai_update_status), self.ai_task_strip)

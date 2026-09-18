@@ -560,7 +560,7 @@ class GlossaryUpdateReviewDialog(QWidget):
         self.select_core.setObjectName("flat")
         self.select_core.clicked.connect(self._check_core)
         actions.addWidget(self.select_core)
-        self.select_none = AnimatedButton("全部取消")
+        self.select_none = AnimatedButton("取消全选")
         self.select_none.setObjectName("flat")
         self.select_none.clicked.connect(lambda: self.model.check_none())
         actions.addWidget(self.select_none)
@@ -598,6 +598,11 @@ class GlossaryUpdateReviewDialog(QWidget):
             category=str(self.category_filter.currentData() or "all"),
             text=self.search_box.text(),
         )
+        # 筛选后详情区不得残留已隐藏行的内容（P0：图文脱节）
+        if self.model.rowCount():
+            self.table.selectRow(0)
+        else:
+            self.detail.setText("当前筛选没有词条。")
 
     def _on_row_changed(self, current, _previous):
         diff = self.model.row_diff(current.row()) if current.isValid() else None
@@ -681,9 +686,12 @@ class GlossaryTaskCandidatesDialog(QWidget):
         layout.setContentsMargins(16, 14, 16, 12)
         layout.setSpacing(8)
         head = QHBoxLayout()
-        title = QLabel(f"实时候选｜{task.game} · {task.mode_label}")
+        title = QLabel(f"{task.game} · {task.mode_label}")
         title.setStyleSheet("font-weight:700; font-size:15px;")
         head.addWidget(title, 1)
+        self.count_label = QLabel("")
+        self.count_label.setObjectName("muted")
+        head.addWidget(self.count_label)
         self.stage_label = QLabel("")
         self.stage_label.setObjectName("muted")
         head.addWidget(self.stage_label, 0, Qt.AlignmentFlag.AlignRight)
@@ -695,8 +703,11 @@ class GlossaryTaskCandidatesDialog(QWidget):
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.table.setWordWrap(False)
         header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        self.table.setMinimumHeight(320)
         layout.addWidget(self.table, 1)
         hint = QLabel("任务进行中——以下为已到手的候选快照；全部批次完成后打开正式预览应用。")
         hint.setObjectName("muted")
@@ -717,6 +728,7 @@ class GlossaryTaskCandidatesDialog(QWidget):
 
     def _populate(self):
         snapshot = getattr(self.task, "partial_candidates", ()) or ()
+        self.count_label.setText(f"已就绪 {len(snapshot)} 条快照")
         self.table.setRowCount(0)
         for item in snapshot:
             row = self.table.rowCount()
@@ -944,11 +956,12 @@ class BatchUpdateDialog(QWidget):
 
 
 class GlossaryTaskStrip(QWidget):
-    """术语库页常驻任务栏：运行中/排队任务持续可见（真实进度），完成后保留可查看。"""
+    """术语库页常驻任务栏：运行中/排队任务持续可见（真实进度），完成后保留可查看/移除。"""
 
     request_review = Signal(str)   # task_id（查看候选/结果）
     request_cancel = Signal(str)   # task_id
     request_resume = Signal(str)   # task_id（cancelled/failed 完整建库 → 从检查点继续）
+    request_remove = Signal(str)   # task_id（终态任务移出任务栏）
 
     STATUS_COLORS = {
         "queued": "#8a8f98",
@@ -957,6 +970,7 @@ class GlossaryTaskStrip(QWidget):
         "failed": "#d06a5a",
         "cancelled": "#8a8f98",
     }
+    ACTIONS_WIDTH = 4 * 56  # 查看继续取消移除 四槽位固定宽 → 行间对齐
 
     def __init__(self, manager, parent=None):
         super().__init__(parent)
@@ -964,24 +978,17 @@ class GlossaryTaskStrip(QWidget):
         self.setObjectName("glossaryTaskStrip")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(10, 6, 10, 6)
-        layout.setSpacing(4)
+        layout.setSpacing(0)
         self._timer = QTimer(self)
         self._timer.setInterval(1000)
         self._timer.timeout.connect(self._tick)
         self._timer.start()
-        self._built_task_ids: set[str] = set()
         self._rows: dict[str, dict] = {}
         self.refresh()
 
     # ---------------------------------------------------------------- 刷新
     def refresh(self):
-        tasks = [
-            task
-            for task in self.manager.tasks()
-            if task.status in {"queued", "running"}
-            or task.status in {"finished", "failed", "cancelled"}
-        ]
-        # 只显示最近 6 条终态 + 全部活动任务，避免历史堆积
+        tasks = list(self.manager.tasks())
         finished = [t for t in tasks if t.status not in {"queued", "running"}]
         active = [t for t in tasks if t.status in {"queued", "running"}]
         tasks = active + finished[-3:]
@@ -1007,10 +1014,17 @@ class GlossaryTaskStrip(QWidget):
     def _ensure_row(self, layout, task):
         if task.task_id in self._rows:
             return
+        if self._rows:
+            separator = QFrame()
+            separator.setFrameShape(QFrame.Shape.HLine)
+            separator.setObjectName("glossaryTaskRowSeparator")
+            separator.setFixedHeight(1)
+            layout.addWidget(separator)
+            self._rows.setdefault("__separators__", []).append(separator)
         row = QFrame()
         row.setObjectName("glossaryTaskRow")
         row_layout = QHBoxLayout(row)
-        row_layout.setContentsMargins(6, 4, 6, 4)
+        row_layout.setContentsMargins(6, 5, 6, 5)
         row_layout.setSpacing(8)
         dot = QLabel("●")
         dot.setStyleSheet(f"color:{self.STATUS_COLORS.get(task.status, '#8a8f98')}; font-size:10px;")
@@ -1023,33 +1037,53 @@ class GlossaryTaskStrip(QWidget):
         row_layout.addWidget(progress, 1)
         elapsed = QLabel("")
         elapsed.setObjectName("muted")
+        elapsed.setMinimumWidth(44)
         row_layout.addWidget(elapsed, 0)
         idle = QLabel("")
         idle.setObjectName("muted")
         row_layout.addWidget(idle, 0)
+        # 操作区固定总宽：隐藏按钮不引起错位（P1 对齐）
+        actions = QWidget()
+        actions.setFixedWidth(self.ACTIONS_WIDTH)
+        actions_layout = QHBoxLayout(actions)
+        actions_layout.setContentsMargins(0, 0, 0, 0)
+        actions_layout.setSpacing(4)
         review = AnimatedButton("查看")
         review.setObjectName("flat")
+        review.setFixedWidth(52)
         review.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_review.emit(tid)
         )
-        row_layout.addWidget(review)
+        actions_layout.addWidget(review)
         resume = AnimatedButton("继续")
         resume.setObjectName("flat")
+        resume.setFixedWidth(52)
         resume.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_resume.emit(tid)
         )
-        row_layout.addWidget(resume)
+        actions_layout.addWidget(resume)
         cancel = AnimatedButton("取消")
         cancel.setObjectName("flat")
+        cancel.setFixedWidth(52)
+        cancel.setStyleSheet("color:#d06a5a;")
         cancel.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_cancel.emit(tid)
         )
-        row_layout.addWidget(cancel)
+        actions_layout.addWidget(cancel)
+        remove = AnimatedButton("×")
+        remove.setObjectName("flat")
+        remove.setFixedWidth(28)
+        remove.setToolTip("从任务栏移除（不影响已入库结果）")
+        remove.clicked.connect(
+            lambda _checked=False, tid=task.task_id: self.request_remove.emit(tid)
+        )
+        actions_layout.addWidget(remove)
+        row_layout.addWidget(actions, 0)
         layout.addWidget(row)
         self._rows[task.task_id] = {
             "frame": row, "dot": dot, "title": title, "progress": progress,
             "elapsed": elapsed, "idle": idle, "review": review,
-            "resume": resume, "cancel": cancel,
+            "resume": resume, "cancel": cancel, "remove": remove,
         }
 
     def _remove_row(self, layout, task_id: str):
@@ -1069,13 +1103,19 @@ class GlossaryTaskStrip(QWidget):
         ai_bits = [bit for bit in (task.service_label, task.model_label) if bit]
         row["title"].setText(f"{task.game} · {task.mode_label}" + (f"（{' / '.join(ai_bits)}）" if ai_bits else ""))
         row["progress"].setText(task.progress_line())
-        minutes, seconds = divmod(task.elapsed_seconds(), 60)
-        row["elapsed"].setText(f"{minutes:02d}:{seconds:02d}")
+        if task.status == "queued":
+            row["elapsed"].setText("--:--")  # 排队任务没有真实耗时（P1）
+        else:
+            minutes, seconds = divmod(task.elapsed_seconds(), 60)
+            row["elapsed"].setText(f"{minutes:02d}:{seconds:02d}")
         idle = task.idle_seconds()
         row["idle"].setText(f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
         active = task.status in {"queued", "running"}
-        row["review"].setVisible(True)
+        terminal = task.status in {"finished", "failed", "cancelled"}
+        row["review"].setVisible(task.status != "queued")  # 排队中无数据可看（P1）
+        row["review"].setEnabled(task.status != "queued")
         row["cancel"].setVisible(active and not task.cancel_requested)
+        row["remove"].setVisible(terminal)
         can_resume = (
             task.mode == "full"
             and task.status in {"cancelled", "failed"}

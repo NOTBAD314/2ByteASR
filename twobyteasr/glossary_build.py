@@ -187,6 +187,12 @@ def _clean_extracted_name(raw: str) -> str:
     return name
 
 
+def _payload_preview(payload: Any) -> str:
+    if isinstance(payload, dict):
+        return ",".join(f"{key}:{type(value).__name__}" for key, value in list(payload.items())[:8])[:200]
+    return str(type(payload).__name__)
+
+
 def _structured_call(
     provider,
     settings: Mapping[str, Any],
@@ -680,29 +686,48 @@ def run_full_library_update(
         community_done = bool(resume.get("community_done"))
         emit("恢复检查点", f"跳过目录抓取，续跑 {len(entries)} 个名称（已完成 {len(processed)}）")
     else:
-        # ---- 阶段 1：目录发现（带搜索）
+        # ---- 阶段 1：目录发现（带搜索；契约失败重试一次并携带纠正指令）
         emit("目录检索", "联网检索官方目录 / 图鉴页…")
-        payload, diag = _structured_call(
-            provider,
-            settings_dict,
-            build_catalog_messages(game_name, content_type=content_type),
-            CATALOG_SCHEMA,
-            enable_search=True,
-            cancel_check=cancel_check,
-            max_tokens=2000,
-            timeout=(10, 420),
-        )
-        if not diag.get("search_evidence"):
-            raise GlossarySearchError(
-                "search_evidence_missing",
-                "目录发现未收到实际检索证据，已中止（本次结果不标记为已联网核实）。",
+        catalog_result = None
+        last_contract_error = ""
+        for attempt in range(2):
+            attempt_messages = build_catalog_messages(game_name, content_type=content_type)
+            if attempt:
+                attempt_messages = attempt_messages + [{
+                    "role": "user",
+                    "content": (
+                        f"上一次返回不合规：{last_contract_error}。"
+                        "重新返回：catalogs 必须是数组，含 3-8 个你真实检索到的 HTTPS 目录页对象"
+                        "（url/title/covers）。"
+                    ),
+                }]
+                emit("目录检索", "返回契约不符，重试一次…")
+            payload, diag = _structured_call(
+                provider,
+                settings_dict,
+                attempt_messages,
+                CATALOG_SCHEMA,
+                enable_search=True,
+                cancel_check=cancel_check,
+                max_tokens=2000,
+                timeout=(10, 420),
             )
-        try:
-            catalog_result = normalize_catalogs(payload)
-        except (ValueError, TypeError) as exc:
-            raise GlossarySearchError(
-                "unavailable", f"目录发现结果不符合契约：{' '.join(str(exc).split())[:200]}"
-            ) from exc
+            if not diag.get("search_evidence"):
+                raise GlossarySearchError(
+                    "search_evidence_missing",
+                    "目录发现未收到实际检索证据，已中止（本次结果不标记为已联网核实）。",
+                )
+            try:
+                catalog_result = normalize_catalogs(payload)
+                break
+            except (ValueError, TypeError) as exc:
+                last_contract_error = " ".join(str(exc).split())[:160]
+                if attempt == 1:
+                    raise GlossarySearchError(
+                        "unavailable",
+                        f"目录发现结果不符合契约：{last_contract_error}；"
+                        f"实际返回键：{_payload_preview(payload)}",
+                    ) from exc
         catalogs = catalog_result["catalogs"]
         current_version = catalog_result["current_version"]
         version_note = catalog_result["version_note"]
