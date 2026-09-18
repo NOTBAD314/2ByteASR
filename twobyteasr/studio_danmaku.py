@@ -57,6 +57,11 @@ class DanmakuWindow:
     growth: float
     funny_hits: int = 0
     chaos_hits: int = 0
+    # 2026-09-19 P1：hits 是模式命中次数（一条弹幕可重复计数、单字符
+    # 模式如"?"极易膨胀——卡片"惊叹93"实为 93 次命中而非 93 条弹幕）。
+    # count_* 是真实条数（一条弹幕至多计 1），用于展示与簇级统计。
+    funny_count: int = 0
+    chaos_count: int = 0
     keywords: list[str] = field(default_factory=list)
     representative_comments: list[str] = field(default_factory=list)
     raw_score: float = 0.0
@@ -202,6 +207,8 @@ def aggregate_danmaku(
         routine_hits = sum(1 for item in events if _is_routine(item.text))
         funny_hits = sum(_pattern_hits(text, FUNNY_PATTERNS) for text in original_texts)
         chaos_hits = sum(_pattern_hits(text, CHAOS_PATTERNS) for text in original_texts)
+        funny_count = sum(1 for text in original_texts if any(p in text for p in FUNNY_PATTERNS))
+        chaos_count = sum(1 for text in original_texts if any(p in text for p in CHAOS_PATTERNS))
         positive_spike = max(0.0, usable_count - baseline)
         growth = (usable_count - previous) / max(1.0, float(previous)) if index else 0.0
         windows.append(
@@ -217,6 +224,8 @@ def aggregate_danmaku(
                 growth=growth,
                 funny_hits=funny_hits,
                 chaos_hits=chaos_hits,
+                funny_count=funny_count,
+                chaos_count=chaos_count,
                 keywords=_keywords(original_texts),
                 representative_comments=_representatives(original_texts),
                 raw_score=max(0.0, usable_count + funny_hits * 4 + chaos_hits * 3 + positive_spike * 1.5),

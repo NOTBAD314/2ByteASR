@@ -19,7 +19,7 @@ from pathlib import Path
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QApplication, QLabel
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 
 from twobyteasr.studio_danmaku import aggregate_danmaku, parse_danmaku_xml
 from twobyteasr.studio_edit_sequence import HighlightCandidate
@@ -197,7 +197,15 @@ def test_card_evidence_visible_by_default(tmp_path):
     card = panel.results.itemWidget(panel.results.item(0))
     assert card is not None
     evidence = card.findChild(QLabel, "highlightEvidence")
-    assert evidence is not None and not evidence.isHidden() and bool(evidence.text())
+    # 2026-09-18 五字段规约：原始弹幕默认收起、随详情展开（2026-09-19
+    # 修复了 evidence 曾永远不可见的存量 bug——现在详情按钮真正联动）。
+    assert evidence is not None and bool(evidence.text())
+    assert evidence.isHidden()
+    detail_button = next(
+        button for button in card.findChildren(QPushButton) if button.text() == "详情"
+    )
+    detail_button.click()
+    assert not evidence.isHidden()
     panel.deleteLater()
 
 
@@ -261,3 +269,71 @@ def test_analysis_note_surfaced_on_llm_fallback(tmp_path):
     panel.set_analysis_note("completed", "")
     assert "AI 排序不可用" not in panel.status.text(), "成功后提示应清除"
     panel.deleteLater()
+
+
+# —— 2026-09-19 P1：簇级统计统一 + 本地回退诚实化 + 解释上下文存档 ——
+
+def test_cluster_stats_is_single_source_for_card_and_reason(tmp_path):
+    from twobyteasr.studio_danmaku import aggregate_danmaku
+    from twobyteasr.studio_highlight_analyzer import cluster_stats, discover_local_candidates, candidates_from_local
+
+    rows = [(5 + i * 0.5, "哈哈哈哈" if i % 3 == 0 else "这是什么？") for i in range(40)]
+    document = parse_danmaku_xml(_xml(tmp_path / "stats.xml", rows))
+    windows = aggregate_danmaku(document, window_ms=10_000, context=1)
+    from twobyteasr.studio_danmaku import local_spike_windows
+    from twobyteasr.studio_highlight_analyzer import cluster_windows
+    spikes = local_spike_windows(windows, min_spike=1.25, top_k=10)
+    stats = cluster_stats(cluster_windows(spikes)[0]) if spikes else {}
+    assert stats
+    # 条数语义：funny/chaos_count ≤ 弹幕总条数（一条至多计 1）。
+    assert stats["funny_count"] + stats["chaos_count"] <= stats["raw_total"]
+    assert stats["windows"] >= 1 and stats["peak_spike"] >= 0
+    # raw_total ≥ usable_total（去噪只会减不会增）。
+    assert stats["raw_total"] >= stats["usable_total"]
+
+
+def test_local_fallback_is_honest_not_fabricated(tmp_path):
+    from twobyteasr.studio_project import StudioSpeaker
+
+    project = SubtitleProject(media=StudioMedia(path="rec.flv", duration_ms=120_000))
+    project.speakers.append(StudioSpeaker(id="S01", name="主播"))
+    for i in range(20):
+        project.cues.append(StudioCue(f"c{i}", 5_000 + i * 5_000, 8_000 + i * 5_000, f"第{i}局开始了", speaker_id="S01"))
+    rows = [(10 + i * 0.4, "哈哈" if i % 2 else "？") for i in range(30)]
+    document = parse_danmaku_xml(_xml(tmp_path / "local.xml", rows))
+    candidates = discover_local_candidates(project, document, window_ms=10_000)
+    fallback = candidates_from_local(project, candidates, limit=3, max_seconds=60)
+    assert fallback
+    item = fallback[0]
+    # 标题不再用截断台词冒充事件；标注待核实。
+    assert "待核实" in item.title
+    assert item.title != item.subtitle_evidence[0] if item.subtitle_evidence else True
+    assert item.origin == "local"
+    assert item.context_required == "high"
+    # 发生了什么=台词摘录（明确来源），不编造事件。
+    assert "主播台词摘录" in (item.event_summary or "")
+    # 为什么值得剪=热度证据+待核实声明，不含"观众反应集中："数字翻译前缀。
+    assert "尚未核实" in item.clip_reason
+    assert not item.clip_reason.startswith("观众反应集中：")
+    # 统计为簇级口径（卡片底部同 dict）。
+    signal = item.danmaku_signal
+    assert "usable_total" in signal and "windows" in signal and "peak_spike" in signal
+    assert "funny_count" in signal and "chaos_count" in signal
+    # 信号范围字幕上下文随候选存档（重生成解释/人工核对共享）。
+    assert item.subtitle_context
+
+
+def test_replace_candidates_preserves_user_status():
+    from twobyteasr.studio_edit_commands import replace_candidates_command
+    from twobyteasr.studio_edit_sequence import sequence_of
+
+    project = SubtitleProject(media=StudioMedia(path="r.flv", duration_ms=600_000))
+    old = HighlightCandidate("old-1", "旧", 100_000, 160_000, 0.8, status="accepted")
+    sequence_of(project).clip_candidates = [old]
+    fresh = HighlightCandidate("new-1", "新", 102_000, 158_000, 0.9)
+    replace_candidates_command(project, [fresh]).redo()
+    stored = sequence_of(project).clip_candidates
+    assert stored[0].status == "accepted"  # 重生成不丢用户取舍
+    other = HighlightCandidate("new-2", "无关", 400_000, 460_000, 0.7)
+    replace_candidates_command(project, [other]).redo()
+    assert sequence_of(project).clip_candidates[0].status == "suggested"

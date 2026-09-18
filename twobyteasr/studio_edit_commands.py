@@ -300,8 +300,21 @@ def replace_candidates_command(
     changed: ChangedCallback | None = None,
 ) -> EditSequenceCommand:
     sequence = copy.deepcopy(sequence_of(project))
+    # 2026-09-19 P1：重新分析不得丢掉用户已做的取舍——同时间范围（重叠
+    # 过半）的旧候选 status/origin 延续到新候选，未匹配的按新结果。
+    def _overlap(a: HighlightCandidate, b: HighlightCandidate) -> bool:
+        shared = max(0, min(a.source_out_ms, b.source_out_ms) - max(a.source_in_ms, b.source_in_ms))
+        shorter = min(a.source_out_ms - a.source_in_ms, b.source_out_ms - b.source_in_ms)
+        return shorter > 0 and shared * 2 >= shorter
+
+    for fresh in candidates:
+        old = next((item for item in sequence.clip_candidates if _overlap(item, fresh)), None)
+        if old is not None and old.status in {"accepted", "ignored"}:
+            fresh.status = old.status
+            if old.origin == "manual":
+                fresh.origin = "manual"
     sequence.clip_candidates = copy.deepcopy(candidates)
-    return EditSequenceCommand(project, sequence, project.cues, text, changed)
+    return EditSequenceCommand(project, sequence, None, text, changed)
 
 
 def add_marker_command(

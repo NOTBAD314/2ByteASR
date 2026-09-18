@@ -24,14 +24,19 @@ from .studio_project import StudioCue, SubtitleProject, analysis_transcript_cues
 GENERIC_SYSTEM_PROMPT = """你是资深录播切片剪辑师。只对本地分析器召回的窗口排序，不得从整场录播盲找。
 不要使用音量、响度或字幕字数作为高能信号。弹幕少不等于不精彩：观众专心观看时往往只有少量短评（牛/泪目/封神/绝了），要靠字幕内容判断铺垫与爆点。
 
+输入证据的边界（2026-09-19 用户规约）：
+- transcript 是主播（与队友）说的话；danmaku/quotes 是观众评论。概括事件时区分"主播说了/做了什么"与"观众在猜/在笑什么"，不得混写。
+- 你没有看到画面。事件以主播话语与观众反应为据；不要臆测画面里出现了什么怪物/角色/结果，不确定就明说"画面内容待核实"。
+- 标题（title/hook）必须概括事件本身；禁止把截断的字幕原句当标题。
+
 核心职责是编辑判断，不是数据罗列。每个候选输出五字段：
 - event_summary（发生了什么）：1~2 句、约 25~80 中文字，概括事件本身（谁做了什么、结果如何、情绪如何）。禁止复述或摘录字幕原文——观众已经有字幕了。如果你的答案只是“主播说了X，随后说了Y”或引用原话，视为分析失败。
-- clip_reason（为什么值得剪）：1~3 句、约 30~120 中文字，从剪辑师视角说明保留价值，必须尽量涉及：铺垫与 payoff、冲突/反转、情绪转折、节奏、脱离上下文是否可看懂、能否独立成 15~60 秒的段。如果你只写了“弹幕多/弹幕高峰/观众反应集中/字幕显示X”，视为分析失败。
+- clip_reason（为什么值得剪）：1~3 句、约 30~120 中文字，从剪辑师视角说明具体观看价值（预期与结果的反差、翻车/笑点是否完整、紧张过程的释放、能否独立成立），必须尽量涉及：铺垫与 payoff、冲突/反转、情绪转折、节奏、脱离上下文是否可看懂、能否独立成 15~60 秒的段。如果你只写了“弹幕多/弹幕高峰/观众反应集中/字幕显示X”或把统计数字翻译成长句，视为分析失败——统计只属于卡片底部，不进文案。禁止“高能名场面、极具传播价值、情绪价值拉满”等无具体内容的空话。
 - hook：6~20 字的钩子，可作章节标题或短视频封面句（例：“50抽直接出了自选五星”“刚说不会翻车就立刻暴毙”）。
 - context_required：low | medium | high，表示脱离前文是否还能看懂。
 - evidence：danmaku_evidence / subtitle_evidence 等数据只作为辅助证据填这里，不得出现在 event_summary 或 clip_reason 里。
 
-敢于给出保留意见：事件平淡、依赖长前文、只有数据高没有转折的候选，明确写“事件本身较平”“单独剪出可读性一般”并给低分——分数要有区分度，不允许每个候选都“非常值得剪”。
+敢于给出保留意见：事件平淡、依赖长前文、只有数据高没有转折的候选，明确写“事件本身较平”“单独剪出可读性一般”并给低分——分数要有区分度，不允许每个候选都“非常值得剪”。窗口内证据不足以判断事件时，明确写“事件待核实”并给低分，绝不编造结局；但不得把所有候选都降级成待核实来回避判断。
 
 其他规则：判断 setup/payoff、反转、翻车、搞笑、失误、clutch、强情绪、争论、故事节点、主播反应和聊天反应。同一事件（哪怕跨越几十分钟）只给一个候选：给出覆盖完整事件的起止范围（含铺垫与收尾），可以超出窗口本身；不要把同一片段拆成多个候选。
 title 必须描述事件本身，不要写“搞笑反应高峰”等内部分类名。
@@ -152,10 +157,16 @@ class LocalCandidate:
     reasons: list[str]
     danmaku: DanmakuWindow | None = None
     quotes: list[str] = None  # type: ignore[assignment]
+    # 2026-09-19 P1：弹幕路召回保留整个事件簇（簇级统计的唯一数据源；
+    # 此前卡片底部用 best 单窗 raw 计数、"为什么值得剪"却用簇累计，
+    # 422 vs 137 / 2.5x vs 1.71x 的口径分裂即源于此）。
+    cluster: list[DanmakuWindow] = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
         if self.quotes is None:
             self.quotes = []
+        if self.cluster is None:
+            self.cluster = []
 
 
 def highlight_transcript_project(project: SubtitleProject) -> SubtitleProject:
@@ -297,28 +308,46 @@ def cluster_windows(
     return clusters
 
 
+def cluster_stats(cluster: list[DanmakuWindow]) -> dict[str, Any]:
+    """簇级弹幕统计——卡片底部/详情/文案共享的唯一数据对象。
+
+    2026-09-19 P1 统一口径：raw_total=簇内全部原始事件数；usable_total=
+    剔除广告/例行后的有效条数（旧文案"422 条"即此值）；windows=热窗数；
+    peak_spike=簇内最高倍数（对 spike 最高的窗，不再与 best-raw 窗混用）；
+    funny/chaos_*_count=按条计数（一条弹幕至多 1，替代旧"hits 次数"）。
+    """
+    if not cluster:
+        return {}
+    best_spike = max(cluster, key=lambda item: item.spike)
+    return {
+        "raw_total": int(sum(item.count for item in cluster)),
+        "usable_total": int(sum(item.effective_count for item in cluster)),
+        "windows": len(cluster),
+        "peak_spike": round(best_spike.spike, 2),
+        "funny_count": int(sum(getattr(item, "funny_count", 0) for item in cluster)),
+        "chaos_count": int(sum(getattr(item, "chaos_count", 0) for item in cluster)),
+        "keywords": list(dict.fromkeys(
+            keyword
+            for window in sorted(cluster, key=lambda item: item.raw_score, reverse=True)
+            for keyword in window.keywords
+        ))[:8],
+    }
+
+
 def _cluster_evidence(cluster: list[DanmakuWindow]) -> list[str]:
-    best = max(cluster, key=lambda item: item.raw_score)
-    effective = sum(item.effective_count for item in cluster)
-    funny = sum(item.funny_hits for item in cluster)
-    chaos = sum(item.chaos_hits for item in cluster)
-    spike = max((item.spike for item in cluster), default=0.0)
+    stats = cluster_stats(cluster)
+    if not stats:
+        return []
     evidence = [
         # Plain-language only: ratios against a "baseline" read as jargon.
-        f"弹幕高峰 {len(cluster)} 段共 {effective} 条，最热时约为平时的 {max(1.0, spike):.1f} 倍"
+        f"弹幕高峰 {stats['windows']} 段共 {stats['usable_total']} 条（原始 {stats['raw_total']} 条），"
+        f"最热时约为平时的 {max(1.0, stats['peak_spike']):.1f} 倍"
     ]
-    if funny:
-        evidence.append(f"观众在笑：{funny} 条搞笑弹幕")
-    if chaos:
-        evidence.append(f"观众在惊叹：{chaos} 条惊讶弹幕")
-    keywords: list[str] = []
-    for window in sorted(cluster, key=lambda item: item.raw_score, reverse=True):
-        for keyword in window.keywords:
-            clean = str(keyword).strip()
-            if clean and clean not in keywords:
-                keywords.append(clean)
-        if len(keywords) >= 5:
-            break
+    if stats["funny_count"]:
+        evidence.append(f"观众在笑：{stats['funny_count']} 条搞笑弹幕")
+    if stats["chaos_count"]:
+        evidence.append(f"观众在惊叹：{stats['chaos_count']} 条惊讶弹幕")
+    keywords = [str(k).strip() for k in stats["keywords"] if str(k).strip()]
     if keywords:
         evidence.append("观众在说：" + "、".join(keywords[:5]))
     return evidence
@@ -399,6 +428,7 @@ def discover_local_candidates(
             )
             current = scored.get(cluster[0].start_ms // 5000 * 5000)
             if current is not None:
+                current.cluster = list(cluster)
                 for extra in reasons[1:]:
                     if extra not in current.reasons:
                         current.reasons.append(extra)
@@ -456,7 +486,9 @@ def window_payload(
     span = max(0, end - start)
     # Wide clusters (long events) get a bigger, stride-sampled transcript so
     # the model can see the whole arc instead of the first 24 cues.
-    transcript_limit = 24 if span <= 120_000 else 60
+    # 2026-09-19 P1 提额：≤120s 全量（≤40 条），>120s 采样提额到 120 条——
+    # 事件摘要需要完整前后文，24 条采样稿撑不起"发生了什么"。
+    transcript_limit = 40 if span <= 120_000 else 120
     danmaku = candidate.danmaku
     payload = {
         "time": f"{_format_clock(start)}–{_format_clock(end)}",
@@ -465,7 +497,7 @@ def window_payload(
         "local_score": round(candidate.score, 3),
         "reasons": candidate.reasons[:6],
         "transcript": transcript_window(
-            project, start, end, limit=transcript_limit, sample=transcript_limit > 24
+            project, start, end, limit=transcript_limit, sample=transcript_limit > 40
         ),
     }
     if danmaku is not None:
@@ -483,21 +515,37 @@ def window_payload(
             "top": [{"text": text, "n": n} for text, n in danmaku.top_texts[:6]],
             "reactions": danmaku.reactions,
         }
+        # 簇级统计（候选范围内的全热区口径）——模型与卡片底部同源。
+        cluster = getattr(candidate, "cluster", None)
+        if cluster:
+            payload["danmaku_cluster"] = cluster_stats(cluster)
     if candidate.quotes:
         payload["quotes"] = candidate.quotes[:6]
     return payload
 
 
-def _danmaku_signal(window: DanmakuWindow | None) -> dict[str, Any]:
+def _danmaku_signal(candidate: LocalCandidate | None, window: DanmakuWindow | None = None) -> dict[str, Any]:
+    """候选的弹幕统计信号——优先簇级（与卡片底部/详情同源）。"""
+    if candidate is not None and getattr(candidate, "cluster", None):
+        stats = cluster_stats(candidate.cluster)
+        if stats:
+            stats["peak_window_raw"] = int(window.count) if window is not None else stats["raw_total"]
+            return stats
     if window is None:
         return {}
     return {
         "peak": window.effective_count,
         "raw_count": window.count,
+        "raw_total": window.count,
+        "usable_total": window.effective_count,
+        "windows": 1,
         "baseline": round(window.baseline, 2),
         "spike": round(window.spike, 2),
+        "peak_spike": round(window.spike, 2),
         "funny_hits": window.funny_hits,
         "chaos_hits": window.chaos_hits,
+        "funny_count": getattr(window, "funny_count", 0),
+        "chaos_count": getattr(window, "chaos_count", 0),
         "keywords": list(window.keywords[:8]),
         "promotional_hits": window.promotional_hits,
         "routine_hits": window.routine_hits,
@@ -531,57 +579,54 @@ def _scan_title(clean: str, limit: int = 18) -> str:
 
 
 def _local_candidate_title(candidate: LocalCandidate, index: int, project: SubtitleProject | None = None) -> str:
-    """Produce an honest, scannable title before an LLM has ranked the window."""
-    if project is not None:
-        # Prefer lines at the signal peak itself: a cluster/padded range can
-        # include unrelated quiet cues around the actual event. Danmaku-backed
-        # candidates must NOT title themselves from off-peak transcript lines.
-        if candidate.danmaku is not None:
-            ranges = [(candidate.danmaku.start_ms, candidate.danmaku.end_ms)]
-        else:
-            ranges = [(candidate.start_ms, candidate.end_ms)]
-        for start, end in ranges:
-            for line in transcript_window(project, start, end, limit=6).splitlines():
-                clean = re.sub(r"^[^:：]{1,20}[:：]\s*", "", line).strip()
-                visible = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", clean)
-                if len(set(visible)) >= 4:
-                    return _scan_title(clean)
-    window = candidate.danmaku
-    if window is not None:
-        if window.funny_hits and window.funny_hits >= window.chaos_hits:
-            signal = "搞笑反应高峰"
-        elif window.chaos_hits:
-            signal = "惊讶/混乱高峰"
-        else:
-            signal = "弹幕密度高峰"
-        keywords = []
-        for keyword in window.keywords:
-            clean = re.sub(r"\s+", "", str(keyword))
-            if len(clean) < 2 or len(set(clean)) < 2:
-                continue
-            keywords.append(clean[:10])
-            if len(keywords) >= 2:
-                break
-        # If no readable transcript can name the actual event, keep an honest
-        # signal label instead of inventing context. Normal transcript-backed
-        # projects return above with an event/quote title.
-        return signal + (f" · {' / '.join(keywords)}" if keywords else "")
-    for quote in candidate.quotes:
-        clean = re.sub(r"\s+", " ", str(quote)).strip()
-        visible = re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", clean)
-        if len(set(visible)) >= 3:
-            return clean[:28]
-    return candidate.reasons[0][:28] if candidate.reasons else f"候选 {index + 1}"
+    """本地回退标题（2026-09-19 P1 诚实化）。
+
+    LLM 未参与时本地没有事件理解能力——不再用截断的字幕原句冒充事件
+    标题（用户实测"可以了我预感到超怪马上"）。标题=时间范围+信号类型+
+    待核实标记；事件内容交给 event_summary 的台词摘录与人工预览。
+    """
+    start = _format_clock(candidate.start_ms)
+    end = _format_clock(candidate.end_ms)
+    if candidate.danmaku is not None:
+        stats = cluster_stats(candidate.cluster) if candidate.cluster else {}
+        if stats:
+            return f"{start}–{end} 弹幕热区 · 待核实"
+        return f"{start}–{end} 弹幕峰值 · 待核实"
+    return f"{start} 语义高亮段 · 待核实"
+
+
+def _local_candidate_event_summary(candidate: LocalCandidate, project: SubtitleProject | None) -> str:
+    """本地回退的"发生了什么"=主播台词摘录（明确标注，不冒充事件概括）。"""
+    if project is None:
+        return ""
+    lines = transcript_window(
+        project, candidate.start_ms, candidate.end_ms, limit=3
+    ).splitlines()
+    cleaned: list[str] = []
+    for line in lines:
+        text = re.sub(r"^[^:：]{1,20}[:：]\s*", "", line).strip()
+        if text and len(re.sub(r"[^0-9A-Za-z\u4e00-\u9fff]", "", text)) >= 3:
+            cleaned.append(text)
+    if not cleaned:
+        return ""
+    return "本地分析（AI 未参与），该段主播台词摘录：" + "；".join(f"「{item}」" for item in cleaned[:3])
 
 
 def _local_candidate_reason(candidate: LocalCandidate) -> str:
-    if candidate.reasons:
-        if candidate.danmaku is not None:
-            return "观众反应集中：" + candidate.reasons[0]
-        return candidate.reasons[0]
+    """本地回退的"为什么值得剪"=热度证据+待核实声明（不编造看点）。"""
+    stats = cluster_stats(candidate.cluster) if getattr(candidate, "cluster", None) else {}
+    if stats:
+        return (
+            f"弹幕热度证据：{stats['windows']} 个热窗共 {stats['usable_total']} 条有效弹幕"
+            f"（原始 {stats['raw_total']} 条），峰值约 {max(1.0, stats['peak_spike']):.1f} 倍。"
+            "事件内容尚未核实（本地分析无事件理解），建议预览确认触发点后再决定。"
+        )
     if candidate.danmaku is not None:
-        return "这里出现明显的观众反应峰值，值得结合字幕检查触发点，并保留爆点前后的铺垫与收尾。"
-    return ""
+        return (
+            f"该窗弹幕峰值约 {max(1.0, candidate.danmaku.spike):.1f} 倍。"
+            "事件内容尚未核实，建议预览确认。"
+        )
+    return "字幕语义命中高亮词。事件内容尚未核实，建议预览确认。"
 
 
 def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> list[HighlightCandidate]:
@@ -668,7 +713,7 @@ def parse_highlight_payload(content: str, fallback: list[LocalCandidate]) -> lis
                 score=item.score,
                 reason=_local_candidate_reason(item),
                 quotes=item.quotes,
-                danmaku_signal=_danmaku_signal(item.danmaku),
+                danmaku_signal=_danmaku_signal(item, item.danmaku),
                 danmaku_evidence=_danmaku_evidence(item.danmaku),
                 status="suggested",
                 origin="ai",
@@ -748,6 +793,7 @@ def candidates_from_local(
     candidates: list[HighlightCandidate] = []
     for index, item in enumerate(locals_[:max(1, limit)]):
         transcript = transcript_window(project, item.start_ms, item.end_ms, limit=4).splitlines()
+        context_lines = transcript_window(project, item.start_ms, item.end_ms, limit=40).splitlines()
         source_in, source_out = expand_candidate_context(
             project,
             item.start_ms,
@@ -759,6 +805,7 @@ def candidates_from_local(
             item.start_ms,
             min(item.end_ms, item.start_ms + max_seconds * 1000),
         )
+        local_reason = _local_candidate_reason(item)
         candidates.append(
             HighlightCandidate(
                 id=f"hl-local-{index:03d}-{item.start_ms}",
@@ -770,17 +817,25 @@ def candidates_from_local(
                 context_in_ms=context_in,
                 context_out_ms=context_out,
                 score=max(0.0, min(1.0, item.score)),
-                reason=_local_candidate_reason(item),
+                reason=local_reason,
                 quotes=list(item.quotes),
-                danmaku_signal=_danmaku_signal(item.danmaku),
+                danmaku_signal=_danmaku_signal(item, item.danmaku),
                 danmaku_evidence=list(item.reasons[1:]) or _danmaku_evidence(item.danmaku),
                 subtitle_evidence=transcript,
+                subtitle_context=context_lines,
                 status="suggested",
-                origin="ai",
+                # 2026-09-19 P1：本地回退诚实标注——没有 LLM 参与就不是
+                # AI 事件分析，卡片据此显示"本地·待核实"徽标。
+                origin="local",
+                context_required="high",
+                risk_notes=["事件摘要待核实：本地分析仅弹幕/语义热度，未做事件理解"],
                 category=("funny" if item.danmaku and item.danmaku.funny_hits >= item.danmaku.chaos_hits and item.danmaku.funny_hits else
                           "chaos" if item.danmaku and item.danmaku.chaos_hits else "other"),
             )
         )
+        # 本地回退没有独立 event_summary 字段入口：写回第一条。
+        candidates[-1].event_summary = _local_candidate_event_summary(item, project)
+        candidates[-1].clip_reason = local_reason
     return merge_overlapping_candidates(candidates)[:limit]
 
 
@@ -902,11 +957,17 @@ def rank_candidates_with_llm(
             candidate.context_in_ms, candidate.context_out_ms = signal_context_range(
                 project, local.start_ms, local.end_ms
             )
-            candidate.danmaku_signal = candidate.danmaku_signal or _danmaku_signal(local.danmaku)
+            candidate.danmaku_signal = candidate.danmaku_signal or _danmaku_signal(local, local.danmaku)
             candidate.danmaku_evidence = candidate.danmaku_evidence or _danmaku_evidence(local.danmaku)
             candidate.quotes = candidate.quotes or list(local.quotes)
             if not candidate.subtitle_evidence:
                 candidate.subtitle_evidence = transcript_window(project, local.start_ms, local.end_ms, limit=4).splitlines()
+            # 2026-09-19 P1：信号范围内的完整字幕上下文随候选存档——
+            # "发生了什么"的可追溯证据，重生成解释/人工核对都读这一份。
+            if not candidate.subtitle_context:
+                candidate.subtitle_context = transcript_window(
+                    project, local.start_ms, local.end_ms, limit=40
+                ).splitlines()
             if candidate.source_out_ms - candidate.source_in_ms < min_seconds * 1000:
                 candidate.source_in_ms, candidate.source_out_ms = expand_candidate_context(
                     project,
@@ -949,7 +1010,7 @@ def rank_candidates_with_llm(
                 score=item.score,
                 reason=_local_candidate_reason(item),
                 quotes=item.quotes,
-                danmaku_signal=_danmaku_signal(item.danmaku),
+                danmaku_signal=_danmaku_signal(item, item.danmaku),
                 danmaku_evidence=_danmaku_evidence(item.danmaku),
                 subtitle_evidence=transcript_window(project, item.start_ms, item.end_ms, limit=4).splitlines(),
                 status="suggested",

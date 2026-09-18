@@ -159,8 +159,9 @@ class HighlightCandidateCard(QFrame):
         heading.addWidget(clock)
         layout.addLayout(heading)
 
-        # 2026-09-18 信息层级（用户规约）：hook 事件钩子 → 为什么值得剪（视觉最重）
-        # → 发生了什么 → 单行观众反应摘要；原始弹幕/引用一律只进详情。
+        # 2026-09-18 信息层级（用户规约）+ 2026-09-19 P1：hook 事件钩子 →
+        # 为什么值得剪（视觉最重）→ 发生了什么 → 单行统计（簇级口径）；
+        # 行数放宽避免解释被挤没；原始弹幕/引用/完整上下文只进详情。
         hook_text = QLabel(candidate.hook or candidate.title or "等待补充事件摘要")
         hook_text.setObjectName("highlightTitle")
         hook_text.setWordWrap(True)
@@ -172,7 +173,7 @@ class HighlightCandidateCard(QFrame):
             candidate.clip_reason or candidate.reason or "等待补充编辑判断",
             theme, accent=True,
         )
-        _clamp_label_lines(why.body, 4)
+        _clamp_label_lines(why.body, 6)
         layout.addWidget(why)
 
         what = _section_frame(
@@ -180,30 +181,39 @@ class HighlightCandidateCard(QFrame):
             candidate.event_summary or candidate.hook or candidate.title or "",
             theme, accent=False,
         )
-        _clamp_label_lines(what.body, 3)
+        _clamp_label_lines(what.body, 5)
         layout.addWidget(what)
 
+        # 底部统计=簇级唯一口径（2026-09-19 P1：卡片/详情/文案同源；
+        # 422=簇累计有效条数、峰值取簇内最高倍数窗、笑/叹为真实条数——
+        # 旧"hits 次数"与 best 单窗 raw 数不再混入）。
         summary_bits = []
         signal = candidate.danmaku_signal or {}
-        if isinstance(signal, dict) and signal.get("raw_count"):
-            bits = [f"弹幕{signal.get('raw_count')}"]
-            if signal.get("spike"):
-                bits.append(f"峰值{signal.get('spike')}x")
-            if signal.get("chaos_hits"):
-                bits.append(f"惊叹{signal.get('chaos_hits')}")
-            if signal.get("funny_hits"):
-                bits.append(f"笑声{signal.get('funny_hits')}")
+        if isinstance(signal, dict) and (signal.get("usable_total") or signal.get("raw_count")):
+            usable = signal.get("usable_total") or signal.get("raw_count")
+            bits = [f"弹幕{usable}条"]
+            if signal.get("windows", 1) > 1:
+                bits.append(f"{signal['windows']}个热窗")
+            if signal.get("peak_spike"):
+                bits.append(f"峰值{signal['peak_spike']}x")
+            if signal.get("chaos_count"):
+                bits.append(f"惊叹{signal['chaos_count']}条")
+            if signal.get("funny_count"):
+                bits.append(f"笑声{signal['funny_count']}条")
             summary_bits.append("观众反应 " + " · ".join(str(bit) for bit in bits))
         elif candidate.danmaku_evidence or candidate.subtitle_evidence:
             summary_bits.append(
                 f"证据 弹幕{len(candidate.danmaku_evidence)} · 字幕{len(candidate.subtitle_evidence)}"
             )
+        if candidate.origin == "local":
+            summary_bits.append("本地分析 · 事件待核实")
         if candidate.context_required:
             summary_bits.append(f"上下文 {candidate.context_required}")
         evidence_summary = QLabel("   ".join(summary_bits))
         evidence_summary.setObjectName("contextEmpty")
         evidence_summary.setWordWrap(True)
         evidence_summary.setVisible(bool(summary_bits))
+        evidence_summary.setToolTip("统计为候选范围簇级口径：有效条数已剔除广告/例行弹幕；峰值=簇内最高倍数窗；惊叹/笑声为弹幕条数（非命中次数）。")
         layout.addWidget(evidence_summary)
 
         signal_in = candidate.signal_in_ms if candidate.signal_in_ms is not None else candidate.source_in_ms
@@ -230,6 +240,15 @@ class HighlightCandidateCard(QFrame):
         evidence.setObjectName("highlightEvidence")
         evidence.setWordWrap(True)
         evidence.setVisible(False)  # 原始弹幕默认不占主卡片，随详情展开
+        # 2026-09-19 P1：详情展开时同步显示完整字幕上下文（"发生了什么"
+        # 的可追溯证据；此前 evidence 永不可见是存量 bug）。
+        context_lines = [line for line in (candidate.subtitle_context or [])[:14] if str(line).strip()]
+        context_block = QLabel(
+            ("信号范围字幕摘录：\n" + "\n".join(context_lines)) if context_lines else ""
+        )
+        context_block.setObjectName("highlightEvidence")
+        context_block.setWordWrap(True)
+        context_block.setVisible(False)
         details = QLabel("\n".join(filter(None, (
             f"建议范围：{_clock_range(candidate.source_in_ms, candidate.source_out_ms)}",
             f"上下文范围：{_clock_range(candidate.context_in_ms, candidate.context_out_ms)}"
@@ -260,10 +279,11 @@ class HighlightCandidateCard(QFrame):
         preview.clicked.connect(lambda: self.preview_requested.emit(self.candidate_id))
         accept.clicked.connect(lambda: self.accept_requested.emit(self.candidate_id))
         ignore.clicked.connect(lambda: self.ignore_requested.emit(self.candidate_id))
-        detail.clicked.connect(lambda: self._toggle_details(details))
+        detail.clicked.connect(lambda: self._toggle_details(details, evidence, context_block))
         # Footer order: content (title/reason/evidence) first, actions last —
         # buttons mid-card cut the reading flow and orphan the evidence block.
         layout.addWidget(evidence)
+        layout.addWidget(context_block)
         layout.addWidget(details)
         layout.addLayout(actions)
         self._reflow_actions()
@@ -293,9 +313,14 @@ class HighlightCandidateCard(QFrame):
                     if item.sizeHint()!=size:item.setSizeHint(size)
                     break
 
-    def _toggle_details(self, details: QLabel) -> None:
+    def _toggle_details(self, details: QLabel, evidence: QLabel | None = None, context_block: QLabel | None = None) -> None:
         visible = not details.isVisible()
         details.setVisible(visible and bool(details.text()))
+        # 2026-09-19 P1：原始弹幕证据与完整字幕上下文随详情一起展开。
+        if evidence is not None:
+            evidence.setVisible(visible and bool(evidence.text()))
+        if context_block is not None:
+            context_block.setVisible(visible and bool(context_block.text()))
         self.updateGeometry()
         owner = self._owner_list
         if not isinstance(owner, QListWidget):

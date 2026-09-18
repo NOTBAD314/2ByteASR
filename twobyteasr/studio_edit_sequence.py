@@ -153,7 +153,7 @@ class HighlightCandidate:
     danmaku_signal: dict[str, Any] = field(default_factory=dict)
     quotes: list[str] = field(default_factory=list)
     status: str = "suggested"  # suggested | accepted | ignored
-    origin: str = "ai"  # ai | manual
+    origin: str = "ai"  # ai | manual | local(2026-09-19:本地热度回退,未做事件理解)
     grade: str = ""
     hook: str = ""
     # 2026-09-18：剪辑分析五字段（用户规约）——事件概括与编辑判断分离，
@@ -163,6 +163,9 @@ class HighlightCandidate:
     context_required: str = ""
     danmaku_evidence: list[str] = field(default_factory=list)
     subtitle_evidence: list[str] = field(default_factory=list)
+    # 2026-09-19 P1：信号范围内的完整字幕上下文（"发生了什么"的可追溯
+    # 证据；重生成解释/人工核对共享这一份，additive 字段）。
+    subtitle_context: list[str] = field(default_factory=list)
     edit_direction: str = ""
     subtitle_emphasis: list[str] = field(default_factory=list)
     risk_notes: list[str] = field(default_factory=list)
@@ -203,7 +206,7 @@ class HighlightCandidate:
         self.quotes = _string_list(self.quotes)
         if self.status not in {"suggested", "accepted", "ignored"}:
             self.status = "suggested"
-        if self.origin not in {"ai", "manual"}:
+        if self.origin not in {"ai", "manual", "local"}:
             self.origin = "ai"
         if self.grade not in {"强烈推荐", "推荐", "可考虑"}:
             self.grade = "强烈推荐" if self.score >= 0.85 else "推荐" if self.score >= 0.68 else "可考虑"
@@ -234,6 +237,7 @@ class HighlightCandidate:
             "hook": self.hook,
             "danmaku_evidence": list(self.danmaku_evidence),
             "subtitle_evidence": list(self.subtitle_evidence),
+            "subtitle_context": list(self.subtitle_context),
             "edit_direction": self.edit_direction,
             "subtitle_emphasis": list(self.subtitle_emphasis),
             "risk_notes": list(self.risk_notes),
@@ -277,6 +281,7 @@ class HighlightCandidate:
             hook=str(data.get("hook") or ""),
             danmaku_evidence=_string_list(data.get("danmaku_evidence")),
             subtitle_evidence=_string_list(data.get("subtitle_evidence")),
+            subtitle_context=_string_list(data.get("subtitle_context")),
             edit_direction=str(data.get("edit_direction") or ""),
             subtitle_emphasis=_string_list(data.get("subtitle_emphasis")),
             risk_notes=_string_list(data.get("risk_notes")),
