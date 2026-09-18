@@ -166,14 +166,21 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         },
         "capabilities": ["多语言", "方言", "语种识别", "流式/离线", "长音频", "歌唱识别"],
         "benchmarks": [
-            {"metric": "WER", "value": "1.63%", "dataset": "LibriSpeech test-clean", "condition": "Qwen3-ASR-1.7B；vLLM；bfloat16；max_new_tokens=1024；greedy；不指定语言", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
-            {"metric": "WER", "value": "3.38%", "dataset": "LibriSpeech test-other", "condition": "Qwen3-ASR-1.7B；vLLM；bfloat16；max_new_tokens=1024；greedy；不指定语言", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
-            {"metric": "WER", "value": "2.41%", "dataset": "Fleurs-zh", "condition": "Qwen3-ASR-1.7B；离线模式；统一官方评测设置", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "2.71%", "dataset": "AISHELL-2 test", "condition": "Qwen3-ASR-1.7B；官方同表中文评测（同表 Whisper-large-v3 5.06 / GPT-4o 4.24 / Doubao 2.85）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "4.97%", "dataset": "WenetSpeech test_net", "condition": "Qwen3-ASR-1.7B；官方同表（同表 Whisper-large-v3 9.86 / Gemini-2.5-Pro 14.43）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "5.88%", "dataset": "WenetSpeech test_meeting", "condition": "Qwen3-ASR-1.7B；官方同表（同表 Whisper-large-v3 19.11 / Gemini-2.5-Pro 13.47）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "2.88%", "dataset": "SpeechIO", "condition": "Qwen3-ASR-1.7B；官方同表（同表 Whisper-large-v3 7.56 / Doubao 2.93）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "2.41%", "dataset": "Fleurs-zh", "condition": "Qwen3-ASR-1.7B；离线模式；统一官方评测设置", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "5.35%", "dataset": "CommonVoice zh", "condition": "Qwen3-ASR-1.7B；官方同表", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "5.10%", "dataset": "KeSpeech（方言）", "condition": "Qwen3-ASR-1.7B；官方同表（同表 Whisper-large-v3 28.79）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "3.98%", "dataset": "Fleurs-yue（粤语）", "condition": "Qwen3-ASR-1.7B；官方同表", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "1.63%", "dataset": "LibriSpeech test-clean", "condition": "Qwen3-ASR-1.7B；vLLM；bfloat16；max_new_tokens=1024；greedy；不指定语言（英语 WER，不代表中文 CER）", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "3.38%", "dataset": "LibriSpeech test-other", "condition": "Qwen3-ASR-1.7B；vLLM；bfloat16；max_new_tokens=1024；greedy；不指定语言", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
             {"metric": "WER", "value": "8.55%", "dataset": "MLS（8 语种）", "condition": "Qwen3-ASR-1.7B；官方多语言公开集汇总", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
             {"metric": "WER", "value": "9.18%", "dataset": "CommonVoice（13 语种）", "condition": "Qwen3-ASR-1.7B；官方多语言公开集汇总", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
             {"metric": "WER", "value": "5.98%", "dataset": "M4Singer", "condition": "Qwen3-ASR-1.7B；歌唱转写评测", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
         ],
-        "condition": "官方统一使用 vLLM、bfloat16、max_new_tokens=1024、greedy decoding，且测试不指定语言参数。",
+        "condition": "官方统一使用 vLLM、bfloat16、max_new_tokens=1024、greedy decoding，且测试不指定语言参数。中文集行为 2026-09-18 补核；LibriSpeech/MLS/CommonVoice 为英语或多语 WER，不与中文 CER 混排。",
         "resources": "官方建议独立 Python 3.12 环境，并推荐 FlashAttention 2；Transformers 与 vLLM 均支持 CUDA，本地 1.7B 仍需按批大小控制显存。",
         "paper": "https://arxiv.org/abs/2601.21337",
         "twobyte": {
@@ -205,10 +212,17 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         },
         "capabilities": ["多语言", "LID", "情感", "音频事件"],
         "benchmarks": [
-            {"metric": "相对推理速度", "value": ">5x", "dataset": "官方 inference benchmark", "condition": "SenseVoiceSmall 对比 Whisper-Small；同一官方图示条件", "hardware": "具体硬件见官方 benchmark 图", "direction": "越高越好", "source_updated": "SenseVoice README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenAudio/SenseVoice#benchmarks"},
-            {"metric": "相对推理速度", "value": ">15x", "dataset": "官方 inference benchmark", "condition": "SenseVoiceSmall 对比 Whisper-Large；同一官方图示条件", "hardware": "具体硬件见官方 benchmark 图", "direction": "越高越好", "source_updated": "SenseVoice README（仓库 2026-08-15 状态）", "source": "https://github.com/QwenAudio/SenseVoice#benchmarks"},
+            {"metric": "CER", "value": "2.96%", "dataset": "AISHELL-1 test", "condition": "SenseVoice 技术报告 Table 6（同表 Whisper-Small 10.04 / Whisper-Large-v3 5.14）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "CER", "value": "3.80%", "dataset": "AISHELL-2 test_ios", "condition": "SenseVoice 技术报告 Table 6", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "CER", "value": "7.44%", "dataset": "WenetSpeech test_meeting", "condition": "SenseVoice 技术报告 Table 6", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "CER", "value": "7.84%", "dataset": "WenetSpeech test_net", "condition": "SenseVoice 技术报告 Table 6", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "WER", "value": "3.15%", "dataset": "LibriSpeech test_clean", "condition": "SenseVoice 技术报告 Table 6（英语 WER，不代表中文 CER）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "WER", "value": "7.18%", "dataset": "LibriSpeech test_other", "condition": "SenseVoice 技术报告 Table 6", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "推理延迟", "value": "70ms", "dataset": "10 秒音频端到端延迟", "condition": "SenseVoice 技术报告 Table 7；延迟指标，不与 RTF/吞吐互换", "hardware": "报告实验环境", "direction": "越低越好", "source_updated": "arXiv 2407.04051v3（2026-09-18 核对）", "source": "https://arxiv.org/html/2407.04051v3"},
+            {"metric": "相对推理速度", "value": ">5x", "dataset": "官方 inference benchmark", "condition": "SenseVoiceSmall 对比 Whisper-Small；同一官方图示条件", "hardware": "具体硬件见官方 benchmark 图", "direction": "越高越好", "source_updated": "SenseVoice README（仓库 2026-09-18 状态）", "source": "https://github.com/QwenAudio/SenseVoice#benchmarks"},
+            {"metric": "相对推理速度", "value": ">15x", "dataset": "官方 inference benchmark", "condition": "SenseVoiceSmall 对比 Whisper-Large；同一官方图示条件", "hardware": "具体硬件见官方 benchmark 图", "direction": "越高越好", "source_updated": "SenseVoice README（仓库 2026-09-18 状态）", "source": "https://github.com/QwenAudio/SenseVoice#benchmarks"},
         ],
-        "condition": "官方准确率表以图片发布，当前 metadata 不转录无法逐项核对的图内数字；这里只展示 README 明文给出的速度倍数。",
+        "condition": "准确率数值来自 SenseVoice 技术报告 Table 6（2026-09-18 核对）；README 的详细准确率表仍以图片发布、无法逐项核对，速度倍数仅引用 README 明文。同表 Whisper-Large-v3 数值（AISHELL-1 5.14 等）属对照系统且非本工程 turbo checkpoint，只在此备注、不并入其卡片。",
         "resources": "支持 CUDA、ONNX、libtorch 与 llama.cpp/GGUF CPU 路径；说话人分离需另配 FSMN-VAD + CAM++，不是 checkpoint 原生能力。",
         "paper": "https://arxiv.org/abs/2407.04051",
         "twobyte": {
@@ -240,15 +254,15 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         },
         "capabilities": ["热词", "时间戳", "长音频"],
         "benchmarks": [
-            {"metric": "CER", "value": "1.76%", "dataset": "AISHELL-1 dev", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "1.94%", "dataset": "AISHELL-1 test", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "2.79%", "dataset": "AISHELL-2 dev_ios", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "2.84%", "dataset": "AISHELL-2 test_ios", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "3.43%", "dataset": "WenetSpeech dev", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "7.01%", "dataset": "WenetSpeech test_net", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
-            {"metric": "CER", "value": "6.66%", "dataset": "WenetSpeech test_meeting", "condition": "Paraformer Large 官方模型卡评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-08-15 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "1.95%", "dataset": "AISHELL-1 test", "condition": "Paraformer Large 官方卡 w/o LM 解码（w/ LM 1.68）；同表对照 Espnet 4.90 / WeNet 4.61", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对，卡片 v2.0.4）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "2.80%", "dataset": "AISHELL-2 dev_ios", "condition": "Paraformer Large 官方卡（同表 WeNet test_ios 5.39）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "2.85%", "dataset": "AISHELL-2 test_ios", "condition": "Paraformer Large 官方卡（test_android 3.13 / test_mic 3.06）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "3.57%", "dataset": "WenetSpeech dev", "condition": "Paraformer Large 官方卡 w/o LM", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "6.97%", "dataset": "WenetSpeech test_meeting", "condition": "Paraformer Large 官方卡 w/o LM（同表 Espnet 15.90 / WeNet 17.34 / K2 13.41）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "CER", "value": "6.74%", "dataset": "WenetSpeech test_net", "condition": "Paraformer Large 官方卡 w/o LM", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
+            {"metric": "RTF", "value": "0.0251", "dataset": "官方卡 indexing 结果", "condition": "GPU 推理 V100、batch_size=1；官方参考速度，与本机或其它硬件不可直接互比", "hardware": "NVIDIA V100", "direction": "越低越好", "source_updated": "官方 ModelScope 模型卡（2026-09-18 核对）", "source": "https://modelscope.cn/models/iic/speech_paraformer-large_asr_nat-zh-cn-16k-common-vocab8404-pytorch/summary"},
         ],
-        "condition": "数值来自 Paraformer Large 官方模型卡的公开集 CER 表；不同 pipeline 组件、热词和音频分段策略会改变实际结果。",
+        "condition": "数值来自 Paraformer Large 官方模型卡当前表格（2026-09-18 核对，卡片 v2.0.4）；不同 pipeline 组件、热词和音频分段策略会改变实际结果。RTF 为官方 V100 参考值，不参与跨模型速度排名。",
         "resources": "官方支持 CPU/CUDA 与 ONNX 路径；2ByteASR 实际建议按现有独立 FunASR 环境运行，长音频继续使用既有 VAD 分块。",
         "paper": "https://arxiv.org/abs/2206.08317",
         "twobyte": {
@@ -279,8 +293,13 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
             "repo": "https://github.com/openai/whisper",
         },
         "capabilities": ["多语言", "时间戳"],
-        "benchmarks": [],
-        "condition": "官方 large-v3-turbo 模型卡主要给出相对速度与整体退化范围，没有提供一组可直接用于本页横向比较的逐数据集数值。",
+        "benchmarks": [
+            {"metric": "WER", "value": "7.83%", "dataset": "HF OpenASR 榜单 8 集均值（英语）", "condition": "whisper-large-v3-turbo；官方 HF 模型卡所载 OpenASR 榜单结果（whisper-normalizer 口径）", "hardware": "OpenASR 榜单统一环境", "direction": "越低越好", "source_updated": "openai/whisper-large-v3-turbo HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/openai/whisper-large-v3-turbo"},
+            {"metric": "WER", "value": "2.10%", "dataset": "LibriSpeech test-clean（OpenASR）", "condition": "whisper-large-v3-turbo；英语 WER", "hardware": "OpenASR 榜单统一环境", "direction": "越低越好", "source_updated": "openai/whisper-large-v3-turbo HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/openai/whisper-large-v3-turbo"},
+            {"metric": "WER", "value": "4.24%", "dataset": "LibriSpeech test-other（OpenASR）", "condition": "whisper-large-v3-turbo；英语 WER", "hardware": "OpenASR 榜单统一环境", "direction": "越低越好", "source_updated": "openai/whisper-large-v3-turbo HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/openai/whisper-large-v3-turbo"},
+            {"metric": "RTFx", "value": "200.19", "dataset": "HF OpenASR 榜单（英语）", "condition": "whisper-large-v3-turbo；RTFx=1/RTF，越高越快；榜单统一环境参考，不代表本机速度", "hardware": "OpenASR 榜单统一环境", "direction": "越高越好", "source_updated": "openai/whisper-large-v3-turbo HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/openai/whisper-large-v3-turbo"},
+        ],
+        "condition": "官方 large-v3-turbo 模型卡未发布逐中文数据集数值表；此处英语成绩来自官方卡所载 OpenASR 榜单（独立评测口径），中文能力没有同协议横评数据，不在中文场景评分。",
         "resources": "官方模型卡列出约 6 GB 相对显存需求；2ByteASR 可使用现有 CUDA 后端，本机速度仍取决于实现与音频长度。",
         "paper": "https://arxiv.org/abs/2212.04356",
         "twobyte": {
@@ -344,15 +363,18 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         },
         "capabilities": ["中文方言", "多语言", "上下文增强", "长音频"],
         "benchmarks": [
-            {"metric": "CER", "value": "1.80%", "dataset": "AISHELL-1", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "CER", "value": "2.75%", "dataset": "AISHELL-2", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "CER", "value": "2.56%", "dataset": "Fleurs-zh", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "WER", "value": "1.76%", "dataset": "LibriSpeech test-clean", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "WER", "value": "4.33%", "dataset": "LibriSpeech test-other", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "CER", "value": "6.60%", "dataset": "WenetSpeech meeting", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
-            {"metric": "CER", "value": "6.01%", "dataset": "WenetSpeech net", "condition": "Fun-ASR-Nano-2512 官方公开集评测", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR 官方模型卡（2026-08-15 核对）", "source": "https://github.com/FunAudioLLM/Fun-ASR"},
+            {"metric": "CER", "value": "1.80%", "dataset": "AISHELL-1", "condition": "Fun-ASR-Nano-2512 官方模型卡自报（同表 Fun-ASR 7.7B 1.22，闭源）", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "CER", "value": "2.75%", "dataset": "AISHELL-2", "condition": "Fun-ASR-Nano-2512 官方模型卡自报", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "CER", "value": "2.56%", "dataset": "Fleurs-zh", "condition": "Fun-ASR-Nano-2512 官方模型卡自报；Qwen3-ASR 官方表同集复测为 3.51，两来源并列保留、不合并", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "WER", "value": "3.51%", "dataset": "Fleurs-zh（Qwen3-ASR 官方表复测）", "condition": "Qwen3-ASR README 同表对 Fun-ASR-Nano 的复测值；与 Fun 自报 2.56 属不同评测管线", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "6.35%", "dataset": "WenetSpeech test_net（Qwen3-ASR 官方表复测）", "condition": "Qwen3-ASR README 同表复测；Fun 自报同集 6.01", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "1.68%", "dataset": "LibriSpeech test-clean（Qwen3-ASR 官方表复测）", "condition": "Qwen3-ASR README 同表复测；Fun 自报 1.76", "hardware": "官方未声明具体 GPU", "direction": "越低越好", "source_updated": "Qwen3-ASR README（2026-09-18 核对）", "source": "https://github.com/QwenLM/Qwen3-ASR#evaluation"},
+            {"metric": "WER", "value": "1.76%", "dataset": "LibriSpeech test-clean", "condition": "Fun-ASR-Nano-2512 官方模型卡自报", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "WER", "value": "4.33%", "dataset": "LibriSpeech test-other", "condition": "Fun-ASR-Nano-2512 官方模型卡自报", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "CER", "value": "6.60%", "dataset": "WenetSpeech meeting", "condition": "Fun-ASR-Nano-2512 官方模型卡自报", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
+            {"metric": "CER", "value": "6.01%", "dataset": "WenetSpeech net", "condition": "Fun-ASR-Nano-2512 官方模型卡自报", "hardware": "准确度表未声明硬件", "direction": "越低越好", "source_updated": "Fun-ASR HF 模型卡（2026-09-18 核对）", "source": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512"},
         ],
-        "condition": "中文公开集使用 CER，英文公开集使用 WER，均越低越好；具体解码参数以官方模型卡为准。",
+        "condition": "Fun 自报值与 Qwen3-ASR 官方表复测值是两套评测管线，同名数据集数字有差异（Fleurs-zh 2.56 vs 3.51），按来源分行保留、绝不合并成一张榜。官方模型卡 TODO 明示：时间戳与说话人分离能力暂未随 2512 checkpoint 提供。",
         "resources": "官方提供 FunASR/Transformers 路径；2ByteASR 实际建议使用现有独立模型环境，并按本机显存控制批量。",
         "twobyte": {"position": "文字复核", "reason": "方言与多语种覆盖适合为游戏专名和口音片段补一份独立文字证据。"},
     },
@@ -375,7 +397,7 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         ],
         "condition": "两项 CER 来自同一官方 Model Card 表。RTF 0.0681 来自 hello_zh / hello_en 样例输出，硬件未声明，因此只按官方示例展示，不用于跨模型精确比较。",
         "resources": "官方权重文件约 17.57 GiB；独立 .venv-firered-llm Runtime。已在 RTX 5070 Ti 16 GB 上通过 20 秒中文及中英混合 fixture；推理时显存接近满载。",
-        "twobyte": {"position": "高级主力转写候选", "reason": "参考 Accuracy 100、Speed 70 是产品工作流指数，不是真实正确率百分比。"},
+        "twobyte": {"position": "高级主力转写候选", "reason": "中文普通话 4 集均值同表最佳（CER 2.89%）；速度暂无同组数据，本机未实测。"},
     },
     "glm_asr_nano": {
         "purpose": "中文、英文、粤语与方言场景的轻量主力转写候选。",
@@ -395,7 +417,7 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         ],
         "condition": "Official Repo Benchmark 与 Hugging Face OpenASR 是两套来源，页面分行展示。官方正文称 1.5B，HF safetensors metadata 当前统计 2,257,843,200 parameters，两者原样并列，不擅自改写。",
         "resources": "官方仓库必需文件约 4.21 GiB；独立 .venv-glm-asr Runtime，不升级 .venv-main。",
-        "twobyte": {"position": "高级主力转写候选", "reason": "参考 Accuracy 95、Speed 90 是产品工作流指数。"},
+        "twobyte": {"position": "高级主力转写候选", "reason": "英语 OpenASR 榜单口径 Mean WER 7.03%（官方卡自报）；中文无同表数据，不做跨场景推断。"},
     },
     "canary_qwen": {
         "purpose": "English 专用的高吞吐主力转写候选。",
@@ -413,9 +435,9 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
             {"metric": "WER", "value": "1.60%", "dataset": "LibriSpeech test-clean", "condition": "官方 OpenASR 表", "hardware": "NVIDIA A100（官方 Model Card）", "direction": "越低越好", "source_updated": "官方 Model Card（revision b1469e1）", "source": "https://huggingface.co/nvidia/canary-qwen-2.5b"},
             {"metric": "RTFx", "value": "418", "dataset": "Hugging Face OpenASR", "condition": "官方 OpenASR 表", "hardware": "NVIDIA A100（官方 Model Card）", "direction": "越高越好", "source_updated": "官方 Model Card（revision b1469e1）", "source": "https://huggingface.co/nvidia/canary-qwen-2.5b"},
         ],
-        "condition": "Accuracy / Speed 参考指数只适用于官方支持的 English ASR，不代表多语言能力。",
+        "condition": "英语成绩仅适用于官方支持的 English ASR。官方卡正文称 2.5B、HF 元数据统计约 3B，两者原样并列；推理验证环境含 A6000/A100/RTX 5090。",
         "resources": "官方权重约 4.77 GiB；独立 .venv-canary-qwen NeMo Runtime，不向主 UI 环境安装 NeMo。",
-        "twobyte": {"position": "高级 English 主力转写候选", "reason": "参考 Accuracy 97、Speed 100 仅用于 English ASR 场景。"},
+        "twobyte": {"position": "高级 English 主力转写候选", "reason": "英语 OpenASR 榜单 Mean WER 5.63% / RTFx 418（同表最佳）；仅限 English 场景，不代表多语言能力。"},
     },
     "omni_asr_llm_7b": {
         "purpose": "为极广语言覆盖提供 1600+ 语言主力转写候选。",
@@ -434,7 +456,7 @@ _TECHNICAL_PROFILES: dict[str, dict] = {
         ],
         "condition": "官方 RTF 条件为 A100、batch 1、30 秒音频、BF16；不能外推为其它 GPU 的速度。",
         "resources": "官方 Download Size 30.0 GiB；HF 必需文件实测 29.06 GiB；BF16 VRAM 约 17 GiB。独立 .venv-omni-asr Runtime。",
-        "twobyte": {"position": "高级多语言主力转写候选", "reason": "参考 Accuracy 92 是产品估计，Speed 25 反映高资源与近实时取向。"},
+        "twobyte": {"position": "高级多语言主力转写候选", "reason": "官方模型卡未提供可比准确率表（未找到可核实数据）；RTF 0.092（A100/BF16/batch1/30s）为官方参考。"},
     },
     "qwen_api": {
         "purpose": "免下载的 Qwen3-ASR-Flash 在线转写。",
@@ -1006,14 +1028,29 @@ def get_profile(key: str, language: str = "zh") -> dict:
         metric = str(benchmark.get("metric") or "")
         if metric == "相对推理速度":
             benchmark["metric"] = "Relative inference speed"
+        elif metric == "推理延迟":
+            benchmark["metric"] = "Inference latency"
         dataset = str(benchmark.get("dataset") or "")
-        dataset = dataset.replace("Mandarin 4 集平均", "Mandarin, 4-set average")
-        dataset = dataset.replace("中文方言/口音 19 集平均", "Chinese dialects/accents, 19-set average")
-        dataset = dataset.replace("MLS（8 语种）", "MLS (8 languages)")
-        dataset = dataset.replace("CommonVoice（13 语种）", "CommonVoice (13 languages)")
-        dataset = dataset.replace("官方 inference benchmark", "Official inference benchmark")
-        dataset = dataset.replace("MFA Raw 中文", "MFA Raw Chinese")
-        dataset = dataset.replace("MFA Raw 英文", "MFA Raw English")
+        for zh, en in (
+            ("HF OpenASR 榜单 8 集均值（英语）", "HF OpenASR leaderboard mean, 8 sets (English)"),
+            ("HF OpenASR 榜单（英语）", "HF OpenASR leaderboard (English)"),
+            ("官方卡 indexing 结果", "Official model card indexing results"),
+            ("10 秒音频端到端延迟", "10-second audio end-to-end latency"),
+            ("Qwen3-ASR 官方表复测）", "Qwen3-ASR table retest)"),
+            ("（OpenASR）", " (OpenASR)"),
+            ("KeSpeech（方言）", "KeSpeech (dialects)"),
+            ("Fleurs-yue（粤语）", "Fleurs-yue (Cantonese)"),
+            ("Mandarin 4 集平均", "Mandarin, 4-set average"),
+            ("中文方言/口音 19 集平均", "Chinese dialects/accents, 19-set average"),
+            ("MLS（8 语种）", "MLS (8 languages)"),
+            ("CommonVoice（13 语种）", "CommonVoice (13 languages)"),
+            ("官方 inference benchmark", "Official inference benchmark"),
+            ("MFA Raw 中文", "MFA Raw Chinese"),
+            ("MFA Raw 英文", "MFA Raw English"),
+        ):
+            dataset = dataset.replace(zh, en)
+        # 残余全角括号归一为半角，保证英文页无中文字符。
+        dataset = dataset.replace("（", " (").replace("）", ")")
         benchmark["dataset"] = dataset
         benchmark["condition"] = "Official checkpoint evaluation; see the source for the exact setup."
         hardware = str(benchmark.get("hardware") or "")
@@ -1025,8 +1062,8 @@ def get_profile(key: str, language: str = "zh") -> dict:
             benchmark["hardware"] = "Not stated in directly comparable form"
         direction = str(benchmark.get("direction") or "")
         benchmark["direction"] = "Higher is better" if "高" in direction else "Lower is better"
-        benchmark["source_updated"] = "Official source reviewed 2026-08-16"
-        benchmark["source_version"] = "Official source reviewed 2026-08-16"
+        benchmark["source_updated"] = "Official source reviewed 2026-09-18"
+        benchmark["source_version"] = "Official source reviewed 2026-09-18"
         benchmark["runtime"] = (
             str(benchmark.get("runtime"))
             if not any("\u4e00" <= char <= "\u9fff" for char in str(benchmark.get("runtime")))
@@ -1041,7 +1078,7 @@ def get_profile(key: str, language: str = "zh") -> dict:
     if key in {"firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b"}:
         localized["twobyte"] = {
             "position": "Advanced primary transcription candidate",
-            "reason": "The 2ByteASR reference indices are product workflow estimates, not measured accuracy percentages.",
+            "reason": "Card scores are same-group relative indices from audited comparison tables; missing groups stay unscored.",
         }
     if key in _P13_EN_COPY:
         localized["twobyte"] = {
