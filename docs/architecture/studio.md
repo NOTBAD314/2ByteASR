@@ -468,6 +468,21 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
 - **子进程纪律**：一切子进程必须经 `twobyteasr/processes.py`（`run_hidden_subprocess`/`popen_hidden_subprocess`，
   `CREATE_NO_WINDOW` + `.cmd/.bat` 经 `COMSPEC /d /s /c` 包装）；Studio 模块禁止直接 `subprocess.run/Popen`。
 
+
+## 待学习（术语纠错候选）闭环（2026-09-18 IV）
+
+- **阈值**：`glossary_learning.DEFAULT_THRESHOLD=1`——单次人工修正即在术语库"待学习"可见；schema v3
+  候选按 `evidences`（token→元数据）计数，v2 计数迁移为 legacy 证据不膨胀。
+- **来源隔离**：只有 `MutationOrigin.USER_EDIT/SEARCH_REPLACE` 进入学习（`LEARNABLE_TEXT_ORIGINS`）。
+  `set_text` 对非人工 origin 推进基线——AI/SafeFix/导入文字永不冒充人工修改。查找替换（replace_next/
+  replace_all/查找页应用预览）以 origin=SEARCH_REPLACE 直接记录 (needle→replacement) 对；regex、
+  文本整理、AI 清理、术语标准化不学习。
+- **撤销语义**：命令级 `learning_observer(command, undone)`。打字链 undo 时按 `after_text` 不成立的
+  token 精确回退（`revert_evidence`），多链证据互不影响；redo 以同 token 幂等；autosave/重开工程经
+  基线播种不重计。已确认（accepted）条目证据清零时**保留确认记录**。
+- **接受目的地**：`_learning_destination` 只解析工程/Profile 的 glossary_ids，绝不落到侧栏当前选中的
+  游戏；未绑定即提示（未归属）。接受后词库 origin 记为 "Studio 手动修改/手动查找替换（用户确认）"。
+
 ## 测试归属约定（拆分后）
 
 - 测试里 patch 目标必须指向**拥有该属性的模块**（拆分后 studio_ui 不再持有全部符号）。

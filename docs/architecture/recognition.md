@@ -129,6 +129,31 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
   `max(0.35s, min(5s, 字数/12字每秒))`，防阶梯串兜底；改动需过
   `test_normalize_push_respects_reading_rate`。
 
+
+## 术语库统一列表 / AI 联网更新 / 识别记录根（2026-09-18 IV）
+
+- **术语库主列表**（main_ui_glossary）：builtin 参考 + learned 确认词条合并为单张 QTableView
+  （术语/分类/来源/状态/操作）；同规范词去重、来源标签叠加（"已确认 / 内置参考"）；分类一律中文
+  （`_REFERENCE_CATEGORY_LABELS` 映射 profile/lexicon 英文 key）。筛选=搜索+分类+状态；空态区分
+  "没有符合筛选条件"与"还没有词库"。删除折叠内置参考区后，原 108（去重）/152（原始和）口径分裂已统一
+  为去重词条数，并单独标注原始资料记录数。
+- **隐藏参考词**：`learned_game_terms.json` `games[identity].hidden_reference_terms`（增量字段）。
+  `subtitle_core.load_active_game_lexicon_names()/builtin_reference_terms_for_game()` 默认排除隐藏词
+  （`include_hidden=True` 仅供管理界面浏览）——识别弱候选、计数、AI 更新（glossary_skill.diff 的
+  excluded 守卫）都不再使用隐藏词，更新不会复活。
+- **AI 联网更新 Skill**（glossary_skill.py + glossary_skill_ui.py，SKILL.md 在 .agents/skills/
+  game-term-search，.agents 不入库）：能力探测（grok/antigravity CLI、bailian=服务端搜索；其余如实报
+  unsupported_search）→ `structured_complete`（JSON Schema 契约 + enable_search/forced_search）→
+  `search_evidence` 门槛（无实际检索证据整次中止）→ 差异分类（新增/别名补充/与确认纠错冲突/暂不能
+  核实）→ 勾选预览 → `add_learned_mapping` 幂等入库 → `glossary-update-history.json` 会话可撤销。
+  页面 AI 选择器对 settings 深拷贝做**仅本次**覆盖，绝不改全局配置/密钥。批量队列顺序执行、取消即停、
+  逐游戏结果互不影响、仅自动应用默认安全项。
+- **识别记录根**：`reporting.REPORT_ROOT` 默认 `%LOCALAPPDATA%/2ByteASR/reports`（跨 EXE 重建存活），
+  安装树 reports 为只读 legacy 根；`load_recognition_records` 多根并集按 (stem, media.path,
+  started_at) 去重——同任务多阶段报告是单文件=单记录，同媒体真识别两次（不同 started_at，旧报告按
+  时间戳归档改名）保留两条。`repair_recognition_history` 从 dist-prev 旧包**复制**导入（原件保留）。
+  注意 `REPORT_ROOT`/`LEARNED_TERMS_PATH` 是 import 时常量，测试须直接替换属性而非 setenv。
+
 ## 已知技术债（摘录，全表见 `docs/KNOWN_ISSUES.md`）
 
 - `subtitle_core.py` 仍是兼容门面；阶段模块经它共享只读常量，目标是最终移除剩余 `import *`。
