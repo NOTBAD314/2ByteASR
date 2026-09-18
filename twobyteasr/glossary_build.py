@@ -291,12 +291,16 @@ def _try_fetch(url: str) -> str | None:
 
 
 def _try_mediawiki_parse(url: str, emit) -> str | None:
-    try:
-        html = fetch_mediawiki_parse(url)
-        return html
-    except Exception as exc:  # noqa: BLE001 - 旁路失败沿用现有页
-        emit("资料抓取", f"{_site_label(url)} api.php 旁路失败：{str(exc)[:60]}")
-        return None
+    for attempt in range(2):
+        try:
+            return fetch_mediawiki_parse(url)
+        except Exception as exc:  # noqa: BLE001 - 限流时延时重试一次
+            if attempt == 0:
+                time.sleep(8.0)
+                continue
+            emit("资料抓取", f"{_site_label(url)} api.php 旁路失败：{str(exc)[:60]}")
+            return None
+    return None
 
 
 def _payload_preview(payload: Any) -> str:
@@ -427,14 +431,24 @@ def fetch_catalog_pages(
     cancel_check: Callable[[], bool] | None = None,
     on_page: Callable[[str, bool, str], None] | None = None,
 ) -> dict[str, str]:
-    """Fetch catalog pages (dedup, SSRF-gated). Returns {url: html_text}."""
+    """Fetch catalog pages (dedup, SSRF-gated). Returns {url: html_text}.
+
+    biligame 连发请求会被限流（567/空卡片变体/api.php 非 JSON，f8b-f9 实测）：
+    同站抓取间隔 4s 节流。
+    """
     pages: dict[str, str] = {}
+    last_biligame_at = 0.0
     for catalog in catalogs[:MAX_CATALOG_PAGES]:
         if cancel_check is not None and cancel_check():
             break
         url = str(catalog.get("url") or "")
         if not url or url in pages:
             continue
+        if "biligame.com" in urlparse(url).netloc.lower():
+            gap = time.time() - last_biligame_at
+            if gap < 4.0:
+                time.sleep(4.0 - gap)
+            last_biligame_at = time.time()
         try:
             html = fetch_web_text(url, timeout=(8, 25))
         except Exception as exc:  # noqa: BLE001 - 单页失败不拖垮任务
