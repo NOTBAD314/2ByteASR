@@ -582,7 +582,7 @@ def test_small_structural_edits_route_to_incremental_qc(tmp_path, monkeypatch):
     monkeypatch.setattr(page, "_generate_waveform", lambda *a, **k: None)
     page.open_project(save_project(project, tmp_path / "studio.2byteproj"))
     app.processEvents()
-    page._refresh_review_risks()  # seed _qc_result with a full scan
+    page._refresh_review_risks(sync=True)  # seed _qc_result with a full scan
     assert hasattr(page.project, "_qc_result")
     original_analyze = page._qc_engine.analyze
     unscoped_full_scans = []

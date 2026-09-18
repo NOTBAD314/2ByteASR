@@ -42,6 +42,7 @@ STUDIO_SIGNALS = {
     "recognition_requested",
     "cover_ready_signal",
     "waveform_ready_signal",
+    "waveform_progress_signal",
     "waveform_failed_signal",
     "startup_milestone_signal",
     "media_ingest_ready_signal",

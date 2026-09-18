@@ -19,6 +19,21 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
+def _drain_chunked_qc(page, timeout_s: float = 5.0) -> None:
+    """分片 QC（2026-09-18）异步完成：泵事件直到本工程扫描结束。"""
+    import time as _time
+    app = QApplication.instance()
+    deadline = _time.monotonic() + timeout_s
+    project = page.project
+    while _time.monotonic() < deadline:
+        app.processEvents()
+        if project is not None and getattr(project, "_qc_result", None) is not None:
+            if getattr(page, "_qc_scan_timer", None) is not None and not page._qc_scan_timer.isActive():
+                app.processEvents()
+                return
+        _time.sleep(0.01)
+
+
 def test_review_risk_combines_timing_readability_confidence_and_disagreement():
     project = SubtitleProject(
         media=StudioMedia(path="D:/review.mp4", duration_ms=10_000),
@@ -85,6 +100,7 @@ def test_priority_review_confirmation_advances_and_persists_state(tmp_path, monk
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
     page.open_project(path)
+    _drain_chunked_qc(page)
     page._activate_filter("priority")
     page._set_review_mode(True)
 
@@ -118,6 +134,7 @@ def test_priority_review_keeps_chronological_order(tmp_path, monkeypatch):
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
     page.open_project(path)
+    _drain_chunked_qc(page)
     page._activate_filter("priority")
 
     assert [page.cue_model.cue_at(row).id for row in range(page.cue_model.rowCount())] == [
