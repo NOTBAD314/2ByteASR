@@ -372,3 +372,11 @@ def test_resume_skips_discovery(monkeypatch, tmp_path):
     # provider 第 1 次调用应是页面抽名（无搜索），而不是目录发现
     assert provider.calls[0]["enable_search"] is False
     assert result["build_stats"]["names_kept"] >= 1
+
+
+def test_covers_seed_category_accepts_chinese_keywords():
+    assert gb._covers_seed_category("代理人") == ("character", "角色")
+    assert gb._covers_seed_category("音擎") == ("equipment", "装备")
+    assert gb._covers_seed_category("characters") == ("character", "角色")
+    assert gb._covers_seed_category("邦布") == ("item", "物品")
+    assert gb._covers_seed_category("随便") == ("other", "其他")

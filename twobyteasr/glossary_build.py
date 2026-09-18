@@ -211,16 +211,29 @@ def _clean_extracted_name(raw: str) -> str:
 
 _TITLE_ATTR = re.compile(r'title="([^"]{2,16})"')
 
-# covers 提示 → 确定性种子的类别
-_COVERS_SEED_CATEGORY = {
-    "characters": ("character", "角色"),
-    "weapons": ("equipment", "装备"),
-    "items": ("item", "物品"),
-    "skills": ("skill", "技能"),
-    "enemies": ("boss", "Boss"),
-    "locations": ("location", "地点"),
-    "mechanics": ("mechanic", "机制"),
-}
+# covers → 确定性种子的类别：关键词式（模型常无视 enum 返回"代理人/音擎"等中文）
+_COVERS_KEYWORD_CATEGORY = (
+    (("character", "角色", "代理", "人物"), ("character", "角色")),
+    (("weapon", "音擎", "武器", "驱动盘"), ("equipment", "装备")),
+    (("item", "材料", "道具"), ("item", "物品")),
+    (("skill", "技能"), ("skill", "技能")),
+    (("enem", "boss", "敌人"), ("boss", "Boss")),
+    (("location", "地点", "区域"), ("location", "地点")),
+    (("mechanic", "机制", "玩法"), ("mechanic", "机制")),
+    (("bangboo", "邦布"), ("item", "物品")),
+)
+
+
+def _covers_seed_category(covers: str) -> tuple[str, str]:
+    lowered = str(covers or "").casefold()
+    for keywords, value in _COVERS_KEYWORD_CATEGORY:
+        if any(keyword in lowered for keyword in keywords):
+            return value
+    return ("other", "其他")
+
+
+# 名单型 covers：收割数过低时自动重抓一次（BWIKI 边缘缓存偶发空卡片变体）。
+_ROSTER_COVERS_KEYWORDS = ("character", "角色", "代理")
 
 
 def harvest_title_names(html: str, *, limit: int = 200) -> list[str]:
@@ -828,10 +841,10 @@ def run_full_library_update(
     existing_norm = {quote_normalize_term(term) for term in existing_terms}
     seed_by_norm: dict[str, SearchedTerm] = {}
 
-    def _plant_seeds(html: str, plain: str, catalog: dict) -> None:
+    def _plant_seeds(names: list[str], plain: str, catalog: dict) -> None:
         covers = str(catalog.get("covers") or "")
-        key, label = _COVERS_SEED_CATEGORY.get(covers, ("other", "其他"))
-        for name in harvest_title_names(html):
+        key, label = _covers_seed_category(covers)
+        for name in names:
             norm = quote_normalize_term(name)
             if norm in existing_norm or norm in seen_terms or norm in seed_by_norm:
                 continue
@@ -863,7 +876,22 @@ def run_full_library_update(
         if not html:
             continue
         plain = _plain_text(html)
-        _plant_seeds(html, plain, catalog)
+        covers_lower = str(catalog.get("covers") or "").casefold()
+        roster_page = any(k in covers_lower for k in _ROSTER_COVERS_KEYWORDS)
+        seed_names = harvest_title_names(html)
+        if roster_page and len(seed_names) < 10:
+            # BWIKI 边缘缓存偶发返回无卡片的空变体（f6 实测同 URL 两次结果不同）：
+            # 名单页收割数过低时重抓一次，取更完整的那份。
+            emit("资料抓取", f"{_site_label(url)} 名单变体过空（{len(seed_names)} 名），重抓…")
+            try:
+                retry_html = fetch_web_text(url, timeout=(8, 25))
+                retry_names = harvest_title_names(retry_html)
+                if len(retry_names) > len(seed_names):
+                    html, plain, seed_names = retry_html, _plain_text(retry_html), retry_names
+                    pages[url] = html
+            except Exception:  # noqa: BLE001 - 重抓失败沿用原页
+                pass
+        _plant_seeds(seed_names, plain, catalog)
         chunks = [
             plain[i : i + PAGE_CHUNK_CHARS]
             for i in range(0, len(plain), PAGE_CHUNK_CHARS)
