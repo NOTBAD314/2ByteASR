@@ -308,3 +308,114 @@ def test_history_stage_table_fits_eleven_rows_without_nested_scroll(tmp_path):
     assert not table.verticalScrollBar().isVisible()
     detail.close()
     detail.deleteLater()
+
+
+# ---------------------------------------------------------------- 多根扫描 / 历史修复 / 归档
+
+def test_multi_root_scan_dedupes_copies_and_keeps_distinct_runs(tmp_path):
+    stable = tmp_path / "stable-reports"
+    legacy = tmp_path / "legacy-reports"
+    stable.mkdir(); legacy.mkdir()
+    payload = _report_payload()
+    # 同一份报告被复制到两个根（跨重建存活场景）→ 只算一条
+    (stable / "同一媒体_字幕任务报告.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    (legacy / "同一媒体_字幕任务报告.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    # 同媒体真识别第二次（不同 started_at）→ 两条记录
+    second = _report_payload()
+    second["started_at"] = "2026-08-16T09:00:00+08:00"
+    second["finished_at"] = "2026-08-16T09:01:00+08:00"
+    (legacy / "同一媒体_20260816_字幕任务报告.json").write_text(json.dumps(second, ensure_ascii=False), encoding="utf-8")
+
+    records, errors = load_recognition_records(stable, extra_roots=[legacy])
+    assert errors == []
+    assert len(records) == 2
+    assert {record.payload.get("started_at") for record in records} == {
+        "2026-08-14T10:00:00+08:00",
+        "2026-08-16T09:00:00+08:00",
+    }
+
+
+def test_repair_imports_legacy_reports_without_touching_originals(tmp_path, monkeypatch):
+    from twobyteasr import recognition_history as rh
+    from twobyteasr.recognition_history import repair_recognition_history
+
+    monkeypatch.setattr(rh, "discover_legacy_report_roots", lambda: [])
+    from twobyteasr import reporting as _reporting
+
+    monkeypatch.setattr(_reporting, "LEGACY_REPORT_ROOTS", ())
+
+    stable = tmp_path / "stable-reports"
+    legacy = tmp_path / "legacy-reports"
+    legacy.mkdir()
+    payload = _report_payload()
+    (legacy / "旧任务A_字幕任务报告.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    (legacy / "旧任务A_字幕任务报告.txt").write_text("report", encoding="utf-8")
+    (legacy / "坏文件_字幕任务报告.json").write_text("{not json", encoding="utf-8")
+
+    result = repair_recognition_history(stable, extra_roots=[legacy])
+    assert result["found"] == 2
+    assert result["imported"] == 1
+    assert result["failed"] == 1
+    assert result["failed_files"][0].startswith("坏文件_字幕任务报告.json")
+    assert (stable / "旧任务A_字幕任务报告.json").exists()
+    assert (stable / "旧任务A_字幕任务报告.txt").exists()
+    assert (legacy / "旧任务A_字幕任务报告.json").exists()  # 原件保留
+    # 二次修复：全部判重
+    again = repair_recognition_history(stable, extra_roots=[legacy])
+    assert again["imported"] == 0 and again["duplicates"] == 1
+
+
+def test_same_media_new_run_archives_previous_report(tmp_path, monkeypatch):
+    from twobyteasr import reporting
+
+    monkeypatch.setattr(reporting, "REPORT_ROOT", tmp_path / "reports")
+    clock = {"value": 0}
+
+    def _fake_now():
+        clock["value"] += 1
+        return f"2026-09-18T15:02:{clock['value']:02d}+0800"
+
+    monkeypatch.setattr(reporting, "_now", _fake_now)
+    media = tmp_path / "素材.mp4"
+    media.write_bytes(b"0")
+    reporting.begin_media_report(str(media), {"cache_dir": ""}, {"models": {"qwen_asr_model": "Qwen3-ASR", "polish_model": "deepseek-v4-pro", "group_model": "deepseek-v4-pro"}, "switches": {}, "performance": {}})
+    json_path, _text = reporting.finish_media_report("success", cue_count=1)
+    first = json.loads(Path(json_path).read_text(encoding="utf-8"))
+
+    # 同媒体第二次真实识别（started_at 不同）→ 旧报告归档改名，两条都保留
+    reporting.begin_media_report(str(media), {"cache_dir": ""}, {"models": {"qwen_asr_model": "Qwen3-ASR", "polish_model": "deepseek-v4-pro", "group_model": "deepseek-v4-pro"}, "switches": {}, "performance": {}})
+    json_path2, _text2 = reporting.finish_media_report("success", cue_count=2)
+    second = json.loads(Path(json_path2).read_text(encoding="utf-8"))
+    assert second["started_at"] != first["started_at"]
+    names = sorted(path.name for path in (tmp_path / "reports").glob("*_字幕任务报告.json"))
+    assert len(names) == 2  # 归档 + 最新
+    records, _errors = load_recognition_records(tmp_path / "reports")
+    assert len(records) == 2
+
+
+def test_history_page_navigation_highlight_resets_on_restore(tmp_path):
+    _app()
+    page = RecognitionHistoryPage(tmp_path, extra_roots=[])
+    # 模拟用户在其它页面点过"模型工坊"后回到识别记录
+    page.nav.set_active("workshop")
+    assert page.nav.buttons["history"].isChecked() is False
+    page.restore_active_navigation()
+    assert page.nav.buttons["history"].isChecked() is True
+    assert page.nav.buttons["workshop"].isChecked() is False
+    page.deleteLater()
+
+
+def test_filtered_empty_state_differs_from_no_records(tmp_path):
+    _app()
+    page = RecognitionHistoryPage(tmp_path, extra_roots=[])
+    assert page.empty.isVisibleTo(page)
+    assert page.empty_title.text() == "还没有识别记录"
+    payload = _report_payload()
+    (tmp_path / "record_字幕任务报告.json").write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+    page.refresh()
+    assert not page.empty.isVisibleTo(page)
+    page.search.setText("绝不存在的关键词xyz")
+    assert page.empty.isVisibleTo(page)
+    assert page.empty_title.text() == "没有符合搜索条件的记录"
+    assert not page.empty_start.isVisibleTo(page)
+    page.deleteLater()

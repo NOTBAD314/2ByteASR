@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import time
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
@@ -345,49 +346,184 @@ def parse_recognition_report(path: Path) -> RecognitionRecord:
     )
 
 
+def _record_identity(record: RecognitionRecord) -> tuple[str, str, str]:
+    """Stable task identity: file stem plus media plus start time.
+
+    One task's multi-stage report is a single file, so this never splits it.
+    The same report copied into a second root (same stem and started_at) is
+    one record, while a genuinely re-run media gets a new started_at (and the
+    previous run is archived under a timestamped stem) and stays separate.
+    """
+    media = record.payload.get("media") if isinstance(record.payload, dict) else {}
+    media_path = str(media.get("path") or record.media_name) if isinstance(media, dict) else record.media_name
+    started = str(record.payload.get("started_at") or record.completed_sort.isoformat())
+    return (record.path.stem, media_path, started)
+
+
 def load_recognition_records(
     report_root: Path,
     *,
+    extra_roots: tuple[Path, ...] | list[Path] = (),
     cache: _RecognitionRecordCache | None = None,
 ) -> tuple[list[RecognitionRecord], list[str]]:
     records: list[RecognitionRecord] = []
     errors: list[str] = []
     active_cache: _RecognitionRecordCache = {}
-    root = Path(report_root)
-    if not root.is_dir():
-        if cache is not None:
-            cache.clear()
-        return records, errors
-    for path in root.glob("*_字幕任务报告.json"):
-        mtime_ns: int | None = None
-        size: int | None = None
-        try:
-            stat = path.stat()
-            mtime_ns = stat.st_mtime_ns
-            size = stat.st_size
-            cached = cache.get(path) if cache is not None else None
-            if cached is not None and cached[:2] == (mtime_ns, size):
-                record, error = cached[2], cached[3]
-            elif size > 12 * 1024 * 1024:
-                raise ValueError("报告超过 12 MB")
-            else:
-                record = parse_recognition_report(path)
-                error = None
-            active_cache[path] = (mtime_ns, size, record, error)
-            if record is not None:
-                records.append(record)
-            elif error:
+    roots: list[Path] = [Path(report_root)]
+    for extra in extra_roots:
+        extra = Path(extra)
+        if extra not in roots:
+            roots.append(extra)
+    seen_identities: set[tuple[str, str, str]] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        for path in root.glob("*_字幕任务报告.json"):
+            mtime_ns: int | None = None
+            size: int | None = None
+            try:
+                stat = path.stat()
+                mtime_ns = stat.st_mtime_ns
+                size = stat.st_size
+                cached = cache.get(path) if cache is not None else None
+                if cached is not None and cached[:2] == (mtime_ns, size):
+                    record, error = cached[2], cached[3]
+                elif size > 12 * 1024 * 1024:
+                    raise ValueError("报告超过 12 MB")
+                else:
+                    record = parse_recognition_report(path)
+                    error = None
+                active_cache[path] = (mtime_ns, size, record, error)
+                if record is not None:
+                    identity = _record_identity(record)
+                    if identity in seen_identities:
+                        continue
+                    seen_identities.add(identity)
+                    records.append(record)
+                elif error:
+                    errors.append(error)
+            except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
+                error = f"{path.name}: {exc}"
                 errors.append(error)
-        except (OSError, UnicodeError, json.JSONDecodeError, ValueError) as exc:
-            error = f"{path.name}: {exc}"
-            errors.append(error)
-            if mtime_ns is not None and size is not None:
-                active_cache[path] = (mtime_ns, size, None, error)
+                if mtime_ns is not None and size is not None:
+                    active_cache[path] = (mtime_ns, size, None, error)
     if cache is not None:
         cache.clear()
         cache.update(active_cache)
     records.sort(key=lambda item: item.completed_sort, reverse=True)
     return records, errors
+
+
+def discover_legacy_report_roots() -> list[Path]:
+    """Known locations that may hold reports from previous installs.
+
+    Bounded to the app's own directories (never a whole-drive scan): previous
+    ``dist-prev-*`` backups created by staged rebuilds. In source mode they sit
+    next to the repo root (= install root); in frozen mode the install root is
+    ``<repo>/dist/2ByteASR`` so the backups hang two levels up.
+    """
+    roots: list[Path] = []
+    try:
+        from .runtime_paths import detect_install_root
+
+        install = detect_install_root()
+        bases = [install, install.parent.parent]
+    except Exception:
+        bases = [Path.cwd()]
+    seen: set[Path] = set()
+    for base in bases:
+        try:
+            for candidate in sorted(base.glob("dist-prev-*/reports")):
+                resolved = candidate.resolve()
+                if resolved in seen:
+                    continue
+                seen.add(resolved)
+                if candidate.is_dir():
+                    roots.append(resolved)
+        except OSError:
+            continue
+    return roots
+
+
+def _report_started_at(path: Path) -> str:
+    """Cheap identity probe: read only the head of the JSON document."""
+    try:
+        head = path.read_text(encoding="utf-8", errors="replace")[:4096]
+    except OSError:
+        return ""
+    match = re.search(r'"started_at"\s*:\s*"([^"]+)"', head)
+    return match.group(1) if match else ""
+
+
+def repair_recognition_history(
+    target_root: Path,
+    *,
+    extra_roots: tuple[Path, ...] | list[Path] = (),
+) -> dict:
+    """Import reports found in legacy roots into the stable root (copy, never move).
+
+    One bad file must not abort the import; originals always stay untouched.
+    """
+    import shutil
+
+    target = Path(target_root)
+    target.mkdir(parents=True, exist_ok=True)
+    existing: set[tuple[str, str]] = set()
+    for path in target.glob("*_字幕任务报告.json"):
+        started = _report_started_at(path)
+        existing.add((path.stem, started))
+    roots = [Path(root) for root in extra_roots if Path(root) != target]
+    from . import reporting
+
+    roots.extend(discover_legacy_report_roots())
+    if reporting.LEGACY_REPORT_ROOTS:
+        roots.extend(
+            root for root in reporting.LEGACY_REPORT_ROOTS if root != target
+        )
+    result = {"found": 0, "imported": 0, "duplicates": 0, "failed": 0, "failed_files": []}
+    seen_sources: set[Path] = set()
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            paths = sorted(root.glob("*_字幕任务报告.json"))
+        except OSError:
+            continue
+        for path in paths:
+            if path in seen_sources:
+                continue
+            seen_sources.add(path)
+            result["found"] += 1
+            started = _report_started_at(path)
+            key = (path.stem, started)
+            if key in existing:
+                result["duplicates"] += 1
+                continue
+            try:
+                if path.stat().st_size > 12 * 1024 * 1024:
+                    raise ValueError("报告超过 12 MB")
+                json.loads(path.read_text(encoding="utf-8", errors="strict"))
+            except (OSError, ValueError) as exc:
+                result["failed"] += 1
+                result["failed_files"].append(f"{path.name}: {exc}")
+                continue
+            destination = target / path.name
+            if destination.exists():
+                stamp = re.sub(r"\D", "", started)[:14] or time.strftime("%Y%m%d%H%M%S")
+                destination = target / f"{path.stem}_{stamp}{path.suffix}"
+            try:
+                shutil.copyfile(path, destination)
+                existing.add(key)
+                result["imported"] += 1
+                sibling = path.with_name(path.stem + ".txt")
+                if sibling.exists():
+                    shutil.copyfile(
+                        sibling, destination.with_name(destination.stem + ".txt")
+                    )
+            except OSError:
+                result["failed"] += 1
+                result["failed_files"].append(path.name)
+    return result
 
 
 HISTORY_QSS = NAVIGATION_QSS + f"""
@@ -897,9 +1033,10 @@ class RecognitionHistoryPage(QWidget):
     workshop_requested = Signal()
     terms_requested = Signal()
 
-    def __init__(self, report_root: Path, parent=None):
+    def __init__(self, report_root: Path, parent=None, *, extra_roots: tuple[Path, ...] | list[Path] = ()):
         super().__init__(parent)
         self.report_root = Path(report_root)
+        self.extra_roots = [Path(root) for root in extra_roots if Path(root) != self.report_root]
         self.records: list[RecognitionRecord] = []
         self._cards: list[HistoryCard] = []
         self._card_rows: dict[HistoryCard, QWidget] = {}
@@ -910,6 +1047,9 @@ class RecognitionHistoryPage(QWidget):
         self.setStyleSheet(build_history_page_qss())
         self._build()
         self.refresh()
+
+    def restore_active_navigation(self):
+        self.nav.set_active("history")
 
     def refresh_theme_palette(self) -> None:
         self.setStyleSheet(build_history_page_qss())
@@ -932,6 +1072,7 @@ class RecognitionHistoryPage(QWidget):
         nav.recognition_requested.connect(self.recognition_requested)
         nav.workshop_requested.connect(self.workshop_requested)
         nav.terms_requested.connect(self.terms_requested)
+        self.nav = nav
         side.addWidget(nav)
         side.addStretch(1)
         self.summary = QLabel()
@@ -954,6 +1095,17 @@ class RecognitionHistoryPage(QWidget):
         note.setObjectName("historyMuted")
         title_box.addWidget(note)
         header.addLayout(title_box, 1)
+        self.repair_button = QPushButton(translate("重新扫描 / 修复记录索引", language))
+        self.repair_button.setObjectName("historySecondary")
+        self.repair_button.setIcon(qta.icon("fa5s.database", color=GREEN))
+        self.repair_button.setToolTip(
+            translate(
+                "从旧安装目录等已知位置找回历史识别报告（复制到稳定目录，不改动原始文件）",
+                language,
+            )
+        )
+        self.repair_button.clicked.connect(self._repair_records)
+        header.addWidget(self.repair_button)
         refresh = QPushButton(translate("刷新记录", language))
         refresh.setObjectName("historySecondary")
         refresh.setIcon(qta.icon("fa5s.sync-alt", color=GREEN))
@@ -980,20 +1132,22 @@ class RecognitionHistoryPage(QWidget):
         empty_layout = QVBoxLayout(self.empty)
         empty_layout.setContentsMargins(24, 28, 24, 28)
         empty_layout.addStretch(1)
-        empty_title = QLabel(translate("还没有识别记录", language))
-        empty_title.setObjectName("historyItemTitle")
-        empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_layout.addWidget(empty_title)
-        empty_note = QLabel(translate("完成第一条字幕任务后，任务状态、模型组合和审核结果会出现在这里。", language))
-        empty_note.setObjectName("historyMuted")
-        empty_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        empty_note.setWordWrap(True)
-        empty_layout.addWidget(empty_note)
-        start = QPushButton(translate("开始识别", language))
-        start.setObjectName("historyPrimary")
-        start.setIcon(qta.icon("fa5s.play", color="white"))
-        start.clicked.connect(self.recognition_requested)
-        empty_layout.addWidget(start, 0, Qt.AlignmentFlag.AlignHCenter)
+        self.empty_title = QLabel(translate("还没有识别记录", language))
+        self.empty_title.setObjectName("historyItemTitle")
+        self.empty_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout.addWidget(self.empty_title)
+        self.empty_note = QLabel(
+            translate("完成第一条字幕任务后，任务状态、模型组合和审核结果会出现在这里。", language)
+        )
+        self.empty_note.setObjectName("historyMuted")
+        self.empty_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.empty_note.setWordWrap(True)
+        empty_layout.addWidget(self.empty_note)
+        self.empty_start = QPushButton(translate("开始识别", language))
+        self.empty_start.setObjectName("historyPrimary")
+        self.empty_start.setIcon(qta.icon("fa5s.play", color="white"))
+        self.empty_start.clicked.connect(self.recognition_requested)
+        empty_layout.addWidget(self.empty_start, 0, Qt.AlignmentFlag.AlignHCenter)
         empty_layout.addStretch(1)
         self.cards_layout.addWidget(self.empty)
         self.cards_layout.addStretch(1)
@@ -1005,6 +1159,7 @@ class RecognitionHistoryPage(QWidget):
         language = current_language()
         records, errors = load_recognition_records(
             self.report_root,
+            extra_roots=self.extra_roots,
             cache=self._record_cache,
         )
         if (
@@ -1097,7 +1252,56 @@ class RecognitionHistoryPage(QWidget):
             show = not query or query in haystack
             self._card_rows.get(card, card).setVisible(show)
             visible += int(show)
+        if visible == 0 and self._cards:
+            self.empty_title.setText(translate("没有符合搜索条件的记录", current_language()))
+            self.empty_note.setText(
+                translate("换个关键词，或清空搜索查看全部任务记录。", current_language())
+            )
+            self.empty_start.hide()
+        else:
+            self.empty_title.setText(translate("还没有识别记录", current_language()))
+            self.empty_note.setText(
+                translate(
+                    "完成第一条字幕任务后，任务状态、模型组合和审核结果会出现在这里。",
+                    current_language(),
+                )
+            )
+            self.empty_start.show()
         self.empty.setVisible(visible == 0)
+
+    def _repair_records(self):
+        language = current_language()
+        self.repair_button.setEnabled(False)
+        self.repair_button.setText(translate("正在扫描…", language))
+        try:
+            from . import reporting
+
+            extra = [
+                *self.extra_roots,
+                *(
+                    reporting.REPORT_ROOT,
+                    *(reporting.LEGACY_REPORT_ROOTS or ()),
+                ),
+            ]
+            result = repair_recognition_history(self.report_root, extra_roots=extra)
+        finally:
+            self.repair_button.setEnabled(True)
+            self.repair_button.setText(translate("重新扫描 / 修复记录索引", language))
+        if current_language() == "en":
+            summary = (
+                f"Found {result['found']} legacy reports · imported {result['imported']}"
+                f" · duplicates {result['duplicates']} · failed {result['failed']}"
+            )
+        else:
+            summary = (
+                f"找到旧报告 {result['found']} 份：新导入 {result['imported']}、"
+                f"重复 {result['duplicates']}、失败 {result['failed']}"
+            )
+        if result.get("failed_files"):
+            summary += "（" + "、".join(result["failed_files"][:3]) + "…）"
+        self.summary.setText(summary)
+        self._record_cache.clear()
+        self.refresh()
 
     def _show_detail(self, record: RecognitionRecord):
         from twobyteasr.ui import SpringDialog

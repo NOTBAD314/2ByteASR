@@ -3504,7 +3504,15 @@ class MainWindow(QWidget):
         self.term_library_page.workshop_requested.connect(self._open_model_workshop)
         self.term_library_page.history_requested.connect(self._open_recognition_history)
         self.pages.addWidget(self.term_library_page)
-        self.history_page = RecognitionHistoryPage(APP_ROOT / "reports", self)
+        # Reports live in the stable user-data root; the install tree (and any
+        # legacy roots) are still scanned so history survives EXE rebuilds.
+        from . import reporting as _reporting
+
+        self.history_page = RecognitionHistoryPage(
+            _reporting.REPORT_ROOT,
+            self,
+            extra_roots=_reporting.LEGACY_REPORT_ROOTS,
+        )
         self.history_page.recognition_requested.connect(self._return_to_settings)
         self.history_page.workshop_requested.connect(self._open_model_workshop)
         self.history_page.terms_requested.connect(self._open_terms_from_history)
@@ -4202,6 +4210,10 @@ class MainWindow(QWidget):
         )
 
     def _open_recognition_history(self):
+        # Nav buttons are checkable and exclusive: reset the highlight that may
+        # have been left on another item when this page was visited before.
+        if hasattr(self.history_page, "restore_active_navigation"):
+            self.history_page.restore_active_navigation()
         self._switch_page(self.history_page)
 
     def _refresh_available_asr_choices(self):
@@ -5551,7 +5563,12 @@ class MainWindow(QWidget):
         open_reports.setObjectName("softAction")
         open_reports.setMinimumSize(150, 42)
         open_reports.setIcon(_icon("fa5s.folder-open"))
-        open_reports.clicked.connect(lambda: os.startfile(str(Path(self.legacy.SCRIPT_DIR) / "reports")))
+        open_reports.clicked.connect(
+            lambda: (
+                Path(self.legacy.task_reporting.REPORT_ROOT).mkdir(parents=True, exist_ok=True),
+                os.startfile(str(self.legacy.task_reporting.REPORT_ROOT)),
+            )
+        )
         open_subtitles = AnimatedButton("打开字幕目录")
         open_subtitles.setObjectName("softAction")
         open_subtitles.setMinimumSize(150, 42)

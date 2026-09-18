@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 import threading
 from collections import Counter
@@ -11,7 +12,28 @@ from pathlib import Path
 _active_report = None
 _REPORT_LOCK = threading.RLock()
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-REPORT_ROOT = PROJECT_ROOT / "reports"
+
+
+def _default_report_root() -> Path:
+    """Reports must survive EXE rebuilds: keep them in the stable user-data tree.
+
+    The install tree (PROJECT_ROOT) is still scanned for reading, but new
+    reports are written here so a dist swap never starts history from zero.
+    """
+    try:
+        from .runtime_paths import user_data_root
+
+        return user_data_root() / "reports"
+    except Exception:
+        return PROJECT_ROOT / "reports"
+
+
+REPORT_ROOT = _default_report_root()
+# Read-only locations that may still hold older reports (previous install
+# roots, source checkout). Deduplicated against REPORT_ROOT at load time.
+LEGACY_REPORT_ROOTS: tuple[Path, ...] = (
+    (PROJECT_ROOT / "reports",) if (PROJECT_ROOT / "reports") != REPORT_ROOT else ()
+)
 
 _SEVERITY_BY_CATEGORY = {
     "校对回退": "warning",
@@ -99,6 +121,41 @@ def report_paths_for_media(media_path):
     )
 
 
+def _archive_previous_report(json_path: Path, started_at: str) -> None:
+    """Preserve a genuinely different run instead of overwriting it.
+
+    Same media recognized twice must stay two records, so an existing report
+    with a different started_at is renamed with its timestamp before the new
+    one is written. Same-task rewrites keep overwriting in place.
+    """
+    try:
+        if not json_path.exists():
+            return
+        previous = json.loads(json_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        previous = None
+    previous_started = (
+        str(previous.get("started_at") or "") if isinstance(previous, dict) else ""
+    )
+    if previous_started and previous_started == str(started_at or ""):
+        return
+    stamp = re.sub(r"\D", "", previous_started)[:14] or time.strftime("%Y%m%d%H%M%S")
+    base_stem = json_path.stem
+    marker = "_字幕任务报告"
+    if base_stem.endswith(marker):
+        base_stem = base_stem[: -len(marker)]
+    json_target = json_path.with_name(f"{base_stem}_{stamp}{marker}{json_path.suffix}")
+    if json_target.exists():
+        return
+    try:
+        json_path.replace(json_target)
+        text_path = json_path.with_name(base_stem + marker + ".txt")
+        if text_path.exists():
+            text_path.replace(json_target.with_name(json_target.stem + ".txt"))
+    except OSError:
+        pass
+
+
 def begin_media_report(media_path, cache_context, settings):
     global _active_report
     path = Path(media_path).resolve()
@@ -164,8 +221,10 @@ def record_media_event(event, **payload):
 
 def _write_report(report):
     json_path, text_path = report_paths_for_media(report["media"]["path"])
-    Path(json_path).parent.mkdir(parents=True, exist_ok=True)
-    Path(json_path).write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    json_path = Path(json_path)
+    json_path.parent.mkdir(parents=True, exist_ok=True)
+    _archive_previous_report(json_path, str(report.get("started_at") or ""))
+    json_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     result = report.get("result", {})
     elapsed_seconds = float(result.get("elapsed_seconds", 0) or 0)
     audio_seconds = float(result.get("audio_seconds", 0) or 0)
@@ -309,7 +368,7 @@ def _write_report(report):
     else:
         lines.extend(["", f"错误：{result.get('error', '')}"])
     Path(text_path).write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return json_path, text_path
+    return str(json_path), text_path
 
 
 def finish_media_report(status, **result):
@@ -337,8 +396,13 @@ def finish_media_report(status, **result):
     _active_report = None
     try:
         return _write_report(report)
-    except OSError:
-        # A report must never turn a successfully generated subtitle into a failure.
+    except OSError as exc:
+        # A report must never turn a successfully generated subtitle into a failure,
+        # but silently losing every record hides the problem entirely.
+        try:
+            print(f"   [警告] 任务报告未能写入 {REPORT_ROOT}：{exc}")
+        except Exception:
+            pass
         return "", ""
 
 
