@@ -1,64 +1,55 @@
-# 2026-09-18 进入速度/界面动效/FLV 预览流畅度 + 工程库批量删除
+# 2026-09-18 III · 五问题回归修复轮（工程库卡顿/播头6秒一跳/跳转迟滞与字幕异常/FLV缩略图/AI断句）
 
-## Goal
+## 用户五项问题 → 复现条件 → 根因 → 修改 → 证据（逐项）
 
-1. 工程库批量选取与删除（用户截图：大量"未命名工程 4x~6x"空档，0 条字幕 · 00:00 · 无源媒体）。
-2. 进入 Studio 主线程阻塞消除（点击→首反馈/可控/视频首帧）。
-3. 动效短、连贯、可打断（120–180ms 展开 / 100–150ms 收起起点）。
-4. FLV 预览残留微卡顿定位与修复（continuous proxy 已绑定仍卡）。
-5. 交付到日常入口（dist EXE）。
+### 1. 主页进入工程库卡几秒
 
-## 事实基线（2026-09-18 核实）
+- **复现**：用户真实库（49 工程）在旧 EXE（7f0b653）上进入库列表。
+- **根因**：`_rebuild_project_library` 在 GUI 线程同步创建**全部**卡片+列表行，且每卡封面在 GUI 线程做文件读取+平滑缩放（49×2 视图≈百次解码）；记录摘要解析本已在扫描线程（无辜）。
+- **修改**（studio_hub/studio_ui）：卡片/列表行**分批创建**（8/批，QTimer(0) 链，generation 失效旧批次）；**封面后台线程解码出目标尺寸 QImage**（`library_cover_ready_signal` 回 GUI 转 QPixmap 贴 label，占位先行）；滚动位置保持；空工程判据要求 `_summary_loaded`（未解析回退记录不得判空）；批量管理语义不变。
+- **证据**：真实 49 工程库 dev 实测——页面显示后 **27ms** 首批卡片可操作、全量记录 4.4s 后台补齐；测试 26/26（批量管理/布局/结构）。
 
-- 用户运行 dist EXE = a1c3577（Sep 18 01:31 构建）= 当时 HEAD 070404f，非旧版本；mpv 已绑定 continuous.mkv（proxy 生效）。
-- mpv = tools 捆绑 v0.41.0-923-g7b8915bc1（IPC 实测属性有效性）。
-- `[PlaybackPerf]` 整场 549MB 日志只发 1 次：旧属性名 `drop-frame-count`/`vo-drop-frame-count` 在 v0.41 **不存在**（IPC 实测 property not found），且从未注册观察 → 恒 None。
-- `studio-open.log` 549MB / 663,967 心跳：MEDIA_CLOCK_POSITION+OWNER 每 150ms 两行长行（暂停态持续发射）。
-- 用户真实进入时间线（EXE 日志还原）：recovery 339ms → hydration 361ms → mpv_loadfile 341ms → OPEN_FINISHED 1393ms → **review_model_build 1434–2756ms（1322ms 阻塞）** → 首帧 2818ms（被 review 阻塞推迟：mpv 1384ms 已加载完，首帧 IPC 等 GUI 线程）。
+### 2. FLV 播放时时间轴约 6 秒一跳
 
-## Non-goals
+- **复现**：窄视口（约 10-12s 宽）1x 播放。
+- **定位**（区分两层）：dev 实测 `_apply_project_playhead` 60s 内 1088 次（p50 54ms、**零 >1s 间隔**）、播放头连续推进——**播放头本身健康**；"6 秒一跳"= `reveal_playhead` 的**翻页跟随**（85% 阈值/30% 落位，窄视口下每 ~6s 跳一页）。
+- **修改**：新增 `follow_playing_playhead`——播放态视口与播头连续微滚（锚定 35%，漂移 <0.4% 视口不重绘，抓取/平移不抢回）；暂停/seek 保持单次翻页。
+- **证据**：11s 视口播放 40s——视口 **598 次微移**（步长 51-91ms 内容），播头 639/640 采样在动。
 
-- 不动 Recognition 结果 schema / .2byteproj 主格式 / settings schema（autosave 增加旁路边车文件，不改主格式）。
-- 不重做 continuous proxy 本体；不做低分辨率轻量预览代理（实测解码不是瓶颈）。
-- 字幕特效播放性能不在本轮（用户明确：动效=应用界面）。
+### 3. 跳转 2-3s 才到目标；字幕消失/重复/先偏上后归位
 
-## Acceptance criteria 与结果
+- **复现**：dev 副本（3839 cue/advanced 路由/真实代理）6 点位探针。
+- **定位**：dev 全链健康（时钟 142-731ms、首帧 T5 86-343ms、正确字幕 218-1022ms、advanced/native 交接与兜底正确）；**用户侧 2-3s 与字幕异常未能在短会话复现**——证据指向①advanced 冷 cue 发布延迟（~1s，native 近似兜底先显示在 ASS 默认位置，web 主题接管时位置/入场动画不同=感知"先偏上后归位"）②长会话退化（用户当天连用 11 小时、3159 次 seek）。上轮已修首 seek 被换绑吞掉的真 bug。
+- **修改**：`_prepare_visual_route_for_time` 对 advanced 目标 cue **在 seek 当拍预约渲染**（省 tick+排程空转；identity 去重防连点风暴）。
+- **证据**：dev 探针字幕正确性 6/6、route/owner 交接无重影状态；**长会话退化与真实观感需用户新 EXE 复验**（诚实边界）。
 
-- [x] 工程库批量选取/删除：管理按钮→勾选（卡+列表）→选中空工程→确认删除（unlink+清最近记录）；Esc/完成退出；测试 5 项。
-- [x] PlaybackPerf：v0.41 有效属性（decoder-frame-drop-count/frame-drop-count/vo-delayed-frame-count/estimated-vf-fps 实测有效；mistimed 情境性→N/A）；播放期窗口持续发射；累计取增量（换源归零重算）；测试 3 项。
-- [x] 心跳降采样：heartbeat 1Hz + 语义变化（暂停/倍速/属主/媒体源）立即落盘；非心跳来源全量；测试 1 项。
-- [x] 进入路径（dev 源码 5 轮真机，工程副本+真实 18.4GB 代理复用）：recovery 438-710→12-114ms；review_model_build 581-1322→6-24ms（分片总墙钟 ~3.7s 无单段阻塞）；READY/首帧 2.4-3.6s（EXE 上从基线 2.8s 起还会更低）；5 轮无闪退、QTimer 28 稳定、threads 13-14 稳定、close 72-288ms。
-- [x] 动效：面板展开 180ms/收起 150ms（原 240 双态）；滚轮无插值（天然可打断）+触控板 pixelDelta 直通维持；对话框淡入 190ms、按钮反馈 120ms 在带内。
-- [x] FLV 流畅度（源码真机，复用已有 continuous proxy）：正常区间 120s = 0 停顿/0 解码丢帧/60fps vf/0 underrun；跨洞区间 120s（穿 5902-5908 的 4 个 ~1s 联合洞）= 0 停顿、VO drop 6/delayed 4（边界处）、0 underrun；字幕密集段 60s = 0 停顿、advanced/native 双路由活跃。
-- [x] seek：5907/8000/12000/14400 全部 123-393ms 精确到位；**发现并修复"开工程后首 seek 被换绑吞掉"真 bug**（5872→7061/0 两轮复现，修复后五连 seek 全精准）。
-- [x] 回归：触及面 141 项全绿（test_studio_ui 3 失败经 070404f 基线对照为存量；p25_2_12_3 的 waveform_progress_signal 断言为上轮遗留，本轮补齐）。
-- [x] staged EXE：build_desktop_exe -Clean 188s，Git 7f0b653 Dirty=False，Build Truth 632/335/1/4 零差异 errors=0，EXE 12,629,408B SHA256 97456df2…；带洞 FLV 冻结冒烟 5/5 过；已入位 dist/2ByteASR（旧包备份 dist-prev-070404f-prebuild）。
+### 4. FLV 视频轨道无预览缩略图
 
-## Findings
+- **复现**：用户全天会话缩略图相关事件为 **0**。
+- **根因**：打开流程在首绘前设 `thumbnail_requests_enabled=False`（防 ffmpeg 风暴）后，**全代码无恢复点**——整个会话缩略图请求被禁；且缩略图开关重新勾选也不恢复。
+- **修改**：open 收尾（首屏绘制定格后）single-shot 恢复请求并重绘；`toggle_filmstrip` 重新勾选即恢复。
+- **证据**：真实 FLV 副本打开后 **4.3s 内 23 张缩略图送达**（代理解码路径正常）；冻结冒烟不回归。
 
-1. **进入两大块**（用户 EXE 日志 STARTUP_OPERATION 还原）：review_model_build 1322ms（QC 全扫）+ project_recovery 339-710ms（每次为指纹比对完整解析 9MB autosave 候选 + recoverable_autosave 还会再 load 官方一次）。
-2. QC 热点：`segmentation_equivalent`/`normalize_*` 对相同文本对重复求值（等价判定、votes、冲突分类各一遍）→ lru_cache 后全扫 672→334ms，issue 数逐一致（4047/84/0/16/2/792）。
-3. 首帧被 review 阻塞的机制：mpv_loadfile 早已完成，首帧确认走 mpv IPC → GUI 线程被同步 QC 扫描占死 → 分片化（400cue/片 QTimer 链）后无 >150ms 单段。
-4. recovery 双重解析：`recoverable_autosave` 内部 load 官方 + 调用方 load 候选比对指纹。修法：官方对象直传 + autosave 写入时落 `.fingerprint.json` 边车（project_id+content_fingerprint，mtime 新鲜性校验），命中即免解析。
-5. 首 seek 吞 seek 竞态：开工程若未在 open 期完成换绑（冷缓存/代理晚就绪），首个用户 seek 触发 original→proxy 换绑链，而换绑用的 timeline_ms 是跟随定时器未传播的旧播放头 → seek 目标丢失（复现：seek 5872 落 7061/0）。修法：换绑采纳 `_active_seek_trace` 的挂起精确 seek 目标（不能用 visual_position——画布未绑媒时为 0）。
-6. mpv v0.41 属性实测（IPC get_property）：decoder-frame-drop-count/frame-drop-count/vo-delayed-frame-count/estimated-vf-fps 有效；mistimed-frame-count/vsync-jitter 情境性 unavailable；drop-frame-count/vo-drop-frame-count **不存在**。
-7. 测量方法论：MEDIA_CLOCK 心跳只在暂停态发射（播放期走观察者路径），不能当呈现帧率；GUI 停顿用 dispatcher awake→aboutToBlock 忙段（awake 间隔会把空闲当停顿）；呈现帧率以 estimated-vf-fps 为准。
-8. 用户感知"轻微卡顿"在本轮源码测量中未复现（两段 120s+60s 全零停顿）；与用户 EXE 环境的差异点：心跳日志 I/O（已降采样）、进入期后台负载（已分片）。**待用户在全新 EXE 上复验主观感受。**
+### 5. AI 断句不自然（长句粘连/缺句内空格）
 
-## Decisions
+- **必过样例**（真实附件 SRT）：917 `这个直言不讳的说啊其实我想要的是`→拆两条；919 `啊我很喜欢这个角色`→句内一个 U+0020。
+- **修改**（sentence_refine.py + studio_sentence_refine_ui.py）：LLM 只返回**原文字符索引**（split_after_chars/space_after_chars）——字符守恒由构造保证；护栏（越界/尾界/每段≥3 字/语气词白名单单句豁免/space 必须紧跟白名单语气字）；反例保护（好像还不错/这个好厉害/对这个角色很满意/队伍搭配/我喜欢这个角色啊 全拒）；时间分配词级证据优先、占比估算**显式标记**；撤销宏（SpliceCuesCommand 降序下推）；幂等（studio_state.processed_cue_ids）；失败保留原文真实上报；入口=时间轴工具栏"AI 断句"（选中范围试跑/全工程）。
+- **证据**：14/14 测试（917 拆分守恒+单调、919 U+0020、反例×5、真实独立语气词豁免、端到端 fake provider、保存重开空格守恒、SRT 导出空格、页面应用+一步撤销恢复+幂等跳过）。**LLM 真调用与听感未测（无真实调用额度/音频验证）**。
 
-- D1: 删除语义沿用现有单删：仅 unlink .2byteproj + 清 recent_projects；不碰媒体/缓存。
-- D2: 心跳降采样以诊断不丢为界：位置类逐拍收敛为 1Hz，暂停/倍速/属主/换源立即落盘，非心跳来源全量。
-- D3: QC 分片在 GUI 线程（QTimer 链）而非工作线程：QC 是历史敏感路径，token 失效重扫即可保证语义，避免 GIL/并发正确性风险；提供 sync=True 给测试/同步调用方。
-- D4: 指纹边车为旁路文件（`.fingerprint.json`），旧 autosave 无边车时回退全量解析路径，格式兼容。
+## 交付
 
-## Blockers / 待验证
+- staged EXE：Git **969b94b Dirty=False**、SourceSHA `bef759a4…`、646 输入、Build Truth **634/337/1/4 零差异 errors=0**、EXE 12,644,442B SHA `9eac2e29…`；**已入位 dist/2ByteASR**（根启动器不变；旧包 dist-prev-070404f-prebuild 保留）。
+- 冻结验收：带洞 FLV 全链冒烟 5/5（7-8s）；启动冒烟存活+优雅退出。
+- 录屏：`tmp/perf-round-20260918/session-recording.mp4`（39.2s，主页→工程库→打开工程→播放连续跟随→5 连跳转；像素级目检受工具限制，帧带分析确认场景切换）。
+- 宽回归：触及面 83+141 项全绿（分批提交 8 个）。
 
-- 用户真机主观验收：新 EXE（7f0b653）的进入干脆度/动效/预览流畅度；尤其冷缓存首次会话（KI-37 窗口）的首跳转。
-- 帧预算级动效验证（60Hz 16.7ms 停顿统计）未做录屏级审查——本轮以代码时长带+真机无停顿测量代替。
-- 2×/4× 与多轨场景未在本轮重测（1× 全绿后按用户优先级后置）。
+## Blockers / 待验证（诚实边界）
+
+- 用户长会话（小时级）下的跳转迟滞/字幕观感：需新 EXE 真机复验；若仍在，下一轮做会话时长退化专项（内存/缓存/队列堆积采样）。
+- 播放头"视口翻页 vs 播头卡死"的判定基于 dev 源码测量（18Hz）；EXE 同码但未逐帧目检录屏（工具限制）。
+- AI 断句：LLM 真实调用、全工程 96 批次成本、音频停顿证据对齐未跑；917/919 用 fake provider 验证（规则/护栏/管线全真实）。
+- 2×/4×、多轨、拖拽跳转合并未重测。
 
 ## Progress
 
-- 2026-09-18：计划建立；版本/播放源/日志证据核实完成。
-- 2026-09-18 II：A（批量删除）/D1/D2/B（QC 缓存+分片+recovery 边车+换绑吞 seek 修复）/C（面板时长）全部落地；真机验证（进入 5 轮+播放 3 段+seek 5 点）通过；回归 141 绿；EXE 重建入位（Build Truth 零差异+冻结冒烟 5/5）；KI-38 记录。
+- 2026-09-18 III：五项全部处理；8 提交（aa07982 播头/缩略图 → 969b94b）；EXE 重建入位；本计划收口。

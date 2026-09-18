@@ -1,5 +1,15 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-18 III · 工程库懒加载 / 播头连续跟随 / 缩略图恢复点 / AI 断句
+
+**工程库懒加载**：`_rebuild_project_library` 改分批创建（`_LIBRARY_BUILD_BATCH=8`，QTimer(0) 链，`_library_build_generation` 失效旧批次——重建/筛选/切管理态即作废）；封面解码移后台线程（worker 出**目标尺寸 QImage**，`library_cover_ready_signal` 回 GUI `QPixmap.fromImage`，label 注册表按 (path,w,h) 派发，占位先行）；滚动位置跨重建保持；`_library_record_is_empty` 要求 `_summary_loaded`（enrich 成功才置位，解析失败回退记录不得判空=批量删除护栏）。compact 列表仍全量参与搜索/排序（records 级过滤与卡片创建解耦）。
+
+**播放头跟随两层**：`reveal_playhead`（85% 阈值/30% 落位翻页）保留给暂停/seek；播放态走 `follow_playing_playhead`——视口锚定播头 35% 连续微滚（漂移 <0.4% 视口不重绘，scrub/pan 抓取不抢回）。"6 秒一跳"的判定方法：先实测 `_apply_project_playhead` 调用间隔（18Hz 健康）再区分视口策略——播头链（position_changed→16ms flush timer→apply）勿动。
+
+**缩略图使能恢复点**：打开流程 `thumbnail_requests_enabled=False`（首绘防 ffmpeg 风暴）后必须恢复——open 收尾 single-shot 恢复+update；`toggle_filmstrip` 重新勾选亦恢复。缺失该恢复点=整个会话 0 缩略图请求（无报错、无事件，只能靠 trace 断点发现）。
+
+**AI 断句/句内节奏**：`sentence_refine.py`——LLM 只返回**原文字符索引**（`split_after_chars[i]`=第 i 字符后切分，边界 i+1；尾字符后禁止）；字符守恒由构造保证；护栏=每段≥3 字（白名单语气词独立单句豁免）+space 必须紧跟白名单语气字+越界/尾界拒绝；时间分配 `_word_evidence_for_cue`（工程 asr_evidence 词级）优先，占比兜底且 `estimated_timing` 显式标记并写 studio_state 提示。应用侧 `studio_sentence_refine_ui.py`：QThread worker→`_apply_sentence_refine` 按**索引降序**下推 SpliceCuesCommand（先 splice 会移位后续索引）包撤销宏；幂等=`studio_state.ai_sentence_refine.processed_cue_ids`；入口=时间轴工具栏"AI 断句"（选中范围=字幕表多选∪时间线选段∪当前选中）。
+
 ## 2026-09-18 II · 进入路径分片 QC / recovery 指纹边车 / 换绑采纳挂起 seek / 诊断修正
 
 **进入路径（QC 分片）**：全量 QC 扫描改为 `_start_chunked_qc_scan`——`SubtitleQCEngine.build_context/evaluate_cues`（analyze 复用同实现，逐 cue 结果与同步版逐一致），400 cue/片经单发 QTimer 链在 GUI 线程分批执行；`_qc_scan_token` 失效保证编辑/切工程时旧扫描作废重扫（编辑期小改仍走 analyze_incremental 增量路径，不变）；完成时统一落 `_qc_result/_review_risks_cache/_safe_fix_plan` 并按需刷新 priority/critical 过滤。`_refresh_review_risks(sync=True)` 供测试/同步调用方。动机：同步全扫在首帧前阻塞 1322ms，mpv 已 loadfile 但首帧确认走 GUI 线程 IPC。QC 纯函数（`normalize_candidate_text`/`segmentation_equivalent`）加有界 lru_cache——同一文本对在等价判定/votes/冲突分类被重复求值，真实工程全扫 672→334ms。
