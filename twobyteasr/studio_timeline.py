@@ -688,6 +688,25 @@ class WaveformTimeline(QWidget):
         self.set_visible_window(target, self.visible_duration_ms)
         return True
 
+    def follow_playing_playhead(self, milliseconds: int) -> bool:
+        """播放态连续跟随：播头锚定视口 ~35%，按 tick 微滚视口。
+
+        2026-09-18 III：翻页跟随（85% 阈值/30% 落位）在放大的视口（约
+        10-12s 宽）下每 ~6s 跳一页——用户感知为"时间轴每 6 秒才更新一次，
+        没有实时跟随"。播放期间视口与播头一起平推（每 tick 一步 tick 步长，
+        缓存栅格平移绘制）；亚阈值漂移不重绘。暂停/seek 仍走 reveal 翻页
+        （单次跳转），用户抓取滚动条/平移时不抢回。
+        """
+        if getattr(self, "_scrub_drag", False) or getattr(self, "_pan_drag", None):
+            return False
+        anchor = round(self.visible_duration_ms * 0.35)
+        target_left = int(milliseconds) - anchor
+        # 漂移小于视口 0.4%（亚像素）不触发重绘
+        if abs(target_left - self.visible_start_ms) < max(1, self.visible_duration_ms // 250):
+            return False
+        self.set_visible_window(target_left, self.visible_duration_ms)
+        return True
+
     def set_tool_mode(self, mode: str) -> None:
         normalized = mode if mode in {"razor", "merge"} else "selection"
         if normalized == self.tool_mode:

@@ -845,6 +845,18 @@ class StudioProjectController:
         # to be an untracked zero-timer AFTER UI_READY, blocking first play.
         yield '建立首屏索引'
         deferred_open_analysis()
+
+        def _rearm_timeline_thumbnails() -> None:
+            # 2026-09-18 III：打开路径在首绘前禁用了缩略图请求（防 ffmpeg
+            # 风暴），但此前没有任何恢复点——整个会话轨道缩略图零请求（用户
+            # "FLV 视频轨道没有预览缩略图"，全天日志 0 缩略图事件）。首屏
+            # 已绘制定格，此处恢复请求并重绘一次让可见段开始生成。
+            timeline = getattr(page, "timeline", None)
+            if timeline is not None and page.project is not None:
+                timeline.thumbnail_requests_enabled = True
+                timeline.update()
+
+        single_shot_fn(0, _rearm_timeline_thumbnails)
         # Project cover generation belongs to media ingest/project library,
         # never the Studio open path.
         single_shot_fn(

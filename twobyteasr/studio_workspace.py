@@ -887,6 +887,7 @@ class StudioWorkspaceBuilder:
             page.timeline.filmstrip_visible=bool(checked)
             if page.project:page.project.studio_state['video_thumbnails_visible']=bool(checked)
             if not checked:page.timeline._thumbnails.set_view([])
+            else: page.timeline.thumbnail_requests_enabled = True  # 重新勾选即恢复请求（2026-09-18 III：打开路径会临时禁用）
             page.timeline.update()
         page.filmstrip_toggle.toggled.connect(toggle_filmstrip)
         timeline_toolbar.addWidget(page.filmstrip_toggle)

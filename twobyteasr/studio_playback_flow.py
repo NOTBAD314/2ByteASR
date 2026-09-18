@@ -218,7 +218,12 @@ class StudioPlaybackFlowMixin:
         if (self.follow_playhead_toggle.isChecked() and not self._editing_has_focus()
                 and not getattr(self.timeline, '_scrub_drag', False)
                 and not getattr(self.timeline, '_pan_drag', None)):
-            self.timeline.reveal_playhead(milliseconds)
+            # 播放态连续微滚跟随（2026-09-18 III：翻页跟随在窄视口下每 ~6s
+            # 跳一页=用户"时间轴 6 秒一跳"）；暂停/seek 保持单次翻页 reveal。
+            if not bool(getattr(self.video, "_paused", True)):
+                self.timeline.follow_playing_playhead(milliseconds)
+            else:
+                self.timeline.reveal_playhead(milliseconds)
         duration = timeline_duration_ms(self.project) if self.project else 0
         self._sync_timeline_duration_label(duration)
         if duration and not self.position_slider.isSliderDown():
@@ -570,6 +575,12 @@ class StudioPlaybackFlowMixin:
         )
         advanced = canonical_advanced or compositor_promotion
         self.video.set_native_subtitle_visible(not advanced)
+        if advanced and cue is not None:
+            # 2026-09-18 III：跳转目标是 advanced cue 时在 seek 当拍就预约其
+            # 视觉渲染——此前要等 playhead tick 链经 ensure_active 才排程，
+            # 冷 cue 多付一段 tick+排程空转（用户"跳转后字幕 1-2s 才对"）。
+            # _schedule_advanced_preview 按 identity 去重，±3s 连点同 cue 只排一次。
+            self._schedule_advanced_preview(payload, force=False, queue_fidelity=False)
         self._studio_trace(
             "ROUTE_PREPARE",
             cue_id=cue.id if cue is not None else "",
