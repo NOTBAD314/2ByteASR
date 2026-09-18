@@ -40,10 +40,24 @@
 - test_studio_cue_controller 2 失败（_delete_current 局部 import / 10k 事务）为 HEAD 存量，与本轮无关。
 - 用户全局默认 AI=gemini HTTP（无服务端搜索）→ 页面能力圆点如实显示"○ 无服务端搜索"，切换到 Grok Account 即点亮——符合"明确显示缺少哪项能力"要求。
 
+## 2026-09-18 VI 真实联网轮（fd2dc89+786e20d，EXE 已重建入位）
+
+上一节的两项未验证已闭环：
+
+- **真实联网检索已完成**（Grok grok-4.6 oauth + Antigravity gemini-3.8-flash-high 双路线，证据=CLI 真实工具结果包）。四轮迭代修复：agy stdin 前缀禁工具子句（enable_search 静默失效根因）、输出预算 120词/4k→64词/16k（模型曾丢弃全部来源字段）、sources 字符串数组双形态解析、prompt 版本新增优先+来源必填。
+- **冻结 EXE 真实联网闭环**：`--glossary-update-self-test` 无头入口（786e20d），终末地 62 候选 62 官方/社区来源、296s、exit-0。
+- 质量评估（固定基准 tmp/glossary-live-round/baselines.json，评估前固定）：绝区零 官方角色 59/60、**实装新增 7/7、未实装 0 泄漏**（塞维里安/菲欧妮 3.3 实装经核实排除出基准，软件行为正确）、核心机制 18/20、社区 6/6；原神 7.0 实装 2/2、**未实装预告 0 泄漏**、650→750 增量安全（既有纠错保留）；终末地 近期 3/4（提弗洛斯缺）。来源抽查 6/7 页面核对支持、1 条反爬降档 fetchable_unconfirmed。
+- 产品闭环 UI 7/7（真实点击：选AI→能力点亮→更新→预览63行→应用→主表1→133→canonical 64→撤销132条精确回退→全局AI未动）。
+- 失败注入 7 项（坏JSON/429/批中断盘/空增量/部分无来源/取消/批量隔离）+ 局部回归 10 文件 108/108 分文件全绿。
+- 隔离与保护：子进程 LOCALAPPDATA 四路径核验；真实词库前后 sha256+逐字段一致（803 映射）；测试隔离缺口两处修补（apply 会话历史曾写真实目录，已清理+patch）。
+- Provider 结论：A类=Grok CLI/antigravity CLI；bailian 密钥 401（真实认证失效，待用户处理）；Gemini HTTP 无密钥；deepseek/openai 无服务端搜索（C类）。
+- 台账：tmp/glossary-live-round/call-ledger.jsonl（Grok 全量更新 ~$0.47/次实测一次，冻结自检费用未回传标 unknown）。
+- EXE：786e20d Dirty=False，Build Truth 638/341/1/4 零差异，12,709,245B / SHA256 `6260aa6492920068b98eeea56831e8ec288e38f0ec42f520a3fd2665a1ea9a2f`；旧包备份 dist-prev-d39bbae-prebuild；运行期残留已清。
+
 ## 未验证（如实声明）
 
-- **真实联网检索未实际执行**：需要用户已登录的 Grok/Antigravity CLI 会话发起一次真实更新（技能侧 search_evidence 门槛与 unsupported_search 分支已由自动化测试锁定，但端到端真实联网+真实模型输出未经人工验收）。
-- EXE 内 AI 更新入口待用户真机点按验证。
+- （2026-09-18 VI 已闭环，见上节。）
+- UI 内点按"联网更新"的用户主观体验（耗时 5-7 分钟/次）待用户真机验收；建议先用批量队列对小词库游戏试跑。
 
 ## Decisions
 
