@@ -418,7 +418,8 @@ class TermLibraryDialog(QWidget):
         self._canonical = canonical
         self._game_identity = game_identity
         self.state = {"game": "", "mappings": [], "builtin_names": [], "loaded": []}
-        self._update_worker = None
+        self._task_manager = None
+        self._task_manager_wired = False
         self._search_visible = False
         self._builtin_expanded = False
         # P0 perf: in-memory cache so switching between games (e.g. 原神 <-> 异环) is instant after first load.
@@ -818,10 +819,19 @@ class TermLibraryDialog(QWidget):
         self.ai_model_combo.setMaximumWidth(190)
         self.ai_model_combo.currentIndexChanged.connect(self._refresh_ai_capability_label)
         ai_row.addWidget(self.ai_model_combo)
+        self.ai_full_button = AnimatedButton("完整建库…")
+        self.ai_full_button.setObjectName("outline")
+        self.ai_full_button.setIcon(_icon("fa5s.book-open", GREEN))
+        self.ai_full_button.setToolTip(
+            "清单式补全：检索官方目录页 → 程序提取名称 → 分批整理 → 社区用语补搜；适合空白/大缺口词库"
+        )
+        self.ai_full_button.clicked.connect(lambda: self._start_ai_update("full"))
+        ai_row.addWidget(self.ai_full_button)
         self.ai_update_button = AnimatedButton("联网更新当前词库")
         self.ai_update_button.setObjectName("primary")
         self.ai_update_button.setIcon(_icon("fa5s.globe", SURFACE))
-        self.ai_update_button.clicked.connect(self._start_ai_update)
+        self.ai_update_button.setToolTip("版本增量：检索最近版本新增与高频术语（单轮，适合已建库词库）")
+        self.ai_update_button.clicked.connect(lambda: self._start_ai_update("incremental"))
         ai_row.addWidget(self.ai_update_button)
         self.ai_batch_button = AnimatedButton("批量更新…")
         self.ai_batch_button.setObjectName("outline")
@@ -833,6 +843,7 @@ class TermLibraryDialog(QWidget):
         self.ai_history_button.clicked.connect(self._open_update_history)
         ai_row.addWidget(self.ai_history_button)
         ai_layout.addLayout(ai_row)
+        self.ai_task_strip = None  # 延迟创建：需要 manager（见 _ensure_task_manager）
         self.ai_update_status = QLabel("")
         self.ai_update_status.setObjectName("termReferencePolicy")
         self.ai_update_status.hide()
@@ -1235,13 +1246,17 @@ class TermLibraryDialog(QWidget):
 
         来源/状态/启用是三个概念：来源标签可叠加（内置参考 + 已确认），
         状态列表达参考/已确认/已隐藏，是否用于本批由底部开关控制。
+        VII 轮：仅差包裹引号的条目（「11号」vs「「11号」」）按归一键合并，
+        别名与主词相同（席德（别名 席德））不再重复展示。
         """
+        from .glossary_skill import quote_normalize_term
+
         game_name = self.state["game"]
         if not game_name:
             return []
         mappings = self.state.get("mappings") or []
         references = self._reference_entries_for_game(game_name)
-        reference_by_name = {entry["name"]: entry for entry in references}
+        reference_by_name = {quote_normalize_term(entry["name"]): entry for entry in references}
         rows: list[dict] = []
         confirmed_names = set()
         for item in mappings:
@@ -1255,13 +1270,18 @@ class TermLibraryDialog(QWidget):
             category = self._mapping_category(item)
             reason = str(item.get("reason", ""))
             updated = str(item.get("updated", ""))
-            if source == target:
-                confirmed_names.add(target)
-                reference = reference_by_name.get(target)
+            if quote_normalize_term(source) == quote_normalize_term(target):
+                target_key = quote_normalize_term(target)
+                confirmed_names.add(target_key)
+                reference = reference_by_name.get(target_key)
                 origin_labels = [origin_label]
                 if reference is not None:
                     origin_labels.append("内置参考")
-                aliases = list(reference.get("aliases", ())) if reference else []
+                aliases = [
+                    alias
+                    for alias in ((reference or {}).get("aliases", ()) or [])
+                    if quote_normalize_term(alias) != target_key
+                ]
                 term_text = target + (f"（别名 {'、'.join(aliases[:3])}）" if aliases else "")
                 rows.append({
                     "term_text": term_text,
@@ -1298,12 +1318,19 @@ class TermLibraryDialog(QWidget):
                     ])),
                     "searchable": f"{source} {target} {category} {origin_label}".lower(),
                 })
+        seen_reference_keys: set[str] = set()
         for entry in references:
             name = entry["name"]
-            if name in confirmed_names:
-                continue  # already shown as a confirmed row with 内置参考 source
+            name_key = quote_normalize_term(name)
+            if name_key in confirmed_names or name_key in seen_reference_keys:
+                continue  # already shown as a confirmed row / 引号变体已合并
+            seen_reference_keys.add(name_key)
             hidden = bool(entry.get("hidden"))
-            aliases = list(entry.get("aliases", ()))
+            aliases = [
+                alias
+                for alias in (entry.get("aliases", ()) or [])
+                if quote_normalize_term(alias) != name_key
+            ]
             term_text = name + (f"（别名 {'、'.join(aliases[:3])}）" if aliases else "")
             rows.append({
                 "term_text": term_text,
@@ -1718,11 +1745,12 @@ class TermLibraryDialog(QWidget):
             self.add_term_button,
             self.smart_build_button,
             self.import_terms,
-            self.ai_update_button,
-            self.ai_batch_button,
             self.ai_history_button,
         ):
             widget.setEnabled(enabled)
+        # AI 更新按钮语义由全局任务管理器推导（VII 轮）：切游戏不得把运行中任务刷没。
+        self._ensure_task_manager()
+        self._refresh_ai_update_buttons()
         is_current = enabled and self._current_game_in_batch()
         self.use_game.setEnabled(enabled and not is_current)
         self.use_game.setText(
@@ -2611,20 +2639,152 @@ class TermLibraryDialog(QWidget):
             settings = settings_with_service_override(settings, service_id, model)
         return settings
 
-    def _set_ai_update_busy(self, busy: bool, note: str = ""):
-        self.ai_update_button.setEnabled(not busy and bool(self.state.get("game")))
-        self.ai_batch_button.setEnabled(not busy)
-        self.ai_update_status.setVisible(bool(note))
-        self.ai_update_status.setText(note)
+    # ------------------------------------------------------------ 任务管理（VII 轮：全局任务状态）
 
-    def _start_ai_update(self):
-        from .glossary_skill import GlossarySearchError, detect_search_capability
-        from .glossary_skill_ui import GlossaryUpdateWorker
+    def _ensure_task_manager(self):
+        """惰性创建应用级任务管理器 + 常驻任务栏（切换词库后状态仍可见）。"""
+        if self._task_manager is None:
+            from .glossary_task_manager import GlossaryUpdateManager
+
+            self._task_manager = GlossaryUpdateManager.instance(self.legacy)
+        if not self._task_manager_wired:
+            manager = self._task_manager
+            manager.task_added.connect(lambda _tid: self._on_task_structure_changed())
+            manager.task_progress.connect(lambda _tid: self._on_task_progress())
+            manager.task_finished.connect(self._on_task_finished)
+            manager.task_failed.connect(self._on_task_failed)
+            self._task_manager_wired = True
+        if self.ai_task_strip is None:
+            from .glossary_skill_ui import GlossaryTaskStrip
+
+            self.ai_task_strip = GlossaryTaskStrip(self._task_manager, self)
+            self.ai_task_strip.request_review.connect(self._on_task_review)
+            self.ai_task_strip.request_cancel.connect(self._on_task_cancel)
+            self.ai_task_strip.request_resume.connect(self._on_task_resume)
+            host = self.ai_update_status.parent()
+            if host is not None:
+                host.layout().insertWidget(host.layout().indexOf(self.ai_update_status), self.ai_task_strip)
+        return self._task_manager
+
+    def _on_task_structure_changed(self):
+        strip = getattr(self, "ai_task_strip", None)
+        if strip is not None:
+            strip.refresh()
+        self._refresh_ai_update_buttons()
+
+    def _on_task_progress(self):
+        strip = getattr(self, "ai_task_strip", None)
+        if strip is not None:
+            strip.refresh()
+
+    def _on_task_cancel(self, task_id: str):
+        manager = self._ensure_task_manager()
+        manager.cancel(task_id)
+
+    def _on_task_resume(self, task_id: str):
+        from .glossary_skill import detect_search_capability
+
+        manager = self._ensure_task_manager()
+        task = manager.get(task_id)
+        if task is None:
+            return
+        settings = self._ai_update_settings()
+        new_id, created = manager.submit(
+            task.game,
+            "full",
+            settings,
+            service_label=str(detect_search_capability(settings).get("service") or ""),
+            model_label=str(detect_search_capability(settings).get("model") or ""),
+            resume_task_id=task_id,
+        )
+        if created:
+            self._show_toast(f"已从检查点继续「{task.game}」完整建库。")
+        else:
+            self._show_toast(f"「{task.game}」已有同模式任务在队列/运行中。")
+
+    def _on_task_review(self, task_id: str):
+        manager = self._ensure_task_manager()
+        task = manager.get(task_id)
+        if task is None:
+            return
+        if task.status == "finished" and task.result:
+            self._open_update_review(task.game, task.result)
+        elif task.status in {"running", "queued"}:
+            self._open_task_candidates(task)
+
+    def _open_task_candidates(self, task):
+        from .glossary_skill_ui import GlossaryTaskCandidatesDialog
+
+        mw = self.owner
+        content = GlossaryTaskCandidatesDialog(
+            self.owner, task, mw._modal_host.body if hasattr(mw, "_modal_host") else self
+        )
+        if hasattr(mw, "_modal_host"):
+            mw._modal_host.show_content(
+                content,
+                title=f"实时候选｜{task.game}",
+                size=(900, 620),
+                min_size=(640, 420),
+            )
+
+    def _on_task_finished(self, task_id: str, game: str, result):
+        self._on_task_structure_changed()
+        diffs = (result or {}).get("diffs", ()) or ()
+        new = sum(1 for d in diffs if getattr(d, "change_type", "") == "new")
+        alias = sum(1 for d in diffs if getattr(d, "change_type", "") == "alias_supplement")
+        mode_label = "完整建库" if (result or {}).get("mode") == "full" else "更新"
+        if game == self.state.get("game"):
+            self._open_update_review(game, result)
+            self._show_toast(f"「{game}」{mode_label}完成：新增候选 {new} · 别名补充 {alias}。")
+        else:
+            # 归属正确：无论当前页选中哪个游戏，完成提示都指向任务自己的游戏。
+            self._show_toast(
+                f"「{game}」{mode_label}完成：新增候选 {new} · 别名补充 {alias}（在任务栏点「查看」审阅）。"
+            )
+
+    def _on_task_failed(self, task_id: str, game: str, code: str, message: str):
+        self._on_task_structure_changed()
+        if code == "cancelled":
+            self._show_toast(f"「{game}」更新已取消（已完成批次保留在检查点）。")
+            return
+        self.ai_update_status.setText(f"「{game}」更新失败（{code}）：{message}")
+        self.ai_update_status.show()
+        self._show_toast(f"「{game}」更新失败：{message[:80]}")
+
+    def _refresh_ai_update_buttons(self):
+        """按钮语义由全局任务状态推导，不再被 refresh_current_game 重置。"""
+        manager = self._task_manager
+        if manager is None:
+            has_game = bool(self.state.get("game"))
+            self.ai_update_button.setEnabled(has_game)
+            self.ai_full_button.setEnabled(has_game)
+            self.ai_batch_button.setEnabled(has_game)
+            return
+        game = self.state.get("game")
+        pending = manager.pending_for_game(game) if game else None
+        self.ai_update_button.setEnabled(bool(game))
+        self.ai_full_button.setEnabled(bool(game))
+        if pending is not None:
+            label = "更新中（查看任务）" if pending.status == "running" else "已排队（查看任务）"
+            # 只改同模式按钮；另一模式仍可发起（提交后进队列）
+            if pending.mode == "full":
+                self.ai_full_button.setText(label)
+                self.ai_update_button.setText("联网更新当前词库")
+            else:
+                self.ai_update_button.setText(label)
+                self.ai_full_button.setText("完整建库…")
+        else:
+            self.ai_update_button.setText("联网更新当前词库")
+            self.ai_full_button.setText("完整建库…")
+
+    def _start_ai_update(self, mode: str = "incremental"):
+        from .glossary_skill import detect_search_capability
 
         game_name = self.state.get("game", "")
         if not game_name:
             self._show_toast("请先选择要更新的游戏词库。")
             return
+        manager = self._ensure_task_manager()
         settings = self._ai_update_settings()
         capability = detect_search_capability(settings)
         if not capability["provider_search"]:
@@ -2633,35 +2793,24 @@ class TermLibraryDialog(QWidget):
                 "请在左侧选择 Grok/Antigravity CLI 或百炼；或使用智能建词的本地资料整理。"
             )
             return
-        if self._update_worker is not None and self._update_worker.isRunning():
-            self._show_toast("已有更新任务在运行。")
+        task_id, created = manager.submit(
+            game_name,
+            mode,
+            settings,
+            service_label=str(capability.get("service") or ""),
+            model_label=str(capability.get("model") or ""),
+        )
+        if not created:
+            # 同游戏+同模式去重：点击直接带用户去看任务，而不是抛一句"已有任务"。
+            task = manager.get(task_id)
+            if task is not None and task.status == "finished" and task.result:
+                self._open_update_review(task.game, task.result)
+            elif task is not None:
+                self._open_task_candidates(task)
             return
-        stage_labels = {
-            "检索来源": "检索来源", "提取候选": "读取资料 / 提取候选", "去重/比较": "去重 / 与现有词库比较",
-        }
-        self._set_ai_update_busy(True, f"[{game_name}] 检索来源…（联网调用所选 AI，可能需要数分钟）")
-
-        def on_stage(stage: str, note: str):
-            self._set_ai_update_busy(True, f"[{game_name}] {stage_labels.get(stage, stage)} {note}".rstrip() + "…")
-
-        def on_diff(_game, result):
-            self._set_ai_update_busy(False)
-            self._open_update_review(game_name, result)
-
-        def on_failed(_game, code: str, message: str):
-            self._set_ai_update_busy(False)
-            if code == "cancelled":
-                self._show_toast("已取消本次更新。")
-                return
-            self.ai_update_status.setText(f"更新失败（{code}）：{message}")
-            self.ai_update_status.show()
-            self._show_toast(f"更新失败：{message[:80]}")
-
-        self._update_worker = GlossaryUpdateWorker(self.legacy, game_name, settings, self)
-        self._update_worker.stage_changed.connect(on_stage)
-        self._update_worker.finished_diff.connect(on_diff)
-        self._update_worker.failed.connect(on_failed)
-        self._update_worker.start()
+        mode_label = "完整建库（清单式分批）" if mode == "full" else "版本增量更新"
+        self._show_toast(f"「{game_name}」{mode_label}已提交。切到其它词库也能在任务栏看到进度。")
+        self._on_task_structure_changed()
 
     def _open_update_review(self, game_name: str, result):
         from .glossary_skill_ui import GlossaryUpdateReviewDialog
@@ -2684,8 +2833,8 @@ class TermLibraryDialog(QWidget):
             mw._modal_host.show_content(
                 content,
                 title=f"联网更新预览｜{game_name}",
-                size=(860, 640),
-                min_size=(640, 480),
+                size=(1180, 760),
+                min_size=(900, 600),
             )
         else:
             from twobyteasr.main_ui_dialogs import SpringDialog
@@ -2694,7 +2843,7 @@ class TermLibraryDialog(QWidget):
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(content, 1)
-            host.resize(860, 640)
+            host.resize(1180, 760)
             host.show()
 
     def _open_batch_update(self):

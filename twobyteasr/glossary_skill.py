@@ -51,6 +51,13 @@ _ALIASES_TO_KEY = {
     value.casefold(): key for key, value in CATEGORY_LABELS.items()
 }
 
+# 「11号」与「「11号」」这类仅差包裹引号的条目在比对/去重时视为同一个词。
+_QUOTE_WRAP = "「」『』《》〈〉【】[]()（）\"'“”‘’ "
+
+
+def quote_normalize_term(text: str) -> str:
+    return str(text or "").strip().strip(_QUOTE_WRAP).strip()
+
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -254,6 +261,9 @@ class SearchedTerm:
     evidence: str = ""
     version_note: str = ""
     frequency_note: str = ""
+    # 词级证据分级：page_verified=程序抓取的目录/资料页确实包含该词；
+    # sourced=仅模型给出的 URL；community=社区用语（有来源、非官方目录）。
+    verification: str = "none"
 
     @property
     def source_urls(self) -> tuple[str, ...]:
@@ -277,7 +287,9 @@ def normalize_category(raw: str) -> tuple[str, str]:
     return "其他", "other"
 
 
-def normalize_searched_terms(payload: Mapping[str, Any]) -> list[SearchedTerm]:
+def normalize_searched_terms(
+    payload: Mapping[str, Any], *, verification: str = "none"
+) -> list[SearchedTerm]:
     """Parse + validate the AI contract. Bad rows are dropped, never repaired."""
     if not isinstance(payload, dict):
         raise ValueError("AI 返回结果不是 JSON 对象。")
@@ -291,9 +303,10 @@ def normalize_searched_terms(payload: Mapping[str, Any]) -> list[SearchedTerm]:
         if not isinstance(item, dict):
             continue
         term = "".join(str(item.get("term") or "").split()).strip("，,。；;：:")
-        if not (2 <= len(term) <= 18) or term in seen or banned.search(term):
+        key = quote_normalize_term(term)
+        if not (2 <= len(term) <= 18) or key in seen or banned.search(term):
             continue
-        label, key = normalize_category(item.get("category"))
+        label, key_ = normalize_category(item.get("category"))
         aliases = []
         for alias in item.get("aliases", ()) or ():
             alias = "".join(str(alias or "").split())
@@ -322,12 +335,12 @@ def normalize_searched_terms(payload: Mapping[str, Any]) -> list[SearchedTerm]:
         formality = str(item.get("formality") or "official")
         if formality not in {"official", "community"}:
             formality = "official"
-        seen.add(term)
+        seen.add(key)
         result.append(
             SearchedTerm(
                 term=term,
                 category=label,
-                category_key=key,
+                category_key=key_,
                 aliases=tuple(aliases[:8]),
                 priority=priority,
                 formality=formality,
@@ -335,6 +348,7 @@ def normalize_searched_terms(payload: Mapping[str, Any]) -> list[SearchedTerm]:
                 evidence=str(item.get("evidence") or "")[:160],
                 version_note=str(item.get("version_note") or "")[:80],
                 frequency_note=str(item.get("frequency_note") or "")[:80],
+                verification=verification,
             )
         )
         if len(result) >= MAX_TERMS_PER_UPDATE:
@@ -353,6 +367,8 @@ class TermDiff:
     detail: str = ""
     suggested_aliases: tuple[str, ...] = ()
     checked_by_default: bool = True
+    # 候选词同时是其它游戏词库的规范词（如"马娘"）——不自动采用，提示用户确认归属。
+    cross_game: bool = False
 
 
 def diff_term_updates(
@@ -361,26 +377,30 @@ def diff_term_updates(
     existing_terms: list[str],
     confirmed_pairs: list[tuple[str, str]],
     excluded_terms: list[str],
+    cross_game_terms: list[str] | None = None,
 ) -> list[TermDiff]:
-    existing = {str(term) for term in existing_terms}
+    existing = {quote_normalize_term(term) for term in existing_terms}
     existing_aliases: dict[str, set[str]] = {}
     for source, target in confirmed_pairs:
-        if source != target:
-            existing_aliases.setdefault(target, set()).add(source)
-    excluded = {str(term) for term in excluded_terms}
-    confirmed_targets = {target for _source, target in confirmed_pairs}
+        if quote_normalize_term(source) != quote_normalize_term(target):
+            existing_aliases.setdefault(quote_normalize_term(target), set()).add(
+                quote_normalize_term(source)
+            )
+    excluded = {quote_normalize_term(term) for term in excluded_terms}
+    cross_game = {quote_normalize_term(term) for term in (cross_game_terms or ())}
     diffs: list[TermDiff] = []
     for candidate in candidates:
-        if candidate.term in excluded:
+        norm = quote_normalize_term(candidate.term)
+        if norm in excluded:
             continue  # 用户隐藏/排除的词不得借 AI 更新复活
         new_aliases = tuple(
             alias
             for alias in candidate.aliases
-            if alias != candidate.term
-            and alias not in existing
-            and alias not in existing_aliases.get(candidate.term, set())
+            if quote_normalize_term(alias) != norm
+            and quote_normalize_term(alias) not in existing
+            and quote_normalize_term(alias) not in existing_aliases.get(norm, set())
         )
-        if candidate.term in existing:
+        if norm in existing:
             if new_aliases:
                 diffs.append(
                     TermDiff(
@@ -406,8 +426,12 @@ def diff_term_updates(
         # 与用户确认数据的冲突：AI 别名指向的规范词与已确认纠错矛盾
         conflict_with = ""
         for alias in (candidate.term, *candidate.aliases):
+            alias_norm = quote_normalize_term(alias)
             for source, target in confirmed_pairs:
-                if source == alias and target != candidate.term and target in confirmed_targets:
+                if (
+                    quote_normalize_term(source) == alias_norm
+                    and quote_normalize_term(target) != norm
+                ):
                     conflict_with = f"与已确认纠错 {source}→{target} 冲突"
                     break
             if conflict_with:
@@ -423,6 +447,7 @@ def diff_term_updates(
                 )
             )
             continue
+        cross_flag = norm in cross_game
         diffs.append(
             TermDiff(
                 change_type="new",
@@ -430,9 +455,12 @@ def diff_term_updates(
                 detail=(
                     f"{candidate.category} · {'核心' if candidate.priority == 'core' else '推荐' if candidate.priority == 'recommended' else '可选'}"
                     + (" · 社区俗称" if candidate.formality == "community" else "")
+                    + (" · 跨游戏同名，需人工确认归属" if cross_flag else "")
                 ),
                 suggested_aliases=new_aliases,
-                checked_by_default=candidate.priority in {"core", "recommended"},
+                checked_by_default=candidate.priority in {"core", "recommended"}
+                and not cross_flag,
+                cross_game=cross_flag,
             )
         )
     return diffs

@@ -3,19 +3,23 @@
 from __future__ import annotations
 
 from typing import Any, Mapping
+from urllib.parse import urlparse
 
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, Qt, QThread, Signal, QTimer
 from PySide6.QtWidgets import (
-    QCheckBox,
+    QAbstractItemView,
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QHeaderView,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
     QPushButton,
     QSizePolicy,
+    QTableView,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -170,65 +174,366 @@ class BatchGlossaryUpdateWorker(QThread):
         self.queue_finished.emit({"done": done, "failed": failed, "skipped": skipped})
 
 
+_CHANGE_GROUP_ORDER = (
+    ("new", "新增词条"),
+    ("alias_supplement", "别名补充"),
+    ("conflict", "与已确认数据冲突"),
+    ("unverifiable", "暂不能核实（无来源）"),
+)
+
+_CATEGORY_SORT = {
+    "角色": 0, "技能": 1, "装备": 2, "物品": 2, "Boss": 3, "地点": 3,
+    "阵营": 3, "机制": 4, "活动": 5, "货币": 5, "玩家用语": 6, "其他": 9,
+}
+_PRIORITY_SORT = {"core": 0, "recommended": 1, "optional": 2}
+
+_VERIFICATION_LABELS = {
+    "page_verified": "✓ 页面核对",
+    "sourced": "URL 来源",
+    "community": "社区来源",
+    "none": "—",
+}
+
+
+def _site_label(url: str) -> str:
+    try:
+        host = urlparse(str(url)).netloc.lower().removeprefix("www.")
+    except Exception:
+        host = ""
+    return host or "来源"
+
+
+class DiffTableModel(QAbstractTableModel):
+    """预览主表：Model-View（几百行不再逐行 setCellWidget），筛选/排序在模型层。"""
+
+    HEADERS = ("", "词条", "分类", "变化", "核对", "来源", "优先")
+    COLUMN_TERM, COLUMN_CATEGORY, COLUMN_CHANGE, COLUMN_VERIFY, COLUMN_SOURCE, COLUMN_PRIORITY = 1, 2, 3, 4, 5, 6
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._diffs: list = []
+        self._checked: set[int] = set()
+        self._view: list[int] = []          # 行 → self._diffs 下标
+        self._change_filter = "all"
+        self._category_filter = "all"
+        self._text = ""
+
+    # ------------------------------------------------------------ 数据
+    def set_diffs(self, diffs: list) -> None:
+        self.beginResetModel()
+        order = {key: index for index, (key, _label) in enumerate(_CHANGE_GROUP_ORDER)}
+        self._diffs = sorted(
+            diffs,
+            key=lambda d: (
+                order.get(getattr(d, "change_type", ""), 9),
+                _CATEGORY_SORT.get(getattr(d.term, "category", ""), 9),
+                _PRIORITY_SORT.get(getattr(d.term, "priority", ""), 9),
+                getattr(d.term, "term", ""),
+            ),
+        )
+        self._checked = {
+            index
+            for index, diff in enumerate(self._diffs)
+            if getattr(diff, "checked_by_default", False)
+        }
+        self._rebuild_view()
+        self.endResetModel()
+
+    def append_diffs(self, diffs: list) -> None:
+        """实时候选：增量追加（保持滚动位置由调用方处理）。"""
+        known = {getattr(d.term, "term", "") for d in self._diffs}
+        fresh = [d for d in diffs if getattr(d.term, "term", "") not in known]
+        if not fresh:
+            return
+        self.beginInsertRows(QModelIndex(), len(self._view), len(self._view) + len(fresh) - 1)
+        self._diffs.extend(fresh)
+        for offset, diff in enumerate(fresh):
+            index = len(self._diffs) - len(fresh) + offset
+            if getattr(diff, "checked_by_default", False):
+                self._checked.add(index)
+        self._rebuild_view()
+        self.endInsertRows()
+
+    def diffs(self) -> list:
+        return list(self._diffs)
+
+    def row_diff(self, row: int):
+        if 0 <= row < len(self._view):
+            return self._diffs[self._view[row]]
+        return None
+
+    def categories(self) -> list[str]:
+        seen: dict[str, None] = {}
+        for diff in self._diffs:
+            seen.setdefault(getattr(diff.term, "category", "其他"), None)
+        return list(seen)
+
+    # ------------------------------------------------------------ 筛选
+    def set_filters(self, change: str = "all", category: str = "all", text: str = "") -> None:
+        self._change_filter = change
+        self._category_filter = category
+        self._text = str(text or "").strip().casefold()
+        self.beginResetModel()
+        self._rebuild_view()
+        self.endResetModel()
+
+    def _rebuild_view(self) -> None:
+        self._view = []
+        for index, diff in enumerate(self._diffs):
+            change = getattr(diff, "change_type", "")
+            if self._change_filter == "cross" and not getattr(diff, "cross_game", False):
+                continue
+            if self._change_filter not in {"all", "cross"} and change != self._change_filter:
+                continue
+            if self._category_filter != "all" and getattr(diff.term, "category", "") != self._category_filter:
+                continue
+            if self._text:
+                haystack = " ".join(
+                    [
+                        getattr(diff.term, "term", ""),
+                        " ".join(getattr(diff.term, "aliases", ()) or ()),
+                        getattr(diff.term, "evidence", ""),
+                    ]
+                ).casefold()
+                if self._text not in haystack:
+                    continue
+            self._view.append(index)
+
+    # ------------------------------------------------------------ Qt 模型
+    def rowCount(self, parent=QModelIndex()):
+        return 0 if parent.isValid() else len(self._view)
+
+    def columnCount(self, parent=QModelIndex()):
+        return len(self.HEADERS)
+
+    def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
+        if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
+            return self.HEADERS[section]
+        return None
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        if not index.isValid():
+            return None
+        diff = self.row_diff(index.row())
+        if diff is None:
+            return None
+        column = index.column()
+        term = diff.term
+        if role == Qt.ItemDataRole.CheckStateRole and column == 0:
+            row_index = self._view[index.row()]
+            return Qt.CheckState.Checked if row_index in self._checked else Qt.CheckState.Unchecked
+        if role != Qt.ItemDataRole.DisplayRole:
+            if role == Qt.ItemDataRole.ToolTipRole and column in (self.COLUMN_TERM, self.COLUMN_SOURCE, self.COLUMN_CHANGE):
+                return self._tooltip_for(diff)
+            return None
+        if column == self.COLUMN_TERM:
+            text = term.term
+            if term.aliases:
+                text += f"（别名 {'、'.join(term.aliases[:3])}）"
+            if getattr(diff, "cross_game", False):
+                text += "  ⚠跨游戏"
+            return text
+        if column == self.COLUMN_CATEGORY:
+            return term.category
+        if column == self.COLUMN_CHANGE:
+            labels = dict(_CHANGE_GROUP_ORDER)
+            return labels.get(diff.change_type, diff.change_type)
+        if column == self.COLUMN_VERIFY:
+            return _VERIFICATION_LABELS.get(getattr(term, "verification", "none"), "—")
+        if column == self.COLUMN_SOURCE:
+            urls = term.source_urls
+            if not urls:
+                return "无"
+            sites = list(dict.fromkeys(_site_label(url) for url in urls))
+            return f"{'、'.join(sites[:2])} ×{len(urls)}"
+        if column == self.COLUMN_PRIORITY:
+            return {"core": "核心", "recommended": "推荐", "optional": "可选"}.get(term.priority, term.priority)
+        return None
+
+    def setData(self, index, value, role=Qt.ItemDataRole.EditRole):
+        if not index.isValid() or role != Qt.ItemDataRole.CheckStateRole or index.column() != 0:
+            return False
+        row_index = self._view[index.row()]
+        try:
+            state = Qt.CheckState(value) if not isinstance(value, Qt.CheckState) else value
+        except (TypeError, ValueError):
+            state = Qt.CheckState.Unchecked
+        if state == Qt.CheckState.Checked:
+            self._checked.add(row_index)
+        else:
+            self._checked.discard(row_index)
+        self.dataChanged.emit(index, index)
+        return True
+
+    def flags(self, index):
+        flags = Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable
+        if index.column() == 0:
+            flags |= Qt.ItemFlag.ItemIsUserCheckable
+        return flags
+
+    # ------------------------------------------------------------ 勾选
+    def checked_diffs(self) -> list:
+        return [self._diffs[index] for index in sorted(self._checked)]
+
+    def checked_count(self) -> int:
+        return len(self._checked)
+
+    def check_core_verified(self) -> None:
+        """选择已核对的核心词：页面核对/有来源 + 核心/推荐 + 新增/别名，跨游戏除外。"""
+        for index, diff in enumerate(self._diffs):
+            change = getattr(diff, "change_type", "")
+            keep = (
+                change in {"new", "alias_supplement"}
+                and getattr(diff.term, "priority", "") in {"core", "recommended"}
+                and getattr(diff.term, "verification", "none") in {"page_verified", "sourced", "community"}
+                and not getattr(diff, "cross_game", False)
+            )
+            if keep:
+                self._checked.add(index)
+            else:
+                self._checked.discard(index)
+        self.dataChanged.emit(
+            self.index(0, 0), self.index(max(0, len(self._view) - 1), 0)
+        )
+
+    def check_none(self) -> None:
+        self._checked.clear()
+        self.dataChanged.emit(
+            self.index(0, 0), self.index(max(0, len(self._view) - 1), 0)
+        )
+
+    def _tooltip_for(self, diff) -> str:
+        term = diff.term
+        parts = [term.term]
+        if term.aliases:
+            parts.append("别名：" + "、".join(term.aliases))
+        if term.evidence:
+            parts.append("依据：" + term.evidence)
+        if term.version_note:
+            parts.append("版本：" + term.version_note)
+        if term.frequency_note:
+            parts.append("频率：" + term.frequency_note)
+        parts.extend(term.source_urls)
+        return "\n".join(parts)
+
+
 class GlossaryUpdateReviewDialog(QWidget):
-    """Diff preview: 新增 / 别名补充 / 冲突 / 暂不能核实，勾选后应用。"""
+    """Diff 预览（VII 轮重做）：大窗口 + Model-View 主表 + 筛选 + 详情区。
+
+    主表来源列只显示"站点 ×N"短标签，完整 URL 在详情区/tooltip；
+    勾选计数实时更新；支持任务进行中的实时候选视图（apply_locked=True）。
+    """
 
     applied = Signal(str, int, int)  # game, added, duplicates
 
-    CHANGE_GROUP_ORDER = (
-        ("new", "新增词条"),
-        ("alias_supplement", "别名补充"),
-        ("conflict", "与已确认数据冲突"),
-        ("unverifiable", "暂不能核实（无来源）"),
-    )
-
-    def __init__(self, owner, game_name: str, result: Mapping[str, Any], parent=None):
+    def __init__(self, owner, game_name: str, result: Mapping[str, Any], parent=None, *, apply_locked: bool = False):
         super().__init__(parent or owner)
         self.owner = owner
         self.game_name = str(game_name)
         self.result = dict(result)
         self.diffs = list(result.get("diffs", ()))
+        self.apply_locked = apply_locked
         self.setObjectName("glossaryUpdateReview")
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setContentsMargins(16, 14, 16, 12)
         layout.setSpacing(8)
 
+        # ---- 头部
         head = QHBoxLayout()
-        title = QLabel(f"更新预览｜{self.game_name}")
+        mode = str(result.get("mode") or "incremental")
+        title = QLabel(f"{'完整建库' if mode == 'full' else '更新'}预览｜{self.game_name}")
         title.setStyleSheet("font-weight:700; font-size:15px;")
         head.addWidget(title, 1)
         meta_bits = []
+        if result.get("service"):
+            meta_bits.append(str(result["service"]))
         if result.get("model"):
-            meta_bits.append(f"模型：{result['model']}")
+            meta_bits.append(str(result["model"]))
         if result.get("search_evidence"):
             meta_bits.append("已联网核实")
-        elif result.get("searched"):
-            meta_bits.append("资料整理（未声称联网）")
         if result.get("elapsed_seconds") is not None:
             meta_bits.append(f"耗时 {result['elapsed_seconds']}s")
-        meta = QLabel(" · ".join(meta_bits))
+        meta = QLabel(" · ".join(part for part in meta_bits if part))
         meta.setObjectName("muted")
         head.addWidget(meta, 0, Qt.AlignmentFlag.AlignRight)
         layout.addLayout(head)
 
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(["", "词条", "分类", "变化", "来源/依据"])
+        stats = self.result.get("build_stats") or {}
+        if stats:
+            stats_line = (
+                f"版本 {stats.get('current_version') or '未知'} · 目录页 {len(stats.get('catalogs', ()) or ())}"
+                f" · 提取 {stats.get('names_extracted', 0)} 名称 / 已处理 {stats.get('names_processed', 0)}"
+                f" · 页面核对 {stats.get('page_verified', 0)}"
+                + (f" · 截断 {stats.get('names_truncated')}（名称超预算，按类别优先级保留）" if stats.get("names_truncated") else "")
+            )
+            stats_label = QLabel(stats_line)
+            stats_label.setObjectName("muted")
+            stats_label.setWordWrap(True)
+            layout.addWidget(stats_label)
+
+        # ---- 筛选行
+        filters = QHBoxLayout()
+        self.change_filter = QComboBox()
+        self.change_filter.addItem("全部变化", "all")
+        for key, label in _CHANGE_GROUP_ORDER:
+            self.change_filter.addItem(label, key)
+        self.change_filter.addItem("跨游戏标记", "cross")
+        filters.addWidget(self.change_filter)
+        self.category_filter = QComboBox()
+        self.category_filter.addItem("全部分类", "all")
+        filters.addWidget(self.category_filter)
+        self.search_box = QLineEdit()
+        self.search_box.setPlaceholderText("筛选词条 / 别名 / 依据…")
+        filters.addWidget(self.search_box, 1)
+        self.checked_label = QLabel("")
+        self.checked_label.setObjectName("muted")
+        filters.addWidget(self.checked_label)
+        layout.addLayout(filters)
+        self.change_filter.currentIndexChanged.connect(self._apply_filters)
+        self.category_filter.currentIndexChanged.connect(self._apply_filters)
+        self.search_box.textChanged.connect(self._apply_filters)
+
+        # ---- 主表
+        self.model = DiffTableModel(self)
+        self.table = QTableView()
+        self.table.setModel(self.model)
         self.table.verticalHeader().hide()
         self.table.setShowGrid(False)
-        self.table.setSelectionMode(QTableWidget.SelectionMode.NoSelection)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setWordWrap(False)
         header = self.table.horizontalHeader()
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Fixed)
-        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(self.model.COLUMN_TERM, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(self.model.COLUMN_CATEGORY, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(self.model.COLUMN_CHANGE, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(self.model.COLUMN_VERIFY, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(self.model.COLUMN_SOURCE, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(self.model.COLUMN_PRIORITY, QHeaderView.ResizeMode.ResizeToContents)
         self.table.setColumnWidth(0, 34)
-        self.table.setMinimumHeight(320)
+        self.table.setMinimumHeight(300)
+        self.table.selectionModel().currentRowChanged.connect(self._on_row_changed)
         layout.addWidget(self.table, 1)
 
+        # ---- 详情区
+        self.detail = QLabel("")
+        self.detail.setObjectName("muted")
+        self.detail.setWordWrap(True)
+        self.detail.setTextFormat(Qt.TextFormat.RichText)
+        self.detail.setOpenExternalLinks(True)
+        self.detail.setMinimumHeight(52)
+        detail_frame = QFrame()
+        detail_frame.setObjectName("reviewDetail")
+        detail_layout = QVBoxLayout(detail_frame)
+        detail_layout.setContentsMargins(10, 6, 10, 6)
+        detail_layout.addWidget(self.detail)
+        layout.addWidget(detail_frame)
+
+        # ---- 汇总
         group_counts = {
             key: sum(1 for diff in self.diffs if diff.change_type == key)
-            for key, _label in self.CHANGE_GROUP_ORDER
+            for key, _label in _CHANGE_GROUP_ORDER
         }
         if not self.diffs:
             empty = QLabel(
@@ -239,10 +544,9 @@ class GlossaryUpdateReviewDialog(QWidget):
             empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
             empty.setObjectName("muted")
             layout.addWidget(empty, 1)
-
-        summary_bits = [f"候选 {result.get('candidate_count', 0)}"]
+        summary_bits = [f"候选 {self.result.get('candidate_count', 0)}"]
         summary_bits += [
-            f"{label} {group_counts[key]}" for key, label in self.CHANGE_GROUP_ORDER
+            f"{label} {group_counts[key]}" for key, label in _CHANGE_GROUP_ORDER
             if group_counts[key]
         ]
         summary = QLabel("；".join(summary_bits))
@@ -250,17 +554,22 @@ class GlossaryUpdateReviewDialog(QWidget):
         summary.setWordWrap(True)
         layout.addWidget(summary)
 
+        # ---- 按钮
         actions = QHBoxLayout()
-        self.select_all = AnimatedButton("全选安全项")
-        self.select_all.setObjectName("flat")
-        self.select_all.clicked.connect(self._check_safe)
-        actions.addWidget(self.select_all)
+        self.select_core = AnimatedButton("选择已核对的核心词")
+        self.select_core.setObjectName("flat")
+        self.select_core.clicked.connect(self._check_core)
+        actions.addWidget(self.select_core)
         self.select_none = AnimatedButton("全部取消")
         self.select_none.setObjectName("flat")
-        self.select_none.clicked.connect(lambda: self._set_all(False))
+        self.select_none.clicked.connect(lambda: self.model.check_none())
         actions.addWidget(self.select_none)
         actions.addStretch(1)
-        self.cancel_button = QPushButton("取消")
+        if self.apply_locked:
+            lock_note = QLabel("任务仍在进行中——可先筛选查看，结束后才能应用。")
+            lock_note.setObjectName("muted")
+            actions.addWidget(lock_note)
+        self.cancel_button = QPushButton("关闭")
         self.cancel_button.setObjectName("workshopSecondary")
         self.cancel_button.clicked.connect(self._close)
         actions.addWidget(self.cancel_button)
@@ -268,57 +577,72 @@ class GlossaryUpdateReviewDialog(QWidget):
         self.apply_button.setProperty("studioPrimary", True)
         self.apply_button.clicked.connect(self._apply)
         actions.addWidget(self.apply_button)
-        if not self.diffs:
+        if not self.diffs or self.apply_locked:
             self.apply_button.setEnabled(False)
-            self.select_all.setEnabled(False)
+            self.select_core.setEnabled(False)
             self.select_none.setEnabled(False)
         layout.addLayout(actions)
-        self._populate()
 
-    def _populate(self):
-        self.table.setRowCount(0)
-        self._rows: list[tuple[QCheckBox, object]] = []
-        order = {key: index for index, (key, _label) in enumerate(self.CHANGE_GROUP_ORDER)}
-        for diff in sorted(self.diffs, key=lambda d: (order.get(d.change_type, 9), d.term.term)):
-            row = self.table.rowCount()
-            self.table.insertRow(row)
-            box = QCheckBox()
-            box.setChecked(diff.checked_by_default)
-            box_widget = QWidget()
-            box_layout = QHBoxLayout(box_widget)
-            box_layout.setContentsMargins(0, 0, 0, 0)
-            box_layout.addWidget(box, 0, Qt.AlignmentFlag.AlignCenter)
-            self.table.setCellWidget(row, 0, box_widget)
-            term_text = diff.term.term
-            if diff.term.aliases:
-                term_text += f"（别名 {'、'.join(diff.term.aliases[:3])}）"
-            self.table.setItem(row, 1, QTableWidgetItem(term_text))
-            self.table.setItem(row, 2, QTableWidgetItem(diff.term.category))
-            change_labels = dict(self.CHANGE_GROUP_ORDER)
-            detail = f"{change_labels.get(diff.change_type, diff.change_type)}：{diff.detail}"
-            self.table.setItem(row, 3, QTableWidgetItem(detail))
-            source_bits = [diff.term.evidence] if diff.term.evidence else []
-            source_bits.extend(diff.term.source_urls[:2])
-            if diff.term.frequency_note:
-                source_bits.append(f"频率：{diff.term.frequency_note}")
-            if diff.term.version_note:
-                source_bits.append(f"版本：{diff.term.version_note}")
-            source_item = QTableWidgetItem("\n".join(part for part in source_bits if part))
-            source_item.setToolTip("\n".join(diff.term.source_urls))
-            self.table.setItem(row, 4, QTableWidgetItem(source_item))
-            self._rows.append((box, diff))
-        self.table.resizeRowsToContents()
+        self.model.set_diffs(self.diffs)
+        self.model.dataChanged.connect(lambda *_a: self._refresh_checked_label())
+        for category in self.model.categories():
+            self.category_filter.addItem(category, category)
+        self._refresh_checked_label()
+        if self.diffs:
+            self.table.selectRow(0)
 
-    def _set_all(self, checked: bool):
-        for box, _diff in self._rows:
-            box.setChecked(checked)
+    # ------------------------------------------------------------ 交互
+    def _apply_filters(self, *_args):
+        self.model.set_filters(
+            change=str(self.change_filter.currentData() or "all"),
+            category=str(self.category_filter.currentData() or "all"),
+            text=self.search_box.text(),
+        )
 
-    def _check_safe(self):
-        for box, diff in self._rows:
-            box.setChecked(diff.checked_by_default)
+    def _on_row_changed(self, current, _previous):
+        diff = self.model.row_diff(current.row()) if current.isValid() else None
+        if diff is None:
+            self.detail.setText("")
+            return
+        term = diff.term
+        bits = [f"<b>{term.term}</b>"]
+        if term.aliases:
+            bits.append("别名：" + "、".join(term.aliases))
+        priority_label = {"core": "核心", "recommended": "推荐", "optional": "可选"}.get(
+            term.priority, term.priority
+        )
+        bits.append(f"{term.category} · {priority_label}")
+        if term.evidence:
+            bits.append("依据：" + term.evidence)
+        if term.version_note:
+            bits.append("版本：" + term.version_note)
+        if term.frequency_note:
+            bits.append("频率：" + term.frequency_note)
+        labels = dict(_CHANGE_GROUP_ORDER)
+        bits.append(labels.get(diff.change_type, diff.change_type) + (" · ⚠跨游戏同名" if getattr(diff, "cross_game", False) else ""))
+        links = [
+            f'<a href="{url}" style="color:#7ab0ff">{_site_label(url)}：{url}</a>'
+            for url in term.source_urls
+        ]
+        if links:
+            bits.append("<br>".join(links))
+        self.detail.setText("<br>".join(bits))
+
+    def _check_core(self):
+        self.model.check_core_verified()
+        self._refresh_checked_label()
+
+    def _refresh_checked_label(self):
+        total = self.model.rowCount()
+        checked = self.model.checked_count()
+        self.checked_label.setText(f"已勾选 {checked}/{total}")
+        if not self.apply_locked:
+            self.apply_button.setText(f"应用所选（{checked}）" if checked else "应用所选")
 
     def _apply(self):
-        selected = [diff for box, diff in self._rows if box.isChecked()]
+        if self.apply_locked:
+            return
+        selected = self.model.checked_diffs()
         if not selected:
             return
         session = apply_term_updates(
@@ -334,6 +658,85 @@ class GlossaryUpdateReviewDialog(QWidget):
             session.get("duplicates", 0),
         )
         self._close()
+
+    def _close(self):
+        host = getattr(self.owner, "_modal_host", None)
+        if host is not None:
+            try:
+                host.hide_content()
+                return
+            except Exception:
+                pass
+        self.hide()
+
+
+class GlossaryTaskCandidatesDialog(QWidget):
+    """任务进行中的实时候选视图（只读，任务结束后由正式预览接管）。"""
+
+    def __init__(self, owner, task, parent=None):
+        super().__init__(parent or owner)
+        self.owner = owner
+        self.task = task
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(16, 14, 16, 12)
+        layout.setSpacing(8)
+        head = QHBoxLayout()
+        title = QLabel(f"实时候选｜{task.game} · {task.mode_label}")
+        title.setStyleSheet("font-weight:700; font-size:15px;")
+        head.addWidget(title, 1)
+        self.stage_label = QLabel("")
+        self.stage_label.setObjectName("muted")
+        head.addWidget(self.stage_label, 0, Qt.AlignmentFlag.AlignRight)
+        layout.addLayout(head)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["词条", "分类", "别名", "优先", "来源"])
+        self.table.verticalHeader().hide()
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
+        self.table.setWordWrap(False)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
+        layout.addWidget(self.table, 1)
+        hint = QLabel("任务进行中——以下为已到手的候选快照；全部批次完成后打开正式预览应用。")
+        hint.setObjectName("muted")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        close = QPushButton("关闭")
+        close.setObjectName("workshopSecondary")
+        close.clicked.connect(self._close)
+        row = QHBoxLayout()
+        row.addStretch(1)
+        row.addWidget(close)
+        layout.addLayout(row)
+        self._populate()
+
+    def refresh(self):
+        self.stage_label.setText(self.task.progress_line())
+        self._populate()
+
+    def _populate(self):
+        snapshot = getattr(self.task, "partial_candidates", ()) or ()
+        self.table.setRowCount(0)
+        for item in snapshot:
+            row = self.table.rowCount()
+            self.table.insertRow(row)
+            self.table.setItem(row, 0, QTableWidgetItem(str(item.get("term") or "")))
+            self.table.setItem(row, 1, QTableWidgetItem(str(item.get("category") or "")))
+            self.table.setItem(
+                row, 2, QTableWidgetItem("、".join(item.get("aliases", ()) or ())[:60])
+            )
+            self.table.setItem(
+                row, 3,
+                QTableWidgetItem(
+                    {"core": "核心", "recommended": "推荐", "optional": "可选"}.get(
+                        str(item.get("priority") or ""), str(item.get("priority") or "")
+                    )
+                ),
+            )
+            sources = item.get("sources", ()) or ()
+            sites = list(dict.fromkeys(_site_label(str(s.get("url") or "")) for s in sources if s.get("url")))
+            self.table.setItem(row, 4, QTableWidgetItem(f"{'、'.join(sites[:2])} ×{len(sources)}" if sites else "无"))
 
     def _close(self):
         host = getattr(self.owner, "_modal_host", None)
@@ -538,3 +941,144 @@ class BatchUpdateDialog(QWidget):
             f" · 跳过 {summary.get('skipped', 0)}。已应用项已入库；待审阅项可重新单独更新查看。"
         )
         self.batch_finished.emit(summary)
+
+
+class GlossaryTaskStrip(QWidget):
+    """术语库页常驻任务栏：运行中/排队任务持续可见（真实进度），完成后保留可查看。"""
+
+    request_review = Signal(str)   # task_id（查看候选/结果）
+    request_cancel = Signal(str)   # task_id
+    request_resume = Signal(str)   # task_id（cancelled/failed 完整建库 → 从检查点继续）
+
+    STATUS_COLORS = {
+        "queued": "#8a8f98",
+        "running": "#e8a33d",
+        "finished": "#5fbf77",
+        "failed": "#d06a5a",
+        "cancelled": "#8a8f98",
+    }
+
+    def __init__(self, manager, parent=None):
+        super().__init__(parent)
+        self.manager = manager
+        self.setObjectName("glossaryTaskStrip")
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(10, 6, 10, 6)
+        layout.setSpacing(4)
+        self._timer = QTimer(self)
+        self._timer.setInterval(1000)
+        self._timer.timeout.connect(self._tick)
+        self._timer.start()
+        self._built_task_ids: set[str] = set()
+        self._rows: dict[str, dict] = {}
+        self.refresh()
+
+    # ---------------------------------------------------------------- 刷新
+    def refresh(self):
+        tasks = [
+            task
+            for task in self.manager.tasks()
+            if task.status in {"queued", "running"}
+            or task.status in {"finished", "failed", "cancelled"}
+        ]
+        # 只显示最近 6 条终态 + 全部活动任务，避免历史堆积
+        finished = [t for t in tasks if t.status not in {"queued", "running"}]
+        active = [t for t in tasks if t.status in {"queued", "running"}]
+        tasks = active + finished[-3:]
+        layout = self.layout()
+        seen: set[str] = set()
+        for task in tasks:
+            seen.add(task.task_id)
+            self._ensure_row(layout, task)
+            self._update_row(task)
+        for task_id in list(self._rows):
+            if task_id not in seen:
+                self._remove_row(layout, task_id)
+        self.setVisible(bool(tasks))
+
+    def _tick(self):
+        if not self.isVisible():
+            return
+        for task in self.manager.tasks():
+            if task.task_id in self._rows:
+                self._update_row(task)
+
+    # ---------------------------------------------------------------- 行构建
+    def _ensure_row(self, layout, task):
+        if task.task_id in self._rows:
+            return
+        row = QFrame()
+        row.setObjectName("glossaryTaskRow")
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(6, 4, 6, 4)
+        row_layout.setSpacing(8)
+        dot = QLabel("●")
+        dot.setStyleSheet(f"color:{self.STATUS_COLORS.get(task.status, '#8a8f98')}; font-size:10px;")
+        row_layout.addWidget(dot)
+        title = QLabel("")
+        title.setStyleSheet("font-weight:600;")
+        row_layout.addWidget(title, 0)
+        progress = QLabel("")
+        progress.setObjectName("muted")
+        row_layout.addWidget(progress, 1)
+        elapsed = QLabel("")
+        elapsed.setObjectName("muted")
+        row_layout.addWidget(elapsed, 0)
+        idle = QLabel("")
+        idle.setObjectName("muted")
+        row_layout.addWidget(idle, 0)
+        review = AnimatedButton("查看")
+        review.setObjectName("flat")
+        review.clicked.connect(
+            lambda _checked=False, tid=task.task_id: self.request_review.emit(tid)
+        )
+        row_layout.addWidget(review)
+        resume = AnimatedButton("继续")
+        resume.setObjectName("flat")
+        resume.clicked.connect(
+            lambda _checked=False, tid=task.task_id: self.request_resume.emit(tid)
+        )
+        row_layout.addWidget(resume)
+        cancel = AnimatedButton("取消")
+        cancel.setObjectName("flat")
+        cancel.clicked.connect(
+            lambda _checked=False, tid=task.task_id: self.request_cancel.emit(tid)
+        )
+        row_layout.addWidget(cancel)
+        layout.addWidget(row)
+        self._rows[task.task_id] = {
+            "frame": row, "dot": dot, "title": title, "progress": progress,
+            "elapsed": elapsed, "idle": idle, "review": review,
+            "resume": resume, "cancel": cancel,
+        }
+
+    def _remove_row(self, layout, task_id: str):
+        row = self._rows.pop(task_id, None)
+        if row is None:
+            return
+        row["frame"].setParent(None)
+        row["frame"].deleteLater()
+
+    def _update_row(self, task):
+        row = self._rows.get(task.task_id)
+        if row is None:
+            return
+        row["dot"].setStyleSheet(
+            f"color:{self.STATUS_COLORS.get(task.status, '#8a8f98')}; font-size:10px;"
+        )
+        ai_bits = [bit for bit in (task.service_label, task.model_label) if bit]
+        row["title"].setText(f"{task.game} · {task.mode_label}" + (f"（{' / '.join(ai_bits)}）" if ai_bits else ""))
+        row["progress"].setText(task.progress_line())
+        minutes, seconds = divmod(task.elapsed_seconds(), 60)
+        row["elapsed"].setText(f"{minutes:02d}:{seconds:02d}")
+        idle = task.idle_seconds()
+        row["idle"].setText(f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
+        active = task.status in {"queued", "running"}
+        row["review"].setVisible(True)
+        row["cancel"].setVisible(active and not task.cancel_requested)
+        can_resume = (
+            task.mode == "full"
+            and task.status in {"cancelled", "failed"}
+            and bool(getattr(task, "partial_candidates", None))
+        )
+        row["resume"].setVisible(can_resume)
