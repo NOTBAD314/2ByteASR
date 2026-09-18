@@ -146,7 +146,7 @@ def test_review_behavior_mixin_structure_resolution_and_qobject_contract():
     # MRO 守卫按意图断言：页面 → 行为 mixin（hub/review 在最前）→ Qt 基类。
     # 拆分继续插入新 flow mixin 时序列自然变化，不再钉死具体清单。
     mro_names = [cls.__name__ for cls in SubtitleStudioPage.__mro__]
-    assert mro_names[:3] == ["SubtitleStudioPage", "StudioHubMixin", "StudioReviewMixin"]
+    assert mro_names[:4] == ["SubtitleStudioPage", "StudioHubMixin", "StudioSentenceRefineMixin", "StudioReviewMixin"]
     widget_index = mro_names.index("QWidget")
     assert widget_index > 3, "behavior mixins must sit between the page and QWidget"
     assert all(name.endswith("Mixin") for name in mro_names[1:widget_index])

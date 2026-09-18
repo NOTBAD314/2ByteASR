@@ -15,6 +15,7 @@ import twobyteasr.studio_project_flow as studio_project_flow
 import twobyteasr.studio_ui as studio_ui
 from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
 from twobyteasr.studio_hub import StudioHubMixin
+from twobyteasr.studio_sentence_refine_ui import StudioSentenceRefineMixin
 from twobyteasr.studio_review_ui import StudioReviewMixin
 from twobyteasr.studio_ui import SubtitleStudioPage
 
@@ -129,9 +130,10 @@ def test_project_hub_behavior_mixin_structure_and_resolution():
         and not name.isupper()  # 类常量（如 _LIBRARY_BUILD_BATCH 分批大小）
     }
     assert issubclass(SubtitleStudioPage, QWidget)
-    assert SubtitleStudioPage.__mro__[:3] == (
+    assert SubtitleStudioPage.__mro__[:4] == (
         SubtitleStudioPage,
         StudioHubMixin,
+        StudioSentenceRefineMixin,
         StudioReviewMixin,
     )
     assert QWidget in SubtitleStudioPage.__mro__
