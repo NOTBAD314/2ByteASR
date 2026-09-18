@@ -209,3 +209,117 @@ def test_page_apply_undo_and_idempotency(qapp, tmp_path, monkeypatch):
         assert restored == ["这个直言不讳的说啊其实我想要的是", "啊我很喜欢这个角色"]
     finally:
         page.close_page()
+
+
+# —— 2026-09-18 VIII：三类句内空格位 + 停顿证据 + 护栏硬化 ——
+
+def test_canonical_repeated_response_example_spaces():
+    """「对对很不错啊嗯」→「对 对 很不错啊 嗯」：重复应答+句末独立语气词。"""
+    text = "对对很不错啊嗯"
+    action = validate_action(text, {"action": "space", "space_after_chars": [0, 1, 5]})
+    assert action is not None and action.action == "space"
+    cue = _cue("canon", 1000, 4200, text)
+    parts = build_replacement_cues(cue, action)
+    assert len(parts) == 1
+    assert parts[0].text == "对 对 很不错啊 嗯"
+    # 除空白外不增删改任何字符。
+    assert parts[0].text.replace(" ", "") == text
+
+
+def test_clause_particle_is_a_valid_space_anchor():
+    """句末助词（吧/呢/啦…）后的节奏空格放行；非锚字处仍拒绝。"""
+    assert validate_action("我们走吧然后呢", {"action": "space", "space_after_chars": [3]}) is not None
+    assert validate_action("这个机制我觉得挺好", {"action": "space", "space_after_chars": [3]}) is None
+
+
+def test_space_guard_rejects_existing_space_and_trailing():
+    # 已有空格处不再插（规则 5 本地强制，重复处理不叠加）。
+    assert validate_action("啊 好", {"action": "space", "space_after_chars": [0]}) is None
+    # 尾字符后不允许尾随空格。
+    assert validate_action("很好嗯", {"action": "space", "space_after_chars": [2]}) is None
+
+
+def test_pause_hints_from_word_evidence():
+    """词级证据的词间停顿 → after_chars 提示；无证据为空不臆造。"""
+    from twobyteasr.sentence_refine import pause_hints_for_cue
+
+    cue = _cue("p1", 0, 6000, "对对很不错啊嗯")
+    words = [
+        ("对", 0, 400), ("对", 400, 900),
+        ("很不错啊", 2600, 4200),   # 与"对"间真实停顿 1700ms
+        ("嗯", 5100, 5900),        # 停顿 900ms
+    ]
+    hints = pause_hints_for_cue(cue, words)
+    assert {"after_chars": 1, "gap_ms": 1700} in hints
+    assert {"after_chars": 5, "gap_ms": 900} in hints
+    # 短停顿（<150ms）不出现在提示里。
+    assert pause_hints_for_cue(cue, [("对", 0, 400), ("对", 450, 900)]) == []
+    assert pause_hints_for_cue(cue, []) == []
+
+
+def test_refine_payload_carries_pause_evidence_and_cue_gap():
+    from twobyteasr.sentence_refine import refine_payload
+
+    project = SubtitleProject(
+        media=StudioMedia(path="x.flv", duration_ms=10_000),
+    )
+    project.asr_evidence = {
+        "segment:1": {
+            "start_ms": 0, "end_ms": 6000, "text": "对对很不错啊嗯",
+            "words": [
+                {"text": "对", "start_ms": 0, "end_ms": 400},
+                {"text": "对", "start_ms": 400, "end_ms": 900},
+                {"text": "很不错啊", "start_ms": 2600, "end_ms": 4200},
+                {"text": "嗯", "start_ms": 5100, "end_ms": 5900},
+            ],
+        },
+    }
+    cues = [_cue("a", 0, 6000, "对对很不错啊嗯"), _cue("b", 7000, 9000, "下一句")]
+    payload = refine_payload(
+        cues,
+        neighbors={"a": ("", "下一句"), "b": ("对对很不错啊嗯", "")},
+        project=project,
+        following_gaps={"a": 1000},
+    )
+    first = payload["cues"][0]
+    assert first["gap_to_next_cue_ms"] == 1000
+    assert {"after_chars": 1, "gap_ms": 1700} in first["pause_hints"]
+    assert {"after_chars": 5, "gap_ms": 900} in first["pause_hints"]
+    assert "pause_hints" not in payload["cues"][1]  # 无证据不臆造
+
+
+def test_create_studio_outputs_persists_word_evidence_in_ms(tmp_path):
+    """词级时间戳写入 evidence（AI 断句停顿证据/词级时间分配的数据源）。
+
+    WordUnit 秒 → evidence words 毫秒（start_ms/end_ms 显式键）。
+    """
+    from twobyteasr.models import SpeechSegment, WordUnit
+    from twobyteasr.studio_project import create_studio_outputs
+
+    segment = SpeechSegment(
+        segment_id=1, start=0.0, end=5.0, text="对对很不错啊嗯", confidence=0.9,
+        words=[WordUnit(0.0, 0.4, "对", 0.9), WordUnit(0.4, 0.9, "对", 0.9),
+               WordUnit(2.6, 4.2, "很不错啊", 0.9), WordUnit(5.1, 5.9, "嗯", 0.9)],
+    )
+    txt = tmp_path / "t.txt"
+    txt.write_text("对对很不错啊嗯", encoding="utf-8")
+    project_path = tmp_path / "p.2byteproj"
+    create_studio_outputs(
+        "media.flv", [], txt_path=str(txt), segments=[segment],
+        target_project_path=str(project_path),
+    )
+    project = SubtitleProject(media=StudioMedia(path="media.flv", duration_ms=6000))
+    from twobyteasr.studio_project import load_project
+    loaded = load_project(project_path)
+    row = loaded.asr_evidence.get("segment:1") or {}
+    words = row.get("words") or []
+    assert [(w["text"], w["start_ms"], w["end_ms"]) for w in words] == [
+        ("对", 0, 400), ("对", 400, 900),
+        ("很不错啊", 2600, 4200), ("嗯", 5100, 5900),
+    ]
+    # 读取端（停顿证据/词级时间分配）吃到同一口径。
+    cue = _cue("w1", 0, 6000, "对对很不错啊嗯")
+    evidence_words = __import__(
+        "twobyteasr.sentence_refine", fromlist=["_word_evidence_for_cue"]
+    )._word_evidence_for_cue(loaded, cue)
+    assert len(evidence_words) == 4

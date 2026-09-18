@@ -215,6 +215,28 @@ class QCRule(Protocol):
 _CJK = r"\u3400-\u9fff"
 _TERMINAL = "。！？!?…"
 _PUNCTUATION = "，。！？；：、,.!?;:"
+
+
+def _interjection_anchor_class() -> str:
+    """AI 断句句内节奏位的锚字集（语气词/应答/句末助词）。
+
+    2026-09-18 VIII：normalize_safe_text 曾把"中文之间的空格"全部删除、
+    QC 规则把它们全部标"多余空格"——这会把 AI 断句刻意插入的句内空格
+    （"对 对 很不错啊 嗯"）整体回滚。语气字后的单个空格是合法节奏位，
+    予以豁免；其余清洗逻辑保持原样。
+    """
+    from .sentence_refine import INTERJECTION_CHARS
+    return "".join(sorted(INTERJECTION_CHARS))
+
+
+def _is_pure_interjection(text: str) -> bool:
+    """整条 cue 都是独立语气词/应答（如 AI 断句拆出的「对」「嗯」）。"""
+    stripped = str(text or "").strip()
+    if not stripped:
+        return False
+    from .sentence_refine import INTERJECTION_CHARS
+    return all(char in INTERJECTION_CHARS for char in stripped)
+
 _EVIDENCE_LABELS = {
     "moss_text": "MOSS",
     "firered_text": "FireRed",
@@ -715,8 +737,9 @@ class ASREvidenceRule:
 class TextQualityRule:
     def evaluate(self, cue: StudioCue, context: _QCContext) -> Iterable[QCIssue]:
         text = _visible_text(cue.text)
+        interjections = re.escape(_interjection_anchor_class())
         if text != text.strip() or re.search(r"[ \t]{2,}", text) or re.search(
-            rf"(?<=[{_CJK}，。！？；：])\s+(?=[{_CJK}，。！？；：])", text
+            rf"(?<=[{_CJK}，。！？；：])(?<![{interjections}])\s+(?=[{_CJK}，。！？；：])", text
         ):
             yield QCIssue(
                 "extra_spaces", QCSeverity.INFO, QCCategory.TEXT, cue.id,
@@ -1114,10 +1137,12 @@ def _halfwidth_alphanumerics(text: str) -> str:
 def normalize_safe_text(text: str) -> str:
     """Apply only formatting changes that do not choose alternative wording."""
     value = _halfwidth_alphanumerics(str(text or ""))
+    interjections = re.escape(_interjection_anchor_class())
     lines: list[str] = []
     for line in value.splitlines() or [value]:
         line = re.sub(r"[ \t]+", " ", line.strip())
-        line = re.sub(rf"(?<=[{_CJK}，。！？；：、]) +(?=[{_CJK}，。！？；：、])", "", line)
+        # 语气字后的单个空格=AI 断句句内节奏位，豁免；其余中文间空格仍清洗。
+        line = re.sub(rf"(?<=[{_CJK}，。！？；：、])(?<![{interjections}]) +(?=[{_CJK}，。！？；：、])", "", line)
         line = re.sub(rf"([{re.escape(_PUNCTUATION)}])\1+", r"\1", line)
         line = re.sub(r"(?<![A-Za-z])i(?![A-Za-z])", "I", line)
         line = re.sub(r"(?<=\d)，(?=\d)", ",", line)
@@ -1181,6 +1206,9 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             and _compact(left.text) == _compact(right.text)
             and _compact(left.text)
             and -config.micro_overlap_ms <= gap <= config.duplicate_gap_ms
+            # AI 断句拆出的逐字应答（「对」「对」）是有意的节奏决策，
+            # 不在安全修复里合回一条丢掉重复。
+            and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
         ):
             left.end_ms = max(left.end_ms, right.end_ms)
             left.evidence_refs = list(dict.fromkeys([*left.evidence_refs, *right.evidence_refs]))
@@ -1207,6 +1235,8 @@ def build_safe_fix_plan(project: SubtitleProject, config: QCConfig | None = None
             and -config.micro_overlap_ms <= gap <= config.fragment_merge_gap_ms
             and combined <= config.fragment_max_combined_characters
             and not left.text.rstrip().endswith(tuple(_TERMINAL))
+            # 独立语气词 cue（「嗯」「好」）不与邻句拼接（同上：有意节奏）。
+            and not (_is_pure_interjection(left.text) or _is_pure_interjection(right.text))
         ):
             continue
         left.text = _join_fragment_text(left.text, right.text)

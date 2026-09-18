@@ -1920,6 +1920,37 @@ def create_studio_outputs(
             "alternate_text": str(getattr(segment, "alternate_text", "") or ""),
             "confidence": float(getattr(segment, "confidence", 0.0) or 0.0),
         }
+        # 2026-09-18 VIII：持久化词级时间戳（AI 断句的停顿证据/词级拆分
+        # 时间分配依赖它；此前只有读取端、没有写入端，拆分恒走占比估算）。
+        # 单位约定：显式 start_ms/end_ms 键=毫秒；start/end=秒（WordUnit
+        # 与 API 词级字段的既有约定）。additive 键，旧工程无该键自动回落。
+        words_payload = []
+        for word in getattr(segment, "words", None) or ():
+            if isinstance(word, Mapping):
+                word_text = str(word.get("text") or word.get("word") or "")
+                if "start_ms" in word or "end_ms" in word:
+                    word_start_ms = float(word.get("start_ms", 0) or 0)
+                    word_end_ms = float(word.get("end_ms", word_start_ms) or word_start_ms)
+                else:
+                    word_start_ms = float(word.get("start", 0) or 0) * 1000.0
+                    word_end_ms = float(word.get("end", word_start_ms / 1000.0) or 0) * 1000.0
+            else:
+                word_text = str(getattr(word, "text", "") or getattr(word, "word", "") or "")
+                start_attr = getattr(word, "start_ms", None)
+                if start_attr is None:
+                    word_start_ms = float(getattr(word, "start", 0.0) or 0.0) * 1000.0
+                    word_end_ms = float(getattr(word, "end", getattr(word, "start", 0.0) or 0.0) or 0.0) * 1000.0
+                else:
+                    word_start_ms = float(start_attr or 0)
+                    word_end_ms = float(getattr(word, "end_ms", word_start_ms) or word_start_ms)
+            if word_text.strip() and word_end_ms > word_start_ms:
+                words_payload.append({
+                    "text": word_text,
+                    "start_ms": int(round(word_start_ms)),
+                    "end_ms": int(round(word_end_ms)),
+                })
+        if words_payload:
+            row["words"] = words_payload
         evidence[reference] = row
         segment_rows.append((reference, row))
     # Keep the original ASR files untouched for backwards compatibility, but

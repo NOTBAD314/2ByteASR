@@ -305,3 +305,38 @@ def test_sliced_scan_matches_full_analyze_and_chunks_are_bounded():
     assert set(sliced.issues_by_cue) == set(full.issues_by_cue)
     for cue_id, rows in full.issues_by_cue.items():
         assert list(sliced.issues_by_cue[cue_id]) == list(rows), cue_id
+
+
+# —— 2026-09-18 VIII：AI 断句句内空格的 QC 豁免 ——
+
+def test_safe_fix_preserves_interjection_rhythm_spaces():
+    """语气字后的单个空格=AI 断句节奏位；一键安全修复不得回滚。"""
+    from twobyteasr.studio_qc import normalize_safe_text
+
+    assert normalize_safe_text("对 对 很不错啊 嗯") == "对 对 很不错啊 嗯"
+    assert normalize_safe_text("啊 我很喜欢这个角色") == "啊 我很喜欢这个角色"
+    # 非节奏位的中文间空格仍被清洗（豁免不扩大到一切空格）。
+    assert normalize_safe_text("你 好呀") == "你好呀"
+    # 连续空格仍收敛为单个。
+    assert normalize_safe_text("对  对") == "对 对"
+
+
+def test_qc_rule_does_not_flag_interjection_spaces():
+    engine = SubtitleQCEngine()
+    project = SubtitleProject(media=StudioMedia(path="x.flv", duration_ms=9000))
+    project.speakers.append(StudioSpeaker(id="S01", name="主播"))
+    project.cues.append(StudioCue("s1", 1000, 4200, "对 对 很不错啊 嗯", speaker_id="S01"))
+    result = QCResult(engine.evaluate_cues(engine.build_context(project), list(project.cues)))
+    assert not [i for i in result.issues_by_cue.get("s1", ()) if i.code == "extra_spaces"]
+
+
+def test_safe_fix_keeps_split_repeated_responses_separate():
+    """AI 断句拆出的「对」「对」不被结构合并回一条丢掉重复。"""
+    project = SubtitleProject(media=StudioMedia(path="x.flv", duration_ms=9000))
+    project.cues.append(StudioCue("r1", 1000, 1400, "对", speaker_id="S01"))
+    project.cues.append(StudioCue("r2", 1500, 1900, "对", speaker_id="S01"))
+    project.cues.append(StudioCue("r3", 2000, 2600, "嗯", speaker_id="S01"))
+    project.cues.append(StudioCue("r4", 2700, 5200, "独立语气词不拼接", speaker_id="S01"))
+    plan = build_safe_fix_plan(project)
+    remaining = {cue.id for cue in plan.cues}
+    assert {"r1", "r2", "r3"} <= remaining

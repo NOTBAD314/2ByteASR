@@ -14,28 +14,44 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from .studio_project import StudioCue, SubtitleProject
 
 # 独立语气词/应答白名单：句内空格或独立成句的候选，反例保护由 prompt+护栏共同兜
-INTERJECTION_CHARS = set("啊嗯哦喔噢哇呀哈哎唉哟呦哼唔诶欸咦嘻嘿对好是呀")
+# 2026-09-18 VIII：补短语句末助词（吧/呢/嘛/啦…）——"长停顿也可能在普通短语
+# 之间"，这些是自然的句内节奏锚点，护栏只在语气字后放行 space。
+INTERJECTION_CHARS = set("啊嗯哦喔噢哇呀哈哎唉哟呦哼唔诶欸咦嘻嘿对好是呀吧呢嘛啦呗咯")
 
-REFINE_SYSTEM_PROMPT = """你是中文直播字幕的断句与节奏编排引擎。输入是一批字幕 cue（含原文与时间），
-你必须为每条 cue 决定：
+REFINE_SYSTEM_PROMPT = """你是中文直播字幕的断句与节奏编排引擎。输入是一批字幕 cue（含原文、时间与
+真实停顿证据），你必须为每条 cue 决定：
 
 - keep：保持原样（默认；不确定时一律 keep）。
 - split：在"原文第几个字符后"切分成多条 cue。判据：两段各自语义完整、
-  构成先后两个分句，且 cue 时长足以承载两条可读字幕（每段≥约1.2s）。
+  构成先后两个分句，cue 时长足以承载两条可读字幕（每段≥约1.2s），
+  且切分点附近有真实停顿证据（pause_hints 的 gap_ms 较大，如 ≥350ms）。
   语气词收尾+新完整句（如"这个直言不讳的说啊|其实我想要的是"）应拆。
-- space：不拆 cue，只在"原文第几个字符后"插入一个半角空格 U+0020。
-  判据：句首独立语气词/应答（啊、嗯、哦、哇、好、对…）与后文之间，
-  但整体连贯、时长短，不值得拆成两条（如"啊 我很喜欢这个角色"）。
+- space：不拆 cue，只在"原文第几个字符后"插入一个半角空格 U+0020，
+  用于组织句内阅读节奏。覆盖三类位置：
+  a. 句首独立语气词/应答之后（"啊 我很喜欢这个角色"、"嗯 然后我们走"）；
+  b. 连续重复应答之间（"对对"→"对 对"、"好好好"→"好 好 好"）；
+  c. 句末独立语气词之前——它与前面的语义单元各自独立（"很不错啊 嗯"）。
+  判据：整体连贯、时长不足两条，但内部确有节奏边界；被空格分开的每个
+  语义单元自身要自然（"很不错啊"是完整单元，不要在"啊"前再插空格）。
+  典型样例："对对很不错啊嗯" → "对 对 很不错啊 嗯"（空格点：索引0、1、5 后）。
+
+停顿证据的使用：
+- pause_hints 给出词级时间戳推得的词间真实停顿（after_chars = 第几个
+  字符后，gap_ms = 停顿毫秒）；null/缺失 = 无证据，不要臆造停顿。
+- 真实停顿长且时长可读性允许 → split；停顿明显但整体仍是一句 → space；
+  无停顿证据的位置只做语义判断，宁可 keep。
 
 硬性规则：
 1. 只能返回字符索引，禁止改写、增删、重排原文任何字符。
 2. 不得因包含"好/对/啊"等单字拆开固定搭配：好像还不错、这个好厉害、
-   对这个角色很满意、队伍搭配、我喜欢这个角色啊——全部 keep。
+   对这个角色很满意、队伍搭配、我喜欢这个角色啊、这个判断是对的——
+   全部 keep。
 3. 人名、游戏术语、数字、英文单词内部禁止切分或插空格。
 4. 切分产生的每段长度≥3 个字符；真正独立说出的"嗯/好/对"（前后有真实
    停顿且自身成句）可以单独成句，否则并入相邻句。
 5. 已经含有半角空格的文本保持既有空格，不重复插空格。
-6. 只返回 JSON，不要解释。"""
+6. 连续笑声/哭声等拟声（"哈哈哈哈"）不逐字加空格。
+7. 只返回 JSON，不要解释。"""
 
 REFINE_SCHEMA = {
     "type": "object",
@@ -107,10 +123,14 @@ def validate_action(text: str, raw: Mapping[str, Any]) -> CueRefineAction | None
     if action == "space":
         if not spaces:
             return None
-        # 每个空格点必须紧跟白名单语气字之后（句首节奏位），否则视为误报
+        # 每个空格点必须紧跟白名单语气字之后（句内节奏位），否则视为误报
         for index in spaces:
             if index >= length or text[index] not in INTERJECTION_CHARS:
                 return None
+            if index == length - 1:
+                return None  # 尾字符后不允许追加尾随空格
+            if text[index + 1] == " ":
+                return None  # 规则 5 本地强制：已有空格处不再重复插
         return CueRefineAction(
             cue_id=str(raw.get("cue_id") or ""), action="space",
             space_after_chars=spaces,
@@ -287,12 +307,47 @@ def build_replacement_cues(
     return result
 
 
-def refine_payload(cues: Sequence[StudioCue], *, neighbors: Mapping[str, tuple[str, str]] | None = None) -> dict:
+def pause_hints_for_cue(
+    cue: StudioCue,
+    words: Sequence[tuple[str, int, int]],
+    *,
+    min_gap_ms: int = 150,
+    max_hints: int = 12,
+) -> list[dict]:
+    """把词级证据里的词间真实停顿换算成"第几个字符后"的提示。
+
+    词文本累计字符长度近似对齐到原文索引（与 allocate_split_times 同一
+    口径）；gap = 后词 start − 前词 end。没有词级证据时返回空列表——
+    宁可无提示也不臆造停顿。
+    """
+    hints: list[dict] = []
+    previous_end: int | None = None
+    previous_chars = 0
+    for text, start, end in words:
+        char_count = len("".join(str(text).split()))
+        if previous_end is not None:
+            gap = int(start) - int(previous_end)
+            if gap >= min_gap_ms:
+                hints.append({"after_chars": previous_chars - 1, "gap_ms": gap})
+        previous_end = int(end)
+        previous_chars += char_count
+    return hints[:max_hints]
+
+
+def refine_payload(
+    cues: Sequence[StudioCue],
+    *,
+    neighbors: Mapping[str, tuple[str, str]] | None = None,
+    project: SubtitleProject | None = None,
+    following_gaps: Mapping[str, int] | None = None,
+) -> dict:
     neighbors = neighbors or {}
+    following_gaps = following_gaps or {}
     items = []
     for cue in cues:
         prev_text, next_text = neighbors.get(cue.id, ("", ""))
-        items.append({
+        words = _word_evidence_for_cue(project, cue) if project is not None else []
+        item = {
             "cue_id": cue.id,
             "start_ms": cue.start_ms,
             "end_ms": cue.end_ms,
@@ -301,7 +356,13 @@ def refine_payload(cues: Sequence[StudioCue], *, neighbors: Mapping[str, tuple[s
             "text": cue.text,
             "context_prev": prev_text[:24],
             "context_next": next_text[:24],
-        })
+        }
+        if cue.id in following_gaps:
+            item["gap_to_next_cue_ms"] = int(following_gaps[cue.id])
+        hints = pause_hints_for_cue(cue, words)
+        if hints:
+            item["pause_hints"] = hints
+        items.append(item)
     return {
         "cues": items,
         "rule": "只返回 JSON。action=keep 的 cue 可省略 split/space 字段。",
@@ -342,17 +403,22 @@ def refine_cues_with_llm(
     by_id = {cue.id: cue for cue in cues}
     ordered = sorted(cues, key=lambda item: item.start_ms)
     neighbors: dict[str, tuple[str, str]] = {}
+    following_gaps: dict[str, int] = {}
     for index, cue in enumerate(ordered):
         prev_text = ordered[index - 1].text if index > 0 else ""
         next_text = ordered[index + 1].text if index + 1 < len(ordered) else ""
         neighbors[cue.id] = (prev_text, next_text)
+        if index + 1 < len(ordered):
+            following_gaps[cue.id] = ordered[index + 1].start_ms - cue.end_ms
 
     outcome = RefineOutcome()
     for group in _batch(ordered, batch_size):
         if cancel_check and cancel_check():
             outcome.llm_status = "cancelled"
             return outcome
-        payload = refine_payload(group, neighbors=neighbors)
+        payload = refine_payload(
+            group, neighbors=neighbors, project=project, following_gaps=following_gaps
+        )
         content = provider.complete(
             [
                 {"role": "system", "content": REFINE_SYSTEM_PROMPT},
