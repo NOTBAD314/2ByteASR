@@ -408,6 +408,9 @@ class _WikiExtractor(HTMLParser):
         elif tag == "a":
             self._in_link = True
             self._link_parts = []
+        elif tag == "tr":
+            # 单元格列号按行重置：否则只有整个文档第一个单元格能成为"首列"。
+            self._cell_index = 0
         elif tag in ("td", "th"):
             self._in_cell = True
             self._cell_index += 1
@@ -777,7 +780,8 @@ def fetch_web_text(
             raise ValueError(reason)
         response = requests_module.get(
             current,
-            headers={"User-Agent": "2ByteASR-smart-glossary/1.0"},
+            # 浏览器 UA：fandom/wikiwand 等 CDN 对自定义 UA 直接 403。
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36 2ByteASR/1.0"},
             timeout=timeout,
             allow_redirects=False,
         )

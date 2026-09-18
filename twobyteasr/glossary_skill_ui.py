@@ -955,6 +955,13 @@ class BatchUpdateDialog(QWidget):
         self.batch_finished.emit(summary)
 
 
+def _retain_size(button) -> None:
+    """隐藏时保留布局占位：按钮槽位纵向对齐的关键。"""
+    policy = button.sizePolicy()
+    policy.setRetainSizeWhenHidden(True)
+    button.setSizePolicy(policy)
+
+
 class GlossaryTaskStrip(QWidget):
     """术语库页常驻任务栏：运行中/排队任务持续可见（真实进度），完成后保留可查看/移除。"""
 
@@ -1051,6 +1058,7 @@ class GlossaryTaskStrip(QWidget):
         review = AnimatedButton("查看")
         review.setObjectName("flat")
         review.setFixedWidth(52)
+        _retain_size(review)
         review.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_review.emit(tid)
         )
@@ -1058,6 +1066,7 @@ class GlossaryTaskStrip(QWidget):
         resume = AnimatedButton("继续")
         resume.setObjectName("flat")
         resume.setFixedWidth(52)
+        _retain_size(resume)
         resume.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_resume.emit(tid)
         )
@@ -1066,6 +1075,7 @@ class GlossaryTaskStrip(QWidget):
         cancel.setObjectName("flat")
         cancel.setFixedWidth(52)
         cancel.setStyleSheet("color:#d06a5a;")
+        _retain_size(cancel)
         cancel.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_cancel.emit(tid)
         )
@@ -1073,6 +1083,7 @@ class GlossaryTaskStrip(QWidget):
         remove = AnimatedButton("×")
         remove.setObjectName("flat")
         remove.setFixedWidth(28)
+        _retain_size(remove)
         remove.setToolTip("从任务栏移除（不影响已入库结果）")
         remove.clicked.connect(
             lambda _checked=False, tid=task.task_id: self.request_remove.emit(tid)
@@ -1103,8 +1114,11 @@ class GlossaryTaskStrip(QWidget):
         ai_bits = [bit for bit in (task.service_label, task.model_label) if bit]
         row["title"].setText(f"{task.game} · {task.mode_label}" + (f"（{' / '.join(ai_bits)}）" if ai_bits else ""))
         row["progress"].setText(task.progress_line())
-        if task.status == "queued":
-            row["elapsed"].setText("--:--")  # 排队任务没有真实耗时（P1）
+        no_runtime = task.status == "queued" or (
+            task.status == "cancelled" and not task.started
+        )
+        if no_runtime:
+            row["elapsed"].setText("--:--")  # 排队（及排队即取消）没有真实耗时
         else:
             minutes, seconds = divmod(task.elapsed_seconds(), 60)
             row["elapsed"].setText(f"{minutes:02d}:{seconds:02d}")
@@ -1112,8 +1126,8 @@ class GlossaryTaskStrip(QWidget):
         row["idle"].setText(f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
         active = task.status in {"queued", "running"}
         terminal = task.status in {"finished", "failed", "cancelled"}
-        row["review"].setVisible(task.status != "queued")  # 排队中无数据可看（P1）
-        row["review"].setEnabled(task.status != "queued")
+        row["review"].setVisible(not no_runtime)   # 排队/未开始：无数据可看
+        row["review"].setEnabled(not no_runtime)
         row["cancel"].setVisible(active and not task.cancel_requested)
         row["remove"].setVisible(terminal)
         can_resume = (

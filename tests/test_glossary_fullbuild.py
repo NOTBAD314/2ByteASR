@@ -118,43 +118,49 @@ def _entry(name: str) -> gb._NameEntry:
     )
 
 
-def test_enrich_messages_carry_source_table_and_names():
-    batch = [_entry("青衣"), _entry("朱鸢")]
-    table = gb._enrich_source_table(batch)
-    messages = gb.build_enrich_messages("绝区零", batch, table, today="2026-09-18")
+def test_page_extract_messages_carry_text_and_focus():
+    messages = gb.build_page_extract_messages(
+        "绝区零", page_title="代理人一览", text_chunk="安比 电属性 强攻", covers_hint="characters",
+        today="2026-09-18",
+    )
     payload = json.loads(messages[1]["content"])
-    assert payload["names"][0]["name"] == "青衣"
-    assert payload["sources"][0]["id"].startswith("s")
-    assert payload["sources"][0]["url"] == "https://wiki.a/agents"
-    assert "不得新增清单外的名称" in messages[0]["content"]
+    assert payload["text"] == "安比 电属性 强攻"
+    assert "只提取文本节选中确实出现的名称" in messages[0]["content"]
+    assert "names" in messages[0]["content"]
 
 
-def test_normalize_enriched_maps_source_ids_and_drops_unknown():
-    batch = [_entry("青衣"), _entry("朱鸢")]
-    table = [{"id": "s1", "url": "https://wiki.a/agents", "title": "代理人一览"}]
+def test_normalize_page_names_containment_and_aliases():
     payload = {
-        "results": [
-            {
-                "name": "青衣", "category": "角色", "aliases": ["青衣姐"],
-                "priority": "core", "sources": ["s1"], "evidence": "目录页在列",
-            },
-            {"name": "朱鸢", "category": "角色", "keep": False},
-            {"name": "发明的词", "category": "角色"},   # 不在清单 → 丢弃
-            {"name": "马娘", "category": "玩家用语", "aliases": ["青衣"], "priority": "optional",
-             "sources": ["s1"]},                        # 改写名（清单外）→ 丢弃
+        "names": [
+            {"name": "青衣", "category": "角色", "aliases": ["青衣姐"],
+             "priority": "core", "evidence": "目录页在列"},
+            {"name": "朱鸢", "category": "角色", "aliases": ["青衣"],  # 别名指向他词：保留（别名去重交给 diff）
+             "priority": "recommended"},
+            {"name": "不存在的词", "category": "角色"},               # 不在页面文本 → 丢弃
+            {"name": "安比", "category": "角色"},                     # 已有词 → 跳过
         ]
     }
-    terms = gb.normalize_enriched(payload, batch, table)
-    assert [term.term for term in terms] == ["青衣"]
-    term = terms[0]
-    assert term.verification == "page_verified"
-    assert term.sources[0]["url"] == "https://wiki.a/agents"
-    assert term.aliases == ("青衣姐",)
+    terms, dropped = gb.normalize_page_names(
+        payload,
+        plain_text="代理人有 青衣、朱鸢 与其它名词。安比也在。",
+        source_url="https://wiki.a/agents",
+        source_title="代理人一览",
+        existing_terms=["安比"],
+        seen_terms=set(),
+    )
+    assert [t.term for t in terms] == ["青衣", "朱鸢"]
+    assert terms[0].verification == "page_verified"
+    assert terms[0].sources[0]["url"] == "https://wiki.a/agents"
+    assert terms[0].aliases == ("青衣姐",)
+    assert dropped == 1  # 不存在的词被包含性验证丢弃
 
 
-def test_normalize_enriched_requires_results_array():
+def test_normalize_page_names_requires_names_array():
     with pytest.raises(ValueError):
-        gb.normalize_enriched({"nope": 1}, [], [])
+        gb.normalize_page_names(
+            {"results": []}, plain_text="x", source_url="u", source_title="t",
+            existing_terms=[], seen_terms=set(),
+        )
 
 
 # ---------------------------------------------------------------- 跨游戏
@@ -232,13 +238,14 @@ class _FakeProvider:
                     {"url": "https://wiki.a/agents", "title": "代理人一览", "covers": "characters"},
                 ],
             }, {"search_evidence": True}
-        if "results" in props:  # 整理批
+        if "names" in props:  # 页面抽名
             return {
-                "results": [
+                "names": [
                     {"name": "青衣", "category": "角色", "aliases": [], "priority": "core",
-                     "sources": ["s1"], "evidence": "目录页在列"},
+                     "evidence": "目录页在列"},
                     {"name": "朱鸢", "category": "角色", "aliases": [], "priority": "recommended",
-                     "sources": ["s1"], "evidence": "目录页在列"},
+                     "evidence": "目录页在列"},
+                    {"name": "不在页面的词", "category": "角色"},  # 包含性验证 → 丢弃
                 ]
             }, {}
         # 社区用语
@@ -316,8 +323,8 @@ def test_run_full_library_update_end_to_end(monkeypatch, tmp_path):
     assert result["mode"] == "full"
     assert result["search_evidence"] is True
     stats = result["build_stats"]
-    assert stats["names_extracted"] >= 2
-    assert stats["batches_total"] == 1
+    assert stats["names_kept"] >= 2
+    assert stats["chunks_total"] >= 1
     assert stats["community_terms"] == 1
     assert stats["page_verified"] >= 2
     terms = {d.term.term for d in result["diffs"] if d.change_type == "new"}
@@ -349,13 +356,11 @@ def test_resume_skips_discovery(monkeypatch, tmp_path):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     provider = _FakeProvider()
     _patch_capability(monkeypatch, provider)
+    monkeypatch.setattr(gb, "fetch_catalog_pages",
+                        lambda catalogs, **kw: {"https://wiki.a/agents": ROSTER_HTML})
     resume = {
-        "names": [
-            {"name": "青衣", "hint_key": "character", "source_url": "https://wiki.a/agents",
-             "title": "代理人一览", "context": ""},
-        ],
         "catalogs": [{"url": "https://wiki.a/agents", "title": "代理人一览", "covers": "characters"}],
-        "processed": [],
+        "processed": [],          # 页面段键；空 = 全部段都要抽
         "candidates": [],
         "community_done": False,
         "current_version": "1.8",
@@ -364,6 +369,6 @@ def test_resume_skips_discovery(monkeypatch, tmp_path):
     result = gb.run_full_library_update(
         _EngineLegacy(), "绝区零", {}, resume=resume,
     )
-    # provider 第 1 次调用应是整理批（无搜索），而不是目录发现
+    # provider 第 1 次调用应是页面抽名（无搜索），而不是目录发现
     assert provider.calls[0]["enable_search"] is False
-    assert result["build_stats"]["names_extracted"] == 1
+    assert result["build_stats"]["names_kept"] >= 1

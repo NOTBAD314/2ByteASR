@@ -927,8 +927,14 @@ class MpvCanvas(QFrame):
         source_seconds: float,
         project_ms: int,
     ) -> bool:
-        """Atomically rebind mpv and seek while project time stays authoritative."""
+        """Atomically rebind mpv and seek while project time stays authoritative.
 
+        2026-09-18（P0 8x 回归）：换绑必须迁移传输速度。mpv 控制器跨工程
+        reload 存活，loadfile 新源后仍保留旧 speed（如识别前观看用的 2x），
+        而重载后的传输层/UI 默认 1x——视频 2x、音频/字幕 1x、追随器风暴
+        纠正=用户看到的"UI 1x 画面 8x"。每次换绑后把控制器速度显式压回
+        本画布的传输速率。
+        """
         self._clock_only = False
         controller = self.controller
         post = getattr(controller, "post_load_at", None)
@@ -942,6 +948,10 @@ class MpvCanvas(QFrame):
             self.begin_seek_trace(display_seconds, source="media_rebind")
         if self._active_seek_trace is not None:
             self._active_seek_trace["decoder_target_seconds"] = target
+        self._trace_seek(
+            "source_switch", project_target_s=display_seconds,
+            mapped_media_target_s=target,
+        )
         snapshot = self._playback_clock.begin_seek(max(0, int(project_ms)))
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot, emit=False)
@@ -952,6 +962,12 @@ class MpvCanvas(QFrame):
             generation=self._playback_clock.generation,
         ):
             return False
+        post_speed = getattr(controller, "post_set_speed", None)
+        transport_rate = max(0.1, min(8.0, float(self._playback_rate or 1.0)))
+        if callable(post_speed):
+            post_speed(transport_rate)
+        else:
+            controller.set_speed(transport_rate)
         self.mark_seek_stage("T3_seek_command_posted", accurate=True, media_rebind=True)
         self._media_path = source
         self._ass_path = str(ass_path or "")
@@ -1992,6 +2008,44 @@ class MpvCanvas(QFrame):
             )
         except (RuntimeError, TypeError, ValueError):
             pass
+
+    def _trace_seek(
+        self,
+        reason: str,
+        *,
+        project_target_s: float,
+        mapped_media_target_s: float,
+        clamped: bool = False,
+        blocked: str = "",
+    ) -> None:
+        """[SeekTrace]：每次程序 seek 的目标/映射/钳制可追溯（§11）。"""
+        page = self._studio_page()
+        if page is None:
+            return
+        sync_map = getattr(self, "_av_sync_map", None)
+        page._studio_trace(
+            "SeekTrace",
+            reason=str(reason),
+            project_target=round(float(project_target_s), 3),
+            mapped_media_target=round(float(mapped_media_target_s), 3),
+            source=str(getattr(self, "_media_path", "") or "")[-80:],
+            time_domain=getattr(self, "_playback_time_domain", "source"),
+            map_active=bool(sync_map is not None and not sync_map.is_identity),
+            map_gaps=len(sync_map.gaps) if sync_map is not None else 0,
+            duration=round(float(getattr(self, "_duration", 0.0) or 0.0), 3),
+            clamped=bool(clamped),
+            blocked=str(blocked),
+        )
+
+    def _set_playback_time_domain(self, domain: str) -> None:
+        """§6/§7：媒体时间域显式属性化，seek/观测是否过 AVSyncMap 由它决定。"""
+        normalized = domain if domain in {"source", "content"} else "source"
+        if normalized == getattr(self, "_playback_time_domain", ""):
+            return
+        self._playback_time_domain = normalized
+        page = self._studio_page()
+        if page is not None:
+            page._studio_trace("PlaybackTimeDomain", domain=normalized)
 
     def _track_playback_perf(self, *, paused: bool | None = None) -> None:
         """[PlaybackPerf]: bounded-window seek counters + mpv drop statistics.

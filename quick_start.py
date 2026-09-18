@@ -158,6 +158,10 @@ def main() -> int:
         # 真实联网词库更新自检（源码与冻结 EXE 同入口；不写词库，只落结果 JSON）
         from twobyteasr.glossary_update_selftest import main as glossary_self_test
         return glossary_self_test(sys.argv[2:])
+    if len(sys.argv) > 2 and sys.argv[1] == '--glossary-update-ui-loop':
+        # 有界面的真实联网闭环（真实 UI+真实引擎；默认不写词库，截图+结果 JSON 留证）
+        from twobyteasr.glossary_ui_loop import main as glossary_ui_loop
+        return glossary_ui_loop(sys.argv[2:])
     if len(sys.argv) > 2 and sys.argv[1] == '--studio-screen-probe':
         from twobyteasr.visible_pixel_probe import main as screen_probe_main
         screen_probe_main(sys.argv[2])
