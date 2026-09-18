@@ -51,6 +51,7 @@ from .studio_video_track import (
     video_track_header_action_at,
 )
 from .themed_icons import paint_cached_icon
+from .studio_track_height_rail import RAIL_WIDTH, TrackHeightRail
 from .timeline_theme import TimelinePalette, mix, rgba_color, timeline_palette
 from .waveform_cache import WaveformCache, clip_waveform_cache_key
 from .timeline_cue_gesture import CueInterval, preview_intervals
@@ -202,12 +203,20 @@ class WaveformTimeline(QWidget):
     TRACK_HEADER_WIDTH = 228
     RULER_HEIGHT = 34
     VIDEO_CLIP_TRIM_HANDLE_PX = 10.0
+
     SPEAKER_TRACK_HEIGHT = 48
     TRANSLATION_TRACK_HEIGHT = 44
     WAVEFORM_TRACK_HEIGHT = 52
     AUDIO_TRACK_HEIGHT = 36
     VIDEO_TRACK_HEIGHT = VIDEO_TRACK_HEIGHT
     CANDIDATE_LANE_HEIGHT = CANDIDATE_LANE_HEIGHT
+    # 2026-09-18 VIII：三类轨高独立可调（右侧 rail + 泳道分界线拖动）。
+    # 未设置 override 时保持既有默认（常量/说话人量化档位）。
+    TRACK_HEIGHT_BOUNDS = {
+        "video": (32, 240),      # 默认 58（VIDEO_TRACK_HEIGHT）
+        "audio": (24, 200),      # 默认 36（AUDIO_TRACK_HEIGHT）
+        "subtitle": (40, 200),   # 默认量化档位 52/68/84/96
+    }
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -236,6 +245,7 @@ class WaveformTimeline(QWidget):
         self._hover_header_action: tuple[str, str] | None = None
         self._drag = None
         self._pan_drag = None
+        self._track_resize_hover = False
         self._pan_drag_moved = False
         self._scrub_drag = False
         self.snap_enabled = True
@@ -303,6 +313,103 @@ class WaveformTimeline(QWidget):
         from .transport_cursor_overlay import TransportCursorOverlay
         self._transport_overlay = TransportCursorOverlay(self)
 
+        # 2026-09-18 VIII：三轨独立轨高 + 右侧常驻调节 rail。
+        self._track_height_overrides: dict[str, int] = {}
+        self._track_resize_drag: dict | None = None
+        self._height_rail = TrackHeightRail(self)
+        self._height_rail.height_changed.connect(lambda kind, h: self.set_track_height(str(kind), int(h)))
+        self._height_rail.reset_requested.connect(self._reset_track_height_kind)
+        self._height_rail.raise_()
+
+    # ---------------------------------------------------- track heights (VIII)
+    def _video_track_height(self) -> int:
+        override = self._track_height_overrides.get("video")
+        return int(override) if override else VIDEO_TRACK_HEIGHT
+
+    def _audio_track_height(self) -> int:
+        override = self._track_height_overrides.get("audio")
+        return int(override) if override else self.AUDIO_TRACK_HEIGHT
+
+    def track_heights(self) -> dict[str, int]:
+        return dict(self._track_height_overrides)
+
+    def set_track_heights(self, heights: dict) -> None:
+        for kind in self.TRACK_HEIGHT_BOUNDS:
+            value = heights.get(kind) if isinstance(heights, dict) else None
+            if value:
+                self._track_height_overrides[kind] = self._clamp_track_height(kind, int(value))
+            else:
+                self._track_height_overrides.pop(kind, None)
+        self._apply_track_heights_changed()
+
+    def set_track_height(self, kind: str, height: int) -> None:
+        if kind not in self.TRACK_HEIGHT_BOUNDS:
+            return
+        clamped = self._clamp_track_height(kind, int(height))
+        if self._track_height_overrides.get(kind) == clamped:
+            return
+        self._track_height_overrides[kind] = clamped
+        self._apply_track_heights_changed()
+
+    def _clamp_track_height(self, kind: str, height: int) -> int:
+        minimum, maximum = self.TRACK_HEIGHT_BOUNDS[kind]
+        return max(minimum, min(maximum, int(height)))
+
+    def _reset_track_height_kind(self, kind: str = "") -> None:
+        for key in ([kind] if kind else list(self.TRACK_HEIGHT_BOUNDS)):
+            self._track_height_overrides.pop(key, None)
+        self._apply_track_heights_changed()
+
+    def _apply_track_heights_changed(self) -> None:
+        # 波形包络缓存键含 rect.height()，轨高变化自动换键，无需手动失效；
+        # 缩略图 LOD 只在跨档时换 key，绘制端有粗格兜底缩放显示，不重抽帧。
+        self._sync_track_minimum_height()
+        self._sync_scrollbars()
+        self.update()
+
+    def _sync_track_height_rail(self) -> None:
+        """Rail 覆盖右缘全高；段几何与实际泳道纵向对齐。"""
+        rail = getattr(self, "_height_rail", None)
+        if rail is None:
+            return
+        rail.setGeometry(self.width() - RAIL_WIDTH, 0, RAIL_WIDTH, self.height())
+        rail.raise_()
+        segments: list[dict] = []
+        video_rects = list(self._video_track_rects().values())
+        if video_rects:
+            top = min(rect.top() for rect in video_rects)
+            bottom = max(rect.bottom() for rect in video_rects)
+            segments.append(dict(kind="video", top=top, bottom=bottom,
+                                 height=self._video_track_height(), default_height=VIDEO_TRACK_HEIGHT))
+        audio_rects = list(self._audio_track_rects().values())
+        if audio_rects:
+            top = min(rect.top() for rect in audio_rects)
+            bottom = max(rect.bottom() for rect in audio_rects)
+            segments.append(dict(kind="audio", top=top, bottom=bottom,
+                                 height=self._audio_track_height(), default_height=self.AUDIO_TRACK_HEIGHT))
+        viewport = self._track_viewport()
+        if viewport.height() >= 12:
+            segments.append(dict(kind="subtitle", top=viewport.top(), bottom=viewport.bottom(),
+                                 height=self._speaker_track_height(), default_height=52))
+        rail.sync_segments(segments)
+
+    def _track_resize_boundary_at(self, point: QPoint) -> tuple[str, float] | None:
+        """泳道分界线命中（调"分界线上方那条轨"的高度，Premiere 语义）。"""
+        if point.x() < self.TRACK_HEADER_WIDTH:
+            return None
+        boundaries: list[tuple[str, float]] = []
+        for rect in self._video_track_rects().values():
+            boundaries.append(("video", rect.bottom()))
+        for rect in self._audio_track_rects().values():
+            boundaries.append(("audio", rect.bottom()))
+        viewport = self._track_viewport()
+        if viewport.height() > 0:
+            boundaries.append(("subtitle", viewport.bottom()))
+        for kind, y in boundaries:
+            if abs(point.y() - y) <= 6:
+                return kind, y
+        return None
+
     def _schedule_filmstrip_media_poll(self):
         """FLV 优化副本就绪后自动重收集缩略图。
 
@@ -329,6 +436,9 @@ class WaveformTimeline(QWidget):
     def refresh_theme_palette(self) -> None:
         """Called by apply_application_theme after a theme switch."""
         self._timeline_palette_cache = None
+        rail = getattr(self, "_height_rail", None)
+        if rail is not None:
+            rail.update()
         self.update()
 
     def _duration_ms(self) -> int:
@@ -503,7 +613,8 @@ class WaveformTimeline(QWidget):
             self.update()
 
     def _content_right(self) -> int:
-        return max(self.TRACK_HEADER_WIDTH + 1, self.width() - (self.vertical_scrollbar.width() if self.vertical_scrollbar.isVisible() else 0))
+        rail_reserve = RAIL_WIDTH if getattr(self, "_height_rail", None) is not None else 0
+        return max(self.TRACK_HEADER_WIDTH + 1, self.width() - rail_reserve - (self.vertical_scrollbar.width() if self.vertical_scrollbar.isVisible() else 0))
 
     def _canvas_bottom(self) -> int:
         return max(self.RULER_HEIGHT + 1, self.height() - (self.horizontal_scrollbar.height() if self.horizontal_scrollbar.isVisible() else 0))
@@ -514,9 +625,9 @@ class WaveformTimeline(QWidget):
 
     def _pinned_bottom_height(self) -> int:
         track_count = len(self.project.video_tracks) if self.project else 1
-        height = track_count * VIDEO_TRACK_HEIGHT
+        height = track_count * self._video_track_height()
         if self.waveform_visible:
-            height += (len(self.project.audio_tracks) if self.project else 1) * self.AUDIO_TRACK_HEIGHT
+            height += (len(self.project.audio_tracks) if self.project else 1) * self._audio_track_height()
         if self._candidate_lane_visible():
             height += CANDIDATE_LANE_HEIGHT
         return height
@@ -524,6 +635,8 @@ class WaveformTimeline(QWidget):
     def _sync_track_minimum_height(self) -> None:
         # Keep every pinned video lane below the scrollable subtitle viewport.
         # Clamping each lane to the ruler made V2/V3 paint over S01/S02.
+        # 字幕区自带纵向滚动，其最小高度不随用户调高的说话人行高增长
+        # （否则大轨高会把整个时间轴 widget 的最小高度撑爆）。
         subtitle_minimum = max(
             56,
             max(1, len(self.speaker_ids())) * 52
@@ -540,12 +653,13 @@ class WaveformTimeline(QWidget):
         bottom = self._canvas_bottom()
         if self._candidate_lane_visible():
             bottom -= CANDIDATE_LANE_HEIGHT
+        video_height = self._video_track_height()
         tracks = list(self.project.video_tracks) if self.project and self.project.video_tracks else []
         track_ids = [track.id for track in tracks] if self.project else ["V1"]
-        group_height = VIDEO_TRACK_HEIGHT + (self.AUDIO_TRACK_HEIGHT if self.waveform_visible else 0)
+        group_height = video_height + (self._audio_track_height() if self.waveform_visible else 0)
         linked_audio = {g.audio_track_id for g in self.project.av_track_groups if g.video_track_id} if self.project else set()
         standalone = sum(t.id not in linked_audio for t in self.project.audio_tracks) if self.project and self.waveform_visible else 0
-        y = bottom - len(track_ids) * group_height - standalone*self.AUDIO_TRACK_HEIGHT
+        y = bottom - len(track_ids) * group_height - standalone*self._audio_track_height()
         if y < self.RULER_HEIGHT:
             # Never collapse extra lanes onto V1. Grow downward from the ruler
             # when the widget is still catching up to setMinimumHeight.
@@ -560,7 +674,7 @@ class WaveformTimeline(QWidget):
                 0,
                 y + index * group_height,
                 self.width(),
-                VIDEO_TRACK_HEIGHT,
+                video_height,
             )
             for index, track_id in enumerate(ordered_ids)
         }
@@ -568,10 +682,11 @@ class WaveformTimeline(QWidget):
     def _audio_track_rects(self) -> dict[str, QRectF]:
         if not self.waveform_visible:
             return {}
+        audio_height = self._audio_track_height()
         video_rects = self._video_track_rects()
         if not self.project:
             primary = video_rects.get("V1", QRectF())
-            return {"A1": QRectF(0, primary.bottom(), self.width(), self.AUDIO_TRACK_HEIGHT)}
+            return {"A1": QRectF(0, primary.bottom(), self.width(), audio_height)}
         audio_by_video = {
             group.video_track_id: group.audio_track_id
             for group in self.project.av_track_groups
@@ -582,14 +697,14 @@ class WaveformTimeline(QWidget):
                 0,
                 rect.bottom(),
                 self.width(),
-                self.AUDIO_TRACK_HEIGHT,
+                audio_height,
             )
             for index, (video_id, rect) in enumerate(video_rects.items())
         }
         standalone = [t for t in self.project.audio_tracks if t.id not in audio_by_video.values()]
         bottom = self._canvas_bottom() - (CANDIDATE_LANE_HEIGHT if self._candidate_lane_visible() else 0)
         for index,track in enumerate(standalone):
-            result[track.id] = QRectF(0,bottom-(len(standalone)-index)*self.AUDIO_TRACK_HEIGHT,self.width(),self.AUDIO_TRACK_HEIGHT)
+            result[track.id] = QRectF(0,bottom-(len(standalone)-index)*audio_height,self.width(),audio_height)
         return result
 
     def _audio_track_at(self, point: QPoint) -> str:
@@ -694,18 +809,20 @@ class WaveformTimeline(QWidget):
         self.vertical_scrollbar.setVisible(track_maximum > 0)
         scrollbar_height = self.horizontal_scrollbar.sizeHint().height()
         scrollbar_width = self.vertical_scrollbar.sizeHint().width()
+        rail_reserve = RAIL_WIDTH if getattr(self, "_height_rail", None) is not None else 0
         self.horizontal_scrollbar.setGeometry(
             self.TRACK_HEADER_WIDTH,
             self.height() - scrollbar_height,
-            max(0, self.width() - self.TRACK_HEADER_WIDTH - (scrollbar_width if self.vertical_scrollbar.isVisible() else 0)),
+            max(0, self.width() - self.TRACK_HEADER_WIDTH - rail_reserve - (scrollbar_width if self.vertical_scrollbar.isVisible() else 0)),
             scrollbar_height,
         )
         self.vertical_scrollbar.setGeometry(
-            self.width() - scrollbar_width,
+            self.width() - scrollbar_width - rail_reserve,
             self.RULER_HEIGHT,
             scrollbar_width,
             max(0, self._canvas_bottom() - self.RULER_HEIGHT - self._pinned_bottom_height()),
         )
+        self._sync_track_height_rail()
 
     def _horizontal_scrolled(self, value: int) -> None:
         self.visible_start_ms = int(value)
@@ -1028,6 +1145,9 @@ class WaveformTimeline(QWidget):
         return 0
 
     def _speaker_track_height(self) -> int:
+        override = self._track_height_overrides.get("subtitle")
+        if override:
+            return int(override)
         count = max(1, len(self.speaker_ids()))
         available = max(0, round(self._track_viewport().height()))
         translation_floor = 44 if self.bilingual else 0
@@ -2612,6 +2732,24 @@ class WaveformTimeline(QWidget):
     def mousePressEvent(self, event: QMouseEvent):
         self._thumbnails.note_activity()
         point = event.position().toPoint()
+        # 2026-09-18 VIII：泳道分界线拖动调轨高（优先于其它命中）。
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and self._track_resize_boundary_at(point) is not None
+            and not (event.modifiers() & Qt.KeyboardModifier.ShiftModifier)
+        ):
+            kind, _y = self._track_resize_boundary_at(point)
+            heights = {"video": self._video_track_height(), "audio": self._audio_track_height(),
+                       "subtitle": self._speaker_track_height()}
+            self._track_resize_drag = {
+                "kind": kind,
+                "start_y": event.globalPosition().y(),
+                "start_height": heights[kind],
+            }
+            self.interaction_changed.emit(True)
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+            event.accept()
+            return
         cue, _mode = self._cue_at(point)
         ruler_area = (
             event.button() == Qt.MouseButton.LeftButton
@@ -3050,6 +3188,30 @@ class WaveformTimeline(QWidget):
 
     @measured('mouse_move')
     def mouseMoveEvent(self, event: QMouseEvent):
+        if self._track_resize_drag is not None:
+            drag = self._track_resize_drag
+            delta = drag["start_y"] - event.globalPosition().y()  # 上拖=调高
+            self.set_track_height(str(drag["kind"]), int(drag["start_height"] + delta))
+            event.accept()
+            return
+        # 分界线悬停光标（仅无其它拖拽/手势活动时接管光标）。
+        boundary = self._track_resize_boundary_at(event.position().toPoint())
+        pointer_busy = (
+            self._drag is not None
+            or self._pan_drag
+            or self._razor_drag is not None
+            or self._merge_drag is not None
+            or self._track_reorder_drag
+            or self._clip_drag
+            or self._segment_drag
+            or self._marquee_origin is not None
+        )
+        if boundary is not None and not pointer_busy:
+            self._track_resize_hover = True
+            self.setCursor(Qt.CursorShape.SizeVerCursor)
+        elif getattr(self, "_track_resize_hover", False):
+            self._track_resize_hover = False
+            self.unsetCursor()
         if self._razor_drag is not None:
             drag = self._razor_drag
             if abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance():
@@ -3380,6 +3542,7 @@ class WaveformTimeline(QWidget):
 
     def leaveEvent(self, event) -> None:
         self._resize_hover = None
+        self._track_resize_hover = False
         QWidget.update(self)
         previous_hover = self._hover_header_action
         self._hover_header_action = None
@@ -3390,6 +3553,12 @@ class WaveformTimeline(QWidget):
 
     @measured('mouse_release')
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button() == Qt.MouseButton.LeftButton and self._track_resize_drag is not None:
+            self._track_resize_drag = None
+            self.interaction_changed.emit(False)
+            self.unsetCursor()
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self._scrub_drag:
             self._scrub_drag = False
             self._paint_playhead_at(self._x_to_time(max(self.TRACK_HEADER_WIDTH, event.position().x())))

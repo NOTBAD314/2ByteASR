@@ -573,6 +573,14 @@ class StudioProjectController:
         page.follow_playhead_toggle.setChecked(bool(studio_state.get("follow_playhead", True)))
         page.snap_toggle.setChecked(bool(studio_state.get("timeline_snap_enabled", True)))
         page._set_timeline_tool(str(studio_state.get("timeline_tool", "selection")))
+        saved_track_heights = studio_state.get("timeline_track_heights")
+        if isinstance(saved_track_heights, dict):
+            # 2026-09-18 VIII：恢复三类轨高（空值=回落默认档位/常量）。
+            page.timeline.set_track_heights({
+                str(kind): int(value)
+                for kind, value in saved_track_heights.items()
+                if kind in ("video", "audio", "subtitle") and value
+            })
         layout_state = studio_state.get("layout", {})
         restored_workspace_sizes = False
         if isinstance(layout_state, dict):

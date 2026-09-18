@@ -2059,6 +2059,8 @@ class SubtitleStudioPage(
                 "follow_playhead": self.follow_playhead_toggle.isChecked(),
                 "timeline_snap_enabled": bool(self.timeline.snap_enabled),
                 "timeline_tool": self.timeline.tool_mode,
+                # 2026-09-18 VIII：三类轨高独立持久化（右侧 rail / 分界线拖动共享）。
+                "timeline_track_heights": self.timeline.track_heights(),
                 "layout": {
                     "upper_sizes": self.upper_splitter.sizes(),
                     "workspace_sizes": self.workspace_splitter.sizes(),

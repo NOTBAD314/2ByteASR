@@ -223,6 +223,7 @@ def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(tmp_path
             self.load_at = []
             self.seeks = []
             self.paused = []
+            self.speeds = []
 
         def post_load_at(self, path, seconds, *, generation):
             self.load_at.append((str(Path(path).resolve()), seconds, generation))
@@ -235,6 +236,11 @@ def test_dynamic_base_switch_loads_at_mapped_time_without_followup_seek(tmp_path
         def post_set_paused(self, paused):
             self.paused.append(bool(paused))
             return True
+
+        def set_speed(self, value):
+            # 8x 修复后换绑必压速度回传输层；假控制器补齐该方法（此前单跑
+            # 必炸 AttributeError，只有被同进程其它测试污染后才偶然通过）。
+            self.speeds.append(float(value))
 
     controller = Controller()
     page.video.controller = controller

@@ -209,36 +209,47 @@ def paint_video_track_header(
     # grip, which collided with the V number in compact timeline lanes.
     accent = video_track_accent(palette, track_id)
     painter.fillRect(QRectF(0, track.top(), 228, track.height()), mix(palette.header, accent, 0.09))
+    # 2026-09-18 VIII（可变轨高）：徽章+名称按轨高垂直居中。默认 58px 时
+    # 居中公式与旧硬编码（badge top+7 / name top+31 / 色条 top+9）逐像素
+    # 一致；压到 52px 以下时名称行放不下，隐藏次要信息避免与图标重叠。
+    lane_height = track.height()
+    show_name = lane_height >= 52
+    inset = max(9.0, lane_height * 0.155)
     painter.setPen(Qt.PenStyle.NoPen)
     painter.setBrush(accent)
-    painter.drawRoundedRect(QRectF(4, track.top()+9, 3, track.height()-18), 1.5, 1.5)
+    painter.drawRoundedRect(QRectF(4, track.top() + inset, 3, lane_height - 2 * inset), 1.5, 1.5)
+    if show_name:
+        badge_top = track.top() + max(7.0, (lane_height - 51) / 2)
+    else:
+        badge_top = track.top() + (lane_height - 23) / 2
     painter.setBrush(mix(palette.header, accent, 0.18))
-    painter.drawRoundedRect(QRectF(13, track.top()+7, 34, 23), 6, 6)
     painter.setPen(QColor(palette.header_name))
     letter = QFont(painter.font())
     letter.setPointSize(10)
     letter.setBold(True)
     letter.setItalic(False)
     painter.setFont(letter)
+    painter.drawRoundedRect(QRectF(13, badge_top, 34, 23), 6, 6)
     painter.drawText(
-        QRectF(13, track.top() + 7, 34, 23),
+        QRectF(13, badge_top, 34, 23),
         Qt.AlignmentFlag.AlignCenter,
         str(track_id),
     )
-    painter.setPen(QColor(palette.header_name))
-    name_font = QFont(painter.font())
-    name_font.setPointSize(8)
-    name_font.setWeight(QFont.Weight.Medium)
-    painter.setFont(name_font)
-    painter.drawText(
-        QRectF(13, track.top() + 31, 114, 20),
-        Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
-        painter.fontMetrics().elidedText(
-            (role_label if track_name in ("", track_id) else str(track_name)),
-            Qt.TextElideMode.ElideRight,
-            114,
-        ),
-    )
+    if show_name:
+        painter.setPen(QColor(palette.header_name))
+        name_font = QFont(painter.font())
+        name_font.setPointSize(8)
+        name_font.setWeight(QFont.Weight.Medium)
+        painter.setFont(name_font)
+        painter.drawText(
+            QRectF(13, badge_top + 24, 114, 20),
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+            painter.fontMetrics().elidedText(
+                (role_label if track_name in ("", track_id) else str(track_name)),
+                Qt.TextElideMode.ElideRight,
+                114,
+            ),
+        )
     icons = {
         "enabled": "fa5s.eye" if enabled else "fa5s.eye-slash",
         "locked": "fa5s.lock" if locked else "fa5s.unlock",
