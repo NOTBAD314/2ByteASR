@@ -101,6 +101,15 @@ class MutationOrigin(str, Enum):
     SYSTEM = "system"
 
 
+# Only human text edits feed glossary learning; AI/SAFE_FIX/IMPORT/SYSTEM must
+# never be recorded as manual corrections.
+LEARNABLE_TEXT_ORIGINS = {MutationOrigin.USER_EDIT, MutationOrigin.SEARCH_REPLACE}
+
+# (command, undone) -> None. Called after a learnable text mutation was really
+# applied (redo) or reverted (undo), so learning evidence can follow undo/redo.
+TextLearningObserver = Callable[[QUndoCommand, bool], None]
+
+
 def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
     for cue in project.cues:
         if cue.id == cue_id:
@@ -117,6 +126,8 @@ class SetCueFieldsCommand(QUndoCommand):
         text: str,
         changed: ChangedCallback | None = None,
         origin: MutationOrigin = MutationOrigin.USER_EDIT,
+        learning_observer: TextLearningObserver | None = None,
+        learning_meta: Mapping[str, object] | None = None,
     ) -> None:
         super().__init__(text)
         self.project = project
@@ -126,10 +137,15 @@ class SetCueFieldsCommand(QUndoCommand):
         self.after = {key: copy.deepcopy(value) for key, value in changes.items()}
         self.changed = changed
         self.origin = MutationOrigin(origin)
+        self.learning_observer = learning_observer
+        self.learning_meta = dict(learning_meta) if learning_meta else None
         self._manual_before = project.studio_state.get('manual_caption_text', {}).get(self.cue_id)
 
     def _apply(self, values: Mapping[str, object]) -> None:
+        text_applied = False
+
         def mutate() -> None:
+            nonlocal text_applied
             cue = cue_by_id(self.project, self.cue_id)
             if 'text' in values:
                 manual = self.project.studio_state.setdefault('manual_caption_text', {})
@@ -140,6 +156,7 @@ class SetCueFieldsCommand(QUndoCommand):
                         if self._manual_before is None: manual.pop(self.cue_id, None)
                         else: manual[self.cue_id] = self._manual_before
                     else: manual[self.cue_id] = str(values['text'])
+                text_applied = True
             appearance_changed = bool(
                 set(values)
                 & {"style_id", "base_preset_id", "effect_id", "appearance_override"}
@@ -159,6 +176,16 @@ class SetCueFieldsCommand(QUndoCommand):
             mutate=mutate,
             changed=self.changed,
         )
+        if (
+            text_applied
+            and 'text' in values
+            and self.learning_observer is not None
+            and self.origin in LEARNABLE_TEXT_ORIGINS
+        ):
+            try:
+                self.learning_observer(self, values is self.before)
+            except Exception:
+                pass
 
     def redo(self) -> None:
         self._apply(self.after)
@@ -1151,7 +1178,17 @@ class SetCuesFieldsCommand(QUndoCommand):
 class BatchReplaceTextCommand(QUndoCommand):
     """Replace text across many cues with per-cue values in one undo step."""
 
-    def __init__(self, project: SubtitleProject, values: Mapping[str, str], *, needle: str = "", changed: ChangedCallback | None = None) -> None:
+    def __init__(
+        self,
+        project: SubtitleProject,
+        values: Mapping[str, str],
+        *,
+        needle: str = "",
+        changed: ChangedCallback | None = None,
+        origin: MutationOrigin = MutationOrigin.SEARCH_REPLACE,
+        learning_observer: TextLearningObserver | None = None,
+        learning_meta: Mapping[str, object] | None = None,
+    ) -> None:
         super().__init__(f"批量替换“{needle}”" if needle else "Batch replace text")
         self.project = project
         self.after = {str(cue_id): str(value) for cue_id, value in values.items()}
@@ -1161,6 +1198,10 @@ class BatchReplaceTextCommand(QUndoCommand):
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")
         self.changed = changed
+        self.origin = MutationOrigin(origin)
+        self.needle = str(needle or "")
+        self.learning_observer = learning_observer
+        self.learning_meta = dict(learning_meta) if learning_meta else None
 
     def _apply(self, values: Mapping[str, str]) -> None:
         def mutate() -> None:
@@ -1176,6 +1217,15 @@ class BatchReplaceTextCommand(QUndoCommand):
             mutate=mutate,
             changed=self.changed,
         )
+        if (
+            values
+            and self.learning_observer is not None
+            and self.origin in LEARNABLE_TEXT_ORIGINS
+        ):
+            try:
+                self.learning_observer(self, values is self.before)
+            except Exception:
+                pass
 
     def redo(self) -> None:
         self._apply(self.after)

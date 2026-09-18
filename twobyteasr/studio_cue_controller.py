@@ -675,7 +675,10 @@ class StudioCueController:
         cue = self.session._cue_lookup.get(str(cue_id))
         if not project or cue is None or str(value) == cue.text:
             return False
-        self.page._manual_text_baselines.setdefault(cue.id, cue.text)
+        from .studio_commands import LEARNABLE_TEXT_ORIGINS
+
+        if origin in LEARNABLE_TEXT_ORIGINS:
+            self.page._manual_text_baselines.setdefault(cue.id, cue.text)
         self.session.undo_stack.push(
             SetCueFieldsCommand(
                 project,
@@ -684,12 +687,84 @@ class StudioCueController:
                 command_text,
                 lambda cue_id=cue.id: self.cue_changed(cue_id, columns=(3, 4)),
                 origin,
+                learning_observer=self.observe_learnable_text,
             )
         )
+        if origin not in LEARNABLE_TEXT_ORIGINS:
+            # AI / SafeFix / import text must never be attributed to the user:
+            # advance the learning baseline so the debounced commit sees no diff.
+            self.page._manual_text_baselines[cue.id] = str(value)
+            return True
         self.page._manual_learning_timer.start()
         from .resolved_caption_style import split_overlong_caption_commands
         split_overlong_caption_commands(project,[cue.id],self.session.undo_stack,self.changed)
         return True
+
+    # ------------------------- glossary learning hooks -------------------------
+
+    def observe_learnable_text(self, command, undone: bool) -> None:
+        """Follow undo/redo of human text edits with learning evidence.
+
+        Typing chains debounce through the existing timer; discrete actions
+        (search & replace) carry ``learning_meta`` with their own token and
+        explicit (needle, replacement) pair, so undo reverts exactly that
+        action's evidence and redo re-records it idempotently.
+        """
+        from .studio_commands import BatchReplaceTextCommand
+
+        meta = getattr(command, "learning_meta", None)
+        project = self.session.project
+        if meta is not None:
+            token = str(meta.get("token") or "")
+            pair = meta.get("pair") or ()
+            origin = str(meta.get("origin") or "search_replace")
+            if not token or len(pair) != 2:
+                return
+            if undone:
+                self.page._learning_store.revert_evidence([token])
+                return
+            context = ""
+            if isinstance(command, BatchReplaceTextCommand):
+                for cue_id in command.after:
+                    cue = self.session._cue_lookup.get(str(cue_id))
+                    if cue is not None and cue.text:
+                        context = cue.text[:240]
+                        break
+            else:
+                cue = self.session._cue_lookup.get(str(command.cue_id))
+                if cue is not None:
+                    context = cue.text[:240]
+            self.page._learning_store.record_manual_edit(
+                str(pair[0]),
+                str(pair[1]),
+                project=str(self.session.project_path or (project.project_id if project else "")),
+                context=context,
+                origin=origin,
+                source="studio_search_replace",
+                token=token,
+            )
+            return
+        if undone:
+            # Typing chain undone: revert evidence whose resulting text no
+            # longer holds, and move the baseline back to the restored text.
+            before = command.before if isinstance(command.before, dict) else {}
+            restored = str(before.get("text") or "")
+            cue_id = str(getattr(command, "cue_id", "") or "")
+            if not cue_id:
+                return
+            tokens = list(self.page._learning_evidence_tokens.get(cue_id, ()))
+            if tokens:
+                self.page._learning_store.revert_evidence(
+                    tokens, cue_after_text=restored
+                )
+            self.page._manual_text_baselines[cue_id] = restored
+            return
+        before = command.before if isinstance(command.before, dict) else {}
+        old_text = before.get("text")
+        cue_id = str(getattr(command, "cue_id", "") or "")
+        if cue_id and isinstance(old_text, str):
+            self.page._manual_text_baselines.setdefault(cue_id, old_text)
+        self.page._manual_learning_timer.start()
 
     def set_translation(self, cue_id: str, value: str) -> bool:
         project = self.session.project
@@ -762,6 +837,8 @@ class StudioCueController:
         self.set_text(cue_id, self.page.cue_text.toPlainText())
 
     def commit_manual_term_learning(self, cue_id: str | None = None) -> None:
+        from .glossary_learning import new_evidence_token
+
         project = self.session.project
         cue_id = str(cue_id or self.session.selected_cue_id or "")
         if not project or not cue_id:
@@ -784,6 +861,7 @@ class StudioCueController:
                 for item in project.cues[max(0, cue_index - 1) : cue_index + 2]
                 if item.text
             ]
+        token = new_evidence_token()
         page._learning_store.record_manual_edit(
             before,
             after,
@@ -792,7 +870,12 @@ class StudioCueController:
             context=" / ".join(nearby)[:240],
             origin=MutationOrigin.USER_EDIT,
             source="studio_manual_edit",
+            token=token,
         )
+        recorded = page._learning_evidence_tokens.setdefault(cue_id, [])
+        if token not in recorded:
+            recorded.append(token)
+            del recorded[:-24]
         page._manual_text_baselines[cue_id] = after
 
     def translation_changed(self) -> None:

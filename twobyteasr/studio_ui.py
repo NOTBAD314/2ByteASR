@@ -463,6 +463,9 @@ class SubtitleStudioPage(
         self._subtitle_track_visibility: dict[str, bool] = {}
         self._manual_text_baselines: dict[str, str] = {}
         self._learning_store = GlossaryLearningStore()
+        # Evidence tokens recorded per cue (typing chains) so an undo can revert
+        # exactly the evidence whose resulting text no longer holds.
+        self._learning_evidence_tokens: dict[str, list[str]] = {}
         self._qc_engine = SubtitleQCEngine()
         self._qc_terminology = ()
         self._pending_qc_cue_ids: set[str] = set()

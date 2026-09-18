@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from .i18n import apply_ui_language, current_language
-from .studio_commands import BatchReplaceTextCommand, SetCueFieldsCommand
+from .studio_commands import BatchReplaceTextCommand, MutationOrigin, SetCueFieldsCommand
 from .studio_text_tools import (
     AI_CLEANUP_OPTIONS,
     PAUSE_KEEP_LONG,
@@ -69,6 +69,21 @@ def _match_counts(page, cue_ids, needle: str) -> dict[str, int]:
     return counts
 
 
+def _search_replace_learning(page, needle: str, replacement: str) -> dict | None:
+    """Manual find & replace is learnable human evidence; regex patterns are not."""
+    if page is None or getattr(page, "cue_controller", None) is None:
+        return None
+    if not needle or not replacement or needle == replacement:
+        return None
+    from .glossary_learning import new_evidence_token
+
+    return {
+        "token": new_evidence_token(),
+        "pair": (needle, replacement),
+        "origin": "search_replace",
+    }
+
+
 def replace_next(page, *, needle: str, replacement: str, scope: str) -> bool:
     """Replace the next occurrence at/after the current cue (wraps around)."""
     if not needle or page.session.project is None:
@@ -91,6 +106,13 @@ def replace_next(page, *, needle: str, replacement: str, scope: str) -> bool:
         {"text": cue.text.replace(needle, replacement, 1)},
         text="批量替换：下一条",
         changed=page._changed,
+        origin=MutationOrigin.SEARCH_REPLACE,
+        learning_observer=(
+            page.cue_controller.observe_learnable_text
+            if getattr(page, "cue_controller", None) is not None
+            else None
+        ),
+        learning_meta=_search_replace_learning(page, needle, replacement),
     ))
     page.select_cue(target_id)
     return True
@@ -110,21 +132,45 @@ def replace_all(page, *, needle: str, replacement: str, scope: str) -> tuple[int
         values,
         needle=needle,
         changed=page._changed,
+        origin=MutationOrigin.SEARCH_REPLACE,
+        learning_observer=(
+            page.cue_controller.observe_learnable_text
+            if getattr(page, "cue_controller", None) is not None
+            else None
+        ),
+        learning_meta=_search_replace_learning(page, needle, replacement),
     ))
     return len(hits), len(values)
 
 
-def apply_occurrences(page, hits: list[TextOccurrence], *, title: str) -> tuple[int, int]:
+def apply_occurrences(
+    page,
+    hits: list[TextOccurrence],
+    *,
+    title: str,
+    learn_pair: tuple[str, str] | None = None,
+) -> tuple[int, int]:
     if page.session.project is None or not hits:
         return 0, 0
     values = values_from_occurrences(page.session.project, hits)
     if not values:
         return 0, 0
+    origin = MutationOrigin.SEARCH_REPLACE if learn_pair else MutationOrigin.SYSTEM
+    learning_meta = None
+    if learn_pair is not None:
+        learning_meta = _search_replace_learning(page, learn_pair[0], learn_pair[1])
     page.session.undo_stack.push(BatchReplaceTextCommand(
         page.session.project,
         values,
         needle=title,
         changed=page._changed,
+        origin=origin,
+        learning_observer=(
+            page.cue_controller.observe_learnable_text
+            if getattr(page, "cue_controller", None) is not None
+            else None
+        ),
+        learning_meta=learning_meta,
     ))
     return len(hits), len(values)
 
@@ -477,7 +523,19 @@ class FindReplaceDialog(QDialog):
         if not hits:
             self.status_label.setText("没有可应用的预览")
             return
-        total, cue_count = apply_occurrences(self._page, hits, title=self.find_edit.text() or "字幕文本工具")
+        learn_pair = None
+        if self.tabs.currentIndex() == 0 and not self.regex_box.isChecked():
+            # Only the plain find & replace tab is manual term evidence;
+            # regex patterns, tidy rules and AI cleanup are not corrections.
+            needle = self.find_edit.text().strip()
+            replacement = self.replace_edit.text().strip()
+            if needle and replacement:
+                learn_pair = (needle, replacement)
+        total, cue_count = apply_occurrences(
+            self._page, hits,
+            title=self.find_edit.text() or "字幕文本工具",
+            learn_pair=learn_pair,
+        )
         if total:
             self._page._show_studio_hint(f"已替换 {total} 处，涉及 {cue_count} 条字幕（可 Ctrl+Z 一次撤销）")
         self._do_preview()

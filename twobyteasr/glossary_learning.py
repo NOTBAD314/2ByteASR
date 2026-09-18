@@ -7,19 +7,31 @@ import hashlib
 import json
 import os
 import tempfile
+import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
 
-SCHEMA_VERSION = 2
-DEFAULT_THRESHOLD = 3
+SCHEMA_VERSION = 3
+# One confirmed manual edit is already visible evidence; extra edits only
+# raise confidence. (Was 3, which made single corrections invisible.)
+DEFAULT_THRESHOLD = 1
 MAX_TERM_LENGTH = 12
 LEARNABLE_ORIGINS = {"user_manual", "user_edit", "search_replace"}
+ORIGIN_LABELS = {
+    "user_manual": "手动修改",
+    "user_edit": "手动修改",
+    "search_replace": "手动查找替换",
+}
 
 
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def new_evidence_token() -> str:
+    return f"ev-{uuid.uuid4().hex[:16]}"
 
 
 def glossary_learning_path(base: str | os.PathLike[str] | None = None) -> Path:
@@ -111,7 +123,8 @@ def extract_term_replacements(before: str, after: str) -> list[tuple[str, str]]:
 class GlossaryLearningStore:
     def __init__(self, path: str | os.PathLike[str] | None = None, *, threshold: int = DEFAULT_THRESHOLD):
         self.path = Path(path) if path is not None else glossary_learning_path()
-        self.threshold = max(2, int(threshold))
+        # 单次人工修正即可见（旧版钳到 2 起步导致一次修改完全不可见）。
+        self.threshold = max(1, int(threshold))
 
     def load(self) -> dict[str, Any]:
         try:
@@ -131,6 +144,18 @@ class GlossaryLearningStore:
             entry.setdefault("ignored", status == "ignored")
             entry.setdefault("confidence", 0.0)
             entry.setdefault("sources", [entry.get("origin", "user_manual")])
+            evidences = entry.get("evidences")
+            if not isinstance(evidences, dict) or "evidences" not in entry:
+                # v2 payloads kept only a counter: keep the count as one
+                # non-revertible legacy evidence so nothing is lost or inflated.
+                # (An explicit empty dict means "all evidence reverted".)
+                legacy_count = max(1, int(entry.get("occurrence_count", 1) or 1))
+                evidences = {
+                    f"legacy-{index}": {"at": entry.get("last_seen", _utc_now())}
+                    for index in range(min(legacy_count, 12))
+                }
+            entry["evidences"] = evidences
+            entry["occurrence_count"] = len(evidences)
             normalized.append(entry)
         return {
             "schema_version": SCHEMA_VERSION,
@@ -146,6 +171,12 @@ class GlossaryLearningStore:
         digest = hashlib.sha256(f"{source}\0{target}".encode("utf-8")).hexdigest()[:16]
         return f"manual-{digest}"
 
+    @staticmethod
+    def _recount(entry: dict[str, Any]) -> None:
+        count = len(entry.get("evidences") or {})
+        entry["occurrence_count"] = count
+        entry["confidence"] = round(min(0.99, 0.52 + 0.11 * count), 2)
+
     def record_manual_edit(
         self,
         before: str,
@@ -156,6 +187,7 @@ class GlossaryLearningStore:
         context: str = "",
         origin: str = "user_manual",
         source: str = "studio",
+        token: str | None = None,
     ) -> list[dict[str, Any]]:
         origin = str(getattr(origin, "value", origin) or "")
         if origin not in LEARNABLE_ORIGINS:
@@ -166,7 +198,9 @@ class GlossaryLearningStore:
         payload = self.load()
         candidates = payload["candidates"]
         now = _utc_now()
+        evidence_token = str(token or new_evidence_token())
         changed: list[dict[str, Any]] = []
+        dirty = False
         for source, target in pairs:
             # Reuse an already-observed shorter term when a later context only
             # appends identical sentence text (星见鸦登 -> 星见雅登).
@@ -204,17 +238,31 @@ class GlossaryLearningStore:
                     "ignored": False,
                     "accepted": False,
                     "status": "collecting",
+                    "evidences": {},
                 }
                 candidates.append(entry)
-            entry["occurrence_count"] = int(entry.get("occurrence_count", 0)) + 1
+            evidences = entry.get("evidences") if isinstance(entry.get("evidences"), dict) else {}
+            entry["evidences"] = evidences
+            if evidence_token in evidences:
+                # Redo / repeated refresh must never count the same edit twice.
+                changed.append(dict(entry))
+                continue
+            dirty = True
+            evidences[evidence_token] = {
+                "at": now,
+                "origin": origin,
+                "project": str(project or ""),
+                "after_text": str(after or "")[:120],
+            }
+            if entry.get("status") in {"ignored"}:
+                pass  # keep ignored entries ignored; evidence still tracked
             entry["last_seen"] = now
             sources = [str(item) for item in entry.get("sources", []) if str(item).strip()]
-            source = str(source or origin).strip()
-            if source and source not in sources:
-                sources.append(source)
+            source_label = str(source or origin).strip()
+            if source_label and source_label not in sources:
+                sources.append(source_label)
             entry["sources"] = sources[-8:]
-            count = int(entry["occurrence_count"])
-            entry["confidence"] = round(min(0.99, 0.52 + 0.11 * count), 2)
+            self._recount(entry)
             for key, value, limit in (
                 ("projects", project, 12),
                 ("speakers", speaker, 12),
@@ -225,10 +273,58 @@ class GlossaryLearningStore:
                 if value and value not in values:
                     values.append(value)
                 entry[key] = values[-limit:]
-            if entry.get("status") == "collecting" and entry["occurrence_count"] >= self.threshold:
+            if entry.get("status") in {"collecting", ""} and entry["occurrence_count"] >= self.threshold:
                 entry["status"] = "pending"
             changed.append(dict(entry))
-        self._save(payload)
+        if dirty:
+            self._save(payload)
+        return changed
+
+    def revert_evidence(self, tokens: list[str], *, cue_after_text: str | None = None) -> int:
+        """Undo one or more recorded edits by their evidence tokens.
+
+        ``cue_after_text`` limits the revert to tokens whose recorded resulting
+        text no longer holds, so undoing one chain never removes evidence from
+        a different edit that still stands. Candidates that lose all evidence
+        disappear unless they were already accepted or ignored — an accepted
+        confirmation record survives even when its last evidence is undone.
+        """
+        wanted = {str(token) for token in tokens if str(token).strip()}
+        if not wanted:
+            return 0
+        payload = self.load()
+        changed = 0
+        survivors: list[dict[str, Any]] = []
+        for entry in payload["candidates"]:
+            evidences = entry.get("evidences") if isinstance(entry.get("evidences"), dict) else {}
+            matched = [
+                token
+                for token in wanted
+                if token in evidences
+                and (
+                    cue_after_text is None
+                    or str(evidences[token].get("after_text") or "") != str(cue_after_text)
+                )
+            ]
+            if not matched:
+                survivors.append(entry)
+                continue
+            for token in matched:
+                evidences.pop(token, None)
+                changed += 1
+            entry["evidences"] = evidences
+            self._recount(entry)
+            if evidences:
+                survivors.append(entry)
+                continue
+            if entry.get("status") in {"accepted", "ignored"}:
+                # Keep the explicit user decision; the evidence ledger is empty
+                # but the confirmation/ignore record itself must survive.
+                survivors.append(entry)
+            # otherwise: no evidence and no user decision -> drop the phantom
+        if changed:
+            payload["candidates"] = survivors
+            self._save(payload)
         return changed
 
     def pending(self) -> list[dict[str, Any]]:
@@ -272,12 +368,14 @@ class GlossaryLearningStore:
         for entry in payload["candidates"]:
             if entry.get("id") not in wanted or entry.get("status") != "pending":
                 continue
+            entry_origin = str(entry.get("origin") or "user_manual")
+            origin_label = ORIGIN_LABELS.get(entry_origin, "手动修改")
             added = add_mapping(
                 glossary_name,
                 str(entry.get("original_term", "")),
                 str(entry.get("corrected_term", "")),
                 category="其他",
-                origin="自动学习建议（用户确认）",
+                origin=f"Studio {origin_label}（用户确认）",
             )
             # Existing identical mappings are still a successful explicit confirmation.
             entry["status"] = "accepted"
