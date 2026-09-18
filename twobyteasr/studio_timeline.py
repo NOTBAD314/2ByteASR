@@ -303,6 +303,24 @@ class WaveformTimeline(QWidget):
         from .transport_cursor_overlay import TransportCursorOverlay
         self._transport_overlay = TransportCursorOverlay(self)
 
+    def _schedule_filmstrip_media_poll(self):
+        """FLV 优化副本就绪后自动重收集缩略图。
+
+        2026-09-18 VIII：就绪切换没有回调信号；若可视格全部处于"等待
+        优化副本"状态，就没有任何 delivery → 没有任何 update → collect
+        永远不再运行，用户必须手动 pan/zoom 才能看到缩略图。这里用 1Hz
+        单发轮询驱动重绘（collect 在静态栅格重建时执行）；就绪/失败后
+        collect 不再调用本方法，轮询自然停止。
+        """
+        timer = getattr(self, "_filmstrip_media_poll", None)
+        if timer is None:
+            timer = self._filmstrip_media_poll = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(1000)
+            timer.timeout.connect(lambda: self.update())
+        if not timer.isActive():
+            timer.start()
+
     def _timeline_palette(self) -> TimelinePalette:
         if self._timeline_palette_cache is None:
             self._timeline_palette_cache = timeline_palette()
@@ -1273,13 +1291,24 @@ class WaveformTimeline(QWidget):
             def collect(path,tin,tout,sin,sout,track_id,owner):
                 if not path or tout<=tin:return
                 if str(path).lower().endswith(".flv"):
-                    # PyAV seeks on a raw FLV linearly scan the file; route
-                    # thumbnails through the lossless optimized copy (or the
-                    # continuous proxy once built) — resolve()/playback_source
-                    # kick preparation and adopt it when ready.
+                    # PyAV seeks on a raw FLV linearly scan the file. Filmstrip
+                    # cells are addressed in *source/container* time, which the
+                    # lossless optimized copy preserves exactly (the continuous
+                    # proxy folds gaps into content time — right for playback,
+                    # wrong addressing for thumbnails, and its rebuilds would
+                    # churn every tile identity). While the remux is still
+                    # running, don't linear-scan the original multi-GB file:
+                    # show placeholders and re-collect once the copy is ready.
                     from .indexed_media import GLOBAL_INDEXED_MEDIA
-                    playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(str(path))
-                    path = str(playback) if playback is not None else GLOBAL_INDEXED_MEDIA.resolve(str(path))
+                    GLOBAL_INDEXED_MEDIA.resolve(str(path))
+                    optimized = GLOBAL_INDEXED_MEDIA.optimized_target(str(path))
+                    if optimized is not None:
+                        path = str(optimized)
+                    elif GLOBAL_INDEXED_MEDIA.status(str(path)).get("state") != "FAILED":
+                        self._schedule_filmstrip_media_poll()
+                        return
+                    else:
+                        path = GLOBAL_INDEXED_MEDIA.resolve(str(path))
                 rect=video_rects.get(track_id,QRectF())
                 if rect.bottom()<0 or rect.top()>=self.height():return
                 left,right=self._time_to_x(tin),self._time_to_x(tout)

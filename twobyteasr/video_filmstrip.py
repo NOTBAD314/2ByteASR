@@ -52,12 +52,17 @@ class FilmstripCache(QObject):
     updated=Signal(str)
     _ready=Signal(str,object,int)
 
+    # 一次超时/EOF 不该把格子判死刑：有限次数退避重试后才是永久失败。
+    MAX_FAILED_ATTEMPTS=3
+    RETRY_DELAY_S=2.0
+
     def __init__(self,parent=None,*,cache_root=None,memory_bytes=32*1024*1024):
         super().__init__(parent)
         from .studio_project import studio_data_root
         self.root=Path(cache_root) if cache_root else studio_data_root()/'filmstrip-v3'
         self.limit=memory_bytes;self.bytes=0;self.memory=OrderedDict();self.identities={}
         self.condition=threading.Condition();self.wanted={};self.completed=set();self.failed=set()
+        self.attempts={};self.retry_after={}
         self.closed=False;self.paused=False;self.generation=0;self.view_key=None
         self.last_source=''
         self.trace=[];self.started=time.perf_counter();self.view_changed=self.started
@@ -130,7 +135,30 @@ class FilmstripCache(QObject):
             self.view_changed=time.perf_counter()
             self.failed.intersection_update(wanted)
             self.completed.intersection_update(self.memory)
+            # 离开视口的格子重置重试预算（回滚回来时重新开始，而不是继承
+            # 旧的失败计数），到期的重试项清掉避免无限增长。
+            now=time.perf_counter()
+            self.attempts={k:v for k,v in self.attempts.items() if k in wanted}
+            self.retry_after={k:t for k,t in self.retry_after.items() if k in wanted and t>now}
             self.condition.notify_all()
+
+    def _fail(self,key,reason=''):
+        """Bounded backoff retry instead of a one-shot permanent failure."""
+        with self.condition:
+            count=self.attempts.get(key,0)+1
+            self.attempts[key]=count
+            permanent=count>=self.MAX_FAILED_ATTEMPTS
+            if permanent:self.failed.add(key)
+            else:self.retry_after[key]=time.perf_counter()+self.RETRY_DELAY_S
+        # 解码失败必须可诊断：此前异常被静默吞掉，格子永久占位还无迹可查。
+        try:
+            from .runtime_trace import GLOBAL_STUDIO_TRACE
+            GLOBAL_STUDIO_TRACE.emit('FilmstripDecode',{
+                'key':key[-48:],'attempt':count,'permanent':permanent,
+                'reason':str(reason)[-200:],
+            })
+        except Exception:
+            pass
 
     def set_paused(self,paused):
         with self.condition:
@@ -148,7 +176,15 @@ class FilmstripCache(QObject):
         if self.closed or generation!=self.generation or key not in self.wanted:
             with self.condition:self.completed.discard(key)
             return
-        if image.isNull():return
+        if image.isNull():
+            # 空图既不能显示也不能算成功（旧逻辑会把它留在 completed 里，
+            # 该格子整会话占位且永不重试）。
+            with self.condition:self.completed.discard(key)
+            self._fail(key,'null_image')
+            return
+        with self.condition:
+            self.attempts.pop(key,None)
+            self.retry_after.pop(key,None)
         pixmap=QPixmap.fromImage(image)
         old=self.memory.pop(key,None)
         if old is not None:self.bytes-=old.width()*old.height()*4
@@ -213,7 +249,10 @@ class FilmstripCache(QObject):
         try:
             while True:
                 with self.condition:
-                    jobs=[(key,value) for key,value in self.wanted.items() if key not in self.completed and key not in self.failed]
+                    now=time.perf_counter()
+                    jobs=[(key,value) for key,value in self.wanted.items()
+                          if key not in self.completed and key not in self.failed
+                          and self.retry_after.get(key,0.0)<=now]
                     jobs.extend((key,(3,*value[1:])) for key,value in self.wanted.items()
                                 if value[0]<2 and key in self.completed and key not in self.refined and key not in self.failed)
                     if self.closed:return
@@ -247,7 +286,9 @@ class FilmstripCache(QObject):
                     identity=key.split('-')[0]
                     handle_key=(source,identity)
                     if handle_key not in containers:
-                        container=av.open(source,timeout=(1.,1.))
+                        # 3s 开窗余量：波形全量解码与缩略图常共用优化副本，
+                        # 冷盘/IO 风暴下 1s 超时曾把整批可视格打成永久失败。
+                        container=av.open(source,timeout=(3.,3.))
                         stream=container.streams.video[0]
                         # Full-frame decoding is required for dense subsecond
                         # samples; frame threading avoids serial slice-only H264.
@@ -287,7 +328,7 @@ class FilmstripCache(QObject):
                         decoder.close()
                         continue
                     if frame is None:
-                        with self.condition:self.failed.add(key)
+                        self._fail(key,'eof_before_target')
                         continue
                     pts_seconds=float(frame.pts*frame.time_base)-origin/1e6
                     if exact:decoders[handle_key]=(decoder,frame,job[2],pts_seconds)
@@ -315,7 +356,7 @@ class FilmstripCache(QObject):
                                 'pts_ms':round(float(frame.pts*frame.time_base)*1000-origin/1000)}),encoding='utf8')
                 except Exception as exc:
                     self.metrics['errors']+=1
-                    with self.condition:self.failed.add(key)
+                    self._fail(key,exc)
                     if len(self.trace)<4096:self.trace.append(dict(error=str(exc),key=key,generation=generation))
         finally:
             for container,stream in containers.values():container.close()

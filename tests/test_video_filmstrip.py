@@ -83,3 +83,51 @@ def test_idle_decode_waits_for_quiet_and_round_robins_clips(tmp_path,monkeypatch
         monkeypatch.setattr(psutil,'cpu_percent',lambda:90);cache.last_idle=0
         assert cache._idle_job() is None
     finally:cache.close();cache.thread.join(2)
+
+
+def test_decode_failure_retries_with_backoff_before_permanent(tmp_path):
+    """一次超时/EOF 不再把可视格判死刑（2026-09-18 VIII）。"""
+    app=QApplication.instance() or QApplication([])
+    cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_paused(True)
+    try:
+        cache.set_view([FilmstripView('same.mp4',(0,5000),owner='V1')])
+        key=next(iter(cache.wanted))
+        cache._fail(key,'eof_before_target')
+        assert key not in cache.failed
+        assert cache.retry_after[key]>time.perf_counter()
+        assert cache.attempts[key]==1
+        # 退避到期后重新可被选中；未到期时不可（视图里另一个格子不受影响）。
+        def eligible():
+            with cache.condition:
+                return [k for k,v in cache.wanted.items() if k not in cache.completed and k not in cache.failed
+                        and cache.retry_after.get(k,0.0)<=time.perf_counter()]
+        cache.retry_after[key]=time.perf_counter()+30
+        assert key not in eligible()
+        cache.retry_after[key]=0.0
+        assert key in eligible()
+        # 有限次数后永久失败。
+        cache._fail(key,'x');cache._fail(key,'x')
+        assert key in cache.failed and cache.attempts[key]==3
+        # 成功投递清空重试预算。
+        cache._fail(key,'x')
+        from PySide6.QtGui import QImage
+        image=QImage(128,72,QImage.Format_ARGB32);image.fill(0xffffffff)
+        cache.failed.discard(key)
+        cache._accept(key,image,cache.generation)
+        assert cache.attempts.get(key) is None and cache.retry_after.get(key) is None
+        assert cache.get('same.mp4',0) is not None
+    finally:cache.close();cache.thread.join(2)
+
+
+def test_null_image_is_a_failure_not_a_silent_completed(tmp_path):
+    """空图曾泄漏进 completed：格子整会话占位且永不重试。"""
+    app=QApplication.instance() or QApplication([])
+    from PySide6.QtGui import QImage
+    cache=FilmstripCache(cache_root=tmp_path/'cache');cache.set_paused(True)
+    try:
+        cache.set_view([FilmstripView('same.mp4',(0,5000),owner='V1')])
+        key=next(iter(cache.wanted))
+        cache._accept(key,QImage(),cache.generation)  # null QImage
+        assert key not in cache.completed
+        assert cache.attempts.get(key)==1
+    finally:cache.close();cache.thread.join(2)
