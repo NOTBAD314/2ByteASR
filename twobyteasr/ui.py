@@ -5609,10 +5609,6 @@ class MainWindow(QWidget):
                 f"background: {theme.panel}; border-radius: 8px; padding: 7px 9px; color: {theme.text_secondary};"
             )
 
-    def refresh_theme_palette(self) -> None:
-        """Re-apply runtime-page local styles after a theme switch."""
-        self._style_active_tasks_label()
-
     def _return_to_main_menu(self):
         """Leave a completed/failed result on screen until the user is ready,
         then return to recognition without terminating the workbench process."""
@@ -5952,6 +5948,10 @@ class MainWindow(QWidget):
         """Refresh MainWindow-owned inline colors after a global theme switch."""
         if hasattr(self, "media_name") and hasattr(self, "media_drop_hint"):
             self._style_media_summary()
+        # The runtime-page active-tasks box is styled inline (not via the global
+        # QSS), so it must be re-styled here too. A second same-name definition
+        # used to shadow this call and left the box on its build-time theme.
+        self._style_active_tasks_label()
 
     def _style_media_summary(self) -> None:
         theme = _active_theme_definition()
