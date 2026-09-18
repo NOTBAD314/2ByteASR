@@ -72,19 +72,31 @@
 
 ## Findings
 
-（实施中追加）
+- **① 波形双根因实锤**：(a) `studio_timeline._waveform_envelope` 逐视图 AGC（gain=0.72/可见窗口峰值）——缩小视图必含全局峰值→普通语音≈1px"平线"，放大安静段又最多放大 4 倍，同一声音在不同缩放下强弱关系漂移 5.5 倍；(b) `WaveformCache.choose_level` 的 covers() 以容器时长为请求终点、slack 上限 50ms——真实 FLV 音频比容器早结束 5036ms（实测 5381536 vs 5386572），整段视图 lod 级恒判不覆盖→永久跌回 outline 稀疏级（57304ms/桶、仅 0.5s/56s 真实采样）。数据层金字塔 min-of-min/max-of-max 全程保极值，无罪。
+- **③ 缩略图四层卡点，最深一层是身份错位**：collect() 侧把视图路由到 optimized/proxy 身份建 key 与解码，paint 侧（`paint_project_video_track`/`paint_video_track`）用 canonical 原始 FLV 路径查询——**两侧身份永不相等，解码出的格子永远画不上**（此前 III 轮"4.3s 23 张送达"只验证了送达、没验证画上；本轮 headed 视觉审查+paint 口径查询抓到）。叠加三卡点：failed 键一次失败永久化无重试；remux 期直接线性扫原始 6.4GB FLV（1s 超时批量失败）；空图泄漏进 completed。
+- **④ 主题框根因**：`MainWindow` 定义两个同名 `refresh_theme_palette`（ui.py 5612 与 5951），后者覆盖前者——刷新 `active_tasks_label` 内联样式的版本成死代码。取色本身走 theme token。
+- **⑤ 断句现状**：space 动作/护栏/守恒构造/导出存活在 III 轮已建好；缺口=prompt 只覆盖句首语气词一种位置、停顿证据没传给 LLM、evidence 不写 words（词级时间分配恒走占比估算）、QC normalize_safe_text 会删句内空格+结构合并会拼回拆出的逐字应答。真实工程确认含原句「对对很不错啊嗯」（cue 263, 921467-923600ms）。
+- **构建/环境**：并行会话期间在本分支追加了两个术语库提交（b7c3230/1b9ee7c），与本轮文件无冲突；轨高轮一次 stash/恢复经基线 worktree 对照干净还原。p8a `test_dynamic_base_switch` 单跑失败为存量测试债（假 Controller 缺 set_speed，8x 轮遗留），已补；`test_studio_ui` 3 失败为存量（基线复现）。
 
 ## Decisions
 
-- D1 波形标尺采用"稳定参考峰"而非逐视图 AGC：gain 由该 clip 全时长数据（outline 级或全量 metadata）推导，缩放不改变；绝对数字保证同一声音同一视觉强度。不采用 dB 重标尺（视觉突变大）。
-- D2 轨高持久化走 project.studio_state（沿用 zoom/scroll 机制），键 `timeline_track_heights`；未设置时保持现行为（说话人量化/常量默认）。
-- D3 断句 evidence 增加 `words` 键为 additive 扩展（旧工程无该键走占比路径，行为不变）；由任务明确要求"优先利用已有可靠字/词级时间戳"授权。
-- D4 缩略图 failed 重试采用"代际内有限次数（3）+ 路径切换/媒体就绪全量清空"，不做无限重试。
+- D1 波形标尺采用**绝对 dBFS 显示标尺**（`waveform_db_heights`，下限 48dB）：同一振幅在任何缩放下同一视觉强度；数字静音仍平线、-20dB 弱语音清晰可见；不引入 per-view 增益。落选方案：稳定参考峰 AGC（安静语音在 36px 轨上仍过小）。
+- D2 choose_level 分相钳制：**完整缓存**把请求终点钳到音频实际覆盖（finest.frames×ms+1 桶）+ 整桶 slack（尾数舍入语义）；**未完成缓存**保持原始请求+50ms 紧 slack（真不覆盖仍回退 outline 剪影——设计行为保留，测试锁定）。部分覆盖前缀按时间定位不拉伸铺满。
+- D3 轨高持久化走 `project.studio_state["timeline_track_heights"]`（沿用 zoom/scroll 机制），未设置时保持既有默认（常量/说话人量化档位）——默认布局逐像素不变。
+- D4 断句 evidence 增 `words` 键为 additive 扩展（显式 start_ms/end_ms 键=毫秒、start/end=秒的既有约定；旧工程无键走占比路径行为不变）。
+- D5 缩略图身份统一按 **canonical 原始路径**（paint 查询口径），FLV 优化副本解析移入解码 worker（`_decode_source`：未就绪 1s 退避不计失败、remux 失败退回原始文件）；proxy 不再参与缩略图（内容域寻址语义错误+重建连锁换 key）。
+- D6 主题修复=合并重复方法定义为唯一 `refresh_theme_palette`，无新颜色、无布局改动。
 
 ## Blockers
 
-（暂无）
+（无）
 
 ## Progress
 
-- 2026-09-18：四路探查完成，根因画像落档（见 Current state）。T4 根因定案（重复方法定义覆盖）。
+- 2026-09-18：四路探查完成，根因画像落档。
+- 2026-09-18 深夜：五项修复全部落地并分块提交——71ac0f2（主题）/83c4c74（波形 dBFS+choose_level 分相+前缀时间定位）/d2afa13（缩略图重试+等待+超时+trace）/b600b09（三轨独立调高+轨头自适应+持久化+误删常量恢复+p8a 测试债）/802bd1b（断句 prompt 三类空格位+停顿证据+words 持久化+护栏硬化+QC 豁免）/23de965（缩略图身份对齐终局根因）。
+- 自动回归：新增/扩展 7 个测试文件共 39 项全绿；时间轴相关宽回归 67+9/9；波形/FLV/工坊批次无回归。`test_studio_ui` 3 存量失败（基线 71ac0f2 复现，与本轮无关）。
+- headed 真机（真实 6.4GB FLV 工程 496 cue，工程副本只读驱动）：`scripts/verify_viii_round_headed.py` 三轮 **10/10 ALL PASS**——A 波形整段视图 lod4 真实级（旧=outline 57304ms/桶）、三档 zoom 峰值高度一致（12.96/12.96/12.95px，Δ≤0.02px）、整段包络非平线；B 缩略图头/中(01:09:25)/尾 paint 口径 7/7 命中、0 永久失败；C 轨高独立生效+rail 三段对齐+grape 主题。视觉证据：tmp/viii-round-20260918/*.png（视觉模型确认缩略图游戏画面 ~90% 填充、波形起伏、V/A/字 rail；像素级带方差 53-67 印证）。
+- 断句真实验证：真实工程原句「对对很不错啊嗯」在列；管线级典型样例（对对很不错啊嗯→对 对 很不错啊 嗯）+ SRT/ASS 导出+保存重开空格存活实测；**真实 LLM 调用待用户真机（dev shell 无已配置密钥，与 III 轮同口径）**。
+- EXE：正式构建入位 `dist/2ByteASR`（Git 23de965，Dirty=True 仅并行任务 docs 未提交，Build Truth 644 原文件/346 编译/4 主题/0 错误，SourceSHA 03756e2b 与当前源码一致）；EXE 12,775,659B / SHA256 8a42124f…；冻结 FLV 冒烟 5/5（隔离 env 冷 remux 24s/波形 34s/无残留 ffmpeg）；`--playback-audit` 全 PASS（中段 1x 实速 0.9977、片尾不回零不循环、拖拽钳界 12607501→5386572、无速度失配）。旧包 dist-prev-837f9e1-prebuild。
+- 收口：PROJECT_STATE VIII 条目、studio 架构文档追记、本 plan 归档 completed。

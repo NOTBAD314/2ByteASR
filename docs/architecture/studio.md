@@ -55,6 +55,16 @@
 
 验收：`scripts/verify_flv_optimized_media.py`（32min 合成 FLV：remux 1.0s/498MB/s stream copy、包级 packet 数一致、二次打开 0ms 命中、PyAV seek 38ms→1ms、波形 coarse 146ms/全量 1.5s/暖开 1ms、五档 zoom 0.01-14ms、取消后无残留 ffmpeg）与 `scripts/verify_flv_waveform_timeline.py`（offscreen 真绘制：partial 20% 时 zoom 重绘 11.5ms、LOD 0↔6 切换、LOADING 文案像素可见）；单测 `tests/test_flv_optimized_media.py` 12 项（含页面级端到端）。
 
+## 2026-09-18 VIII · 波形 dBFS 标尺 / choose_level 覆盖钳制 / filmstrip 身份对齐 / 可变轨高
+
+**波形纵向标尺**：`studio_timeline.waveform_db_heights` 把桶 min/max 振幅经**固定 dBFS 曲线**（下限 `WAVEFORM_FLOOR_DB=48dB`）映射到 [0,1]——同一振幅在任何缩放下同一视觉强度，数字静音平线、-20dB 弱语音清晰。**禁止再引入 per-view 增益**（旧 `gain=0.72/可见窗口峰值` 的逐视图 AGC 使同一声音跨缩放松弱漂移 5.5 倍，是"缩小像静音"根因之一）。部分覆盖前缀按 `_level.milliseconds_per_frame` 时间定位，不拉伸铺满 clip 宽。
+
+**choose_level 覆盖语义（分相）**：请求终点可能携带**容器**时长而音频流早结束（FLV 常态，实测 5381536 vs 5386572ms）。**完整缓存**：终点钳到音频实际覆盖（finest 层 frames×ms+1 桶）且 covers() 用整桶 slack（尾数舍入）——否则整段视图永久跌回 outline 稀疏级（平线）；**未完成缓存**：保持原始请求+50ms 紧 slack，真不覆盖仍回退 outline 剪影（设计行为，`test_flv_optimized_media.py::test_partial_cache_zoom_reads_respond_via_outline` 锁定）。
+
+**filmstrip 身份对齐（铁律）**：缓存 key/身份**一律基于 canonical 原始路径**（paint 侧查询口径，`paint_video_track`/`paint_project_video_track` 都用原始路径）；FLV 的无损优化副本解析在**解码 worker 内部**完成（`FilmstripCache._decode_source`：optimized 未就绪→1s 退避重试不计失败；remux FAILED→退回原始文件）。**不要把 collect/paint 任一侧路由到 optimized/proxy 身份**——两侧身份不相等时解码结果永远画不上（III 轮"送达≠显示"的教训）；continuous proxy 是内容域时基，对容器时间寻址的缩略图语义错误，且其重建会使整批 tile 换 key。解码失败走有限退避重试（`MAX_FAILED_ATTEMPTS=3`×2s，成功清零、离视口重置预算），空投递计失败不进 completed；`FilmstripDecode` trace 可诊断。
+
+**可变轨高**：视频/音频/字幕三类轨高独立可调（右侧 `TrackHeightRail` 30px 常驻 + 泳道分界线拖动双入口），状态在 `_track_height_overrides`、持久化于 `studio_state["timeline_track_heights"]`。**全部几何计算必须走 getter**（`_video_track_height()/_audio_track_height()/_speaker_track_height()`），不要再用 `track_count × 常量` 乘法假设；未设 override 时默认逐像素不变（58/36/说话人量化档）。视频轨头徽章/名称按轨高居中（58px 下与旧硬编码一致），<52px 隐藏名称行；字幕区自带滚动，轨高不撑大 widget 最小高。新增右侧控件须同步让 `_content_right()`/滚动条让位并接 `TimelinePalette` 主题。
+
 2026-09-16 source-8最终包验收：生产0108cca的两个普通短输入分别发出全新333/361秒请求，实际加载2byteskill/审美skill/对应主题参考哈希；三个候选均技术可渲染但审美拒绝。最后初音A从“重做这个方向”结构重做160.766秒，内容hash91b6f462c87e075bc5926e4f53ff9a8b1276588a848693d88e0e1b7314c52aca，经过助手实际全画幅/细节/完整动画自检；正常应用保存49门、新进程重开导出7门通过。额外真实动态视频片段六秒180帧导出通过。用户审美未确认；普通短输入稳定性仍未通过。包内1127条原任务恢复闭环已通过，覆盖下方“最终EXE仍需验证”的过程描述。
 
 2026-09-16本轮源码：source-8由design_guidance加载打包的2byteskill、subtitle-theme-aesthetics及匹配的主题参考，正常生成与完整重做都记录版本、SHA和实际prompt。不再发送强制盒体示例。主题理解、构图、动作和实际渲染反馈进入普通候选/重做路径；三稿合法不等于审美通过。默认显式长等待30分钟，可选15/60分钟，子修复共享剩余预算，Responses与Chat均传递总deadline和独立读取时限。CLI服务schema投影保留本地完整安全检查；同内容JSON不同格式不再被误判冲突final。详见ADR0042。原任务1127条字幕的源码恢复、编辑播放、保存新进程重开已验证，最终EXE仍需本轮验证。
