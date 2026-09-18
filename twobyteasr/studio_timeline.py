@@ -55,6 +55,26 @@ from .timeline_theme import TimelinePalette, mix, rgba_color, timeline_palette
 from .waveform_cache import WaveformCache, clip_waveform_cache_key
 from .timeline_cue_gesture import CueInterval, preview_intervals
 
+# Vertical waveform display scale. Buckets carry absolute float amplitude in
+# [-1, 1]; the display maps |amplitude| through a fixed dBFS curve so the same
+# audio keeps the same visual strength at every zoom level (no per-view AGC).
+WAVEFORM_FLOOR_DB = 48.0
+
+
+def waveform_db_heights(values, floor_db: float = WAVEFORM_FLOOR_DB):
+    """Map bucket min/max amplitudes to display heights in [0, 1].
+
+    1.0 (0 dBFS) draws at full amplitude, -floor_db and below draws flat.
+    Digital silence (0.0) maps to 0 — genuinely silent stretches stay visibly
+    silent while quiet-but-real speech (-30 dB or so) stays clearly visible.
+    """
+    import numpy as np
+
+    magnitude = np.abs(values)
+    db = 20.0 * np.log10(np.maximum(magnitude, 1e-5))
+    return np.clip((db + float(floor_db)) / float(floor_db), 0.0, 1.0)
+
+
 def adaptive_timeline_ticks(
     visible_duration_ms: int,
     content_width: int,
@@ -1456,17 +1476,28 @@ class WaveformTimeline(QWidget):
         if not len(pairs):
             return None
         import numpy as np
-        center = 0.0
         amplitude = rect.height() * 0.36
-        peak = max(0.001, float(max(abs(pairs[:, 0]).max(), abs(pairs[:, 1]).max())))
-        gain = min(4.0, 0.72 / peak)
+        # Absolute dBFS display heights in [0, 1] — see waveform_db_heights.
+        # The previous per-view AGC (gain = 0.72 / visible-peak) tied the
+        # vertical scale to the zoom level: zoomed out the view always
+        # contained the global peak, so ordinary speech collapsed to ~1px
+        # ("looks like silence"), while zooming into a quiet stretch boosted
+        # the same audio up to 4x. One sound must keep one visual strength.
+        heights = waveform_db_heights
         stride = max(1, int(np.ceil(len(pairs) / max(1, pixels / 2))))
-        x_scale = max(1.0, right - left) / max(1, len(pairs))
+        # Map buckets by *time*, not by count: while a level is still filling,
+        # read_window returns only the covered prefix — stretching that prefix
+        # across the whole clip width used to draw covered audio at the wrong
+        # positions. The uncovered tail stays blank instead of faking data.
+        expected_buckets = max(
+            1.0, (float(source_out) - float(source_in)) / _level.milliseconds_per_frame
+        )
+        x_scale = max(1.0, right - left) / expected_buckets
         indices=np.arange(0,len(pairs),stride)
-        highs=np.maximum.reduceat(pairs[:,1],indices)
-        lows=np.minimum.reduceat(pairs[:,0],indices)
-        upper=[QPointF(float(i*x_scale),float(-v*gain*amplitude)) for i,v in zip(indices,highs)]
-        lower=[QPointF(float(i*x_scale),float(-v*gain*amplitude)) for i,v in zip(indices,lows)]
+        highs=heights(np.maximum.reduceat(pairs[:,1],indices))
+        lows=heights(np.minimum.reduceat(pairs[:,0],indices))
+        upper=[QPointF(float(i*x_scale),float(-v*amplitude)) for i,v in zip(indices,highs)]
+        lower=[QPointF(float(i*x_scale),float(v*amplitude)) for i,v in zip(indices,lows)]
         if not upper:
             return None
         envelope = QPainterPath()

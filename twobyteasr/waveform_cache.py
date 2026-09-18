@@ -1022,21 +1022,31 @@ class WaveformCache:
         if not candidates:
             return self.metadata.levels[0]
         origin_ms = float(self.metadata.sample_timeline_origin_ms or 0.0)
+        # Requests may carry the *container* duration while the decoded audio
+        # stream ends seconds earlier (FLV tails, AAC priming). On a COMPLETE
+        # cache, clamp the request to the audio coverage and allow one bucket
+        # of rounding slack: with the old flat 50ms cap every whole-clip view
+        # was permanently demoted to the sparse outline level (one 0.5s sample
+        # per ~56s) and looked flat. While the cache is still filling, keep
+        # the raw request and the tight cap so genuinely-uncovered tails defer
+        # to the whole-duration outline preview (design behavior).
+        finest = min(self.metadata.levels, key=lambda item: item.milliseconds_per_frame)
+        audio_end_ms = origin_ms + finest.frames * finest.milliseconds_per_frame
+        complete = not self.metadata.incomplete
+        request_end_ms = min(float(end_ms), audio_end_ms + finest.milliseconds_per_frame) if complete else float(end_ms)
 
-        def covers(level: WaveformLevel) -> bool:
-            # A little tail slack (capped): a level whose coverage ends within
-            # one bucket of the window still covers it for drawing purposes.
-            slack = min(level.milliseconds_per_frame, 50.0)
+        def covers(level: WaveformLevel, end_value: float, bucket_slack: bool) -> bool:
+            slack = level.milliseconds_per_frame if bucket_slack else min(level.milliseconds_per_frame, 50.0)
             covered_ms = origin_ms + level.frames * level.milliseconds_per_frame
-            return covered_ms >= float(end_ms) - slack
+            return covered_ms >= end_value - slack
 
         for level in reversed(candidates):
-            if covers(level):
+            if covers(level, request_end_ms, complete):
                 return level
         for level in sorted(
             self.metadata.levels, key=lambda item: item.milliseconds_per_frame, reverse=True
         ):
-            if covers(level):
+            if covers(level, float(end_ms), False):
                 return level
         return candidates[-1]
 
