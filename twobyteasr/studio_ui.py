@@ -217,7 +217,7 @@ class SubtitleStudioPage(
     recognition_detail_requested = Signal()
 
     cover_ready_signal = Signal(str, str)
-    library_records_ready_signal = Signal(object)
+    library_records_ready_signal = Signal(object, int)
     # 2026-09-18 III：工程库封面后台解码完成（worker 线程发 QImage，GUI 转 QPixmap）
     library_cover_ready_signal = Signal(str, int, int, QImage)
 
@@ -926,6 +926,7 @@ class SubtitleStudioPage(
             "play_pause": self._toggle_playback,
             "selection_tool": lambda: self._set_timeline_tool("selection"),
             "razor_tool": lambda: self._set_timeline_tool("razor"),
+            "split_at_playhead": self._split_video_at_playhead,
             "merge_tool": lambda: self._set_timeline_tool("merge"),
             "trim_start": lambda: self._trim_to_playhead("start"),
             "trim_end": lambda: self._trim_to_playhead("end"),
@@ -968,6 +969,36 @@ class SubtitleStudioPage(
             canonical = QKeySequence(sequence).toString(QKeySequence.SequenceFormat.PortableText)
             if canonical:
                 self._shortcut_lookup[canonical] = command_id
+        # 2026-09-19：焦点看门狗——mpv/预览子窗口的异步操作可能在编辑自愈
+        # 之后再次把 Win32 焦点打到 NULL。仅在本应用处于前台时低频收回，
+        # 绝不打扰用户正在使用的其他应用。
+        focus_watchdog = getattr(self, "_focus_watchdog", None)
+        if focus_watchdog is None:
+            focus_watchdog = self._focus_watchdog = QTimer(self)
+            focus_watchdog.setInterval(2000)
+            focus_watchdog.timeout.connect(self._focus_watchdog_tick)
+        if not focus_watchdog.isActive():
+            focus_watchdog.start()
+
+    def _focus_watchdog_tick(self) -> None:
+        try:
+            app = QApplication.instance()
+            if (
+                app is None
+                or app.applicationState() != Qt.ApplicationState.ApplicationActive
+                or not self.isVisible()
+            ):
+                return
+            focus_missing = QApplication.activeWindow() is None
+            if os.name == "nt" and not focus_missing:
+                import ctypes
+
+                focus_missing = not ctypes.windll.user32.GetFocus()
+            if focus_missing or QApplication.activeWindow() is not self.window():
+                if not self._editing_has_focus():
+                    self._reclaim_window_focus()
+        except Exception:
+            pass
 
     _FILTERED_EVENT_TYPES = frozenset({
         QEvent.Type.MouseButtonDblClick,
@@ -1011,7 +1042,15 @@ class SubtitleStudioPage(
                         ratio = global_pos.x() / max(1, window.screen().geometry().width())
                         normal = window.normalGeometry()
                         window.showNormal()
-                        window.move(global_pos - QPoint(round(normal.width() * ratio), 18))
+                        target = global_pos - QPoint(round(normal.width() * ratio), 18)
+                        # 2026-09-19：DPI 变更/拔显示器后 normalGeometry 可能宽于当前
+                        # 屏幕，按比例换算出的 x 可为负——窗口左移出屏表现为"轨头列
+                        # 消失、标尺贴死可见左缘"。把结果钳回当前屏幕可用区。
+                        screen = window.screen().availableGeometry()
+                        window.move(
+                            min(max(target.x(), screen.left()), screen.right() - normal.width()),
+                            min(max(target.y(), screen.top()), screen.bottom() - 40),
+                        )
                     handle = window.windowHandle()
                     if handle is not None and handle.startSystemMove():
                         event.accept()
@@ -1676,6 +1715,40 @@ class SubtitleStudioPage(
             self._interaction_runtime_audit.add_component(
                 "mpv_ipc_ms", (perf_counter() - component_started) * 1000.0
             )
+        # 2026-09-19：结构编辑（剃刀分割等）会触发 mpv/预览子窗口操作，原生
+        # 子窗口可能把 Win32 焦点打到 NULL——Qt activeWindow=None 后 eventFilter
+        # 与 native 键桥全部停摆，空格/保存/撤销静默失效（真机复现）。编辑完
+        # 成即收回键盘焦点；文本编辑中不打扰。
+        self._reclaim_window_focus()
+
+    def _reclaim_window_focus(self) -> None:
+        """Best-effort keyboard-focus reclamation after native child churn.
+
+        activateWindow() alone is throttled by the Windows foreground lock;
+        pair it with a Qt-level activeWindow fix and, when Win32 focus is
+        NULL (no window owns it), a direct SetFocus on our own window.
+        """
+        try:
+            from PySide6.QtWidgets import QApplication as _QApp
+
+            window = self.window()
+            if (
+                _QApp.activeWindow() is window
+                or not window.isVisible()
+                or self._editing_has_focus()
+            ):
+                return
+            _QApp.setActiveWindow(window)
+            window.raise_()
+            window.activateWindow()
+            if os.name == "nt":
+                import ctypes
+
+                user32 = ctypes.windll.user32
+                if not user32.GetFocus():
+                    user32.SetFocus(int(window.winId()))
+        except Exception:
+            pass
 
     def _undo_interactive(self) -> None:
         with self._interaction_runtime_audit.measure("Undo"):

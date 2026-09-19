@@ -226,6 +226,45 @@ class StudioProjectController:
         payload["recent_projects"] = [current] + retained[:9]
         settings_path.parent.mkdir(parents=True, exist_ok=True)
         settings_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        self._touch_library_index_entry(path, current)
+
+    def _touch_library_index_entry(self, path: Path, recent_record: dict) -> None:
+        """Keep the persisted Library index fresh for one project (save/open).
+
+        2026-09-19：索引是工程库首屏的数据源；保存或打开工程时把摘要与
+        (mtime_ns, size) 指纹一起写回，重启后首屏即可显示最新数据，
+        后台扫描也无需再全量解析这个工程。
+        """
+        from .studio_project import load_library_index, save_library_index
+
+        try:
+            stat = path.resolve().stat()
+        except OSError:
+            return
+        index = load_library_index()
+        resolved = str(path.resolve())
+        entry = {
+            "mtime_ns": int(stat.st_mtime_ns),
+            "size": int(stat.st_size),
+            "needs_metadata_repair": False,
+            "project_id": (self.session.project.project_id if self.session.project else ""),
+            "name": str(recent_record.get("name") or path.stem),
+            "cue_count": int(recent_record.get("cue_count") or 0),
+            "duration_ms": int(recent_record.get("duration_ms") or 0),
+            "source_media": str(recent_record.get("source_media") or ""),
+            "created_at": str(recent_record.get("created_at") or ""),
+            "updated_at": str(recent_record.get("updated_at") or ""),
+            "width": 0,
+            "height": 0,
+            "cover_path": str(recent_record.get("cover_path") or ""),
+        }
+        if index.get(resolved) and int(index[resolved].get("mtime_ns", -1)) == entry["mtime_ns"]:
+            previous = index[resolved]
+            for dimension in ("width", "height"):
+                entry[dimension] = int(previous.get(dimension) or 0)
+            entry["project_id"] = entry["project_id"] or str(previous.get("project_id") or "")
+        index[resolved] = entry
+        save_library_index(index)
 
     def _ensure_project_cover(self, project_path: Path, project: SubtitleProject) -> Path | None:
         preview_dir = project_path.resolve().parent / "preview"

@@ -31,6 +31,33 @@ class StudioVideoFlowMixin:
         with self._interaction_runtime_audit.measure("Razor"):
             self.undo_stack.push(razor_video_command(project, milliseconds, self._sequence_changed))
 
+    def _split_video_at_playhead(self) -> None:
+        """Ctrl+K：与剃刀工具共用同一条分割命令链（时间映射/撤销/刷新）。
+
+        目标规则：主视频轨（mpv 时钟宿主）上覆盖播放头的片段；选中态与
+        播放头无关——切点由播放头唯一决定，与剃刀点击行为完全一致。
+        锁轨/空白/贴近既有边界时安全空转并给出轻量提示。
+        """
+        project = self.project
+        if project is None:
+            return
+        from .studio_edit_sequence import sequence_of as _sequence_of
+        from .studio_edit_sequence import segment_at
+
+        sequence = _sequence_of(project)
+        if sequence.video_track_locked:
+            self.save_state.setText("视频轨已锁定，未分割")
+            return
+        playhead_ms = int(self.timeline.playhead_ms)
+        segment = segment_at(sequence, min(playhead_ms, max(0, sequence.timeline_duration_ms - 1)))
+        if segment is None:
+            self.save_state.setText("播放头不在视频片段上，未分割")
+            return
+        before_count = len(sequence.segments)
+        self._razor_video_at(playhead_ms)
+        if len(_sequence_of(project).segments) == before_count:
+            self.save_state.setText("切点过于贴近片段边界，未分割")
+
     # -------------------------------------------- 自动剪口播气口（四十四轮）
 
     def _detect_autocut_silence(self, min_silence_s: float, padding_s: float) -> None:

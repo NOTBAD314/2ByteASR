@@ -113,10 +113,42 @@ class SceneRasterizer:
         from .advanced_live_renderer import (render_live_snapshot, render_live_layers,
             composite_live_scene_layers, composition_pivot_for_snapshot)
         from .studio_live_canvas import compiled_scene_for_snapshot
+        from .subtitle_stacking import StackLayout, compute_stack_layout
         output = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
         output.fill(Qt.transparent)
         painter = QPainter(output)
         evidence = []
+        # 2026-09-19：抢话字幕自动分层（LIVE 链）。按显示中的 cue 集合计算
+        # 与 native ASS 一致的向上偏移；偏移是显示布局，只 replace 进本帧
+        # snapshot，不写回样式。确定性：同一 cue 集合任何时刻结果一致。
+        from .caption_playback_cache import FailedCaption as _FailedCaption
+
+        active_prepared = [
+            (cue_id, prepared) for cue_id, prepared in prepared_cues
+            if prepared is not None and not isinstance(prepared, _FailedCaption)
+        ]
+        stack_layout = StackLayout({})
+        if len(active_prepared) > 1:
+            from types import SimpleNamespace
+
+            prepared_by_id = {cue_id: prepared for cue_id, prepared in active_prepared}
+            views = [
+                SimpleNamespace(
+                    start_ms=prepared.snapshot.start_ms,
+                    end_ms=prepared.snapshot.end_ms,
+                    id=cue_id,
+                )
+                for cue_id, prepared in active_prepared
+            ]
+            playres_y = next(
+                (float(prepared.snapshot.playres_y or 0) for _cid, prepared in active_prepared),
+                float(height),
+            ) or float(height)
+            stack_layout = compute_stack_layout(
+                views,
+                resolve_one=lambda view: prepared_by_id[view.id].snapshot.resolved_caption,
+                play_res_y=playres_y,
+            )
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -126,6 +158,12 @@ class SceneRasterizer:
             if isinstance(prepared,FailedCaption):
                 row.update(status='failed',error=prepared.error);continue
             snapshot = prepared.snapshot
+            stack_offset = stack_layout.offset_for(cue_id)
+            if stack_offset and not prepared.web:
+                snapshot = replace(
+                    snapshot,
+                    position_y=max(4.0, float(snapshot.position_y) - stack_offset),
+                )
             relative = max(0, milliseconds - snapshot.start_ms)
             row.update(snapshot_hash=prepared.snapshot_hash,
                        route='html' if prepared.web else prepared.route.engine,

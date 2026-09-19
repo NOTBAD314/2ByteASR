@@ -737,7 +737,14 @@ class WindowTitleBar(QFrame):
                     int(normal.width() * ratio),
                     max(8, int(event.position().y())),
                 )
-                self._window.move(global_pos - self._drag_offset)
+                target = global_pos - self._drag_offset
+                # 2026-09-19：DPI/显示器变更后 normalGeometry 可宽于当前屏幕，
+                # 换算 x 可为负（窗口出屏=内容左移、左侧固定区"消失"），钳回可用区。
+                screen = self._window.screen().availableGeometry()
+                self._window.move(
+                    min(max(target.x(), screen.left()), screen.right() - normal.width()),
+                    min(max(target.y(), screen.top()), screen.bottom() - 40),
+                )
             else:
                 self._drag_offset = global_pos - self._window.frameGeometry().topLeft()
             event.accept()

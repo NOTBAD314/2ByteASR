@@ -1172,6 +1172,63 @@ def studio_settings_path(base: str | os.PathLike[str] | None = None) -> Path:
     return studio_data_root(base) / "settings.json"
 
 
+LIBRARY_INDEX_VERSION = 2
+_LIBRARY_INDEX_SUMMARY_KEYS = (
+    "project_id", "name", "cue_count", "duration_ms", "source_media",
+    "created_at", "updated_at", "width", "height", "cover_path",
+)
+
+
+def library_index_path(base: str | os.PathLike[str] | None = None) -> Path:
+    """Persistent Library summary index; keyed by resolved project path.
+
+    Sits next to the Studio settings file so tests/settings redirection
+    (studio_settings_path monkeypatching) isolates the index with them.
+    """
+    if base is not None:
+        return Path(base) / "library-index.json"
+    return studio_settings_path().parent / "library-index.json"
+
+
+def load_library_index(base: str | os.PathLike[str] | None = None) -> dict[str, dict[str, object]]:
+    path = library_index_path(base)
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {}
+    if not isinstance(payload, dict) or int(payload.get("version") or 0) != LIBRARY_INDEX_VERSION:
+        return {}
+    entries = payload.get("projects")
+    if not isinstance(entries, dict):
+        return {}
+    return {str(key): dict(value) for key, value in entries.items() if isinstance(value, dict)}
+
+
+def save_library_index(
+    index: Mapping[str, dict[str, object]],
+    base: str | os.PathLike[str] | None = None,
+) -> None:
+    """Atomically persist the Library index; corruption-safe on failure."""
+    payload = {
+        "version": LIBRARY_INDEX_VERSION,
+        "projects": dict(index),
+    }
+    try:
+        _atomic_json_write(library_index_path(base), payload)
+    except OSError:
+        pass
+
+
+def library_index_entry_stale(entry: Mapping[str, object] | None, stat: os.stat_result | None) -> bool:
+    """True when the cached summary cannot represent the on-disk project."""
+    if not isinstance(entry, dict) or stat is None:
+        return True
+    return (
+        int(entry.get("mtime_ns", -1)) != int(stat.st_mtime_ns)
+        or int(entry.get("size", -1)) != int(stat.st_size)
+    )
+
+
 def project_library_root(base: str | os.PathLike[str] | None = None) -> Path:
     """Writable app-owned project library; never defaults to the Desktop."""
     if base is not None:
@@ -1377,7 +1434,11 @@ def _project_media_candidates(project: SubtitleProject) -> list[str]:
     return list(dict.fromkeys(item.strip() for item in candidates if item.strip()))
 
 
-def _project_autosave_snapshots(project_path: Path) -> list[tuple[Path, SubtitleProject]]:
+def _project_autosave_snapshots(
+    project_path: Path,
+    *,
+    newer_than_ns: int | None = None,
+) -> list[tuple[Path, SubtitleProject]]:
     autosave_dir = project_path.resolve().parent / "autosave"
     try:
         paths = sorted(
@@ -1389,6 +1450,15 @@ def _project_autosave_snapshots(project_path: Path) -> list[tuple[Path, Subtitle
         return []
     snapshots: list[tuple[Path, SubtitleProject]] = []
     for path in paths:
+        try:
+            stat = path.stat()
+        except OSError:
+            continue
+        # 2026-09-19：官方保存成功后其内容总是 autosave 的超集；恢复链
+        # (recoverable_autosave) 也只考虑 mtime 更新的候选。旧于官方的
+        # autosave 在 Library 富化里永远不提供增量，跳过免掉重复全量解析。
+        if newer_than_ns is not None and stat.st_mtime_ns <= newer_than_ns:
+            continue
         try:
             snapshots.append((path, load_project(path)))
         except (OSError, ValueError, TypeError):
@@ -1465,7 +1535,11 @@ def library_project_snapshot(
     official = load_project(project_path)
     effective = copy.deepcopy(official)
     recent_data = dict(recent or {})
-    autosaves = _project_autosave_snapshots(project_path)
+    try:
+        official_mtime_ns = project_path.stat().st_mtime_ns
+    except OSError:
+        official_mtime_ns = None
+    autosaves = _project_autosave_snapshots(project_path, newer_than_ns=official_mtime_ns)
     sources = [official, *(snapshot for _path, snapshot in autosaves)]
 
     media_candidates: list[str] = []

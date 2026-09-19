@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Signal
-from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLayout, QHBoxLayout
+from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLayout, QHBoxLayout, QApplication
 
 
 def project_file_identity(path):
@@ -321,3 +321,17 @@ class StudioReadiness(QObject):
         if callback is not None:
             callback()
         self.finished.emit()
+        # 2026-09-19：open 过程中创建/销毁的原生子窗口（mpv、overlay、内嵌
+        # 预览）会把 Win32 焦点打到 NULL——Qt activeWindow=None 后快捷键全
+        # 部静默失效（打开工程直接按空格无反应的根因）。ready 即收回焦点。
+        try:
+            reclaim = getattr(self.page, "_reclaim_window_focus", None)
+            if callable(reclaim):
+                reclaim()
+            else:
+                window = self.page.window()
+                if QApplication.activeWindow() is not window and self.page.isVisible():
+                    window.raise_()
+                    window.activateWindow()
+        except Exception:
+            pass

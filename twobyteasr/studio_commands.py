@@ -954,6 +954,9 @@ class SetCuesPresentationCommand(QUndoCommand):
         styles=None,
         effects=None,
         style_recipes=None,
+        # 2026-09-19：应用几何（"同时应用位置与缩放"）时需要按 cue 清理
+        # transform 里的几何键，否则旧 \pos/\fscx 逐事件覆盖压住新样式。
+        transform_overrides: Mapping[str, Mapping[str, object] | None] | None = None,
         merge_enabled: bool = True,
         text: str,
         changed: ChangedCallback | None = None,
@@ -967,6 +970,7 @@ class SetCuesPresentationCommand(QUndoCommand):
             cue.id: (
                 cue.style_id, cue.effect_id, cue.base_preset_id,
                 copy.deepcopy(cue.appearance_override),
+                copy.deepcopy(dict(cue.transform)) if cue.transform else {},
             )
             for cue in project.cues
             if cue.id in selected
@@ -979,6 +983,10 @@ class SetCuesPresentationCommand(QUndoCommand):
         mapped_appearance = {
             str(cue_id): copy.deepcopy(dict(value))
             for cue_id, value in dict(appearance_overrides or {}).items()
+        }
+        mapped_transforms = {
+            str(cue_id): (copy.deepcopy(dict(value)) if value else None)
+            for cue_id, value in dict(transform_overrides or {}).items()
         }
         self.after = {
             cue_id: (
@@ -999,6 +1007,11 @@ class SetCuesPresentationCommand(QUndoCommand):
                         if appearance_override is not None
                         else self.before[cue_id][3],
                     )
+                ),
+                (
+                    mapped_transforms[cue_id]
+                    if cue_id in mapped_transforms
+                    else self.before[cue_id][4]
                 ),
             )
             for cue_id in self.before
@@ -1025,7 +1038,14 @@ class SetCuesPresentationCommand(QUndoCommand):
                         cue.effect_id,
                         cue.base_preset_id,
                         cue.appearance_override,
-                    ) = copy.deepcopy(presentation)
+                        cue.transform,
+                    ) = (
+                        presentation[0],
+                        presentation[1],
+                        presentation[2],
+                        copy.deepcopy(presentation[3]),
+                        copy.deepcopy(presentation[4]) if presentation[4] else {},
+                    )
                     cue.appearance_generation = int(cue.appearance_generation) + 1
             self.project.styles = copy.deepcopy(styles)
             self.project.effects = copy.deepcopy(effects)

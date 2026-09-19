@@ -935,11 +935,12 @@ class StudioStyleController:
         page.style_scope.addItem("已选择字幕", "selected")
         page.style_scope.addItem("当前说话人", "speaker")
         page.style_scope.addItem("全部字幕", "all")
-        page.style_scope.setCurrentIndex(0)
+        page.style_scope.setCurrentIndex(max(0, page.style_scope.findData("all")))
         page.style_scope.setToolTip("选择后，后续样式调整会自动作用于该范围")
         scope_layout.addWidget(page.style_scope)
-        page.style_apply_geometry = QCheckBox("同时应用预设的位置与缩放")
-        page.style_apply_geometry.setToolTip("关闭时保留每条字幕的位置、边距和缩放；字体及外观仍按预设应用。")
+        page.style_apply_geometry = QCheckBox("同时应用位置与缩放")
+        page.style_apply_geometry.setChecked(True)
+        page.style_apply_geometry.setToolTip("勾选后，批量应用样式时同步应用当前的位置、边距与缩放；关闭则保留每条字幕各自的几何。")
         scope_layout.addWidget(page.style_apply_geometry)
         layout.addWidget(scope_card)
 
@@ -2811,8 +2812,9 @@ class StudioStyleController:
             return
         page._load_style_inspector()
         # "选预设 → 点应用范围" 必须立即生效：范围本身是一个应用动作，
-        # 不是"后续编辑的作用域提示"。切到 speaker/all/selected 时把当前
-        # 预设按新范围整体重套（replace_preset 语义）。
+        # 不是"后续编辑的作用域提示"。2026-09-19：扩散源从预设原文改为
+        # 当前有效样式（含控件上的最新修改）——用户套预设后改的颜色/
+        # 位置/缩放不能在切换范围时被预设原值覆盖。
         scope = str(page.style_scope.currentData() or "current")
         if scope == "current":
             return
@@ -2820,7 +2822,7 @@ class StudioStyleController:
             return
         if str(page.style_preset.currentData() or "") == "":
             return
-        self._apply_style(replace_preset=True)
+        self._apply_style()
 
     def _sync_outline2_controls(self, enabled: bool) -> None:
         page = self.page
@@ -3021,8 +3023,22 @@ class StudioStyleController:
                     self.session.undo_stack.push(command)
                 self._trace_subtitle_preset(preset_id, cue_ids, cue_count_before,
                                             scope=str(page.style_scope.currentData() or "current"))
-                if hasattr(page, 'ensure_active_subtitle_renderer'):
-                    page.ensure_active_subtitle_renderer(reason='preset_patch')
+                # 2026-09-19：补丁路径此前在此提前 return，跳过了非补丁路径的
+                # 前台归属重提交与面板重水合——当前字幕要"切走再切回"才刷新。
+                # 与 style_route_commit 相同的尾部：remotion 重新出帧、native
+                # 撤掉旧高级帧，再重载检查器。
+                selected_after = self.session._cue_lookup.get(self.session.selected_cue_id)
+                payload_after = self.session.project.style_recipes.get(selected_after.style_id, {}) if selected_after else {}
+                if payload_after and route_recipe(payload_after).engine == "remotion":
+                    page._queue_advanced_preview(payload_after, delay_ms=0)
+                elif hasattr(page, "_revoke_advanced_preview"):
+                    page._revoke_advanced_preview(reason="preset_patch_commit_native")
+                if hasattr(page, "ensure_active_subtitle_renderer"):
+                    page.ensure_active_subtitle_renderer(reason="preset_patch")
+                if hasattr(page, "_activate_selected_advanced_if_needed"):
+                    page._activate_selected_advanced_if_needed(force=True)
+                if hasattr(page, "_load_style_inspector"):
+                    page._load_style_inspector()
                 return
         current_cue = cue_by_id(self.session.project, cue_ids[0]) if len(cue_ids) == 1 else None
         current_recipe_payload = self.session.project.style_recipes.get(current_cue.style_id) if current_cue else None
@@ -3188,6 +3204,15 @@ class StudioStyleController:
         if effect != "none":
             effects[effect] = page._effect_from_controls(effect)
         batch_style_ids: dict[str, str] = {}
+        # 2026-09-19：勾选"同时应用位置与缩放"时，几何跟随当前有效样式
+        # 传播；未勾选时保留每条目标字幕自己的几何。transform 里的几何键
+        # （\pos/\fscx 逐事件覆盖）在应用几何时一并清理，否则压住新样式。
+        apply_geometry_checked = bool(
+            getattr(page, "style_apply_geometry", None)
+            and page.style_apply_geometry.isChecked()
+        )
+        geometry_fields = ("position_x", "position_y", "alignment", "margin_l", "margin_r", "margin_v", "scale_x", "scale_y")
+        transform_overrides: dict[str, dict | None] = {}
         if len(cue_ids) > 1:
             existing_styles = {item.id: item for item in self.session.project.styles}
             common_recipe = copy.deepcopy(style_recipes.get(target_style_id))
@@ -3197,14 +3222,22 @@ class StudioStyleController:
                 previous_style = existing_styles.get(cue.style_id)
                 preserve_position = bool(
                     not replace_preset
+                    and not apply_geometry_checked
                     and
                     previous_style is not None and any(
                         getattr(previous_style, name) != getattr(preset, name)
-                        for name in ("position_x", "position_y", "alignment", "margin_l", "margin_r", "margin_v")
+                        for name in geometry_fields
                     )
                 )
                 if not preserve_position:
                     batch_style_ids[cue_id] = target_style_id
+                    if apply_geometry_checked and (not replace_preset):
+                        cleaned = dict(cue.transform) if cue.transform else {}
+                        transform_overrides[cue_id] = {
+                            key: value
+                            for key, value in cleaned.items()
+                            if key not in {"position_x", "position_y", "scale_x", "scale_y"}
+                        } or None
                     continue
                 scoped = copy.deepcopy(preset)
                 scoped.id = f"{target_style_id}-cue-{hashlib.sha1(cue_id.encode('utf-8')).hexdigest()[:8]}"
@@ -3215,6 +3248,8 @@ class StudioStyleController:
                     scoped.margin_l = previous_style.margin_l
                     scoped.margin_r = previous_style.margin_r
                     scoped.margin_v = previous_style.margin_v
+                    scoped.scale_x = previous_style.scale_x
+                    scoped.scale_y = previous_style.scale_y
                 batch_style_ids[cue_id] = scoped.id
                 additions.append(scoped)
                 if isinstance(common_recipe, Mapping):
@@ -3266,6 +3301,7 @@ class StudioStyleController:
                 styles=styles,
                 effects=effects,
                 style_recipes=style_recipes,
+                transform_overrides=transform_overrides or None,
                 text="Apply style to subtitles",
                 changed=page._changed,
             )

@@ -33,6 +33,7 @@ STUDIO_COMMANDS = {
     "track_gain": ("轨道音量（分贝）", "G"),
     "selection_tool": ("选择工具", "V"),
     "razor_tool": ("剃刀工具（按住拖动选切分点）", "C"),
+    "split_at_playhead": ("在播放头分割视频", "Ctrl+K"),
     "merge_tool": ("合并工具（点选字幕后拖动方向合并）", "B"),
     "merge_previous": ("波纹向前合并（与上一条合并）", "Shift+Q"),
     "merge_next": ("波纹向后合并（与下一条合并）", "Shift+W"),

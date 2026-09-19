@@ -44,10 +44,14 @@ from PySide6.QtWidgets import (
 
 from .studio_helpers import _library_duration
 from .studio_project import (
+    _LIBRARY_INDEX_SUMMARY_KEYS,
+    library_index_entry_stale,
     library_project_snapshot,
+    load_library_index,
     load_project,
     project_library_root,
     repair_project_library_metadata,
+    save_library_index,
     save_project,
     studio_settings_path,
 )
@@ -158,6 +162,16 @@ class StudioHubMixin:
             return
         self._hub_layout_refreshing = True
         try:
+            # 2026-09-19：会话首次进入工程库时用持久化索引播种 records
+            # （零解析、零媒体探测，首屏即全量列表）。仅一次：之后的
+            # records=None 表示"显式丢弃扫描结果"（删除流程/测试语义），
+            # 回退 recent 直读。
+            if (
+                getattr(self, "_hub_library_records", None) is None
+                and not getattr(self, "_hub_records_seeded", False)
+            ):
+                self._hub_records_seeded = True
+                self._hub_library_records = self._library_records_from_index()
             self._rebuild_project_library()
             if rescan:
                 self._request_library_scan()
@@ -186,6 +200,9 @@ class StudioHubMixin:
             self._hub_scan_connected = True
         self._hub_scan_pending = True
         self._hub_scan_started = now
+        # 2026-09-19：扫描代次。删除等改写库结构的操作会 bump 代次；晚到的
+        # 过期扫描结果（捕获于删除前）被丢弃并重扫，防止旧列表覆盖新状态。
+        scan_generation = int(getattr(self, "_hub_scan_generation", 0))
 
         def scan():
             try:
@@ -193,14 +210,18 @@ class StudioHubMixin:
             except (OSError, ValueError, TypeError):
                 records = None
             try:
-                self.library_records_ready_signal.emit(records)
+                self.library_records_ready_signal.emit(records, scan_generation)
             except RuntimeError:
                 pass  # The window may have been closed while files were read.
 
         threading.Thread(target=scan, name="studio-library-scan", daemon=True).start()
 
-    def _library_scan_ready(self, records) -> None:
+    def _library_scan_ready(self, records, scan_generation: int = -1) -> None:
         self._hub_scan_pending = False
+        if scan_generation != int(getattr(self, "_hub_scan_generation", 0)):
+            # Stale snapshot captured before a structural change: rescan.
+            self._request_library_scan()
+            return
         if getattr(self, "_hub_scan_again", False):
             self._hub_scan_again = False
             self._request_library_scan()
@@ -746,7 +767,25 @@ class StudioHubMixin:
         box.exec()
 
     def _project_library_records(self) -> list[dict[str, object]]:
-        """Merge recent metadata with every project in the canonical library."""
+        """Merge recent metadata with every project in the canonical library.
+
+        2026-09-19：持久化摘要索引（library-index.json）驱动。卡片摘要命中
+        (mtime_ns+size) 时零解析直接复用，只有真实变化过的工程才走全量
+        snapshot；扫描结束把更新写回索引。首屏在 _rebuild_project_library
+        里直接读索引，不再等扫描。
+        """
+        index = load_library_index()
+        index_dirty = False
+
+        def cached_summary(resolved: str, stat) -> dict[str, object] | None:
+            entry = index.get(resolved)
+            if library_index_entry_stale(entry, stat):
+                return None
+            summary = {key: entry[key] for key in _LIBRARY_INDEX_SUMMARY_KEYS if key in entry}
+            summary["_needs_metadata_repair"] = bool(entry.get("needs_metadata_repair"))
+            summary["_summary_loaded"] = True
+            return summary
+
         recent = self.recent_project_records()
         merged: list[dict[str, object]] = []
         seen: set[str] = set()
@@ -771,10 +810,29 @@ class StudioHubMixin:
             )
 
         def enrich(record: dict[str, object], project_path: Path) -> dict[str, object]:
+            nonlocal index_dirty
+            resolved = str(project_path.resolve())
+            try:
+                stat = project_path.stat()
+            except OSError:
+                stat = None
+            cached = cached_summary(resolved, stat)
+            if cached is not None:
+                record.update(cached)
+                return record
             _project, summary, needs_repair = library_project_snapshot(project_path, record)
             record.update(summary)
             record["_needs_metadata_repair"] = bool(needs_repair)
             record["_summary_loaded"] = True
+            if stat is not None:
+                entry = {
+                    "mtime_ns": int(stat.st_mtime_ns),
+                    "size": int(stat.st_size),
+                    "needs_metadata_repair": bool(needs_repair),
+                }
+                entry.update({key: summary.get(key) for key in _LIBRARY_INDEX_SUMMARY_KEYS})
+                index[resolved] = entry
+                index_dirty = True
             return record
 
         for recent_index, item in enumerate(recent):
@@ -834,7 +892,51 @@ class StudioHubMixin:
                 continue
             logical_seen.add(key)
             deduplicated.append(record)
+        if index_dirty:
+            save_library_index(index)
         return deduplicated
+
+    def _library_records_from_index(self) -> list[dict[str, object]] | None:
+        """First-paint records straight from the persisted index (no parsing).
+
+        Merges recent entries with cached summaries; projects absent from the
+        index fall back to their persisted recent fields (or basic path info),
+        and the background scan refreshes them moments later.
+        """
+        index = load_library_index()
+        if not index:
+            return None
+        merged: list[dict[str, object]] = []
+        seen: set[str] = set()
+        for item in self.recent_project_records():
+            path = str(item.get("path", ""))
+            resolved = str(Path(path).expanduser().resolve()) if path else path
+            if not path or resolved in seen:
+                continue
+            record = dict(item)
+            record["path"] = resolved
+            entry = index.get(resolved)
+            if isinstance(entry, dict):
+                record.update({key: entry[key] for key in _LIBRARY_INDEX_SUMMARY_KEYS if key in entry})
+            record.setdefault("last_opened", str(record.get("modified", "")) or "9999")
+            merged.append(record)
+            seen.add(resolved)
+        for resolved, entry in index.items():
+            if resolved in seen or not isinstance(entry, dict):
+                continue
+            if not Path(resolved).is_file():
+                # Keep the record visible with its cached summary; the scan
+                # marks/removes it after the fact (offline drives included).
+                pass
+            record = {
+                "path": resolved,
+                "name": str(entry.get("name") or Path(resolved).stem),
+                "last_opened": str(entry.get("updated_at") or ""),
+            }
+            record.update({key: entry[key] for key in _LIBRARY_INDEX_SUMMARY_KEYS if key in entry})
+            merged.append(record)
+            seen.add(resolved)
+        return merged or None
 
     def _open_recent_project_card(self, target: str) -> None:
         """Card-level entry point; keeps the canonical path and reports progress."""
@@ -873,18 +975,7 @@ class StudioHubMixin:
             self.open_project(project_path)
 
     def _remove_recent_project_metadata(self, target: str) -> None:
-        settings = studio_settings_path()
-        try:
-            payload = json.loads(settings.read_text(encoding="utf-8")) if settings.is_file() else {}
-        except (OSError, ValueError, TypeError):
-            payload = {}
-        payload["recent_projects"] = [
-            item for item in payload.get("recent_projects", [])
-            if not isinstance(item, dict) or str(item.get("path", "")) != str(target)
-        ]
-        settings.parent.mkdir(parents=True, exist_ok=True)
-        settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-        self._refresh_studio_empty_state()
+        self._remove_recent_project_metadata_batch({str(target)})
 
     def _set_hub_toolbar_mode(self, hub: bool) -> None:
         """Keep project-only actions out of the project-free Hub header."""
@@ -1091,6 +1182,37 @@ class StudioHubMixin:
         ]
         settings.parent.mkdir(parents=True, exist_ok=True)
         settings.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        # 2026-09-19：显式移除同步清持久化索引与内存 records——删除后的
+        # 列表刷新不能再从索引渲染已删工程（离线盘的"保留记录"只适用于
+        # 扫描时不可达，不适用于用户明确移除）。路径键统一 resolve+normcase
+        # 后比较，避免原始/resolved 写法差异导致清不掉。
+        from .studio_project import load_library_index, save_library_index
+
+        def _normalized(path: str) -> str:
+            try:
+                return str(Path(str(path)).resolve()).replace("/", "\\").lower()
+            except (OSError, ValueError):
+                return str(path).replace("/", "\\").lower()
+
+        wanted = {_normalized(target) for target in targets}
+        index = load_library_index()
+        stale = [key for key in index if _normalized(key) in wanted]
+        if stale:
+            for key in stale:
+                index.pop(key, None)
+            save_library_index(index)
+        # bump 扫描代次：在途扫描线程的过期结果会被丢弃重扫。
+        self._hub_scan_generation = int(getattr(self, "_hub_scan_generation", 0)) + 1
+        # 同步重算（索引命中时 <100ms），立即得到删除后的正确列表。
+        try:
+            self._hub_library_records = self._project_library_records()
+        except (OSError, ValueError, TypeError):
+            records = getattr(self, "_hub_library_records", None)
+            if records:
+                self._hub_library_records = [
+                    record for record in records
+                    if _normalized(str(record.get("path", ""))) not in wanted
+                ]
 
     def _delete_selected_library_projects(self) -> None:
         selected = set(getattr(self, "_library_selected_paths", None) or ())

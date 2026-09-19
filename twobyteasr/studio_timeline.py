@@ -1011,8 +1011,14 @@ class WaveformTimeline(QWidget):
 
     def _transport_cursor_region(self, milliseconds: int) -> QRegion:
         x = self._time_to_x(milliseconds)
-        label_left = min(max(self.TRACK_HEADER_WIDTH, x - 41), self._content_right() - 82)
-        region = QRegion(QRect(round(x)-2, 0, 5, self._canvas_bottom()+2))
+        label_left = max(
+            self.TRACK_HEADER_WIDTH,
+            min(x - 41, self._content_right() - 82),
+        )
+        # 竖线脏区同样钳在内容区，播放头在视口左侧之外时不弄脏轨头列。
+        content_left = self.TRACK_HEADER_WIDTH
+        cursor_left = max(content_left, round(x) - 2)
+        region = QRegion(QRect(cursor_left, 0, 5, self._canvas_bottom()+2))
         region |= QRegion(QRectF(label_left-2, 2, 86, 27).toAlignedRect())
         return region.intersected(QRegion(self.rect()))
 
@@ -2015,6 +2021,9 @@ class WaveformTimeline(QWidget):
             # 实证：muted 在、solo+皇冠消失）。音频轨头必须一起补画。
             self._paint_linked_audio_tracks(painter, palette)
             x = self._time_to_x(self.playhead_ms)
+            painter.setClipRect(QRectF(self.TRACK_HEADER_WIDTH, video_rect.top(),
+                                       max(1, self._content_right() - self.TRACK_HEADER_WIDTH),
+                                       video_rect.height()))
             painter.setPen(QPen(QColor(palette.playhead), 1.5))
             painter.drawLine(round(x), round(video_rect.top()), round(x), round(video_rect.bottom()))
             painter.end()
@@ -2396,12 +2405,22 @@ class WaveformTimeline(QWidget):
             painter.restore()
 
     def _paint_transport_cursor(self, painter, palette):
+        # 2026-09-19：播放头竖线/标签必须裁剪在内容区（>= 轨头宽）。
+        # 播放头在视口左侧之外（手动滚动、跟随关闭）时 _time_to_x 会给出
+        # 落在轨头列内的 x，未裁剪的竖线会画到 S01/V1/A1 控制区之上。
+        content_left = self.TRACK_HEADER_WIDTH
+        content_width = max(1, self._content_right() - content_left)
+        painter.save()
+        painter.setClipRect(QRectF(content_left, 0, content_width, self._canvas_bottom()))
         x = self._time_to_x(self.playhead_ms)
         painter.setPen(QPen(QColor(palette.playhead), 1.5))
         painter.drawLine(round(x), 0, round(x), self._canvas_bottom())
         playhead_label = _format_ms(self.playhead_ms)
         label_width = 82
-        label_left = min(max(self.TRACK_HEADER_WIDTH, x - label_width / 2), self._content_right() - label_width)
+        label_left = max(
+            content_left,
+            min(self._time_to_x(self.playhead_ms) - label_width / 2, self._content_right() - label_width),
+        )
         label_rect = QRectF(label_left, 4, label_width, 23)
         painter.setPen(Qt.PenStyle.NoPen)
         painter.setBrush(QColor(palette.playhead))
@@ -2412,6 +2431,7 @@ class WaveformTimeline(QWidget):
         label_font.setPointSize(8)
         painter.setFont(label_font)
         painter.drawText(label_rect, Qt.AlignmentFlag.AlignCenter, playhead_label)
+        painter.restore()
 
     # ------------------------------------------------------------------
     # Razor / merge tool previews
@@ -3763,10 +3783,13 @@ class WaveformTimeline(QWidget):
         delta = event.angleDelta().y()
         duration = self._duration_ms()
         if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-            anchor = self._x_to_time(event.position().x())
+            # 光标悬在轨头列上缩放时，锚点必须钳在内容区，否则外推到
+            # visible_start 之前的时间导致视口跳变。
+            anchor_x = max(self.TRACK_HEADER_WIDTH, event.position().x())
+            anchor = self._x_to_time(anchor_x)
             factor = 0.8 if delta > 0 else 1.25
             new_duration = min(max(1000, round(self.visible_duration_ms * factor)), max(1000, duration or 18_000_000))
-            ratio = event.position().x() / max(1, self.width())
+            ratio = anchor_x / max(1, self.width())
             self.set_visible_window(round(anchor - new_duration * ratio), new_duration)
         else:
             shift = round(self.visible_duration_ms * (-0.12 if delta > 0 else 0.12))
