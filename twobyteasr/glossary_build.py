@@ -1149,6 +1149,8 @@ def run_full_library_update(
             ) if key != "other" else []
             site_category_cache[host] = discovered
         cat_titles = [f"Category:{name}" for name in site_category_cache[host]]
+        if site_category_cache[host]:
+            emit("名称提取", f"{_site_label(url)} 分类发现：{('、'.join(site_category_cache[host]))}")
         member_names: list[str] = []
         used_category = ""
         for cat_title in cat_titles[:3]:
@@ -1161,6 +1163,8 @@ def run_full_library_update(
                 used_category = cat_title
             if len(member_names) >= 30:
                 break
+        if not member_names and site_category_cache[host]:
+            emit("资料抓取", f"{_site_label(url)} 分类「{('、'.join(site_category_cache[host]))}」成员为空或被限")
         added = 0
         for name in member_names:
             cleaned = _clean_extracted_name(name)

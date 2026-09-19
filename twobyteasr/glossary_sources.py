@@ -153,13 +153,25 @@ def mediawiki_api_url(page_url: str) -> str:
     return f"{parsed.scheme}://{parsed.netloc}/api.php"
 
 
+_HOST_LAST_REQUEST: dict[str, float] = {}
+_HOST_MIN_GAP = 1.5  # 同 host api 请求最小间隔（BWIKI 对零间隔连发非确定性降级实测）
+
+
 def _api_get(site: WikiSite, params: dict, board: HealthBoard,
              emit=None, label: str = "") -> dict | None:
-    """单次 api.php GET，走健康看板；失败/被拦返回 None 并登记。"""
+    """单次 api.php GET，走健康看板；失败/被拦返回 None 并登记。
+
+    同 host 最小间隔 _HOST_MIN_GAP（进程级），避免 discovery+members+harvest
+    零间隔连发触发站点降级。
+    """
     host = urlparse(site.api_url).netloc.lower()
     health = board.for_host(host)
     if health.in_cooldown():
         return None
+    gap = time.time() - _HOST_LAST_REQUEST.get(host, 0.0)
+    if gap < _HOST_MIN_GAP:
+        time.sleep(_HOST_MIN_GAP - gap)
+    _HOST_LAST_REQUEST[host] = time.time()
     health.total_requests += 1
     try:
         response = requests.get(
