@@ -27,6 +27,7 @@ STAGE_LABELS = {
     "名称提取": "提取名称 / 比缺口",
     "分批整理": "分批整理术语",
     "社区用语": "检索社区用语",
+    "模型整理": "模型整理术语",
     "汇总比对": "汇总 / 与现有词库比较",
     "恢复检查点": "恢复检查点",
 }
@@ -50,6 +51,7 @@ class GlossaryTaskState:
     candidates: int = 0
     cancel_requested: bool = False
     started: bool = False                 # 是否真正开始执行（排队即取消的任务没有检查点）
+    waiting_note: str = ""                # "模型请求已发出，等待返回"之类的等待锚点（业务事件清除）
     last_event_at: float = field(default_factory=time.time)
     finished_at: float = 0.0
     partial_candidates: list = field(default_factory=list)
@@ -83,6 +85,13 @@ class GlossaryTaskState:
             return "已取消（已完成批次保留，可从检查点继续）"
         if self.status == "failed":
             return f"失败：{self.error[:60]}"
+        if self.waiting_note:
+            label = f"{self.waiting_note}；已等待 {self.idle_seconds()} 秒"
+            if self.candidates:
+                label = f"已获得 {self.candidates} 个候选。{label}"
+            if self.cancel_requested:
+                label = f"正在取消…{label}"
+            return label
         label = STAGE_LABELS.get(self.stage, self.stage or "准备中")
         note = f" {self.stage_note}" if self.stage_note else ""
         if self.batch_total:
@@ -342,6 +351,12 @@ class GlossaryUpdateManager(QObject):
         if task is None:
             return
         task.stage = stage
+        if note.startswith("请求已发出"):
+            # 等待锚点：等待秒数由 UI 计时刷新，不重置"距上次有效进展"
+            task.waiting_note = note.split("：", 1)[-1] or "等待返回"
+        else:
+            task.waiting_note = ""
+            task.last_event_at = time.time()
         task.stage_note = note
         task.batch_done = batch_done
         task.batch_total = batch_total

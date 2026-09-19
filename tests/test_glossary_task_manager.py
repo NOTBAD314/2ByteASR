@@ -230,3 +230,18 @@ def test_pending_for_game_and_mode_labels(manager, app):
     assert manager.pending_for_game("绝区零") is not None
     assert manager.pending_for_game("原神") is None
     assert manager.get(task_id).mode_label == "完整建库"
+
+
+def test_waiting_anchor_shows_waited_seconds(manager, app):
+    """等待锚点：progress_line 显示"已等待 N 秒"；业务事件清除锚点。"""
+    task_id, _ = manager.submit("绝区零", "full", {})
+    manager._on_progress(task_id, "目录检索", "请求已发出，等待返回：联网检索官方目录…", 0, 0, 0)
+    task = manager.get(task_id)
+    assert task.waiting_note.startswith("联网检索官方目录")
+    line = task.progress_line()
+    assert "已等待" in line and "联网检索官方目录" in line
+    # 业务事件到达 → 锚点清除
+    manager._on_progress(task_id, "名称提取", "分类枚举：新增 40 名", 0, 0, 40)
+    assert manager.get(task_id).waiting_note == ""
+    assert "已得 40 候选" in manager.get(task_id).progress_line()
+    manager.cancel(task_id)

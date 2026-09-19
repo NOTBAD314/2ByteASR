@@ -1123,7 +1123,11 @@ class GlossaryTaskStrip(QWidget):
             minutes, seconds = divmod(task.elapsed_seconds(), 60)
             row["elapsed"].setText(f"{minutes:02d}:{seconds:02d}")
         idle = task.idle_seconds()
-        row["idle"].setText(f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
+        # 等待锚点时 progress_line 已含"已等待 Ns"，这里不重复显示
+        row["idle"].setText(
+            "" if getattr(task, "waiting_note", "")
+            else (f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
+        )
         active = task.status in {"queued", "running"}
         terminal = task.status in {"finished", "failed", "cancelled"}
         row["review"].setVisible(not no_runtime)   # 排队/未开始：无数据可看

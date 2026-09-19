@@ -35,6 +35,17 @@ from .glossary_skill import (
     normalize_searched_terms,
     quote_normalize_term,
 )
+from .glossary_sources import (
+    HealthBoard,
+    WikiSite,
+    cancellable_sleep,
+    category_members,
+    classify_response,
+    fetch_text_wordlist,
+    guess_site_from_catalog,
+    parse_wordlist_text,
+    sogou_game_dict_terms,
+)
 from .smart_glossary import fetch_web_text, is_safe_web_url
 
 # 目录页上限：一次完整建库最多抓 8 个页面（含重试内去重）。
@@ -48,6 +59,14 @@ MAX_NAMES_PER_RESPONSE = 150
 MAX_EXTRACT_CALLS = 12
 # 社区用语上限（单次带搜索调用）。
 MAX_COMMUNITY_TERMS = 24
+# v3（2026-09-19 速度轮）：程序确定性采集优先，模型只整理；
+# 模型整理批输入=纯名单（无 HTML），批数与每批规模都按实测收紧。
+ENRICH_NAMES_PER_BATCH = 120
+MAX_ENRICH_NAME_BATCHES = 4
+# 确定性候选达到该数后跳过模型整理批（类别已由来源推导）。
+DETERMINISTIC_SKIP_THRESHOLD = 180
+# 检查点/缓存配置版本（v2 检查点按不兼容处理：重采集但不重复模型整理）。
+BUILD_CONFIG_VERSION = 3
 # 单页提取名称上限（防导航页灌满清单）。
 MAX_NAMES_PER_PAGE = 400
 # 名称上下文节选长度（字符）。
@@ -124,7 +143,7 @@ CATALOG_SCHEMA: dict[str, Any] = {
                         "type": "string",
                         "enum": [
                             "characters", "weapons", "items", "skills",
-                            "enemies", "locations", "mechanics", "misc",
+                            "enemies", "locations", "mechanics", "wordlist", "misc",
                         ],
                     },
                 },
@@ -377,6 +396,7 @@ def build_catalog_messages(game_name: str, *, content_type: str = "game", today:
 - 联网检索并给出 3-8 个目录页，每页必须是你真实检索到、确实存在的公开 HTTPS 页面。
 - 优先选择"完整列表"型页面：角色列表/代理人一览、武器或装备图鉴、道具图鉴、技能一览、Boss/敌人列表。不要给单个角色的详情页。
 - **优先静态可读的列表页**（维基百科的 XX角色列表 条目、官方网站名单页）；避免 fandom.com（反爬 403）、纯 JS 渲染页与英文维基页（中文字幕用不上英文名）。
+- MediaWiki 站（biligame/灰机/wiki.gg 等）的**分类页或图鉴列表页最好**（程序可用分类 API 批量枚举名称）；GitHub 上的公开词表直链（raw.githubusercontent.com，covers=wordlist）也很有用。
 - 中文简体页面优先；URL 里可带 zh-cn 变体参数。
 - 同一 covers 类别至多 3 页；不同 covers 尽量互补。
 - current_version 填该内容当前正式版本号（检索不到留空）；version_note 一句话说明最近版本新增方向。
@@ -755,6 +775,147 @@ def _deserialize_entry(data: Mapping[str, Any]) -> _NameEntry:
 
 # ---------------------------------------------------------------- 主流程
 
+# ---------------------------------------------------------------- v3：模型缓存与瘦身整理
+
+_MODEL_CACHE_VERSION = 1
+
+
+def _model_cache_path() -> Path:
+    root = Path(
+        os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    ) / "2ByteASR"
+    return root / "glossary-model-cache.json"
+
+
+def _model_cache_key(game: str, model: str, prompt_version: str, payload_text: str) -> str:
+    import hashlib
+
+    digest = hashlib.sha256(
+        f"{game}|{model}|{prompt_version}|v{_MODEL_CACHE_VERSION}|{payload_text}".encode("utf-8")
+    ).hexdigest()
+    return digest[:32]
+
+
+def load_model_cache() -> dict:
+    try:
+        return json.loads(_model_cache_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def save_model_cache(cache: dict) -> None:
+    # 简单 LRU：保留最近 60 条
+    if len(cache) > 60:
+        for key in list(cache.keys())[:-60]:
+            cache.pop(key, None)
+    try:
+        path = _model_cache_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(cache, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def build_enrich_names_messages(
+    game_name: str,
+    names: list[tuple[str, str]],
+    *,
+    today: str = "",
+) -> list[dict]:
+    """瘦身整理批：输入是**纯名单**（名称+来源类别提示），不含 HTML/长文。
+
+    模型只补别称/优先级/更正类别——收集已由程序完成（分类枚举/词表/收割）。
+    """
+    today = today or datetime.now().strftime("%Y-%m-%d")
+    system = f"""你是游戏字幕术语整理员。当前系统日期是 {today}。下面是《{game_name}》已由程序从官方目录/词表**确定性收集**的名称清单（名称+来源类别）。你只做三件事：
+
+1. aliases：给直播/社区常用叫法（确定才给，≤3 个；昵称只能放 aliases）。
+2. priority：角色名/高频机制 core；常用名词 recommended；长尾 optional。
+3. category 修正：来源类别明显不对时可改（枚举内）。
+
+不得新增清单外的名称；不得改写名称本身。返回 JSON 数组键名必须是 **names**，每项 {{"name","category","aliases","priority"}}。只返回符合给定 JSON Schema 的对象。"""
+    payload = {
+        "game": game_name,
+        "names": [{"name": name, "hint": hint} for name, hint in names],
+    }
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
+
+
+ENRICH_NAMES_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "names": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "name": {"type": "string"},
+                    "category": {"type": "string", "enum": [*CATEGORY_LABELS.keys(), *CATEGORY_LABELS.values()]},
+                    "aliases": {"type": "array", "items": {"type": "string"}},
+                    "priority": {"type": "string", "enum": ["core", "recommended", "optional"]},
+                },
+                "required": ["name", "category"],
+            },
+        }
+    },
+    "required": ["names"],
+}
+
+
+def normalize_enriched_names(
+    payload: Mapping[str, Any],
+    names: list[tuple[str, str]],
+    known: set[str],
+) -> tuple[list[SearchedTerm], int]:
+    """瘦身整理批归一：名称必须来自输入清单（qn 匹配）；返回 (terms, dropped)。"""
+    from .glossary_skill import normalize_category
+
+    if not isinstance(payload, dict):
+        raise ValueError("整理结果不是 JSON 对象。")
+    raw = payload.get("names")
+    if not isinstance(raw, list):
+        raise ValueError("整理结果缺少 names 数组。")
+    hint_by_norm = {quote_normalize_term(name): hint for name, hint in names}
+    result: list[SearchedTerm] = []
+    dropped = 0
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = quote_normalize_term("".join(str(item.get("name") or "").split()))
+        if not name or quote_normalize_term(name) in known:
+            continue
+        hint = hint_by_norm.get(quote_normalize_term(name))
+        if hint is None:
+            dropped += 1  # 模型新增/改写的名称一律丢弃
+            continue
+        label, key = normalize_category(item.get("category") or hint)
+        aliases: list[str] = []
+        for alias in item.get("aliases", ()) or ():
+            alias = "".join(str(alias or "").split())
+            if alias and quote_normalize_term(alias) != quote_normalize_term(name) and 2 <= len(alias) <= 18:
+                aliases.append(alias)
+        priority = str(item.get("priority") or "recommended")
+        if priority not in {"core", "recommended", "optional"}:
+            priority = "recommended"
+        known.add(quote_normalize_term(name))
+        result.append(
+            SearchedTerm(
+                term=name,
+                category=label,
+                category_key=key,
+                aliases=tuple(aliases[:3]),
+                priority=priority,
+                sources=(),
+                evidence="程序清单 + AI 整理别称",
+                verification="sourced",
+            )
+        )
+    return result, dropped
+
+
 def run_full_library_update(
     legacy,
     game_name: str,
@@ -766,15 +927,29 @@ def run_full_library_update(
     checkpoint_writer: Callable[[Mapping[str, Any]], None] | None = None,
     on_candidates: Callable[[list[SearchedTerm]], None] | None = None,
 ) -> dict:
-    """清单式完整建库（worker 线程体内同步执行）。
+    """清单式完整建库 v3：程序负责收集，模型负责整理。
 
-    report(stage, note, counters)：counters 可含 batch_done/batch_total/candidates。
-    on_candidates：每批结束后回调当前候选快照（UI 实时候选视图用）。
-    返回 dict 与 run_term_search 同形，另含 mode="full" 与 build_stats。
+    取证依据（VII 轮 f7/f8b/f14 计时）：页面段 AI 抽名调用占整轮 79-85%
+    （每段 173-207s），网络抓取只占 0-5%——瓶颈是让模型逐段读页面文本。
+    v3 改为：目录发现（1 次带搜索）→ **程序确定性采集**（MediaWiki 分类枚举
+    一次 500 名、图鉴页 title 收割、词表直导；被拦即冷却+切换）→ 原始候选
+    到达即发布 → 模型只做瘦身整理（纯名单输入，≤4 批）与社区用语 → diff。
+    模型结果缓存按（游戏+模型+提示词版本+输入）去重，继续不重复付费。
+
+    report(stage, note, counters)：note 以"请求已发出"开头时 UI 显示为
+    "模型请求等待"心跳锚点。
     """
     from .ai_providers import provider_for_stage
 
     started = time.perf_counter()
+    phase_times: dict[str, float] = {}
+    phase_started = time.perf_counter()
+
+    def mark_phase(name: str) -> None:
+        nonlocal phase_started
+        phase_times[name] = phase_times.get(name, 0.0) + (time.perf_counter() - phase_started)
+        phase_started = time.perf_counter()
+
     settings_dict = dict(settings) if isinstance(settings, Mapping) else {}
     capability = detect_search_capability(settings_dict)
     if not capability["provider_search"]:
@@ -784,6 +959,9 @@ def run_full_library_update(
             f"{capability['reason']}。可改选 Grok/Antigravity CLI 或百炼。",
         )
     provider = provider_for_stage(settings_dict, "polish")
+    board = HealthBoard()
+    model_cache = load_model_cache()
+    cache_hits = 0
 
     def emit(stage: str, note: str = "", **counters) -> None:
         if report is not None:
@@ -791,6 +969,10 @@ def run_full_library_update(
 
     def cancelled() -> bool:
         return bool(cancel_check is not None and cancel_check())
+
+    def publish() -> None:
+        if on_candidates is not None:
+            on_candidates(list(candidates))
 
     # ---- 现有词库与缺口基线
     saved_game = legacy.RUNTIME_GAME_NAME
@@ -813,28 +995,38 @@ def run_full_library_update(
     finally:
         legacy.RUNTIME_GAME_NAME = saved_game
     content_type = str(getattr(legacy, "learned_content_type", lambda _n: "game")(game_name))
+    existing_norm = {quote_normalize_term(term) for term in existing_terms}
 
-    # ---- 检查点（resume 跳过阶段 1-2；阶段 3 重抓页面文本续抽）
+    # ---- 检查点（config_version 不符按全新任务处理：采集重来、模型整理走缓存去重）
     catalogs: list[dict[str, str]] = []
     candidates: list[SearchedTerm] = []
-    processed_chunks: set[str] = set()
-    current_version = version_note = ""
+    done_urls: set[str] = set()      # 已完成枚举/收割的目录 URL（抓取游标）
     community_done = False
+    current_version = version_note = ""
     pages_chars = 0
-    failed_batches = 0
+    deterministic_count = 0
+    category_member_count = 0
+    enrich_upgraded = 0
+    enrich_batches_done = 0
     last_batch_error = ""
-    enrich_kept = names_verified_dropped = 0
-    if isinstance(resume, Mapping) and resume.get("catalogs"):
+    failed_batches = 0
+    if (
+        isinstance(resume, Mapping)
+        and resume.get("catalogs")
+        and int(resume.get("config_version") or 0) == BUILD_CONFIG_VERSION
+    ):
         catalogs = [dict(item) for item in resume.get("catalogs", ()) or ()]
         candidates = [_deserialize_term(item) for item in resume.get("candidates", ()) or ()]
-        processed_chunks = {str(item) for item in resume.get("processed", ()) or ()}
+        done_urls = {str(item) for item in resume.get("done_urls", ()) or ()}
+        community_done = bool(resume.get("community_done"))
         current_version = str(resume.get("current_version") or "")
         version_note = str(resume.get("version_note") or "")
-        community_done = bool(resume.get("community_done"))
-        emit("恢复检查点", f"跳过目录发现，续跑（已积累 {len(candidates)} 候选）")
-    else:
-        # ---- 阶段 1：目录发现（带搜索；契约失败重试一次并携带纠正指令）
-        emit("目录检索", "联网检索官方目录 / 图鉴页…")
+        deterministic_count = int(resume.get("deterministic_count") or 0)
+        emit("恢复检查点", f"续跑：已积累 {len(candidates)} 候选（{len(done_urls)} 个来源已完成）")
+
+    if not catalogs:
+        # ---- 阶段 1：目录发现（带搜索；契约失败重试一次）
+        emit("目录检索", "请求已发出，等待返回：联网检索官方目录/分类页/词表…")
         catalog_result = None
         last_contract_error = ""
         for attempt in range(2):
@@ -878,237 +1070,227 @@ def run_full_library_update(
         catalogs = catalog_result["catalogs"]
         current_version = catalog_result["current_version"]
         version_note = catalog_result["version_note"]
-        emit("目录检索", f"发现 {len(catalogs)} 个目录页（版本 {current_version or '未知'}）")
+        emit("目录检索", f"发现 {len(catalogs)} 个来源（版本 {current_version or '未知'}）")
 
-    # ---- 阶段 2：程序抓取（resume 也要重新抓：页面文本是抽名输入）
-    pages = fetch_catalog_pages(
-        catalogs,
-        cancel_check=cancel_check,
-        on_page=lambda url, ok, note: emit(
-            "资料抓取", f"{'✓' if ok else '✗'} {_site_label(url)}：{note}"
-        ),
-    )
-    pages_chars = sum(len(text) for text in pages.values())
-    if cancelled():
-        raise GlossarySearchError("cancelled", "已取消。")
-    if not pages:
-        raise GlossarySearchError(
-            "catalog_fetch_failed",
-            "目录页全部抓取失败（网络或站点拒绝），请稍后重试或改用增量更新。",
-        )
+    # ---- 阶段 2：程序确定性采集（秒级；来源健康看板调度）
+    from urllib.parse import urlparse as _urlparse
 
-    # ---- 阶段 3：确定性种子（title 属性）+ 页面文本抽名（AI）合并
-    emit("名称提取", "程序收割目录属性名 + 逐页 AI 抽名（程序验证名称在页面中）…")
     seen_terms = {quote_normalize_term(term.term) for term in candidates}
-    existing_norm = {quote_normalize_term(term) for term in existing_terms}
-    seed_by_norm: dict[str, SearchedTerm] = {}
 
-    def _plant_seeds(names: list[str], plain: str, catalog: dict) -> None:
-        covers = str(catalog.get("covers") or "")
-        key, label = _covers_seed_category(covers)
-        for name in names:
-            norm = quote_normalize_term(name)
-            if norm in existing_norm or norm in seen_terms or norm in seed_by_norm:
-                continue
-            if name not in plain and norm not in quote_normalize_term(plain):
-                continue  # title 属性也要过包含性验证（防模板噪音）
-            seed_by_norm[norm] = SearchedTerm(
+    def plant(name: str, category_key: str, category_label: str, source_url: str,
+              source_title: str, evidence: str) -> bool:
+        norm = quote_normalize_term(name)
+        if norm in existing_norm or norm in seen_terms:
+            return False
+        seen_terms.add(norm)
+        candidates.append(
+            SearchedTerm(
                 term=name,
-                category=label,
-                category_key=key,
+                category=category_label,
+                category_key=category_key,
                 priority="recommended",
-                sources=({"url": str(catalog.get("url") or ""), "title": str(catalog.get("title") or "")[:80]},),
-                evidence="目录页条目属性（确定性收割）",
+                sources=({"url": source_url, "title": str(source_title or "")[:80]},),
+                evidence=evidence,
                 verification="page_verified",
             )
-            seen_terms.add(norm)
-    chunk_total = 0
+        )
+        return True
+
+    last_host_request: dict[str, float] = {}
+
     for catalog in catalogs:
+        if cancelled():
+            raise GlossarySearchError("cancelled", "已取消。")
         url = str(catalog.get("url") or "")
-        html = pages.get(url)
-        if html:
-            chunk_total += min(MAX_PAGE_CHUNKS, max(1, len(_plain_text(html)) // PAGE_CHUNK_CHARS + 1))
-    chunk_total = min(chunk_total, MAX_EXTRACT_CALLS)
-    chunk_done = 0
-    extract_calls = 0
-    names_verified_dropped = 0
-    for catalog in catalogs:
-        url = str(catalog.get("url") or "")
-        html = pages.get(url)
-        if not html:
+        if not url or url in done_urls:
             continue
-        plain = _plain_text(html)
-        host = urlparse(url).netloc.lower()
-        # title 收割只对 biligame 图鉴/筛选页有意义：其卡片网格每个条目都带
-        # title="名称"；维基页的 title 是任意链接目标（声优/UI 词，f7 实测噪音）。
-        harvestable = "biligame.com" in host
-        seed_names = harvest_title_names(html) if harvestable else []
-        before_page = len(seed_by_norm)
-        _plant_seeds(seed_names, plain, catalog)
-        if harvestable:
-            # BWIKI 边缘缓存偶发返回无卡片的空变体（f6/f7/f8b 引擎连抓多页实测；
-            # 空变体页仍带 ≥10 个导航 title，但过包含性验证后只剩个位数）——
-            # 判定看"实际种下的种子数"：名单页 < 20 视为空变体，先重抓再走
-            # api.php?action=parse 旁路（绕过边缘缓存，实测 55 名全量）。
-            covers_lower = str(catalog.get("covers") or "").casefold()
-            roster_page = any(k in covers_lower for k in _ROSTER_COVERS_KEYWORDS)
-            planted = len(seed_by_norm) - before_page  # 本页净种下数
-            if roster_page and planted < 20:
-                emit("资料抓取", f"{_site_label(url)} 疑似空变体（种下 {planted} 名），交替重试…")
-                # BWIKI 反爬对连发会话非确定性降级（同进程前台复刻也复现不稳定）：
-                # 页面直抓 / api.php 旁路交替 ×3，间隔 20s 给限流窗口降温。
-                for attempt in range(3):
-                    if cancel_check is not None and cancel_check():
-                        break
-                    if attempt:
-                        time.sleep(20.0)
-                    attempt_html = (
-                        _try_fetch(url) if attempt % 2 == 0 else _try_mediawiki_parse(url, emit)
-                    )
-                    if not attempt_html:
-                        continue
-                    attempt_names = harvest_title_names(attempt_html)
-                    before = len(seed_by_norm)
-                    _plant_seeds(attempt_names, _plain_text(attempt_html), catalog)
-                    if len(seed_by_norm) > before:
-                        html, plain = attempt_html, _plain_text(attempt_html)
-                        pages[url] = html
-                        emit("资料抓取", f"{_site_label(url)} 变体换页成功（种子 {before}→{len(seed_by_norm)}）")
-                    if len(seed_by_norm) - before_page >= 20:
-                        break
-        chunks = [
-            plain[i : i + PAGE_CHUNK_CHARS]
-            for i in range(0, len(plain), PAGE_CHUNK_CHARS)
-        ][:MAX_PAGE_CHUNKS]
-        for chunk_index, chunk in enumerate(chunks):
-            if extract_calls >= MAX_EXTRACT_CALLS:
-                break
+        host = _urlparse(url).netloc.lower()
+        health = board.for_host(host)
+        if health.in_cooldown():
+            emit("资料抓取", f"{health.host} 冷却中（{health.last_error}），跳过该来源")
+            continue
+        # 同 host 最小间隔 2s（跨 host 无人为延迟）；等待可取消
+        gap = time.time() - last_host_request.get(host, 0.0)
+        if gap < 2.0 and cancellable_sleep(2.0 - gap, cancel_check):
+            raise GlossarySearchError("cancelled", "已取消。")
+        last_host_request[host] = time.time()
+
+        # 2a 词表直链（GitHub raw / 纯文本词表）
+        if "github" in host or str(catalog.get("covers") or "") == "wordlist":
+            text = fetch_text_wordlist(url, board=board, emit=emit)
+            added = 0
+            if text:
+                for name in parse_wordlist_text(text):
+                    if _clean_extracted_name(name) and plant(
+                        name, "other", "其他", url, catalog.get("title"),
+                        "公开词表条目（程序直导）",
+                    ):
+                        added += 1
+            emit("名称提取", f"词表直导 {_site_label(url)}：新增 {added} 名")
+            done_urls.add(url)
+            if added:
+                deterministic_count += added
+                publish()
+            continue
+
+        # 2b MediaWiki 分类枚举：一次调用数百名，类别由来源分类推导
+        covers = str(catalog.get("covers") or "")
+        key, label = _covers_seed_category(covers)
+        site = guess_site_from_catalog(url, str(catalog.get("title") or ""), covers)
+        cat_titles = [f"Category:{label}"] if label != "其他" else []
+        cat_titles.append(f"Category:{game_name}")
+        member_names: list[str] = []
+        used_category = ""
+        for cat_title in cat_titles[:3]:
             if cancelled():
                 raise GlossarySearchError("cancelled", "已取消。")
-            extract_calls += 1
-            chunk_done += 1
-            emit(
-                "分批整理",
-                f"页面 {chunk_done}/{chunk_total}：{_site_label(url)} 第 {chunk_index + 1} 段（已得 {len(candidates)} 候选）",
-                batch_done=chunk_done - 1,
-                batch_total=chunk_total,
-                candidates=len(candidates),
-            )
-            payload, _diag = _structured_call(
-                provider,
-                settings_dict,
-                build_page_extract_messages(
-                    game_name,
-                    page_title=str(catalog.get("title") or ""),
-                    text_chunk=chunk,
-                    covers_hint=str(catalog.get("covers") or ""),
-                ),
-                PAGE_EXTRACT_SCHEMA,
-                enable_search=False,
-                cancel_check=cancel_check,
-                max_tokens=6000,
-                timeout=(10, 300),
-            )
+            got = category_members(site, cat_title, board=board, emit=emit,
+                                   max_pages=4, cancel_check=cancel_check)
+            if len(got) >= len(member_names):
+                member_names = got
+                used_category = cat_title
+            if len(member_names) >= 30:
+                break
+        added = 0
+        for name in member_names:
+            cleaned = _clean_extracted_name(name)
+            if cleaned and plant(cleaned, key, label, url, catalog.get("title"),
+                                 f"Wiki 分类成员：{used_category}（程序枚举）"):
+                added += 1
+        category_member_count += added
+        emit("名称提取", f"{_site_label(url)} 分类枚举：{len(member_names)} 名，新增 {added}（{label}）")
+        if added:
+            deterministic_count += added
+            publish()
+
+        # 2c 页面抓取 + title 收割（biligame 图鉴卡片；空变体=登记一次冷却即跳过）
+        html = _try_fetch(url)
+        if html and len(html) > 500:
+            pages_chars += len(html)
+            if "biligame.com" in host:
+                plain = _plain_text(html)
+                seeds = harvest_title_names(html)
+                before = len(candidates)
+                for name in seeds:
+                    cleaned = _clean_extracted_name(name)
+                    if cleaned and cleaned in plain and plant(
+                        cleaned, key, label, url, catalog.get("title"),
+                        "目录页条目属性（确定性收割）",
+                    ):
+                        pass
+                added_page = len(candidates) - before
+                deterministic_count += added_page
+                if added_page:
+                    emit("名称提取", f"{_site_label(url)} 页面收割：新增 {added_page} 名")
+                    publish()
+                elif added == 0 and len(seeds) < 20:
+                    # 空卡片变体：一次冷却即走，绝不同域反复试错
+                    seconds = health.record_failure("empty_shell")
+                    emit("资料抓取", f"{_site_label(url)} 疑似空壳页，冷却 {seconds}s 并继续其他来源")
+        else:
+            seconds = health.record_failure("fetch_failed")
+            emit("资料抓取", f"{_site_label(url)} 抓取失败，冷却 {seconds}s")
+        done_urls.add(url)
+        if checkpoint_writer is not None:
+            checkpoint_writer(_checkpoint_payload(
+                game_name, catalogs, candidates, done_urls, community_done,
+                current_version, version_note,
+                deterministic_count=deterministic_count,
+            ))
+
+    # 2d 搜狗词库浅枚举（游戏名命中才收；独立来源，失败不阻塞）
+    if not cancelled():
+        sogou_terms = sogou_game_dict_terms(game_name, board=board, emit=emit)
+        added = 0
+        for name in sogou_terms:
+            cleaned = _clean_extracted_name(name)
+            if cleaned and plant(cleaned, "community", "玩家用语",
+                                 "https://pinyin.sogou.com/dict/cate/index/436/default/1",
+                                 "搜狗电子游戏词库", "搜狗词库预览词（程序直导，待整理）"):
+                added += 1
+        if added:
+            deterministic_count += added
+            emit("名称提取", f"搜狗词库命中：新增 {added} 个玩家用语候选")
+            publish()
+
+    emit("名称提取", f"程序采集完成：确定性候选 {deterministic_count}，共 {len(candidates)}")
+    mark_phase("collect")
+    phase_started = time.perf_counter()
+
+    # ---- 阶段 3a：模型瘦身整理（纯名单输入；确定性够多时跳过）
+    upgrade_pool = [
+        (term.term, term.category)
+        for term in candidates
+        if term.priority == "recommended" and term.verification == "page_verified"
+    ]
+    if deterministic_count >= DETERMINISTIC_SKIP_THRESHOLD:
+        emit("模型整理", f"确定性候选 {deterministic_count} 已含主要类别，跳过逐名整理批（社区用语仍会检索）")
+    else:
+        batches = [
+            upgrade_pool[i : i + ENRICH_NAMES_PER_BATCH]
+            for i in range(0, len(upgrade_pool), ENRICH_NAMES_PER_BATCH)
+        ][:MAX_ENRICH_NAME_BATCHES]
+        batch_total = len(batches)
+        for index, batch in enumerate(batches, start=1):
+            if cancelled():
+                raise GlossarySearchError("cancelled", "已取消。")
+            messages = build_enrich_names_messages(game_name, batch)
+            cache_key = _model_cache_key(game_name, capability.get("model") or "",
+                                         "enrich-names-v1", messages[1]["content"])
+            emit("模型整理",
+                 f"请求已发出，等待返回：整理名单批次 {index}/{batch_total}（{len(batch)} 名）",
+                 batch_done=index - 1, batch_total=batch_total, candidates=len(candidates))
+            cached = model_cache.get(cache_key)
+            if cached is not None:
+                cache_hits += 1
+                payload = cached
+            else:
+                try:
+                    payload, _diag = _structured_call(
+                        provider, settings_dict, messages, ENRICH_NAMES_SCHEMA,
+                        enable_search=False, cancel_check=cancel_check,
+                        max_tokens=5000, timeout=(10, 300),
+                    )
+                    model_cache[cache_key] = payload
+                    save_model_cache(model_cache)
+                except GlossarySearchError as exc:
+                    failed_batches += 1
+                    last_batch_error = f"批次 {index}：{exc.detail[:120]}"
+                    emit("模型整理", f"批次 {index}/{batch_total} 失败跳过（{last_batch_error}）",
+                         batch_done=index, batch_total=batch_total, candidates=len(candidates))
+                    continue
             try:
-                terms, dropped = normalize_page_names(
-                    payload,
-                    plain_text=plain,
-                    source_url=url,
-                    source_title=str(catalog.get("title") or ""),
-                    existing_terms=existing_terms,
-                    seen_terms=seen_terms,
-                )
+                terms, dropped = normalize_enriched_names(payload, batch, set())
             except (ValueError, TypeError) as exc:
                 failed_batches += 1
-                last_batch_error = (
-                    f"{_site_label(url)} 第 {chunk_index + 1} 段："
-                    f"{' '.join(str(exc).split())[:140]}（返回键：{_payload_preview(payload)}）"
-                )
-                emit("分批整理", f"页面段契约失败，跳过（{last_batch_error[:90]}）",
-                     batch_done=chunk_done, batch_total=chunk_total, candidates=len(candidates))
+                last_batch_error = f"批次 {index}：{' '.join(str(exc).split())[:120]}"
                 continue
-            names_verified_dropped += dropped
-            for term in terms:
-                seed = seed_by_norm.get(quote_normalize_term(term.term))
-                if seed is not None:
-                    # AI 行命中确定性种子：升级别名/分类/优先级，保留种子来源
-                    seed_by_norm[quote_normalize_term(term.term)] = SearchedTerm(
-                        term=seed.term,
-                        category=term.category,
-                        category_key=term.category_key,
-                        aliases=term.aliases or seed.aliases,
-                        priority=term.priority,
-                        formality=term.formality,
-                        sources=seed.sources,
-                        evidence=term.evidence or seed.evidence,
-                        verification="page_verified",
-                    )
-                else:
-                    candidates.append(term)
-                    enrich_kept += 1
-            if on_candidates is not None:
-                on_candidates(list(candidates))
-            emit(
-                "分批整理",
-                f"页面 {chunk_done}/{chunk_total} 完成：本段新增 {len(terms)}（验证丢弃 {dropped}）",
-                batch_done=chunk_done,
-                batch_total=chunk_total,
-                candidates=len(candidates),
-            )
+            by_norm = {quote_normalize_term(term.term): term for term in candidates}
+            for upgraded in terms:
+                target = by_norm.get(quote_normalize_term(upgraded.term))
+                if target is not None:
+                    target.aliases = upgraded.aliases or target.aliases
+                    target.priority = upgraded.priority
+                    target.category = upgraded.category
+                    target.category_key = upgraded.category_key
+                    enrich_upgraded += 1
+            enrich_batches_done = index
+            emit("模型整理", f"批次 {index}/{batch_total} 完成：整理 {len(terms)} 名（拒绝清单外 {dropped}）",
+                 batch_done=index, batch_total=batch_total, candidates=len(candidates))
+            publish()
             if checkpoint_writer is not None:
                 checkpoint_writer(_checkpoint_payload(
-                    game_name, catalogs, [], set([f"{url}#{chunk_index}"]), candidates,
-                    current_version, version_note, False,
+                    game_name, catalogs, candidates, done_urls, community_done,
+                    current_version, version_note,
+                    deterministic_count=deterministic_count,
                 ))
 
-    seeded = [term for _norm, term in seed_by_norm.items()]
-    if seeded:
-        candidates.extend(seeded)
-        enrich_kept += len(seeded)
-        emit("名称提取", f"确定性收割 {len(seeded)} 个目录条目名已并入候选")
-        if on_candidates is not None:
-            on_candidates(list(candidates))
-
-    if not candidates:
-        # 兜底：AI 抽名全部失败时退回程序结构化提取（表格首列/列表）。
-        emit("名称提取", "AI 抽名无结果，退回程序结构化提取…")
-        fallback_entries = extract_catalog_names(pages, catalogs, existing_terms=existing_terms)
-        if not fallback_entries:
-            raise GlossarySearchError(
-                "catalog_names_empty",
-                "目录页没有提取到可整理的名称（页面可能需要 JS 渲染或不是清单页）。",
-            )
-        for entry in fallback_entries:
-            norm = quote_normalize_term(entry.name)
-            if norm in seen_terms:
-                continue
-            seen_terms.add(norm)
-            candidates.append(
-                SearchedTerm(
-                    term=entry.name,
-                    category=CATEGORY_LABELS.get(entry.hint_key, "其他"),
-                    category_key=entry.hint_key,
-                    priority="recommended",
-                    sources=({"url": entry.source_url, "title": entry.title[:80]},),
-                    evidence="程序结构化提取（表格/列表）",
-                    verification="page_verified",
-                )
-            )
-        enrich_kept += len(candidates)
-        if on_candidates is not None:
-            on_candidates(list(candidates))
-    if checkpoint_writer is not None:
-        checkpoint_writer(_checkpoint_payload(
-            game_name, catalogs, [], set(), candidates,
-            current_version, version_note, False,
-        ))
-
-    # ---- 阶段 5：社区用语补搜（带搜索）
+    # ---- 阶段 3b：社区用语补搜（带搜索）
     community_count = 0
     if not community_done:
         if cancelled():
             raise GlossarySearchError("cancelled", "已取消。")
-        emit("社区用语", "联网检索玩家社区用语…")
+        emit("社区用语", "请求已发出，等待返回：联网检索玩家社区用语…")
         community_names = [term.term for term in candidates]
         payload, diag = _structured_call(
             provider,
@@ -1137,23 +1319,20 @@ def run_full_library_update(
                     candidates.append(term)
                     known.add(quote_normalize_term(term.term))
                     community_count += 1
-            if on_candidates is not None:
-                on_candidates(list(candidates))
+            publish()
         community_done = True
         emit("社区用语", f"新增社区用语 {community_count} 个", candidates=len(candidates))
+    mark_phase("model")
+    phase_started = time.perf_counter()
 
     if checkpoint_writer is not None:
         checkpoint_writer(_checkpoint_payload(
-            game_name, catalogs, [], processed_chunks, candidates,
-            current_version, version_note, community_done,
+            game_name, catalogs, candidates, done_urls, community_done,
+            current_version, version_note,
+            deterministic_count=deterministic_count,
         ))
 
-    # ---- 阶段 6：汇总比对
-    if chunk_total and failed_batches >= chunk_total:
-        raise GlossarySearchError(
-            "unavailable",
-            f"全部 {chunk_total} 个页面段抽名契约失败（最后错误：{last_batch_error or '未知'}）。",
-        )
+    # ---- 阶段 4：汇总比对
     emit("汇总比对", f"{len(candidates)} 个候选与现有词库比较…")
     diffs = diff_term_updates(
         candidates,
@@ -1162,6 +1341,7 @@ def run_full_library_update(
         excluded_terms=excluded_terms,
         cross_game_terms=other_game_canonical_terms(legacy, game_name),
     )
+    mark_phase("diff")
     elapsed = time.perf_counter() - started
     category_counts: dict[str, int] = {}
     verified_count = 0
@@ -1172,18 +1352,22 @@ def run_full_library_update(
     build_stats = {
         "current_version": current_version,
         "version_note": version_note,
-        "catalogs": [{**catalog, "fetched": True} for catalog in catalogs],
+        "catalogs": [dict(catalog) for catalog in catalogs],
         "pages_chars": pages_chars,
-        "pages_fetched": len(pages),
-        "chunks_total": chunk_total,
-        "chunks_done": chunk_done,
-        "names_kept": enrich_kept,
-        "names_verified_dropped": names_verified_dropped,
-        "failed_chunks": failed_batches,
+        "names_kept": len(candidates),
+        "deterministic_count": deterministic_count,
+        "category_member_count": category_member_count,
+        "enrich_batches_done": enrich_batches_done,
+        "enrich_upgraded": enrich_upgraded,
+        "failed_batches": failed_batches,
         "last_batch_error": last_batch_error[:200],
+        "cache_hits": cache_hits,
         "community_terms": community_count,
         "page_verified": verified_count,
         "category_counts": category_counts,
+        "sources_health": board.snapshot(),
+        "phase_seconds": {k: round(v, 1) for k, v in phase_times.items()},
+        "config_version": BUILD_CONFIG_VERSION,
     }
     return {
         "diffs": diffs,
@@ -1197,8 +1381,9 @@ def run_full_library_update(
         "mode": "full",
         "build_stats": build_stats,
         "checkpoint": _checkpoint_payload(
-            game_name, catalogs, [], processed_chunks, candidates,
-            current_version, version_note, community_done,
+            game_name, catalogs, candidates, done_urls, community_done,
+            current_version, version_note,
+            deterministic_count=deterministic_count,
         ),
         "notes": version_note,
     }
@@ -1215,25 +1400,31 @@ def _community_schema() -> dict[str, Any]:
 def _checkpoint_payload(
     game_name: str,
     catalogs: list[dict[str, str]],
-    entries: list[_NameEntry],
-    processed: set[str],
     candidates: list[SearchedTerm],
+    done_urls: set[str],
+    community_done: bool,
     current_version: str,
     version_note: str,
-    community_done: bool,
+    *,
+    deterministic_count: int = 0,
 ) -> dict:
+    """v3 检查点：抓取游标=done_urls（已完成来源），候选=全量序列化。
+
+    v2 检查点（names/processed 键）不兼容——加载侧按 config_version 拒绝，
+    采集重跑而模型整理走结果缓存去重，不重复付费。
+    """
     return {
         "game": game_name,
         "mode": "full",
+        "config_version": BUILD_CONFIG_VERSION,
         "created_at": datetime.now().isoformat(timespec="seconds"),
         "current_version": current_version,
         "version_note": version_note,
         "catalogs": [dict(item) for item in catalogs],
-        "names": [_serialize_entry(entry) for entry in entries],
-        "processed": sorted(processed),
+        "done_urls": sorted(done_urls),
         "candidates": [serialize_term(term) for term in candidates],
         "community_done": bool(community_done),
-        "names_total": len(entries),
+        "deterministic_count": int(deterministic_count),
     }
 
 

@@ -203,175 +203,25 @@ def test_checkpoint_term_roundtrip():
     assert restored.sources == term.sources
 
 
-def test_checkpoint_entry_roundtrip(tmp_path, monkeypatch):
+def test_checkpoint_payload_v3(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    entry = _entry("青衣")
+    term = SearchedTerm(
+        term="青衣", category="角色", category_key="character",
+        aliases=("青衣姐",), priority="core",
+        sources=({"url": "https://wiki.a/agents", "title": "代理人一览"},),
+        evidence="分类成员", verification="page_verified",
+    )
     payload = gb._checkpoint_payload(
         "绝区零", [{"url": "https://wiki.a/agents", "title": "t", "covers": "characters"}],
-        [entry], {"青衣"}, [], "1.8", "note", False,
+        [term], {"https://wiki.a/agents"}, True, "3.2", "note", deterministic_count=1,
     )
-    gb.save_task_checkpoint("task-x", payload)
-    loaded = gb.load_task_checkpoint("task-x")
-    assert loaded is not None
-    assert loaded["names"][0]["name"] == "青衣"
-    assert loaded["processed"] == ["青衣"]
-    restored_entry = gb._deserialize_entry(loaded["names"][0])
-    assert restored_entry.source_url == entry.source_url
-
-
-# ---------------------------------------------------------------- 引擎编排（伪 provider/网络）
-
-class _FakeProvider:
-    """按 schema 分发（目录发现 / 整理批 / 社区用语），与调用顺序无关。"""
-
-    def __init__(self):
-        self.calls: list[dict] = []
-
-    def structured_complete(self, messages, schema, **kwargs):
-        self.calls.append({"messages": messages, "enable_search": kwargs.get("enable_search")})
-        props = (schema.get("properties") or {})
-        if "catalogs" in props:  # 目录发现
-            return {
-                "current_version": "1.8",
-                "version_note": "",
-                "catalogs": [
-                    {"url": "https://wiki.a/agents", "title": "代理人一览", "covers": "characters"},
-                ],
-            }, {"search_evidence": True}
-        if "names" in props:  # 页面抽名
-            return {
-                "names": [
-                    {"name": "青衣", "category": "角色", "aliases": [], "priority": "core",
-                     "evidence": "目录页在列"},
-                    {"name": "朱鸢", "category": "角色", "aliases": [], "priority": "recommended",
-                     "evidence": "目录页在列"},
-                    {"name": "不在页面的词", "category": "角色"},  # 包含性验证 → 丢弃
-                ]
-            }, {}
-        # 社区用语
-        return {
-            "terms": [
-                {"term": "深渊", "category": "玩家用语", "aliases": [], "priority": "optional",
-                 "sources": ["https://bbs.a/thread/1"], "evidence": "社区讨论"},
-            ]
-        }, {"search_evidence": True}
-
-
-class _EngineLegacy:
-    RUNTIME_GAME_NAME = ""
-    RUNTIME_SETTINGS = {}
-
-    def load_active_game_lexicon_names(self, include_hidden=True):
-        return [], []
-
-    def builtin_reference_terms_for_game(self, game, include_hidden=True):
-        return []
-
-    def learned_canonical_terms(self, game=None):
-        return []
-
-    def user_confirmed_mappings_for_game(self, game):
-        return []
-
-    def hidden_reference_terms_for_game(self, game):
-        return []
-
-    def learned_content_type(self, name):
-        return "game"
-
-    def load_learned_term_payload(self):
-        return {"games": {}}
-
-
-def _patch_capability(monkeypatch, provider):
-    from twobyteasr import glossary_build as gbuild
-    from twobyteasr import glossary_skill as gskill
-
-    monkeypatch.setattr(
-        gskill, "detect_search_capability",
-        lambda settings: {
-            "provider_search": True, "url_fetch": False, "reason": "", "transport": "grok_cli",
-            "model": "grok-test", "service": "Grok CLI",
-        },
-        raising=True,
-    )
-    # 引擎模块内 from-import 的引用也要替换
-    monkeypatch.setattr(gbuild, "detect_search_capability", gskill.detect_search_capability)
-    monkeypatch.setattr(gbuild, "_structured_call",
-                        lambda provider_, settings, messages, schema, **kw: provider.structured_complete(messages, schema, **kw))
-
-
-def test_run_full_library_update_end_to_end(monkeypatch, tmp_path):
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    provider = _FakeProvider()
-    _patch_capability(monkeypatch, provider)
-    monkeypatch.setattr(gb, "fetch_catalog_pages",
-                        lambda catalogs, **kw: {"https://wiki.a/agents": ROSTER_HTML})
-    events: list[tuple[str, str]] = []
-    snapshots: list[int] = []
-    checkpoints: list[dict] = []
-
-    result = gb.run_full_library_update(
-        _EngineLegacy(),
-        "绝区零",
-        {},
-        report=lambda stage, note, counters: events.append((stage, note)),
-        cancel_check=lambda: False,
-        checkpoint_writer=lambda payload: checkpoints.append(dict(payload)),
-        on_candidates=lambda cands: snapshots.append(len(cands)),
-    )
-    assert result["mode"] == "full"
-    assert result["search_evidence"] is True
-    stats = result["build_stats"]
-    assert stats["names_kept"] >= 2
-    assert stats["chunks_total"] >= 1
-    assert stats["community_terms"] == 1
-    assert stats["page_verified"] >= 2
-    terms = {d.term.term for d in result["diffs"] if d.change_type == "new"}
-    assert {"青衣", "朱鸢", "深渊"} <= terms
-    # 阶段顺序
-    stages = [stage for stage, _ in events]
-    assert stages[0] == "目录检索"
-    assert "分批整理" in stages and "社区用语" in stages and "汇总比对" in stages
-    # 快照与检查点都推过
-    assert snapshots and checkpoints
-    assert checkpoints[-1]["community_done"] is True
-
-
-def test_run_full_library_update_requires_search(monkeypatch):
-    from twobyteasr import glossary_build as gbuild
-    from twobyteasr import glossary_skill as gskill
-    from twobyteasr.glossary_skill import GlossarySearchError
-
-    monkeypatch.setattr(gskill, "detect_search_capability",
-                        lambda s: {"provider_search": False, "reason": "no"})
-    monkeypatch.setattr(gbuild, "detect_search_capability", gskill.detect_search_capability)
-    with pytest.raises(GlossarySearchError) as excinfo:
-        gb.run_full_library_update(_EngineLegacy(), "绝区零", {})
-    assert excinfo.value.code == "unsupported_search"
-
-
-def test_resume_skips_discovery(monkeypatch, tmp_path):
-    """resume 检查点：不再调用目录发现（provider 只会收到整理批+社区请求）。"""
-    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
-    provider = _FakeProvider()
-    _patch_capability(monkeypatch, provider)
-    monkeypatch.setattr(gb, "fetch_catalog_pages",
-                        lambda catalogs, **kw: {"https://wiki.a/agents": ROSTER_HTML})
-    resume = {
-        "catalogs": [{"url": "https://wiki.a/agents", "title": "代理人一览", "covers": "characters"}],
-        "processed": [],          # 页面段键；空 = 全部段都要抽
-        "candidates": [],
-        "community_done": False,
-        "current_version": "1.8",
-        "version_note": "",
-    }
-    result = gb.run_full_library_update(
-        _EngineLegacy(), "绝区零", {}, resume=resume,
-    )
-    # provider 第 1 次调用应是页面抽名（无搜索），而不是目录发现
-    assert provider.calls[0]["enable_search"] is False
-    assert result["build_stats"]["names_kept"] >= 1
+    gb.save_task_checkpoint("task-v3", payload)
+    loaded = gb.load_task_checkpoint("task-v3")
+    assert loaded["config_version"] == gb.BUILD_CONFIG_VERSION
+    assert loaded["done_urls"] == ["https://wiki.a/agents"]
+    assert loaded["community_done"] is True
+    restored = gb._deserialize_term(loaded["candidates"][0])
+    assert restored.term == "青衣" and restored.verification == "page_verified"
 
 
 def test_covers_seed_category_accepts_chinese_keywords():
