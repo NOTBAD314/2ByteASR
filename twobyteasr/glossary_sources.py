@@ -357,3 +357,58 @@ def sogou_game_dict_terms(game_name: str, *, board: HealthBoard, emit=None,
             if match not in terms:
                 terms.append(match)
     return terms[:400]
+
+
+# 主体分类同义词：站点运营各自叫法不同（终末地=干员/绝区零=代理人/原神=角色），
+# 按 covers 类别给候选前缀，站内 allcategories 前缀搜索找真实分类名。
+_CATEGORY_SYNONYMS = {
+    "character": ("干员", "角色", "代理人", "干员娘", "角色列表", "人物"),
+    "equipment": ("音擎", "武器", "装备", "驱动盘"),
+    "item": ("道具", "物品", "材料"),
+    "skill": ("技能", "天赋"),
+    "boss": ("敌人", "敌方", "BOSS", "Boss", "boss"),
+    "location": ("地点", "区域", "地图"),
+    "mechanic": ("机制", "玩法", "系统"),
+}
+# 分类名里的运营/维护词——不是主体名单
+_CATEGORY_JUNK = ("模板", "导航", "页面", "培养", "素材", "攻略", "列表模板", "分类", "一览图", "未实装", "需要", " lacking", "缺少")
+
+
+def discover_category_names(site: WikiSite, category_key: str, *, board: HealthBoard,
+                            emit=None, cancel_check: Callable[[], bool] | None = None,
+                            extra_hints: list[str] | None = None) -> list[str]:
+    """站内分类发现：allcategories 前缀搜索把 covers 词映射到站内真实分类名。
+
+    返回按优先序的分类名（不含 Category: 前缀）；被拦/无命中返回空。
+    每站只需成功一次（调用方缓存）。
+    """
+    hints: list[str] = []
+    for hint in (extra_hints or []):
+        if hint and hint not in hints:
+            hints.append(hint)
+    for hint in _CATEGORY_SYNONYMS.get(category_key, ()):
+        if hint not in hints:
+            hints.append(hint)
+    found: list[str] = []
+    for hint in hints[:8]:
+        if cancel_check is not None and cancel_check():
+            break
+        if board.for_host(urlparse(site.api_url).netloc.lower()).in_cooldown():
+            break
+        data = _api_get(site, {
+            "action": "query", "list": "allcategories", "format": "json",
+            "acprefix": hint, "aclimit": 20,
+        }, board, emit, label=hint)
+        if data is None:
+            break  # 被拦/冷却：不再对同站试探
+        raw = [str(c.get("*") or "").strip() for c in (data.get("query") or {}).get("allcategories") or ()]
+        good = [
+            name for name in raw
+            if 1 <= len(name) <= 8 and not any(junk in name for junk in _CATEGORY_JUNK)
+        ]
+        # 精确等于 hint 的优先；其次短的
+        good.sort(key=lambda name: (name != hint, len(name)))
+        found.extend(good[:2])
+        if found:
+            break
+    return list(dict.fromkeys(found))[:3]

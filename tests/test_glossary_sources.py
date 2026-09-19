@@ -146,3 +146,21 @@ def test_guess_site_from_catalog():
     site = gs.guess_site_from_catalog("https://wiki.biligame.com/zzz/角色筛选", covers="代理人")
     assert site.api_url == "https://wiki.biligame.com/api.php"
     assert site.site_label == "wiki.biligame.com"
+
+
+def test_discover_category_names_finds_native(monkeypatch):
+    """站内分类发现：covers=角色 但站内叫 干员 → allcategories 找到。"""
+    calls = {"n": 0}
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        calls["n"] += 1
+        assert params["list"] == "allcategories"
+        if params["acprefix"] == "角色":
+            return _FakeResponse(text='{"query":{"allcategories":[]}}')  # 站内没有"角色"分类
+        return _FakeResponse(text='{"query":{"allcategories":[{"*":"干员"},{"*":"干员培养素材"}]}}')
+
+    monkeypatch.setattr(gs.requests, "get", fake_get)
+    site = gs.WikiSite(api_url="https://w.example/api.php")
+    found = gs.discover_category_names(site, "character", board=gs.HealthBoard(), extra_hints=["角色"])
+    assert found and found[0] == "干员"
+    assert all("培养" not in name for name in found)  # 运营词排除

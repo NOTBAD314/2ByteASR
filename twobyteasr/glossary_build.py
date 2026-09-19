@@ -40,6 +40,7 @@ from .glossary_sources import (
     WikiSite,
     cancellable_sleep,
     category_members,
+    discover_category_names,
     classify_response,
     fetch_text_wordlist,
     guess_site_from_catalog,
@@ -1097,6 +1098,7 @@ def run_full_library_update(
         return True
 
     last_host_request: dict[str, float] = {}
+    site_category_cache: dict[str, list[str]] = {}
 
     for catalog in catalogs:
         if cancelled():
@@ -1133,19 +1135,20 @@ def run_full_library_update(
                 publish()
             continue
 
-        # 2b MediaWiki 分类枚举：一次调用数百名，类别由来源分类推导
+        # 2b MediaWiki 分类枚举：站内分类发现（干员/代理人/角色…站点各自叫法）
+        # → 真实分类名批量枚举成员；每站只发现一次。
         covers = str(catalog.get("covers") or "")
         key, label = _covers_seed_category(covers)
         site = guess_site_from_catalog(url, str(catalog.get("title") or ""), covers)
-        # 分类名优先用站点原生词汇（终末地=干员/绝区零=代理人/原神=角色），
-        # 其次我们的类别标签，最后游戏根分类；逐个尝试取成员最多者。
-        cat_titles: list[str] = []
-        if covers and covers not in {"misc", "wordlist"}:
-            cat_titles.append(f"Category:{covers}")
-        if label != "其他":
-            cat_titles.append(f"Category:{label}")
-        cat_titles.append(f"Category:{game_name}")
-        cat_titles = list(dict.fromkeys(cat_titles))
+        if host not in site_category_cache:
+            hints = [covers] if covers and covers not in {"misc", "wordlist"} else []
+            hints.append(game_name)
+            discovered = discover_category_names(
+                site, key, board=board, emit=emit,
+                cancel_check=cancel_check, extra_hints=hints,
+            ) if key != "other" else []
+            site_category_cache[host] = discovered
+        cat_titles = [f"Category:{name}" for name in site_category_cache[host]]
         member_names: list[str] = []
         used_category = ""
         for cat_title in cat_titles[:3]:
