@@ -218,17 +218,13 @@ class StudioProjectFlowMixin:
             self.open_project(projects[0])
         elif media:
             if self.project is not None:
-                target = self._choose_media_drop_target()
-                if target is None:
-                    event.ignore()
-                    return
-                self.project_controller._attach_media_to_current(
-                    media[0],
-                    add_to_timeline=target != "pool",
-                    target_track_id=target if target != "pool" else "",
-                )
+                point = self.timeline.mapFrom(self, event.position().toPoint())
+                inside = self.timeline.rect().contains(point) and point.x() >= self.timeline.TRACK_HEADER_WIDTH
+                position = self.timeline._x_to_time(point.x()) if inside else self.timeline.playhead_ms
+                track = self.timeline._video_track_at(point) if inside else ""
+                self._begin_media_drop(media, max(0, position), track or "")
             else:
-                self._open_or_create_media_project(media[0])
+                self.project_controller.create_blank_project(on_ready=lambda: self._begin_media_drop(media, 0))
         if subtitles:
             self._import_subtitle_file(subtitles[0])
         event.acceptProposedAction()

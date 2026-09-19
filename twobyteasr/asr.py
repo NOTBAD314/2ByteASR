@@ -1205,13 +1205,14 @@ def _inherit_word_speakers_from_segments(words, segments):
     指令），按 word 时间中点落入的 segment 继承。
     """
     for word in words:
-        if word.get("speaker"):
+        if word.get("speaker") is not None:
             continue
         midpoint = (float(word["start"]) + float(word["end"])) / 2.0
-        for segment in segments:
-            if float(segment["start"]) <= midpoint <= float(segment["end"]):
-                word["speaker"] = segment.get("speaker")
-                break
+        candidates = {segment.get("speaker") for segment in segments
+                      if float(segment["start"]) <= midpoint <= float(segment["end"])
+                      and segment.get("speaker") is not None}
+        if len(candidates) == 1:
+            word["speaker"] = next(iter(candidates))
     return words
 
 
@@ -1240,14 +1241,20 @@ def _api_transcription_rows(result, chunk):
 
     # 组 = [rel_start, rel_end, speaker, words, fallback_text, confidence]
     groups: list[list] = []
+    owners = {}
+    for index, word in enumerate(words):
+        candidates = [s for s in segments if float(s['start'])-.05 <= float(word['start']) < float(s['end'])+.05]
+        matching = [s for s in candidates if word.get('speaker') and _normalize_speaker_id(s.get('speaker')) == _normalize_speaker_id(word.get('speaker'))]
+        if matching or candidates:
+            owners[index] = max(matching or candidates, key=lambda s: min(float(s['end']),float(word['end']))-max(float(s['start']),float(word['start'])))
     for segment in segments:
         seg_start = float(segment["start"])
         seg_end = float(segment["end"])
         seg_speaker = _normalize_speaker_id(segment.get("speaker"))
         seg_words = [
             word
-            for word in words
-            if seg_start - 0.05 <= float(word["start"]) < seg_end + 0.05
+            for index, word in enumerate(words)
+            if owners.get(index) is segment
         ]
         if not seg_words:
             groups.append(
@@ -1292,10 +1299,9 @@ def _api_transcription_rows(result, chunk):
         # 整组落在块外（如提供方越界 segment）：丢弃，不得造 0.02s 垃圾行
         if base + float(rel_start) >= limit - 0.02:
             continue
-        start, end = _clamped(rel_start, rel_end, floor)
+        start, end = _clamped(rel_start, rel_end, base)
         if end <= start:
             continue
-        floor = end
         if group_words:
             text = clean_subtitle_text("".join(_word_text(w) for w in group_words))
             tokens = []
@@ -1427,6 +1433,9 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
         if request_token is not None:request_token.raise_if_cancelled()
         else:_raise_if_queue_cancelled()
     protocol = endpoint.get("protocol", "dashscope_multimodal")
+    from .speaker_evidence import save_speaker_evidence, public_request
+    evidence_root = endpoint.get("audit_root", "")
+    request_id = str(endpoint.get("audit_request", "request"))
     if protocol == "dashscope_multimodal":
         data_uri = "data:audio/wav;base64," + base64.b64encode(wav_data).decode("ascii")
         # 三十九轮：按 Qwen-ASR API 参考修正 asr_options——官方字段仅
@@ -1447,6 +1456,10 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 }
             },
         }
+        if str(endpoint.get("model", "")).startswith("qwen-audio-3.0-asr-flash"):
+            body["input"]["messages"] = [{"role":"user","content":[
+                {"type":"input_audio","input_audio":{"data":data_uri}}]}]
+            body["parameters"] = {"format":"wav","sample_rate":16000}
     last_error = None
     is_multipart = protocol in {"openai_transcription", "azure_transcription"}
     # 三十七轮：OpenRouter JSON input_audio 通道（用户主动选择）——
@@ -1492,13 +1505,16 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     def _post_openrouter(
         with_granularities: bool, with_verbose: bool, with_provider: bool = True
     ):
+        body = _openrouter_body(with_granularities, with_verbose, with_provider)
+        save_speaker_evidence(evidence_root, f"{request_id}-sent-{time.time_ns()}",
+            public_request(endpoint, **{k:v for k,v in body.items() if k != "input_audio"}))
         return requests_module.post(
             endpoint["url"],
             headers={
                 "Authorization": f"Bearer {endpoint['api_key']}",
                 "Content-Type": "application/json",
             },
-            json=_openrouter_body(with_granularities, with_verbose, with_provider),
+            json=body,
             timeout=(10, 180),
         )
 
@@ -1508,6 +1524,11 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
     for attempt in range(6):
         check_request_cancelled()
         _ASR_API_THROTTLE.acquire()
+        save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-request",
+            public_request(endpoint, audio_seconds=len(audio)/AUDIO_SAMPLE_RATE,
+                response_format="verbose_json" if verbose_ok else "json",
+                timestamp_granularities=["segment","word"] if is_openrouter_json and granularities_ok else [],
+                diarization_requested=bool(is_openrouter_json and provider_ok)))
         try:
             if is_openrouter_json:
                 response = _post_openrouter(granularities_ok, verbose_ok, provider_ok)
@@ -1562,13 +1583,23 @@ def call_qwen_asr_api(audio, context, *, endpoint=None, requests_module=None):
                 )
             check_request_cancelled()
             payload = response.json()
+            save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
             if response.status_code == 200:
                 _ASR_API_THROTTLE.report_success()
                 if not is_transcription:
+                    sentence = (payload.get("output") or {}).get("sentence")
+                    if isinstance(sentence, dict):
+                        # Ordinary Flash's channel_id is a physical channel,
+                        # never a person. Filetrans alone supplies speaker_id.
+                        normalized = _filetrans_task_rows({"transcripts":[{"sentences":[
+                            {k:v for k,v in sentence.items() if k not in {"channel_id", "speaker_id"}}
+                        ]}]}, len(audio)/AUDIO_SAMPLE_RATE)
+                        return normalized
                     text = _qwen_api_text(payload)
                     if text:
                         return clean_subtitle_text(text)
                     raise RuntimeError("ASR API 返回成功，但没有识别文本。")
+                save_speaker_evidence(evidence_root, f"{request_id}-attempt{attempt}-raw", payload)
                 segments = _extract_transcription_segments(payload)
                 words = _extract_transcription_words(payload)
                 text = clean_subtitle_text(str(payload.get("text", "") or ""))
@@ -1607,7 +1638,17 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
     from twobyteasr.llm_config import asr_api_display, qwen_asr_endpoint_from_settings
 
     runtime_settings = _legacy_runtime_value("RUNTIME_SETTINGS", RUNTIME_SETTINGS)
-    endpoint = _endpoint or qwen_asr_endpoint_from_settings(runtime_settings)
+    endpoint = dict(_endpoint or qwen_asr_endpoint_from_settings(runtime_settings))
+    from .speaker_evidence import save_speaker_evidence, scope_request_speakers
+    if not endpoint.get("audit_root") and os.path.isfile(audio_path):
+        endpoint["audit_root"] = str(Path(media_cache_context(audio_path)["cache_dir"]) / "speaker-evidence")
+    endpoint.setdefault("audit_root", "")
+    save_speaker_evidence(endpoint["audit_root"], "request-ranges",
+        [{"request":i,"start":c["start"],"end":c["end"],"samples":len(c["audio"][0])} for i,c in enumerate(chunks)])
+    def normalize(result, index):
+        rows = _api_transcription_rows(result, chunks[index])
+        save_speaker_evidence(endpoint["audit_root"], f"chunk{index}-normalized", rows)
+        return scope_request_speakers(rows,index,len(chunks))
     display = asr_api_display(endpoint)
     context = _context if _context is not None else build_qwen_asr_context(audio_path)
     workers = max(1, min(6, int(CLOUD_BATCH_WORKERS), len(chunks)))
@@ -1626,7 +1667,8 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
             item = next(iterator, None)
             if item is None:return
             index, chunk = item
-            future = pool.submit(call_qwen_asr_api, chunk["audio"][0], context, endpoint=endpoint)
+            future = pool.submit(call_qwen_asr_api, chunk["audio"][0], context,
+                                 endpoint={**endpoint,"audit_request":f"chunk{index}"})
             futures[future] = index
             return future
         for _ in range(workers):submit_next()
@@ -1658,7 +1700,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                 failed_indices.discard(index)
                 if isinstance(result, dict):
                     # verbose_json：真实段级（或字级）时间戳展开成多行 reference
-                    rows = _api_transcription_rows(result, chunks[index])
+                    rows = normalize(result, index)
                     if rows:
                         results[index] = rows
                     progress.complete(index, results[index] or [])
@@ -1697,7 +1739,8 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
         for index in pending_retry:
             _raise_if_queue_cancelled()
             try:
-                result = call_qwen_asr_api(chunks[index]["audio"][0], context, endpoint=endpoint)
+                result = call_qwen_asr_api(chunks[index]["audio"][0], context,
+                    endpoint={**endpoint,"audit_request":f"chunk{index}-retry{sweep}"})
             except CancelledError:
                 raise
             except Exception as exc:
@@ -1705,7 +1748,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
                 continue
             failed_indices.discard(index)
             if isinstance(result, dict):
-                rows = _api_transcription_rows(result, chunks[index])
+                rows = normalize(result, index)
                 if rows:
                     results[index] = rows
             elif content_only(result):
@@ -1729,6 +1772,7 @@ def _transcribe_qwen_api(audio_path, chunks, *, publish_primary=False, _endpoint
         if rows and index not in progress.completed:progress.complete(index,rows,force=index==len(results)-1)
     progress.complete(max(progress.completed,default=0),[],force=True)
     references = [row for item in results if item for row in item]
+    save_speaker_evidence(endpoint["audit_root"], "merged", references)
     if not references:
         hint = "（检测到限流 HTTP 429：请稍后重试或降低并发）" if rate_limited else ""
         raise RuntimeError(
@@ -1801,6 +1845,10 @@ def _filetrans_submit(requests_module, endpoint, file_url: str, context: str, pa
     ]
     last_detail = ""
     for body in attempts:
+        from .speaker_evidence import save_speaker_evidence, public_request
+        save_speaker_evidence(endpoint.get("audit_root"),f"filetrans-submit-{time.time_ns()}",
+            public_request(endpoint, parameters=body["parameters"], audio_files=len(body["input"]["file_urls"]),
+                           has_context="context" in body["input"]))
         response = requests_module.post(endpoint["url"], headers=headers, json=body, timeout=(10, 60))
         try:
             payload = response.json() if callable(getattr(response, "json", None)) else {}
@@ -1918,6 +1966,8 @@ def _filetrans_task_rows(result_payload, audio_seconds: float) -> dict:
                     "text": str(word.get("text") or word.get("word") or ""),
                     "confidence": 0.78,
                 }
+                if speaker is not None:
+                    entry["speaker"] = speaker
                 words.append(entry)
     text = str((transcripts[0] if transcripts else {}).get("text") or "")
     return {"text": text, "segments": segments, "words": words}
@@ -1957,6 +2007,8 @@ def _transcribe_qwen_filetrans(
                 "阿里云 OSS（设置 → 云端 ASR 中转存储，AccessKey 用 DPAPI 加密保存）。"
             )
     audio_seconds = float(len(audio) or 0) / float(AUDIO_SAMPLE_RATE)
+    from .speaker_evidence import save_speaker_evidence, scope_request_speakers
+    endpoint.setdefault("audit_root",str(Path(media_cache_context(audio_path)["cache_dir"])/"speaker-evidence"))
     context = build_qwen_asr_context(audio_path)
     started = time.perf_counter()
     stored = None
@@ -2002,11 +2054,14 @@ def _transcribe_qwen_filetrans(
                 result_url = _filetrans_poll(requests_module, endpoint, task_id)
                 print("   [OSS 文件转写] DOWNLOADING_RESULT：下载识别结果…")
                 result_payload = _filetrans_download(requests_module, result_url)
+                save_speaker_evidence(endpoint["audit_root"],"filetrans-original",result_payload)
                 print("   [OSS 文件转写] PARSING：解析句/词级时间戳（ms→s）…")
                 rows = _api_transcription_rows(
                     _filetrans_task_rows(result_payload, audio_seconds),
                     {"start": 0.0, "end": audio_seconds},
                 )
+                save_speaker_evidence(endpoint["audit_root"],"filetrans-normalized",rows)
+                rows = scope_request_speakers(rows,0,1)
                 break
             except _FiletransTaskError as exc:
                 retryable = (
@@ -2249,6 +2304,16 @@ def transcribe_qwen_reference(
             )
             if str(api_endpoint.get("protocol") or "") == "dashscope_filetrans":
                 return _transcribe_qwen_filetrans(audio_path, audio, endpoint=api_endpoint)
+            if api_primary and str(api_endpoint.get("protocol")) == "openrouter_verbose_json":
+                # One request gives provider diarization a global scope on the
+                # common three-minute edit. Long tasks retain explicit request
+                # scopes; no number-based speaker merging across requests.
+                limit = round(180 * sampling_rate)
+                chunks = [{"start":offset/sampling_rate,
+                           "end":min(len(audio),offset+limit)/sampling_rate,
+                           "audio":(audio[offset:offset+limit],sampling_rate)}
+                          for offset in range(0,len(audio),limit)]
+                return _transcribe_api_owned(audio_path,chunks,publish_primary=True)
         chunks = build_qwen_asr_chunks(
             audio,
             speech_regions,

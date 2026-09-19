@@ -522,7 +522,10 @@ class WaveformTimeline(QWidget):
             ),
             default=0,
         ) if self.project else 0
-        self._project_duration_ms = max(sequence_duration, media_duration, maximum_end)
+        # Source-domain subtitles must never extend an authored edit back to
+        # the original recording's duration. Subtitle-only projects retain it.
+        has_media = bool(self.project and (self.project.video_tracks or self.project.audio_tracks))
+        self._project_duration_ms = max(sequence_duration, media_duration) if has_media else maximum_end
         self._text_layout_cache.clear()
         self._visible_cue_window_key = None
         self._visible_cue_window = []
@@ -815,6 +818,7 @@ class WaveformTimeline(QWidget):
         )
 
     def _horizontal_scrolled(self, value: int) -> None:
+        self._follow_suspended_until = perf_counter() + 2.0
         self.visible_start_ms = int(value)
         self.update()
 
@@ -853,15 +857,20 @@ class WaveformTimeline(QWidget):
         2026-09-18 III：翻页跟随（85% 阈值/30% 落位）在放大的视口（约
         10-12s 宽）下每 ~6s 跳一页——用户感知为"时间轴每 6 秒才更新一次，
         没有实时跟随"。播放期间视口与播头一起平推（每 tick 一步 tick 步长，
-        缓存栅格平移绘制）；亚阈值漂移不重绘。暂停/seek 仍走 reveal 翻页
+        复用字幕布局、文本及波形缓存）。暂停/seek 仍走 reveal 翻页
         （单次跳转），用户抓取滚动条/平移时不抢回。
         """
-        if getattr(self, "_scrub_drag", False) or getattr(self, "_pan_drag", None):
+        if (getattr(self, "_scrub_drag", False) or getattr(self, "_pan_drag", None)
+                or any(getattr(self, attr, None) for attr in ("_drag", "_clip_drag", "_segment_drag",
+                    "_track_reorder_drag", "_track_resize_drag", "_razor_drag", "_merge_drag"))
+                or self.horizontal_scrollbar.isSliderDown()
+                or perf_counter() < getattr(self, "_follow_suspended_until", 0)):
             return False
         anchor = round(self.visible_duration_ms * 0.35)
         target_left = int(milliseconds) - anchor
-        # 漂移小于视口 0.4%（亚像素）不触发重绘
-        if abs(target_left - self.visible_start_ms) < max(1, self.visible_duration_ms // 250):
+        # 0.4% was ~5 pixels on a typical viewport, not a subpixel. It caused
+        # seconds of stalled scrolling when zoomed out. Let Qt coalesce paints.
+        if target_left == self.visible_start_ms:
             return False
         self.set_visible_window(target_left, self.visible_duration_ms)
         return True
@@ -3779,6 +3788,7 @@ class WaveformTimeline(QWidget):
         self.interaction_changed.emit(False)
 
     def wheelEvent(self, event: QWheelEvent):
+        self._follow_suspended_until = perf_counter() + 2.0
         self._thumbnails.note_activity()
         delta = event.angleDelta().y()
         duration = self._duration_ms()

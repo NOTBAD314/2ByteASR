@@ -559,3 +559,10 @@ Grok CLI采用仓库外补全cwd和禁止工具策略，避免把仓库开发指
 ### 2026-09-12 回归边界
 
 MainWindow延迟回调用QObject上下文绑定生命期；关闭页面后仍在libass工作的几何任务允许完成计算，但丢弃失去接收者的结果。StudioCueController持有选择事务，Page仅转发并由controller更新Web调整可见性；StudioProjectController的open_project_entry负责可见窗口Readiness，低层open_project仍独立以免递归。SubtitleProject.validate必须包含recipe校验，不能落在visible_cues的return后；无效recipe保存不能触碰原文件。候选卡的两/四列按钮与列表项高度共同依赖可用宽度及布局换行高度。
+# 2026-09-20 时间轴识别与交付
+
+识别结果工程以 `generation_metadata.timeline_recognition` 显式保存时间域与原工程快照。`projected_cues` 统一编辑/预览/导出转换；未改动的时间轴不重复切开跨切点字幕。返回完整录播及撤销保持原稿和结果两套状态。[ADR0043](../adr/0043-timeline-recognition-snapshot.md) 记录边界。
+
+普通外部媒体拖放异步探测后由 `MediaDropCommand` 一次事务入轨，落点决定时间/轨道，旧锁轨避让、新轨未锁，整批单次撤销。完成页用任务结果快照导出，支持多选说话人（含未判定）、四种格式及合并/分人，保持时间和空白。字幕路径只在主动导出成功后显示。
+
+跟随每次播放时钟 tick 滚动，手动滚动暂停跟随两秒，编辑拖动时不抢视口。字幕边界计时先将时间轴边界映射到源时钟，避免 1ms 定时器风暴。主轨多个片段共享 transport key 时仍更新片段实例身份。实测中位接近 16ms；冷代理切换及部分长帧仍存在，不能据定时器设置声称全程 60Hz。

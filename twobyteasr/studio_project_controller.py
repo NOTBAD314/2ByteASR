@@ -81,7 +81,7 @@ class StudioProjectController:
         if path:
             self.page._open_or_create_media_project(Path(path))
 
-    def create_blank_project(self, *, focus_clip_assistant: bool = False) -> None:
+    def create_blank_project(self, *, focus_clip_assistant: bool = False, on_ready=None) -> None:
         """Open an empty Studio: no media, no cues, no XML."""
         page = self.page
         if not self.dirty_guard.confirm("新建工程"):
@@ -100,7 +100,7 @@ class StudioProjectController:
             media=StudioMedia(path="", display_name=name, duration_ms=0),
         )
         target = save_project(project, project_dir / f"{name}{PROJECT_SUFFIX}")
-        page.open_project(target, skip_dirty_guard=True)
+        page.open_project(target, skip_dirty_guard=True, on_ready=on_ready)
         if focus_clip_assistant and page.project is not None:
             page._open_clip_assistant()
 

@@ -91,15 +91,18 @@ def test_alternate_primary_segments_carry_speaker_and_resolver_seam():
     legacy = MagicMock()
     legacy.clean_subtitle_text = lambda s: str(s)
     legacy.content_only = lambda s: str(s)
-    legacy.WordUnit = lambda a, b, c, d: {"start": a, "end": b, "text": c}
-    legacy.SpeechSegment = lambda **kw: kw
+    legacy.best_alternate_window = lambda *args: ("", 0.0)
+    from subtitle_core import WordUnit, SpeechSegment
+    legacy.WordUnit = WordUnit
+    legacy.SpeechSegment = SpeechSegment
+    legacy.segment_content_timeline = lambda segment, _: segment.words
     legacy.record_run_event = lambda *a, **k: None
     rows = [
         {"start": 0.0, "end": 1.0, "text": "一", "speaker": "S00"},
         {"start": 1.2, "end": 2.0, "text": "二", "speaker": "S01"},
     ]
     segments = pipeline.build_alternate_primary_segments(rows, [], legacy, "api")
-    assert [seg["speaker"] for seg in segments] == ["S00", "S01"]
+    assert [seg.speaker for seg in segments] == ["S00", "S01"]
 
     # Resolver 缝隙：自定义映射生效且可还原
     class _Upper(speaker_identity.PassthroughSpeakerIdentityResolver):
@@ -109,7 +112,7 @@ def test_alternate_primary_segments_carry_speaker_and_resolver_seam():
     speaker_identity.set_speaker_identity_resolver(_Upper())
     try:
         segments2 = pipeline.build_alternate_primary_segments(rows, [], legacy, "api")
-        assert [seg["speaker"] for seg in segments2] == ["ID-S00", "ID-S01"]
+        assert [seg.speaker for seg in segments2] == ["ID-S00", "ID-S01"]
     finally:
         speaker_identity.set_speaker_identity_resolver(
             speaker_identity.PassthroughSpeakerIdentityResolver()

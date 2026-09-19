@@ -122,6 +122,8 @@ def attach_timeline_result(result, snapshot):
     captured.speakers = result.speakers + [s for s in captured.speakers
                                          if s.id not in {r.id for r in result.speakers}]
     captured.asr_evidence = result.asr_evidence
+    captured.report_path = result.report_path
+    captured.original_outputs = copy.deepcopy(result.original_outputs)
     captured.generation_metadata = {**captured.generation_metadata, **result.generation_metadata,
         "timeline_recognition": {"fingerprint": snapshot["fingerprint"],
             "source_project_id": snapshot["project_id"],
@@ -143,11 +145,15 @@ def project_recognized_cues(project, *, domain):
     info = project.generation_metadata.get("timeline_recognition")
     if not info:
         return None
-    ids = set(info["cue_ids"])
-    if not any(c.id in ids for c in project.cues):
-        return None
     current = sequence_of(project)
     previous = info["sequence"].get("segments", [])
+    fields = ("id", "source_path", "source_in_ms", "source_out_ms", "timeline_in_ms", "timeline_out_ms")
+    same_mapping = [tuple(getattr(s,k) for k in fields) for s in current.segments] == [
+        tuple(s[k] for k in fields) for s in previous]
+    if domain == "timeline" and same_mapping:
+        # A cue crossing a cut already has valid task time. Splitting it into
+        # two copies would repeat the whole text and inflate export counts.
+        return sorted(copy.deepcopy(project.cues),key=lambda c:(c.start_ms,c.end_ms,c.id))
     current_ids = {s.id for s in current.segments}
     output = []
     for cue in project.cues:
@@ -179,6 +185,6 @@ def project_recognized_cues(project, *, domain):
                 output.append(item)
                 hit = True
         # Audio-only / gaps in V1: authored cue remains in timeline time.
-        if not hit and (not previous or current.to_dict() == info["sequence"]):
+        if not hit and (not previous or same_mapping):
             output.append(copy.deepcopy(cue))
     return sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))

@@ -795,11 +795,29 @@ def map_timing_to_source(
     """
     sequence = sequence_of(project)
     info = project.generation_metadata.get("timeline_recognition")
-    if info and any(c.id in set(info.get("cue_ids", [])) for c in project.cues):
+    if info:
         # Canonical cues in a recognition result use the captured edit clock.
         # Refuse ambiguous timing edits after restructuring the captured edit.
         if sequence.to_dict() == info["sequence"]:
             return int(start_ms), int(end_ms)
+        candidates = set()
+        current_ids = {s.id for s in sequence.segments}
+        for old in info["sequence"].get("segments", []):
+            if not (old["timeline_in_ms"] <= cue.start_ms and cue.end_ms <= old["timeline_out_ms"]):
+                continue
+            old_rate = (old["source_out_ms"]-old["source_in_ms"])/max(1,old["timeline_out_ms"]-old["timeline_in_ms"])
+            for seg in sequence.segments:
+                if old["id"] in current_ids and seg.id != old["id"]:
+                    continue
+                if seg.source_path != old["source_path"] or not (seg.timeline_in_ms <= start_ms < end_ms <= seg.timeline_out_ms):
+                    continue
+                rate = seg.source_duration_ms/max(1,seg.duration_ms)
+                a = seg.source_in_ms+(start_ms-seg.timeline_in_ms)*rate
+                b = seg.source_in_ms+(end_ms-seg.timeline_in_ms)*rate
+                candidates.add((round(old["timeline_in_ms"]+(a-old["source_in_ms"])/old_rate),
+                                round(old["timeline_in_ms"]+(b-old["source_in_ms"])/old_rate)))
+        if len(candidates) == 1:
+            return next(iter(candidates))
         return None
     if sequence.is_identity():
         return int(start_ms), int(end_ms)

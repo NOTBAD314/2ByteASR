@@ -218,6 +218,15 @@ def resolve_isolated_single_character_cues(cues):
             continue
 
         single_text = content_exact(current.text)
+        # A short answer/interruption is dialogue evidence, even when its text
+        # is also a common filler. Never erase a distinct speaker turn.
+        separate_turn = any(neighbor is not None and neighbor.speaker != current.speaker
+                            and max(0.0, current.start-neighbor.end, neighbor.start-current.end) <= 1.0
+                            for neighbor in (previous, following))
+        if separate_turn:
+            kept_ids.add(current.cue_id)
+            index += 1
+            continue
         if single_text not in EDITORIAL_OMITTABLE_SINGLE_CHARACTERS:
             # “有/对/走”等实义孤字宁可单独保留并提示复核，也绝不能为了
             # 版面好看而删字。后续安全回滚还能保证任何意外都不阻断导出。

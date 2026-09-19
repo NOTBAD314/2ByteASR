@@ -285,6 +285,48 @@ class StudioMediaFlowMixin:
                 elapsed_ms=data.get("elapsed_ms"),
             )
 
+    def _begin_media_drop(self, paths, position_ms, track_id=""):
+        project = self.project
+        if project is None:
+            return
+        self._media_ingest_generation += 1
+        generation = self._media_ingest_generation
+        project_id = project.project_id
+        self._set_media_ingest_state("LOADING")
+        self.save_state.setText("正在读取媒体信息…")
+
+        def work():
+            results = [ingest_media(path, generation=generation, project_token=project_id) for path in paths]
+            try:
+                self.media_ingest_ready_signal.emit({"kind":"media_drop", "generation":generation,
+                    "project_id":project_id, "results":results, "position_ms":position_ms, "track_id":track_id})
+            except RuntimeError:
+                pass
+        self._media_ingest_thread = threading.Thread(target=work, daemon=True, name="studio-media-drop")
+        self._media_ingest_thread.start()
+
+    def _finish_media_drop(self, payload):
+        project = self.project
+        if (project is None or project.project_id != payload["project_id"]
+                or self._media_ingest_generation != payload["generation"]):
+            return
+        from .studio_media_drop import MediaDropCommand
+        try:
+            # Resolve locks against the current project after probing finishes.
+            command = MediaDropCommand(project, payload["results"], payload["position_ms"], payload["track_id"])
+            self.undo_stack.push(command)
+        except Exception as exc:
+            self._set_media_ingest_state("ERROR", str(exc))
+            self.save_state.setText(str(exc))
+            return
+        self._set_media_ingest_state("READY")
+        self._sync_video_empty_state()
+        self.timeline.refresh_media_graph()
+        self._refresh_edit_playback_state()
+        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+        self._generate_project_waveforms()
+        self.save_state.setText("素材已加入时间线")
+
     def _begin_media_ingest(
         self,
         media_path: str | os.PathLike[str],
@@ -348,6 +390,8 @@ class StudioMediaFlowMixin:
         QTimer.singleShot(0, start_worker)
 
     def _media_ingest_ready(self, result: MediaIngestResult) -> None:
+        if isinstance(result, dict) and result.get("kind") == "media_drop":
+            return self._finish_media_drop(result)
         project = self.project
         if project is None or not result_matches_request(
             result,
@@ -803,6 +847,12 @@ class StudioMediaFlowMixin:
         advanced.hide()
         layout.addWidget(advanced)
 
+        speaker_source = QComboBox()
+        speaker_source.addItem("说话人：使用转写接口结果（缺失或跨请求身份待确认）", "provider")
+        speaker_source.addItem("说话人：MOSS · API 提供文字（额外运行完整 MOSS）", "moss")
+        speaker_source.setToolTip("混合方案会在本次时间轴音频上运行完整 MOSS 转写与分离；复用匹配缓存，不保证更快。")
+        layout.addWidget(speaker_source)
+
         glossary_card = QFrame()
         glossary_card.setObjectName("contextCard")
         glossary_layout = QVBoxLayout(glossary_card)
@@ -978,6 +1028,7 @@ class StudioMediaFlowMixin:
                     _glossary_checked_ids() if glossary_entries else []
                 ),
                 "replace_policy": "replace_cues",
+                "speaker_source": str(speaker_source.currentData()),
             }
 
         def dispatch(action: str) -> None:

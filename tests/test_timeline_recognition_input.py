@@ -80,6 +80,25 @@ def test_result_is_timeline_local_and_does_not_overwrite_full(project):
     reloaded = SubtitleProject.from_dict(result.to_dict())
     assert projected_cues(reloaded)[0].text == "最后一段"
     assert timeline_duration_ms(reloaded) == 3000
+    # A cue crossing an edit boundary must not duplicate its full sentence.
+    result.cues.append(StudioCue("boundary",900,1100,"跨切点回应"))
+    assert len(projected_cues(result)) == 2
+
+
+def test_restore_original_and_undo_keep_both_domains(project):
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtGui import QUndoStack
+    from twobyteasr.studio_edit_commands import restore_full_sequence_command
+    app = QApplication.instance() or QApplication([])
+    snapshot = capture_recognition_snapshot(project)
+    recognized = SubtitleProject(media=StudioMedia(path=""),cues=[StudioCue("original",2100,2900,"改稿")])
+    result = attach_timeline_result(recognized,snapshot)
+    stack = QUndoStack()
+    stack.push(restore_full_sequence_command(result))
+    assert "timeline_recognition" not in result.generation_metadata
+    assert [(c.text,c.start_ms) for c in projected_cues(result)] == [("原稿",21000)]
+    stack.undo()
+    assert [(c.text,c.start_ms) for c in projected_cues(result)] == [("改稿",2100)]
 
 
 def test_rate_and_gap_are_preserved(project,tmp_path):

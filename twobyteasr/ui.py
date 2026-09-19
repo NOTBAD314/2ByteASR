@@ -4108,7 +4108,17 @@ class MainWindow(QWidget):
             "replace_policy": str(request_options.get("replace_policy") or "replace_cues"),
             "recognition_plan": plan_key,
             "models": dict(models),
+            "speaker_source": str(request_options.get("speaker_source") or "provider"),
         }
+        from .recognition_input import capture_recognition_snapshot
+        try:
+            snapshot = capture_recognition_snapshot(self.studio_page.project, str(project.resolve()))
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._studio_recognition_context = None
+            self.studio_page.fail_recognition_runtime(str(exc))
+            QMessageBox.warning(self, "无法开始识别", str(exc))
+            return
+        self._studio_recognition_context["snapshot"] = snapshot
         self.media_paths = [str(media.resolve())]
         self._refresh_media_summary()
         if str(action) in {"start", "start_final", "start_analysis"}:
@@ -4125,6 +4135,21 @@ class MainWindow(QWidget):
                 )
 
     def _finish_studio_recognition(self, project_path: str) -> None:
+        context = getattr(self, "_studio_recognition_context", None) or {}
+        snapshot = context.get("snapshot")
+        if snapshot:
+            from .recognition_input import project_content_revision
+            studio = self.studio_page
+            current = getattr(studio, "project", None)
+            unchanged = (current is not None and current.project_id == snapshot["project_id"]
+                         and project_content_revision(current.to_dict()) == snapshot["project_revision"])
+            studio.note_recognition_kept_in_memory()
+            self._studio_recognition_context = None
+            if unchanged:
+                self.open_studio_project(project_path, mode="edit", source="studio_recognition")
+            else:
+                self._show_task_notification("识别结果已保存", "当前工程已有变化；请从完成页打开独立识别结果。", QMessageBox.Icon.Information)
+            return
         target = Path(str(project_path or ""))
         if not target.is_file():
             self.progress_stage.setText('字幕已生成，工程载入失败')
@@ -5326,7 +5351,7 @@ class MainWindow(QWidget):
             ProgressPhaseCard("fa5s.wave-square", "本地识别", "转写与主播", GREEN),
             ProgressPhaseCard("fa5s.magic", "字幕校对", "模型安全纠错", AMBER),
             ProgressPhaseCard("fa5s.comment-alt", "全文断句", "语义与时间轴", BLUE),
-            ProgressPhaseCard("fa5s.file-export", "字幕导出", "文稿与报告", CORAL),
+            ProgressPhaseCard("fa5s.file-export", "保存结果", "工程与报告", CORAL),
         ]
         for card in self.phase_cards:
             phase_row.addWidget(card, 1)
@@ -5487,20 +5512,22 @@ class MainWindow(QWidget):
         layout.setSpacing(11)
         summary_card = QFrame()
         summary_card.setObjectName("resultSummaryCard")
-        summary_card.setMaximumWidth(760)
         summary_layout = QHBoxLayout(summary_card)
         summary_layout.setContentsMargins(22, 18, 22, 18)
         summary_layout.setSpacing(16)
         self.result_icon = QLabel()
-        self.result_icon.setFixedSize(56, 56)
+        self.result_icon.setFixedSize(88, 88)
+        self.result_icon.setStyleSheet("padding:0; margin:0; border:none;")
         self.result_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         summary_layout.addWidget(self.result_icon)
         summary_copy = QVBoxLayout()
         summary_copy.setSpacing(4)
         self.result_title = QLabel("任务完成")
+        self.result_title.setWordWrap(True)
         self.result_title.setStyleSheet(f"font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800;")
         summary_copy.addWidget(self.result_title)
         self.result_summary = QLabel("")
+        self.result_summary.setWordWrap(True)
         self.result_summary.setObjectName("muted")
         summary_copy.addWidget(self.result_summary)
         self.result_review_summary = QLabel("")
@@ -5509,10 +5536,16 @@ class MainWindow(QWidget):
         summary_copy.addWidget(self.result_review_summary)
         summary_layout.addLayout(summary_copy, 1)
         summary_host = QHBoxLayout()
-        summary_host.addStretch(1)
         summary_host.addWidget(summary_card, 1)
-        summary_host.addStretch(1)
         layout.addLayout(summary_host)
+        self.result_task_selector = QComboBox()
+        self.result_task_selector.setMinimumContentsLength(20)
+        self.result_task_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.result_task_selector.currentIndexChanged.connect(self._select_completion_task)
+        layout.addWidget(self.result_task_selector)
+        self.result_task_summary = QLabel("")
+        self.result_task_summary.setWordWrap(True)
+        layout.addWidget(self.result_task_summary)
 
         detail_row = QHBoxLayout()
         detail_row.setSpacing(11)
@@ -5567,30 +5600,30 @@ class MainWindow(QWidget):
 
         primary_row = QHBoxLayout()
         primary_row.setSpacing(14)
-        primary_row.addStretch(1)
+        self.export_result_button = AnimatedButton("导出字幕")
+        self.export_result_button.setObjectName("primary")
+        self.export_result_button.setMinimumHeight(44)
+        self.export_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
+        self.export_result_button.clicked.connect(self._export_completion_result)
+        primary_row.addWidget(self.export_result_button, 1)
         self.burn_subtitle_result_button = AnimatedButton("压制字幕视频")
-        self.burn_subtitle_result_button.setObjectName("primary")
-        install_themed_icon(self.burn_subtitle_result_button, "fa5s.film", "on_accent")
-        self.burn_subtitle_result_button.setMinimumSize(210, 48)
-        self.burn_subtitle_result_button.setMaximumWidth(280)
+        self.burn_subtitle_result_button.setObjectName("softAction")
+        install_themed_icon(self.burn_subtitle_result_button, "fa5s.film")
+        self.burn_subtitle_result_button.setMinimumHeight(44)
         self.burn_subtitle_result_button.setToolTip("进入工作台调整字幕与样式，确认后再导出视频")
         self.burn_subtitle_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
         self.burn_subtitle_result_button.clicked.connect(self._open_render_from_result)
-        primary_row.addWidget(self.burn_subtitle_result_button)
+        primary_row.addWidget(self.burn_subtitle_result_button, 1)
         close = AnimatedButton("完成并返回主菜单")
         close.setObjectName("secondaryCTA")
-        close.setMinimumSize(210, 48)
-        close.setMaximumWidth(280)
+        close.setMinimumHeight(36)
         close.setToolTip("保存工程并返回字幕识别")
         close.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
         close.clicked.connect(self._return_to_main_menu)
-        primary_row.addWidget(close)
-        primary_row.addStretch(1)
         layout.addLayout(primary_row)
 
         row = QHBoxLayout()
         row.setSpacing(10)
-        row.addStretch(1)
         self.open_studio_result_button = AnimatedButton("打开字幕工作台")
         self.open_studio_result_button.setObjectName("softAction")
         self.open_studio_result_button.setIcon(_icon("fa5s.closed-captioning"))
@@ -5624,20 +5657,67 @@ class MainWindow(QWidget):
         self.open_priority_review_button.clicked.connect(self._open_priority_review_from_result)
         self.open_priority_review_button.hide()
         row.addWidget(self.open_priority_review_button)
-        row.addWidget(self.open_studio_result_button)
+        self.open_studio_result_button.setMinimumHeight(44)
+        self.open_studio_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
+        primary_row.insertWidget(1, self.open_studio_result_button, 1)
         self.recover_recognition_button = AnimatedButton('恢复已有识别结果…')
         self.recover_recognition_button.setObjectName('softAction')
         self.recover_recognition_button.clicked.connect(self._recover_recognition_output)
-        row.addWidget(self.recover_recognition_button)
-        row.addWidget(open_subtitles)
-        row.addWidget(open_reports)
+        self.open_subtitle_result_button = open_subtitles
+        open_subtitles.hide()
         row.addStretch(1)
         layout.addLayout(row)
-        layout.addWidget(details_toggle, 0, Qt.AlignmentFlag.AlignHCenter)
+        navigation = QHBoxLayout()
+        navigation.addWidget(close)
+        navigation.addWidget(open_subtitles)
+        navigation.addWidget(open_reports)
+        navigation.addWidget(self.recover_recognition_button)
+        navigation.addStretch(1)
+        navigation.addWidget(details_toggle)
+        layout.addLayout(navigation)
         layout.addWidget(self.result_detail_row, 1)
-        layout.addStretch(1)
-        self._stretch_spacer = layout.insertStretch(0, 1)
+        layout.addStretch(0)
         return page
+
+    def _select_completion_task(self, index):
+        tasks = getattr(self, "_completion_tasks", [])
+        task = tasks[index] if 0 <= index < len(tasks) else None
+        self._last_studio_project = task[0].project_path if task and task[1] else ""
+        self._last_recognition_report = task[0].report_json_path if task else ""
+        available = bool(task and task[1])
+        for button in (self.export_result_button, self.open_studio_result_button, self.burn_subtitle_result_button):
+            button.setEnabled(available)
+        if not task:
+            self.result_task_summary.setProperty("i18nTemplate",None)
+            self.result_task_summary.clear()
+            return
+        item, project = task
+        if project:
+            from .studio_edit_sequence import timeline_duration_ms, projected_cues
+            template = "时间轴 {duration} 秒 · {count} 条字幕 · 耗时 {elapsed} 秒"
+            arguments = dict(duration=f"{timeline_duration_ms(project)/1000:.1f}",
+                count=len(projected_cues(project)),elapsed=f"{item.elapsed_seconds:.1f}")
+            self.result_task_summary.setProperty("i18nTemplate",template)
+            self.result_task_summary.setProperty("i18nArguments",arguments)
+            self.result_task_summary.setText(
+                translate(template,getattr(self,"_ui_language","zh")).format(**arguments))
+        else:
+            self.result_task_summary.setProperty("i18nTemplate",None)
+            self.result_task_summary.setText(item.error or item.status)
+
+    def _export_completion_result(self):
+        from .completion_export import CompletionExportDialog
+        tasks = getattr(self, "_completion_tasks", [])
+        index = self.result_task_selector.currentIndex()
+        if not 0 <= index < len(tasks) or tasks[index][1] is None:
+            return
+        item, project = tasks[index]
+        dialog = CompletionExportDialog(project, Path(item.media_path).stem, self,
+                                        getattr(self, "_ui_language", "zh"))
+        if dialog.exec() and dialog.artifacts:
+            self._last_srt_dir = str(dialog.artifacts[0].path.parent)
+            self.open_subtitle_result_button.show()
+            self.result_files.append("\n".join(str(a.path) for a in dialog.artifacts))
 
     def _style_active_tasks_label(self) -> None:
         theme = _active_theme_definition()
@@ -8227,6 +8307,11 @@ class MainWindow(QWidget):
                         "recognition_purpose", "final"
                     )
                 ),
+                recognition_snapshot_json=json.dumps(
+                    (getattr(self, "_studio_recognition_context", None) or {}).get("snapshot", {}),
+                    ensure_ascii=False,
+                ),
+                speaker_source=str((getattr(self, "_studio_recognition_context", None) or {}).get("speaker_source", "provider")),
             )
             self.token = CancellationToken()
             self.worker = PipelineWorker(
@@ -8614,6 +8699,9 @@ class MainWindow(QWidget):
                 '完成，有需复核项' if self._recognition_terminal=='degraded_success' else '字幕生成完成')
         self.result_icon.setPixmap(_icon(icon_name, color).pixmap(QSize(72, 72)))
         self.result_title.setText(title)
+        self.result_title.setProperty("i18nText",title)
+        self.result_summary.setProperty("i18nTemplate","成功 {success} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 总耗时 {elapsed} 秒")
+        self.result_summary.setProperty("i18nArguments",dict(success=success_count,failure=failure_count,cancel=cancel_count,elapsed=f"{result.elapsed_seconds:.1f}"))
         self.result_summary.setText(
             f"成功 {success_count} 个 · 失败 {failure_count} 个 · 取消 {cancel_count} 个 · 总耗时 {result.elapsed_seconds:.1f} 秒"
         )
@@ -8647,10 +8735,14 @@ class MainWindow(QWidget):
             self.result_review_summary.setText(
                 f"共 {cue_total} 条字幕 · 高置信度 {confident} 条 · 建议检查 {suggested} 条 · 高风险 {high_risk} 条 · 预计人工审核约 {minutes} 分钟"
             )
+            self.result_review_summary.setProperty("i18nTemplate","共 {total} 条字幕 · 建议检查 {review} 条 · 高风险 {risk} 条")
+            self.result_review_summary.setProperty("i18nArguments",dict(total=cue_total,review=suggested,risk=high_risk))
         elif hasattr(self, "result_review_summary"):
+            self.result_review_summary.setProperty("i18nTemplate",None)
             self.result_review_summary.setText("")
         if retry_partial_paths and not failure_count and not cancel_count:
             self.result_title.setText('字幕已生成，部分校对待完成')
+            self.result_title.setProperty("i18nText",'字幕已生成，部分校对待完成')
             self.result_icon.setPixmap(_icon('fa5s.exclamation-circle',AMBER).pixmap(QSize(72,72)))
         rows = []
         self._last_studio_project = ""
@@ -8687,7 +8779,25 @@ class MainWindow(QWidget):
                 "</div>"
             )
         self.result_files.setHtml("".join(rows))
+        if hasattr(self, "result_task_selector"):
+            from .studio_project import load_project
+            self._completion_tasks = []
+            self.result_task_selector.blockSignals(True)
+            self.result_task_selector.clear()
+            for item in result.results:
+                project = None
+                if item.project_path and Path(item.project_path).is_file():
+                    try:
+                        project = load_project(item.project_path)
+                    except (OSError, ValueError, TypeError):
+                        pass
+                self._completion_tasks.append((item, project))
+                self.result_task_selector.addItem(Path(item.media_path).name)
+            self.result_task_selector.blockSignals(False)
+            self._select_completion_task(0)
+            self.open_subtitle_result_button.setVisible(False)
         self.result_console.setHtml(self.console_log.toHtml())
+        apply_ui_language(self, getattr(self,"_ui_language","zh"))
         # Completion can also be exercised by guard-level tests that build a
         # deliberately minimal MainWindow shell without the full page stack.
         if hasattr(self, "history_page"):
@@ -8733,6 +8843,8 @@ class MainWindow(QWidget):
         self._progress_timer.stop()
         self.result_icon.setPixmap(_icon("fa5s.exclamation-circle", CORAL).pixmap(QSize(72, 72)))
         self.result_title.setText("任务未能启动")
+        self.result_title.setProperty("i18nText","任务未能启动")
+        self.result_summary.setProperty("i18nTemplate",None)
         self.result_summary.setText(message)
         error_theme = _active_theme_definition()
         self.result_files.setHtml(

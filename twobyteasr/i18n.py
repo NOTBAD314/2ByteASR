@@ -1246,6 +1246,25 @@ for _translation_key, _translation_value in _TRANSLATIONS["en"].items():
     _TRANSLATIONS["ja"].setdefault(_translation_key, _translation_value)
 
 # Every known Chinese source string, for capture decisions.
+for _language, _strings in {
+    "en": {"保存结果":"Save results", "工程与报告":"Project and reports",
+        "完成，有需复核项":"Finished · review needed",
+        "字幕已生成，部分校对待完成":"Subtitles ready · proofreading incomplete",
+        "成功 {success} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 总耗时 {elapsed} 秒":"Succeeded {success} · Failed {failure} · Cancelled {cancel} · Total {elapsed} s",
+        "共 {total} 条字幕 · 建议检查 {review} 条 · 高风险 {risk} 条":"{total} subtitles · {review} to review · {risk} high risk",
+        "时间轴 {duration} 秒 · {count} 条字幕 · 耗时 {elapsed} 秒":"Timeline {duration} s · {count} subtitles · Elapsed {elapsed} s",
+        "说话人：使用转写接口结果（缺失或跨请求身份待确认）":"Speakers: transcription API (unassigned and cross-request identities need review)",
+        "说话人：MOSS · API 提供文字（额外运行完整 MOSS）":"Speakers: MOSS; API text (additional full MOSS run)"},
+    "ja": {"保存结果":"結果を保存", "工程与报告":"プロジェクトとレポート",
+        "完成，有需复核项":"完了・確認が必要です",
+        "字幕已生成，部分校对待完成":"字幕を生成しました・校正が一部未完了",
+        "成功 {success} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 总耗时 {elapsed} 秒":"成功 {success} 件 · 失敗 {failure} 件 · キャンセル {cancel} 件 · 合計 {elapsed} 秒",
+        "共 {total} 条字幕 · 建议检查 {review} 条 · 高风险 {risk} 条":"字幕 {total} 件 · 要確認 {review} 件 · 高リスク {risk} 件",
+        "时间轴 {duration} 秒 · {count} 条字幕 · 耗时 {elapsed} 秒":"タイムライン {duration} 秒 · 字幕 {count} 件 · 処理時間 {elapsed} 秒",
+        "说话人：使用转写接口结果（缺失或跨请求身份待确认）":"話者：転写 API（未判定・リクエスト間の識別は要確認）",
+        "说话人：MOSS · API 提供文字（额外运行完整 MOSS）":"話者：MOSS、文字：API（完全な MOSS 処理を追加実行）"},
+}.items():
+    _TRANSLATIONS[_language].update(_strings)
 _KNOWN_KEYS = frozenset().union(*(table.keys() for table in _TRANSLATIONS.values()))
 
 # Captured originals per widget id: {id(widget): (head, body, tail)}
@@ -1334,6 +1353,14 @@ def apply_ui_language(root, language: str | None = None) -> None:
     )
 
     def apply_text(widget, text: str, originals: dict, setter):
+        template = widget.property("i18nTemplate")
+        if template:
+            setter(translate(str(template),language).format(**(widget.property("i18nArguments") or {})))
+            return
+        dynamic = widget.property("i18nText")
+        if dynamic:
+            setter(translate(str(dynamic),language))
+            return
         if text == "":
             return
         head, body, tail = _split_decor(text)

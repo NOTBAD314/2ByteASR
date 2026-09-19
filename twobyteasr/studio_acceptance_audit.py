@@ -24,6 +24,16 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'timeline-delivery':
+        from .studio_ai_flow import StudioAIFlowMixin
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
+        import socket
+        original_connect=socket.socket.connect
+        def local_only(sock,address):
+            if address[0] not in {'127.0.0.1','::1','localhost'}:
+                raise RuntimeError('External network prohibited in timeline UI audit')
+            return original_connect(sock,address)
+        socket.socket.connect=local_only
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='normal-ai':
         credential_source=os.environ.get('TWOBYTEASR_ACCEPTANCE_CREDENTIAL_SOURCE')
         if credential_source:
@@ -97,6 +107,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'timeline-delivery':
+        from .timeline_delivery_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'recognition-delivery':
         from .recognition_delivery_audit import start
         start(window,output)

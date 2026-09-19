@@ -3654,6 +3654,10 @@ def process_media(
     base_name = os.path.splitext(os.path.basename(media_path))[0]
     txt_path, srt_path = legacy.output_paths_for_media(media_path)
     timeline_fps = legacy.detect_timeline_fps(media_path)
+    if getattr(runtime_context, "recognition_snapshot", None):
+        media_assets = runtime_context.recognition_snapshot["project"].get("media_pool", [])
+        timeline_fps = next((float(a.get("video_metadata", {}).get("fps") or 0)
+                             for a in media_assets if a.get("video_metadata", {}).get("fps")), timeline_fps)
     cache_context = legacy.media_cache_context(media_path)
     legacy.begin_media_report(media_path, cache_context)
     paths = _script_paths(legacy)
@@ -3751,10 +3755,24 @@ def process_media(
         stage_index, stage_total, "统一 16k 音频采样时钟", "CPU+磁盘缓存", lambda: legacy.load_shared_audio(media_path, cache_context)
     )
     audio_seconds = len(shared_audio) / legacy.AUDIO_SAMPLE_RATE
+    from twobyteasr.speaker_evidence import save_speaker_evidence, fuse_moss_speakers
+    speaker_audit_root = Path(cache_context["cache_dir"]) / "speaker-evidence"
+    save_speaker_evidence(speaker_audit_root, "task-input", {
+        "path": media_path, "seconds": audio_seconds, "samples": len(shared_audio),
+        "sample_rate": legacy.AUDIO_SAMPLE_RATE, "time_domain": "timeline" if runtime_context.recognition_snapshot else "source",
+        "snapshot": runtime_context.recognition_snapshot.get("fingerprint", ""),
+        "shared_by": ["primary", "vad", "firered", "alignment", "voiceprint", "review"],
+    })
 
     moss_signature = _moss_stage_signature(paths)
 
+    def audit_branch(name):
+        legacy.record_run_event("recognition_branch_input", branch=name, input_path=media_path,
+            sample_rate=legacy.AUDIO_SAMPLE_RATE, samples=len(shared_audio), start_seconds=0,
+            end_seconds=audio_seconds, fingerprint=getattr(runtime_context,"recognition_snapshot",{}).get("fingerprint",""))
+
     def run_moss_stage():
+        audit_branch(primary_backend)
         if primary_backend != "moss":
             api_primary_label = "在线 ASR API 主力转写"
             if primary_backend == "api":
@@ -3828,7 +3846,7 @@ def process_media(
                                 # 四十轮 bump v3：协议入签名——filetrans 整段
                                 # 上传（服务端 VAD）与 v2 短块语义不同，不互访缓存。
                                 {
-                                    "api_timing": "vad_10s_v3",
+                                    "api_timing": "request_scoped_180s_v4",
                                     "api_protocol": str(
                                         legacy.RUNTIME_SETTINGS.get("models", {}).get(
                                             "qwen_asr_api_protocol",
@@ -3848,7 +3866,7 @@ def process_media(
                         "start": float(item["start"]),
                         "end": float(item["end"]),
                         "text": str(item["text"]),
-                        "speaker": "S00",
+                        "speaker": str(item.get("speaker") or "S00"),
                     }
                     for item in references
                 ],
@@ -3891,6 +3909,7 @@ def process_media(
         )
 
     def run_vad_stage():
+        audit_branch("vad")
         use_firered_vad = primary_backend == "moss" or os.path.isdir(paths["firered_vad"])
 
         def detect_selected_vad():
@@ -3927,6 +3946,7 @@ def process_media(
         )
 
     def run_firered_stage():
+        audit_branch("firered")
         timeline_backend = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local"))
         if timeline_backend == "off":
             print("   [分析稿] 未选择独立时间轴模型，沿用主力 ASR 粗时间。")
@@ -4091,6 +4111,22 @@ def process_media(
             moss_payload = run_moss_stage()
     stage_index = 3
 
+    if primary_backend == "api" and getattr(runtime_context, "speaker_source", "provider") == "moss":
+        audit_branch("moss_speaker_timeline")
+        speaker_started = time.perf_counter()
+        print("   [说话人来源] API 提供文字；MOSS 运行完整转写与分离（非轻量纯分离模式）。")
+        speaker_payload = legacy.run_timed_stage(3, stage_total, "MOSS 说话人时间轴（完整模型）", "GPU",
+            lambda: legacy.run_cached_stage("moss", cache_context,
+                lambda: transcribe_moss_global(media_path, shared_audio, legacy, cache_context),
+                should_cache=lambda value: bool(value.get("segments")), extra_signature=moss_signature))
+        save_speaker_evidence(speaker_audit_root, "moss-original", speaker_payload)
+        references = fuse_moss_speakers(moss_payload.get("references", []), speaker_payload.get("segments", []))
+        moss_payload["references"] = references
+        moss_payload["segments"] = [{k:row[k] for k in ("start","end","text","speaker")} for row in references]
+        save_speaker_evidence(speaker_audit_root, "hybrid", references)
+        legacy.record_run_event("speaker_source", text_source="api", speaker_source="moss",
+            input_path=media_path, audio_seconds=audio_seconds, elapsed_seconds=time.perf_counter()-speaker_started)
+
     # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
     # This is project evidence, independent of Stage 9 cache identities.
     from twobyteasr.speaker_recovery import candidate_snapshot
@@ -4111,6 +4147,7 @@ def process_media(
         )
 
     def run_qwen_stage():
+        audit_branch("qwen_review")
         if analysis_transcript:
             return _run_audited_model_stage(
                 legacy,
@@ -4335,6 +4372,12 @@ def process_media(
         "runtime_version": str(paths.get("main_python", "")),
     }
     stage_index = 5
+    audit_branch("alignment")
+    if primary_backend == "moss":
+        audit_branch("voiceprint")
+    else:
+        legacy.record_run_event("recognition_branch_skipped", branch="voiceprint",
+            reason="API primary path keeps acoustic candidates for explicit identity confirmation")
     segments = legacy.run_timed_stage(
         stage_index,
         stage_total,
@@ -4397,12 +4440,13 @@ def process_media(
         legacy,
     )
     segments = reconcile_firered_moss_qwen(segments, legacy)
-    qwen_failed = bool(qwen_selected and not qwen_chunks)
+    duplicate_reference = (primary_backend == "api" and str(getattr(legacy,"QWEN_ASR_BACKEND","")) == "api")
+    qwen_failed = bool(qwen_selected and not qwen_chunks and not duplicate_reference)
     if qwen_failed:
         legacy.add_review_item(
             0.0,
             "文字复核模型 Qwen3 未完成",
-            "文字复核模型 Qwen3 未完成，当前字幕仅保留 MOSS 文本证据",
+            f"独立文字复核未完成，当前保留 {primary_backend.upper()} 主稿及已获得的时间轴证据",
             priority=3,
             severity="warning",
             model_id="qwen3-asr",
@@ -4474,6 +4518,7 @@ def process_media(
         # expensive review stages are absent rather than shown as fake work.
         stage_index = 5
 
+    save_speaker_evidence(speaker_audit_root, "aligned", legacy.serialize_segments(segments))
     if not analysis_transcript:
         stage_index += 1
         segments = legacy.run_timed_stage(
@@ -4518,6 +4563,7 @@ def process_media(
     # 即使命中旧缓存，仍在本地执行术语与成片规则；后续全文断句会依据
     # 规整后的文字和说话人插话边界重新计算缓存签名。
     segments = legacy.apply_editorial_segment_rules(segments)
+    save_speaker_evidence(speaker_audit_root, "polished", legacy.serialize_segments(segments))
 
     grouping_uses_ai = bool(
         not analysis_transcript
@@ -4580,7 +4626,7 @@ def process_media(
             decoder=legacy.deserialize_cues,
             extra_signature={
                 "cues": legacy.serialize_cues(cues),
-                "mode": "moss-outer-strict-vad-onset-firered-inner-tail200-gap500-editorial-v5",
+                "mode": "moss-outer-strict-vad-onset-firered-inner-tail200-gap500-turn-protection-v6",
                 "firered_execution": _model_stage_summary(legacy).get("firered", {}),
                 "firered_result_hash": legacy.stable_digest(firered_tokens),
                 "final_timing_owner": "FireRed" if not firered_failed else "MOSS_DEGRADED",
@@ -4598,6 +4644,7 @@ def process_media(
     # editorial tails across a different speaker's source onset.
     from twobyteasr.display_timing import protect_runtime_display_tails
     overlap_audit = protect_runtime_display_tails(cues, segments)
+    save_speaker_evidence(speaker_audit_root, "final", legacy.serialize_cues(cues))
     legacy.record_run_event("display_overlap_classification", pairs=overlap_audit)
     stage_index += 1
     model_statuses = _model_stage_summary(legacy)

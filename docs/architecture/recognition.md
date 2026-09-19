@@ -163,3 +163,8 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 ### 2026-09-12 启动与HTTP故障收尾
 
 `subtitle_core.run_startup_self_test`等兼容入口仍保留，具体自检函数由`startup_selftest.py`持有并通过兼容模块读取实时配置；`domain_terms`先定义纯函数再绑定旧入口，避免leaf-first导入循环。HTTP请求在response.close异常时也必须释放完成事件，清理异常不覆盖已经取得的有效正文；length截断保留原分类，交给已有分块逻辑处理。此变更不调整Recognition结果、工程或settings schema。
+# 2026-09-20 时间轴输入与说话人证据
+
+Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_json` → 服务层 `prepare_recognition_input`，先生成整段成片音频，再启动任何识别分支。16k 单声道 WAV 保留空白、片段速率及音轨混合；锁定不参与静音。源文件 stat 和音频图参与任务缓存指纹。结果使用独立任务目录保存，迟到结果不覆盖当前编辑。默认管线不再生成 `_剪映文稿.srt` 或 TXT；工程保存成功是完成条件。
+
+`speaker-evidence/` 保存实际请求参数、原始响应、归一化/合并、MOSS 原始、混合、对齐、校对、最终层。MAI 使用 OpenRouter verbose_json 和 Azure diarization；word speaker 是 phrase 标签继承。普通 Flash 丢弃声道伪标签；Filetrans 提交 diarization_enabled。独立请求身份隔离，可选 API 文本 + 完整 MOSS 时间轴；歧义词保留 S00，短换人回应不得被最终语气词清理吞掉。详见 [ADR0043](../adr/0043-timeline-recognition-snapshot.md)。

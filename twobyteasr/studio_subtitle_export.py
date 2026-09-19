@@ -165,7 +165,7 @@ def export_subtitle_artifacts(
     project.validate()
     options.validate()
     target_dir = Path(directory)
-    stem = Path(str(base_name or "subtitles")).stem.strip() or "subtitles"
+    stem = _speaker_filename(Path(str(base_name or "subtitles")).stem)
     artifacts: list[SubtitleExportArtifact] = []
     # 三十八轮：被隐藏的说话人轨不进成片/导出（编辑器内仍可见可改）。
     visible_cues = project.visible_cues()
@@ -189,8 +189,10 @@ def export_subtitle_artifacts(
         for format_name in sorted(options.formats):
             target = target_dir / f"{scoped_stem}.{format_name}"
             _atomic_text_write(target, _compile_format(scoped_project, format_name))
-            artifact = SubtitleExportArtifact(target, format_name, speaker_id, len(scoped_project.cues))
-            verification = verify_subtitle_artifact(artifact, scoped_project)
+            expected = copy.copy(scoped_project)
+            expected.cues = _export_view_cues(scoped_project)
+            artifact = SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues))
+            verification = verify_subtitle_artifact(artifact, expected)
             count_invalid = (
                 verification.cue_count < artifact.cue_count
                 if format_name == "ass"

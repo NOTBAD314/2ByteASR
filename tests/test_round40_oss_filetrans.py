@@ -214,8 +214,8 @@ def test_happy_path_rows_speakers_and_tokens(monkeypatch, media_file, capsys):
     assert len(rows) == 2
     assert rows[0]["start"] == pytest.approx(0.1)
     assert rows[0]["end"] == pytest.approx(3.82)
-    assert rows[0]["speaker"] == "S00"
-    assert rows[1]["speaker"] == "S01"
+    assert rows[0]["speaker"] == "API_S00"
+    assert rows[1]["speaker"] == "API_S01"
     assert [token["text"] for token in rows[0]["tokens"]] == ["今天", "天气", "真好"]
     assert rows[0]["tokens"][0]["start"] == pytest.approx(0.1)
 

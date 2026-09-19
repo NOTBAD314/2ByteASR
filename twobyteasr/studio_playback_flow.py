@@ -20,6 +20,13 @@ class _CaptionFrameBridge(QObject):
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _mapped_sequence_segment(self):
+        from .studio_edit_sequence import segment_at
+        sequence = sequence_of(self.project)
+        active = getattr(self, "_active_video_preview_clip_id", "")
+        return next((s for s in sequence.segments if s.id == active), None) or segment_at(
+            sequence, int(self.timeline.playhead_ms))
+
     def _caption_sample_ms(self, milliseconds=None):
         """Use the Clock's observed frame for captions and smooth time for UI."""
         cached=getattr(self,'_caption_tick_time_ms',None)
@@ -36,7 +43,7 @@ class StudioPlaybackFlowMixin:
             cache=self._caption_rate_cache=(key,project_frame_rate(self.project))
         value=clock.media_frame_ms(cache[1])
         if getattr(self,'_playback_mode','source')=='mapped' and self.project:
-            mapped=source_to_timeline(sequence_of(self.project),int(value))
+            mapped=source_to_timeline(sequence_of(self.project),int(value),segment=self._mapped_sequence_segment())
             if mapped is not None:value=mapped.timeline_ms
         return value
 
@@ -77,6 +84,7 @@ class StudioPlaybackFlowMixin:
                     # the playhead displays timeline time.
                     pending_map = source_to_timeline(
                         sequence_of(self.project), display_ms,
+                        segment=self._mapped_sequence_segment(),
                     )
                     if pending_map is not None:
                         display_ms = pending_map.timeline_ms
@@ -85,14 +93,19 @@ class StudioPlaybackFlowMixin:
         milliseconds = int(float(seconds) * 1000)
         if playback_mode == "mapped" and self.project:
             sequence = sequence_of(self.project)
-            mapped = source_to_timeline(sequence, milliseconds)
+            current_segment = self._mapped_sequence_segment()
+            mapped = source_to_timeline(sequence, milliseconds, segment=current_segment)
             if mapped is None:
-                from .studio_sequence_mapper import next_segment_after_source
-                nxt = next_segment_after_source(sequence, milliseconds)
+                if current_segment is not None and milliseconds < current_segment.source_in_ms:
+                    if self.video.controller:
+                        self.video.seek(current_segment.source_in_ms / 1000.0, accurate=True)
+                    return
+                nxt = next((s for s in sequence.segments if current_segment is not None
+                            and s.timeline_in_ms >= current_segment.timeline_out_ms), None)
                 if nxt is not None:
                     if self.video.controller:
                         try:
-                            self.video.seek(nxt.source_in_ms / 1000.0, accurate=True)
+                            self._seek(current_segment.timeline_out_ms / 1000.0)
                         except RuntimeError:
                             pass
                     return
@@ -258,6 +271,19 @@ class StudioPlaybackFlowMixin:
         from .caption_frame_time import first_frame_ms,project_frame_rate
         frame_rate=project_frame_rate(self.project)
         boundary=first_frame_ms(boundary,frame_rate)
+        if getattr(self,'_playback_mode','source') == 'mapped':
+            current_segment = self._mapped_sequence_segment()
+            if current_segment is not None and boundary >= current_segment.timeline_out_ms:
+                # A later edit segment may run backwards in source time. Its
+                # caption deadline is armed after the transport crosses the cut.
+                return
+            mapped_boundary=timeline_to_source(sequence_of(self.project),round(boundary))
+            if mapped_boundary is None:
+                return
+            # The cue index is in edit time while this mpv clock is in source
+            # time. Mixing them made every future caption look overdue and
+            # rearmed a 1 ms timer throughout non-contiguous playback.
+            boundary=mapped_boundary.source_ms
         key=(id(self.project),clock.generation,boundary,float(self.video._playback_rate))
         timer=getattr(self,'_caption_boundary_timer',None)
         if timer is None:

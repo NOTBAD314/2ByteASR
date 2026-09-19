@@ -1765,6 +1765,11 @@ class StudioVideoFlowMixin:
                     f"预览：{target['track_id']} {target['track_name']} · "
                     f"多轨合成 · 当前声音 {master_id}"
                 )
+        # Several edits on V1 share the "primary" transport key. Keep the
+        # instance identity current even when no media reload is needed.
+        self._active_video_preview_clip_id = str(target["clip_id"])
+        self._active_video_preview_source_in_ms = int(target["source_in_ms"])
+        self._active_video_preview_timeline_in_ms = int(target["timeline_in_ms"])
         target["switch_seek_posted"] = switch_seek_posted
         self._composition_keep_resynced = False
         self._sync_video_compositor(timeline_ms)
