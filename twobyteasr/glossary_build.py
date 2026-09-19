@@ -1025,6 +1025,42 @@ def run_full_library_update(
         deterministic_count = int(resume.get("deterministic_count") or 0)
         emit("恢复检查点", f"续跑：已积累 {len(candidates)} 候选（{len(done_urls)} 个来源已完成）")
 
+    # ---- 阶段 0：快速通道——搜狗词库浅枚举（秒级、无模型调用）先出首批候选
+    seen_terms = {quote_normalize_term(term.term) for term in candidates}
+    sogou_added = 0
+    if not cancelled():
+        sogou_terms = sogou_game_dict_terms(game_name, board=board, emit=emit)
+
+        def plant(name: str, category_key: str, category_label: str, source_url: str,
+                  source_title: str, evidence: str) -> bool:
+            norm = quote_normalize_term(name)
+            if norm in existing_norm or norm in seen_terms:
+                return False
+            seen_terms.add(norm)
+            candidates.append(
+                SearchedTerm(
+                    term=name,
+                    category=category_label,
+                    category_key=category_key,
+                    priority="recommended",
+                    sources=({"url": source_url, "title": str(source_title or "")[:80]},),
+                    evidence=evidence,
+                    verification="page_verified",
+                )
+            )
+            return True
+
+        for name in sogou_terms:
+            cleaned = _clean_extracted_name(name)
+            if cleaned and plant(cleaned, "community", "玩家用语",
+                                 "https://pinyin.sogou.com/dict/cate/index/436/default/1",
+                                 "搜狗电子游戏词库", "搜狗词库预览词（程序直导，待整理）"):
+                sogou_added += 1
+        if sogou_added:
+            deterministic_count += sogou_added
+            emit("名称提取", f"搜狗词库命中：首批 {sogou_added} 个玩家用语候选")
+            publish()
+
     if not catalogs:
         # ---- 阶段 1：目录发现（带搜索；契约失败重试一次）
         emit("目录检索", "请求已发出，等待返回：联网检索官方目录/分类页/词表…")
@@ -1076,27 +1112,6 @@ def run_full_library_update(
 
     # ---- 阶段 2：程序确定性采集（秒级；来源健康看板调度）
     from urllib.parse import urlparse as _urlparse
-
-    seen_terms = {quote_normalize_term(term.term) for term in candidates}
-
-    def plant(name: str, category_key: str, category_label: str, source_url: str,
-              source_title: str, evidence: str) -> bool:
-        norm = quote_normalize_term(name)
-        if norm in existing_norm or norm in seen_terms:
-            return False
-        seen_terms.add(norm)
-        candidates.append(
-            SearchedTerm(
-                term=name,
-                category=category_label,
-                category_key=category_key,
-                priority="recommended",
-                sources=({"url": source_url, "title": str(source_title or "")[:80]},),
-                evidence=evidence,
-                verification="page_verified",
-            )
-        )
-        return True
 
     last_host_request: dict[str, float] = {}
     site_category_cache: dict[str, list[str]] = {}
@@ -1239,21 +1254,6 @@ def run_full_library_update(
             remaining = [c for c in skipped_by_cooldown if str(c.get("url") or "") not in done_urls]
             if remaining:
                 emit("资料抓取", f"{len(remaining)} 个来源本轮被限未完成（可稍后在任务栏点「继续」补齐）")
-
-    # 2d 搜狗词库浅枚举（游戏名命中才收；独立来源，失败不阻塞）
-    if not cancelled():
-        sogou_terms = sogou_game_dict_terms(game_name, board=board, emit=emit)
-        added = 0
-        for name in sogou_terms:
-            cleaned = _clean_extracted_name(name)
-            if cleaned and plant(cleaned, "community", "玩家用语",
-                                 "https://pinyin.sogou.com/dict/cate/index/436/default/1",
-                                 "搜狗电子游戏词库", "搜狗词库预览词（程序直导，待整理）"):
-                added += 1
-        if added:
-            deterministic_count += added
-            emit("名称提取", f"搜狗词库命中：新增 {added} 个玩家用语候选")
-            publish()
 
     emit("名称提取", f"程序采集完成：确定性候选 {deterministic_count}，共 {len(candidates)}")
     mark_phase("collect")
