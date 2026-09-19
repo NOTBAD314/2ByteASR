@@ -8,6 +8,7 @@ import time
 import html
 import json
 import re
+import copy
 import threading
 import traceback
 from dataclasses import dataclass
@@ -129,7 +130,8 @@ from twobyteasr.model_workshop import (
 from twobyteasr.model_registry import ModelHealth, ModelRegistry, scan_model_registry
 from twobyteasr.recognition_history import RecognitionHistoryPage
 from twobyteasr.glossary_learning import GlossaryLearningStore
-from twobyteasr.project_profiles import ProjectProfile, ProjectProfileStore
+from twobyteasr.project_profiles import ASR_CONFIG_KEYS, ProjectProfile, ProjectProfileStore
+from twobyteasr.runtime_trace import GLOBAL_STUDIO_TRACE
 from twobyteasr.recognition_plans import (
     lightweight_media_profile,
     matching_plan,
@@ -3411,6 +3413,9 @@ class MainWindow(QWidget):
         self.startup_self_test = startup_self_test
         self.profile_store = ProjectProfileStore()
         self.current_project_profile: ProjectProfile | None = None
+        # 方案切换守卫与脏标：_applying_profile 期间控件信号不标记脏、不回写方案。
+        self._applying_profile = False
+        self._asr_config_dirty = False
         self.token = None
         self.worker = None
         self.update_check_worker = None
@@ -5067,6 +5072,10 @@ class MainWindow(QWidget):
         self.ai_grouping.toggled.connect(self._mark_ai_configuration_dirty)
         self.unified_glm.toggled.connect(self._mark_ai_configuration_dirty)
         self.share_key.toggled.connect(self._mark_ai_configuration_dirty)
+        # 断句开关/断句模型属于识别方案快照（llm_enabled / llm_config_ref）：
+        # 变更同样进入方案脏标，切换方案前给出保存/放弃提示。
+        self.ai_grouping.toggled.connect(self._mark_profile_configuration_dirty)
+        self.group_editor.model.currentTextChanged.connect(self._mark_profile_configuration_dirty)
         self._apply_ai_grouping_mode(self.ai_grouping.isChecked())
         # AI 智能断句留在主要工作区；任务/缓存设置收敛到模型工坊。
 
@@ -6139,6 +6148,9 @@ class MainWindow(QWidget):
             "evidence_model": str(self.qwen_asr_backend.currentData() or ""),
             "llm_enabled": llm_enabled,
             "llm_config_ref": llm_config_ref,
+            # 2026-09-19 方案独立轮：ASR 细参数（provider/protocol/model/url/风格等）
+            # 随方案深拷贝快照保存——此前只有一个全局槽，改 A 必改 B。
+            "asr_config": copy.deepcopy(self._asr_values()),
             "glossary_ids": self._enabled_glossary_ids(),
             "language": current_language(),
             "subtitle_mode": str(studio.get("subtitle_mode", "monolingual")),
@@ -6148,6 +6160,49 @@ class MainWindow(QWidget):
             "review_threshold": float(review.get("threshold", 0.65)),
             "review_strategy": str(review.get("strategy", "risk_first")),
         }
+
+    def _apply_profile_asr_config(self, asr_config: dict) -> None:
+        """把方案 ASR 快照写回全局 settings 并同步到界面控件。
+
+        快照不含密钥：密钥按 provider+base_url 继续走 DPAPI 存储。
+        v1 旧方案无快照时保持现状（等价旧全局行为），等首次保存后落快照。
+        """
+        if not isinstance(asr_config, dict) or not asr_config:
+            return
+        models = {key: str(asr_config.get(key, "") or "") for key in ASR_CONFIG_KEYS}
+        # 先落全局（configure_runtime_asr 内部深拷贝+落盘+刷新模块全局），
+        # 这样后续 _apply_asr_preset_fields 读到的"已保存值"就是快照本身。
+        self.legacy.configure_runtime_asr(models, qwen_asr_key="")
+        provider = models.get("qwen_asr_api_provider", "")
+        provider_index = self.qwen_asr_api_provider.findData(provider) if provider else -1
+        if provider_index >= 0 and provider_index != self.qwen_asr_api_provider.currentIndex():
+            self.qwen_asr_api_provider.setCurrentIndex(provider_index)
+        # 快照值拥有最终决定权（provider 切换信号可能刚按预设填过默认值）。
+        if models.get("qwen_asr_api_model"):
+            self.qwen_asr_api_model.setText(models["qwen_asr_api_model"])
+        if models.get("qwen_asr_api_url"):
+            self.qwen_asr_api_url.setText(models["qwen_asr_api_url"])
+        style_index = self.api_transcribe_style.findData(models.get("api_transcribe_style", "")) \
+            if hasattr(self, "api_transcribe_style") else -1
+        if style_index >= 0:
+            self.api_transcribe_style.setCurrentIndex(style_index)
+        self._refresh_asr_key_placeholder()
+
+    def _refresh_asr_key_placeholder(self) -> None:
+        """按当前 provider+base 刷新 API Key 输入框占位（不弹任何网络请求）。"""
+        if not hasattr(self, "qwen_asr_api_key"):
+            return
+        try:
+            provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+            base = self.qwen_asr_api_url.text().strip()
+            existing, source = read_api_key(provider, base)
+            if not existing:
+                existing, source = resolve_api_key("qwen_asr")
+            self.qwen_asr_api_key.setPlaceholderText(
+                f"已配置：{source}" if existing else "请输入 DashScope API Key"
+            )
+        except Exception:
+            pass
 
     def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True) -> None:
         self.current_project_profile = profile
@@ -6162,6 +6217,15 @@ class MainWindow(QWidget):
             language_index = self.language_combo.findData(profile.language)
             if language_index >= 0 and language_index != self.language_combo.currentIndex():
                 self.language_combo.setCurrentIndex(language_index)
+            # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
+            self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
+            # llm 开关/断句模型引用恢复（此前为死字段：保存了但从不恢复）。
+            if hasattr(self, "ai_grouping") and bool(profile.llm_enabled) != self.ai_grouping.isChecked():
+                self.ai_grouping.setChecked(bool(profile.llm_enabled))
+            if getattr(profile, "llm_config_ref", ""):
+                model_index = self.group_editor.model.findText(profile.llm_config_ref)
+                if model_index >= 0 and model_index != self.group_editor.model.currentIndex():
+                    self.group_editor.model.setCurrentIndex(model_index)
             settings = self.legacy.RUNTIME_SETTINGS
             settings.setdefault("glossary", {})["enabled_glossary_ids"] = list(profile.glossary_ids)
             settings["glossary"]["enable_domain_terms"] = bool(profile.glossary_ids)
@@ -6183,17 +6247,64 @@ class MainWindow(QWidget):
             self.current_project_profile = profile
         if self.studio_page.project:
             self.studio_page.project.studio_state["profile_id"] = profile.id
+        self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
         self._refresh_glossary_chips()
         self._refresh_asr_summary()
+        self._refresh_workshop_after_asr_change()
         self.profile_recommendation.setText(f"已应用：{profile.name}")
 
     def _project_profile_selected(self, _index: int = -1) -> None:
         if getattr(self, "_applying_profile", False):
             return
-        profile = self.profile_store.get(str(self.project_profile_combo.currentData() or ""))
+        new_id = str(self.project_profile_combo.currentData() or "")
+        current = self.current_project_profile
+        if current is not None and current.id == new_id:
+            return
+        if getattr(self, "_asr_config_dirty", False):
+            answer = self._prompt_unsaved_profile_changes(current)
+            if answer == "cancel":
+                self._refresh_project_profile_combo(current.id if current else "")
+                return
+            if answer == "save" and current is not None:
+                self._update_project_profile()
+        profile = self.profile_store.get(new_id)
         if profile is not None:
             self._apply_project_profile(profile)
+            return
+        # 切到"自定义方案"（无快照）：保留当前全局值，仅解除方案绑定。
+        self.current_project_profile = None
+        self._asr_config_dirty = False
+        try:
+            self.profile_store.set_last_selected("")
+        except Exception:
+            pass
+        self.profile_recommendation.setText("自定义方案：当前配置未保存到方案")
+
+    def _prompt_unsaved_profile_changes(self, current: ProjectProfile | None) -> str:
+        """切换方案时有未保存修改：返回 save / discard / cancel。"""
+        box = QMessageBox(self)
+        box.setWindowTitle("未保存的方案修改")
+        if current is not None:
+            box.setText(f"方案“{current.name}”有未保存的识别参数修改。")
+            box.setInformativeText("保存到当前方案后切换，或放弃修改。")
+            box.addButton("保存并切换", QMessageBox.ButtonRole.AcceptRole)
+            box.addButton("放弃修改", QMessageBox.ButtonRole.DestructiveRole)
+        else:
+            box.setText("当前识别参数修改尚未保存为方案，切换后将按目标方案恢复。")
+            box.setInformativeText("放弃当前修改并切换，或取消。")
+            box.addButton("放弃修改", QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+        box.exec()
+        clicked = box.clickedButton()
+        if clicked is None:
+            return "cancel"
+        text = clicked.text()
+        if "保存" in text:
+            return "save"
+        if "放弃" in text:
+            return "discard"
+        return "cancel"
 
     def _restore_last_project_profile(self) -> None:
         profile = self.profile_store.get(self.profile_store.last_selected_id())
@@ -6250,6 +6361,7 @@ class MainWindow(QWidget):
             return
         profile = self.profile_store.update(profile.id, **self._profile_configuration())
         self.current_project_profile = profile
+        self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
         self.profile_recommendation.setText(f"已更新方案：{profile.name}")
 
@@ -7529,6 +7641,9 @@ class MainWindow(QWidget):
             pass
 
     def _mark_asr_configuration_dirty(self, *_args):
+        if getattr(self, "_applying_profile", False):
+            return
+        self._mark_profile_configuration_dirty()
         if not hasattr(self, "asr_save_status"):
             return
         self.asr_save_status.setObjectName("statusWarn")
@@ -7536,6 +7651,12 @@ class MainWindow(QWidget):
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._refresh_asr_summary()
+
+    def _mark_profile_configuration_dirty(self, *_args):
+        """方案级脏标：切换方案前据此提示保存/放弃（2026-09-19 方案独立轮）。"""
+        if getattr(self, "_applying_profile", False):
+            return
+        self._asr_config_dirty = True
 
     def _save_asr_configuration(self, *, show_feedback: bool, require_ready: bool = False) -> bool:
         try:
@@ -7582,6 +7703,17 @@ class MainWindow(QWidget):
         )
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
+        self._asr_config_dirty = False
+        # 隐式保存（保存按钮/工坊应用/API 预设/识别启动/Studio 弹窗回写）同步
+        # 当前方案的 ASR 快照——只更新激活方案，其他方案不受影响。
+        active = getattr(self, "current_project_profile", None)
+        if active is not None and not getattr(self, "_applying_profile", False):
+            try:
+                self.current_project_profile = self.profile_store.update_asr_config(
+                    active.id, copy.deepcopy(av)
+                )
+            except Exception:
+                pass
         self._refresh_asr_summary()
         return True
 
@@ -7623,6 +7755,8 @@ class MainWindow(QWidget):
             self.setting_tiles["ai"].set_summary(summary)
 
     def _mark_ai_configuration_dirty(self, *_args):
+        if getattr(self, "_applying_profile", False):
+            return
         if not hasattr(self, "ai_save_status"):
             return
         self.ai_save_status.setObjectName("statusWarn")
@@ -7927,6 +8061,30 @@ class MainWindow(QWidget):
                 return
             if not self._save_asr_configuration(show_feedback=True, require_ready=True):
                 return
+            # 方案身份 + 脱敏生效参数留痕：验证"用 A/B 启动识别实际参数不同"。
+            try:
+                from urllib.parse import urlsplit
+
+                _models = self.legacy.RUNTIME_SETTINGS.get("models", {})
+                _profile = getattr(self, "current_project_profile", None)
+                _url = str(_models.get("qwen_asr_api_url", "") or "")
+                GLOBAL_STUDIO_TRACE.emit(
+                    "PROFILE_RUN",
+                    {
+                        "profile_id": _profile.id if _profile else "",
+                        "profile_name": _profile.name if _profile else "custom",
+                        "primary": _models.get("primary_asr_backend", ""),
+                        "review": _models.get("qwen_asr_backend", ""),
+                        "timeline": _models.get("firered_asr_backend", ""),
+                        "api_provider": _models.get("qwen_asr_api_provider", ""),
+                        "api_protocol": _models.get("qwen_asr_api_protocol", ""),
+                        "api_model": _models.get("qwen_asr_api_model", ""),
+                        "api_host": urlsplit(_url).netloc if _url else "",
+                        "transcribe_style": _models.get("api_transcribe_style", ""),
+                    },
+                )
+            except Exception:
+                pass
             # P0 CRITICAL FIX:
             # NEVER call blocking environment repair dialogs, heavy torch imports,
             # or any synchronous preflight that can freeze the main thread when

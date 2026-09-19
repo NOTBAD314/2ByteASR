@@ -13,7 +13,33 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+# 方案快照中的 ASR 参数键（与 persist_asr_configuration 写入 models 节的键一致）。
+# 密钥不入快照：按 provider+base_url 引用 DPAPI 存储。
+ASR_CONFIG_KEYS = (
+    "primary_asr_backend",
+    "qwen_asr_backend",
+    "qwen_asr_model",
+    "qwen_asr_api_provider",
+    "qwen_asr_api_protocol",
+    "qwen_asr_api_model",
+    "qwen_asr_api_url",
+    "firered_asr_backend",
+    "api_transcribe_style",
+)
+
+
+def normalize_asr_config(values: Any) -> dict[str, str]:
+    """把方案 ASR 快照规整为 {键: 字符串}，未知键丢弃，深拷贝防共享。
+
+    全空输入返回 {}——空 dict 是"无快照"（v1 旧方案/未保存）的规范形态，
+    应用层据此保持全局现状而不是清空参数。
+    """
+    if not isinstance(values, dict):
+        return {}
+    normalized = {key: str(values.get(key, "") or "") for key in ASR_CONFIG_KEYS}
+    return {key: value for key, value in normalized.items() if value} or {}
 
 
 def _utc_now() -> str:
@@ -58,6 +84,7 @@ class ProjectProfile:
     evidence_model: str = ""
     llm_enabled: bool = False
     llm_config_ref: str = ""
+    asr_config: dict[str, str] = field(default_factory=dict)
     glossary_ids: list[str] = field(default_factory=list)
     language: str = "zh"
     subtitle_mode: str = "monolingual"
@@ -81,6 +108,7 @@ class ProjectProfile:
         self.evidence_model = str(self.evidence_model or "")
         self.llm_enabled = bool(self.llm_enabled)
         self.llm_config_ref = str(self.llm_config_ref or "")
+        self.asr_config = normalize_asr_config(self.asr_config)
         self.glossary_ids = _unique_strings(self.glossary_ids)
         self.language = str(self.language or "zh")
         self.subtitle_mode = "bilingual" if self.subtitle_mode == "bilingual" else "monolingual"
@@ -108,8 +136,13 @@ class ProjectProfileStore:
 
     def _load_payload(self) -> dict[str, Any]:
         try:
-            payload = json.loads(self.path.read_text(encoding="utf-8-sig"))
-        except (OSError, ValueError, TypeError):
+            raw = self.path.read_text(encoding="utf-8-sig")
+        except OSError:
+            raw = ""
+        self._backup_v1_once(raw)
+        try:
+            payload = json.loads(raw)
+        except (ValueError, TypeError):
             payload = {}
         profiles = payload.get("profiles", []) if isinstance(payload, dict) else []
         return {
@@ -117,6 +150,26 @@ class ProjectProfileStore:
             "profiles": [asdict(ProjectProfile.from_dict(item)) for item in profiles if isinstance(item, dict)],
             "last_selected_profile_id": str(payload.get("last_selected_profile_id", "")) if isinstance(payload, dict) else "",
         }
+
+    def _backup_v1_once(self, raw: str) -> None:
+        """v1→v2（新增 asr_config 快照）迁移留痕：首次读到旧版本文件时做一次性备份。"""
+        if not raw:
+            return
+        try:
+            existing = json.loads(raw)
+        except (ValueError, TypeError):
+            return
+        if not isinstance(existing, dict) or existing.get("schema_version", 1) >= 2:
+            return
+        if not existing.get("profiles"):
+            return
+        backup = self.path.with_name(self.path.stem + ".v1.json")
+        if backup.exists():
+            return
+        try:
+            backup.write_text(raw, encoding="utf-8")
+        except OSError:
+            pass
 
     def _save_payload(self, payload: dict[str, Any]) -> None:
         payload["schema_version"] = SCHEMA_VERSION
@@ -131,6 +184,11 @@ class ProjectProfileStore:
 
     def last_selected_id(self) -> str:
         return self._load_payload()["last_selected_profile_id"]
+
+    def set_last_selected(self, profile_id: str) -> None:
+        payload = self._load_payload()
+        payload["last_selected_profile_id"] = str(profile_id or "")
+        self._save_payload(payload)
 
     def create(self, name: str, **configuration: Any) -> ProjectProfile:
         profile = ProjectProfile(id=uuid.uuid4().hex, name=name, **configuration).normalize()
@@ -153,6 +211,10 @@ class ProjectProfileStore:
             self._save_payload(payload)
             return profile
         raise KeyError(profile_id)
+
+    def update_asr_config(self, profile_id: str, asr_config: dict[str, Any]) -> ProjectProfile:
+        """只更新方案的 ASR 快照（隐式保存路径用），不动其他字段语义。"""
+        return self.update(profile_id, asr_config=normalize_asr_config(asr_config))
 
     def save_as(self, source_id: str, name: str, **overrides: Any) -> ProjectProfile:
         source = self.get(source_id)
