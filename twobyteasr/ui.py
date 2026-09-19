@@ -6236,9 +6236,10 @@ class MainWindow(QWidget):
             plan_index = self.recognition_mode_combo.findData(profile.recognition_plan)
             if plan_index >= 0:
                 self.recognition_mode_combo.setCurrentIndex(plan_index)
-            language_index = self.language_combo.findData(profile.language)
-            if language_index >= 0 and language_index != self.language_combo.currentIndex():
-                self.language_combo.setCurrentIndex(language_index)
+            # 2026-09-19：方案不再驱动界面语言——历史方案存的 language 是保存时的
+            # 界面语言快照，回灌会在启动时把用户已选语言覆盖回旧值（真机实录：
+            # STARTUP_LANGUAGE en → 3 秒后 zh，来自 _restore_last_project_profile
+            # 触发的方案应用）。profile.language 字段保留存储但永不应用。
             # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
             self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
             # llm 开关/断句模型引用恢复（此前为死字段：保存了但从不恢复）。
