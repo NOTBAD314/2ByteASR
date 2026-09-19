@@ -214,3 +214,10 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 ## 2026-09-12 完整离线回归执行器
 
 `run_tests.bat` 调用 `scripts/run_test_suite.py`，逐文件进程隔离，不设maxfail；每文件JUnit、完整stdout和总result写入新tmp目录。`--files`支持定点selector；目录后缀以hash代替长函数名，避免Windows DLL路径上限。QSettings用独立INI目录，外部socket及真实账号CLI在isolated_pytest中拒绝，显式fake与loopback渲染服务可用。移除继承PSMODULEPATH，让PS5重建系统模块路径。PySide6/NumPy加载应在可访问运行库的权限下执行。performance与实屏验收不得和回归/编码并跑。完整suite与定点retest分别计数，不把增量累计数当完整一轮。
+# 2026-09-20 时间轴识别交付回归
+
+`scripts/verify_timeline_recognition_input.py <只读工程>` 生成隔离的 180 秒非连续剪辑及 170 秒重排/重复/变速/空白样本。`scripts/verify_timeline_pipeline.py --project <副本> --output tmp/... [--speaker-source moss|provider]` 只读用户 API 配置和 DPAPI，所有运行状态与结果写入 tmp；真实网络/模型调用需按当前任务授权。
+
+`scripts/verify_timeline_delivery_ui.py --project <结果工程> --queue-result <真实result.json> --output tmp/<新目录> --scale 1|1.25|1.5 [--exe dist/2ByteASR/2ByteASR.exe]` 从正常窗口进入 `timeline-delivery` 包内审计。隔离配置，阻断外网；实际播放/拖放/撤销/按钮导出，保存三语言截图与每次绘制、视口和不同 mpv 帧观察的 P50/P95/max。首段冷启动单列；实际 follow 内调用与异步代理切换区分留痕。重复、变速、空白场景取自工程的真实片段；双轨必须断言实际层数≥2。完成页使用本次真实结果快照，通过按钮打开导出对话框后勾选并写出，而非直接调用 exporter 充当 UI 验收。
+
+最新定向测试按 13 个文件独立 offscreen 进程执行，139 passed；证据 `tmp/timeline-recognition-round/final-tests/results.json`。未运行全库，未提供人工说话人准确率，也未把单轨中位16ms当作全部场景60fps。

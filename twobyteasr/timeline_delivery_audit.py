@@ -158,8 +158,14 @@ def start(window, out):
                 left,right=gap
                 target=right.timeline_in_ms-1500
                 page._seek(target/1000);pump(.3)
-                page.video.set_paused(False);pump(3.5);page.video.set_paused(True)
+                gap_started=time.perf_counter()
+                page.video.set_paused(False);pump(3.5)
+                report['gap_resume_state']={'paused':page.video._paused,'buffered_play_pending':page.video._buffered_play_pending,
+                    'startup_state':page.video._startup_state,'timeline_ms':timeline.playhead_ms}
+                wait(lambda:timeline.playhead_ms>right.timeline_in_ms+500,10)
+                page.video.set_paused(True)
                 report['gap_crossing']={'target_ms':target,'actual_ms':timeline.playhead_ms,'end_ms':right.timeline_in_ms}
+                report['gap_crossing']['elapsed_seconds']=time.perf_counter()-gap_started
                 check('gap_restores_next_clip',right.timeline_in_ms<timeline.playhead_ms<right.timeline_in_ms+4000)
             # Real drop events; dialog entry is a guard that must never execute.
             timeline.set_visible_window(20000,60000)
