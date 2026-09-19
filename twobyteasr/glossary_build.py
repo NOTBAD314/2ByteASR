@@ -1072,6 +1072,7 @@ def run_full_library_update(
         current_version = catalog_result["current_version"]
         version_note = catalog_result["version_note"]
         emit("目录检索", f"发现 {len(catalogs)} 个来源（版本 {current_version or '未知'}）")
+        mark_phase("discover")
 
     # ---- 阶段 2：程序确定性采集（秒级；来源健康看板调度）
     from urllib.parse import urlparse as _urlparse
@@ -1099,18 +1100,20 @@ def run_full_library_update(
 
     last_host_request: dict[str, float] = {}
     site_category_cache: dict[str, list[str]] = {}
+    skipped_by_cooldown: list[dict[str, str]] = []
 
-    for catalog in catalogs:
-        if cancelled():
-            raise GlossarySearchError("cancelled", "已取消。")
+    def process_catalog(catalog: dict) -> None:
+        nonlocal deterministic_count, category_member_count, pages_chars
         url = str(catalog.get("url") or "")
         if not url or url in done_urls:
-            continue
+            return
         host = _urlparse(url).netloc.lower()
         health = board.for_host(host)
         if health.in_cooldown():
             emit("资料抓取", f"{health.host} 冷却中（{health.last_error}），跳过该来源")
-            continue
+            if catalog not in skipped_by_cooldown:
+                skipped_by_cooldown.append(catalog)
+            return
         # 同 host 最小间隔 2s（跨 host 无人为延迟）；等待可取消
         gap = time.time() - last_host_request.get(host, 0.0)
         if gap < 2.0 and cancellable_sleep(2.0 - gap, cancel_check):
@@ -1133,7 +1136,7 @@ def run_full_library_update(
             if added:
                 deterministic_count += added
                 publish()
-            continue
+            return
 
         # 2b MediaWiki 分类枚举：站内分类发现（干员/代理人/角色…站点各自叫法）
         # → 真实分类名批量枚举成员；每站只发现一次。
@@ -1211,6 +1214,31 @@ def run_full_library_update(
                 current_version, version_note,
                 deterministic_count=deterministic_count,
             ))
+
+    for catalog in catalogs:
+        if cancelled():
+            raise GlossarySearchError("cancelled", "已取消。")
+        process_catalog(catalog)
+
+    # 复活轮：因冷却被跳过的来源，冷却剩余 ≤90s 时有界等待后自动重试一轮
+    #（其他正常来源已继续；不要求用户反复点「继续」）。
+    if skipped_by_cooldown and not cancelled():
+        pending_hosts = {_urlparse(str(c.get("url") or "")).netloc.lower()
+                         for c in skipped_by_cooldown if str(c.get("url") or "") not in done_urls}
+        max_left = 0.0
+        for host in pending_hosts:
+            max_left = max(max_left, board.for_host(host).cooldown_until - time.time())
+        if 0 < max_left <= 90.0:
+            emit("资料抓取", f"等待 {max_left:.0f}s 后自动重试被限来源（{len(skipped_by_cooldown)} 个）…")
+            if cancellable_sleep(max_left, cancel_check):
+                raise GlossarySearchError("cancelled", "已取消。")
+            for catalog in list(skipped_by_cooldown):
+                if not cancelled():
+                    process_catalog(catalog)
+        elif skipped_by_cooldown:
+            remaining = [c for c in skipped_by_cooldown if str(c.get("url") or "") not in done_urls]
+            if remaining:
+                emit("资料抓取", f"{len(remaining)} 个来源本轮被限未完成（可稍后在任务栏点「继续」补齐）")
 
     # 2d 搜狗词库浅枚举（游戏名命中才收；独立来源，失败不阻塞）
     if not cancelled():

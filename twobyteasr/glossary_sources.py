@@ -197,13 +197,37 @@ def _api_get(site: WikiSite, params: dict, board: HealthBoard,
             return response.json()
         except ValueError:
             kind = "bad_format"
-    if kind in {"blocked", "throttled", "bad_format"}:
+    if kind in {"blocked", "throttled"}:
+        # 明确被拦：立即冷却切换，不重试（同域绝不反复试错）
         seconds = health.record_failure(kind, retry_after)
         if emit:
             emit("资料抓取", f"{site.site_label or host} 被限（{kind}），冷却 {seconds}s 并切换其他来源")
         return None
-    # ok_html：页面型响应（比如 api 被重定向到首页）——按一次失败计但不深究
-    health.record_failure("api_not_json")
+    # 可重试类（api_not_json/bad_format/ok_html）：滑动窗口随机降级，3s 后受控重试一次
+    for _attempt in range(2):
+        time.sleep(3.0)
+        health.total_requests += 1
+        _HOST_LAST_REQUEST[host] = time.time()
+        try:
+            response = requests.get(
+                site.api_url, params=params, headers={"User-Agent": _UA},
+                timeout=_REQUESTS_TIMEOUT,
+            )
+        except requests.RequestException:
+            break
+        body_head = response.text[:400] if response.text else ""
+        kind = classify_response(response.status_code, response.headers.get("content-type", ""), body_head)
+        if kind == "ok":
+            health.record_success()
+            try:
+                return response.json()
+            except ValueError:
+                continue
+        if kind in {"blocked", "throttled"}:
+            break
+    seconds = health.record_failure(kind or "api_not_json", retry_after)
+    if emit:
+        emit("资料抓取", f"{site.site_label or host} api 不可用（{kind or 'api_not_json'}），冷却 {seconds}s")
     return None
 
 
