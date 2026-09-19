@@ -75,4 +75,32 @@
 
 ## Blockers
 
-（无）
+- staged 包（dist-staging/2ByteASR，08f403b）待用户实例退出后 swap 入 dist。
+
+## Findings（收口实录）
+
+- P0 方案串改根因=全局单槽数据模型（非 Python 引用共享）；store 层深拷贝本来就对。asr_config 快照 v2+一次性 v1 备份；隐式保存只同步激活方案；脏态切换三选提示按钮身份按 QMessageBox 角色判定（文案已本地化不可比较）。
+- 测试污染攻防（耗时长）：dev 模式 settings 根=仓库根；且 pytest teardown 后（monkeypatch 已撤销）控件销毁期存在一个未定位的尽力保存者会写真实 settings.json（HEAD 里 p0test 历史值同源）。per-test monkeypatch 撤销后收尾写入即泄漏 → 会话级 stable_settings_root 重定向（不恢复）根治。锁文件实验（msvcrt.locking）证明写入在进程内且吞异常。
+- 设置延迟主因=load_build_identity 无缓存 ×2（源码模式 git status+全源码 SHA256）；动画 180ms 只是尾巴。
+- 进工程：用户机门后 3.7s 空窗无法本地复现（F:盘/会话依赖）→ 交付插桩（MEDIA_RESTORE_SEEK/post_open_multitrack_sync/post_open_reload_edit_playback）而非盲修；本地冷开 3.9s 为本机口径（hydration layout_restore 705ms 为最大相）。
+- i18n：harvest 实例化真实界面收集（836 en 缺口→618 静态可译+218 数据值）；ja 旧表 496 条 en 兜底补真日文；**冻结启动丢语言 bug**（源码正常冻结恒 zh：import 链早期钉死 i18n 缓存）→ invalidate_language_cache 重读+下拉同步；staging 隔离验证标题=スマート字幕ワークベンチ。
+- 视觉复核坑：analyze_image CDN 同路径/同内容去重导致"旧帧误判"假阴性/假阳性混出；用程序化标签探针（截图瞬间读控件文本）双证据。
+- 存量基线：test_ui_polish_round 2 失败（worktree 对照 6de1dae 同样失败，术语库改版后预期过期）非本轮引入。
+
+## Decisions（收口）
+
+- 方案快照不含密钥：DPAPI 按 provider+base_url 引用（快照只存身份）。
+- PROFILE_RUN 只留 api_host(netloc) 等脱敏字段。
+- 就绪门阶段文案带已用秒；无总量的阶段显示不定进度（既有进度条按 6 任务计）。
+- test_ui_polish_round 2 存量失败不在本轮修（记入 KNOWN_ISSUES）。
+- 不给其他弹窗批量加/删动画（用户明确）。
+
+## Progress
+
+- [x] 基线核对（HEAD=6de1dae→本轮 08f403b；dist 8c0a300→备份 dist-prev-8c0a300-prebuild）
+- [x] P0 方案独立化（11 测试+headed 27/27+重启持久化 7/7）
+- [x] P1 设置即开（dev 1000→110-140ms 稳态）
+- [x] P1 进工程（分块 yield/预导入/计时/三插桩；本地冷开 3.88s/重进 0ms/最大停顿 1100→720ms）
+- [x] P2 i18n（en 836→228、ja 兜底清零、冻结启动语言修复）
+- [x] 构建：25255aa（Build Truth 零差+冻结冒烟 5/5）→ 冻结语言 bug → staging 08f403b（隔离验证 PASS）
+- [ ] swap 换入 dist + 最终 EXE 四流程复核（等用户实例退出）

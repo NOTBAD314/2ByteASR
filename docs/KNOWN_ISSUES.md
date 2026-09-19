@@ -215,6 +215,24 @@ reference-quality-20260916-r1（a1d274e）保留并验证认可f0d…三份原�
 
 ## 🟡 应还债
 
+### KI-39 test_ui_polish_round 两条存量失败（2026-09-19 轮确认）
+
+- `test_glossary_add_term_is_before_lists_and_search_collapsed`：术语库统一表改版（2026-09-18 IV
+  "搜索+分类+状态筛选常显"）后，"搜索默认折叠"预期已过期，测试未随改版更新。
+- `test_recognition_card_recovery_appears_when_api_key_missing`：mock resolve_api_key 返回空时
+  角色卡徽章仍显示"已配置"。worktree 对照基线 6de1dae 同样失败，非 2026-09-19 轮引入。
+- 待办：改版方更新断言（搜索常显）；排查 api-key-missing 徽章判定链。
+
+### KI-40 用户机"进工程门后 ~3.7s 主线程空窗"待插桩归因（2026-09-19 轮）
+
+- 真机日志（2026-09-19 10:26，未命名工程/6.4GB FLV）：READY_GATE 1.65s 关闭后
+  32.7→36.3s 无任何 trace/心跳（PLAYBACK_HEALTH 1Hz 缺席），恢复播放头 seek 4.9s 才落地、
+  FIRST_AUDIO 6.4s；本地（同工程副本+缓存命中）复现为分相停顿（layout_restore 705ms 等），
+  门后空窗不可复现（疑 F: 盘冷读/会话依赖）。
+- 已埋点：MEDIA_RESTORE_SEEK（playhead/restore_seconds/sequence）、
+  post_open_multitrack_sync、post_open_reload_edit_playback。下次用户会话 studio-open.log
+  可直接归因。
+
 ### KI-21 关联音轨 clip 时间范围可长于视频 clip（五十二轮 2026-09-07）
 
 - 症状（headed 实录）：V1 0-9s/V2 2-6s/V3 5-9s 合成工程，播放头越过 graph 尾（9s）后
