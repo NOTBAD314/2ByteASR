@@ -4828,7 +4828,8 @@ class ModelWorkshopPage(QWidget):
             review_label, qwen_ready = _api_combo_label(models)
             combo_values["review"] = (review_label, "已配置" if qwen_ready else "待配置", qwen_ready)
         else:
-            combo_values["review"] = ("Qwen3-ASR", "已关闭", False)
+            from .i18n import translate as _iw_translate, current_language as _iw_lang
+            combo_values["review"] = ("Qwen3-ASR", _iw_translate("已关闭", _iw_lang()), False)
 
         for key, (model_name, status, ready) in combo_values.items():
             self.combo_model_labels[key].setText(model_name)

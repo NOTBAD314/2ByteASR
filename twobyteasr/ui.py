@@ -4705,7 +4705,7 @@ class MainWindow(QWidget):
         manage = AnimatedButton("管理术语库")
         install_themed_icon(manage, "fa5s.book-open")
         manage.clicked.connect(self._manage_terms)
-        manage.setMaximumWidth(130)  # soft; CN label must not truncate
+        manage.setMaximumWidth(175)  # soft; EN/JA label must not truncate
         terms_row.addWidget(manage)
         self.add_glossary_button = manage
         profile_layout.addLayout(terms_row)
@@ -6819,14 +6819,14 @@ class MainWindow(QWidget):
         primary_short = {
             "moss": "MOSS",
             "firered": "FireRed",
-            "qwen_local": "Qwen 本地",
+            "qwen_local": translate("Qwen 本地", language),
             "firered_llm": "FireRed LLM",
             "whisper_turbo": "Whisper",
             "sensevoice": "SenseVoice",
             "paraformer": "Paraformer",
             "funasr_nano": "Fun-ASR Nano",
-            "api": "在线 API",
-            "none": "未选择",
+            "api": translate("在线 API", language),
+            "none": translate("未选择", language),
         }
         review_short = {
             "api": "Qwen API",
@@ -6835,14 +6835,14 @@ class MainWindow(QWidget):
             "whisper_turbo": "Whisper",
             "sensevoice": "SenseVoice",
             "funasr_nano": "Fun-ASR Nano",
-            "off": "已关闭",
+            "off": translate("已关闭", language),
         }
         timeline_short = {
             "local": "FireRedASR2-AED",
             "qwen_aligner": "Aligner",
             "whisper_turbo": "Whisper",
             "paraformer": "Paraformer",
-            "off": "已关闭",
+            "off": translate("已关闭", language),
         }
         primary_backend = str(self.primary_asr_backend.currentData())
         qwen_backend = str(self.qwen_asr_backend.currentData())

@@ -1,6 +1,8 @@
 """2026-09-19 i18n 补齐轮生成的翻译块（脚本 merge_i18n_round.py 产出）。"""
 
 ROUND_2026_09_19: dict[str, dict[str, str]] = {
+    "已关闭": {'en': 'Off', 'ja': 'オフ'},
+    "未选择": {'en': 'Not selected', 'ja': '未選択'},
     "检测中": {'en': 'Detecting', 'ja': '検出中'},
     "● 检测中": {'en': '● Detecting', 'ja': '● 検出中'},
     '11 种语言': {'en': '11 languages', 'ja': '11言語'},
