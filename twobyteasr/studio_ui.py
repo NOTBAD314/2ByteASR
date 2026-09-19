@@ -71,6 +71,7 @@ def provider_for_stage(settings, stage):
     return GLOBAL_PROVIDER_REGISTRY.client(stage=stage, settings=settings)
 from .glossary_learning import GlossaryLearningStore
 from .teach_hints import TeachHintStore
+from .i18n import current_language, translate
 from .studio_commands import (
     MutationOrigin,
     cue_by_id,
@@ -1637,7 +1638,7 @@ class SubtitleStudioPage(
         if cues_changed and not _from_delta:
             self.cue_controller.model_changed()
         elif not _from_delta:
-            self.save_state.setText("未保存")
+            self.save_state.setText(translate("未保存", current_language()))
             self._schedule_autosave()
         self._interaction_runtime_audit.add_component(
             "model_update_ms", (perf_counter() - component_started) * 1000.0
@@ -1959,7 +1960,7 @@ class SubtitleStudioPage(
         self._capture_studio_state()
         if not self._autosave_worker_running:
             self._autosave_deadline.mark_started()
-            self.save_state.setText("正在自动保存…")
+            self.save_state.setText(translate("正在自动保存…", current_language()))
             self.save_state.setToolTip("")
             self._start_autosave_worker(self._autosave_generation)
 
@@ -2029,7 +2030,7 @@ class SubtitleStudioPage(
             return
         self._autosave_deadline.mark_succeeded()
         self._last_autosave_at = datetime.now().strftime("%H:%M:%S")
-        self.save_state.setText(f"已自动保存 · {self._last_autosave_at}")
+        self.save_state.setText(translate("已自动保存 · ", current_language()) + str(self._last_autosave_at))
         self.save_state.setToolTip("恢复快照已安全写入磁盘；正式工程仍保留未保存修改。")
 
     def _autosave_failed(self, generation: int, message: str) -> None:
@@ -2038,7 +2039,7 @@ class SubtitleStudioPage(
             self._autosave_timer.start(1)
         elif self.project:
             retry = self._autosave_deadline.mark_failed(time.monotonic())
-            self.save_state.setText("自动保存失败")
+            self.save_state.setText(translate("自动保存失败", current_language()))
             self.save_state.setToolTip(f"自动保存失败: {message}")
             self._autosave_timer.start(max(1, round(retry * 1000)))
 

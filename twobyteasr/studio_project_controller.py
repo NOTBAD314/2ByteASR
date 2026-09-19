@@ -15,6 +15,7 @@ from time import perf_counter
 from PySide6.QtGui import QCursor
 from PySide6.QtWidgets import QFileDialog, QMessageBox, QToolTip
 
+from .i18n import current_language, translate
 from .studio_fonts import missing_project_fonts
 from .processes import run_hidden_subprocess
 from .studio_helpers import media_relink_warning, probe_media_identity
@@ -115,7 +116,7 @@ class StudioProjectController:
         page._project_opening_path = ""
         page._close_project_session("project_hub")
         page.filename.setText("优兔泊")
-        page.save_state.setText("未打开项目")
+        page.save_state.setText(translate("未打开项目", current_language()))
         page._recovered_autosave_pending = False
         page._review_mode = False
         page.review_summary_strip.hide()
@@ -536,7 +537,11 @@ class StudioProjectController:
         self.session.undo_stack.setClean()
         page._recovered_autosave_pending = recovered_autosave
         page.filename.setText(self.session.project_path.name)
-        page.save_state.setText("已恢复自动保存（尚未保存）" if recovered_autosave else "已保存")
+        _language = current_language()
+        page.save_state.setText(
+            translate("已恢复自动保存（尚未保存）", _language) if recovered_autosave
+            else translate("已保存", _language)
+        )
         mark_hydration("recent_undo_state")
         with self._studio_operation(
             "timeline_model_hydration",
@@ -790,7 +795,7 @@ class StudioProjectController:
                         page._sync_multitrack_preview_at(playhead_ms)
             except Exception as exc:
                 page.relink_button.setVisible(True)
-                page.save_state.setText("媒体加载失败 · 工程仍已打开")
+                page.save_state.setText(translate("媒体加载失败 · 工程仍已打开", current_language()))
                 page._studio_trace("MEDIA_LOAD_FAILED", stage=open_stage, exception_type=type(exc).__name__, message=str(exc), traceback=traceback.format_exc())
             profile["mpv 初始化与媒体解析"] = perf_counter() - profile_mark
             profile_mark = perf_counter()
@@ -810,13 +815,15 @@ class StudioProjectController:
         else:
             page._set_media_ingest_state("EMPTY")
             if untitled:
-                page.save_state.setText("空白工程 · 拖入视频或音频")
+                page.save_state.setText(translate("空白工程 · 拖入视频或音频", current_language()))
                 page.save_state.setToolTip("把媒体拖到预览区即可开始剪辑。")
             else:
+                _offline_language = current_language()
                 page.save_state.setText(
-                    "素材离线 · 自动保存已恢复" if recovered_autosave else "素材离线"
+                    translate("素材离线 · 自动保存已恢复", _offline_language) if recovered_autosave
+                    else translate("素材离线", _offline_language)
                 )
-                page.save_state.setToolTip("使用链条按钮重新定位源媒体，工程字幕仍可编辑。")
+                page.save_state.setToolTip(translate("使用链条按钮重新定位源媒体，工程字幕仍可编辑。", _offline_language))
             page._preview_timer.start(0)
             if not untitled:
                 page._set_media_ingest_state("READY")

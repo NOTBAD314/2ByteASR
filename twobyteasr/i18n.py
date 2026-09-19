@@ -1224,6 +1224,15 @@ _TRANSLATIONS["ja"].update({
     "另存为": "名前を付けて保存",
     "删除自定义预设": "カスタムプリセットを削除",
 })
+
+# 2026-09-19 i18n 补齐轮：618 条静态界面缺口（scripts/harvest_i18n_gaps.py 收集，
+# scripts/merge_i18n_round.py 合并生成）+ 本轮新增文案（方案独立/就绪门/保存状态）。
+from twobyteasr.i18n_round_20260919 import ROUND_2026_09_19
+
+for _round_key, _round_pair in ROUND_2026_09_19.items():
+    _TRANSLATIONS["en"][_round_key] = _round_pair["en"]
+    _TRANSLATIONS["ja"][_round_key] = _round_pair["ja"]
+
 # zh/en is the supported, fully reviewed language pair.  Keep Japanese's
 # resource shape identical so future source keys never silently fall through
 # to Chinese; untranslated refinement keys use the English fallback above.

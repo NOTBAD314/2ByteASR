@@ -6252,7 +6252,9 @@ class MainWindow(QWidget):
         self._refresh_glossary_chips()
         self._refresh_asr_summary()
         self._refresh_workshop_after_asr_change()
-        self.profile_recommendation.setText(f"已应用：{profile.name}")
+        self.profile_recommendation.setText(
+            translate("已应用：", getattr(self, "_ui_language", current_language())) + profile.name
+        )
 
     def _project_profile_selected(self, _index: int = -1) -> None:
         if getattr(self, "_applying_profile", False):
@@ -6279,30 +6281,35 @@ class MainWindow(QWidget):
             self.profile_store.set_last_selected("")
         except Exception:
             pass
-        self.profile_recommendation.setText("自定义方案：当前配置未保存到方案")
+        self.profile_recommendation.setText(
+            translate("自定义方案：当前配置未保存到方案", getattr(self, "_ui_language", current_language()))
+        )
 
     def _prompt_unsaved_profile_changes(self, current: ProjectProfile | None) -> str:
         """切换方案时有未保存修改：返回 save / discard / cancel。"""
+        language = getattr(self, "_ui_language", current_language())
         box = QMessageBox(self)
-        box.setWindowTitle("未保存的方案修改")
+        box.setWindowTitle(translate("未保存的方案修改", language))
         if current is not None:
-            box.setText(f"方案“{current.name}”有未保存的识别参数修改。")
-            box.setInformativeText("保存到当前方案后切换，或放弃修改。")
-            box.addButton("保存并切换", QMessageBox.ButtonRole.AcceptRole)
-            box.addButton("放弃修改", QMessageBox.ButtonRole.DestructiveRole)
+            box.setText(translate("方案“{name}”有未保存的识别参数修改。", language).replace("{name}", current.name))
+            box.setInformativeText(translate("保存到当前方案后切换，或放弃修改。", language))
+            save_text = translate("保存并切换", language)
+            box.addButton(save_text, QMessageBox.ButtonRole.AcceptRole)
+            box.addButton(translate("放弃修改", language), QMessageBox.ButtonRole.DestructiveRole)
         else:
-            box.setText("当前识别参数修改尚未保存为方案，切换后将按目标方案恢复。")
-            box.setInformativeText("放弃当前修改并切换，或取消。")
-            box.addButton("放弃修改", QMessageBox.ButtonRole.DestructiveRole)
-        box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
+            box.setText(translate("当前识别参数修改尚未保存为方案，切换后将按目标方案恢复。", language))
+            box.setInformativeText(translate("放弃当前修改并切换，或取消。", language))
+            box.addButton(translate("放弃修改", language), QMessageBox.ButtonRole.DestructiveRole)
+        box.addButton(translate("取消", language), QMessageBox.ButtonRole.RejectRole)
         box.exec()
         clicked = box.clickedButton()
         if clicked is None:
             return "cancel"
-        text = clicked.text()
-        if "保存" in text:
+        # 按钮文案已本地化，身份判定一律用角色，不比较文案。
+        role = box.buttonRole(clicked)
+        if role == QMessageBox.ButtonRole.AcceptRole:
             return "save"
-        if "放弃" in text:
+        if role == QMessageBox.ButtonRole.DestructiveRole:
             return "discard"
         return "cancel"
 
@@ -6363,7 +6370,9 @@ class MainWindow(QWidget):
         self.current_project_profile = profile
         self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
-        self.profile_recommendation.setText(f"已更新方案：{profile.name}")
+        self.profile_recommendation.setText(
+            translate("已更新方案：", getattr(self, "_ui_language", current_language())) + profile.name
+        )
 
     def _delete_project_profile(self) -> None:
         profile = self.current_project_profile
@@ -6375,7 +6384,9 @@ class MainWindow(QWidget):
         self.profile_store.delete(profile.id)
         self.current_project_profile = None
         self._refresh_project_profile_combo()
-        self.profile_recommendation.setText("方案已删除；当前配置仍保留。")
+        self.profile_recommendation.setText(
+            translate("方案已删除；当前配置仍保留。", getattr(self, "_ui_language", current_language()))
+        )
 
     def _show_project_profile_menu(self) -> None:
         menu = QMenu(self)
@@ -7646,8 +7657,9 @@ class MainWindow(QWidget):
         self._mark_profile_configuration_dirty()
         if not hasattr(self, "asr_save_status"):
             return
+        language = getattr(self, "_ui_language", current_language())
         self.asr_save_status.setObjectName("statusWarn")
-        self.asr_save_status.setText("有未保存的识别后端修改")
+        self.asr_save_status.setText(translate("有未保存的识别后端修改", language))
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._refresh_asr_summary()
@@ -7695,11 +7707,12 @@ class MainWindow(QWidget):
             f"已配置：{source}" if existing else "请输入 DashScope API Key"
         )
         missing = result["missing_keys"]
+        language = getattr(self, "_ui_language", current_language())
         self.asr_save_status.setObjectName("statusWarn" if missing else "statusGood")
         self.asr_save_status.setText(
-            "配置已保存；运行前还需填写：" + "、".join(missing)
+            translate("配置已保存；运行前还需填写：", language) + "、".join(missing)
             if missing
-            else "识别后端与密钥已保存"
+            else translate("识别后端与密钥已保存", language)
         )
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
@@ -7749,7 +7762,7 @@ class MainWindow(QWidget):
                 # P1: distinguish "key present" vs "verified live". We only know key presence here.
                 # After a successful test in the editor this session the ConnectionTester will have shown "连接正常".
                 # On first load with key we show 未验证 so user knows a live check is still useful.
-                summary = f"{provider} · {group} · 已配置 · 未验证"
+                summary = f"{provider} · {group} · " + translate("已配置 · 未验证", language)
         self.ai_panel.set_summary(summary)
         if hasattr(self, "setting_tiles"):
             self.setting_tiles["ai"].set_summary(summary)
@@ -7814,11 +7827,12 @@ class MainWindow(QWidget):
         self.group_editor.refresh_secret_status()
         self._refresh_ai_summary()
         missing = result["missing_keys"]
+        language = getattr(self, "_ui_language", current_language())
         self.ai_save_status.setObjectName("statusWarn" if missing else "statusGood")
         self.ai_save_status.setText(
-            "配置已保存；运行前还需填写：" + "、".join(missing)
+            translate("配置已保存；运行前还需填写：", language) + "、".join(missing)
             if missing
-            else "AI 配置与密钥已保存，重启后仍会保留"
+            else translate("AI 配置与密钥已保存，重启后仍会保留", language)
         )
         self.ai_save_status.style().unpolish(self.ai_save_status)
         self.ai_save_status.style().polish(self.ai_save_status)
