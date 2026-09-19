@@ -13,6 +13,11 @@ from .build_identity import about_build_text, load_build_identity
 
 
 class ApplicationSettingsDialog(SpringDialog):
+    # 高频即开入口：不做入场滑动/渐入动画，点击后立即可操作
+    # （2026-09-19 用户反馈：弹窗动画带来约 1 秒等待感，且它是唯一带
+    # 弹出动画的顶栏入口）。悬停/选中等常规控件反馈不受影响。
+    ENTRY_ANIMATED = False
+
     def __init__(self, parent, preferences, project_root, *, browse, clear_recent, reset_layout, advanced_owner=None):
         super().__init__(parent)
         if advanced_owner is None and parent is not None and hasattr(parent.window(), 'advanced_disclosure'):

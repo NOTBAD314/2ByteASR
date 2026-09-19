@@ -95,6 +95,10 @@ class DialogSurface(QFrame):
 class SpringDialog(QDialog):
     """Solid dialog base that follows the current ThemeDefinition."""
 
+    # 入场滑动+渐入动画开关：应用设置等"高频即开"入口置 False，
+    # 用户反馈弹窗动画带来约 1 秒等待感（2026-09-19 轮）。
+    ENTRY_ANIMATED = True
+
     def __init__(self, parent=None, *, backdrop=True):
         super().__init__(parent)
         self._use_backdrop = bool(backdrop)
@@ -163,7 +167,7 @@ class SpringDialog(QDialog):
         super().showEvent(event)
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.update()
-        duration = motion_duration(MOTION_STANDARD_MS)
+        duration = motion_duration(MOTION_STANDARD_MS) if self.ENTRY_ANIMATED else 0
         if duration:
             final_pos = QPoint(self.pos())
             self.move(final_pos + QPoint(0, 6))

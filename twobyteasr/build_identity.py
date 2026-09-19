@@ -187,7 +187,40 @@ def _read_metadata(path: Path) -> dict[str, object]:
     return value if isinstance(value, dict) else {}
 
 
+_DEFAULT_IDENTITY_CACHE: BuildIdentity | None = None
+
+
+def invalidate_build_identity_cache() -> None:
+    """构建/打包脚本写入新元数据后可调用；运行期身份不变无需失效。"""
+    global _DEFAULT_IDENTITY_CACHE
+    _DEFAULT_IDENTITY_CACHE = None
+
+
 def load_build_identity(
+    *,
+    metadata_path: Path | None = None,
+    packaged: bool | None = None,
+    executable_path: Path | None = None,
+    project_root: Path | None = None,
+) -> BuildIdentity:
+    # 默认调用（全部缺省参数）进程内缓存：源码模式下一次调用要跑
+    # git status + 全源码 SHA256（~300ms），应用设置页曾每次打开重算两遍
+    # 成为 ~1s 延迟主因。显式参数调用（打包/审计指定路径）不缓存。
+    if metadata_path is None and packaged is None and executable_path is None and project_root is None:
+        global _DEFAULT_IDENTITY_CACHE
+        if _DEFAULT_IDENTITY_CACHE is not None:
+            return _DEFAULT_IDENTITY_CACHE
+        _DEFAULT_IDENTITY_CACHE = _compute_build_identity()
+        return _DEFAULT_IDENTITY_CACHE
+    return _compute_build_identity(
+        metadata_path=metadata_path,
+        packaged=packaged,
+        executable_path=executable_path,
+        project_root=project_root,
+    )
+
+
+def _compute_build_identity(
     *,
     metadata_path: Path | None = None,
     packaged: bool | None = None,
