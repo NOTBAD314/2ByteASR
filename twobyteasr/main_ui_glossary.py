@@ -2797,11 +2797,12 @@ class TermLibraryDialog(QWidget):
                 "请在左侧选择 Grok/Antigravity CLI 或百炼；或使用智能建词的本地资料整理。"
             )
             return
+        service_label = self.ai_service_combo.currentText() or str(capability.get("service") or "")
         task_id, created = manager.submit(
             game_name,
             mode,
             settings,
-            service_label=str(capability.get("service") or ""),
+            service_label=service_label,
             model_label=str(capability.get("model") or ""),
         )
         if not created:

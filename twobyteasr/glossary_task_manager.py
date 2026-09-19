@@ -86,7 +86,7 @@ class GlossaryTaskState:
         if self.status == "failed":
             return f"失败：{self.error[:60]}"
         if self.waiting_note:
-            label = f"{self.waiting_note}；已等待 {self.idle_seconds()} 秒"
+            label = f"{self.waiting_note}（已等待 {self.idle_seconds()} 秒）"
             if self.candidates:
                 label = f"已获得 {self.candidates} 个候选。{label}"
             if self.cancel_requested:
