@@ -290,7 +290,31 @@ def restore_full_sequence_command(
     after.markers = copy.deepcopy(current.markers)
     after.danmaku_path = current.danmaku_path
     # 同上：非破坏式。全集从未离开 project.cues，恢复即切回 identity 视图。
-    return EditSequenceCommand(project, after, None, "返回完整录播", changed)
+    info = project.generation_metadata.get("timeline_recognition")
+    original_cues = None
+    if info:
+        original_cues = [StudioCue(**row) for row in info.get("original_cues", [])]
+    command = EditSequenceCommand(project, after, original_cues, "返回完整录播", changed)
+    if info:
+        from .studio_project import StudioSpeaker
+
+        class RestoreRecognitionSource(QUndoCommand):
+            def __init__(self):
+                super().__init__("返回完整录播")
+                self.speakers = copy.deepcopy(project.speakers)
+
+            def redo(self):
+                project.generation_metadata.pop("timeline_recognition", None)
+                project.speakers = [StudioSpeaker(**s) for s in info.get("original_speakers", [])]
+                command.redo()
+
+            def undo(self):
+                project.generation_metadata["timeline_recognition"] = copy.deepcopy(info)
+                project.speakers = copy.deepcopy(self.speakers)
+                command.undo()
+
+        return RestoreRecognitionSource()
+    return command
 
 
 def replace_candidates_command(

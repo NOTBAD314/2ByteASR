@@ -58,6 +58,8 @@ class RunOptions:
     overwrite_policy: str = "overwrite"
     studio_project_path: str = ""
     recognition_purpose: str = "final"
+    recognition_snapshot_json: str = ""
+    speaker_source: str = "provider"
 
     def __post_init__(self) -> None:
         if not 0 <= self.expected_speakers <= 6:
@@ -129,6 +131,8 @@ class RunOptions:
             cancellation_token=cancellation_token,
             studio_project_path=str(self.studio_project_path or ""),
             recognition_purpose=self.recognition_purpose,
+            recognition_snapshot=json.loads(self.recognition_snapshot_json) if self.recognition_snapshot_json else {},
+            speaker_source=self.speaker_source,
         )
 
     def apply(
@@ -155,6 +159,8 @@ class RunOptions:
         context.dialogue_coverage_mode = configured.dialogue_coverage_mode
         context.studio_project_path = configured.studio_project_path
         context.recognition_purpose = configured.recognition_purpose
+        context.recognition_snapshot = configured.recognition_snapshot
+        context.speaker_source = configured.speaker_source
         context.event_log_path = ""
         context.review_items.clear()
         sync_legacy_runtime(legacy, context)
@@ -253,9 +259,8 @@ def _event_from_payload(kind: str, payload: dict[str, Any], state: dict[str, Any
 
 
 def _existing_output(legacy: Any, media_path: str) -> bool:
-    txt_path, srt_path = legacy.output_paths_for_media(media_path)
-    timeline_enabled = str(getattr(legacy, "FIRERED_ASR_BACKEND", "local")) != "off"
-    return os.path.exists(srt_path if timeline_enabled else txt_path)
+    from .studio_project import canonical_project_path
+    return canonical_project_path(media_path).is_file()
 
 
 def _exception_message(exc: BaseException, fallback: str) -> str:
@@ -370,6 +375,19 @@ def run_media_queue(
 
                         ensure_environment_ready(runtime_settings)
                 pipeline.check_runtime(legacy)
+                if runtime_context.recognition_snapshot:
+                    from .recognition_input import prepare_recognition_input
+                    from .media_service import GLOBAL_MEDIA_SERVICE
+                    snapshot = runtime_context.recognition_snapshot
+                    legacy.record_run_event("timeline_input_preparing", fingerprint=snapshot["fingerprint"],
+                                            duration_ms=snapshot["duration_ms"])
+                    prepared = prepare_recognition_input(snapshot, legacy.CACHE_ROOT, GLOBAL_MEDIA_SERVICE.ffmpeg_path, token=token)
+                    normalized_paths = [prepared]
+                    result_root = Path(run_options.studio_project_path).parent / "recognition-results" / runtime_context.job_id
+                    runtime_context.studio_project_path = str(result_root / "识别结果.2byteproj")
+                    legacy.record_run_event("timeline_input_ready", input_path=prepared,
+                        fingerprint=snapshot["fingerprint"], duration_ms=snapshot["duration_ms"],
+                        time_domain="timeline", audio_graph=snapshot["audio_graph"])
                 legacy.cleanup_old_cache()
                 token.raise_if_cancelled()
                 try:
@@ -470,8 +488,8 @@ def run_media_queue(
                             pass
                     from twobyteasr.studio_project import canonical_project_path
                     project_candidate = (
-                        Path(run_options.studio_project_path)
-                        if run_options.studio_project_path and len(normalized_paths) == 1
+                        Path(runtime_context.studio_project_path)
+                        if runtime_context.studio_project_path and len(normalized_paths) == 1
                         else canonical_project_path(media_path)
                     )
                     outputs = report_payload.get('result',{}).get('outputs',{}) or report_payload.get('outputs',{})
@@ -480,7 +498,7 @@ def run_media_queue(
                         project_candidate = Path(outputs['project'])
 
                     result = MediaResult(
-                        media_path=media_path,
+                        media_path=str(runtime_context.recognition_snapshot.get("project", {}).get("media", {}).get("path") or media_path),
                         status=media_status,
                         txt_path=txt_path,
                         srt_path=srt_path,

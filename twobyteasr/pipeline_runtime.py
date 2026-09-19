@@ -209,19 +209,12 @@ def complete_media_run(
     review_items = legacy.print_review_summary()
     runtime_context = runtime_context or get_runtime_context()
     output_details = {}
-
-    def write_all_outputs():
-        output_details.update(
-            legacy.write_all_outputs_transactional(
-                cues,
-                txt_path,
-                srt_path,
-                include_review_track=runtime_context.output_review_track,
-                include_srt=include_srt,
-                include_txt=bool(getattr(runtime_context, "output_jianying_txt", False)),
-                include_speaker_tracks=bool(getattr(runtime_context, "output_speaker_tracks", False)),
-            )
-        )
+    # Recognition persists its project and report. File export is an explicit
+    # user operation; even legacy saved output switches must not write siblings
+    # next to the media, nor claim stale SRT files as this run's output.
+    txt_path = ""
+    srt_path = ""
+    include_srt = False
 
     def write_studio_project():
         try:
@@ -261,6 +254,7 @@ def complete_media_run(
                         target_project_path=str(
                             getattr(runtime_context, "studio_project_path", "") or ""
                         ),
+                        recognition_snapshot=getattr(runtime_context, "recognition_snapshot", None),
                     )
                 )
                 print(f"   [Subtitle Studio] {output_details['project']}")
@@ -294,22 +288,23 @@ def complete_media_run(
                         ),
                     )
         except Exception as exc:
-            print(f"   [警告] Subtitle Studio 项目初始化失败，原始 ASR 输出已保留：{exc}")
+            print(f"   [警告] 识别结果工程保存失败，识别缓存与报告可用于恢复：{exc}")
             output_details['project_error'] = str(exc)
             output_details['project'] = ''
             legacy.record_run_event("studio_project_failed", error=str(exc))
 
     def deliver_outputs():
-        write_all_outputs()
         legacy.record_run_event("studio_project_saving", project_path=str(getattr(runtime_context, "studio_project_path", "") or ""))
         write_studio_project()
+        if not output_details.get("project"):
+            raise RuntimeError("识别结果工程保存失败：" + str(output_details.get("project_error") or "unknown"))
         if output_details.get("project"):
             legacy.record_run_event("studio_project_saved", project_path=output_details["project"], cue_count=len(cues))
 
     legacy.run_timed_stage(
         stage_index,
         stage_total,
-        "写入输出文件" if include_srt else "写入 TXT 文稿",
+        "保存识别结果与工程",
         "磁盘",
         deliver_outputs,
     )
@@ -330,11 +325,11 @@ def complete_media_run(
         review_classification=dict(review_classification or {}),
         real_three_source_cues=list(real_three_source_cues or ()),
         cache_owners=dict(cache_owners or {}),
-        outputs={"txt": txt_path, **({"srt": srt_path} if include_srt else {}), **output_details},
+        outputs={**output_details},
     )
     print(
         f"\n[文件完成 {file_index}/{file_total}] {legacy.format_elapsed(elapsed)}"
-        f"\n   {txt_path}" + (f"\n   {srt_path}" if include_srt else "\n   未选择字幕时间轴：本次仅输出 TXT")
+        f"\n   工程：{output_details.get('project', '')}"
     )
     if report_text_path:
         print(f"   任务报告：{report_text_path}\n   结构化报告：{report_json_path}")

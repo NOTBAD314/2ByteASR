@@ -190,11 +190,13 @@ def test_empty_runtime_exception_still_returns_actionable_failure(tmp_path):
     assert "RuntimeError" in result.failures[0].error
 
 
-def test_skip_overwrite_policy_does_not_call_processor(tmp_path):
+def test_skip_overwrite_policy_does_not_call_processor(tmp_path, monkeypatch):
     legacy = FakeLegacy(tmp_path)
     pipeline = FakePipeline()
     media_path = _media(tmp_path, "existing.wav")
-    Path(legacy.output_paths_for_media(media_path)[1]).write_text("existing", encoding="utf-8")
+    target = tmp_path / "existing.2byteproj"
+    target.write_text("existing", encoding="utf-8")
+    monkeypatch.setattr("twobyteasr.studio_project.canonical_project_path", lambda _: target)
     result = run_media_queue(
         [media_path],
         RunOptions(overwrite_policy="skip"),

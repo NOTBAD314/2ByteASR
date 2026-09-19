@@ -741,9 +741,10 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
                 audio_clip.source_out_ms = video_clip.source_out_ms
                 audio_clip.timeline_in_ms = video_clip.timeline_in_ms
                 audio_clip.timeline_out_ms = video_clip.timeline_out_ms
+                audio_clip.playback_rate = video_clip.playback_rate
                 audio_clip.enabled = bool(video_clip.audio_enabled)
                 audio_clip.link_group_id = group.id
-        audio_track.enabled = any(_asset_has_audio(assets[clip.asset_id]) for clip in video_track.clips if clip.asset_id in assets)
+        # enabled belongs to the user; validation must not unmute/reenable it.
 
     # Pure-audio assets receive a standalone compact lane and no fake video lane.
     # Allocation belongs to import/legacy hydration, not graph validation.
@@ -1949,6 +1950,7 @@ def create_studio_outputs(
     generation_metadata: Mapping[str, Any] | None = None,
     glossary_ids: Iterable[str] = (),
     target_project_path: str | os.PathLike[str] = "",
+    recognition_snapshot: Mapping[str, Any] | None = None,
 ) -> dict[str, str]:
     """Create an archived Studio project without mutating ASR outputs."""
 
@@ -2155,6 +2157,9 @@ def create_studio_outputs(
                 project.generation_metadata["media_contract_probe_error"] = str(exc)
             else:
                 hydrate_media_contract(project, identity, source_path=media_path)
+    if recognition_snapshot:
+        from .recognition_input import attach_timeline_result
+        project = attach_timeline_result(project, recognition_snapshot)
     save_project(project, project_path)
     register_recent_project(project_path, source_media=str(Path(media_path).resolve()), cue_count=len(project.cues))
     return {"project": str(project_path), "txt": str(txt_path)}

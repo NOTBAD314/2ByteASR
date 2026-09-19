@@ -97,10 +97,12 @@ def primary_video_track_id(project: SubtitleProject) -> str:
 def media_graph_duration_ms(project: SubtitleProject) -> int:
     """Return the editable multi-track extent, including disabled clips."""
 
+    linked_audio = {g.audio_track_id for g in project.av_track_groups if g.linked}
+    tracks = list(project.video_tracks) + [t for t in project.audio_tracks if t.id not in linked_audio]
     return max(
         (
             int(clip.timeline_out_ms)
-            for track in project.video_tracks
+            for track in tracks
             for clip in track.clips
         ),
         default=0,
@@ -153,6 +155,7 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
                 source_out_ms=int(segment.source_out_ms),
                 timeline_in_ms=int(segment.timeline_in_ms),
                 timeline_out_ms=int(segment.timeline_out_ms),
+                playback_rate=segment.source_duration_ms / max(1, segment.duration_ms),
             )
         )
     track.clips = projected

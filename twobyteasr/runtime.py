@@ -34,6 +34,8 @@ class RuntimeContext:
     review_items: list[dict[str, Any]] = field(default_factory=list)
     studio_project_path: str = ""
     recognition_purpose: str = "final"
+    recognition_snapshot: dict[str, Any] = field(default_factory=dict)
+    speaker_source: str = "provider"
     asr_provisional_cues: list[dict[str, Any]] = field(default_factory=list)
     asr_manifest_key: str = ""
     speaker_recovery: dict[str, Any] = field(default_factory=dict)

@@ -30,7 +30,7 @@ from .video_compositor import apply_chroma_key, layer_geometry, _BLEND_COMPOSITI
 def capture_video_graph(project) -> dict:
     from .audio_export import capture_audio_mix
     from .studio_media_pool import validate_media_graph
-    from .studio_edit_sequence import sequence_of
+    from .studio_edit_sequence import timeline_duration_ms
     validate_media_graph(project)
     return dict(media_pool=[asdict(x) for x in project.media_pool],
                 audio_mix=capture_audio_mix(project),
@@ -39,8 +39,7 @@ def capture_video_graph(project) -> dict:
                 width=project.media.width or 1920, height=project.media.height or 1080,
                 fps=next((float((a.video_metadata or {}).get("fps") or 0.) for a in project.media_pool
                           if a.canonical_source == project.media.path), 0.),
-                duration_ms=max(sequence_of(project).timeline_duration_ms,
-                                max((c.timeline_out_ms for t in project.video_tracks for c in t.clips), default=0)))
+                duration_ms=timeline_duration_ms(project))
 
 
 def requires_video_composition(graph: dict) -> bool:

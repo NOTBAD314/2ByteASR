@@ -490,7 +490,7 @@ def identity_sequence(media: StudioMedia) -> EditSequence:
     sequence = EditSequence(
         source_path=str(media.path or ""),
         source_duration_ms=duration,
-        video_track_locked=True,
+        video_track_locked=False,
         empty_timeline=False,
         segments=[identity_segment(str(media.path or ""), duration)],
     )
@@ -750,6 +750,10 @@ def projected_cues(
     实例中只保留一个事件避免 libass 重影）。
     跨入点/出点的 cue 只在派生结果中裁边，源 cue 永不被修改。
     """
+    from .recognition_input import project_recognized_cues
+    recognized = project_recognized_cues(project, domain=domain)
+    if recognized is not None:
+        return recognized
     sequence = sequence_of(project)
     if sequence.is_identity() or not sequence.segments:
         return project.cues
@@ -767,9 +771,9 @@ def projected_cues(
             if domain == "source":
                 item.start_ms, item.end_ms = overlap_in, overlap_out
             else:
-                offset = int(segment.timeline_in_ms) - int(segment.source_in_ms)
-                item.start_ms = overlap_in + offset
-                item.end_ms = overlap_out + offset
+                rate = segment.source_duration_ms / max(1, segment.duration_ms)
+                item.start_ms = round(segment.timeline_in_ms + (overlap_in-segment.source_in_ms)/rate)
+                item.end_ms = round(segment.timeline_in_ms + (overlap_out-segment.source_in_ms)/rate)
             output.append(item)
             if seen_source is not None:
                 seen_source.add(str(cue.id))
@@ -790,6 +794,13 @@ def map_timing_to_source(
     cue 的源计时保持不变（剪辑模式下拖动边界手势对源数据不做半吊子改写）。
     """
     sequence = sequence_of(project)
+    info = project.generation_metadata.get("timeline_recognition")
+    if info and any(c.id in set(info.get("cue_ids", [])) for c in project.cues):
+        # Canonical cues in a recognition result use the captured edit clock.
+        # Refuse ambiguous timing edits after restructuring the captured edit.
+        if sequence.to_dict() == info["sequence"]:
+            return int(start_ms), int(end_ms)
+        return None
     if sequence.is_identity():
         return int(start_ms), int(end_ms)
     for segment in sequence.segments:
@@ -797,8 +808,9 @@ def map_timing_to_source(
             int(segment.source_in_ms) <= int(cue.start_ms)
             and int(cue.end_ms) <= int(segment.source_out_ms)
         ):
-            offset = int(segment.timeline_in_ms) - int(segment.source_in_ms)
-            return int(start_ms) - offset, int(end_ms) - offset
+            rate = segment.source_duration_ms / max(1, segment.duration_ms)
+            return (round(segment.source_in_ms + (start_ms-segment.timeline_in_ms)*rate),
+                    round(segment.source_in_ms + (end_ms-segment.timeline_in_ms)*rate))
     return None
 
 

@@ -32,12 +32,12 @@ def audio_mix_arguments(ffmpeg, job, layers):
         label = f'gain{index}'
         tempo_padding = 'apad=pad_dur=0.1,' if abs(rate-1.) > .001 else ''
         filters.append(f'[{index}:a:0]{head}asetpts=PTS-STARTPTS,{tempo_padding}{_atempo_chain(rate)},'
-            f'atrim=duration={b-a:.6f},volume={gain_amplitude(layer["gain_db"]):.9f},aresample=48000,'
+            f'asetpts=N/SR/TB,atrim=duration={b-a:.6f},volume={gain_amplitude(layer["gain_db"]):.9f},aresample=48000,'
             'apad=pad_dur=0.1,'
-            f'adelay={round((a-start)*48000)}S:all=1[{label}]')
+            f'adelay={round((a-start)*48000)}S:all=1,asetpts=N/SR/TB[{label}]')
         labels.append(f'[{label}]')
     if not labels:
         return ['-an']
     filters.append(''.join(labels)+f'amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0,'
-                   f'apad,atrim=duration={duration:.6f}[audio]')
+                   f'apad,asetpts=N/SR/TB,atrim=duration={duration:.6f}[audio]')
     return inputs+['-filter_complex_threads','1','-filter_complex',';'.join(filters),'-map','[audio]','-c:a','pcm_s16le']
