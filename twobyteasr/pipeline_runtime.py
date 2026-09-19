@@ -78,8 +78,30 @@ def run_parallel_stages(legacy, runners, *, thread_name_prefix, cancel_poll=None
     return results
 
 
-def finalize_cues(
-    cues,
+def _apply_intra_phrase_spacing_to_cues(cues):
+    """Apply the intra-phrase spacing layout to finalized cue texts in place."""
+    try:
+        from .intra_phrase_spacing import apply_intra_phrase_spacing
+    except Exception:
+        return cues
+    for cue in cues:
+        text = getattr(cue, "text", "")
+        if not text or " " in text:
+            continue
+        words = getattr(cue, "words", None) or None
+        try:
+            spaced = apply_intra_phrase_spacing(text, words)
+        except Exception:
+            continue
+        if spaced and spaced != text:
+            try:
+                cue.text = spaced
+            except Exception:
+                pass
+    return cues
+
+
+def finalize_cues(    cues,
     segments,
     firered_tokens,
     speech_regions,
@@ -118,6 +140,10 @@ def finalize_cues(
         finalized = legacy.normalize_cue_times(finalized, timeline_fps)
     finalized = legacy.validate_final_cues(finalized, segments, audio_seconds)
     finalized = legacy.apply_isolated_single_character_rules_safely(finalized)
+    # 2026-09-20：句内空格排版（用户既定规则）——独立语气词/重复应答/整句
+    # 重复用 U+0020 分隔。幂等；守恒校验走 content_only（忽略空白）不受影响；
+    # 无词级证据时只拆纯语气词（嗯/啊…），"好像还不错"等实词开头不拆。
+    finalized = _apply_intra_phrase_spacing_to_cues(finalized)
     finalized = legacy.merge_consecutive_short_repeated_cues(finalized)
     # Cleanup can legitimately merge two short fragments back into a readable
     # phrase, but that new phrase must still obey the five-second export limit.

@@ -1724,6 +1724,11 @@ class StudioStyleController:
         fill_digest = hashlib.sha1(
             json.dumps(fill_payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
         ).hexdigest()[:8]
+        # 2026-09-20：外观颜色必须走 appearance_override——解析层级
+        # （resolve_cue_visual）从 base_preset 读外观，派生 style 只贡献几何；
+        # 只把颜色写进派生样式对解析与 ASS 编译不可见（真机复现：面板/
+        # 样例已黄、视频全白）。
+        appearance_overrides: dict[str, dict[str, object]] = {}
         for source_id, group_ids in groups.items():
             source = existing_styles.get(source_id)
             if source is None:
@@ -1747,6 +1752,10 @@ class StudioStyleController:
                 recipes[target_id] = recipe.to_dict()
             for cue_id in group_ids:
                 mapped[cue_id] = target_id
+                merged = dict(cue_by_id(self.session.project, cue_id).appearance_override or {})
+                if fill.kind == "solid":
+                    merged["primary_color"] = fallback
+                appearance_overrides[cue_id] = merged
         if not mapped:
             return
         first = cue_by_id(self.session.project, cue_ids[0])
@@ -1757,6 +1766,7 @@ class StudioStyleController:
             style_ids=mapped,
             effect_id=first.effect_id,
             effect_ids=effect_ids,
+            appearance_overrides=appearance_overrides,
             styles=styles,
             effects=self.session.project.effects,
             style_recipes=recipes,
