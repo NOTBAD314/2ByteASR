@@ -1269,6 +1269,12 @@ def current_language() -> str:
     return _CURRENT_LANGUAGE_CACHE
 
 
+def invalidate_language_cache() -> None:
+    """丢弃已缓存的语言读取（冻结启动早期可能有人读过早于设置就绪的默认值）。"""
+    global _CURRENT_LANGUAGE_CACHE
+    _CURRENT_LANGUAGE_CACHE = None
+
+
 def save_language(language: str) -> None:
     global _CURRENT_LANGUAGE_CACHE
     settings, _path, _warnings = load_runtime_settings()

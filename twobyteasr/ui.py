@@ -3583,7 +3583,25 @@ class MainWindow(QWidget):
         pass
 
     def _apply_ui_language(self):
+        # 冻结启动：早期 import 链可能把"设置就绪前"的默认语言(zh)读进缓存，
+        # 这里强制失效重读，保证已保存的界面语言在启动时就生效（2026-09-19）。
+        from .i18n import invalidate_language_cache
+        from .runtime_trace import GLOBAL_STUDIO_TRACE
+
+        invalidate_language_cache()
         code = current_language()
+        GLOBAL_STUDIO_TRACE.emit(
+            "STARTUP_LANGUAGE",
+            language=code,
+            combo_current=str(getattr(self, "language_combo", None) and self.language_combo.currentData() or ""),
+        )
+        # 语言下拉选中态与生效语言同步（下拉构建可能早于本函数且读到了旧缓存）。
+        if hasattr(self, "language_combo"):
+            index = self.language_combo.findData(code)
+            if index >= 0 and index != self.language_combo.currentIndex():
+                self.language_combo.blockSignals(True)
+                self.language_combo.setCurrentIndex(index)
+                self.language_combo.blockSignals(False)
         self._ui_language = code
         self.setWindowTitle("2ByteASR｜" + translate("智能游戏字幕工作台", code))
         if hasattr(self, "window_title_bar"):
