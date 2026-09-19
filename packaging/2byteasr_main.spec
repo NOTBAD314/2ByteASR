@@ -40,6 +40,10 @@ for filename in (
     "game_profiles.json",
     "glossary.txt",
     "requirements-main.txt",
+    # 2026-09-19: asr_api_worker.py runs under the external .venv-main python
+    # and imports the repo-root facade module directly; without this copy the
+    # frozen API-primary path dies with "No module named 'subtitle_core'".
+    "subtitle_core.py",
     "moss_worker.py",
     "firered_llm_worker.py",
     "firered_aed_worker.py",

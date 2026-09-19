@@ -955,6 +955,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-19（EXE API识别修复）：frozen 下 API 主力转写必败=facade 模块 `subtitle_core.py` 从未进 dist（2643b5d 2026-09-16 把 API 转写搬进外部 venv 子进程 `asr_api_worker.py` 后才产生该依赖；FireRed worker 不导入它所以一直没暴露）；修=spec 根级清单补 `subtitle_core.py`+当前 dist 手工补拷立即恢复（venv python 实跑 workers/ 副本走完全部导入链验证，KeyError 'audio_array'=到达业务层）；下次正式重建 EXE 起 spec 自动生效。
+
 - 2026-09-16：39f5249 用户故障独立包完成；48 文件390项相关回归、包内六项正常入口、Build Truth零差异；短cue/严格性能及HTML冷启动镜像差异明确保留。见本轮 completed plan。
 
 - 2026-09-09（四P0限时收口）：私有隐藏Node/显式登录、音频端点及混音EOF恢复、阴影draft、AI分阶段checkpoint；69项定向+源码225秒19门+冻结60秒11门通过，唯一EXE为83fe30f；原弹窗未定性、唯一真实模型275秒无正文继续保留，停止扩展。
