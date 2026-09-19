@@ -1233,6 +1233,12 @@ for _round_key, _round_pair in ROUND_2026_09_19.items():
     _TRANSLATIONS["en"][_round_key] = _round_pair["en"]
     _TRANSLATIONS["ja"][_round_key] = _round_pair["ja"]
 
+# 旧表中 496 条 ja 值是英文兜底（setdefault 回填机制），本轮补真日文。
+from twobyteasr.i18n_round_20260919_ja import JA_FALLBACK_FIX_2026_09_19
+
+for _ja_key, _ja_value in JA_FALLBACK_FIX_2026_09_19.items():
+    _TRANSLATIONS["ja"][_ja_key] = _ja_value
+
 # zh/en is the supported, fully reviewed language pair.  Keep Japanese's
 # resource shape identical so future source keys never silently fall through
 # to Chinese; untranslated refinement keys use the English fallback above.
