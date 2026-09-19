@@ -3592,8 +3592,12 @@ class MainWindow(QWidget):
         code = current_language()
         GLOBAL_STUDIO_TRACE.emit(
             "STARTUP_LANGUAGE",
-            language=code,
-            combo_current=str(getattr(self, "language_combo", None) and self.language_combo.currentData() or ""),
+            {
+                "language": code,
+                "combo_current": str(
+                    (getattr(self, "language_combo", None) and self.language_combo.currentData()) or ""
+                ),
+            },
         )
         # 语言下拉选中态与生效语言同步（下拉构建可能早于本函数且读到了旧缓存）。
         if hasattr(self, "language_combo"):
