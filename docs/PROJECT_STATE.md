@@ -955,7 +955,9 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
-- 2026-09-19 III（真机八项反馈批）：剃刀键盘失效根因=原生子窗口 churn 把 Win32 焦点打 NULL（真机实证 GetFocus=0/Space 零分发）→三层焦点自愈（ready/结构编辑+2s 前台看门狗）；工程库 5s=全库富化 4.3s→持久化索引（首屏播种 3ms/热扫 104ms/删除清索引+扫描代次）；播放头侵入轨头=竖线无 clip（像素验证零入侵）+解除最大化 move 钳制；Ctrl+K 复用剃刀命令链；样式五修（默认全部字幕/预设立即刷新/范围扩散用当前样式/几何勾选门控+transform 清理）；抢话自动分层 subtitle_stacking 三链注入（先开始者在下/纯显示偏移零写回）。跨切点播放采样连续（74 样本零跳变）。回归全绿（存量失败核对非本轮）。见 active plan 2026-09-19-razor-keyboard-timeline-library-style-stack。EXE 重建入位中。
+- 2026-09-20（四项返修轮）：填充色不达画面=FillEditor 路径颜色只进派生样式而解析层从 base_preset 读外观（派生仅贡献几何）→appearance_override 同步写入+成片全黄验证；句内空格=排版函数从未接入工程建立链→intra_phrase_spacing（幂等+词级停顿门+组合词保护+11 测试）接入 finalize_cues+当前工程 30 条应用；术语"地刺"=confirmed 学习映射（蝶式/叠式→地刺）裸替换（三路 ASR 0 次听到"地刺"）→映射修正（备份）+FireRed 重听 17 片段定谳+当前工程 17 条逐条修正（16 叠势+1 第四）+修正 SRT 交付桌面；重叠分层=成片画面验证（两行 y=883/1035 无遮挡先说者在下）。EXE=fbbc2d8 Dirty=False 入位+冒烟 exit0。见 active plan 2026-09-20-rework。
+
+- 2026-09-19 III（真机八项反馈批）：剃刀键盘失效根因=原生子窗口 churn 把 Win32 焦点打 NULL（真机实证 GetFocus=0/Space 零分发）→三层焦点自愈（ready/结构编辑+2s 前台看门狗）；工程库 5s=全库富化 4.3s→持久化索引（首屏播种 3ms/热扫 104ms/删除清索引+扫描代次）；播放头侵入轨头=竖线无 clip（像素验证零入侵）+解除最大化 move 钳制；Ctrl+K 复用剃刀命令链；样式五修（默认全部字幕/预设立即刷新/范围扩散用当前样式/几何勾选门控+transform 清理）；抢话自动分层 subtitle_stacking 三链注入（先开始者在下/纯显示偏移零写回）。跨切点播放采样连续（74 样本零跳变）。回归全绿（存量失败核对非本轮）。见 active plan 2026-09-19-razor-keyboard-timeline-library-style-stack。
 
 - 2026-09-19（EXE FireRedVAD 子进程路由）：frozen 下 FireRedVAD 必然回退轻量检测的真因=VAD 在 GUI 主进程 import torch 链而 frozen 无 torch 栈（报 soundfile 只是 import 顺序表象，.venv-main 本就装着 soundfile/kaldiio/knf）；修=detect_firered_vad 重写为 main runtime venv 子进程（新 firered_vad_worker.py，与 AED worker 同架构）+lock environments.main 补四包+spec/dist 补拷 worker；端到端真模型真音频 34 区间/311ms，preflight+workshop 33 过、pipeline 35 过。见 completed plan 2026-09-19-firered-vad-subprocess。
 
