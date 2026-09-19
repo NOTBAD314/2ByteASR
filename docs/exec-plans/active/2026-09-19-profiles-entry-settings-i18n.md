@@ -75,7 +75,7 @@
 
 ## Blockers
 
-- staged 包（dist-staging/2ByteASR，08f403b）待用户实例退出后 swap 入 dist。
+- （已解除）最终 dist=dee825a。
 
 ## Findings（收口实录）
 
@@ -103,4 +103,4 @@
 - [x] P1 进工程（分块 yield/预导入/计时/三插桩；本地冷开 3.88s/重进 0ms/最大停顿 1100→720ms）
 - [x] P2 i18n（en 836→228、ja 兜底清零、冻结启动语言修复）
 - [x] 构建：25255aa（Build Truth 零差+冻结冒烟 5/5）→ 冻结语言 bug → staging 08f403b（隔离验证 PASS）
-- [ ] swap 换入 dist + 最终 EXE 四流程复核（等用户实例退出）
+- [x] swap 换入 dist：最终 dist=dee825a（第二层语言根因=方案 language 回灌已修；Build Truth 零差；实机 en 启动标题英文持续、隔离 ja 启动日文持续）
