@@ -130,7 +130,8 @@ MOSS_CONTRACT = ["transformers==5.14.1", "huggingface_hub==1.24.0",
                  "tokenizers==0.22.2", "safetensors==0.8.0"]
 # FireRedVAD import 链（fireredasr2s → torch → kaldiio → transformers）
 FIRERED_CHAIN = ["kaldiio==2.18.1", "kaldi-native-fbank==1.22.3",
-                 "soundfile==0.14.0", "sentencepiece==0.2.2"]
+                 "soundfile==0.14.0", "sentencepiece==0.2.2",
+                 "textgrid==1.6.1"]
 MAIN_RUNTIME = MAIN_CONTRACT + FIRERED_CHAIN + [
     "torch==2.11.0+cpu", "torchaudio==2.11.0+cpu"]
 

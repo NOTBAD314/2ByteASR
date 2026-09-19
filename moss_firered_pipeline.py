@@ -2223,44 +2223,45 @@ def detect_firered_vad(audio, legacy):
     paths = _script_paths(legacy)
     if not os.path.isdir(paths["firered_vad"]):
         raise RuntimeError("FireRedVAD 模型目录不存在。")
-    if legacy.FIRERED_SOURCE_DIR not in sys.path:
-        sys.path.insert(0, legacy.FIRERED_SOURCE_DIR)
     from twobyteasr.model_integrity import verify_model_files
 
     verify_model_files("firered_vad", os.path.dirname(paths["firered_vad"]))
-    from fireredasr2s.fireredvad import FireRedVad, FireRedVadConfig
+    # Frozen GUI 不带 torch 栈（spec excluded_modules），VAD 与 FireRedASR-AED
+    # 同架构：在注册的 main runtime venv 子进程里跑，GUI 进程永不加载 VAD 模型。
+    from twobyteasr.runtime_registry import resolve_runtime_python
+    from twobyteasr.runtime_paths import detect_install_root
 
-    model = None
-    try:
-        config = FireRedVadConfig(
-            use_gpu=False,
-            smooth_window_size=5,
-            speech_threshold=0.30,
-            min_speech_frame=8,
-            max_speech_frame=2000,
-            min_silence_frame=12,
-            merge_silence_frame=3,
-            extend_speech_frame=8,
-            chunk_max_frame=30000,
+    python = resolve_runtime_python("main") or sys.executable
+    worker = detect_install_root() / "firered_vad_worker.py"
+    if not os.path.isfile(python) or not worker.is_file():
+        raise RuntimeError(f"FireRedVAD worker 运行环境缺失: python={python}, worker={worker}")
+    from twobyteasr.processes import run_hidden_subprocess
+
+    with tempfile.TemporaryDirectory(prefix="firered_vad_") as temp_dir:
+        wav_path = os.path.join(temp_dir, "audio.wav")
+        legacy.write_pcm16_wav(wav_path, audio)
+        output_path = os.path.join(temp_dir, "regions.json")
+        completed = run_hidden_subprocess(
+            [
+                python, "-u", str(worker),
+                "--wav", wav_path,
+                "--model-dir", paths["firered_vad"],
+                "--output", output_path,
+            ],
+            purpose="FireRedVAD worker",
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=1800,
         )
-        model = FireRedVad.from_pretrained(paths["firered_vad"], config)
-        with tempfile.TemporaryDirectory(prefix="firered_vad_") as temp_dir:
-            wav_path = os.path.join(temp_dir, "audio.wav")
-            legacy.write_pcm16_wav(wav_path, audio)
-            result, _ = model.detect(wav_path)
-        regions = [
-            {"start": max(0.0, float(start)), "end": max(float(start), float(end))}
-            for start, end in result.get("timestamps", [])
-            if float(end) > float(start)
-        ]
-        if not regions:
-            raise RuntimeError("FireRedVAD 没有检测到语音。")
-        print(f"   [完成] FireRedVAD：{len(regions)} 个人声区间。")
-        return regions
-    finally:
-        if model is not None:
-            del model
-        gc.collect()
+        if completed.returncode != 0:
+            stderr_tail = (completed.stderr or completed.stdout or "")[-1200:].strip()
+            raise RuntimeError(
+                f"FireRedVAD worker failed (exit {completed.returncode}): {stderr_tail}"
+            )
+        regions = json.loads(Path(output_path).read_text(encoding="utf-8"))["regions"]
+    if not regions:
+        raise RuntimeError("FireRedVAD 没有检测到语音。")
+    print(f"   [完成] FireRedVAD：{len(regions)} 个人声区间。")
+    return regions
 
 
 def detect_lightweight_vad(audio, legacy):

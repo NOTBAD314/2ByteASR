@@ -955,6 +955,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 
 ## 状态变更日志（倒序，一行一轮）
 
+- 2026-09-19（EXE FireRedVAD 子进程路由）：frozen 下 FireRedVAD 必然回退轻量检测的真因=VAD 在 GUI 主进程 import torch 链而 frozen 无 torch 栈（报 soundfile 只是 import 顺序表象，.venv-main 本就装着 soundfile/kaldiio/knf）；修=detect_firered_vad 重写为 main runtime venv 子进程（新 firered_vad_worker.py，与 AED worker 同架构）+lock environments.main 补四包+spec/dist 补拷 worker；端到端真模型真音频 34 区间/311ms，preflight+workshop 33 过、pipeline 35 过。见 completed plan 2026-09-19-firered-vad-subprocess。
+
 - 2026-09-19（EXE API识别修复）：frozen 下 API 主力转写必败=facade 模块 `subtitle_core.py` 从未进 dist（2643b5d 2026-09-16 把 API 转写搬进外部 venv 子进程 `asr_api_worker.py` 后才产生该依赖；FireRed worker 不导入它所以一直没暴露）；修=spec 根级清单补 `subtitle_core.py`+当前 dist 手工补拷立即恢复（venv python 实跑 workers/ 副本走完全部导入链验证，KeyError 'audio_array'=到达业务层）；下次正式重建 EXE 起 spec 自动生效。
 
 - 2026-09-16：39f5249 用户故障独立包完成；48 文件390项相关回归、包内六项正常入口、Build Truth零差异；短cue/严格性能及HTML冷启动镜像差异明确保留。见本轮 completed plan。

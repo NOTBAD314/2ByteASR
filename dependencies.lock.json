@@ -415,7 +415,11 @@
         "transformers": "4.57.6",
         "huggingface_hub": "0.36.2",
         "tokenizers": "0.22.2",
-        "safetensors": "0.8.0"
+        "safetensors": "0.8.0",
+        "soundfile": "0.14.0",
+        "kaldiio": "2.18.1",
+        "kaldi_native_fbank": "1.22.3",
+        "textgrid": "1.6.1"
       }
     },
     "moss": {
