@@ -40,7 +40,8 @@ def start(window, out):
             window.resize(1280,860)
             pump(.5)
             report["dpr"]=window.devicePixelRatioF()
-            check("edited_duration",timeline_duration_ms(page.project)==180000)
+            expected_duration=page.project.generation_metadata.get('timeline_recognition',{}).get('duration_ms',180000)
+            check("edited_duration",timeline_duration_ms(page.project)==expected_duration)
             timeline=page.timeline
             samples=[]
             paints=[]
@@ -87,10 +88,15 @@ def start(window, out):
                 page.follow_playhead_toggle.setChecked(True)
                 samples.clear();paints.clear();observations.clear();transport.clear()
                 observer.start()
+                import psutil
+                process=psutil.Process()
+                cpu_before=process.cpu_times();wall_before=time.perf_counter()
                 page.video.set_paused(False)
                 pump(5.)
                 page.video.set_paused(True)
                 observer.stop()
+                cpu_after=process.cpu_times()
+                cpu_percent=100*((cpu_after.user+cpu_after.system)-(cpu_before.user+cpu_before.system))/(time.perf_counter()-wall_before)
                 def stats(values):
                     values=sorted(values)
                     return {"count":len(values),"p50":values[len(values)//2] if values else 0,
@@ -98,6 +104,7 @@ def start(window, out):
                             "max":max(values,default=0)}
                 report["performance"].append({"rate":rate,"zoom_ms":zoom,
                     "phase":"cold_start" if phase==0 else "steady",
+                    "main_process_cpu_percent_one_core":cpu_percent,
                     "follow_intervals_ms":stats([(b[0]-a[0])*1000 for a,b in zip(samples,samples[1:])]),
                     "paint_ms":stats([p[1] for p in paints]),
                     "paint_intervals_ms":stats([(b[0]-a[0])*1000 for a,b in zip(paints,paints[1:])]),
@@ -110,7 +117,52 @@ def start(window, out):
                 check(f"follow_does_not_seek_{rate}",not any(row[2] for row in transport))
             page.video.controller.screenshot_to_file(out/'video-native.png',mode='window')
             timeline.grab().save(str(out/"timeline.png"))
+            from .studio_edit_sequence import sequence_of
+            sequence=sequence_of(page.project)
+            contiguous=next(((a,b) for a,b in zip(sequence.segments,sequence.segments[1:])
+                             if a.timeline_out_ms==b.timeline_in_ms and a.source_out_ms!=b.source_in_ms),None)
+            if contiguous:
+                left,right=contiguous
+                page.speed_box.setCurrentIndex(page.speed_box.findData(1.))
+                page._seek((left.timeline_out_ms-1000)/1000);pump(.5)
+                wait(lambda:not page.video._playback_clock.exact_seek_pending,10)
+                page.video.set_paused(False);pump(3.);page.video.set_paused(True)
+                report['cut_crossing']={'timeline_ms':timeline.playhead_ms,'boundary_ms':right.timeline_in_ms,
+                    'active_clip':page._active_video_preview_clip_id}
+                check('cut_crossing_keeps_edit_order',right.timeline_in_ms<timeline.playhead_ms<right.timeline_in_ms+5000)
+            repeated=next((b for i,a in enumerate(sequence.segments) for b in sequence.segments[i+1:]
+                           if a.source_path==b.source_path and a.source_in_ms==b.source_in_ms),None)
+            if repeated:
+                target=repeated.timeline_in_ms+5000
+                page._seek(target/1000);pump(.5)
+                wait(lambda:not page.video._playback_clock.exact_seek_pending,10)
+                page.video.set_paused(False);pump(2.);page.video.set_paused(True)
+                report['repeat']={'target_ms':target,'actual_ms':timeline.playhead_ms,'clip':page._active_video_preview_clip_id}
+                check('repeat_keeps_instance',target<timeline.playhead_ms<target+4000)
+                page.video.controller.screenshot_to_file(out/'repeat-native.png',mode='window')
+            changed_rate=next((s for s in sequence.segments if s.source_duration_ms!=s.duration_ms),None)
+            if changed_rate:
+                target=changed_rate.timeline_in_ms+5000
+                page._seek(target/1000);pump(.7)
+                wait(lambda:not page.video._playback_clock.exact_seek_pending,10)
+                page.video.set_paused(False);pump(.5)
+                start_ms=timeline.playhead_ms;started=time.perf_counter()
+                pump(2.);elapsed=time.perf_counter()-started;page.video.set_paused(True)
+                measured_rate=(timeline.playhead_ms-start_ms)/1000/elapsed
+                report['clip_rate']={'timeline_rate':measured_rate,'ui_rate':page.video._playback_rate,
+                    'decoder_rate':page.video.controller.observed_property('speed',None)}
+                check('clip_rate_matches_timeline',.85<measured_rate<1.15)
+            gap=next(((a,b) for a,b in zip(sequence.segments,sequence.segments[1:])
+                      if b.timeline_in_ms-a.timeline_out_ms>=2000),None)
+            if gap:
+                left,right=gap
+                target=right.timeline_in_ms-1500
+                page._seek(target/1000);pump(.3)
+                page.video.set_paused(False);pump(3.5);page.video.set_paused(True)
+                report['gap_crossing']={'target_ms':target,'actual_ms':timeline.playhead_ms,'end_ms':right.timeline_in_ms}
+                check('gap_restores_next_clip',right.timeline_in_ms<timeline.playhead_ms<right.timeline_in_ms+4000)
             # Real drop events; dialog entry is a guard that must never execute.
+            timeline.set_visible_window(20000,60000)
             page._choose_media_drop_target=lambda: (_ for _ in ()).throw(AssertionError("drop chooser opened"))
             count=page.undo_stack.count()
             before=len(page.project.media_pool)
@@ -121,9 +173,20 @@ def start(window, out):
             wait(lambda:page.undo_stack.count()>count)
             check("drop_single_undo",page.undo_stack.count()==count+1)
             page.undo_stack.undo();pump(.3)
-            check("drop_undo_duration",timeline_duration_ms(page.project)==180000)
+            check("drop_undo_duration",timeline_duration_ms(page.project)==expected_duration)
             page.undo_stack.redo();pump(.2)
             check("drop_redo",sum(len(t.clips) for t in page.project.video_tracks)>=5)
+            page.speed_box.setCurrentIndex(page.speed_box.findData(1.))
+            overlay=next(t.clips[0] for t in page.project.video_tracks[1:] if t.clips)
+            page._seek((overlay.timeline_in_ms+500)/1000);pump(.7)
+            wait(lambda:not page.video._playback_clock.exact_seek_pending,10)
+            paints.clear();samples.clear()
+            page.video.set_paused(False);pump(3.);page.video.set_paused(True)
+            report['multitrack']={'layers':len(page._multitrack_preview_layers(timeline.playhead_ms)),
+                'paint_intervals_ms':stats([(b[0]-a[0])*1000 for a,b in zip(paints,paints[1:])]),
+                'paint_ms':stats([p[1] for p in paints])}
+            check('multitrack_actually_played',len(samples)>10 and samples[-1][1]>samples[0][1]+1000)
+            check('multiple_visible_layers',report['multitrack']['layers']>=2)
             page.undo_stack.undo();pump(.2)
             project_path=str(out/"fixture.2byteproj")
             window._studio_recognition_context=None

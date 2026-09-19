@@ -117,3 +117,28 @@ def test_caption_deadline_uses_source_clock_and_repeated_instance(app):
     assert deadlines == [126000]
     assert page._caption_boundary_timer.interval() == 1000
     page._caption_boundary_timer.stop()
+
+
+def test_primary_clip_rate_is_applied_once_to_decoder(app):
+    from types import SimpleNamespace
+    from twobyteasr.studio_video_canvas import MpvCanvas
+    from twobyteasr.playback_clock import PlaybackClock
+    class FakeCanvas:
+        _decoder_speed=MpvCanvas._decoder_speed
+        set_source_rate_multiplier=MpvCanvas.set_source_rate_multiplier
+        _source_rate_multiplier=1.
+        _playback_rate=1.
+        def visual_position(self):return 120.
+        def _adopt_playback_snapshot(self,snapshot,**kwargs):
+            self._playback_rate=snapshot.playback_rate/self._source_rate_multiplier
+    canvas=FakeCanvas();speeds=[]
+    canvas.controller=SimpleNamespace(post_set_speed=lambda value:speeds.append(value) or True)
+    canvas._playback_clock=PlaybackClock()
+    canvas.set_source_rate_multiplier(2.)
+    assert speeds==[2.]
+    assert canvas._playback_rate==1.
+    assert canvas._playback_clock.snapshot().playback_rate==2.
+    assert canvas._decoder_speed(4.)==8.
+    canvas.set_source_rate_multiplier(1.)
+    assert speeds==[2.,1.]
+    assert canvas._playback_rate==1.

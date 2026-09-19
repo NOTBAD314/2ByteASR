@@ -58,6 +58,7 @@ class MpvCanvas(QFrame):
         self._subtitle_load_attempts = 0
         self._base_time = 0.0
         self._playback_rate = 1.0
+        self._source_rate_multiplier = 1.0
         self._paused = True
         self._duration = 0.0
         self._duration_override = 0.0
@@ -893,7 +894,7 @@ class MpvCanvas(QFrame):
             # 控制器跨 reload 存活且 loadfile 不重置 speed：把传输速率显式
             # 压回，防止旧 2x 残留（2026-09-18 P0 8x 根因）。
             post_speed = getattr(self.controller, "post_set_speed", None)
-            transport_rate = max(0.1, min(8.0, float(self._playback_rate or 1.0)))
+            transport_rate = self._decoder_speed(self._playback_rate)
             if callable(post_speed):
                 post_speed(transport_rate)
             else:
@@ -976,7 +977,7 @@ class MpvCanvas(QFrame):
         ):
             return False
         post_speed = getattr(controller, "post_set_speed", None)
-        transport_rate = max(0.1, min(8.0, float(self._playback_rate or 1.0)))
+        transport_rate = self._decoder_speed(self._playback_rate)
         if callable(post_speed):
             post_speed(transport_rate)
         else:
@@ -1064,6 +1065,7 @@ class MpvCanvas(QFrame):
         self._project_source_in_ms = 0
         self._project_playback_rate = 1.0
         self._media_time_mapping = MediaTimeMapping()
+        self._source_rate_multiplier = 1.0
         self._media_has_video = True
         self._last_mpv_time_pos_ms = None
         self._last_audio_pts_ms = None
@@ -1353,7 +1355,7 @@ class MpvCanvas(QFrame):
         previous_rate = self._playback_rate
         self._base_time = next_base
         self._paused = bool(snapshot.paused)
-        self._playback_rate = float(snapshot.playback_rate)
+        self._playback_rate = float(snapshot.playback_rate) / getattr(self, '_source_rate_multiplier', 1.0)
         self._clock.restart()
         self._trace_position_mutation(previous_ms, next_base * 1000.0, snapshot)
         page = self._studio_page()
@@ -1546,6 +1548,27 @@ class MpvCanvas(QFrame):
         self._project_timeline_in_ms = int(timeline_in_ms)
         self._project_source_in_ms = int(source_in_ms)
         self._project_playback_rate = max(0.01, float(playback_rate or 1.0))
+
+    def _decoder_speed(self, transport_rate):
+        return max(0.1, min(8.0, float(transport_rate or 1.0) * getattr(self, '_source_rate_multiplier', 1.0)))
+
+    def set_source_rate_multiplier(self, value):
+        """Primary mapped clips: source clock advances at edit rate × UI rate.
+
+        Keep UI/audio transport rate separate; AudioGraph already carries each
+        clip's rate, so exposing decoder speed there would apply it twice.
+        """
+        value=max(.01,float(value or 1.0))
+        if abs(value-getattr(self,'_source_rate_multiplier',1.0))<.0001:return
+        rate=self._playback_rate
+        position=self.visual_position()
+        self._source_rate_multiplier=value
+        if self.controller:
+            speed=self._decoder_speed(rate)
+            post=getattr(self.controller,'post_set_speed',None)
+            if not callable(post) or not post(speed):self.controller.set_speed(speed)
+            snapshot=self._playback_clock.set_local_state(position*1000,playback_rate=speed,reason='clip_rate_change')
+            self._adopt_playback_snapshot(snapshot,emit=False)
 
     def _source_position_to_project_ms(
         self, source_seconds: float, *, content_domain: bool = False
@@ -2145,7 +2168,7 @@ class MpvCanvas(QFrame):
             )
             # [PlaybackClockDebug]（§2）：UI/传输速率 vs mpv 实际 speed 失配
             # 立即点名——"UI 1x 画面 8x"回归的第一现场。
-            ui_speed = float(self._playback_rate or 1.0)
+            ui_speed = self._decoder_speed(self._playback_rate)
             mpv_speed = None
             if callable(observed):
                 try:
@@ -2347,8 +2370,9 @@ class MpvCanvas(QFrame):
             self.set_paused(True)
         current = self.visual_position()
         post = getattr(self.controller, "post_set_speed", None)
-        if not callable(post) or not post(value):
-            self.controller.set_speed(value)
+        decoder_speed=self._decoder_speed(value)
+        if not callable(post) or not post(decoder_speed):
+            self.controller.set_speed(decoder_speed)
         # The command is asynchronous. Reading the actor cache here returns the
         # previous speed and leaves PlaybackClock running at 2x after a 1x
         # reset until the next mpv property event. The requested rate is the
@@ -2357,7 +2381,7 @@ class MpvCanvas(QFrame):
         self._sync_timer.setInterval(50 if actual_rate >= 4.0 else 75 if actual_rate >= 2.0 else 150)
         snapshot = self._playback_clock.set_local_state(
             current * 1000.0,
-            playback_rate=actual_rate,
+            playback_rate=decoder_speed,
             reason="local_speed_state",
         )
         self._adopt_playback_snapshot(snapshot)

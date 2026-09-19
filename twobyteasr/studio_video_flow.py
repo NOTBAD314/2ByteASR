@@ -1578,6 +1578,7 @@ class StudioVideoFlowMixin:
             self._audio_only_subtitle_active = True
             self.video.set_external_clock_enabled(False)
             self.video.set_project_time_mapping(enabled=False)
+            self.video.set_source_rate_multiplier(1.0)
             scene = getattr(self, "video_compositor", None)
             if scene is not None:
                 scene.suspend()
@@ -1684,6 +1685,8 @@ class StudioVideoFlowMixin:
             source_in_ms=int(target.get("source_in_ms") or 0),
             playback_rate=float(target.get("playback_rate") or 1.0),
         )
+        self.video.set_source_rate_multiplier(
+            float(target.get("playback_rate") or 1.0) if target.get("mode") == "primary" else 1.0)
         switched = key != self._active_video_preview_key or source_path != self._active_video_preview_source_path
         switch_seek_posted = False
         if switched:
