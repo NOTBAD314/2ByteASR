@@ -731,6 +731,20 @@ class SubtitleStudioPage(
         self._manual_learning_timer.setInterval(1_500)
         self._manual_learning_timer.timeout.connect(self._commit_manual_term_learning)
         QTimer.singleShot(0, lambda: self._show_teach_hint("studio"))
+        # 2026-09-19 进工程提速：把打开路径上的重 import 从 begin() 挪到页面
+        # 空闲预热（首次打开曾为 studio_mpv/studio_project 的 import 链付出
+        # 数百毫秒主线程成本）。绝不能与媒体挂载抢跑——singleShot(0) 只是
+        # 让 import 在首帧绘制后的事件循环空档执行。
+        def _preimport_open_path_modules():
+            if getattr(self, "_close_requested", False):
+                return
+            try:
+                from . import studio_mpv  # noqa: F401
+                from . import media_availability  # noqa: F401
+                from .studio_project import load_project  # noqa: F401
+            except Exception:
+                pass
+        QTimer.singleShot(0, _preimport_open_path_modules)
         # 二十六轮：渲染服务预热必须避开启动窗口——启动 2.5s 就 warm 时，
         # 冷 webpack 缓存的全量打包（重 CPU/IO）正好砸在媒体挂载上，用户实测
         # "整个视频层黑屏、约两分钟才开始播放"。改为工程打开确认含特效字幕

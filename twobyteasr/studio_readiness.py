@@ -91,6 +91,17 @@ class StudioReadiness(QObject):
             self.profile['stages_ms'][name] = round((time.perf_counter()-self.started)*1000, 3)
             self.bar.setValue(len(self.completed))
 
+    def _set_stage_label(self, stage: str) -> None:
+        """阶段文案带已用时间（用户要求：显示真实阶段，可附已用时间）。"""
+        try:
+            from .i18n import translate, current_language
+            language = current_language()
+        except Exception:
+            language = "zh"
+        elapsed = time.perf_counter() - self.started
+        text = translate(str(stage), language) if language != "zh" else str(stage)
+        self.label.setText(f"{text} · {elapsed:.1f}s")
+
     def begin(self, path, *, skip_dirty_guard=False):
         page = self.page
         path = str(Path(path).resolve())
@@ -207,11 +218,13 @@ class StudioReadiness(QObject):
         try:
             if self.steps is not None:
                 if self.next_stage == '准备播放器' and not self.player_ready:
+                    # 等待播放器进程时保持已用时间跳动（动画不僵死）。
+                    self._set_stage_label(self.next_stage or '准备播放器')
                     return
                 try:
                     stage = next(self.steps)
                     self.next_stage = stage
-                    self.label.setText(str(stage))
+                    self._set_stage_label(str(stage))
                     self.overlay.raise_()
                     return
                 except StopIteration:
@@ -252,7 +265,7 @@ class StudioReadiness(QObject):
                 self.mark('首屏绘制')
             pending = [x for x in self.TASKS if x not in self.completed]
             if pending:
-                self.label.setText(pending[0])
+                self._set_stage_label(pending[0])
                 return
             self.active, self.ready = False, True
             self.loaded_file_identity = self.requested_file_identity

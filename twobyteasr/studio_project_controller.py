@@ -641,6 +641,9 @@ class StudioProjectController:
         if not restored_workspace_sizes:
             page._apply_default_workspace_layout()
         mark_hydration("layout_restore")
+        # 2026-09-19 进工程提速轮：布局恢复是单块最大的主线程阶段（实测 ~700ms），
+        # 在其后插入 yield 让就绪门有机会重绘进度/阶段，避免"只剩一个不动的转圈"。
+        yield '恢复界面布局'
         yield '准备字幕'
         saved_cue_id = str(studio_state.get("last_selected_cue") or "")
         valid_cue_ids = {cue.id for cue in project.cues}
@@ -650,6 +653,8 @@ class StudioProjectController:
                 else (project.cues[0].id if project.cues else "")
         )
         mark_hydration("cue_selection")
+        # 选中/可见窗/播放头恢复是第二大的单块主线程阶段（实测 ~450ms），同样切块。
+        yield '恢复播放位置'
         duration = project.media.duration_ms or max(
             (cue.end_ms for cue in project.cues), default=60_000
         )
@@ -754,18 +759,35 @@ class StudioProjectController:
                         restore_seconds = restore_source_seconds(
                             sequence_of(project), playhead_ms
                         )
+                    page._studio_trace(
+                        "MEDIA_RESTORE_SEEK",
+                        playhead_ms=playhead_ms,
+                        restore_seconds=restore_seconds,
+                        sequence=sequence_of(project).id if hasattr(sequence_of(project), "id") else "",
+                        media_path=str(playable_source),
+                    )
                     page.video.load(playable_source, "", start_seconds=restore_seconds)
                 page._studio_mark_startup_milestone("MPV_FILE_LOADED", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))
                 page._studio_trace("P74C_T4_MPV_PATH", media_path=str(getattr(page.video, "_media_path", "") or project.media.path))
                 page._preview_timer.start(0)
                 if hasattr(page, "_reload_edit_playback"):
-                    page._reload_edit_playback()
+                    with self._studio_operation(
+                        "post_open_reload_edit_playback",
+                        project_id=project_id,
+                        media_path=str(project.media.path or ""),
+                    ):
+                        page._reload_edit_playback()
                 # Bind the actual project media graph immediately.  This is
                 # especially important for audio-only projects: without the
                 # first target resolution MpvCanvas keeps its video startup
                 # gate and the timeline never adopts mpv's audio time-pos.
                 if hasattr(page, "_sync_multitrack_preview_at"):
-                    page._sync_multitrack_preview_at(playhead_ms)
+                    with self._studio_operation(
+                        "post_open_multitrack_sync",
+                        project_id=project_id,
+                        media_path=str(project.media.path or ""),
+                    ):
+                        page._sync_multitrack_preview_at(playhead_ms)
             except Exception as exc:
                 page.relink_button.setVisible(True)
                 page.save_state.setText("媒体加载失败 · 工程仍已打开")
