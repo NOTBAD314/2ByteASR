@@ -6955,18 +6955,24 @@ class MainWindow(QWidget):
             if problems:
                 self.action_status.setObjectName("statusWarn")
                 pending = ", ".join(translate(item, language) for item in dict.fromkeys(problems))
-                self.action_status.setText(
-                    f"⚠ Recognition plan needs attention: {pending}"
-                    if language == "en"
-                    else f"⚠ 识别方案待处理：{'、'.join(dict.fromkeys(problems))}"
-                )
+                if language == "en":
+                    text = f"⚠ Recognition plan needs attention: {pending}"
+                elif language == "ja":
+                    text = "⚠ " + translate("识别方案待处理：", language) + "・".join(
+                        translate(item, language) for item in dict.fromkeys(problems)
+                    )
+                else:
+                    text = f"⚠ 识别方案待处理：{'、'.join(dict.fromkeys(problems))}"
+                self.action_status.setText(text)
             else:
                 self.action_status.setObjectName("statusGood")
-                self.action_status.setText(
-                    f"✔ Recognition plan and {glossary_count} term libraries are ready"
-                    if language == "en"
-                    else f"✔ 识别方案与 {glossary_count} 个词库已就绪"
-                )
+                if language == "en":
+                    text = f"✔ Recognition plan and {glossary_count} term libraries are ready"
+                elif language == "ja":
+                    text = "✔ " + translate("识别方案与 {n} 个词库已就绪", language).replace("{n}", str(glossary_count))
+                else:
+                    text = f"✔ 识别方案与 {glossary_count} 个词库已就绪"
+                self.action_status.setText(text)
             self.action_status.style().unpolish(self.action_status)
             self.action_status.style().polish(self.action_status)
         self._refresh_glossary_chips()
