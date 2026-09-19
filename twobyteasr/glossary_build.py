@@ -232,11 +232,11 @@ _TITLE_ATTR = re.compile(r'title="([^"]{2,16})"')
 
 # covers → 确定性种子的类别：关键词式（模型常无视 enum 返回"代理人/音擎"等中文）
 _COVERS_KEYWORD_CATEGORY = (
-    (("character", "角色", "代理", "人物"), ("character", "角色")),
+    (("character", "角色", "代理", "人物", "干员"), ("character", "角色")),
     (("weapon", "音擎", "武器", "驱动盘"), ("equipment", "装备")),
     (("item", "材料", "道具"), ("item", "物品")),
     (("skill", "技能"), ("skill", "技能")),
-    (("enem", "boss", "敌人"), ("boss", "Boss")),
+    (("enem", "boss", "敌人", "敌方"), ("boss", "Boss")),
     (("location", "地点", "区域"), ("location", "地点")),
     (("mechanic", "机制", "玩法"), ("mechanic", "机制")),
     (("bangboo", "邦布"), ("item", "物品")),
@@ -1137,8 +1137,15 @@ def run_full_library_update(
         covers = str(catalog.get("covers") or "")
         key, label = _covers_seed_category(covers)
         site = guess_site_from_catalog(url, str(catalog.get("title") or ""), covers)
-        cat_titles = [f"Category:{label}"] if label != "其他" else []
+        # 分类名优先用站点原生词汇（终末地=干员/绝区零=代理人/原神=角色），
+        # 其次我们的类别标签，最后游戏根分类；逐个尝试取成员最多者。
+        cat_titles: list[str] = []
+        if covers and covers not in {"misc", "wordlist"}:
+            cat_titles.append(f"Category:{covers}")
+        if label != "其他":
+            cat_titles.append(f"Category:{label}")
         cat_titles.append(f"Category:{game_name}")
+        cat_titles = list(dict.fromkeys(cat_titles))
         member_names: list[str] = []
         used_category = ""
         for cat_title in cat_titles[:3]:
