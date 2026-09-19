@@ -148,21 +148,29 @@ def test_set_last_selected_roundtrip(tmp_path):
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _session_settings_isolation(tmp_path_factory):
+    """会话级 settings 根重定向（不恢复）。
+
+    dev 模式 settings 根=仓库根；且控件销毁（deleteLater/processEvents，
+    pytest teardown 之后）存在尽力而为的 settings 保存者——若 patch 在
+    teardown 撤销，收尾写入会落到真实 2byteasr_settings.json（HEAD 里的
+    历史测试值即此机制所留）。因此整个测试进程生命周期内把根钉在 tmp。
+    """
+    import twobyteasr.settings as settings_module
+
+    redirected_root = tmp_path_factory.mktemp("settings-root")
+    settings_module.stable_settings_root = lambda: redirected_root
+    yield
+    # 故意不恢复：进程即将退出，收尾写入也应落在 tmp。
+
+
 @pytest.fixture()
 def isolated_main_window(monkeypatch, tmp_path):
     _ensure_app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     import subtitle_core as legacy
     import twobyteasr.ui as ui_module
-
-    def fake_save(settings, project_root=None):
-        target = tmp_path / "isolated-settings.json"
-        target.write_text(json.dumps(settings, ensure_ascii=False), encoding="utf-8")
-        return settings, str(target), []
-
-    # 双入口都要拦：ui.py 与 subtitle_core.py 各自绑定了同名函数。
-    monkeypatch.setattr(ui_module, "save_runtime_settings", fake_save)
-    monkeypatch.setattr(legacy, "save_runtime_settings", fake_save)
 
     original_settings = copy.deepcopy(legacy.RUNTIME_SETTINGS)
     original_globals = {
