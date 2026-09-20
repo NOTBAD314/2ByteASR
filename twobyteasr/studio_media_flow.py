@@ -348,9 +348,11 @@ class StudioMediaFlowMixin:
             )
         except Exception:
             pass
-        self.timeline.set_playhead(0)
+        if self.timeline.playhead_ms != 0:
+            self.timeline.set_playhead(0)
         try:
-            self.timeline.set_visible_window(0, self.timeline.visible_duration_ms)
+            if self.timeline.visible_start_ms != 0:
+                self.timeline.set_visible_window(0, self.timeline.visible_duration_ms)
         except Exception:
             pass
         self._studio_trace("PLAYER_INITIAL_SEEK", target=0, reason=reason)
@@ -471,6 +473,9 @@ class StudioMediaFlowMixin:
             else "ambiguous" if len(result.xml_candidates) > 1 else "none"
         )
         if pending_mode == "primary":
+            first_media = not getattr(project, "media_pool", None) and not any(
+                getattr(track, "clips", None) for track in getattr(project, "video_tracks", ())
+            )
             with state_for(project).transaction(
                 project,
                 action_id="media_ingest_ready",
@@ -627,7 +632,13 @@ class StudioMediaFlowMixin:
         self._set_media_ingest_state("READY")
         self._sync_video_empty_state()
         try:
-            self.video.load(media.path, "")
+            if first_media:
+                # 首媒体：播放头归零 + 原子 loadfile(start=0)。裸 load 后再补 seek
+                # 会撞 mpv 异步初始化（seek 可能被静默吞掉），start 选项一次到位。
+                self._reset_playhead_for_first_media(reason="primary_first_media")
+                self.video.load(media.path, "", start_seconds=0.0)
+            else:
+                self.video.load(media.path, "")
             # Resolve the media graph now so an audio-only source selects the
             # mpv audio clock before the first play request.
             self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
