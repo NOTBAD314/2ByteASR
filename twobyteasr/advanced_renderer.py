@@ -560,25 +560,6 @@ def compile_composition_data(
 ) -> dict[str, object]:
     start_ms = round(start_seconds * 1000)
     end_ms = start_ms + round(duration_seconds * 1000)
-    # 2026-09-19：抢话字幕自动分层——与 native ASS 共用同一 stacking 模块
-    # 与同一测量源（resolved caption），导出 overlay 与预览布局一致。
-    from .subtitle_stacking import compute_stack_layout
-
-    def _window_payload(cue):
-        payload = recipe_payload_for_cue(project, cue)
-        return payload if payload and route_recipe(payload).engine == "remotion" else None
-
-    window_cues = [
-        cue for cue in project.cues
-        if cue.end_ms > start_ms and cue.start_ms < end_ms and _window_payload(cue)
-    ]
-    stack_layout = compute_stack_layout(
-        window_cues,
-        resolve_one=lambda cue: build_visual_cue_snapshot(
-            project, cue.id, width=width, height=height, fps=fps,
-        ).resolved_caption,
-        play_res_y=height,
-    )
     recipes: dict[str, object] = {}
     cues = []
     for cue in project.cues:
@@ -594,17 +575,6 @@ def compile_composition_data(
         # recipes 键按样式共享，保持无偏移的样式定义；偏移只进 per-cue visual。
         if cue.style_id not in recipes:
             recipes[cue.style_id] = visual
-        stack_offset = stack_layout.offset_for(cue.id)
-        if stack_offset:
-            # 偏移是显示布局结果：只改下发 snapshot 的 positionY，不写回
-            # 用户样式/recipe。底锚(anchorY=1)上移=减 y。
-            visual = deepcopy(visual)
-            layout = dict(visual.get("layout") or {})
-            base_y = layout.get("positionY")
-            if base_y is not None:
-                layout["positionY"] = round(max(4.0, float(base_y) - stack_offset), 1)
-            layout["stackOffset"] = round(stack_offset, 1)
-            visual["layout"] = layout
         cues.append({
             "id": cue.id,
             "text": snapshot.text,

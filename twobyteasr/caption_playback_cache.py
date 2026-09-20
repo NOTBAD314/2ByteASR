@@ -41,7 +41,7 @@ def materialize_caption_project(revision):
         effects=thaw_json(revision.effects), style_recipes=thaw_json(revision.style_recipes),
         generation_metadata=thaw_json(revision.generation_metadata) or {},
         studio_state=thaw_json(revision.studio_state) or {},
-        render_settings={'play_res_x':revision.play_res_x, 'play_res_y':revision.play_res_y})
+        render_settings={'play_res_x':revision.play_res_x, 'play_res_y':revision.play_res_y, '_cue_domain':'timeline'})
     return project
 
 
@@ -55,6 +55,9 @@ def basic_caption(project, cue_id, width, height, error):
         styles=[SubtitleStyle('preview-fallback', '基础预览')],
         cues=[StudioCue(cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id, 'preview-fallback')])
     snapshot = build_visual_cue_snapshot(basic, cue.id, width=width, height=height)
+    from .subtitle_stacking import project_stack_layout
+    offset=project_stack_layout(project).offset_for(cue_id)
+    if offset:snapshot=replace(snapshot,position_y=snapshot.position_y-offset)
     return PreparedCaption(snapshot, snapshot.stable_hash(), RecipeRoute('native', ()), preview_error=error)
 
 

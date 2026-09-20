@@ -65,6 +65,7 @@ STUDIO_COMMANDS = {
     "find_replace": ("批量替换字幕文字", "Ctrl+H"),
     "mark_in": ("设置入点", "I"),
     "mark_out": ("设置出点", "O"),
+    "save_current_frame": ("保存当前帧", "Ctrl+Alt+F"),
     "add_marker": ("添加时间轴标记", "Shift+M"),
     "add_io_candidate": ("将 I/O 加入剪辑候选", "Shift+I"),
 }

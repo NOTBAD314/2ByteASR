@@ -50,6 +50,15 @@ def test_legacy_cut_recovers_only_exact_unambiguous_mapping():
     assert '后段' not in [c.text for c in projected_cues(p)]
 
 
+def test_authored_cue_id_can_contain_fragment_separator():
+    p=recognition_project()
+    p.cues[1].id='authored#sentence'
+    before=signature(p)
+    store_sequence(p,split_at_playhead(sequence_of(p),10000))
+    assert signature(p)==before
+    assert projected_cues(p)[1].id=='authored#sentence'
+
+
 def test_descendant_can_move_and_repeated_source_is_not_multiplied():
     p = recognition_project()
     seq = split_at_playhead(sequence_of(p),10000)
@@ -114,4 +123,22 @@ def test_export_ui_independent_marks_and_pre_submit_gate(tmp_path,monkeypatch):
     assert not ui.export_button.isEnabled() and not ui.queue_button.isEnabled()
     import pytest
     with pytest.raises(ValueError):ui._job(tmp_path/'no.mp4')
+    ui.close()
+
+
+def test_export_does_not_require_expired_preview_generation(tmp_path,monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio_export_ui import StudioExportWorkspace
+    from twobyteasr.project_range import set_range
+    app=QApplication.instance() or QApplication([])
+    p=recognition_project();set_range(p,1000,2000)
+    ui=StudioExportWorkspace(p,str(tmp_path/'expired.ass'))
+    ui.directory.setText(str(tmp_path))
+    called=[]
+    def capture(output):
+        called.append(output)
+        raise ValueError('intentional test preflight stop')
+    monkeypatch.setattr(ui,'_job',capture)
+    ui._start()
+    assert called
     ui.close()

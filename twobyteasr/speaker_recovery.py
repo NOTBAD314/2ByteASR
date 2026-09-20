@@ -76,7 +76,7 @@ def candidate_snapshot(rows, retained=(), expected=0):
     from .speaker_organization import utterance_counts
     counts=utterance_counts(raw)
     sustained = {item["label"] for item in candidate_statistics(raw) if item["sustained"]}
-    pending = len(sustained) > 1 or bool(sustained - retained) or (expected > 0 and len(retained) != expected)
+    pending = len(labels)>1 or bool(sustained - retained) or (expected > 0 and len(retained) != expected)
     return {
         "version": 1, "raw_segments": raw,
         "roles": {label:('main' if counts.get(label,0)>10 else 'game') for label in labels},
@@ -190,7 +190,7 @@ def rebuild_selected_speakers(project, snapshot, roles):
     if not restored:
         raise ValueError("至少保留一个主要或背景标签。")
     unresolved = [item["label"] for item in candidate_statistics(state["raw_segments"])
-                  if item["sustained"] and roles[item["label"]] == "unconfirmed"]
+                  if roles[item["label"]] == "unconfirmed"]
     # An explicit label selection is final authority, including when an unrelated
     # candidate or the old expected-count hint is still unresolved. Never run the
     # Stage 5 span/count, host_priority, FireRed or confidence gates on this path.

@@ -15,6 +15,9 @@ from .studio_theme import studio_message_box
 class StudioEditAssemblyMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _save_current_frame(self):
+        self.frame_capture.save()
+
     def _mark_in(self) -> None:
         project = self.project
         if project is None:

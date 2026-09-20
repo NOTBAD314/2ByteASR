@@ -73,10 +73,23 @@ def test_sequential_cues_do_not_move():
     assert layout.offsets == {}
 
 
-def test_frame_graze_ignored():
+def test_even_one_frame_overlap_is_readable():
     a, b = cue("A", 10_000, 12_000), cue("B", 11_960, 14_000)  # 40ms overlap
     layout = compute_stack_layout([a, b], resolve_one=lambda c: FakeResolved(), play_res_y=1080)
-    assert layout.offsets == {}
+    assert layout.offset_for('B') > 0
+
+
+def test_native_worker_frozen_revision_supports_overlap():
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio_project import SubtitleProject,StudioMedia,StudioCue
+    from twobyteasr.studio_revisions import StudioRevisionStore
+    from twobyteasr.ass_compiler import compile_ass_revision
+    app=QApplication.instance() or QApplication([])
+    p=SubtitleProject(media=StudioMedia('sample.mp4',duration_ms=3000),cues=[
+        StudioCue('a',0,2000,'earlier'),StudioCue('b',1000,3000,'later')])
+    result=compile_ass_revision(StudioRevisionStore(p).render)
+    assert 'earlier' in result and 'later' in result
+    assert '\\pos(' in result
 
 
 def test_three_way_stack_is_monotonic():

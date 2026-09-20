@@ -131,37 +131,6 @@ class SceneRasterizer:
         prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
                              for key, p in prepared_cues)
 
-        active_prepared = [
-            (cue_id, prepared) for cue_id, prepared in prepared_cues
-            if prepared is not None and not isinstance(prepared, _FailedCaption)
-        ]
-        stack_layout = StackLayout({})
-        if len(active_prepared) > 1:
-            from types import SimpleNamespace
-
-            prepared_by_id = {cue_id: prepared for cue_id, prepared in active_prepared}
-            views = [
-                SimpleNamespace(
-                    start_ms=prepared.snapshot.start_ms,
-                    end_ms=prepared.snapshot.end_ms,
-                    id=cue_id,
-                )
-                for cue_id, prepared in active_prepared
-            ]
-            playres_y = next(
-                (float(prepared.snapshot.playres_y or 0) for _cid, prepared in active_prepared),
-                float(height),
-            ) or float(height)
-            try:
-                stack_layout = compute_stack_layout(
-                    views,
-                    resolve_one=lambda view: prepared_by_id[view.id].snapshot.resolved_caption,
-                    play_res_y=playres_y,
-                )
-            except Exception:
-                # Layout is optional presentation. An invalid sibling must not
-                # terminate the only foreground worker and hide every later cue.
-                stack_layout = StackLayout({})
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -171,14 +140,6 @@ class SceneRasterizer:
             if isinstance(prepared,FailedCaption):
                 row.update(status='failed',error=prepared.error);continue
             snapshot = prepared.snapshot
-            stack_offset = stack_layout.offset_for(cue_id)
-            if stack_offset and prepared.preview_error and not prepared.web:
-                snapshot = replace(
-                    snapshot,
-                    position_y=max(4.0, float(snapshot.position_y) - stack_offset),
-                )
-                prepared = replace(prepared, snapshot=snapshot,
-                                   snapshot_hash=snapshot.stable_hash())
             relative = max(0, milliseconds - snapshot.start_ms)
             row.update(snapshot_hash=prepared.snapshot_hash,
                        route='html' if prepared.web else prepared.route.engine,

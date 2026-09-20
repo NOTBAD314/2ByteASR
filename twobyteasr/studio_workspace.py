@@ -789,6 +789,28 @@ class StudioWorkspaceBuilder:
             lambda:page.timeline.playhead_ms, lambda ms:page._seek(ms/1000.0),
             page.undo_stack, page)
         timeline_layout.addWidget(page.project_range_bar)
+        page.auto_stacking_toggle=QCheckBox('字幕自动避让')
+        page.auto_stacking_toggle.setChecked(True)
+        page.auto_stacking_toggle.setToolTip('保持说话时间不变，把发生空间遮挡的字幕稳定上移；手动固定位置优先')
+        def toggle_stacking(checked):
+            if page.project:
+                page.project.studio_state['auto_subtitle_stacking']=bool(checked)
+                page._changed()
+        page.auto_stacking_toggle.toggled.connect(toggle_stacking)
+        def refresh_stacking():
+            if not page.project:return
+            from .subtitle_stacking import project_stack_layout
+            control=page.auto_stacking_toggle
+            control.blockSignals(True)
+            control.setChecked(page.project.studio_state.get('auto_subtitle_stacking',True))
+            control.blockSignals(False)
+            warnings=project_stack_layout(page.project).warnings
+            control.setText('字幕自动避让 ⚠' if warnings else '字幕自动避让')
+            control.setToolTip('\n'.join(warnings[:8]) if warnings else '发生遮挡的字幕稳定上移；手动固定位置优先。不会改动文字或时间。')
+        page.project_range_bar._timer.timeout.connect(refresh_stacking)
+        page.project_range_bar.layout().insertWidget(0,page.auto_stacking_toggle)
+        from .frame_export_ui import install_frame_button
+        install_frame_button(page,page.project_range_bar.layout())
         timeline_toolbar.setContentsMargins(12, 6, 10, 6)
         timeline_title = QLabel("时间轴")
         timeline_title.setObjectName("sectionTitle")

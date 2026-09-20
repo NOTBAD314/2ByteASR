@@ -932,6 +932,7 @@ class SubtitleStudioPage(
             "trim_end": lambda: self._trim_to_playhead("end"),
             "mark_in": self._mark_in,
             "mark_out": self._mark_out,
+            "save_current_frame": self._save_current_frame,
             "add_marker": self._add_timeline_marker,
             "add_io_candidate": self._add_io_candidate,
             "delete": self._delete_current,

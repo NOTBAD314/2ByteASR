@@ -1718,7 +1718,8 @@ class StudioExportWorkspace(QWidget):
                                      ((start or 0) + effective_duration) * 1000)
             health = getattr(self.project, '_media_availability', {})
             require_available({p: health[p] for p in sources if p in health})
-            if not ass.is_file(): raise FileNotFoundError(f"字幕文件不存在：{ass}")
+            # Preview generations are disposable and may already have been
+            # removed after a text/style edit. _job writes its own frozen ASS.
             if not self.ffmpeg.is_file(): raise FileNotFoundError(f"FFmpeg 不存在：{self.ffmpeg}")
             target.directory.mkdir(parents=True, exist_ok=True)
             if not target.directory.is_dir(): raise NotADirectoryError(f"输出目录无效：{target.directory}")
@@ -1784,16 +1785,19 @@ class StudioExportWorkspace(QWidget):
         self._move_preview_to_render(); self.pages.setCurrentWidget(self.exporting_page)
         if self._preview_widget and callable(getattr(self._preview_widget, "set_paused", None)): self._preview_widget.set_paused(True)
         self._confirm_export_preferences()
+        submitted_project=self._export_project
+        submitted_job=job
+        submitted_advanced=self._advanced_route
         def worker():
             try:
-                if self._advanced_route:
+                if submitted_advanced:
                     result = AdvancedRendererBackend().render(
-                        self._export_project, self.ffmpeg, self._last_job, progress=self._progress,
+                        submitted_project, self.ffmpeg, submitted_job, progress=self._progress,
                         cancelled=self._cancelled.is_set, trace=self._export_trace,
                     )
                 else:
                     result = run_render_job(
-                        self.ffmpeg, self._last_job, progress=self._progress,
+                        self.ffmpeg, submitted_job, progress=self._progress,
                         cancelled=self._cancelled.is_set, trace=self._export_trace,
                     )
                 self.render_succeeded.emit(str(result))

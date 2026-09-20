@@ -44,10 +44,12 @@ def test_fragment_merge_restore_exact_cues_is_idempotent(tmp_path):
         cues=[StudioCue('main',0,2000,'人工主字幕','S01'),StudioCue('fragment',17000,17500,'人工短句','S08')])
     p.generation_metadata['speaker_recovery']=candidate_snapshot(raw,{'S01','S08'})
     p.generation_metadata['speaker_recovery']['allow_raw_recovery']=False
-    apply_automatic_candidate_policy(p)
-    assert [c.id for c in p.cues]==['main']
+    from twobyteasr.speaker_organization import apply_new_project_policy
+    apply_new_project_policy(p)
+    assert [c.id for c in p.cues]==['main','fragment']
+    assert {c.speaker_id for c in p.cues}=={'SUBTITLES'}
     state=p.generation_metadata['speaker_recovery']
-    assert state['ignored_cue_count']==1
+    assert len(state['cue_cache']['S08'])==1
     roles={'S01':'main','S08':'merge:S01'}
     merged=rebuild_selected_speakers(p,state,roles)
     assert [(c.id,c.text,c.speaker_id) for c in merged.cues]==[('main','人工主字幕','S01'),('fragment','人工短句','S01')]

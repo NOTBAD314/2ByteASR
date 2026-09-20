@@ -11,12 +11,11 @@ from .export_validation import record_completion, publish_output, notify_after_p
 
 def static_graph_project(project):
     from .advanced_renderer import split_renderer_cues
-    from .static_caption_contract import shared_static_recipe
+    from .static_caption_contract import shared_static_cue
     _, advanced=split_renderer_cues(project)
     if not advanced: return False
     for cue in advanced:
-        r=project.style_recipes.get(cue.style_id,{})
-        if cue.effect_id not in ('','none') or not shared_static_recipe(r):return False
+        if not shared_static_cue(project,cue):return False
     return True
 
 

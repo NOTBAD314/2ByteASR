@@ -92,6 +92,18 @@ def test_derived_fill_style_id_still_routes_advanced():
     assert [item["id"] for item in payload["cues"]] == ["adv"]
 
 
+def test_generated_no_motion_id_uses_shared_static_pixels():
+    from twobyteasr.static_caption_export import static_graph_project
+    p=SubtitleProject(media=StudioMedia('sample.mp4',duration_ms=2000),
+        cues=[StudioCue('a',0,2000,'STATIC',style_id='cyber-scope-example',effect_id='generated-motion')])
+    recipe=_cyberpunk_recipe();recipe['motion']={};recipe['background']={'enabled':False};recipe['effects']={}
+    p.style_recipes['cyber']=recipe
+    p.effects['generated-motion']={'entry':{'type':'none'},'exit':{'type':'none'}}
+    assert static_graph_project(p)
+    p.effects['generated-motion']['entry']={'type':'fade','duration':200}
+    assert not static_graph_project(p)
+
+
 def test_visual_design_graph_survives_into_remotion_composition_props():
     graph = comic_burst_graph()
     recipe = style_recipe_from_graph(graph)

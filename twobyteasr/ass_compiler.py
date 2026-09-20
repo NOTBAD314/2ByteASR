@@ -203,6 +203,7 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
     bilingual = bool(state.get("bilingual_mode")) if isinstance(state, Mapping) else False
     from .caption_frame_time import project_frame_rate
     if frame_rate is None:frame_rate=project_frame_rate(project)
+    from .subtitle_stacking import project_stack_layout
     return _compile_ass_records(
         cues=cues if cues is not None else project.cues,
         frame_rate=frame_rate,
@@ -213,6 +214,8 @@ def compile_ass(project: SubtitleProject, *, frame_rate=None, cues: Sequence[Any
         play_res_x=play_res_x,
         play_res_y=play_res_y,
         translations=translations if (bilingual and isinstance(translations, Mapping)) else None,
+        stacking_enabled=project.studio_state.get('auto_subtitle_stacking',True),
+        stack_offsets=project_stack_layout(project).offsets,
     )
 
 
@@ -237,6 +240,7 @@ def compile_ass_revision(revision: "SubtitleRenderRevision") -> str:
         play_res_x=revision.play_res_x,
         play_res_y=revision.play_res_y,
         translations=translations if (bilingual and isinstance(translations, Mapping)) else None,
+        stacking_enabled=state.get('auto_subtitle_stacking',True),
     )
 
 
@@ -251,6 +255,8 @@ def _compile_ass_records(
     play_res_y: int,
     translations: Mapping[str, str] | None = None,
     frame_rate=None,
+    stacking_enabled=True,
+    stack_offsets=None,
 ) -> str:
     styles = sorted(styles, key=lambda item: (item.id != "default", item.id))
     known_styles = {style.id for style in styles}
@@ -279,7 +285,13 @@ def _compile_ass_records(
         cues,
         resolve_one=lambda cue: resolved_captions[cue.id],
         play_res_y=play_res_y,
+        play_res_x=play_res_x,
+        enabled=stacking_enabled,
+        effect_for=lambda cue:effects.get(cue.effect_id,{}),
     )
+    if stack_offsets is not None:
+        from .subtitle_stacking import StackLayout
+        stack_layout=StackLayout(stack_offsets)
     cue_styles = {}
     lines.extend(_style_line(style) for style in styles)
     for cue in cues:

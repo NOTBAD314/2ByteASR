@@ -185,6 +185,7 @@ def project_recognized_cues(project, *, domain):
         # two copies would repeat the whole text and inflate export counts.
         return sorted(copy.deepcopy(project.cues),key=lambda c:(c.start_ms,c.end_ms,c.id))
     output = []
+    owners = {}
     for cue in project.cues:
         # Cues authored in the result project share its captured timeline.
         hit = False
@@ -208,15 +209,18 @@ def project_recognized_cues(project, *, domain):
                     item.start_ms = round(seg.timeline_in_ms+(left-seg.source_in_ms)/rate)
                     item.end_ms = round(seg.timeline_in_ms+(right-seg.source_in_ms)/rate)
                 output.append(item)
+                owners[id(item)] = cue.id
                 hit = True
         # Audio-only / gaps in V1: authored cue remains in timeline time.
         if not hit and (not previous or same_mapping):
-            output.append(copy.deepcopy(cue))
+            item = copy.deepcopy(cue)
+            output.append(item)
+            owners[id(item)] = cue.id
     # A pure cut must not restart a crossing sentence at the cut. Join only
     # contiguous fragments of one canonical cue; never rewrite authored data.
     grouped = {}
     for item in output:
-        grouped.setdefault(item.id.split('#',1)[0], []).append(item)
+        grouped.setdefault(owners[id(item)], []).append(item)
     joined = []
     originals = {c.id:c for c in project.cues}
     for canonical_id, pieces in grouped.items():

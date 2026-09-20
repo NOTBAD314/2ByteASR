@@ -330,7 +330,7 @@ class SpeakerManagerDialog(QDialog):
             return
         table = self.candidate_table
         for col in (4, 5):
-            holders=[table.cellWidget(row,col) for row in range(table.rowCount())]
+            holders=[table.cellWidget(row,col) for row in range(table.rowCount()) if table.cellWidget(row,col) is not None]
             needed=max((max(h.sizeHint().width(),h.content_control.minimumWidth()+16) for h in holders),default=0)
             # QSS item padding is outside the cellWidget geometry. Header's
             # resize-to-contents omits this inset, which clipped text/centering.
@@ -338,6 +338,7 @@ class SpeakerManagerDialog(QDialog):
         option = QStyleOptionViewItem()
         option.initFrom(table)
         for row in range(table.rowCount()):
+            if any(table.cellWidget(row,col) is None for col in (4,5)):continue
             index = table.model().index(row, 3)
             hint = table.itemDelegateForColumn(3).sizeHint(option, index).height()
             controls = max(max(table.cellWidget(row,col).sizeHint().height(),
