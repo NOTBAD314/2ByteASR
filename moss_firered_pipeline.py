@@ -4111,21 +4111,39 @@ def process_media(
             moss_payload = run_moss_stage()
     stage_index = 3
 
-    if primary_backend == "api" and getattr(runtime_context, "speaker_source", "provider") == "moss":
+    from twobyteasr.speaker_evidence import needs_moss_speakers
+    speaker_processing = {"mode": getattr(runtime_context, 'speaker_source', 'provider'), "status": "provider"}
+    if primary_backend == "api" and needs_moss_speakers(speaker_processing['mode'], moss_payload.get('references', [])):
         audit_branch("moss_speaker_timeline")
         speaker_started = time.perf_counter()
         print("   [说话人来源] API 提供文字；MOSS 运行完整转写与分离（非轻量纯分离模式）。")
-        speaker_payload = legacy.run_timed_stage(3, stage_total, "MOSS 说话人时间轴（完整模型）", "GPU",
-            lambda: legacy.run_cached_stage("moss", cache_context,
-                lambda: transcribe_moss_global(media_path, shared_audio, legacy, cache_context),
-                should_cache=lambda value: bool(value.get("segments")), extra_signature=moss_signature))
-        save_speaker_evidence(speaker_audit_root, "moss-original", speaker_payload)
-        references = fuse_moss_speakers(moss_payload.get("references", []), speaker_payload.get("segments", []))
-        moss_payload["references"] = references
-        moss_payload["segments"] = [{k:row[k] for k in ("start","end","text","speaker")} for row in references]
-        save_speaker_evidence(speaker_audit_root, "hybrid", references)
+        save_speaker_evidence(speaker_audit_root, 'api-before-diarization', moss_payload)
+        try:
+            speaker_payload = legacy.run_timed_stage(3, stage_total, "MOSS 说话人时间轴（完整模型）", "GPU",
+                lambda: legacy.run_cached_stage("moss", cache_context,
+                    lambda: transcribe_moss_global(media_path, shared_audio, legacy, cache_context),
+                    should_cache=lambda value: bool(value.get("segments")), extra_signature=moss_signature))
+            if not speaker_payload.get('segments'):
+                raise RuntimeError('MOSS 未返回可用的说话人时间轴')
+            save_speaker_evidence(speaker_audit_root, "moss-original", speaker_payload)
+            references = fuse_moss_speakers(moss_payload.get("references", []), speaker_payload.get("segments", []))
+            moss_payload["references"] = references
+            moss_payload["segments"] = [{k:row[k] for k in ("start","end","text","speaker")} for row in references]
+            save_speaker_evidence(speaker_audit_root, "hybrid", references)
+            speaker_processing['status'] = 'completed'
+        except Exception as exc:
+            from twobyteasr.service import CancelledError
+            if isinstance(exc, CancelledError):
+                raise
+            if runtime_context.cancellation_token:
+                runtime_context.cancellation_token.raise_if_cancelled()
+            message = f'说话人分离失败，已保留 API 文字。请在模型工坊检查 MOSS 环境后，以相同设置重试识别（可复用文字缓存）。原因：{exc}'
+            print('   [警告] ' + message)
+            legacy.add_review_item(0, '说话人分离失败', message, priority=3)
+            speaker_processing.update(status='failed', error=message)
         legacy.record_run_event("speaker_source", text_source="api", speaker_source="moss",
-            input_path=media_path, audio_seconds=audio_seconds, elapsed_seconds=time.perf_counter()-speaker_started)
+            input_path=media_path, audio_seconds=audio_seconds, elapsed_seconds=time.perf_counter()-speaker_started,
+            processing=speaker_processing)
 
     # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
     # This is project evidence, independent of Stage 9 cache identities.
@@ -4133,6 +4151,9 @@ def process_media(
     runtime_context.speaker_recovery = candidate_snapshot(
         moss_payload.get("segments", []), (), runtime_context.expected_speakers,
     ) if moss_payload.get("segments") else {}
+    runtime_context.speaker_recovery['processing'] = speaker_processing
+    if speaker_processing.get('status') == 'failed':
+        runtime_context.speaker_recovery['needs_confirmation'] = True
     if not moss_payload.get("segments"):
         raise RuntimeError(f"{primary_backend} 主力转写没有生成可用片段。")
 
@@ -4654,6 +4675,11 @@ def process_media(
         runtime_context.speaker_recovery = candidate_snapshot(
             raw_candidates, {segment.speaker for segment in segments}, runtime_context.expected_speakers,
         )
+        # Refresh candidate roles without discarding the actual diarization
+        # execution/failure receipt captured before downstream timing stages.
+        runtime_context.speaker_recovery['processing'] = speaker_processing
+        if speaker_processing.get('status') == 'failed':
+            runtime_context.speaker_recovery['needs_confirmation'] = True
         if runtime_context.speaker_recovery["needs_confirmation"]:
             legacy.add_review_item(
                 0.0, "说话人需要确认", "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。", priority=3,

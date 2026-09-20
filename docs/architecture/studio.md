@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-20 导出边界：`export_timeline` 从公共工程域投影构建独立字幕快照，源域预览 ASS 不可进入成片。`export_filtergraph` 对默认几何且不重叠的片段一次解码/滤镜/最终编码，复用音频图；不适配的图保留 `video_export` 光栅合成。`export_progress` 统一工作量总进度，`export_preview` 复用真实合成/编码缩略帧与最新帧邮箱；文件完整校验发布后才到 100%。`export_preferences` 精确迁移旧占位后缀，QSettings `render/preferences_v1` 仅在确认导出/入队后保存策略和前后缀，单次文件名不保存，工程 `render_settings.export_preferences` 可覆盖。见 [ADR0044](../adr/0044-export-timeline-snapshot-and-direct-filtergraph.md)。
+
 ## 2026-09-18 II · 8x 播放回归修复
 
 **速度迁移（P0 根因）**：`switch_media_at_async`/`load()` 换绑后显式 `post_set_speed(self._playback_rate)`——mpv 控制器跨工程 reload 存活且 loadfile 不重置 speed，识别前 2x 残留对上重载后 1x 传输层就是"UI 1x 画面 N x"+追随器纠偏风暴（日志实测 2.0→163x 失控）。**时间域属性化**：canvas `_playback_time_domain`（source|content），`_preview_media_path` 绑定与 `_maybe_apply_av_sync_map` 双点设置；proxy=content 恒等（绝不二次过洞映射=§5 双映射防线），original/optimized=source 过 AVSyncMap。**[SeekTrace]**：程序 seek 记 reason/project_target/mapped_media_target/source/time_domain/duration/clamped/blocked；NaN/None 输入（**Python `max(0.0,nan)=0.0` 陷阱，先于钳位检查**）与非零目标的负映射→阻断+暂停+记录，绝不 seek(0)；超时长钳到 duration。**[PlaybackClockDebug]**：PlaybackPerf 10s 窗口读 mpv 实际 speed，与 UI 传输速率差>0.06 即点名。

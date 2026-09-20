@@ -507,7 +507,7 @@ def run_media_queue(
                         report_json_path=report_json if os.path.isfile(report_json) else "",
                         report_text_path=report_text if os.path.isfile(report_text) else "",
                         project_path=str(project_candidate) if not project_error and project_candidate.is_file() else "",
-                        error=('工程交付失败，字幕输出已保存，可从结果页恢复：'+project_error) if project_error else '',
+                        error=('工程交付失败，字幕输出已保存，可从结果页恢复：'+project_error) if project_error else str(runtime_context.speaker_recovery.get('processing', {}).get('error', '')),
                         elapsed_seconds=float(elapsed),
                     )
                     results.append(result)

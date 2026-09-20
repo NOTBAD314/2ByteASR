@@ -1323,8 +1323,9 @@ class AdvancedRendererBackend:
                     if seconds is not None:
                         payload["percent"] = f"{max(0.0, min(100.0, seconds / max(0.05, duration) * 100.0)):.3f}"
                     progress(payload)
-            composite_code, composite_log = _run_streaming_process(
-                composite, on_line=composite_line, cancelled=cancelled,
+            from .export_preview import run_streaming_with_preview
+            composite_code, composite_log = run_streaming_with_preview(
+                composite, job, _run_streaming_process, on_line=composite_line, cancelled=cancelled,
             )
             timings["ffmpeg_composite"] = time.perf_counter() - encode_started
             if composite_code != 0 or not partial.is_file() or partial.stat().st_size <= 0:

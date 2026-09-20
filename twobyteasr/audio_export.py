@@ -8,6 +8,13 @@ def capture_audio_mix(project):
 
 
 def audio_mix_arguments(ffmpeg, job, layers):
+    inputs, filters, label = compile_audio_mix(ffmpeg, job, layers)
+    if not label:
+        return ['-an']
+    return inputs+['-filter_complex_threads','1','-filter_complex',';'.join(filters),'-map',label,'-c:a','pcm_s16le']
+
+
+def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1):
     from .audio_engine import _atempo_chain
     from .studio_render import media_has_audio
     start = float(job.start_seconds or 0.)
@@ -25,7 +32,7 @@ def audio_mix_arguments(ffmpeg, job, layers):
             continue
         rate = layer['playback_rate']
         source_start = layer['source_in_ms']/1000 + (a-layer['timeline_in_ms']/1000)*rate
-        index = len(labels)+1  # rawvideo is input zero
+        index = len(labels)+input_offset
         inputs += (['-ss', f'{source_start:.6f}'] if source_start >= .25 else [])
         inputs += ['-t', f'{(b-a)*rate+(source_start if source_start < .25 else 0):.6f}', '-i', source]
         head = f'atrim=start={source_start:.6f},' if 0 < source_start < .25 else ''
@@ -37,7 +44,7 @@ def audio_mix_arguments(ffmpeg, job, layers):
             f'adelay={round((a-start)*48000)}S:all=1,asetpts=N/SR/TB[{label}]')
         labels.append(f'[{label}]')
     if not labels:
-        return ['-an']
+        return [], [], None
     filters.append(''.join(labels)+f'amix=inputs={len(labels)}:duration=longest:dropout_transition=0:normalize=0,'
                    f'apad,asetpts=N/SR/TB,atrim=duration={duration:.6f}[audio]')
-    return inputs+['-filter_complex_threads','1','-filter_complex',';'.join(filters),'-map','[audio]','-c:a','pcm_s16le']
+    return inputs, filters, '[audio]'

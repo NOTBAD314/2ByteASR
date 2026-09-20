@@ -441,6 +441,15 @@ class StudioExportWorkspace(QWidget):
         self.project_path = Path(project_path).resolve() if project_path else None
         self.ffmpeg = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
         self._settings = QSettings("2ByteASR", "2ByteASR")
+        try:
+            self._saved_export_preferences = json.loads(str(self._settings.value('render/preferences_v1', '{}')))
+        except (ValueError, TypeError):
+            self._saved_export_preferences = {}
+        if not isinstance(self._saved_export_preferences, dict):
+            self._saved_export_preferences = {}
+        overrides = project.render_settings.get('export_preferences', {})
+        if isinstance(overrides, dict):
+            self._saved_export_preferences.update(overrides)
         self._cancelled, self._running = threading.Event(), False
         self._worker, self._last_job = None, None
         self._last_failure, self._started_at, self._last_preview_sync_ms = "", 0.0, -10_000
@@ -474,6 +483,8 @@ class StudioExportWorkspace(QWidget):
         self._progress_clock = QTimer(self)
         self._progress_clock.setInterval(80)
         self._progress_clock.timeout.connect(self._tick_progress)
+        self._preview_lock = threading.Lock()
+        self._pending_export_preview = None
         self._advanced_route = False
 
     def _apply_workspace_theme(self) -> None:
@@ -619,20 +630,37 @@ class StudioExportWorkspace(QWidget):
         # Export actions stay reachable even when either column must scroll.
         footer.addLayout(self._export_actions)
         root.addLayout(footer)
-        QTimer.singleShot(0, self._preset_changed)
+        QTimer.singleShot(0, self._restore_export_preferences)
         return page
 
     def _file_settings(self, layout: QVBoxLayout) -> None:
         group, form = QGroupBox("文件"), QFormLayout()
         group.setLayout(form)
-        stem = Path(self.project.media.path).stem
-        suffix = str(self._settings.value("render/export_suffix", "_成片") or "_成片")
-        self.filename = field_width(QLineEdit(stem + suffix), "expanding", size="compact")
+        from .export_preferences import clean_affix
+        assets = {a.canonical_source for a in self.project.media_pool}
+        stem = str(self.project.studio_state.get('project_name') or (self.project_path.stem if self.project_path else '字幕视频')) if len(assets) > 1 else Path(self.project.media.path).stem
+        suffix = clean_affix(self._saved_export_preferences.get('suffix', self._settings.value('render/export_suffix', '')))
+        self.filename = field_width(QLineEdit(stem), "expanding", size="compact")
         self.filename.textChanged.connect(self._target_changed)
         form.addRow("文件名", self.filename)
+        affixes = QHBoxLayout()
+        self.filename_prefix = QLineEdit(str(self._saved_export_preferences.get('prefix', '')))
+        self.filename_suffix = QLineEdit(suffix)
+        self.filename_prefix.setPlaceholderText('前缀，例如 [NOTBAD]')
+        self.filename_suffix.setPlaceholderText('后缀，可留空')
+        self.filename_prefix.textChanged.connect(self._target_changed)
+        self.filename_suffix.textChanged.connect(self._target_changed)
+        affixes.addWidget(self.filename_prefix); affixes.addWidget(self.filename_suffix)
+        form.addRow('前后缀', affixes)
+        self.complete_name_preview = QLabel()
+        self.complete_name_preview.setWordWrap(True)
+        form.addRow('完整文件名', self.complete_name_preview)
         fallback = self.project_path.parent / "exports" if self.project_path else Path(self.project.media.path).parent
-        saved = str(self._settings.value("render/last_export_directory", "") or "")
-        self.directory = field_width(QLineEdit(saved if saved and Path(saved).is_dir() else str(fallback)), "expanding", size="compact")
+        saved = str(self._saved_export_preferences.get('directory') or self._settings.value("render/last_export_directory", "") or "")
+        valid_saved = bool(saved and Path(saved).is_dir() and _directory_is_writable(Path(saved)))
+        self.directory = field_width(QLineEdit(saved if valid_saved else str(fallback)), "expanding", size="compact")
+        if saved and not valid_saved:
+            self.directory.setToolTip('上次保存目录不存在或不可写，已回退到工程导出目录。')
         self.directory.textChanged.connect(self._target_changed)
         choose = QPushButton("选择")
         choose.clicked.connect(self._choose_directory)
@@ -1096,12 +1124,14 @@ class StudioExportWorkspace(QWidget):
         header_layout = QHBoxLayout(header); header_layout.setContentsMargins(22, 16, 22, 16)
         header_copy = QVBoxLayout()
         title = QLabel("2ByteASR 正在压制字幕视频"); title.setStyleSheet(f"font-family:{TITLE_FONT_STACK};font-size:23px;font-weight:{WEIGHT_SCALE['heavy']}")
-        header_copy.addWidget(title); header_copy.addWidget(QLabel("视频 1 / 1  ·  已完成 0 / 1"))
+        header_copy.addWidget(title)
+        self.elapsed_label = QLabel("已用时 00:00")
+        header_copy.addWidget(self.elapsed_label)
         header_layout.addLayout(header_copy, 1)
         self.render_percent = QLabel("…"); self.render_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.render_percent.setFixedSize(108, 78); self.render_percent.setObjectName("exportPercentBadge")
         header_layout.addWidget(self.render_percent); layout.addWidget(header)
-        self.progress = QProgressBar(); self.progress.setRange(0, 0); self.progress.setFixedHeight(16); layout.addWidget(self.progress)
+        self.progress = QProgressBar(); self.progress.setRange(0, 100); self.progress.setFixedHeight(16); layout.addWidget(self.progress)
         stages = QHBoxLayout(); self.render_stage_labels = []
         self._stage_specs = [
             (STAGE_PREPARE_PROJECT, "准备工程"),
@@ -1142,6 +1172,9 @@ class StudioExportWorkspace(QWidget):
         self.render_preview_layout = QVBoxLayout(self.render_preview_host); self.render_preview_layout.setContentsMargins(0, 0, 0, 0)
         self.render_preview = QLabel("正在准备当前处理画面"); self.render_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.render_preview.setObjectName("renderPreviewFallback"); self.render_preview_layout.addWidget(self.render_preview)
+        self.render_preview_time = QLabel("等待首个处理帧")
+        self.render_preview_time.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.render_preview_layout.addWidget(self.render_preview_time)
         body.addWidget(self.render_preview_host); body.setSizes([500, 840]); layout.addWidget(body, 1)
         footer = QHBoxLayout(); footer.addStretch(1)
         cancel = QPushButton("安全取消"); cancel.clicked.connect(self._cancel_export); cancel.setMinimumSize(150, 42); footer.addWidget(cancel)
@@ -1392,7 +1425,6 @@ class StudioExportWorkspace(QWidget):
         if not hasattr(self, "encoder"):
             return
         preset_id = str(self.preset.currentData() or "recommended")
-        self._settings.setValue("render/preset", preset_id)
         payload = self._preset_payload(preset_id)
         if payload and preset_id != "custom":
             self._apply_preset_payload(payload)
@@ -1465,12 +1497,53 @@ class StudioExportWorkspace(QWidget):
 
     def export_target(self) -> ExportTarget:
         directory = Path(self.directory.text().strip() or self.project.media.path).expanduser()
-        base = Path(self.filename.text().strip() or Path(self.project.media.path).stem + "_成片").name
+        from .export_preferences import output_basename
+        base = output_basename(self.filename.text().strip() or Path(self.project.media.path).stem,
+                               self.filename_prefix.text(), self.filename_suffix.text())
+        if hasattr(self, 'complete_name_preview'):
+            self.complete_name_preview.setText(base + '.' + str(self.extension.currentData() or 'mp4'))
         return ExportTarget(directory, base, str(self.extension.currentData() or "mp4"))
+
+    def _restore_export_preferences(self):
+        values = self._saved_export_preferences
+        if not values:
+            self._preset_changed()
+            return
+        # Restore dependency owners first, then encoder-dependent fields.
+        for name in ('extension', 'codec', 'encoder', 'quality', 'rate_control', 'resolution', 'fps',
+                     'audio', 'audio_bitrate', 'encoder_preset', 'profile', 'level', 'pixel_format', 'preset'):
+            if name not in values:
+                continue
+            widget = getattr(self, name)
+            value = tuple(values[name]) if name == 'resolution' else values[name]
+            index = widget.findData(value)
+            if index >= 0:
+                blocked = widget.blockSignals(name == 'preset')
+                widget.setCurrentIndex(index)
+                widget.blockSignals(blocked)
+            elif name == 'encoder':
+                self.actual_encoder_hint.setText('上次编码器当前不可用，已回退到自动选择。')
+        for name in ('quality_value','bitrate','max_bitrate','custom_resolution_width','custom_resolution_height','custom_fps','gop'):
+            if name in values:
+                getattr(self, name).setValue(int(values[name]))
+        self._target_changed()
+
+    def _confirm_export_preferences(self):
+        values = {name: getattr(self,name).currentData() for name in (
+            'extension','codec','encoder','quality','rate_control','resolution','fps','audio','audio_bitrate',
+            'encoder_preset','profile','level','pixel_format','preset')}
+        values.update({name: getattr(self,name).value() for name in (
+            'quality_value','bitrate','max_bitrate','custom_resolution_width','custom_resolution_height','custom_fps','gop')})
+        values.update(prefix=self.filename_prefix.text(), suffix=self.filename_suffix.text(), directory=self.directory.text())
+        self._settings.setValue('render/preferences_v1', json.dumps(values, ensure_ascii=False))
+        self._settings.setValue('render/export_suffix', values['suffix'])
+        self._settings.setValue('render/last_export_directory', values['directory'])
+        self._settings.setValue('render/preset', values['preset'])
+        self._settings.sync()
 
     def _choose_directory(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择导出目录", self.directory.text())
-        if path: self.directory.setText(path); self._settings.setValue("render/last_export_directory", path)
+        if path: self.directory.setText(path)
 
     def _render_settings(self) -> RenderSettings:
         codec, encoder = str(self.codec.currentData() or "h264"), self._resolved_encoder()
@@ -1521,11 +1594,16 @@ class StudioExportWorkspace(QWidget):
         import uuid
         cover_dir = studio_data_root()/'cache/export-completion'
         cover_dir.mkdir(parents=True, exist_ok=True)
+        from .export_timeline import write_export_ass
+        settings = self._render_settings()
+        export_ass = cover_dir / (uuid.uuid4().hex + '.ass')
+        self._export_project = write_export_ass(self.project, export_ass, fps=settings.fps or None)
         return RenderJob(
-            self.project.media.path, self.ass_path, str(output), self._render_settings(),
-            start_seconds=start, duration_seconds=duration, edit_segments=slices,
+            self.project.media.path, str(export_ass), str(output), settings,
+            start_seconds=start, duration_seconds=effective, edit_segments=slices,
             video_graph=capture_video_graph(self.project),
             completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
+            preview_callback=self._receive_export_preview,
         )
 
     def _start(self) -> None:
@@ -1587,6 +1665,16 @@ class StudioExportWorkspace(QWidget):
         job.completion_metadata.clear()
         job.completion_metadata['requested_started_monotonic'] = self._started_at
         self._has_composition_stage = False
+        from .export_filtergraph import simple_video_clips
+        from .export_progress import ExportProgress
+        from .export_media import identity_video_graph
+        self._has_composition_stage = bool(job.video_graph and not identity_video_graph(job.video_graph, job.media_path)
+            and (self._advanced_route or simple_video_clips(job.video_graph) is None))
+        self._work_progress = ExportProgress(effective_duration, raster=self._has_composition_stage, advanced=self._advanced_route)
+        with self._preview_lock:
+            self._pending_export_preview = None
+        self.render_preview.clear()
+        self.render_preview_time.setText('等待首个处理帧')
         self._cancelled.clear(); self._last_preview_sync_ms = -10_000
         self.processing_output.setText(f"输出：{output}")
         self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
@@ -1596,15 +1684,12 @@ class StudioExportWorkspace(QWidget):
         ))
         self._move_preview_to_render(); self.pages.setCurrentWidget(self.exporting_page)
         if self._preview_widget and callable(getattr(self._preview_widget, "set_paused", None)): self._preview_widget.set_paused(True)
-        stem = Path(self.project.media.path).stem
-        if target.base_name.startswith(stem):
-            suffix = Path(target.base_name).stem[len(stem):]
-            if suffix: self._settings.setValue("render/export_suffix", suffix)
+        self._confirm_export_preferences()
         def worker():
             try:
                 if self._advanced_route:
                     result = AdvancedRendererBackend().render(
-                        self.project, self.ffmpeg, self._last_job, progress=self._progress,
+                        self._export_project, self.ffmpeg, self._last_job, progress=self._progress,
                         cancelled=self._cancelled.is_set, trace=self._export_trace,
                     )
                 else:
@@ -1643,40 +1728,50 @@ class StudioExportWorkspace(QWidget):
         elapsed = parse_ffmpeg_out_time_seconds(data)
         if percent is None and elapsed is not None and stage in {STAGE_ENCODE, STAGE_MUX, ""}:
             percent = elapsed / max(0.05, self._range_seconds()[2]) * 100.0
-        encode_like = stage in {STAGE_ENCODE, STAGE_MUX, ""} and data.get("indeterminate") != "1"
-        if encode_like and percent is not None:
+        if percent is not None:
             self.progress_updated.emit(max(0, min(100, round(percent))), data)
         else:
             self.progress_updated.emit(-1, data)
 
     def _apply_progress(self, value: int, payload: dict) -> None:
         self._progress_payload = dict(payload)
-        self._progress_indeterminate = int(value) < 0 or str(payload.get("indeterminate")) == "1"
-        if not self._progress_indeterminate:
-            self._progress_target = max(self._progress_target, int(value))
+        from .export_progress import ExportProgress
+        if not hasattr(self, '_work_progress'):
+            self._work_progress = ExportProgress(self._range_seconds()[2], raster=payload.get('stage') == STAGE_COMPOSE_VIDEO)
+        overall, stage_percent = self._work_progress.update(payload)
+        self._progress_target = overall
+        self._stage_percent = stage_percent
+        self._progress_indeterminate = False
         if not self._progress_clock.isActive():
             self._progress_clock.start()
         self._paint_progress_copy(payload)
         self._tick_progress()
 
     def _tick_progress(self) -> None:
-        if self._progress_indeterminate:
-            if self.progress.maximum() != 0:
-                self.progress.setRange(0, 0)
-            self.render_percent.setText("…")
-            return
         if self.progress.maximum() != 100:
             self.progress.setRange(0, 100)
-        target = float(self._progress_target)
-        if self._progress_display < target:
-            self._progress_display = min(target, self._progress_display + max(0.6, (target - self._progress_display) * 0.22))
-        else:
-            self._progress_display = min(self._progress_display, target)
-        shown = int(self._progress_display)
+        self._progress_display = float(self._progress_target)
+        shown = int(self._progress_target)
         self.progress.setValue(shown)
         self.render_percent.setText(f"{shown}%")
-        if shown >= 100 and target >= 100:
+        if self._started_at:
+            seconds = max(0, time.monotonic()-self._started_at)
+            stale = max(0, time.monotonic()-self._work_progress.last_update)
+            self.elapsed_label.setText(f'已用时 {_clock(round(seconds*1000))}' + (f' · {int(stale)} 秒无新进度' if stale >= 15 else ''))
+        with self._preview_lock:
+            preview, self._pending_export_preview = self._pending_export_preview, None
+        if preview:
+            frame, milliseconds, phase = preview
+            self.render_preview.setPixmap(QPixmap.fromImage(frame).scaled(
+                self.render_preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self.render_preview_time.setText(f'{_clock(round(milliseconds), True)} · {phase}')
+            self._export_trace('processed_preview', {'project_ms': milliseconds, 'phase': phase})
+        if shown >= 100 or not self._running:
             self._progress_clock.stop()
+
+    def _receive_export_preview(self, image, milliseconds, phase):
+        with self._preview_lock:
+            self._pending_export_preview = (image, milliseconds, phase)
 
     def _paint_progress_copy(self, payload: dict) -> None:
         stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
@@ -1733,17 +1828,11 @@ class StudioExportWorkspace(QWidget):
             self.processing_info.setText(
                 message or f"当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。"
             )
-        processing_ms = round(elapsed*1000) + (self.in_ms if self.export_range.currentData() == "in_out" else 0)
-        if not self._preview_widget:
-            self.render_preview.setText(f"正在处理 {_clock(processing_ms, True)}\n播放器每秒同步一次当前压制位置")
-        if self._preview_widget and stage == STAGE_ENCODE and processing_ms - self._last_preview_sync_ms >= 1000:
-            self._last_preview_sync_ms = processing_ms; self._seek_preview(processing_ms)
-            controller = getattr(self._preview_widget, "controller", None)
-            muted = None
-            if controller is not None:
-                try: muted = float(controller.get_property("volume", 100.0) or 0.0) == 0.0
-                except (RuntimeError, TypeError, ValueError): pass
-            self._export_trace("preview_synced", {"out_time_ms": processing_ms, "muted": muted})
+        stage_percent = getattr(self, '_stage_percent', None)
+        stage_copy = f'{stage_percent:.2f}%' if stage_percent is not None else '计算中'
+        self.processing_time.setText(f'总进度 {int(self._progress_target)}% · {label} {stage_copy}')
+        if message:
+            self.processing_info.setText(message + (f' · {payload["fps"]} FPS' if payload.get('fps') else ''))
 
     def _set_pipeline_stage_state(self, states: tuple[str, ...], active: str, specs: list[tuple[str, str]] | None = None) -> None:
         specs = specs or self._visible_stage_specs()
@@ -1768,8 +1857,11 @@ class StudioExportWorkspace(QWidget):
         self.current_stage_title.setText(f"当前步骤  ·  {active} · 运行中")
 
     def _enqueue(self) -> None:
-        target = self.export_target(); self._settings.setValue("render/last_export_directory", str(target.directory))
-        try: get_render_queue(self.ffmpeg).enqueue(self._job(target.full_path)); self.status.setText(f"已加入队列：{target.full_path}")
+        target = self.export_target()
+        try:
+            get_render_queue(self.ffmpeg).enqueue(self._job(target.full_path))
+            self._confirm_export_preferences()
+            self.status.setText(f"已加入队列：{target.full_path}")
         except Exception as exc: self.status.setText(str(exc))
 
     def _show_success(self, path: str) -> None:
@@ -1893,7 +1985,8 @@ class StudioExportWorkspace(QWidget):
             except (RuntimeError, TypeError, ValueError):
                 self._preview_volume_before_export = None
         self.preview_host_layout.removeWidget(self._preview_widget)
-        self.render_preview.hide(); self.render_preview_layout.addWidget(self._preview_widget); self._preview_widget.show()
+        self.render_preview_layout.addWidget(self._preview_widget); self._preview_widget.hide()
+        self.render_preview.show()
 
     def _move_preview_to_setup(self) -> None:
         if not self._preview_widget or self.preview_host_layout.indexOf(self._preview_widget) >= 0: return

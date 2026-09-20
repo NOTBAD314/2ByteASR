@@ -118,6 +118,7 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     errors = output.with_suffix(".stderr")
     done = threading.Event()
     heartbeat = [time.monotonic()]
+    preview_at = 0.
     with errors.open("wb") as stderr:
         process = popen_hidden_subprocess(command, purpose="Studio media graph raster export",
                                           stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=stderr)
@@ -165,9 +166,14 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                     painter.end()
                 process.stdin.write(image.constBits())
                 heartbeat[0] = time.monotonic()
+                if job.preview_callback and heartbeat[0] - preview_at >= .5:
+                    preview_at = heartbeat[0]
+                    job.preview_callback(image.scaled(640, 360, Qt.AspectRatioMode.KeepAspectRatio,
+                        Qt.TransformationMode.SmoothTransformation), float(timeline_ms), '视频轨合成 · 字幕尚未烧录')
                 if progress and (index % max(1, round(fps)) == 0 or index == frame_count - 1):
                     progress(export_progress(STAGE_COMPOSE_VIDEO,
-                              message=f"合成视频轨 {index + 1}/{frame_count} 帧", percent=100 * (index + 1) / frame_count))
+                              message=f"合成视频轨 {index + 1}/{frame_count} 帧", percent=100 * (index + 1) / frame_count,
+                              frame=str(index+1), total_frames=frame_count, out_time_us=round(float(timeline_seconds-start)*1000000)))
             process.stdin.close()
             returncode = process.wait(timeout=60)
             if returncode:

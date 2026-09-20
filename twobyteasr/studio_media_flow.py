@@ -848,8 +848,12 @@ class StudioMediaFlowMixin:
         layout.addWidget(advanced)
 
         speaker_source = QComboBox()
-        speaker_source.addItem("说话人：使用转写接口结果（缺失或跨请求身份待确认）", "provider")
+        speaker_source.addItem("说话人区分：开启 · 接口不支持时自动补充 MOSS", "auto")
+        speaker_source.addItem("说话人区分：不额外分离 · 仅使用接口已有标签", "provider")
         speaker_source.addItem("说话人：MOSS · API 提供文字（额外运行完整 MOSS）", "moss")
+        from PySide6.QtCore import QSettings
+        speaker_preferences = QSettings('2ByteASR', '2ByteASR')
+        speaker_source.setCurrentIndex(max(0, speaker_source.findData(speaker_preferences.value('recognition/speaker_source', 'auto'))))
         speaker_source.setToolTip("混合方案会在本次时间轴音频上运行完整 MOSS 转写与分离；复用匹配缓存，不保证更快。")
         layout.addWidget(speaker_source)
 
@@ -1039,6 +1043,7 @@ class StudioMediaFlowMixin:
                 self.recognition_requested.emit(action, media_path, project_path)
                 return
             self._recognition_request_options = request_options()
+            speaker_preferences.setValue('recognition/speaker_source', speaker_source.currentData())
             self._recognition_started_at = perf_counter()
             # 四十二轮：识别转后台。①弹窗立即关闭（状态进左侧字幕列表芯片），
             # 否则 _start_run 预检分支的 QMessageBox 会被 ModalHost 盖住形成

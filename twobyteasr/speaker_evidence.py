@@ -37,13 +37,16 @@ def scope_request_speakers(rows, request_index, request_count):
 
 
 def fuse_moss_speakers(references, moss_rows):
-    """Keep API text and simultaneous rows; split only with real word timing.
+    """Keep API text; split at acoustic word or exact phrase boundaries.
 
     Conflicting acoustic evidence remains unassigned. Majority voting on an
     entire long sentence would erase short replies from another speaker.
     """
     output = []
+    expanded = []
     for row in references:
+        expanded.extend(_split_exact_moss_phrases(row, moss_rows))
+    for row in expanded:
         words = row.get("tokens") or []
         groups = []
         for unit in words or [row]:
@@ -52,7 +55,8 @@ def fuse_moss_speakers(references, moss_rows):
             for moss in moss_rows:
                 overlap = max(0., min(end,float(moss["end"]))-max(start,float(moss["start"])))
                 if overlap > 0:
-                    key = str(moss.get("speaker") or "S00")
+                    raw_speaker = moss.get("speaker")
+                    key = str(raw_speaker) if raw_speaker is not None else "S00"
                     spans[key] = max(spans.get(key,0.),overlap)
             strong = [s for s,seconds in spans.items() if seconds >= .5*max(.001,end-start)]
             certain = len(strong) == 1 and (bool(words) or len(spans) == 1)
@@ -72,3 +76,54 @@ def fuse_moss_speakers(references, moss_rows):
                                        "needs_confirmation":bool(candidates) or speaker == "S00"}
             output.append(item)
     return output
+
+
+def _split_exact_moss_phrases(row, moss_rows):
+    """Split untimed API text only at exactly matching acoustic phrase boundaries.
+
+    No proportional pseudo-word timing: disagreement or overlapping speech
+    retains the original row for the uncertain-speaker path above.
+    """
+    from .caption_arbitration import content
+    if row.get('tokens'):
+        return [row]
+    candidates = sorted([r for r in moss_rows if min(float(r['end']),float(row['end'])) >
+                         max(float(r['start']),float(row['start']))], key=lambda r:float(r['start']))
+    if len({str(r.get('speaker')) for r in candidates}) < 2:
+        return [row]
+    if any(float(a['end']) > float(b['start']) for a,b in zip(candidates,candidates[1:])):
+        return [row]
+    text = str(row.get('text') or '')
+    if not text or ''.join(content(r.get('text','')) for r in candidates) != content(text):
+        return [row]
+    output = []
+    cursor = 0
+    for index, segment in enumerate(candidates):
+        amount = len(content(segment.get('text','')))
+        if amount == 0:
+            return [row]
+        end = cursor
+        while end < len(text) and len(content(text[cursor:end])) < amount:
+            end += 1
+        while end < len(text) and not content(text[end]):
+            end += 1
+        if index == len(candidates)-1:
+            end = len(text)
+        item = copy.deepcopy(row)
+        item.update(text=text[cursor:end], start=max(float(row['start']),float(segment['start'])),
+                    end=min(float(row['end']),float(segment['end'])))
+        item['alignment_evidence'] = 'exact_transcript_moss_phrase_boundary'
+        output.append(item)
+        cursor = end
+    return output
+
+
+def needs_moss_speakers(mode, references):
+    if mode == 'moss':
+        return True
+    if mode != 'auto':
+        return False
+    evidence = [row.get('speaker_evidence', {}) for row in references]
+    scopes = {item.get('request_index') for item in evidence if item.get('local_speaker') is not None}
+    return (not evidence or any(item.get('local_speaker') is None for item in evidence)
+            or len(scopes) > 1)

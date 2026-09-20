@@ -17,6 +17,34 @@ def test_export_target_is_single_source_of_truth(tmp_path):
     assert complete_name.full_path == tmp_path / "测试视频_字幕版.mp4"
 
 
+def test_confirmed_preferences_survive_cancel_and_new_project(tmp_path, monkeypatch):
+    from PySide6 import QtCore
+    from twobyteasr import studio_export_ui
+    import json
+    app=QApplication.instance() or QApplication([])
+    settings=QtCore.QSettings(str(tmp_path/'preferences.ini'),QtCore.QSettings.IniFormat)
+    monkeypatch.setattr(studio_export_ui,'QSettings',lambda *args:settings)
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    first=SubtitleProject(media=StudioMedia(path='first.mp4',duration_ms=1000))
+    ui=StudioExportWorkspace(first,str(tmp_path/'preview.ass'))
+    app.processEvents()
+    ui.filename_prefix.setText('[NOTBAD]'); ui.bitrate.setValue(14000)
+    ui._confirm_export_preferences()
+    confirmed=settings.value('render/preferences_v1')
+    ui.filename_prefix.setText('取消内容'); ui.bitrate.setValue(999)
+    ui.close(); ui.deleteLater(); app.processEvents()
+    assert settings.value('render/preferences_v1')==confirmed
+    second=SubtitleProject(media=StudioMedia(path='second.mp4',duration_ms=1000))
+    ui=StudioExportWorkspace(second,str(tmp_path/'preview.ass'))
+    app.processEvents()
+    assert ui.filename_prefix.text()=='[NOTBAD]' and ui.bitrate.value()==14000
+    assert ui.export_target().full_path.name=='[NOTBAD]second.mp4'
+    ui.extension.setCurrentIndex(ui.extension.findData('mkv'))
+    assert ui.export_target().full_path.suffix=='.mkv'
+    assert json.loads(confirmed)['fps']==0
+    ui.deleteLater(); app.processEvents()
+
+
 def test_export_workspace_uses_project_exports_when_last_directory_missing(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))

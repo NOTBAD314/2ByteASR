@@ -114,7 +114,7 @@ def export_progress(
 
 def parse_ffmpeg_out_time_seconds(payload: dict) -> float | None:
     """Parse FFmpeg ``out_time_ms`` / ``out_time`` into seconds, or None."""
-    raw = str(payload.get("out_time_ms") or payload.get("out_time") or "")
+    raw = str(payload.get("out_time_us") or payload.get("out_time_ms") or payload.get("out_time") or "")
     if not raw:
         return None
     try:
@@ -230,9 +230,12 @@ class RenderJob:
     edit_segments: tuple[tuple[float, float], ...] = ()
     # Immutable job-owned media graph; queued jobs never reread a live editor.
     video_graph: dict | None = None
+    direct_video_graph: dict | None = None
     composition_resolved: bool = False
     completion_preview_path: str = ''
     completion_metadata: dict = field(default_factory=dict, repr=False)
+    preview_callback: Callable | None = field(default=None, repr=False)
+    preview_url: str = ''
 
 
 def validate_export_config(job: RenderJob) -> None:
@@ -617,7 +620,10 @@ def build_render_command(
     font_directory = settings.font_directory or str(Path(__file__).resolve().parents[1] / 'assets/fonts')
     ass_filter += f":fontsdir={_filter_path(font_directory)}"
     scale = f"scale={settings.width}:{settings.height}" if settings.width and settings.height else ""
-    if slices:
+    if job.direct_video_graph:
+        from .export_filtergraph import compile_video_filtergraph
+        command.extend(compile_video_filtergraph(ffmpeg_path, job, ass_filter))
+    elif slices:
         command.extend(["-i", str(media)])
         has_audio = settings.audio_codec != "none" and media_has_audio(ffmpeg_path, media)
         graph, video_label, audio_label = build_concat_filter_complex(
@@ -652,7 +658,11 @@ def build_render_command(
             filters.append("setpts=PTS-STARTPTS")
         if scale:
             filters.append(scale)
-        command.extend(["-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(filters)])
+        if job.preview_url:
+            chain = '[0:v]' + ','.join(filters) + ',split=2[vfinal][previewfull];[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]'
+            command.extend(['-filter_complex', chain, '-map', '[vfinal]', '-map', '0:a?'])
+        else:
+            command.extend(["-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(filters)])
     command.extend(["-c:v", encoder, *_quality_arguments(encoder, settings)])
     if settings.preset:
         command.extend(["-preset", settings.preset])
@@ -668,7 +678,7 @@ def build_render_command(
         command.extend(["-g", str(settings.gop)])
     if settings.b_frames >= 0:
         command.extend(["-bf", str(settings.b_frames)])
-    audio_codec = "aac" if slices and settings.audio_codec == "copy" else settings.audio_codec
+    audio_codec = ("opus" if settings.container == "webm" else "aac") if (slices or job.direct_video_graph) and settings.audio_codec == "copy" else settings.audio_codec
     if audio_codec == "none" or (slices and "-an" in command):
         if "-an" not in command:
             command.append("-an")
@@ -683,6 +693,11 @@ def build_render_command(
     if settings.container in {"mp4", "mov"}:
         command.extend(["-movflags", "+faststart"])
     command.extend(["-progress", "pipe:1", "-nostats", str(output)])
+    if job.preview_url:
+        if job.duration_seconds:
+            command.extend(['-t', f'{job.duration_seconds:.9f}'])
+        command.extend(['-map', '[exportpreview]', '-an', '-c:v', 'rawvideo', '-pix_fmt', 'bgra',
+                        '-threads', '1', '-f', 'nut', job.preview_url])
     return command
 
 
@@ -874,6 +889,21 @@ def run_render_job(
         require_available(probe_sources(sources, decode=True, timeout=6, cancel_check=cancelled))
         if Path(job.output_path).exists() and not job.overwrite_existing:
             raise FileExistsError(f"输出文件已存在: {job.output_path}")
+        from .export_filtergraph import simple_video_clips
+        if simple_video_clips(job.video_graph) is not None:
+            if trace:
+                trace('export_route', {'route': 'direct_filtergraph', 'intermediate_video': False})
+            graph = job.video_graph
+            source_fps = graph.get('fps')
+            if not source_fps and not job.settings.fps:
+                from fractions import Fraction
+                result = _run_probe([str(Path(ffmpeg_path).with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')),
+                    '-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','json',job.media_path])
+                source_fps = float(Fraction(json.loads(result.stdout)['streams'][0]['avg_frame_rate']))
+            prepared = replace(job, direct_video_graph=graph, video_graph=None, edit_segments=(),
+                               duration_seconds=job.duration_seconds or graph['duration_ms']/1000-(job.start_seconds or 0),
+                               settings=replace(job.settings, fps=job.settings.fps or source_fps))
+            return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
         from .video_export import prepared_video_job
         with prepared_video_job(ffmpeg_path, job, cancelled=cancelled, progress=progress) as prepared:
             return run_render_job(ffmpeg_path, prepared, progress=progress, cancelled=cancelled, trace=trace)
@@ -896,9 +926,18 @@ def run_render_job(
             raise RuntimeError("render fallback repeated the same settings")
         attempted.add(key)
         try:
-            return _run_render_attempt(
-                ffmpeg_path, current, progress=progress, cancelled=cancelled, trace=trace
-            )
+            preview = None
+            try:
+                if current.preview_callback and not current.edit_segments:
+                    from .export_preview import ExportPreview
+                    preview = ExportPreview(current.preview_callback, current.start_seconds or 0)
+                    current = replace(current, preview_url=preview.url)
+                return _run_render_attempt(
+                    ffmpeg_path, current, progress=progress, cancelled=cancelled, trace=trace
+                )
+            finally:
+                if preview:
+                    preview.close()
         except InterruptedError:
             raise
         except Exception as exc:

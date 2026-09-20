@@ -19,7 +19,8 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
-    parser.add_argument("--speaker-source",choices=("provider","moss"),default="moss")
+    parser.add_argument("--speaker-source",choices=("provider","moss","auto"),default="moss")
+    parser.add_argument('--current-api', action='store_true', help='Use the exact configured API without substituting a model')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(ROOT/"tmp"):
@@ -29,9 +30,10 @@ def main():
     from twobyteasr import settings, llm_config
     raw = json.loads((source/settings.SETTINGS_FILENAME).read_text(encoding="utf-8"))
     config,_ = settings._merge_known_settings(settings.DEFAULT_SETTINGS,raw)
-    config["models"].update(primary_asr_backend="api",qwen_asr_backend="api",
-        qwen_asr_api_provider="openrouter",qwen_asr_api_protocol="openrouter_verbose_json",
-        qwen_asr_api_model="microsoft/mai-transcribe-2",qwen_asr_api_url="https://openrouter.ai/api/v1/audio/transcriptions")
+    if not args.current_api:
+        config["models"].update(primary_asr_backend="api",qwen_asr_backend="api",
+            qwen_asr_api_provider="openrouter",qwen_asr_api_protocol="openrouter_verbose_json",
+            qwen_asr_api_model="microsoft/mai-transcribe-2",qwen_asr_api_url="https://openrouter.ai/api/v1/audio/transcriptions")
     reader = llm_config._read_secrets
     llm_config._read_secrets = lambda: reader(read_only_path=source/"secrets.dat")
     os.environ.update(LOCALAPPDATA=str(out/"local"),APPDATA=str(out/"roaming"))

@@ -51,11 +51,17 @@ def frame_at(path, tmp_path):
 
 def test_native_export_consumes_v3_and_range(fixture, tmp_path):
     project, job = fixture
-    output = run_render_job(FFMPEG, job)
+    previews, progress = [], []
+    job.preview_callback = lambda image,t,phase: previews.append((image.copy(),t,phase))
+    output = run_render_job(FFMPEG, job, progress=progress.append)
     image = frame_at(output, tmp_path)
     assert image.pixelColor(10, 10).red() > 230
     assert image.pixelColor(40, 45).blue() > 230
     assert image.pixelColor(120, 45).green() > 230
+    composed = [row for row in previews if row[2].startswith('视频轨合成')]
+    assert composed and composed[0][1] >= 200
+    assert any(p.get('stage')=='compose_video' and float(p.get('percent',0))>0 for p in progress)
+    assert any(row[2]=='已烧录字幕' for row in previews)
     assert not list(tmp_path.glob(".video-composition-*"))
 
 
@@ -120,6 +126,8 @@ def test_advanced_final_composite_keeps_video_graph(fixture, tmp_path, monkeypat
     from twobyteasr.studio_project import StudioCue, SubtitleStyle
     from twobyteasr.studio_ai import style_recipe_for_prompt
     project, job = fixture
+    previews=[]
+    job.preview_callback=lambda image,t,phase:previews.append((image.copy(),t,phase))
     recipe = style_recipe_for_prompt("黄色到青色渐变字幕")
     recipe.engine = "remotion"
     project.styles.append(SubtitleStyle(id="advanced", name="Advanced test"))
@@ -138,6 +146,7 @@ def test_advanced_final_composite_keeps_video_graph(fixture, tmp_path, monkeypat
     assert image.pixelColor(10, 10).green() > 230  # cached subtitle white block
     assert image.pixelColor(40, 45).blue() > 230
     assert image.pixelColor(120, 45).green() > 230  # V3 survives Advanced assembly
+    assert any(row[2]=='已烧录字幕' for row in previews)
 
 
 def test_clip_rate_trim_and_hidden_track(fixture, tmp_path):

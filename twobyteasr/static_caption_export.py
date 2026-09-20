@@ -110,7 +110,9 @@ def render_static_graph(project, ffmpeg, job, *, progress=None, cancelled=None, 
         def line(value):
             if progress and value.startswith('out_time_us='):
                 progress(export_progress(STAGE_ENCODE,message='连续合成字幕与视频并编码…',out_time_us=value.split('=',1)[1],duration_seconds=duration))
-        encode_start=time.perf_counter();code,log=_run_streaming_process(command,on_line=line,cancelled=cancelled)
+        from .export_preview import run_streaming_with_preview
+        encode_start=time.perf_counter()
+        code,log=run_streaming_with_preview(command,job,_run_streaming_process,on_line=line,cancelled=cancelled)
         timings['encode']=time.perf_counter()-encode_start
         if code:raise RuntimeError('静态字幕编码失败：'+log[-3000:])
         if progress:progress(export_progress(STAGE_MUX,message='完整解码校验后发布成片…'))
