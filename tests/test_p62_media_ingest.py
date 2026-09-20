@@ -231,7 +231,7 @@ def test_page_accepts_ingest_then_schedules_waveform(monkeypatch, tmp_path):
     page._pending_media_path = str(media.resolve())
     loaded = []
     waveform = []
-    monkeypatch.setattr(page.video, "load", lambda path, subtitle="": loaded.append((path, subtitle)))
+    monkeypatch.setattr(page.video, "load", lambda path, subtitle="", start_seconds=None: loaded.append((path, subtitle)))
     monkeypatch.setattr(page, "_generate_waveform", lambda path: waveform.append(path))
     result = MediaIngestResult(
         generation=4,
