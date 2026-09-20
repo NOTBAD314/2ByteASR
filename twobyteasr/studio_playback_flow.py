@@ -285,6 +285,7 @@ class StudioPlaybackFlowMixin:
             # rearmed a 1 ms timer throughout non-contiguous playback.
             boundary=mapped_boundary.source_ms
         key=(id(self.project),clock.generation,boundary,float(self.video._playback_rate))
+        if key==getattr(self,'_caption_waiting_observation',None):return
         timer=getattr(self,'_caption_boundary_timer',None)
         if timer is None:
             timer=self._caption_boundary_timer=QTimer(self)
@@ -315,6 +316,7 @@ class StudioPlaybackFlowMixin:
     def _caption_boundary_due(self):
         key=getattr(self,'_caption_boundary_deadline',None)
         self._caption_boundary_deadline=None
+        self._caption_waiting_observation=None
         clock=getattr(self.video,'_playback_clock',None)
         if (key is None or clock is None or self.video._paused or id(self.project)!=key[0]
                 or clock.generation!=key[1]):return
@@ -322,12 +324,11 @@ class StudioPlaybackFlowMixin:
         from .caption_frame_time import project_frame_rate
         frame_rate=project_frame_rate(self.project)
         if clock.media_frame_ms(frame_rate)<key[2]:
-            # A clock correction moved the deadline. Re-arm only this timer;
-            # repainting the whole UI every millisecond here delays the very
-            # first eligible frame we are trying to publish.
-            import math
+            # The estimate is due but the decoder has not presented that frame.
+            # The existing observation callback resumes it; do not spin a 1ms
+            # timer or publish a future cue and roll back on the next frame.
             self._caption_boundary_deadline=key
-            self._caption_boundary_timer.start(max(1,math.ceil(clock.milliseconds_until_media_frame(key[2],frame_rate))))
+            self._caption_waiting_observation=key
             return
         elapsed=getattr(self.video,'_clock',None)
         seconds=clock.sample_presentation(source='caption_boundary',

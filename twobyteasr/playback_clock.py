@@ -126,21 +126,16 @@ class PlaybackClock:
         )
 
     def media_frame_ms(self, rate, *, now_perf=None):
-        """Discrete CFR sample derived from this Clock's latest observation.
+        """Latest observed media frame; captions never predict decoder progress.
 
-        QPC retains sub-frame arrival age on Windows/Python 3.10, where the
-        monotonic timestamp alone is quantized to a roughly 15 ms tick.
+        Presentation/UI motion still extrapolates via sample_presentation.
+        After seek/resume a decoder can remain on its first frame: advancing
+        caption identity by wall time showed the next cue, then its predecessor.
         """
         if self._paused or self._exact_seek_pending or rate is None:
             return self._snapshot.presentation_media_ms
         from .caption_frame_time import observed_frame_ms
-        import math
-        frame=observed_frame_ms(self._observed_media_ms,rate)
-        if self._observed_perf_counter_ts is None or self._seeking:return frame
-        now=time.perf_counter() if now_perf is None else now_perf
-        elapsed=max(0.,now-self._observed_perf_counter_ts)*self._playback_rate
-        steps=math.floor(elapsed*rate)
-        return frame+steps*1000/rate
+        return observed_frame_ms(self._observed_media_ms,rate)
 
     def milliseconds_until_media_frame(self, target_ms, rate, *, now_perf=None):
         if rate is None or self._observed_perf_counter_ts is None:

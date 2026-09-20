@@ -65,11 +65,13 @@ def test_static_gradient_real_frames_repeat_raster_and_nonzero_range(tmp_path,mo
     project.validate()
     snapshot=write_export_ass(project,tmp_path/'p.ass',fps=60)
     job=RenderJob(str(media),str(tmp_path/'p.ass'),str(tmp_path/'burned.mp4'),
-        RenderSettings(encoder='libx264',preset='ultrafast',quality=10,width=640,height=360,fps=60,audio_codec='none'),
+        RenderSettings(encoder='libx264',preset='ultrafast',quality=10,width=640,height=360,fps=0,audio_codec='none'),
         start_seconds=.2,duration_seconds=2.3,video_graph=capture_video_graph(project))
     trace=[]
     AdvancedRendererBackend().render(snapshot,ffmpeg,job,trace=lambda key,value:trace.append((key,value)))
     assert any(k=='static_caption_timings' for k,_ in trace)
+    with av.open(job.output_path) as output:
+        assert float(output.streams.video[0].average_rate)==60
     mismatches=[];onsets=[];previous=False
     for frame in av.open(job.output_path).decode(video=0):
         rgb=frame.to_ndarray(format='rgb24').astype(int)

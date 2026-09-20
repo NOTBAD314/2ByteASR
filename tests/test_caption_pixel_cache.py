@@ -88,15 +88,19 @@ def test_fresh_frame_anchor_crosses_boundary_without_filling_a_real_gap():
     assert [name for name,start,end in cues if start<=snapshot.presentation_media_ms<end]==['B']
 
 
-def test_media_frame_sampling_uses_arrival_age_without_a_second_position_counter():
+def test_caption_identity_waits_for_observed_frame_while_ui_predicts_progress():
     from fractions import Fraction
     clock=PlaybackClock(now=0)
     clock.force_position(1000,paused=False,now=1,reason='fixture')
     clock.observe(1000,source_generation=0,actor_sequence=1,observed_monotonic_ts=1,
         observed_perf_counter_ts=10,playback_rate=1,paused=False,seeking=False,now=1)
     assert clock.media_frame_ms(Fraction(60),now_perf=10.015)==1000
-    assert clock.media_frame_ms(Fraction(60),now_perf=10.018)==Fraction(3050,3)
+    assert clock.media_frame_ms(Fraction(60),now_perf=10.018)==1000
+    assert clock.media_frame_ms(Fraction(60),now_perf=10.250)==1000
     assert 1<clock.milliseconds_until_media_frame(Fraction(3050,3),Fraction(60),now_perf=10.015)<2
+    clock.observe(1016.667,source_generation=0,actor_sequence=2,observed_monotonic_ts=1.251,
+        observed_perf_counter_ts=10.251,playback_rate=1,paused=False,seeking=False,now=1.251)
+    assert abs(clock.media_frame_ms(Fraction(60))-1016.667)<.001
 
 
 def test_background_preparation_keeps_native_cues_native_and_authored_advanced(monkeypatch):

@@ -60,7 +60,7 @@ def start(window, out):
                 '-c:v','h264_nvenc','-preset','p1','-cq','18',str(out/'continuous.mp4')],
                 stdin=subprocess.PIPE,stdout=log,stderr=log,purpose='continuous native subtitle frame evidence')
             pump(.5)
-            for repeat in range(4):
+            for repeat in range(5):
                 if repeat==2:
                     page.select_cue('11')
                     page.cue_controller.set_text('11','这我的教程\n你当我忘了')
@@ -69,8 +69,11 @@ def start(window, out):
                     page.undo_stack.undo();pump(.2)
                     page.select_cue('11')
                     page.style_scope.setCurrentIndex(page.style_scope.findData('current'))
-                    page.style_font.setCurrentText('Microsoft YaHei')
+                    page.style_font.commit_family('Microsoft YaHei')
                     page._commit_style_now();pump(.2)
+                if repeat==4:
+                    page.undo_stack.undo();pump(.2)
+                    page._toggle_context_panel(True);pump(.2)
                 page._seek(max(0, cue.start_ms - 220) / 1000)
                 pump(.25)
                 page._toggle_playback()
@@ -80,6 +83,7 @@ def start(window, out):
                     trace = page.subtitle_visibility_trace(reason='first-frame-audit')
                     canvas = page.advanced_cue_overlay
                     snap = getattr(canvas, '_snapshot', None)
+                    boundary=getattr(page.video.controller,'_caption_boundary_publisher',None)
                     trace.update(repeat=repeat, index=i, wall_ms=(time.perf_counter()-began)*1000,
                                  capture_wall=time.perf_counter(),
                                  playhead_ms=page._caption_sample_ms(),
@@ -88,9 +92,11 @@ def start(window, out):
                                  bounds=list(canvas._mpv_bounds_hint.getRect()),
                                  snapshot=snap.stable_hash() if snap else None,
                                  source_kind=getattr(page, '_advanced_canvas_source_kind', ''))
+                    trace.update(text=snap.text if snap else '',font=snap.font_family if snap else '',
+                        playback_mode=getattr(page,'_playback_mode',''),
+                        boundary_active=getattr(boundary,'active',None),boundary_observation=dict(getattr(boundary,'observation',{})))
                     report['frames'].append(trace)
                 page.video.set_paused(True)
-            page.undo_stack.undo();pump(.2)
             exercise_controls(page, out, pump, report)
             ended=time.perf_counter()
             recorder.stdin.write(b'q\n');recorder.stdin.flush()
@@ -159,13 +165,13 @@ def exercise_controls(page, out, pump, report):
             dialog.grab().save(str(out/f'fill-dialog-{angle}.png'))
             box=dialog.findChild(QDialogButtonBox)
             QTest.mouseClick(box.button(QDialogButtonBox.Ok),Qt.LeftButton)
-        count=page.undo_stack.count()
+        count=page.undo_stack.index()
         QTimer.singleShot(50,edit_dialog)
         QTest.mouseClick(page.style_fill_button,Qt.LeftButton)
         pump(.4)
         snapshot=build_visual_cue_snapshot(page.project,'11')
         check(f'fill_angle_{angle}',snapshot.fill['angle']==angle)
-        check(f'fill_undo_{angle}',page.undo_stack.count()==count+1)
+        check(f'fill_undo_{angle}',page.undo_stack.index()==count+1)
         capture_window(page,out/f'gradient-live-{angle}.png',pump)
         report.setdefault('fill_runtime',[]).append(dict(angle=angle,
             trace=page.subtitle_visibility_trace(reason='fill_audit'),
@@ -180,12 +186,12 @@ def exercise_controls(page, out, pump, report):
     disc=page.style_shadow_angle
     report['directions']=[]
     for angle,point in ((0,QPoint(65,36)),(90,QPoint(36,65)),(180,QPoint(7,36)),(270,QPoint(36,7))):
-        count=page.undo_stack.count()
+        count=page.undo_stack.index()
         QTest.mousePress(disc,Qt.LeftButton,pos=point);QTest.mouseRelease(disc,Qt.LeftButton,pos=point)
         pump(.3)
         snapshot=build_visual_cue_snapshot(page.project,'11')
         check(f'disc_{angle}',abs(disc.angle()-angle)<.1 and page.style_shadow_angle_value.value()==angle)
-        check(f'drag_single_undo_{angle}',page.undo_stack.count()==count+1)
+        check(f'drag_single_undo_{angle}',page.undo_stack.index()==count+1)
         report['directions'].append(dict(angle=angle,shadow=snapshot.shadow))
         capture_window(page,out/f'direction-{angle}.png',pump)
     scroll.ensureWidgetVisible(page.style_shadow_spread,0,20);pump(.1)
@@ -202,11 +208,19 @@ def exercise_controls(page, out, pump, report):
     again=load_project(path)
     check('persist_fill_shadow',build_visual_cue_snapshot(again,'11').fill==snapshot.fill
           and build_visual_cue_snapshot(again,'11').shadow==snapshot.shadow)
-    # Exercise the product razor signal at the actual token onset on a real cue.
+    # Use the actual razor pointer route, snapped to the explicit playhead.
     page.select_cue('25');page._seek(73.410);pump(.1)
     original=next(c for c in page.project.cues if c.id=='25')
     text=original.text
-    page.timeline.razor_split_requested.emit('25',73410);pump(.2)
+    timeline=page.timeline
+    timeline.set_visible_window(72500,3000)
+    timeline.set_snap_enabled(True)
+    timeline.set_tool_mode('razor');pump(.1)
+    point=QPoint(round(timeline._time_to_x(73410)),round(timeline._active_cue_rect('25').center().y()))
+    QTest.mousePress(timeline,Qt.LeftButton,pos=point);pump(.1)
+    check('razor_pointer_preview',timeline._razor_preview() is not None)
+    QTest.mouseRelease(timeline,Qt.LeftButton,pos=point);pump(.2)
+    timeline.set_tool_mode('selection')
     parts=[c for c in page.project.cues if c.id=='25' or c.id.startswith('25-split-')]
     check('real_razor_text',len(parts)==2 and ''.join(c.text for c in parts)==text and parts[1].text.startswith('这'))
     check('real_razor_time',parts[1].start_ms==73410)

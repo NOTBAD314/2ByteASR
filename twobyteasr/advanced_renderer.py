@@ -1040,7 +1040,15 @@ class AdvancedRendererBackend:
         from .export_filtergraph import simple_video_clips
         if static_graph_project(project) and job.video_graph and simple_video_clips(job.video_graph) is not None:
             from dataclasses import replace
-            prepared=replace(job,direct_video_graph=job.video_graph,video_graph=None,edit_segments=())
+            source_fps=job.settings.fps or job.video_graph.get('fps')
+            if not source_fps:
+                from fractions import Fraction
+                from .studio_render import _run_probe
+                result=_run_probe([str(Path(ffmpeg_path).with_name('ffprobe.exe' if os.name=='nt' else 'ffprobe')),
+                    '-v','error','-select_streams','v:0','-show_entries','stream=avg_frame_rate','-of','json',job.media_path])
+                source_fps=float(Fraction(json.loads(result.stdout)['streams'][0]['avg_frame_rate']))
+            prepared=replace(job,direct_video_graph=job.video_graph,video_graph=None,edit_segments=(),
+                             settings=replace(job.settings,fps=float(source_fps)))
             return render_static_graph(project,ffmpeg_path,prepared,progress=progress,cancelled=cancelled,trace=trace)
         self.require_available()
         if job.video_graph:
