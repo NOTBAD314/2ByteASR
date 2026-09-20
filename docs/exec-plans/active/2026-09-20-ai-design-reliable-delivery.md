@@ -17,7 +17,7 @@
 - [ ] 最终 Build Truth、根日常入口完整用户路径、保留回退包；事实文档与证据更新。
 
 ## Current state
-起点 HEAD 884b87d；唯一 dirty 为未跟踪 `.v2c/`。默认包 metadata 为 86ada35 / SourceSHA 80e7a35aa88c37e05a08483a1cc1c8bca08d36761159880aed413059044957dc，尚未本轮进程内核验。已有 ThemeLedger、MotionSpec、受控 SVG 纹理、部分候选恢复和冻结审计，优先扩展现有设施。
+起点 HEAD 884b87d；唯一 dirty 为未跟踪 `.v2c/`。本轮源码里程碑751f044、652e7fd、70a6e5c、d83265c；最终日常包已换入d83265c，旧86ada35完整保留。Build Truth与冻结导入完整流程已通过，根日常入口DeepSeek第三轮及最终证据整理中；不将中间passed=false覆盖为成功。
 
 ## Tasks
 1. 取证、离线重放与参考版本/许可研究。
@@ -47,6 +47,15 @@
 
 ## Blockers
 暂无外部阻塞；未验收项保持开放。
+
+### 最终冻结与恢复进度
+- d83265c于2026-09-20T10:54:46Z构建，EXE 12973151字节/SHA af61b044251f8b77af5e4924da37ccec603e65b7096aa50aac5710eeb6c10173，SourceSHA cc9cc0ad95dbe1a0097cc4b0f7d9c3a1776cf02b09a8110cf83764f0de0f7ad3。698输入、687原文件、370嵌入模块、1spec、4主题资源零差异。用户明确回复已保存关闭后，原包整体移至dist/before-ai-design-20260920-86ada35，新包置于dist/2ByteASR；根启动器未改。证据final-build-truth.json、deployment.json。
+- 最终包frozen-import-ui：真实Gemini A档案→采用→保存样式/工程→新进程重开→六秒MP4导出，两阶段11.844/38.000秒，总67.703秒，passed=true。真实自动化操作不等于真人验收。50ms GUI定时器RENDERING p95 78ms/max312ms，APPLIED p95 187ms/max797ms，重开max938ms，包含同步审计抓图，不冒充纯净播放性能。
+- saved-dialog-ui：两个新源码进程52140/15936均通过普通已保存任务列表恢复三稿，均motion_ready、generation_running=false，强制阻断所有模型方法证明外部调用0。此为独立源码窗口验证，不能替代冻结完整入口。
+- gemini-A-motion-parity-r2：23门通过，反向/随机seek、末尾清理、单暂停时间线、100/300/500ms短句、长句及6个生产PNG同帧对照(MAE<2)。首次失败是验证夹具少完整StyleRecipe导致fontFamily undefined，已改验证输入，未据此更换生产渲染器。
+- Gemini A/C实际帧为可用带建议（A光晕强；C雪镜在额头）；B速度拖尾/文字组合仍待优化。第二轮Balatro局部修复各一次：A23.047秒模型返回触犯冻结字号，原件保留后确定性字号还原、离线重渲21.578秒通过，但画面仍不合格；B39.672秒/C41.906秒含模型与渲染，缩小主体和装饰，B仍偏通用金币，C可用带建议。视觉辅助来自gemini-3.8-flash-high读取Balatro真实图，原输出在agy-review-A/BC，未冒称它审过北极熊。
+- 根日常入口第三轮首任务2b0defa191f24b4386463a22e42f221c：进程内d83265c身份通过，方向请求61秒时因MAIN_CLOSE而cancelled，无方向返回；关闭触发方未确定，不称服务拒绝或模型无效。应用aboutToQuit标记与ledger取消证据保留，审计嵌套等待残留经PID/路径核对后结束。外部验收脚本补提前关闭检测，避免继续等待中间结果。恢复任务80a507e73aab46c4a4c17c6d9a042038沿用同一final-entry-call-budget（generation7/repair6/redo0，已消耗请求亦计数），非第四个完整试验。
+- 第三轮隔离配置1800秒，但普通UI现有DeepSeek reasoning预算策略有效总期限为3600秒（非源码试验传入的显式1800秒deadline），实际request/ledger已记录；不得把不同生效预算写成一致。无模型切换，全部仍deepseek-v4-pro。
 
 ### M2 真实试验与阶段实现（进行中）
 - 用户已明确授权 DeepSeek 三轮实测及每稿有界修复；此前两次自动审核拒绝发生在实际发送前，首请求透明预览保存在 tmp/ai-design-20260920/prepared-request。

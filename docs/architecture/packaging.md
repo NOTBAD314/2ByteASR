@@ -116,3 +116,9 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 日常dist/2ByteASR生产86ada35，SourceSHA80e7a35a…445957dc，692源输入/681原文件/366编译模块/1spec/4资源零差异；根启动器子进程、包内身份与正常退出验证通过。旧包在dist-prev-a64db1e-before-gradient-20260920。最终三档DPI、真实剃刀四秒成片、普通/渐变短导出均由冻结包完成。六分钟唯一综合导出由25730f9产生，最终仅补进度UI，九个编码模块编译代码相同，不重复长导出。详见本轮完成plan。
 
 冻结优化级别1会移除assert；本轮验收改显式require，并由外部脚本独立核验逐条checks和子审计。审计关闭必须走应用异步清理链；不得紧接QApplication.quit。失败候选与记录保留，不能以汇总passed替代全部明细和实际GPU像素。
+
+## 2026-09-20 AI设计包与根入口审计
+
+本轮独立构建后换入dist/2ByteASR，生产d83265c，SourceSHA cc9cc0ad…de0f7ad3；旧包整体保存在dist/before-ai-design-20260920-86ada35。698源码输入、370嵌入模块均与构建输入相符。新增authored_generation/authored_preview/theme_persistence/saved_theme_tasks随常规模块收集，研究项目代码与资产不入包。
+
+根C#启动器异步启动payload并退出，child工作目录是安装目录；隔离验收通过TWOBYTEASR_INVOKER_CWD找回仓库tmp，仍核验所有写入位于隔离数据根。verify_normal_ai_entry等待实际子进程的completed结果及aboutToQuit标记，不能以启动器exit0或中间结果代替验收。窗口提前关闭视为未完成并保留已有记录。最终包普通导入/采用/保存重开/短片导出已通过，真实模型第三轮状态见活动计划。

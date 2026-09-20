@@ -146,17 +146,25 @@ def main():
             # launcher exit or an intermediate result written during progress.
             deadline=time.monotonic()+(args.timeout if phase=='generate' else 300)
             while child.returncode==0 and time.monotonic()<deadline:
+                closed = (out/(phase+'-closed.txt')).is_file()
                 try:
                     final=json.loads(path.read_text('utf8'))
-                    if final.get('completed') and (out/(phase+'-closed.txt')).is_file():break
+                    if closed:
+                        if not final.get('completed'):
+                            row['error']='Application closed before the audit completed; intermediate results are not acceptance.'
+                        break
                 except (OSError,ValueError):pass
+                if closed:
+                    row['error']='Application closed without a readable completed audit result.'
+                    break
                 time.sleep(.5)
             if path.is_file(): row['result'] = json.loads(path.read_text('utf8'))
             combined['processes'].append(row)
-            if child.returncode or not row.get('result', {}).get('passed'):
+            if child.returncode or row.get('error') or not row.get('result', {}).get('passed'):
                 break
         combined['passed'] = len(combined['processes'])==2 and all(
-            row['exit_code']==0 and row['result'].get('passed') for row in combined['processes'])
+            row['exit_code']==0 and not row.get('error') and row['result'].get('completed')
+            and row['result'].get('passed') for row in combined['processes'])
     finally:
         combined['source_settings_unchanged'] = source.read_bytes()==original
         combined['elapsed_seconds'] = round(time.monotonic()-started, 3)
