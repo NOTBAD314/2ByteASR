@@ -50,6 +50,27 @@ def _app() -> QApplication:
     return QApplication.instance() or QApplication([])
 
 
+@pytest.mark.parametrize('field,value,dirty', [
+    ('style_id', 'updated-style', DirtyDomain.CUE_STYLE),
+    ('text', '人工修改保留', DirtyDomain.CUE_CONTENT),
+])
+def test_projected_playback_cue_refreshes_after_content_or_style_edit(field, value, dirty):
+    from twobyteasr.studio_edit_sequence import VideoSegment, store_sequence
+    project = _project()
+    store_sequence(project, EditSequence(source_path=project.media.path, source_duration_ms=60_000,
+        segments=[VideoSegment('cut', project.media.path, 0, 10_000, 1_000, 11_000)]))
+    state = state_for(project)
+    before = state.cues_at(1_200)[0]
+    assert before is not project.cues[0]
+    with state.transaction(project, action_id='edit_projected_caption', dirty=dirty,
+                           affected_cue_ids=('a',)):
+        setattr(project.cues[0], field, value)
+    after = state.cues_at(1_200)[0]
+    assert getattr(after, field) == value
+    assert (after.start_ms, after.end_ms) == (1_000, 2_500)
+    assert state.cue_by_id[after.id] is project.cues[0]
+
+
 def test_runtime_read_is_stable_and_never_parses_serializes_validates_or_stores(monkeypatch):
     project = _project()
     canonical = sequence_of(project)

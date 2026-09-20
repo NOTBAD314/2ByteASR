@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--duration',type=float,default=12)
     parser.add_argument('--restart',action='store_true')
     parser.add_argument('--caption-checks',action='store_true')
+    parser.add_argument('--scale-percent',type=int,choices=(100,125,150),default=100)
     args=parser.parse_args()
     out=args.output.resolve()
     if not out.is_relative_to(root/'tmp') or (out.exists() and not args.restart):
@@ -27,7 +28,7 @@ def main():
     shutil.copyfile(args.project,out/'fixture.2byteproj')
     env=os.environ.copy()
     env.update(LOCALAPPDATA=str(out/'local'),APPDATA=str(out/'roaming'),QT_QPA_PLATFORM='windows',
-        QT_SCALE_FACTOR=str(1/1.75), TWOBYTEASR_ACCEPTANCE_DIR=str(out),TWOBYTEASR_ACCEPTANCE_SCENARIO='export-sync',
+        QT_SCALE_FACTOR=str(args.scale_percent/175), TWOBYTEASR_ACCEPTANCE_DIR=str(out),TWOBYTEASR_ACCEPTANCE_SCENARIO='export-sync',
         TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',PYTHONIOENCODING='utf-8',
         TWOBYTEASR_EXPORT_DURATION=str(args.duration),TWOBYTEASR_EXPORT_RESTART='1' if args.restart else '0')

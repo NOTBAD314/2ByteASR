@@ -177,7 +177,7 @@ def _refresh_appearance_summaries(page) -> None:
             page.style_shadow_offset_x.value(), page.style_shadow_offset_y.value()
         )
         rows["shadow"].set_summary(
-            f"{opacity:g}% · {blur:g}px · {angle:.0f}°"
+            f"不透明度 {opacity:g}% · 距离 {distance:.0f}px · 模糊 {blur:g}px"
             if opacity > 0 and (blur > 0 or shadow > 0 or distance > 0) else "关闭"
         )
     else:
@@ -679,6 +679,15 @@ class StudioStyleController:
         page.style_shadow_offset_x.hide()
         page.style_shadow_offset_y.hide()
         page.style_shadow_angle = AngleDisc()
+        page.style_shadow_angle_value = ScrubDoubleSpinBox()
+        page.style_shadow_angle_value.setRange(0, 359)
+        page.style_shadow_angle_value.setDecimals(0)
+        page.style_shadow_angle_value.setValue(45)
+        page.style_shadow_angle_value.valueChanged.connect(page.style_shadow_angle.setAngle)
+        def sync_angle_number(angle):
+            blocker = QSignalBlocker(page.style_shadow_angle_value)
+            page.style_shadow_angle_value.setValue(angle % 360)
+        page.style_shadow_angle.angleChanged.connect(sync_angle_number)
         page.style_shadow_distance = ScrubDoubleSpinBox()
         page.style_shadow_distance.setRange(0, 140)
         page.style_shadow_distance.setDecimals(0)
@@ -719,19 +728,13 @@ class StudioStyleController:
         shadow_row1 = QHBoxLayout()
         shadow_row1.setContentsMargins(0, 0, 0, 0)
         shadow_row1.setSpacing(8)
+        page.style_shadow_swatch.setMaximumWidth(170)
         shadow_row1.addWidget(page.style_shadow_swatch, 1)
-        shadow_row1.addWidget(CompactNumericField(page.style_shadow_opacity, label="不透明度", unit="%"))
+        shadow_row1.addWidget(CompactNumericField(page.style_shadow_opacity, label="不透明度", unit="%"), 1)
         shadow_row2 = QHBoxLayout()
         shadow_row2.setSpacing(8)
-        angle_host = QWidget()
-        angle_layout = QVBoxLayout(angle_host)
-        angle_layout.setContentsMargins(0, 0, 0, 0)
-        angle_layout.setSpacing(4)
-        angle_caption = QLabel("方向")
-        angle_caption.setObjectName("styleFieldLabel")
-        angle_layout.addWidget(angle_caption)
-        angle_layout.addWidget(page.style_shadow_angle)
-        shadow_row2.addWidget(angle_host, 0)
+        page.style_shadow_angle.hide()
+        shadow_row2.addWidget(CompactNumericField(page.style_shadow_angle_value, label="方向", unit="°"), 1)
         shadow_row2.addWidget(CompactNumericField(page.style_shadow_distance, label="距离", unit="px"), 1)
         shadow_row3 = QHBoxLayout()
         shadow_row3.setSpacing(8)
@@ -1017,6 +1020,7 @@ class StudioStyleController:
             page.style_position_x, page.style_position_y,
             page.style_outline_width, page.style_outline2_width, page.style_shadow, page.effect_duration,
             page.style_shadow_opacity, page.style_shadow_offset_x, page.style_shadow_offset_y,
+            page.style_shadow_angle_value, page.style_shadow_distance,
             page.style_shadow_blur, page.style_shadow_spread,
             page.effect_out_duration, page.effect_delay, page.effect_scale,
             page.effect_offset_x, page.effect_offset_y, page.effect_blur,
@@ -1046,6 +1050,7 @@ class StudioStyleController:
             page.style_preset, page.style_font, page.style_font_size, page.style_spacing,
             page.style_outline_width, page.style_shadow, page.style_shadow_opacity,
             page.style_shadow_offset_x, page.style_shadow_offset_y, page.style_shadow_blur,
+            page.style_shadow_angle_value, page.style_shadow_distance,
             page.style_shadow_spread, page.effect_preset,
             page.motion_preset, page.effect_duration, page.effect_exit, page.effect_strength,
             page.effect_curve, page.style_back_button, page.style_fill_button,
@@ -2589,7 +2594,7 @@ class StudioStyleController:
             recipe_id = cue.style_id if cue is not None and _index < 0 else style.id
             recipe = self.session.project.style_recipes.get(recipe_id, {}) if self.session.project else {}
             supports_shadow = not (isinstance(recipe,Mapping) and bool(recipe.get('webTheme')))
-            for name in ('style_shadow_distance','style_shadow_angle','style_shadow_blur','style_shadow_opacity',
+            for name in ('style_shadow_distance','style_shadow_angle','style_shadow_angle_value','style_shadow_blur','style_shadow_opacity',
                          'style_shadow_offset_x','style_shadow_offset_y','style_shadow_spread'):
                 control=getattr(page,name,None)
                 if control is not None:
@@ -2860,6 +2865,7 @@ class StudioStyleController:
             page.style_preview.set_style(style)
             page.style_preview.set_strokes(style.stroke_layers())
             page.style_preview.set_gradient(page._current_gradient())
+            page.style_preview.set_shadow(self._shadow_from_controls(style.shadow))
             page.style_preview.set_glow({
                 "enabled": page.style_glow.isChecked(),
                 "color": page.style_glow_color.text() if hasattr(page, "style_glow_color") else style.outline_color,
@@ -2870,6 +2876,7 @@ class StudioStyleController:
                 page.motion_preview.set_style(style)
                 page.motion_preview.set_strokes(style.stroke_layers())
                 page.motion_preview.set_gradient(page._current_gradient())
+                page.motion_preview.set_shadow(page.style_preview._shadow)
                 page.motion_preview.set_glow(page.style_preview._glow)
             if hasattr(page, "position_overlay"):
                 page.position_overlay.set_video_position(
@@ -3314,6 +3321,7 @@ class StudioStyleController:
                 transform_overrides=transform_overrides or None,
                 text="Apply style to subtitles",
                 changed=page._changed,
+                merge_enabled=False,
             )
         self.session.undo_stack.push(command)
         self._trace_subtitle_preset(preset_id, cue_ids, cue_count_before,

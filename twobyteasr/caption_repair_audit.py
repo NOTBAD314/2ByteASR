@@ -79,6 +79,44 @@ def exercise(page, out, pump, wait):
         check('next_generation_recovers',any(r['status']=='rendered' for r in trace['cue_pixels']))
         reopen(original_path)
         check('project_switch_releases_old_owner',page.project is not fixture)
+        page.context_drawer.setCurrentIndex(2)
+        page.select_cue(first.id)
+        page.style_scope.setCurrentIndex(page.style_scope.findData('current'))
+        page._appearance_rows['shadow'].set_expanded(True)
+        scroll=page.context_drawer.currentWidget()
+        scroll.ensureWidgetVisible(page._appearance_rows['shadow'])
+        page.style_shadow_distance.setValue(10)
+        page.style_shadow_blur.setValue(6)
+        page.style_shadow_spread.setValue(3)
+        page.style_shadow_angle_value.setValue(45)
+        page._seek(at)
+        from .visual_snapshot import build_visual_cue_snapshot
+        for opacity in (0,25,50,100):
+            page.style_shadow_opacity.setValue(opacity)
+            page._commit_style_now();pump(2)
+            check(f'shadow_committed_{opacity}',
+                  build_visual_cue_snapshot(page.project,first.id).shadow['opacity']==opacity/100)
+            prepared=page._prepared_caption(first.id)
+            report.setdefault('shadow_runtime',[]).append(dict(opacity=opacity,
+                sample_ms=page._caption_sample_ms(),timeline_ms=page.timeline.playhead_ms,
+                cue=getattr(page._renderer_cue_at_playhead(),'id',None),
+                prepared_shadow=prepared.snapshot.shadow if prepared else None,
+                prepared_route=prepared.route.engine if prepared else None,
+                preview_size=page._advanced_preview_size(),tick_geometry=getattr(page,'_caption_tick_geometry',None),
+                trace=page.subtitle_visibility_trace(reason='shadow_audit')))
+            page.video.controller.screenshot_to_file(out/f'shadow-live-{opacity}.png')
+        from PIL import Image
+        import numpy as np
+        frames=[np.array(Image.open(out/f'shadow-live-{v}.png')).astype(float) for v in (0,25,50,100)]
+        report['shadow_native_pixel_deltas']=[float(np.abs(a-b).sum()) for a,b in zip(frames,frames[1:])]
+        check('shadow_each_step_changes_native_pixels',all(v>100 for v in report['shadow_native_pixel_deltas']))
+        check('shadow_live_route_updated',all(r['trace']['renderer_route']=='advanced' for r in report['shadow_runtime'][1:]))
+        scroll.ensureWidgetVisible(page.style_shadow_spread,0,20);pump(.2)
+        page.window().grab().save(str(out/'shadow-panel.png'))
+        check('angle_input_visible',page.style_shadow_angle_value.isVisible())
+        check('compact_direction_distance',abs(page.style_shadow_angle_value.mapToGlobal(page.style_shadow_angle_value.rect().topLeft()).y()-
+             page.style_shadow_distance.mapToGlobal(page.style_shadow_distance.rect().topLeft()).y())<=2)
+        reopen(original_path)
         report['passed']=all(report['checks'].values())
     finally:
         visual_snapshot.build_visual_cue_snapshot=original_snapshot

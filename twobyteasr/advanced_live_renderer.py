@@ -146,6 +146,39 @@ def _draw_soft_path(
         painter.drawPath(path)
 
 
+def _draw_shadow_path(painter, path, *, color, radius, spread=0.0, fill_core=True):
+    """Blur one opaque glyph mask, then apply color alpha exactly once.
+
+    Drawing translucent rings and the core onto the video compounds opacity.
+    The single mask also matches CSS blur semantics in the export renderer.
+    """
+    if color.alpha() == 0 or path.isEmpty():
+        return
+    import numpy as np
+    from PIL import Image, ImageFilter
+    padding = max(0.0, radius) * 3 + max(0.0, spread) + 2
+    bounds = path.boundingRect().adjusted(-padding, -padding, padding, padding).toAlignedRect()
+    mask = QImage(bounds.size(), QImage.Format_ARGB32_Premultiplied)
+    mask.fill(Qt.transparent)
+    brush = QPainter(mask)
+    brush.setRenderHint(QPainter.RenderHint.Antialiasing)
+    brush.translate(-bounds.left(), -bounds.top())
+    brush.setBrush(Qt.white)
+    brush.setPen(QPen(Qt.white, spread * 2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin) if spread > 0 else Qt.NoPen)
+    brush.drawPath(path)
+    brush.end()
+    packed = np.ndarray((mask.height(), mask.width(), 4), dtype=np.uint8,
+                       buffer=mask.constBits(), strides=(mask.bytesPerLine(), 4, 1))
+    alpha = Image.fromarray(packed[:, :, 3].copy())
+    if radius > 0:
+        alpha = alpha.filter(ImageFilter.GaussianBlur(radius))
+    rgba = np.empty((mask.height(), mask.width(), 4), dtype=np.uint8)
+    rgba[:, :, :3] = (color.red(), color.green(), color.blue())
+    rgba[:, :, 3] = np.rint(np.asarray(alpha).astype(np.float32) * color.alphaF()).astype(np.uint8)
+    image = QImage(rgba.data, mask.width(), mask.height(), mask.width()*4, QImage.Format_RGBA8888).copy()
+    painter.drawImage(bounds.topLeft(), image)
+
+
 def _graph_for_snapshot(snapshot: VisualCueSnapshot) -> VisualDesignGraph | None:
     recipe = snapshot.style_recipe if isinstance(snapshot.style_recipe, Mapping) else {}
     payload = recipe.get("visualGraph")
@@ -873,12 +906,12 @@ def render_live_snapshot(
         offset_y = _number(shadow, "offset_y", "offsetY", default=_number(shadow, "strength", default=1.0)) * type_scale
         shadow_path = QPainterPath(path)
         shadow_path.translate(offset_x, offset_y)
-        _draw_soft_path(
+        _draw_shadow_path(
             painter,
             shadow_path,
             color=_color(shadow.get("color"), "#FF000000", opacity=opacity),
             radius=max(
-                0.35,
+                0.0,
                 _number(shadow, "blur_radius", "blur", default=0.0) * type_scale,
             ),
             spread=_number(shadow, "spread", default=0.0) * type_scale,

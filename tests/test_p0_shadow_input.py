@@ -22,7 +22,8 @@ def test_keyboard_refresh_commit_shadow_and_undo(tmp_path,monkeypatch,graph):
         page.show();app.processEvents()
         for name,text,key,expected in [('style_shadow_distance','17','offset_x',12.02),
                                         ('style_shadow_blur','13','blur_radius',13.),
-                                        ('style_shadow_opacity','71','opacity',.71)]:
+                                        ('style_shadow_opacity','71','opacity',.71),
+                                        ('style_shadow_angle_value','90','offset_x',0.)]:
             control=getattr(page,name)
             before=build_visual_cue_snapshot(page.project,'a').shadow
             count=page.undo_stack.count()
@@ -45,4 +46,8 @@ def test_keyboard_refresh_commit_shadow_and_undo(tmp_path,monkeypatch,graph):
         assert build_visual_cue_snapshot(page.project,'a').shadow['blur_radius']==19
         control.stepUp();QTest.qWait(220)
         assert build_visual_cue_snapshot(page.project,'a').shadow['blur_radius']==20
+        from twobyteasr.studio_project import save_project,load_project
+        expected=build_visual_cue_snapshot(page.project,'a').shadow
+        reopened=load_project(save_project(page.project,tmp_path/'shadow-reopen.2byteproj'))
+        assert build_visual_cue_snapshot(reopened,'a').shadow==expected
     finally:_finish(page)

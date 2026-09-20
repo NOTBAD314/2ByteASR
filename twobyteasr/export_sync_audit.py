@@ -32,7 +32,8 @@ def start(window, out):
             report['build']=load_build_identity().to_dict()
             wait(lambda: page.project is not None and page._readiness.ready)
             page.video.set_paused(True)
-            window.resize(1440,900)
+            available=window.screen().availableGeometry()
+            window.resize(min(1440,available.width()-40),min(900,available.height()-60))
             pump(.5)
             if os.environ.get('TWOBYTEASR_CAPTION_REPAIR_AUDIT')=='1':
                 from .caption_repair_audit import exercise
@@ -90,6 +91,7 @@ def start(window, out):
                 ui.export_range.setCurrentIndex(ui.export_range.findData('in_out'))
             ui.grab().save(str(out/'settings.png'))
             last=[-1]
+            stages_seen=set()
             def progress(value,payload):
                 shown=ui.progress.value()
                 check('progress_monotonic',shown>=last[0])
@@ -97,6 +99,10 @@ def start(window, out):
                 check('bar_badge_agree',ui.render_percent.text()==f'{shown}%')
                 check('determinate_bar',ui.progress.maximum()==100)
                 report['progress'].append({'total':shown,'stage':payload.get('stage'),'stage_percent':payload.get('percent')})
+                stage=payload.get('stage')
+                if stage and stage not in stages_seen:
+                    stages_seen.add(stage)
+                    QTimer.singleShot(0,lambda s=stage:ui.grab().save(str(out/f'stage-{s}.png')))
             ui.progress_updated.connect(progress)
             trace=ui._export_trace
             def traced(name,*args,**kwargs):
@@ -105,6 +111,21 @@ def start(window, out):
                     report['preview'].append(args[0])
                     if len(report['preview']) in (1,3,8):
                         ui.grab().save(str(out/f'running-{len(report["preview"])}.png'))
+                        view=ui.render_preview
+                        rect=view.frame_rect()
+                        size=view.contentsRect()
+                        pixmap=view.pixmap()
+                        check('preview_aspect_fit',abs(rect.width()/rect.height()-pixmap.width()/pixmap.height())<.01)
+                        check('preview_fills_viewport',rect.width()>=size.width()-2 or rect.height()>=size.height()-2)
+                        check('details_expanded',ui.running_details_button.isChecked() and ui.running_log.isVisible())
+                        report.setdefault('layout',[]).append(dict(window=[window.width(),window.height()],
+                            dpr=window.devicePixelRatioF(),viewport=[size.width(),size.height()],
+                            frame=[rect.x(),rect.y(),rect.width(),rect.height()],split=ui.render_body.sizes(),
+                            header_fraction=ui.render_body.y()/max(1,ui.render_body.parentWidget().height())))
+                        if len(report['preview'])==1:
+                            QTimer.singleShot(0,lambda:window.resize(min(1120,available.width()-40),min(760,available.height()-60)))
+                        elif len(report['preview'])==3:
+                            QTimer.singleShot(0,lambda:window.resize(min(1600,available.width()-40),min(960,available.height()-60)))
             ui._export_trace=traced
             clicked=time.perf_counter()
             ui.render_succeeded.connect(lambda _path:report.update(click_to_usable_seconds=time.perf_counter()-clicked))

@@ -521,12 +521,11 @@ class StateTransaction(AbstractContextManager["StateTransaction"]):
             from .studio_media_pool import validate_media_graph
 
             validate_media_graph(self.project)
-        if self.dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.CUE_TIMING):
+        if self.dirty & CUE_DOMAINS:
+            # Timeline projections are detached copies, including style/text.
+            # Updating only the command lookup leaves playback routing on the
+            # previous style even when the render revision is already current.
             self.state.reindex_cues(self.project)
-        elif self.dirty & (DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_STYLE):
-            for cue in self.project.cues:
-                if not self.affected_cue_ids or cue.id in self.affected_cue_ids:
-                    self.state._cue_by_id[cue.id] = cue
         self.state.selected_cue_id = self.selection_after
         self.state.revision += 1
         self.state.commit_count += 1

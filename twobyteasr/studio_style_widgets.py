@@ -384,6 +384,7 @@ class StylePreview(QWidget):
         self._style = None
         self._gradient: dict | None = None
         self._glow: dict | None = None
+        self._shadow: dict | None = None
         self._strokes: list[dict] = []
         self._decorations: list[dict] = []
         self._motion = validate_effect({"type": "none"})
@@ -412,6 +413,10 @@ class StylePreview(QWidget):
 
     def set_glow(self, glow: dict | None) -> None:
         self._glow = copy.deepcopy(glow) if isinstance(glow, dict) and glow.get("enabled") else None
+        self.update()
+
+    def set_shadow(self, shadow: dict | None) -> None:
+        self._shadow = copy.deepcopy(shadow) if isinstance(shadow, dict) else None
         self.update()
 
     def set_strokes(self, strokes: list[dict] | None) -> None:
@@ -531,7 +536,19 @@ class StylePreview(QWidget):
                 f" outline={outline.name(QColor.NameFormat.HexArgb)}",
                 flush=True,
             )
-        if float(style.shadow or 0) > 0:
+        if self._shadow is not None and self._shadow.get('enabled'):
+            from .advanced_live_renderer import _draw_shadow_path
+            spec = self._shadow
+            sample_scale = font.pointSizeF() / max(1., float(style.font_size))
+            shadow_path = QPainterPath()
+            shadow_path.addText(QPointF(x + float(spec.get('offset_x', 0))*sample_scale,
+                                       y + float(spec.get('offset_y', 0))*sample_scale), font, text)
+            shadow_color = _preview_color(spec.get('color', '#FF000000'), '#FF000000')
+            shadow_color.setAlphaF(shadow_color.alphaF() * float(spec.get('opacity', 1)))
+            _draw_shadow_path(painter, shadow_path, color=shadow_color,
+                radius=float(spec.get('blur_radius', 0))*sample_scale,
+                spread=float(spec.get('spread', 0))*sample_scale)
+        elif self._shadow is None and float(style.shadow or 0) > 0:
             shadow_path = QPainterPath()
             shadow_path.addText(QPointF(x + 2, y + 2), font, text)
             shadow_color = QColor(0, 0, 0, 150)

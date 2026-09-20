@@ -19,7 +19,7 @@ _ASSETS_ROOT = Path(__file__).resolve().parents[1] / "assets"
 _EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
 _EXPORT_DOT_ICON = (_ASSETS_ROOT / "dot-dark.png").as_posix()
 
-from PySide6.QtCore import QSettings, QUrl, Qt, Signal, QTimer
+from PySide6.QtCore import QSettings, QUrl, Qt, Signal, QTimer, QSize, QRectF
 from PySide6.QtGui import QColor, QDesktopServices, QKeySequence, QMouseEvent, QPainter, QPixmap, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel,
@@ -29,6 +29,48 @@ from PySide6.QtWidgets import (
 )
 
 from .studio_project import SubtitleProject
+
+
+class ProcessedFrameView(QLabel):
+    """Latest processed frame, fitted at paint time in logical coordinates."""
+    def __init__(self, text='', parent=None):
+        super().__init__(text, parent)
+        self._frame = QPixmap()
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+        self.setMinimumSize(160, 90)
+        self.setAlignment(Qt.AlignCenter)
+
+    def sizeHint(self):
+        return QSize(640, 360)
+
+    def setPixmap(self, pixmap):
+        self._frame = pixmap
+        self.update()
+
+    def pixmap(self):
+        return self._frame
+
+    def clear(self):
+        self._frame = QPixmap()
+        super().clear()
+        self.update()
+
+    def frame_rect(self):
+        if self._frame.isNull():
+            return QRectF()
+        target = QRectF(self.contentsRect())
+        size = self._frame.size().scaled(target.size().toSize(), Qt.KeepAspectRatio)
+        result = QRectF(0, 0, size.width(), size.height())
+        result.moveCenter(target.center())
+        return result
+
+    def paintEvent(self, event):
+        if self._frame.isNull():
+            return super().paintEvent(event)
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform)
+        painter.drawPixmap(self.frame_rect(), self._frame, QRectF(self._frame.rect()))
+        painter.end()
 from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
 from .design.controls import StyledCheckBox, StyledRadio
 from .studio_edit_sequence import sequence_of, timeline_duration_ms
@@ -473,7 +515,7 @@ class StudioExportWorkspace(QWidget):
         self.render_failed.connect(self._show_failure)
         self.render_cancelled.connect(self._show_cancelled)
         self.progress_updated.connect(self._apply_progress)
-        self.trace_line.connect(self.running_log.append)
+        self.trace_line.connect(self._append_running_log)
         self.renderer_install_finished.connect(self._renderer_install_done)
         self._clear_range()
         self._progress_target = 0
@@ -507,6 +549,8 @@ class StudioExportWorkspace(QWidget):
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         self._apply_responsive_layout()
+        if hasattr(self, 'render_body'):
+            self.render_body.setOrientation(Qt.Vertical if self.width() < 850 else Qt.Horizontal)
 
     def _apply_responsive_layout(self) -> None:
         if not hasattr(self, "settings_scroll") or not hasattr(self, "preview_scroll"):
@@ -1118,20 +1162,20 @@ class StudioExportWorkspace(QWidget):
 
     def _exporting_page(self) -> QWidget:
         page, layout = QWidget(), QVBoxLayout(); page.setLayout(layout); page.setObjectName("exportingPage")
-        layout.setContentsMargins(42, 28, 42, 30); layout.setSpacing(14)
+        layout.setContentsMargins(18, 12, 18, 12); layout.setSpacing(8)
         header = QFrame(); header.setObjectName("exportRunningHeader")
-        header.setMaximumHeight(190)
-        header_layout = QHBoxLayout(header); header_layout.setContentsMargins(22, 16, 22, 16)
-        header_copy = QVBoxLayout()
-        title = QLabel("2ByteASR 正在压制字幕视频"); title.setStyleSheet(f"font-family:{TITLE_FONT_STACK};font-size:23px;font-weight:{WEIGHT_SCALE['heavy']}")
+        header.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
+        header_layout = QHBoxLayout(header); header_layout.setContentsMargins(12, 8, 12, 8)
+        header_copy = QHBoxLayout()
+        title = QLabel("正在压制字幕视频"); title.setStyleSheet('font-size:16px;font-weight:700')
         header_copy.addWidget(title)
         self.elapsed_label = QLabel("已用时 00:00")
         header_copy.addWidget(self.elapsed_label)
         header_layout.addLayout(header_copy, 1)
         self.render_percent = QLabel("…"); self.render_percent.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.render_percent.setFixedSize(108, 78); self.render_percent.setObjectName("exportPercentBadge")
+        self.render_percent.setMinimumWidth(52); self.render_percent.setStyleSheet('font-size:18px;font-weight:700')
         header_layout.addWidget(self.render_percent); layout.addWidget(header)
-        self.progress = QProgressBar(); self.progress.setRange(0, 100); self.progress.setFixedHeight(16); layout.addWidget(self.progress)
+        self.progress = QProgressBar(); self.progress.setRange(0, 100); self.progress.setFixedHeight(6); self.progress.setTextVisible(False); layout.addWidget(self.progress)
         stages = QHBoxLayout(); self.render_stage_labels = []
         self._stage_specs = [
             (STAGE_PREPARE_PROJECT, "准备工程"),
@@ -1142,9 +1186,9 @@ class StudioExportWorkspace(QWidget):
             (STAGE_MUX, "封装文件"),
         ]
         for _key, label in self._stage_specs:
-            card = QLabel(f"○  {label}\n等待")
-            card.setAlignment(Qt.AlignmentFlag.AlignCenter); card.setMinimumHeight(68)
-            card.setMaximumHeight(92)
+            card = QLabel(f"○  {label}")
+            card.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
             card.setProperty("exportStage", True)
             card.setProperty("stageState", "waiting")
             stages.addWidget(card, 1); self.render_stage_labels.append(card)
@@ -1152,30 +1196,31 @@ class StudioExportWorkspace(QWidget):
         self.render_stage_labels[3].hide()
         self._pipeline_stage_states = None
         layout.addLayout(stages)
-        body = QSplitter(Qt.Orientation.Horizontal); body.setChildrenCollapsible(False)
-        detail = QFrame(); detail_layout = QVBoxLayout(detail); detail_layout.setContentsMargins(18, 16, 18, 16)
+        body = self.render_body = QSplitter(Qt.Orientation.Horizontal); body.setChildrenCollapsible(False)
+        detail = QFrame(); detail.setMinimumWidth(260)
+        detail_layout = QVBoxLayout(detail); detail_layout.setContentsMargins(0, 0, 8, 0)
         self.current_stage_title = QLabel("当前步骤  ·  准备工程")
         self.current_stage_title.setObjectName("exportCurrentStage")
         detail_layout.addWidget(self.current_stage_title)
-        self.processing_time = QLabel("正在准备…"); self.processing_time.setStyleSheet("font-size:22px;font-weight:750;font-variant-numeric:tabular-nums"); detail_layout.addWidget(self.processing_time)
+        self.processing_time = QLabel("正在准备…"); self.processing_time.setWordWrap(True); self.processing_time.setStyleSheet("font-size:14px;font-weight:600"); detail_layout.addWidget(self.processing_time)
         self.processing_info = QLabel("正在解析工程、检查输入文件并准备字幕。编码器尚未开始。")
         self.processing_info.setWordWrap(True); self.processing_info.setObjectName("exportProcessingInfo"); detail_layout.addWidget(self.processing_info)
-        self.processing_output = QLabel(); self.processing_output.setWordWrap(True); detail_layout.addWidget(self.processing_output)
-        detail_layout.addStretch(1)
-        self.running_details_button = QToolButton(); self.running_details_button.setText("▸ 运行详情"); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); detail_layout.addWidget(self.running_details_button)
-        self.running_log = QTextEdit(); self.running_log.setObjectName("exportRunningLog"); self.running_log.setReadOnly(True); self.running_log.setMaximumHeight(180); self.running_log.hide(); detail_layout.addWidget(self.running_log)
+        self.processing_output = QLabel(); self.processing_output.setWordWrap(True); self.processing_output.setTextInteractionFlags(Qt.TextSelectableByMouse); self.processing_output.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); detail_layout.addWidget(self.processing_output)
+        self.running_details_button = QToolButton(); self.running_details_button.setText("▾ 运行详情"); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); self.running_details_button.setChecked(True); detail_layout.addWidget(self.running_details_button)
+        self.running_log = QTextEdit(); self.running_log.setObjectName("exportRunningLog"); self.running_log.setReadOnly(True); self.running_log.setStyleSheet('font-size:13px'); self.running_log.document().setMaximumBlockCount(3000); detail_layout.addWidget(self.running_log, 1)
         self.running_details_button.toggled.connect(self._toggle_running_details)
         body.addWidget(detail)
         self.render_preview_host = QFrame(); self.render_preview_host.setObjectName("renderPreviewHost")
-        self.render_preview_host.setMinimumSize(560, 315); self.render_preview_host.setMaximumHeight(480)
+        self.render_preview_host.setMinimumSize(280, 180)
         pass  # renderPreviewHost styling lives in _export_workspace_qss
         self.render_preview_layout = QVBoxLayout(self.render_preview_host); self.render_preview_layout.setContentsMargins(0, 0, 0, 0)
-        self.render_preview = QLabel("正在准备当前处理画面"); self.render_preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.render_preview.setObjectName("renderPreviewFallback"); self.render_preview_layout.addWidget(self.render_preview)
+        self.render_preview = ProcessedFrameView("正在准备当前处理画面")
+        self.render_preview.setObjectName("renderPreviewFallback"); self.render_preview_layout.addWidget(self.render_preview, 1)
         self.render_preview_time = QLabel("等待首个处理帧")
         self.render_preview_time.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.render_preview_time.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Maximum)
         self.render_preview_layout.addWidget(self.render_preview_time)
-        body.addWidget(self.render_preview_host); body.setSizes([500, 840]); layout.addWidget(body, 1)
+        body.addWidget(self.render_preview_host); body.setStretchFactor(0, 1); body.setStretchFactor(1, 2); body.setSizes([360, 760]); layout.addWidget(body, 1)
         footer = QHBoxLayout(); footer.addStretch(1)
         cancel = QPushButton("安全取消"); cancel.clicked.connect(self._cancel_export); cancel.setMinimumSize(150, 42); footer.addWidget(cancel)
         layout.addLayout(footer); return page
@@ -1183,6 +1228,13 @@ class StudioExportWorkspace(QWidget):
     def _toggle_running_details(self, checked: bool) -> None:
         self.running_log.setVisible(bool(checked))
         self.running_details_button.setText("▾ 运行详情" if checked else "▸ 运行详情")
+
+    def _append_running_log(self, text):
+        bar = self.running_log.verticalScrollBar()
+        position = bar.value()
+        follow = position >= bar.maximum()-2
+        self.running_log.append(text)
+        bar.setValue(bar.maximum() if follow else position)
 
     def _success_page(self) -> QWidget:
         from .export_success import ExportSuccessPanel
@@ -1762,8 +1814,7 @@ class StudioExportWorkspace(QWidget):
             preview, self._pending_export_preview = self._pending_export_preview, None
         if preview:
             frame, milliseconds, phase = preview
-            self.render_preview.setPixmap(QPixmap.fromImage(frame).scaled(
-                self.render_preview.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation))
+            self.render_preview.setPixmap(QPixmap.fromImage(frame))
             self.render_preview_time.setText(f'{_clock(round(milliseconds), True)} · {phase}')
             self._export_trace('processed_preview', {'project_ms': milliseconds, 'phase': phase})
         if shown >= 100 or not self._running:
@@ -1850,7 +1901,7 @@ class StudioExportWorkspace(QWidget):
             widget.show()
             visible_labels.append(widget)
         for widget, (_stage_key, name), state in zip(visible_labels, specs, states):
-            widget.setText(f"{marks.get(state, '○')}  {name}\n{labels.get(state, '等待')}")
+            widget.setText(f"{marks.get(state, '○')}  {name}")
             widget.setProperty("stageState", state)
             widget.style().unpolish(widget)
             widget.style().polish(widget)
