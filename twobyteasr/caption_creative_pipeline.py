@@ -346,6 +346,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\n实现阶段的generated_source.name必须为简短非空字符串，不能再包WebTheme。每阶段以附后的Schema为准。'
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
+    prompt+='\nMotionSpec的repeat仅允许在breathe阅读阶段使用；build入场与resolve出场的repeat必须为0或省略。退出余辉用单次显隐/收束轨道，不重复闪烁；保留实际材质与主体。'
     prompt+='\n尺寸能力：浏览器预览会使用1920×1080、1280×720及960×540；普通CSS px不会随画幅自动缩放。布局与材质尺寸请用vw/vh/%或作者局部--design-px:calc(100vh / 1080)换算设计像素；例如宽900设计像素为calc(900 * var(--design-px))。正文宽度容许中文多行，不固定一行高度。程序会实测50/100/300/500ms短句、3秒长句与多行，不能依赖6秒样例长度。'
     prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
 

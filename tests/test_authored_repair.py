@@ -49,6 +49,25 @@ def test_out_of_range_opacity_keeps_safety_without_aesthetic_minimum(tmp_path):
     assert matching[0]['category']=='numeric_range'
 
 
+def test_exit_repeat_is_one_repairable_leaf_and_preserves_other_artwork(tmp_path):
+    rows=candidates()
+    tracks=rows[2]['generated_source']['motionSpec']['tracks']
+    index=next(i for i,t in enumerate(tracks) if t['phase']=='resolve')
+    tracks[index]['repeat']=3
+    payload={'candidates':rows};before=copy.deepcopy(payload)
+    ledger=ThemeLedger(tmp_path,'balatro小丑牌风格')
+    issues=[i for i in collect_issues(payload,ledger) if i['candidate_index']==2]
+    path=f'candidates[2].generated_source.motionSpec.tracks[{index}].repeat'
+    assert len(issues)==1 and issues[0]['path']==path
+    assert issues[0]['category']=='motion_repeat_phase' and issues[0]['repair']=='patch'
+    assert payload==before
+    fixed,changed=apply_patch_transaction(payload,{'patches':[dict(candidate_index=2,path=path,value=0)]},issues)
+    assert changed==[path] and fixed['candidates'][:2]==before['candidates'][:2]
+    assert not collect_issues(fixed,ledger)
+    with pytest.raises(ValueError):
+        apply_patch_transaction(payload,{'patches':[dict(candidate_index=2,path=path,value=1)]},issues)
+
+
 def test_missing_source_fields_have_typed_local_scope_without_rewriting_material(tmp_path):
     rows=candidates();saved=copy.deepcopy(rows[2]['generated_source'])
     for field in ('cueHtml','cueCss','motionSpec'):rows[2]['generated_source'].pop(field)

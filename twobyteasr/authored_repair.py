@@ -314,6 +314,13 @@ def collect_issues(payload,ledger):
         if isinstance(spec,dict) and isinstance(spec.get('tracks'),list):
             for track_index,track in enumerate(spec['tracks']):
                 if not isinstance(track,dict):continue
+                repeat=track.get('repeat',0)
+                if type(repeat) is int and repeat>0 and track.get('phase') in ('build','resolve'):
+                    add(index,f'{prefix}.motionSpec.tracks[{track_index}].repeat','motion_repeat_phase',
+                        schema={'type':'integer','minimum':0,'maximum':0},value=repeat,
+                        stage='technical_validation',blocking=True,
+                        constraint='重复材质动作只允许在阅读阶段；入场和退场保留单次动作。',
+                        context={'track':track,'rule':'只把此轨道repeat改为0；保留目标、阶段、窗口、from/to及其他所有动画，不删除材质。'})
                 start=track.get('from');end=track.get('to')
                 if isinstance(start,dict) and isinstance(end,dict):
                     for state,other,name in ((start,end,'from'),(end,start,'to')):
