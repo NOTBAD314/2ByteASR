@@ -19,4 +19,4 @@
 选择本地QGraphicsScene/QGraphicsView小型编辑画布：底图锁定、透明PNG与文字图层、拖动/等比缩放、描边、顺序与QUndoStack；独立JSON封面工程引用本地资源，导出扁平PNG/JPEG。沿用现有Qt字体/描边及项目保存能力，避免录播图片依赖联网。当前仅交付保存帧与打开图片/目录，未实现封面编辑器，也未接入Photopea。
 
 ## 证据
-活动计划 `2026-09-20-single-track-cut-range-frame.md` 与 `tmp/single-track-cut-range-frame` 中源/冻结运行分列；原始用户项目只读。用户2026-09-20明确授权一次12秒阿里ASR验证，结果另列，不以离线标签测试代替真实服务。
+[完成计划](../exec-plans/completed/2026-09-20-single-track-cut-range-frame.md) 与 `tmp/single-track-cut-range-frame` 中源/冻结运行分列；原始用户项目只读。用户2026-09-20明确授权的一次12秒阿里ASR已在最终4c107c5成功，真实结果继续同进程编辑/导出/保存帧，不以离线标签测试代替真实服务。配置隔离的历史缺口在计划中明确披露。

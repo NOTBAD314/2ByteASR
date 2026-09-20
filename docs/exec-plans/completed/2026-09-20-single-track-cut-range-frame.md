@@ -18,7 +18,7 @@
 - 短真实媒体综合源码/最终包验证、Build Truth/日常入口身份、必要性能对照；人工验收单列。
 
 ## Current state
-起点源码 440fe0d；日常 dist 包 metadata 待进程内复核（文件与当前事实源对应 935b15a）；根启动器独立。git status 仅既有未跟踪 .v2c/。九张附件中5/6重复，按实际画面和完整需求分别定位，不以历史通过替代。
+已交付生产4c107c5（起点440fe0d，里程碑c0b3964/6ff12e0/c4a179e/4c107c5）；日常dist包及根启动器实际子进程确认一致。旧935b15a完整保留。根启动器SHA E7160C12…9708664未改，既有未跟踪.v2c未动。九张附件中5/6重复，按实际画面和完整需求分别定位，不以历史通过替代。
 
 ## Tasks
 - [x] M1 复现切割关联、范围、样式路由，最小修复与根因回归。
@@ -26,7 +26,7 @@
 - [x] M3 默认单轨策略、稳定发言统计、背景分组与批量管理。
 - [x] M4 共享稳定避让与高分辨率保存帧。
 - [x] M5 源 GUI 连续工作流、真实短输出与性能。
-- [ ] M6 最终包构建/Build Truth/日常入口验证，文档和交接。
+- [x] M6 最终包构建/Build Truth/日常入口验证，文档和交接。
 
 ## Verification strategy
 所有验收工程/设置/输出位于 tmp/single-track-cut-range-frame，原数据只读。根因测试先失败再修复；Qt 每文件 offscreen 隔离。真实窗口图与 native 视频像素分别获取，不用 QWidget.grab 证明 GPU 视频。源/缓存/真实服务/冻结/人工证据分列，最终 EXE 没有实际执行的门不勾通过。
@@ -41,6 +41,11 @@
 - 导出路由原来检查整工程而非冻结区间；队列只保存 ASS，没有高级样式依赖。现在路由依据提交时投影快照/范围，队列保存隔离工程及 recipe。未取得用户当时内存样式，不把所有派生 ID 报错归因于缓存。
 
 ## Progress
+- 最终4c107c5：`frozen-final/runtime.json`连续51门通过，包含真实多行/三cue重叠范围成片；两次2.5秒导出5.773/5.579s。原生WGC连续视频、成片抽帧和2560×1440 PNG实物已核对。根启动器`restart-runtime.json`确认日常路径/相同Build Identity，目录与字幕开关跨进程恢复3门通过。根启动器父进程先返回，临时runner首次读取receipt过早报FileNotFound；实际子进程随后正常写出通过receipt，不是产品失败，也未重复启动。
+- 最终4c107c5一次获准的12秒阿里ASR成功：`frozen-live-final/recognition-runtime.json`4条字幕/统一SUBTITLES轨，原始标签S00，mode=single。实际进程日志API worker PID48308、FireRedVAD PID53260，MOSS和speaker_embed worker均0；汇总MODEL_STARTED旧模板的MOSS路径不代表执行（已记KNOWN_ISSUES）。queue20.011s，实际文件10.382s，API worker2.307s；真实ASR文字通过生产attach_timeline_result重新绑定同一原录播前12秒，随后同一EXE进程归类撤销、切割保字幕、两次高级范围导出及2560×1440保存帧6门通过，导出4.378/4.064s，保存帧0.703s。未新增第二次真实识别；无复核/云端文字校对请求。本次实际接口只有S00，多标签收拢由离线回归覆盖，不冒称真实多人分离准确率。
+- 构建与提升：EXE13,013,823B、SHA110eeaba7964169a5c93a17a602bc328ed79105d13f6327e1ab491c5784834b8；SourceSHA f9bfa2344e4aff48658f3cd77f0254d06fe8919cf6210c39e2c1369a73752b8e。提升前后Build Truth707/696/377/1/4均零差异。旧包整体移动到dist/before-single-track-4c107c5/2ByteASR；本次包中93个新日志/pyc按COLLECT清单保留至tmp/build-4c107c5/generated-files-preserved，用户报告原件未删除。metadata dirty=true由既有.v2c造成，生产输入与提交一致。
+- 保护边界：最终验收前后真实secrets.dat及2byteasr_settings.json哈希一致；检查的studio-settings.json路径原本不存在，不能以空值相等冒充文件验证。HKCU整体哈希曾变化，最后写入集中mainWindow/geometry，事前只留哈希，无法还原原值或完全归因；最终真实API前记录的geometry在API和日常入口复验后保持一致。前面源测试也可能影响旧导出目录偏好，未猜测回写。这些是已披露验收隔离限制，不能宣称所有用户配置全程未变。
+- 针对性回归增量分组43/29/15/14项通过（含新增analysis预检门、两项帧/含#字幕ID边界）；未跑全仓库。封面编辑仅选择本地Qt图层方案，未实现/未加假入口。人工声音归属、主观美术、任意HTML装饰几何和长时硬件听验仍单列未覆盖。
 - 候选c4a179e Build Truth707输入零差异，冻结连续51项通过（扩大重叠区间后实际范围成片也覆盖重叠）。真实12秒任务在上传前暴露现有analysis预检仍要求未使用校对模型密钥；events仅preflight失败，无ASR worker/请求。按实际analysis跳过云端文字阶段的契约修复预检并补回归后重建；授权的一次实际ASR尚未消费。
 - 源码r8已通过51项，补齐实际确认框删除/撤销、过滤选择范围、多轨旋转缩放和2倍速精确取帧、安全取消及再导出。r7为验收脚本使用dialog.done而非点击按钮导致确认框返回值不符，改为实际QTest点击后通过。新增真实JPEG多轨像素回归及含#的原始cue ID切割回归通过；发言策略/候选恢复15项通过。准备独立冻结包，不覆盖旧包。
 - M4/M5 源码连续GUI r6通过42项：实际快捷键连续切割/undo/redo、精确范围、批量归类、共享避让、高级样式派生修改、两次范围导出、非法范围拦截、失败重试、真实队列冻结、立即seek与播放中保存帧。原生WGC视频与实际输出PNG/MP4在source-r6，图像像素另由r5抽帧核对。新生成字幕为受控验收文本，不能冒称真实ASR结果。

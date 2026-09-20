@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-20本轮日常包：`dist/2ByteASR/2ByteASR.exe`生产4c107c5，SourceSHA f9bfa234…73752b8e，13,013,823B，707输入/696原文件/377嵌入模块/1spec/4资源核对零差异。原启动器SHA未变且实际子进程确认此身份；旧935b15a整包保留在`dist/before-single-track-4c107c5/2ByteASR`。metadata dirty=true仅构建前既有未跟踪`.v2c/`。冻结连续51门、真实12秒阿里识别及同进程6门、根入口重启3门分列；封包后依据COLLECT清单移出93个本次生成的日志/pyc至tmp证据目录。详见[完成计划](../exec-plans/completed/2026-09-20-single-track-cut-range-frame.md)。
+
 2026-09-20：快速分离的 `speaker_embed_worker.py` 同时纳入构建指纹、根目录原文件与 `workers/` 隔离副本；运行优先选择 workers 副本。交付 a64db1e 的688输入/677原文件/363嵌入模块核对通过，日常启动器对子进程身份单独验证。
 
 **2026-09-20 · 时间轴识别与完成页日常包**：`dist/2ByteASR/2ByteASR.exe` 已更新，生产提交 `7ae24c038ef7f9a155d383376e062a23defb6c82`，dirty=false，674 个固定输入，SourceSHA `86808bfea2e8340f48060e636041b470c9b39536efd787b1962e4851e002a2ae`。EXE 12,905,000 字节，SHA256 `51ea7522c182b758bbd8afdd7c6b399caa8f231383a6306ecbb410d12609c4ee`；Build Truth 663 原文件 / 355 编译模块 / 1 spec / 4 主题资源零差异。根目录 `2ByteASR.exe` 实际启动后，子进程自报 packaged=true、相同提交和 SourceSHA、executable_path 指向本包；100% 的播放/拖入/完成页/直接导出通过。日常启动器会把 cwd 切到包目录，因此该次隔离验收证据位于 `dist/2ByteASR/tmp/timeline-daily-entry/`，用户配置与原工程未写入；直接包验收放仓库 tmp。上一日常包完整保留于 `dist/before-timeline-20260920/2ByteASR/`。真实模型全流程由源码入口执行，冻结 UI 回放其实际 QueueResult，不将该回放声称为 EXE 中又一次付费识别。三缩放最终状态与未完性能/人工门见 [本轮计划](../exec-plans/active/2026-09-19-timeline-recognition-speakers-delivery.md)。
