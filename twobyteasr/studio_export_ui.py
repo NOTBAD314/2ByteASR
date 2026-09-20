@@ -517,7 +517,7 @@ class StudioExportWorkspace(QWidget):
         self.progress_updated.connect(self._apply_progress)
         self.trace_line.connect(self._append_running_log)
         self.renderer_install_finished.connect(self._renderer_install_done)
-        self._clear_range()
+        self._update_range()
         self._progress_target = 0
         self._progress_display = 0.0
         self._progress_payload = {}
@@ -615,7 +615,8 @@ class StudioExportWorkspace(QWidget):
             self.pages.addWidget(page)
         for key, callback in (("I", self._set_in), ("O", self._set_out)):
             shortcut = QShortcut(QKeySequence(key), self)
-            shortcut.activated.connect(callback)
+            from .project_range import text_input_focused
+            shortcut.activated.connect(lambda cb=callback: None if text_input_focused() else cb())
             setattr(self, f"_shortcut_{key.lower()}", shortcut)
 
     def _setup_page(self) -> QWidget:
@@ -1001,7 +1002,7 @@ class StudioExportWorkspace(QWidget):
         self.custom_fps_label = QLabel("自定义帧率"); form.addRow(self.custom_fps_label, self.custom_fps)
         self.custom_fps.hide(); self.custom_fps_label.hide(); self.custom_fps.valueChanged.connect(self._target_changed)
         self.export_range = self._combo((("整个视频", "all"), ("入点到出点", "in_out")))
-        self.export_range.currentIndexChanged.connect(self._update_range)
+        self.export_range.currentIndexChanged.connect(self._range_mode_changed)
         form.addRow("导出范围", self.export_range)
         layout.addWidget(group)
 
@@ -1136,6 +1137,12 @@ class StudioExportWorkspace(QWidget):
         self.range_label = QLabel(); self.range_label.setObjectName("exportRangeLabel")
         self.range_label.setWordWrap(True)
         layout.addWidget(self.range_label)
+        from .project_range_ui import ProjectRangeBar
+        self.project_range_bar = ProjectRangeBar(lambda:self.project,
+            lambda:self.preview_scrub.value(), self._seek_preview,
+            getattr(self.parentWidget(),'undo_stack',None), self)
+        self.project_range_bar.changed.connect(self._update_range)
+        layout.addWidget(self.project_range_bar)
         self._summary_box(layout)
         cta = QHBoxLayout(); cta.addStretch(1)
         self.queue_button = QPushButton("加入队列")
@@ -1268,7 +1275,15 @@ class StudioExportWorkspace(QWidget):
 
     def _preview_position_changed(self, seconds: float) -> None:
         if self._running or self.preview_scrub.isSliderDown(): return
-        value = max(0, min(self._duration_ms(), round(float(seconds) * 1000)))
+        value = round(float(seconds) * 1000)
+        host = self.parentWidget()
+        if getattr(host,'_playback_mode','source') == 'mapped':
+            from .studio_sequence_mapper import source_to_timeline
+            mapped = source_to_timeline(sequence_of(self.project),value,
+                segment=host._mapped_sequence_segment())
+            if mapped is None:return
+            value = mapped.timeline_ms
+        value = max(0, min(self._duration_ms(), value))
         self.preview_scrub.setValue(value); self.preview_time.setText(_clock(value, True))
 
     def _preview_state_changed(self, paused: bool) -> None:
@@ -1288,26 +1303,50 @@ class StudioExportWorkspace(QWidget):
 
     def _set_in(self) -> None:
         if self._running or self.pages.currentWidget() is not self.setup_page: return
-        self.in_ms = min(self.preview_scrub.value(), getattr(self, "out_ms", self._duration_ms()))
-        self.export_range.setCurrentIndex(self.export_range.findData("in_out")); self._update_range()
+        self.project_range_bar.mark(0)
 
     def _set_out(self) -> None:
         if self._running or self.pages.currentWidget() is not self.setup_page: return
-        self.out_ms = max(self.preview_scrub.value(), getattr(self, "in_ms", 0))
-        self.export_range.setCurrentIndex(self.export_range.findData("in_out")); self._update_range()
+        self.project_range_bar.mark(1)
 
     def _clear_range(self) -> None:
-        self.in_ms, self.out_ms = 0, self._duration_ms()
-        if hasattr(self, "export_range"): self.export_range.setCurrentIndex(self.export_range.findData("all"))
+        from .project_range import set_range
+        set_range(self.project,None,None,getattr(self.parentWidget(),'undo_stack',None))
         self._update_range()
+
+    @property
+    def in_ms(self):
+        from .project_range import effective_range
+        return effective_range(self.project)[0]
+
+    @property
+    def out_ms(self):
+        from .project_range import effective_range
+        return effective_range(self.project)[1]
 
     def _update_range(self, *_args) -> None:
         if not hasattr(self, "preview_scrub"): return
-        mode = str(self.export_range.currentData() or "all")
-        start, end = (self.in_ms, self.out_ms) if mode == "in_out" else (0, self._duration_ms())
+        from .project_range import range_points, validated_range
+        points = range_points(self.project)
+        mode = 'all' if points == (None,None) else 'in_out'
+        from PySide6.QtCore import QSignalBlocker
+        with QSignalBlocker(self.export_range):
+            self.export_range.setCurrentIndex(self.export_range.findData(mode))
+        start, end = self.in_ms, self.out_ms
         self.preview_scrub.set_range_points(start, end)
-        self.range_label.setText(f"范围：{_clock(start, True)} → {_clock(end, True)}    ▲ 入点 / 出点 ▲")
+        error = ''
+        try:validated_range(self.project)
+        except ValueError as exc:error=str(exc)
+        self.range_label.setText(error or f"入点 {_clock(start, True)}  →  出点 {_clock(end, True)} · 时长 {_clock(end-start, True)}")
+        for name in ('queue_button','export_button'):
+            button=getattr(self,name,None)
+            if button is not None:button.setEnabled(not error)
         self._target_changed()
+
+    def _range_mode_changed(self, *_args):
+        if not hasattr(self,'project_range_bar'):return
+        if self.export_range.currentData() == 'all':self._clear_range()
+        else:self._update_range()
 
     def _populate_encoders(self) -> None:
         if not hasattr(self, "encoder"): return
@@ -1531,7 +1570,9 @@ class StudioExportWorkspace(QWidget):
         if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
         resolution_text = f"{resolution[0]} × {resolution[1]}" if resolution[0] > 0 else (f"{self.project.media.width} × {self.project.media.height}" if self.project.media.width else "跟随源视频")
         fps_text = f"{self.custom_fps.value()} fps" if float(self.fps.currentData() or 0.0) < 0 else self.fps.currentText()
-        advanced = project_requires_advanced(self.project)
+        from .export_timeline import export_project_snapshot
+        advanced = project_requires_advanced(export_project_snapshot(self.project),
+            start_ms=self.in_ms, end_ms=self.out_ms)
         route = "⚡ Advanced Visual" if advanced else "● Native Subtitle"
         self.renderer_badge.setProperty("rendererKind", "advanced" if advanced else "native")
         self.renderer_badge.style().unpolish(self.renderer_badge)
@@ -1628,10 +1669,10 @@ class StudioExportWorkspace(QWidget):
             pixel_format=str(self.pixel_format.currentData()), gop=self.gop.value())
 
     def _range_seconds(self) -> tuple[float | None, float | None, float]:
-        total = self._duration_ms() / 1000.0
-        if self.export_range.currentData() != "in_out": return None, None, total
-        duration = max(0.05, (self.out_ms - self.in_ms) / 1000.0)
-        return self.in_ms / 1000.0, duration, duration
+        from .project_range import validated_range
+        start,end = validated_range(self.project)
+        duration = (end-start)/1000.0
+        return start/1000.0,duration,duration
 
     def _job(self, output: Path) -> RenderJob:
         from .video_export import capture_video_graph
@@ -1654,6 +1695,7 @@ class StudioExportWorkspace(QWidget):
             self.project.media.path, str(export_ass), str(output), settings,
             start_seconds=start, duration_seconds=effective, edit_segments=slices,
             video_graph=capture_video_graph(self.project),
+            export_project_data=self._export_project.to_dict(),
             completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
             preview_callback=self._receive_export_preview,
         )
@@ -1691,7 +1733,8 @@ class StudioExportWorkspace(QWidget):
                 slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
             job = self._job(output)
             validate_export_config(job)
-            self._advanced_route = project_requires_advanced(self.project)
+            self._advanced_route = project_requires_advanced(self._export_project,
+                start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective_duration)*1000))
             if self._advanced_route:
                 AdvancedRendererBackend().require_available()
             self._export_trace(
@@ -1914,7 +1957,10 @@ class StudioExportWorkspace(QWidget):
     def _enqueue(self) -> None:
         target = self.export_target()
         try:
-            get_render_queue(self.ffmpeg).enqueue(self._job(target.full_path))
+            job = self._job(target.full_path)
+            job.preview_callback = None
+            validate_export_config(job)
+            get_render_queue(self.ffmpeg).enqueue(job)
             self._confirm_export_preferences()
             self.status.setText(f"已加入队列：{target.full_path}")
         except Exception as exc: self.status.setText(str(exc))
@@ -1980,7 +2026,8 @@ class StudioExportWorkspace(QWidget):
         self._running, self._last_failure = False, str(message); self._move_preview_to_setup()
         phase = str(getattr(self,'_progress_payload',{}).get('stage_label') or '准备工程')
         detail = str(message).strip().split('\n\n',1)[0] or '未返回可读原因'
-        self.failure_reason.setText(f'失败阶段：{phase}\n{detail[:1500]}')
+        detail = detail.split('（cue.style_id=',1)[0]
+        self.failure_reason.setText(f'失败阶段：{phase}\n{detail[:220]}\n请返回设置修正后重试；完整诊断可在“查看详情”中查看。')
         self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
         self.details.setPlainText(str(message)); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
 

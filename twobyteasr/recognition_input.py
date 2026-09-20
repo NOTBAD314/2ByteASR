@@ -135,6 +135,36 @@ def attach_timeline_result(result, snapshot):
     return captured
 
 
+def matching_recognition_segments(current, previous, old):
+    """Match an instance and its split descendants, never just a filename.
+
+    Legacy splits lack ancestry. Recover only unchanged affine pieces inside
+    exactly one captured instance; never guess moved or ambiguous pieces.
+    """
+    known = {s['id'] for s in previous}
+    for seg in current.segments:
+        if seg.source_path != old['source_path']:
+            continue
+        if seg.id == old['id'] or old['id'] in current.segment_lineage.get(seg.id, []):
+            yield seg
+            continue
+        if seg.id in known or seg.id in current.segment_lineage:
+            continue
+        candidates = []
+        for origin in previous:
+            if origin['source_path'] != seg.source_path:
+                continue
+            rate = (origin['source_out_ms']-origin['source_in_ms']) / max(1,origin['timeline_out_ms']-origin['timeline_in_ms'])
+            if rate <= 0 or not (origin['source_in_ms'] <= seg.source_in_ms < seg.source_out_ms <= origin['source_out_ms']):
+                continue
+            a = origin['timeline_in_ms']+(seg.source_in_ms-origin['source_in_ms'])/rate
+            b = origin['timeline_in_ms']+(seg.source_out_ms-origin['source_in_ms'])/rate
+            if abs(a-seg.timeline_in_ms) <= 1 and abs(b-seg.timeline_out_ms) <= 1:
+                candidates.append(origin['id'])
+        if candidates == [old['id']]:
+            yield seg
+
+
 def project_recognized_cues(project, *, domain):
     """Map snapshot-local cues through the current sequence (including rate).
 
@@ -154,7 +184,6 @@ def project_recognized_cues(project, *, domain):
         # A cue crossing a cut already has valid task time. Splitting it into
         # two copies would repeat the whole text and inflate export counts.
         return sorted(copy.deepcopy(project.cues),key=lambda c:(c.start_ms,c.end_ms,c.id))
-    current_ids = {s.id for s in current.segments}
     output = []
     for cue in project.cues:
         # Cues authored in the result project share its captured timeline.
@@ -166,11 +195,7 @@ def project_recognized_cues(project, *, domain):
             old_rate = (old["source_out_ms"]-old["source_in_ms"])/max(1,old["timeline_out_ms"]-old["timeline_in_ms"])
             sa = old["source_in_ms"]+(a-old["timeline_in_ms"])*old_rate
             sb = old["source_in_ms"]+(b-old["timeline_in_ms"])*old_rate
-            for seg in current.segments:
-                if old["id"] in current_ids and seg.id != old["id"]:
-                    continue
-                if seg.source_path != old["source_path"]:
-                    continue
+            for seg in matching_recognition_segments(current, previous, old):
                 left, right = max(sa, seg.source_in_ms), min(sb, seg.source_out_ms)
                 if right <= left:
                     continue
@@ -187,4 +212,22 @@ def project_recognized_cues(project, *, domain):
         # Audio-only / gaps in V1: authored cue remains in timeline time.
         if not hit and (not previous or same_mapping):
             output.append(copy.deepcopy(cue))
-    return sorted(output, key=lambda c: (c.start_ms, c.end_ms, c.id))
+    # A pure cut must not restart a crossing sentence at the cut. Join only
+    # contiguous fragments of one canonical cue; never rewrite authored data.
+    grouped = {}
+    for item in output:
+        grouped.setdefault(item.id.split('#',1)[0], []).append(item)
+    joined = []
+    originals = {c.id:c for c in project.cues}
+    for canonical_id, pieces in grouped.items():
+        merged = []
+        for item in sorted(pieces, key=lambda c:(c.start_ms,c.end_ms,c.id)):
+            if merged and abs(merged[-1].end_ms-item.start_ms) <= 1:
+                merged[-1].end_ms = item.end_ms
+            elif not any(p.start_ms == item.start_ms and p.end_ms == item.end_ms for p in merged):
+                merged.append(item)
+        original = originals[canonical_id]
+        if domain == 'timeline' and len(merged) == 1 and (merged[0].start_ms,merged[0].end_ms) == (original.start_ms,original.end_ms):
+            merged[0].id = original.id
+        joined.extend(merged)
+    return sorted(joined, key=lambda c: (c.start_ms, c.end_ms, c.id))

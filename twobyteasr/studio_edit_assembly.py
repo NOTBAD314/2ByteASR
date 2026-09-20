@@ -19,27 +19,17 @@ class StudioEditAssemblyMixin:
         project = self.project
         if project is None:
             return
-        from .studio_runtime_state import DirtyDomain, state_for
-
-        with state_for(project).transaction(
-            project,
-            action_id="mark_in",
-            dirty=DirtyDomain.CLIP_STATUS | DirtyDomain.AUTOSAVE,
-        ):
-            sequence_of(project).in_point_ms = int(self.timeline.playhead_ms)
+        from .project_range import set_range, range_points, text_input_focused
+        if text_input_focused(): return
+        set_range(project, int(self.timeline.playhead_ms), range_points(project)[1], self.undo_stack)
 
     def _mark_out(self) -> None:
         project = self.project
         if project is None:
             return
-        from .studio_runtime_state import DirtyDomain, state_for
-
-        with state_for(project).transaction(
-            project,
-            action_id="mark_out",
-            dirty=DirtyDomain.CLIP_STATUS | DirtyDomain.AUTOSAVE,
-        ):
-            sequence_of(project).out_point_ms = int(self.timeline.playhead_ms)
+        from .project_range import set_range, range_points, text_input_focused
+        if text_input_focused(): return
+        set_range(project, range_points(project)[0], int(self.timeline.playhead_ms), self.undo_stack)
 
     def _add_io_candidate(self) -> None:
         project = self.project

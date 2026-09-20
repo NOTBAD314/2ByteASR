@@ -1960,6 +1960,23 @@ class WaveformTimeline(QWidget):
         track_viewport = self._track_viewport()
         sequence = sequence_of(self.project) if self.project else None
         sequence_runtime = runtime_of(self.project) if self.project else None
+        if sequence is not None and (sequence.in_point_ms is not None or sequence.out_point_ms is not None):
+            from .project_range import effective_range
+            from PySide6.QtGui import QPolygonF
+            from PySide6.QtCore import QPointF
+            start, end = effective_range(self.project)
+            left = max(self.TRACK_HEADER_WIDTH, self._time_to_x(start))
+            right = min(self._content_right(), self._time_to_x(end))
+            if right > left:
+                painter.fillRect(QRectF(left,0,right-left,self.RULER_HEIGHT),QColor(147,191,165,45))
+            for value, direction, label in ((sequence.in_point_ms,1,'I'),(sequence.out_point_ms,-1,'O')):
+                if value is None:continue
+                x = self._time_to_x(value)
+                if not self.TRACK_HEADER_WIDTH <= x <= self._content_right():continue
+                painter.setPen(QColor('#93bfa5')); painter.setBrush(QColor('#93bfa5'))
+                painter.drawPolygon(QPolygonF([QPointF(x,0),QPointF(x+direction*10,0),QPointF(x,12)]))
+                painter.drawLine(QPointF(x,0),QPointF(x,self.RULER_HEIGHT))
+                painter.drawText(QRectF(x-9,13,18,16),Qt.AlignCenter,label)
         overscan = max(1_000, int(self.visible_duration_ms * 0.02))
         visible_start = max(0, int(self.visible_start_ms) - overscan)
         visible_end = int(self.visible_start_ms + self.visible_duration_ms) + overscan

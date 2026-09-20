@@ -236,6 +236,8 @@ class RenderJob:
     completion_metadata: dict = field(default_factory=dict, repr=False)
     preview_callback: Callable | None = field(default=None, repr=False)
     preview_url: str = ''
+    # Serialized immutable subtitle/style dependencies for queued exports.
+    export_project_data: dict | None = None
 
 
 def validate_export_config(job: RenderJob) -> None:

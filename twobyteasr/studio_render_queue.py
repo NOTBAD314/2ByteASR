@@ -39,6 +39,7 @@ class QueuedRenderJob:
         job = asdict(self.job)
         job.pop('completion_preview_path', None)
         job.pop('completion_metadata', None)
+        job.pop('preview_callback', None)
         return {
             "id": self.id,
             "status": self.status,
@@ -199,7 +200,16 @@ class StudioRenderQueue:
                 self._cancel_current.clear()
                 self.store.save(self._jobs)
             try:
-                self.runner(
+                runner = self.runner
+                if queued.job.export_project_data and runner is run_render_job:
+                    from .studio_project import SubtitleProject
+                    from .advanced_renderer import AdvancedRendererBackend, project_requires_advanced
+                    project = SubtitleProject.from_dict(queued.job.export_project_data)
+                    start = (queued.job.start_seconds or 0)*1000
+                    end = start+(queued.job.duration_seconds or 0)*1000
+                    if project_requires_advanced(project,start_ms=start,end_ms=end):
+                        runner = lambda ffmpeg, job, **kwargs: AdvancedRendererBackend().render(project,ffmpeg,job,**kwargs)
+                runner(
                     self.ffmpeg_path,
                     queued.job,
                     progress=lambda payload: self._persist_progress(queued, payload),

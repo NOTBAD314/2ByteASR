@@ -339,6 +339,8 @@ class EditSequence:
     selected_segment_id: str = ""
     danmaku_path: str = ""
     empty_timeline: bool = False
+    # Explicit split ancestry; repeated uses of the same file are distinct.
+    segment_lineage: dict[str, list[str]] = field(default_factory=dict)
 
     def validate(self) -> None:
         self.version = int(self.version or EDIT_SEQUENCE_VERSION)
@@ -360,9 +362,9 @@ class EditSequence:
         for marker in self.markers:
             marker.validate()
         if self.in_point_ms is not None:
-            self.in_point_ms = min(self.timeline_duration_ms, _int_ms(self.in_point_ms))
+            self.in_point_ms = int(self.in_point_ms)
         if self.out_point_ms is not None:
-            self.out_point_ms = min(self.timeline_duration_ms, _int_ms(self.out_point_ms))
+            self.out_point_ms = int(self.out_point_ms)
 
     def normalize_timeline(self) -> None:
         cursor = 0
@@ -424,6 +426,7 @@ class EditSequence:
             "selected_segment_id": self.selected_segment_id,
             "danmaku_path": self.danmaku_path,
             "empty_timeline": self.empty_timeline,
+            "segment_lineage": copy.deepcopy(self.segment_lineage),
         }
 
     @classmethod
@@ -461,11 +464,12 @@ class EditSequence:
                 for item in data.get("markers", [])
                 if isinstance(item, Mapping)
             ],
-            in_point_ms=None if data.get("in_point_ms") is None else _int_ms(data.get("in_point_ms")),
-            out_point_ms=None if data.get("out_point_ms") is None else _int_ms(data.get("out_point_ms")),
+            in_point_ms=None if data.get("in_point_ms") is None else int(data["in_point_ms"]),
+            out_point_ms=None if data.get("out_point_ms") is None else int(data["out_point_ms"]),
             selected_segment_id=str(data.get("selected_segment_id") or ""),
             danmaku_path=str(data.get("danmaku_path") or ""),
             empty_timeline=bool(data.get("empty_timeline", False)),
+            segment_lineage=copy.deepcopy(data.get("segment_lineage") or {}),
         )
         if not sequence.segments and not sequence.empty_timeline:
             sequence.segments = [identity_segment(source_path, source_duration)]
@@ -751,6 +755,8 @@ def projected_cues(
     跨入点/出点的 cue 只在派生结果中裁边，源 cue 永不被修改。
     """
     from .recognition_input import project_recognized_cues
+    if project.render_settings.get('_cue_domain') == 'timeline':
+        return project.cues
     recognized = project_recognized_cues(project, domain=domain)
     if recognized is not None:
         return recognized
@@ -801,14 +807,13 @@ def map_timing_to_source(
         if sequence.to_dict() == info["sequence"]:
             return int(start_ms), int(end_ms)
         candidates = set()
-        current_ids = {s.id for s in sequence.segments}
-        for old in info["sequence"].get("segments", []):
+        from .recognition_input import matching_recognition_segments
+        previous = info["sequence"].get("segments", [])
+        for old in previous:
             if not (old["timeline_in_ms"] <= cue.start_ms and cue.end_ms <= old["timeline_out_ms"]):
                 continue
             old_rate = (old["source_out_ms"]-old["source_in_ms"])/max(1,old["timeline_out_ms"]-old["timeline_in_ms"])
-            for seg in sequence.segments:
-                if old["id"] in current_ids and seg.id != old["id"]:
-                    continue
+            for seg in matching_recognition_segments(sequence, previous, old):
                 if seg.source_path != old["source_path"] or not (seg.timeline_in_ms <= start_ms < end_ms <= seg.timeline_out_ms):
                     continue
                 rate = seg.source_duration_ms/max(1,seg.duration_ms)
@@ -885,6 +890,8 @@ def split_at_playhead(sequence: EditSequence, playhead_ms: int) -> EditSequence:
     left.source_out_ms = segment.source_in_ms + offset
     left.timeline_out_ms = time
     right.id = f"seg-{uuid.uuid4().hex[:10]}"
+    result.segment_lineage[right.id] = list(dict.fromkeys(
+        [segment.id, *result.segment_lineage.get(segment.id, [])]))
     right.source_in_ms = left.source_out_ms
     right.timeline_in_ms = time
     index = result.segments.index(segment)

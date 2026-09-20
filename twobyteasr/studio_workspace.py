@@ -784,6 +784,11 @@ class StudioWorkspaceBuilder:
         # Parent controls as they are created; removing an unparented layout
         # item during construction can invalidate its native style resources.
         timeline_layout.addLayout(timeline_toolbar)
+        from .project_range_ui import ProjectRangeBar
+        page.project_range_bar = ProjectRangeBar(lambda:page.project,
+            lambda:page.timeline.playhead_ms, lambda ms:page._seek(ms/1000.0),
+            page.undo_stack, page)
+        timeline_layout.addWidget(page.project_range_bar)
         timeline_toolbar.setContentsMargins(12, 6, 10, 6)
         timeline_title = QLabel("时间轴")
         timeline_title.setObjectName("sectionTitle")

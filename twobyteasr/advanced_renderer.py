@@ -131,8 +131,10 @@ def recipe_payload_for_cue(project: SubtitleProject, cue) -> Mapping[str, object
     return recipe_payload_for_style(project.style_recipes, cue.style_id)
 
 
-def project_requires_advanced(project: SubtitleProject) -> bool:
+def project_requires_advanced(project: SubtitleProject, *, start_ms=None, end_ms=None) -> bool:
     for cue in project.cues:
+        if start_ms is not None and cue.end_ms <= start_ms:continue
+        if end_ms is not None and cue.start_ms >= end_ms:continue
         payload = recipe_payload_for_cue(project, cue)
         if payload and route_recipe(payload).engine == "remotion":
             return True
