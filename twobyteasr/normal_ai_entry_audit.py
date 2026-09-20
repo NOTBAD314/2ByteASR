@@ -21,6 +21,13 @@ def start(window, out):
     result = dict(passed=False, phase=phase, real_user_click=False, user_verified=False,
                   checks=[], actual_buttons=[], states=[])
     started = time.monotonic()
+    timer_samples=[];last_tick=[started]
+    responsiveness=QTimer(window);responsiveness.setInterval(50)
+    def sample_tick():
+        now=time.monotonic();draft=getattr(page,'_theme_draft_coordinator',None)
+        timer_samples.append((getattr(draft,'phase','startup'),(now-last_tick[0])*1000))
+        last_tick[0]=now
+    responsiveness.timeout.connect(sample_tick);responsiveness.start()
     QApplication.instance().aboutToQuit.connect(lambda:(out/(phase+'-closed.txt')).write_text('closed','utf8'))
 
     def write(name, value):
@@ -391,6 +398,12 @@ def start(window, out):
             except Exception:
                 result['failure_capture_error'] = traceback.format_exc()
         finally:
+            responsiveness.stop()
+            result['gui_timer_ms']={}
+            for phase_name in {p for p,_ in timer_samples}:
+                values=sorted(v for p,v in timer_samples if p==phase_name)
+                result['gui_timer_ms'][phase_name]=dict(samples=len(values),p95=values[int((len(values)-1)*.95)],
+                    maximum=max(values),requested_interval=50,includes_audit_capture=True)
             result['completed'] = True
             result['elapsed_seconds'] = round(time.monotonic()-started, 3)
             write(phase+'-result.json', result)
