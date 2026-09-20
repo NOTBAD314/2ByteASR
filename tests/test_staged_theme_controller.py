@@ -48,3 +48,15 @@ def test_later_provider_timeout_keeps_selected_operation(tmp_path,monkeypatch):
         assert not controller.cancel_event.is_set()
         assert controller.design['generation_failure']['category']=='provider_total_timeout'
     finally:_finish(page)
+
+
+def test_saved_dialog_keeps_explicit_legacy_record_entry(tmp_path,monkeypatch):
+    from twobyteasr.saved_theme_tasks import SavedThemeTasksDialog,QFileDialog
+    app,page=_page(tmp_path,monkeypatch)
+    try:
+        path=str(tmp_path/'old-ledger.json')
+        monkeypatch.setattr(QFileDialog,'getOpenFileName',lambda *a,**k:(path,''))
+        dialog=SavedThemeTasksDialog([],page);dialog.open_record()
+        assert dialog.path==path and dialog.resume
+        dialog.deleteLater()
+    finally:_finish(page)

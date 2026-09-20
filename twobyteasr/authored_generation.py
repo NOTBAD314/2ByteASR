@@ -130,7 +130,10 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                 message=(prompt+'\n当前仅实现以下一个已通过说明检查的方向。只返回generated_source对应的WebTheme对象，'
                     '不要返回三个候选、不要改其他方向。保留选定造型与动作逻辑，用实际字幕检查承载空间。'
                     '禁止把局部纹理铺到全画布；容器明确定位、范围和溢出裁切。'
-                    '完整画面必须留出游戏可见区域；正文应与主题实体/排版有明确组合关系。\n方向：'+
+                    '完整画面必须留出游戏可见区域；正文应与主题实体/排版有明确组合关系。'
+                    '主体与工具、附属装饰尽量共用一个局部定位容器；不要把全画布百分比误作物体内坐标，'
+                    '导致印章、压印杆、光束游离成远处独立物体。短字幕按实际字宽收紧主体空白，'
+                    '长句在文字区域换行；保留主题所需形状，不强制所有作品套同一种底板。\n方向：'+
                     canonical({k:v for k,v in row.items() if k!='generated_source'})+'\n返回结构：'+canonical(source_schema))
                 parsed=call('实现方向 '+ident,child.root,source_schema,message,max_tokens=tokens,
                     scope={'kind':'one_candidate','candidate_ids':[ident]})

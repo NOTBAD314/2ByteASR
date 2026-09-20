@@ -1,7 +1,7 @@
 """Discover completed local stages; a saved network request is never resumed implicitly."""
 import json
 from pathlib import Path
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QLabel,QListWidget,QPushButton,QHBoxLayout
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QLabel,QListWidget,QPushButton,QHBoxLayout,QFileDialog
 
 def saved_tasks(root,limit=30):
     paths=sorted(Path(root).glob('*/creative/ledger.json'),key=lambda p:p.stat().st_mtime,reverse=True)
@@ -31,6 +31,11 @@ class SavedThemeTasksDialog(QDialog):
             button=QPushButton(label);button.setEnabled(bool(rows));actions.addWidget(button)
             button.clicked.connect(lambda checked=False,value=resume:self.choose(value))
         close=QPushButton('关闭');close.clicked.connect(self.reject);actions.addWidget(close)
+        legacy=QPushButton('从其他草稿记录继续…');layout.addWidget(legacy)
+        legacy.clicked.connect(self.open_record)
+    def open_record(self):
+        path,_=QFileDialog.getOpenFileName(self,'选择已保存的 AI 草稿记录','','AI 草稿 (ledger.json);;JSON (*.json)')
+        if path:self.path=path;self.resume=True;self.accept()
     def choose(self,resume):
         index=self.items.currentRow()
         if index<0:return

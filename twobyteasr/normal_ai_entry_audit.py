@@ -224,7 +224,12 @@ def start(window, out):
                     clipboard=QApplication.clipboard();old=clipboard.text();clipboard.setText(config['resume_ledger'])
                     QTest.mouseClick(field,Qt.LeftButton);QTest.keyClick(field,Qt.Key_A,Qt.ControlModifier)
                     QTest.keyClick(field,Qt.Key_V,Qt.ControlModifier);clipboard.setText(old);QTest.keyClick(field,Qt.Key_Return)
-                QTimer.singleShot(300,choose_saved)
+                def open_saved_file():
+                    from .saved_theme_tasks import SavedThemeTasksDialog
+                    dialog=next(w for w in QApplication.topLevelWidgets() if isinstance(w,SavedThemeTasksDialog) and w.isVisible())
+                    button=next(b for b in dialog.findChildren(QPushButton) if b.text()=='从其他草稿记录继续…')
+                    QTimer.singleShot(200,choose_saved);QTest.mouseClick(button,Qt.LeftButton)
+                QTimer.singleShot(300,open_saved_file)
                 click(page.ai_resume_saved_button,'continue saved provider response')
             else:click(page.ai_generate, 'generate three directions')
             drafts = page._theme_drafts()
