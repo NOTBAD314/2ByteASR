@@ -128,7 +128,14 @@ def split_overlong_caption_commands(project,cue_ids,stack,changed=None):
         # Prefer a nearby punctuation boundary while retaining punctuation.
         candidates=[i+1 for i,char in enumerate(cue.text) if char in '，。！？、,; ' and middle*.7<=i+1<=middle*1.3]
         boundary=min(candidates,key=lambda index:abs(index-middle)) if candidates else middle
-        split_ms=min(cue.end_ms-50,max(cue.start_ms+50,cue.start_ms+round(duration*boundary/len(cue.text))))
+        from .cue_word_alignment import cue_words, boundary_words
+        words, _reason = cue_words(project, cue)
+        aligned = boundary_words(words, boundary)
+        if aligned is None:
+            continue  # wrapping/formatting must not invent new acoustic times
+        split_ms = aligned[1].start_ms
+        if not cue.start_ms + 50 <= split_ms <= cue.end_ms - 50:
+            continue
         old_ids={item.id for item in project.cues}
         stack.push(split_cue_command(project,cue.id,split_ms,cue.text[:boundary],cue.text[boundary:],changed))
         replacements=[item.id for item in project.cues if item.id not in old_ids or item.id==cue.id]

@@ -696,8 +696,8 @@ class StudioCueController:
             self.page._manual_text_baselines[cue.id] = str(value)
             return True
         self.page._manual_learning_timer.start()
-        from .resolved_caption_style import split_overlong_caption_commands
-        split_overlong_caption_commands(project,[cue.id],self.session.undo_stack,self.changed)
+        # Text/line edits never change manually authored timing. Overflow is
+        # handled by layout and the explicit split action only.
         return True
 
     # ------------------------- glossary learning hooks -------------------------
@@ -1036,19 +1036,28 @@ class StudioCueController:
         # this value is already exactly what the preview card showed. Do NOT
         # snap again here: a second snap pass can shift a few ms and flip the
         # character rounding, producing a cut that differs from the preview.
-        preview = resolve_split(cue, int(split_ms))
+        from .studio_edit_sequence import map_timing_to_source
+        view = self.session.runtime.cue_by_id.get(cue_id, cue)
+        preview = resolve_split(view, int(split_ms), project=project)
         if preview is None:
+            self.page.save_state.setText('切点位于首个或末个词内，无法分成两段文字')
+            return
+        mapped = map_timing_to_source(project, cue, preview.split_ms, preview.split_ms + 1)
+        if mapped is None:
+            self.page.save_state.setText('切点跨剪辑边界，无法无损映射到原字幕')
             return
         self.session.undo_stack.push(
             split_cue_command(
                 project,
                 cue.id,
-                preview.split_ms,
+                mapped[0],
                 preview.left_text,
                 preview.right_text,
                 self.model_changed,
             )
         )
+        self.page.save_state.setText('已按字词分配文字，保留手动切点' if preview.timing_source == 'exact_token_text'
+                                    else '缺少可匹配字词时间：文字按比例分配，请试听检查切点')
 
     def split_current(self) -> None:
         project = self.session.project
@@ -1056,19 +1065,10 @@ class StudioCueController:
         if not project or not cue_id:
             return
         cue = cue_by_id(project, cue_id)
-        position = max(1, min(len(cue.text) - 1, len(cue.text) // 2))
         if len(cue.text) < 2:
             return
-        self.session.undo_stack.push(
-            split_cue_command(
-                project,
-                cue.id,
-                (cue.start_ms + cue.end_ms) // 2,
-                cue.text[:position],
-                cue.text[position:],
-                self.model_changed,
-            )
-        )
+        view = self.session.runtime.cue_by_id.get(cue_id, cue)
+        self.split_at(cue_id, (view.start_ms + view.end_ms) // 2)
 
     def merge_next(self) -> None:
         project = self.session.project

@@ -66,8 +66,11 @@ def _points(value: Any) -> list[tuple[int, int]]:
     result: list[tuple[int, int]] = []
     for item in value:
         if isinstance(item, Mapping):
-            start = _ms(item.get("start_ms", item.get("start", item.get("begin"))))
-            end = _ms(item.get("end_ms", item.get("end", item.get("finish"))))
+            try:
+                start = round(float(item['start_ms'])) if 'start_ms' in item else round(float(item.get('start', item.get('begin')))*1000)
+                end = round(float(item['end_ms'])) if 'end_ms' in item else round(float(item.get('end', item.get('finish')))*1000)
+            except (TypeError, ValueError):
+                continue
         elif isinstance(item, (list, tuple)) and len(item) >= 2:
             start, end = _ms(item[0]), _ms(item[1])
         else:
@@ -195,6 +198,8 @@ class SplitPreview:
     left_end_ms: int
     right_start_ms: int
     right_end_ms: int
+    timing_source: str = "estimated_text_allocation"
+    timing_reason: str = "missing_word_timestamps"
 
 
 def resolve_split(
@@ -202,6 +207,7 @@ def resolve_split(
     split_ms: int,
     *,
     min_duration_ms: int = SPLIT_MIN_CUE_DURATION_MS,
+    project: SubtitleProject | None = None,
 ) -> SplitPreview | None:
     """Resolve a razor cut exactly the way the split command commits it.
 
@@ -219,6 +225,18 @@ def resolve_split(
         return None
     ratio = (clamped - cue.start_ms) / duration
     position = min(len(cue.text) - 1, max(1, round(len(cue.text) * ratio)))
+    from .cue_word_alignment import cue_words
+    words, reason = cue_words(project, cue)
+    source = 'estimated_text_allocation'
+    if words:
+        # An already-started token belongs to the left. The razor remains at
+        # the user's playhead; it never silently snaps to a distant word.
+        right = [word for word in words if word.start_ms >= clamped]
+        if not right or right[0].char_start == 0:
+            return None  # no nonempty text boundary at this time
+        position = right[0].char_start
+        source = 'exact_token_text'
+        reason = 'inside_token_kept_left' if any(w.start_ms < clamped < w.end_ms for w in words) else 'manual_time_preserved'
     return SplitPreview(
         split_ms=clamped,
         left_text=cue.text[:position],
@@ -227,6 +245,8 @@ def resolve_split(
         left_end_ms=clamped,
         right_start_ms=clamped,
         right_end_ms=cue.end_ms,
+        timing_source=source,
+        timing_reason=reason,
     )
 
 

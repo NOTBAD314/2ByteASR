@@ -120,18 +120,26 @@ class StudioSentenceRefineMixin:
         used_ids = {cue.id for cue in self.project.cues}
         replacements: list[tuple[int, list]] = []
         estimated_any = False
+        timing_skipped = []
         for cue in cues:
             action = actions.get(cue.id)
             if action is None:
                 continue
             replacement = build_replacement_cues(cue, action, project=self.project, used_ids=used_ids)
             if not replacement:
+                if action.action == 'split' and action.estimated_timing:
+                    from .cue_word_alignment import cue_words
+                    timing_skipped.append((cue.id, cue_words(self.project, cue)[1]))
                 continue
             if action.action == "split" and action.estimated_timing:
                 estimated_any = True
             replacements.append((index_of[cue.id], replacement))
         self._refine_last_estimated = estimated_any
         if not replacements:
+            if timing_skipped:
+                self.save_state.setText(f'AI 断句：{len(timing_skipped)} 条缺少可匹配的字词边界，保留原字幕，请试听后手动切分')
+                self._studio_trace('SentenceRefineTimingSkipped', cues=timing_skipped)
+                return
             note = f"（{outcome.rejected} 条建议被护栏拒绝）" if outcome.rejected else ""
             self.save_state.setText(f"AI 断句完成：无需调整 {note}")
             self._mark_refined_cue_ids([cue.id for cue in cues])
@@ -152,7 +160,7 @@ class StudioSentenceRefineMixin:
         self._mark_refined_cue_ids(applied_new_ids)
         split_count = sum(1 for _i, rep in replacements if len(rep) > 1)
         space_count = len(replacements) - split_count
-        estimate_note = " · 拆分时间为估算" if estimated_any else ""
+        estimate_note = f" · {len(timing_skipped)} 条时间证据不足，未拆分" if timing_skipped else ""
         self.save_state.setText(
             f"AI 断句完成：拆分 {split_count} 条 · 节奏空格 {space_count} 条"
             f" · 拒绝 {outcome.rejected}{estimate_note}")

@@ -155,94 +155,27 @@ def validate_action(text: str, raw: Mapping[str, Any]) -> CueRefineAction | None
 
 
 def _word_evidence_for_cue(project: SubtitleProject | None, cue: StudioCue) -> list[tuple[str, int, int]]:
-    """收集与 cue 时间重叠的词级证据 (text, start_ms, end_ms)。"""
-    if project is None:
-        return []
-    evidence = getattr(project, "asr_evidence", None)
-    if not isinstance(evidence, Mapping):
-        return []
-    words: list[tuple[str, int, int]] = []
-    span_lo = cue.start_ms - 400
-    span_hi = cue.end_ms + 400
-    for row in evidence.values():
-        if not isinstance(row, Mapping):
-            continue
-        try:
-            row_start = int(row.get("start_ms", 0) or 0)
-            row_end = int(row.get("end_ms", row_start) or row_start)
-        except (TypeError, ValueError):
-            continue
-        if row_end < span_lo or row_start > span_hi:
-            continue
-        for word in row.get("words") or ():
-            if not isinstance(word, Mapping):
-                continue
-            text = str(word.get("text") or word.get("word") or "")
-            try:
-                start = int(float(word.get("start_ms", word.get("start", 0)) or 0))
-                end = int(float(word.get("end_ms", word.get("end", start)) or start))
-            except (TypeError, ValueError):
-                continue
-            if text.strip() and end > start:
-                words.append((text, start, end))
-    words.sort(key=lambda item: item[1])
-    return words
+    from .cue_word_alignment import cue_words
+    words, _reason = cue_words(project, cue)
+    return [(word.text, word.start_ms, word.end_ms) for word in words]
 
 
-def allocate_split_times(
-    cue: StudioCue,
-    splits: Sequence[int],
-    *,
-    project: SubtitleProject | None = None,
-) -> tuple[list[tuple[int, int]], bool]:
-    """把 cue 时长分配给切分段：词级证据优先，占比估算兜底。
+def allocate_split_times(cue, splits, *, project=None):
+    """Automatic cuts use the next token's onset, retaining actual pauses.
 
-    返回 ([(start_ms, end_ms)], estimated)。段边界取切分字符处最近词的
-    end_ms（容差 3 字符），并保证单调且各段 ≥120ms。
+    A boundary inside a multi-character token or an unmatched edit is refused.
+    Never sort/deduplicate times independently of text (that discarded tails).
     """
-    text = cue.text
-    total = max(1, cue.end_ms - cue.start_ms)
-    span = int(cue.start_ms)
-    words = _word_evidence_for_cue(project, cue)
-    estimated = True
-    boundaries: list[int] = []
-    if words:
-        # 用词的累计字符长度近似对齐切分索引（两侧都去空白比较）
-        normalized = ["".join(str(w).split()) for w, _s, _e in words]
-        cumulative = 0
-        cursor = 0
-        word_ends: dict[int, int] = {}
-        for word_text, _ws, word_end in zip(normalized, (w[1] for w in words), (w[2] for w in words)):
-            cursor += len(word_text)
-            word_ends[cursor] = word_end
-        for index in splits:
-            boundary_chars = index + 1
-            best = min(word_ends, key=lambda pos: abs(pos - boundary_chars), default=None)
-            if best is not None and abs(best - boundary_chars) <= 3:
-                boundaries.append(int(word_ends[best]))
-            else:
-                boundaries.append(span + round(total * boundary_chars / max(1, len(text))))
-        estimated = False
-    else:
-        for index in splits:
-            boundaries.append(span + round(total * (index + 1) / max(1, len(text))))
-    # 单调与最小时长保护
-    cleaned: list[int] = []
-    previous = cue.start_ms + 120
-    for value in sorted(set(boundaries)):
-        if value <= previous:
-            continue
-        if cue.end_ms - value < 120:
-            continue
-        cleaned.append(value)
-        previous = value
-    segments: list[tuple[int, int]] = []
-    start = int(cue.start_ms)
-    for boundary in cleaned:
-        segments.append((start, boundary))
-        start = boundary
-    segments.append((start, int(cue.end_ms)))
-    return segments, estimated
+    from .cue_word_alignment import cue_words, boundary_words
+    words, _reason = cue_words(project, cue)
+    pairs = [boundary_words(words, index+1) for index in splits]
+    if not words or any(pair is None for pair in pairs):
+        return [], True
+    starts = [cue.start_ms] + [right.start_ms for left, right in pairs]
+    ends = [min(left.end_ms, right.start_ms) for left, right in pairs] + [cue.end_ms]
+    if any(end-start < 50 for start, end in zip(starts, ends)):
+        return [], True
+    return list(zip(starts, ends)), False
 
 
 def build_replacement_cues(

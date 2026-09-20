@@ -23,6 +23,19 @@ def _cue(cue_id, start_ms, end_ms, text):
     return StudioCue(id=cue_id, start_ms=start_ms, end_ms=end_ms, text=text)
 
 
+def _with_alignment(project):
+    # Explicit synthetic phrase tokens; these tests exercise UI semantics,
+    # not ASR precision. Missing evidence is separately tested as a refusal.
+    for cue in project.cues:
+        if cue.id == 'c917':
+            cue.evidence_refs = ['fixture:c917']
+            middle = cue.start_ms + 1900
+            project.asr_evidence['fixture:c917'] = {'words': [
+                {'text': cue.text[:9], 'start_ms': cue.start_ms, 'end_ms': middle-100},
+                {'text': cue.text[9:], 'start_ms': middle, 'end_ms': cue.end_ms}]}
+    return project
+
+
 # —— 校验器 —— (样例来自真实附件 2026-09-17 10-30-25)
 
 def test_sample_917_split_passes_guard():
@@ -44,7 +57,8 @@ def test_sample_919_space_passes_guard():
 def test_split_segments_conserve_characters_and_are_monotonic():
     cue = _cue("c917", 3408783, 3412383, "这个直言不讳的说啊其实我想要的是")
     action = validate_action(cue.text, {"action": "split", "split_after_chars": [8]})
-    parts = build_replacement_cues(cue, action)
+    project = _with_alignment(SubtitleProject(media=StudioMedia(path="fixture.mp4"), cues=[cue]))
+    parts = build_replacement_cues(cue, action, project=project)
     assert len(parts) == 2
     assert "".join(p.text for p in parts) == cue.text  # 字符守恒
     assert parts[0].text == "这个直言不讳的说啊"
@@ -52,7 +66,7 @@ def test_split_segments_conserve_characters_and_are_monotonic():
     assert parts[0].end_ms <= parts[1].start_ms  # 时间单调
     assert parts[0].start_ms == cue.start_ms and parts[1].end_ms == cue.end_ms
     assert parts[0].speaker_id == cue.speaker_id and parts[0].style_id == cue.style_id
-    assert action.estimated_timing is True  # 无词级证据 → 估算标记
+    assert action.estimated_timing is False  # Explicit phrase timing preserved
 
 
 def test_space_uses_u0020_and_keeps_single_cue():
@@ -120,6 +134,7 @@ def test_refine_end_to_end_applies_split_and_space(qapp, tmp_path, monkeypatch):
         _cue("c919", 3416483, 3418233, "啊我很喜欢这个角色"),
     ]
     project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "m.flv")), cues=list(cues))
+    _with_alignment(project)
     response = json.dumps({"results": [
         {"cue_id": "c917", "action": "split", "split_after_chars": [8]},
         {"cue_id": "c919", "action": "space", "space_after_chars": [0]},
@@ -173,7 +188,7 @@ def test_page_apply_undo_and_idempotency(qapp, tmp_path, monkeypatch):
         _cue("c919", 3416483, 3418233, "啊我很喜欢这个角色"),
     ]
     path = tmp_path / "refine-page.2byteproj"
-    save_project(SubtitleProject(media=StudioMedia(path=str(tmp_path / "m.flv")), cues=list(cues)), path)
+    save_project(_with_alignment(SubtitleProject(media=StudioMedia(path=str(tmp_path / "m.flv")), cues=list(cues))), path)
     page = SubtitleStudioPage()
     monkeypatch.setattr(page.video, "load", lambda *a, **k: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *a, **k: None)

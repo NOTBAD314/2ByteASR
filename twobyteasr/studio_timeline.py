@@ -2457,7 +2457,7 @@ class WaveformTimeline(QWidget):
         if cue is None:
             return None
         split_ms = self._snap_time(int(self._razor_drag["split_ms"]), cue.id)
-        preview = resolve_split(cue, split_ms)
+        preview = resolve_split(cue, split_ms, project=self.project)
         return (preview, cue) if preview is not None else None
 
     def _merge_state(self) -> tuple[StudioCue | None, StudioCue | None, int]:
@@ -2632,7 +2632,7 @@ class WaveformTimeline(QWidget):
                     f"{len(preview.right_text)} 字 · {(preview.right_end_ms - preview.right_start_ms) / 1000:.1f}s",
                 ),
             ],
-            f"✂ 剃刀切分 · {_format_ms(preview.split_ms)}（松开执行）",
+            f"✂ {_format_ms(preview.split_ms)} · " + ('按字词分配，保留切点' if preview.timing_source == 'exact_token_text' else '文字按比例估算，请试听'),
             x,
             track,
         )
