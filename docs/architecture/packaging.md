@@ -119,6 +119,6 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 
 ## 2026-09-20 AI设计包与根入口审计
 
-本轮独立构建后换入dist/2ByteASR，生产d83265c，SourceSHA cc9cc0ad…de0f7ad3；旧包整体保存在dist/before-ai-design-20260920-86ada35。698源码输入、370嵌入模块均与构建输入相符。新增authored_generation/authored_preview/theme_persistence/saved_theme_tasks随常规模块收集，研究项目代码与资产不入包。
+本轮最终换入dist/2ByteASR，生产935b15a，SourceSHA 8248e726…574f35a，EXE SHA e919d107…72f31e80。旧86ada35与中间d83265c整包保存在dist/before-ai-design-20260920-86ada35和dist/before-ai-design-20260920-d83265c。698源码输入、687原文件、370嵌入模块、1spec、4资源零差异；安装后哈希及两次实际进程内身份均通过。新增authored_generation/authored_preview/theme_persistence/saved_theme_tasks随常规模块收集，研究项目代码与资产不入包。
 
-根C#启动器异步启动payload并退出，child工作目录是安装目录；隔离验收通过TWOBYTEASR_INVOKER_CWD找回仓库tmp，仍核验所有写入位于隔离数据根。verify_normal_ai_entry等待实际子进程的completed结果及aboutToQuit标记，不能以启动器exit0或中间结果代替验收。窗口提前关闭视为未完成并保留已有记录。最终包普通导入/采用/保存重开/短片导出已通过，真实模型第三轮状态见活动计划。
+根C#启动器异步启动payload并退出，child工作目录是安装目录；隔离验收通过TWOBYTEASR_INVOKER_CWD找回仓库tmp，仍核验所有写入位于隔离数据根。verify_normal_ai_entry等待实际子进程的completed结果及aboutToQuit标记，不能以启动器exit0或中间结果代替验收。窗口提前关闭视为未完成并保留已有记录。d83265c完成第三轮真实生成，但审查期间选择失败；935b15a从根入口零模型调用恢复第三轮已保存稿，完整动画/采用/保存重开/六秒导出45+7门通过。最终构建没有重新从空需求生成三稿；这一证据边界和原失败保留在活动计划。1bbbf38候选构建期输入变化导致Build Truth失败，未部署。
