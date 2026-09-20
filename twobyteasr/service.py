@@ -59,7 +59,7 @@ class RunOptions:
     studio_project_path: str = ""
     recognition_purpose: str = "final"
     recognition_snapshot_json: str = ""
-    speaker_source: str = "provider"
+    speaker_source: str = "single"
 
     def __post_init__(self) -> None:
         if not 0 <= self.expected_speakers <= 6:

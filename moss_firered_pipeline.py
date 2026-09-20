@@ -4112,7 +4112,10 @@ def process_media(
     stage_index = 3
 
     from twobyteasr.speaker_evidence import needs_moss_speakers
-    speaker_processing = {"mode": getattr(runtime_context, 'speaker_source', 'provider'), "status": "provider"}
+    from twobyteasr.speaker_organization import normalized_speaker_mode
+    speaker_mode = 'moss' if primary_backend == 'moss' else normalized_speaker_mode(getattr(runtime_context,'speaker_source','single'))
+    speaker_processing = {"mode":speaker_mode, "status":"single" if speaker_mode=='single' else 'provider',
+                          'moss_called':primary_backend=='moss'}
     if primary_backend == "api" and needs_moss_speakers(speaker_processing['mode'], moss_payload.get('references', [])):
         audit_branch("moss_speaker_timeline")
         speaker_started = time.perf_counter()
@@ -4130,7 +4133,7 @@ def process_media(
             moss_payload["references"] = references
             moss_payload["segments"] = [{k:row[k] for k in ("start","end","text","speaker")} for row in references]
             save_speaker_evidence(speaker_audit_root, "hybrid", references)
-            speaker_processing['status'] = 'completed'
+            speaker_processing.update(status='completed',moss_called=True)
         except Exception as exc:
             from twobyteasr.service import CancelledError
             if isinstance(exc, CancelledError):
@@ -4145,7 +4148,7 @@ def process_media(
             input_path=media_path, audio_seconds=audio_seconds, elapsed_seconds=time.perf_counter()-speaker_started,
             processing=speaker_processing)
 
-    if primary_backend == 'api' and speaker_processing['mode'] in {'auto', 'ecapa', 'filetrans'}:
+    if primary_backend == 'api' and speaker_processing['mode'] in {'ecapa', 'filetrans'}:
         from twobyteasr.speaker_diarization import has_native_speakers, diarize
         references = moss_payload.get('references', [])
         native = has_native_speakers(references)
@@ -4713,7 +4716,7 @@ def process_media(
         if speaker_processing.get('backend') == 'ecapa':
             runtime_context.speaker_recovery['needs_confirmation'] = True
             if 'S00' in runtime_context.speaker_recovery['roles']:
-                runtime_context.speaker_recovery['roles']['S00'] = 'ignore'
+                runtime_context.speaker_recovery['roles']['S00'] = 'game'
                 runtime_context.speaker_recovery['reasons']['S00'] = '真实语音身份不确定；完整 API 文字保留，可恢复或手动归属'
         if speaker_processing.get('status') == 'failed':
             runtime_context.speaker_recovery['needs_confirmation'] = True

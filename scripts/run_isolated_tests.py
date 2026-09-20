@@ -3,16 +3,23 @@ import os
 import sys
 from pathlib import Path
 
-root=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(root))
-folder=root/'tmp'/'single-track-cut-range-frame'/'test-settings'
-folder.mkdir(parents=True,exist_ok=True)
-os.environ['QT_QPA_PLATFORM']='offscreen'
-os.environ['LOCALAPPDATA']=str(folder/'local')
-os.environ['APPDATA']=str(folder/'roaming')
-from PySide6.QtCore import QSettings
-QSettings.setDefaultFormat(QSettings.IniFormat)
-QSettings.setPath(QSettings.IniFormat,QSettings.UserScope,str(folder/'qt'))
-QSettings.setPath(QSettings.IniFormat,QSettings.SystemScope,str(folder/'qt-system'))
-import pytest
-raise SystemExit(pytest.main(sys.argv[1:]))
+def main():
+    import uuid
+    root=Path(__file__).resolve().parents[1]
+    sys.path.insert(0,str(root))
+    folder=root/'tmp'/'single-track-cut-range-frame'/'test-settings'/uuid.uuid4().hex
+    folder.mkdir(parents=True)
+    os.environ.update(QT_QPA_PLATFORM='offscreen',LOCALAPPDATA=str(folder/'local'),APPDATA=str(folder/'roaming'))
+    from PySide6 import QtCore
+    original=QtCore.QSettings
+    class IsolatedSettings(original):
+        def __init__(self,*args,**kwargs):
+            if len(args)>=2 and isinstance(args[1],original.Format):
+                super().__init__(*args,**kwargs)
+            else:super().__init__(str(folder/'qt.ini'),original.IniFormat)
+    QtCore.QSettings=IsolatedSettings
+    import pytest
+    return pytest.main(sys.argv[1:])
+
+
+if __name__=='__main__':raise SystemExit(main())

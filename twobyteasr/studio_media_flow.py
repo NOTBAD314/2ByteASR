@@ -848,15 +848,15 @@ class StudioMediaFlowMixin:
         layout.addWidget(advanced)
 
         speaker_source = QComboBox()
-        speaker_source.addItem("说话人：自动 · 原生标签优先，否则 ECAPA 快速分离", "auto")
+        speaker_source.addItem("统一字幕轨（默认，不额外运行说话人分离）", "single")
         speaker_source.addItem("Filetrans 原生分轨 · qwen-audio-3.0-asr-flash-filetrans", "filetrans")
         speaker_source.addItem("说话人：ECAPA 快速分离 · 不重复转写（身份需复核）", "ecapa")
-        speaker_source.addItem("说话人区分：不额外分离 · 仅使用接口已有标签", "provider")
+        speaker_source.addItem("高级：按接口原始标签整理说话人", "native")
         speaker_source.addItem("说话人：MOSS · API 提供文字（额外运行完整 MOSS）", "moss")
         from PySide6.QtCore import QSettings
         speaker_preferences = QSettings('2ByteASR', '2ByteASR')
-        speaker_source.setCurrentIndex(max(0, speaker_source.findData(speaker_preferences.value('recognition/speaker_source', 'auto'))))
-        speaker_source.setToolTip("Filetrans 选项明确切换主力 API 模型，使用已配置端点。自动/ECAPA 只补声学身份；缺少依赖会提示，不自动运行 MOSS。完整 MOSS 为额外耗时的可选加强处理。")
+        speaker_source.setCurrentIndex(max(0, speaker_source.findData(speaker_preferences.value('recognition/speaker_source_v2', 'single'))))
+        speaker_source.setToolTip("默认只组织为统一字幕轨，不代表已确认同一个人。原标签保留；旧版本自动分轨设置不沿用。其余方式需要在这里明确选择。")
         layout.addWidget(speaker_source)
 
         glossary_card = QFrame()
@@ -1045,7 +1045,7 @@ class StudioMediaFlowMixin:
                 self.recognition_requested.emit(action, media_path, project_path)
                 return
             self._recognition_request_options = request_options()
-            speaker_preferences.setValue('recognition/speaker_source', speaker_source.currentData())
+            speaker_preferences.setValue('recognition/speaker_source_v2', speaker_source.currentData())
             self._recognition_started_at = perf_counter()
             # 四十二轮：识别转后台。①弹窗立即关闭（状态进左侧字幕列表芯片），
             # 否则 _start_run 预检分支的 QMessageBox 会被 ModalHost 盖住形成

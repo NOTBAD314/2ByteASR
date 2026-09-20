@@ -1925,8 +1925,8 @@ def project_from_runtime_cues(
         report_path=str(report_path or ""),
         original_outputs=_mapping(original_outputs),
     )
-    from .speaker_recovery import apply_automatic_candidate_policy
-    apply_automatic_candidate_policy(project)
+    from .speaker_organization import apply_new_project_policy
+    apply_new_project_policy(project)
     identity = dict(media_identity or {})
     if not identity and Path(media_path).is_file():
         from .studio_helpers import probe_media_identity

@@ -4116,7 +4116,7 @@ class MainWindow(QWidget):
             "replace_policy": str(request_options.get("replace_policy") or "replace_cues"),
             "recognition_plan": plan_key,
             "models": dict(models),
-            "speaker_source": str(request_options.get("speaker_source") or "provider"),
+            "speaker_source": str(request_options.get("speaker_source") or "single"),
         }
         from .recognition_input import capture_recognition_snapshot
         try:
@@ -8319,7 +8319,7 @@ class MainWindow(QWidget):
                     (getattr(self, "_studio_recognition_context", None) or {}).get("snapshot", {}),
                     ensure_ascii=False,
                 ),
-                speaker_source=str((getattr(self, "_studio_recognition_context", None) or {}).get("speaker_source", "provider")),
+                speaker_source=str((getattr(self, "_studio_recognition_context", None) or {}).get("speaker_source", "single")),
             )
             self.token = CancellationToken()
             self.worker = PipelineWorker(

@@ -15,6 +15,8 @@ from pathlib import Path
 
 
 def candidate_statistics(rows):
+    from .speaker_organization import utterance_counts
+    counts=utterance_counts(rows)
     result = []
     for label in sorted({str(row.get("speaker") or "S00") for row in rows}):
         selected = [row for row in rows if str(row.get("speaker") or "S00") == label]
@@ -22,12 +24,12 @@ def candidate_statistics(rows):
         # Persistence is a review signal, never proof of a human identity.
         result.append({
             "label": label, "segments": len(selected),
+            "utterances": counts.get(label,0),
             "seconds": round(sum(end - start for start, end in intervals), 3),
             "first": intervals[0][0], "last": max(end for _, end in intervals),
             "intervals": intervals,
-            "sustained": len(selected) >= 3 and sum(b-a for a, b in intervals) >= 3.0,
-            "needs_identity_review": (len(selected) <= 3 or sum(b-a for a,b in intervals) < 5.0)
-                and not any(float(r.get('speaker_evidence',{}).get('acoustic_support_seconds',0)) >= 4 for r in selected),
+            "sustained": counts.get(label,0)>10,
+            "needs_identity_review": counts.get(label,0)<=10,
         })
     return result
 
@@ -45,8 +47,9 @@ def recovery_preview(project, snapshot, roles):
     saved = snapshot.get("cue_cache", {})
     counts = {}
     for label, role in roles.items():
-        target = role[6:] if isinstance(role,str) and role.startswith('merge:') else label
-        if role != "main" and not (target != label and roles.get(target)=='main'):
+        target = ('GAME_BACKGROUND' if role in {'game','unconfirmed'} else
+                  role[6:] if isinstance(role,str) and role.startswith('merge:') else label)
+        if role not in {'main','game','unconfirmed'} and not (target != label and roles.get(target)=='main'):
             continue
         current = [cue for cue in project.cues if cue.speaker_id == label]
         if saved.get(label):
@@ -70,15 +73,16 @@ def candidate_snapshot(rows, retained=(), expected=0):
             raise ValueError("MOSS 候选时间区间无效")
     labels = {item["label"] for item in candidate_statistics(raw)}
     retained = set(retained) & labels
+    from .speaker_organization import utterance_counts
+    counts=utterance_counts(raw)
     sustained = {item["label"] for item in candidate_statistics(raw) if item["sustained"]}
     pending = len(sustained) > 1 or bool(sustained - retained) or (expected > 0 and len(retained) != expected)
     return {
         "version": 1, "raw_segments": raw,
-        "roles": {item['label']: ('ignore' if len(labels)>1 and item['needs_identity_review'] else
-                    'main' if item['label'] in retained else 'unconfirmed') for item in candidate_statistics(raw)},
+        "roles": {label:('main' if counts.get(label,0)>10 else 'game') for label in labels},
         "reasons": {item['label']:'语音样本不足，身份待复核；原文保留可恢复'
                     for item in candidate_statistics(raw) if len(labels)>1 and item['needs_identity_review']},
-        "auto_policy": "fragment-review-v1",
+        "auto_policy": "background-utterance-v2", "utterance_counts":counts, "main_threshold":10,
         "expected_speakers": int(expected), "needs_confirmation": pending,
         "confirmed_by": "", "retained_at_recognition": sorted(retained),
         "timing_owner": "MOSS_DEGRADED", "cue_cache": {},
@@ -90,7 +94,7 @@ def load_candidate_snapshot(project, cache_directory=None):
     existing = project.generation_metadata.get("speaker_recovery")
     if isinstance(existing, dict) and existing.get("raw_segments"):
         state = copy.deepcopy(existing)
-        if not state.get('confirmed_by'):
+        if not state.get('confirmed_by') and state.get('auto_policy')=='fragment-review-v1':
             stats = candidate_statistics(state['raw_segments'])
             for item in stats:
                 if len(stats)>1 and item['needs_identity_review']:
@@ -181,9 +185,10 @@ def rebuild_selected_speakers(project, snapshot, roles):
             and not (merge_target(role) in labels and roles[merge_target(role)] == 'main') for role in roles.values()):
         raise ValueError("请为全部原始标签选择有效用途。")
     selected = {label for label, role in roles.items() if role == "main"}
-    restored = selected | {label for label, role in roles.items() if merge_target(role)}
-    if not selected:
-        raise ValueError("至少选择一位主要说话人。")
+    background = {label for label,role in roles.items() if role in {'game','unconfirmed'}}
+    restored = selected | background | {label for label, role in roles.items() if merge_target(role)}
+    if not restored:
+        raise ValueError("至少保留一个主要或背景标签。")
     unresolved = [item["label"] for item in candidate_statistics(state["raw_segments"])
                   if item["sustained"] and roles[item["label"]] == "unconfirmed"]
     # An explicit label selection is final authority, including when an unrelated
@@ -242,15 +247,15 @@ def rebuild_selected_speakers(project, snapshot, roles):
         raise ValueError("已选标签没有可恢复的有效原文：" + "、".join(sorted(missing)))
     result.cues = sorted({cue.id:cue for cue in cues}.values(), key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     result.speakers = [copy.deepcopy(current.get(label)) or StudioSpeaker(label, name=label, style_id=result.styles[0].id)
-                       for label in sorted(selected)]
+                       for label in sorted(selected|background)]
     for speaker in result.speakers:
         speaker.hidden = False
-        speaker.is_host = True
+        speaker.is_host = speaker.is_host or speaker.id in selected
     mapping = selected_display_mapping(state, roles)
     previous_mapping = state.get("display_labels", {})
     for speaker in result.speakers:
         if not speaker.name or speaker.name in {speaker.id, previous_mapping.get(speaker.id)}:
-            speaker.name = mapping[speaker.id]
+            speaker.name = mapping.get(speaker.id,speaker.id)
     for cue in result.cues:
         for ref in cue.evidence_refs:
             if isinstance(result.asr_evidence.get(ref), dict):
@@ -263,6 +268,9 @@ def rebuild_selected_speakers(project, snapshot, roles):
                  reconstruction="exact cached cues; missing legacy MOSS cues use natural boundaries; no model requests")
     result.generation_metadata["speaker_recovery"] = state
     result.studio_state["speaker_track_order"] = list(mapping)
+    if background:
+        from .speaker_organization import organize
+        result=organize(result,background,'background')
     # Identity-only decisions never alter authored text, segmentation or timing.
     result.validate()
     return result

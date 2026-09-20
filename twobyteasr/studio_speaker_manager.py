@@ -26,6 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
     QStyledItemDelegate, QStyleOptionViewItem, QStyle,
     QSizePolicy,
+    QSpinBox,
 )
 
 from .studio_commands import (
@@ -117,15 +118,16 @@ class SpeakerManagerDialog(QDialog):
         title = QLabel("说话人管理")
         title.setObjectName("sectionTitle")
         layout.addWidget(title)
-        note = QLabel("重命名、颜色、默认字幕 Style、合并与 Cue 分配都会进入 Studio 撤销历史。")
+        note = QLabel("整理只改变字幕归属，不证明声纹相同。所有批量操作都可一次撤销；原识别记录保留。")
         note.setObjectName("studioSaveState")
         note.setWordWrap(True)
         layout.addWidget(note)
 
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(("颜色", "ID", "名称", "Cue", "总时长", "默认 Style"))
+        self.table.setHorizontalHeaderLabels(("选择", "ID", "名称", "字幕数", "总时长", "默认样式"))
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
+        self._checking_rows = False
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().hide()
         header = self.table.horizontalHeader()
@@ -134,7 +136,34 @@ class SpeakerManagerDialog(QDialog):
         header.setSectionResizeMode(2, QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Stretch)
         self.table.itemSelectionChanged.connect(self._load_selected)
+        self.table.itemSelectionChanged.connect(self._selection_checks)
+        self.table.itemChanged.connect(self._checkbox_selection)
+        self.table.installEventFilter(self)
+        selection = QHBoxLayout()
+        self.speaker_filter = QLineEdit(); self.speaker_filter.setPlaceholderText('筛选名称或标签')
+        self.speaker_filter.textChanged.connect(self._filter_rows)
+        selection.addWidget(self.speaker_filter,1)
+        for title, mode in (('全选筛选结果','all'),('取消选择','none'),('反选筛选结果','invert')):
+            button=QPushButton(title);button.clicked.connect(lambda _=False,m=mode:self._select_visible(m));selection.addWidget(button)
+        self.selection_summary=QLabel();selection.addWidget(self.selection_summary)
+        layout.addLayout(selection)
         layout.addWidget(self.table, 1)
+        batch=QHBoxLayout()
+        for title, action in (('归入游戏背景声','background'),('设为主要说话人','main'),('恢复原归属','restore')):
+            button=QPushButton(title);button.clicked.connect(lambda _=False,a=action:self._batch(a));batch.addWidget(button)
+        self.delete_identity_button=QPushButton('删除身份，字幕移到统一轨')
+        self.delete_identity_button.clicked.connect(lambda:self._batch('identity_delete'));batch.addWidget(self.delete_identity_button)
+        self.delete_captions_button=QPushButton('删除所选人物及字幕')
+        self.delete_captions_button.clicked.connect(lambda:self._batch('delete'));batch.addWidget(self.delete_captions_button)
+        layout.addLayout(batch)
+        policy=QHBoxLayout()
+        unified=QPushButton('全部合并为单轨');unified.clicked.connect(lambda:self._batch('single',all_rows=True));policy.addWidget(unified)
+        policy.addWidget(QLabel('主要候选须超过原始发言数'))
+        self.utterance_threshold=QSpinBox();self.utterance_threshold.setRange(1,1000)
+        self.utterance_threshold.setValue(int(page.project.generation_metadata.get('speaker_organization',{}).get('threshold',10)))
+        policy.addWidget(self.utterance_threshold)
+        arrange=QPushButton('按任务原始统计整理');arrange.clicked.connect(self._apply_count_policy);policy.addWidget(arrange)
+        policy.addStretch(1);layout.addLayout(policy)
 
         editor = QGridLayout()
         editor.setHorizontalSpacing(8)
@@ -147,7 +176,7 @@ class SpeakerManagerDialog(QDialog):
         self.color_button.setObjectName("studioButton")
         self.color_button.clicked.connect(self._choose_color)
         editor.addWidget(self.color_button, 0, 3)
-        editor.addWidget(QLabel("默认 Style"), 1, 0)
+        editor.addWidget(QLabel("默认样式"), 1, 0)
         self.style_combo = StudioComboBox()
         editor.addWidget(self.style_combo, 1, 1)
         # 三十八轮：diarization 说话人轨控制。隐藏=从成片/导出/高保真预览
@@ -166,12 +195,12 @@ class SpeakerManagerDialog(QDialog):
         actions.addWidget(QLabel("合并到"))
         self.merge_target = StudioComboBox()
         actions.addWidget(self.merge_target, 1)
-        self.merge_button = QPushButton("Merge Speaker")
+        self.merge_button = QPushButton("合并所选说话人")
         self.merge_button.setObjectName("studioButton")
         self.merge_button.setIcon(_icon("fa5s.compress-arrows-alt"))
-        self.merge_button.clicked.connect(self._merge)
+        self.merge_button.clicked.connect(lambda:self._batch('merge',target=str(self.merge_target.currentData() or '')))
         actions.addWidget(self.merge_button)
-        self.assign_button = QPushButton("选中 Cue 改为该 Speaker")
+        self.assign_button = QPushButton("将选中字幕归给此人")
         self.assign_button.setObjectName("studioButton")
         self.assign_button.setIcon(_icon("fa5s.user-check"))
         self.assign_button.clicked.connect(self._assign_selected_cues)
@@ -271,6 +300,8 @@ class SpeakerManagerDialog(QDialog):
         self._load_candidates()
 
     def eventFilter(self, watched, event):
+        if watched is self.table and event.type()==QEvent.KeyPress and event.key()==Qt.Key_Delete:
+            self._batch('delete');return True
         if hasattr(self, "_reflow_timer") and watched is self.candidate_table.viewport() and event.type() in (QEvent.Type.Resize, QEvent.Type.FontChange):
             self._reflow_timer.start(0)
         return super().eventFilter(watched, event)
@@ -348,7 +379,7 @@ class SpeakerManagerDialog(QDialog):
         self.candidate_note.setText(
             f"{source} · {status} 预计说话人数：{expected}。标签不等于真人身份，请按原音确认归属。\n"
             "先按需试听（每次 2–4 秒，不自动播放），再标记主要说话人 / 游戏或节目声 / 忽略。"
-            "证据不足的短标签默认忽略并保留待恢复；可并入已确认身份。应用复用已有字幕；旧 MOSS 候选缺少字幕缓存时按原文恢复并标记复核，不请求模型。"
+            "超过10条去重原始发言才默认作为主要候选；其余收进游戏背景声，保留原文与标签。应用复用人工字幕；不请求模型。"
         )
         for row, item in enumerate(stats):
             label = item["label"]
@@ -489,6 +520,8 @@ class SpeakerManagerDialog(QDialog):
         if project is None:
             return
         selected_id = selected_id or self._selected_speaker_id()
+        self._checking_rows=True
+        self.table.blockSignals(True)
         self.table.setRowCount(0)
         for speaker in project.speakers:
             cues = [cue for cue in project.cues if cue.speaker_id == speaker.id]
@@ -497,6 +530,8 @@ class SpeakerManagerDialog(QDialog):
             self.table.insertRow(row)
             color = _speaker_color(project, speaker.id)
             color_item = QTableWidgetItem("●")
+            color_item.setFlags(color_item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            color_item.setCheckState(Qt.CheckState.Unchecked)
             color_item.setForeground(color)
             color_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
             identity = QTableWidgetItem(project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {}).get(speaker.id, speaker.id))
@@ -521,7 +556,81 @@ class SpeakerManagerDialog(QDialog):
                 self.table.selectRow(row)
         if self.table.rowCount() and self.table.currentRow() < 0:
             self.table.selectRow(0)
+        self.table.blockSignals(False)
+        self._checking_rows=False
         self._load_selected()
+        self._selection_checks()
+
+    def _selected_ids(self):
+        return {str(self.table.item(row,1).data(Qt.UserRole)) for row in range(self.table.rowCount())
+                if not self.table.isRowHidden(row) and self.table.item(row,0).checkState()==Qt.Checked}
+
+    def _selection_checks(self):
+        if self._checking_rows:return
+        self._checking_rows=True
+        selected={i.row() for i in self.table.selectionModel().selectedRows()}
+        for row in range(self.table.rowCount()):
+            item=self.table.item(row,0)
+            if item:item.setCheckState(Qt.Checked if row in selected and not self.table.isRowHidden(row) else Qt.Unchecked)
+        self._checking_rows=False
+        self._update_selection_summary()
+
+    def _checkbox_selection(self,item):
+        if self._checking_rows or item.column()!=0:return
+        from PySide6.QtCore import QItemSelectionModel
+        self._checking_rows=True
+        flag=QItemSelectionModel.Select if item.checkState()==Qt.Checked else QItemSelectionModel.Deselect
+        self.table.selectionModel().select(self.table.model().index(item.row(),0),flag|QItemSelectionModel.Rows)
+        self._checking_rows=False;self._update_selection_summary()
+
+    def _select_visible(self,mode):
+        from PySide6.QtCore import QItemSelectionModel
+        self._checking_rows=True
+        for row in range(self.table.rowCount()):
+            if self.table.isRowHidden(row):continue
+            item=self.table.item(row,0)
+            checked=mode=='all' or (mode=='invert' and item.checkState()!=Qt.Checked)
+            item.setCheckState(Qt.Checked if checked else Qt.Unchecked)
+            flag=QItemSelectionModel.Select if checked else QItemSelectionModel.Deselect
+            self.table.selectionModel().select(self.table.model().index(row,0),flag|QItemSelectionModel.Rows)
+        self._checking_rows=False;self._update_selection_summary()
+
+    def _update_selection_summary(self):
+        ids=self._selected_ids()
+        count=sum(c.speaker_id in ids for c in self.page.project.cues)
+        self.selection_summary.setText(f'已选 {len(ids)} 人 / {count} 条字幕')
+
+    def _filter_rows(self,text):
+        for row in range(self.table.rowCount()):
+            self.table.setRowHidden(row,not any(text.casefold() in self.table.item(row,col).text().casefold() for col in (1,2)))
+        self._selection_checks()
+
+    def _batch(self,action,target=None,all_rows=False):
+        from .speaker_organization import organization_command
+        project=self.page.project
+        ids={s.id for s in project.speakers} if all_rows else self._selected_ids()
+        if not ids:return
+        count=sum(c.speaker_id in ids for c in project.cues)
+        if action=='delete' and QMessageBox.question(self,'删除人物及字幕',
+                f'删除 {len(ids)} 个身份及 {count} 条字幕？可在 Studio 撤销。',QMessageBox.Yes|QMessageBox.No)!=QMessageBox.Yes:return
+        try:
+            self.page.undo_stack.push(organization_command(project,ids,action,target,self.page._speaker_structure_changed))
+            self.refresh(target or '')
+        except ValueError as exc:self.selection_summary.setText(str(exc))
+
+    def _apply_count_policy(self):
+        from .speaker_organization import utterance_counts
+        project=self.page.project
+        counts=utterance_counts(project.generation_metadata.get('speaker_recovery',{}).get('raw_segments',[]))
+        if not counts:
+            self.selection_summary.setText('没有完整任务的原始发言统计，保留当前整理。');return
+        threshold=self.utterance_threshold.value()
+        decisions=project.generation_metadata.get('speaker_organization',{}).get('decisions',{})
+        ids={s.id for s in project.speakers if not s.is_host and decisions.get(s.id)!='main' and counts.get(s.id,0)<=threshold}
+        from .speaker_organization import organization_command
+        command=organization_command(project,ids,'background',changed=self.page._speaker_structure_changed,threshold=threshold)
+        self.page.undo_stack.push(command)
+        self.refresh()
 
     def _load_selected(self) -> None:
         project = self.page.project
