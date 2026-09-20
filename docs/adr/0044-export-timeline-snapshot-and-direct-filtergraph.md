@@ -12,6 +12,8 @@
 
 ## 代价及边界
 
+FLV 的关键帧索引在接近零的 seek 上可能跳过首 GOP，再被 fps 的开头补帧掩盖。FLV 因此从容器头连续解码，在实际 PTS 上精确 trim；非零范围可能额外解码前段。其他容器使用10秒预滚后精确裁切。真实原工程首段与有索引 FLV 运动回归均逐帧核对，不能只用静态画面或总帧数验证。
+
 直接滤镜路径只接受已经证明等价的图；多轨重叠/变换/特殊效果仍可能较慢。没有修复已有 gappy FLV 次轨/导出内容时钟边界（KI-36）。画面预览增加少量缩略和进程间传输，但没有额外完整解码。人工声音身份和唇音验收独立保留。
 
 依据：[FFmpeg trim/atrim](https://ffmpeg.org/ffmpeg-filters.html)、[FFmpeg streamcopy 与 progress](https://ffmpeg.org/ffmpeg-doc.html)、[NVIDIA FFmpeg 指南](https://docs.nvidia.com/video-technologies/video-codec-sdk/13.0/ffmpeg-with-nvidia-gpu/index.html)。本机候选实测选择保留 libx264 CRF20 medium，而不是仅凭硬件存在改用 NVENC。

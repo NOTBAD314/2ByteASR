@@ -147,3 +147,31 @@ def test_recognized_project_export_never_reuses_source_ass(tmp_path):
     snapshot=write_export_ass(project,tmp_path/'export.ass',fps=60)
     assert snapshot.cues[0].start_ms==2600
     assert '0:00:02.60' in (tmp_path/'export.ass').read_text(encoding='utf-8-sig')
+
+
+def test_indexed_flv_offset_keeps_first_gop_motion(tmp_path, monkeypatch):
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    app=QApplication.instance() or QApplication([])
+    source=tmp_path/'indexed.flv'
+    run_hidden_subprocess([str(FFMPEG),'-v','error','-y','-f','lavfi','-i','testsrc2=s=320x180:r=60:d=3',
+        '-c:v','libx264','-threads','2','-g','120','-bf','2','-flvflags','add_keyframe_index',str(source)],
+        purpose='indexed FLV first GOP fixture',check=True,timeout=20)
+    project=SubtitleProject(media=StudioMedia(path=str(source),duration_ms=3000,width=320,height=180))
+    project.validate()
+    seq=EditSequence(source_path=str(source),source_duration_ms=3000,video_track_locked=False,
+        segments=[VideoSegment('offset',str(source),0,1500,1199,2699)])
+    store_sequence(project,seq);sync_primary_video_track_from_sequence(project,seq)
+    ass=tmp_path/'empty.ass';write_export_ass(project,ass,fps=60)
+    job=RenderJob(str(source),str(ass),str(tmp_path/'out.mp4'),RenderSettings(encoder='libx264',preset='ultrafast',
+        quality=12,width=320,height=180,fps=60,audio_codec='none'),duration_seconds=2.699,video_graph=capture_video_graph(project))
+    run_render_job(FFMPEG,job)
+    with av.open(str(source)) as c:
+        origin=float((c.start_time or 0)/1e6)
+        reference=[(float(f.pts*f.time_base)-origin,f.to_ndarray(format='rgb24').astype(float)) for f in c.decode(video=0)]
+    with av.open(job.output_path) as c:
+        for f in c.decode(video=0):
+            t=float(f.pts*f.time_base)
+            if 1.2<=t<2.65:
+                source_t=t-1.199
+                expected=next((p for at,p in reversed(reference) if at<=source_t+.001),reference[0][1])
+                assert np.abs(f.to_ndarray(format='rgb24').astype(float)-expected).mean()<5

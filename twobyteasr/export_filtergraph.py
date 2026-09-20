@@ -6,6 +6,7 @@ Unsupported geometry/effects keep the raster compositor.
 """
 from fractions import Fraction
 import math
+from pathlib import Path
 
 
 def simple_video_clips(graph):
@@ -66,12 +67,23 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter):
             blank(first-cursor)
         source = project_to_source_exact(clip, start + first/fps)
         rate = Fraction(str(clip.get('playback_rate') or 1))
-        # Input -ss uses the common container origin. Do not separately reset
-        # stream STARTPTS: that would erase a real first-video/audio offset.
-        inputs += ['-threads', '4', '-ss', f'{float(source):.9f}', '-t',
-                   f'{float((last-first)/fps*rate + 2/fps):.9f}', '-i', assets[clip['asset_id']]['canonical_source']]
+        # Decode preroll before the exact trim. In indexed FLV, seeking a few
+        # milliseconds from zero can skip the first keyframe; fps would then
+        # duplicate the next keyframe over the missing beginning. Omit zero
+        # seeks, and retain timestamps relative to the common container origin.
+        source_path = assets[clip['asset_id']]['canonical_source']
+        # FLV keyframe indexes can land after the requested timestamp. Decode
+        # from the head for this container, including late/range exports; this
+        # trades extra decode for correct content instead of hiding lost frames.
+        seek = Fraction(0) if Path(source_path).suffix.lower()=='.flv' else max(Fraction(0), source - 10)
+        trim = source - seek
+        inputs += ['-threads', '4']
+        if seek > 0:
+            inputs += ['-ss', f'{float(seek):.9f}']
+        inputs += ['-t', f'{float(trim+(last-first)/fps*rate + 2/fps):.9f}',
+                   '-i', source_path]
         label = f'piece{len(pieces)}'
-        filters.append(f'[{input_count}:v:0]setpts=PTS/({rate}),fps={fps}:round=up:start_time=0,'
+        filters.append(f'[{input_count}:v:0]trim=start={float(trim):.9f},setpts=(PTS-{float(trim):.9f}/TB)/({rate}),fps={fps}:round=up:start_time=0,'
                        f'scale={width}:{height}:force_original_aspect_ratio=decrease,'
                        f'pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,'
                        f'tpad=stop_mode=clone:stop_duration=0.1,trim=end_frame={last-first},'
