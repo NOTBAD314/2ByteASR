@@ -141,6 +141,16 @@ def main():
                     timeout=args.timeout if phase=='generate' else 300, purpose='normal AI UI '+phase+' audit')
             row = dict(phase=phase, exit_code=child.returncode)
             path = out/(phase+'-result.json')
+            # The daily root launcher exits after starting its frozen child.
+            # Wait for that child's audit and orderly media shutdown, not the
+            # launcher exit or an intermediate result written during progress.
+            deadline=time.monotonic()+(args.timeout if phase=='generate' else 300)
+            while child.returncode==0 and time.monotonic()<deadline:
+                try:
+                    final=json.loads(path.read_text('utf8'))
+                    if final.get('completed') and (out/(phase+'-closed.txt')).is_file():break
+                except (OSError,ValueError):pass
+                time.sleep(.5)
             if path.is_file(): row['result'] = json.loads(path.read_text('utf8'))
             combined['processes'].append(row)
             if child.returncode or not row.get('result', {}).get('passed'):

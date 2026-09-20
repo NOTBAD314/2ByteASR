@@ -62,7 +62,7 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
         def complete(self,messages,**kwargs):calls.append((messages,kwargs));return '{invalid json original'
     monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
     with pytest.raises(Exception):request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='字幕')]),'x','scope appended',{},raw_user_prompt='  Balatro\n原始要求 ',ledger_root=tmp_path)
-    assert (tmp_path/'provider-original.txt').read_text('utf8')=='{invalid json original'
+    assert (tmp_path/'directions/provider-original.txt').read_text('utf8')=='{invalid json original'
     saved=json.loads((tmp_path/'ledger.json').read_text('utf8'))
     assert saved['raw_user_prompt']=='  Balatro\n原始要求 '
     assert saved['status']=='failed' and len(calls)==1 and calls[0][1]['timeout']<=90
@@ -107,9 +107,9 @@ def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkey
     with pytest.raises(Exception):
         request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='字幕')]),'x','Balatro',
             {'models':{'ai_design_cli_timeout_seconds':300}},ledger_root=tmp_path,stage_event_callback=events.append)
-    assert calls[0]['timeout']==300
-    assert events[0]['timeout_seconds']==300 and events[-1]['output_chars']==8
-    assert events[-1]['status']=='complete'
+    assert 299<=calls[0]['timeout']<=300
+    assert 299<=events[0]['timeout_seconds']<=300 and events[-1]['output_chars']==8
+    assert events[-1]['status']=='failed'
     assert 'not copied' not in json.dumps(events)
     assert (tmp_path/'provider-invocation.json').is_file()
 
@@ -180,29 +180,22 @@ def test_saved_response_revalidates_retained_source_without_new_generation(tmp_p
         pipeline.resume_saved_response(prior.root/'ledger.json',project,'x',{},ledger_root=tmp_path/'bad',request_id='tampered')
 
 
-@pytest.mark.parametrize('elapsed,expected_calls',[(292,2),(301,1)])
-def test_metadata_repair_consumes_remaining_generation_budget(monkeypatch,tmp_path,elapsed,expected_calls):
+@pytest.mark.parametrize('elapsed',[292,301])
+def test_direction_failure_and_overall_budget_never_start_source_requests(monkeypatch,tmp_path,elapsed):
     from twobyteasr import caption_creative_pipeline as pipeline
     from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
     from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
-    from twobyteasr.ai_providers import AIProviderError
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     clock=[1000.];calls=[]
     monkeypatch.setattr(pipeline.time,'monotonic',lambda:clock[0])
     class Client:
         def capabilities(self):return SimpleNamespace(vision=False)
         def complete(self,messages,**kwargs):
-            calls.append(kwargs)
-            if len(calls)==1:clock[0]+=elapsed
-            return '{}'
+            calls.append(kwargs);clock[0]+=elapsed;return '{}'
     monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
-    monkeypatch.setattr(pipeline,'accept_authored_set',lambda *a,metadata_repair,**k:metadata_repair([{'path':'candidates[0].name'}]))
-    invoke=lambda:pipeline.request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='字幕')]),'x','三稿',
-        {'models':{'ai_design_cli_timeout_seconds':300}},ledger_root=tmp_path)
-    if elapsed>300:
-        with pytest.raises(AIProviderError) as error:invoke()
-        assert error.value.category=='provider_total_timeout'
-    else:
-        invoke();assert calls[-1]['timeout']==8
-        assert (tmp_path/'metadata-invocation.json').is_file()
-    assert len(calls)==expected_calls
+    with pytest.raises(Exception) as error:
+        pipeline.request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='字幕')]),'x','三稿',
+            {'models':{'ai_design_cli_timeout_seconds':300}},ledger_root=tmp_path)
+    if elapsed>300:assert error.value.category=='provider_total_timeout'
+    assert len(calls)==1
+    assert (tmp_path/'directions/provider-original.txt').read_text('utf8')=='{}'

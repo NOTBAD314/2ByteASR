@@ -287,7 +287,7 @@ class OpenAICompatibleProvider(AIProvider):
         scope=kwargs.pop('input_scope',None)
         # Plan full visual compositions; precision patches retain fast mode.
         design_thinking=(operation=='generate' and isinstance(scope,dict)
-            and scope.get('kind') in {'three_new_candidates','one_full_creative_redo'}
+            and scope.get('kind') in {'three_new_candidates','one_full_creative_redo','design_directions','one_candidate','render_repair'}
             and self.endpoint.get('provider')=='deepseek')
         crops=kwargs.pop('image_crops',None)
         comparison=kwargs.pop('image_comparison',False)
@@ -832,7 +832,12 @@ class CLIProvider(AIProvider):
             result = result if isinstance(result, dict) else {}
             if result.get('status') not in (None,'SUCCESS','success'):
                 state['terminal_error']=str(result.get('error') or result.get('status'))
-            final_text(str(result.get("response") or ""))
+            structured=result.get('structured_output',result.get('structuredOutput'))
+            # agy event/result carries its authoritative structured object
+            # INSIDE result. Its response can include prose plus a duplicate
+            # submission; concatenating those is not a JSON model failure.
+            final_text(json.dumps(structured,ensure_ascii=False) if isinstance(structured,dict)
+                       else str(result.get("response") or ""))
             state['finished']=True
             state['terminal_result']=True
             emit('final',state['final'])

@@ -63,7 +63,7 @@ def test_motion_schema_shares_numeric_bounds_and_complete_track_shape():
 def test_motion_delivery_explains_supported_syntax_without_rewriting_author():
     from twobyteasr.caption_material_direction import MOTION_DELIVERY
     assert '.a.b' in MOTION_DELIVERY and '不支持' in MOTION_DELIVERY
-    assert '.paper-text' in MOTION_DELIVERY
+    assert '独立class' in MOTION_DELIVERY
     assert 'rotationX/rotationY' in MOTION_DELIVERY and '-80..80' in MOTION_DELIVERY
     value = motion('.paper-text.main')
     original = copy.deepcopy(value)

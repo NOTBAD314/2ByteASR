@@ -10,6 +10,13 @@
     root.style.visibility='hidden';
     const promise=(async()=>{
       root.getBoundingClientRect();
+      // Measure authored layout, not an arbitrary entry/exit animation frame.
+      // In particular, an exit's animated letter-spacing/translation must not
+      // become the cached caption width when a short cue is first mounted.
+      const effects=root.getAnimations({subtree:true}).map(animation=>({
+        effect:animation.effect,keyframes:animation.effect.getKeyframes()}));
+      for(const row of effects)row.effect.setKeyframes([]);
+      try {
       const nodes=Array.from(root.querySelectorAll('[data-caption-text]'));
       const fontRequests=nodes.map(node=>{
         const css=getComputedStyle(node);
@@ -122,6 +129,9 @@
       root.__captionLayout=result;
       root.style.visibility='';
       return result;
+      } finally {
+        for(const row of effects)row.effect.setKeyframes(row.keyframes);
+      }
     })();
     captionReady.set(root,{first,promise});return promise;
   };
@@ -177,7 +187,9 @@
     });
     // Preserve a readable hold even at 100/300/500ms. Normal-length themes
     // retain their original timing verbatim, including negative delays.
-    const scale = Math.min(1, durationMs * .8 / Math.max(1, entryEnd + exitDuration));
+    const scale = durationMs <= 500
+      ? Math.min(1, durationMs * .35 / Math.max(1,entryEnd), durationMs * .2 / Math.max(1,exitDuration))
+      : Math.min(1, durationMs * .8 / Math.max(1, entryEnd + exitDuration));
     if (scale === 1 && !prior) return;
     for (const row of rows) {
       if (scale === 1) {
@@ -197,6 +209,15 @@
     if (!root) return 0;
     const motion=runtime.__2byteSeekMotion?.(root,timeMs);
     if(motion!=null)return motion;
+    const scope=root.closest('.wt-scope');
+    const rawDuration=scope ? getComputedStyle(scope).getPropertyValue('--wt-dur').trim() : '';
+    const cueDuration=(parseFloat(rawDuration)||0)*(/ms$/.test(rawDuration)?1:1000);
+    // The same explicit local clock drives legacy CSS and the exported page.
+    // Sub-100ms cues use a stable hold; no invented per-character timings.
+    const outside=cueDuration>0 && (timeMs<0 || timeMs>=cueDuration);
+    root.style.visibility=outside ? 'hidden' : '';
+    const sampleMs=cueDuration>0 && cueDuration<=100 ? cueDuration*.5 : timeMs;
+    if(root.classList.contains('wt-cue'))root.dataset.timingFallback=cueDuration<=100 ? 'short-cue-static-hold' : 'authored';
     let timer;
     try {
       await Promise.race([
@@ -216,7 +237,7 @@
               const raw=getComputedStyle(root).getPropertyValue('--wt-dur').trim();
               runtime.__2byteFitCueAnimations(root,(parseFloat(raw)||0)*(/ms$/.test(raw)?1:1000));
             }
-            for(const animation of current)animation.currentTime=Math.max(0,timeMs);
+            for(const animation of current)animation.currentTime=Math.max(0,sampleMs);
             return current.length;
           }
           throw new Error('CSS animations did not settle after retiming');

@@ -69,7 +69,7 @@ def _caption_runs(details, text):
     return details.get('words',[]) or [r for r in details.get('text_runs',[]) if r['text'].strip() in text]
 
 
-def _bound_text_phases(details, gsap):
+def _bound_text_phases(details, gsap, duration_ms=3000):
     if gsap:
         bound=[t for t in details.get('motion_map',[]) if t.get('affects_text') and t.get('targets',0)>0]
         timelines=details.get('timelines',[])
@@ -79,8 +79,8 @@ def _bound_text_phases(details, gsap):
         exit=active and any(t['phase']=='resolve' and t['start']>duration*.5 and duration*.8<t['end']<=duration+.05 for t in bound)
         return entrance,exit,active and bool(bound)
     bound=[a for a in details.get('animations',[]) if a.get('cue') and a.get('affects_text') and a.get('iterations') is not None]
-    return (any(0<(a.get('end') or 0)<2000 for a in bound),
-            any(a.get('delay',0)>1500 and 2500<(a.get('end') or 0)<=3050 for a in bound),bool(details.get('animations')))
+    return (any(0<(a.get('end') or 0)<duration_ms*.67 for a in bound),
+            any(a.get('delay',0)>duration_ms*.5 and duration_ms*.8<(a.get('end') or 0)<=duration_ms+50 for a in bound),bool(details.get('animations')))
 
 
 def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Callable[[], bool],
@@ -144,7 +144,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
             pixels.append(rgba)
             path = output/f'frame-{index+1:02}.png'
             path.write_bytes(png)
-            details = session._live_request({'type':'live_diagnostics','selectors':selectors},timeout=3.)['diagnostics']
+            details = session._live_request({'type':'live_diagnostics','selectors':selectors,'include_fonts':index==3},timeout=5.)['diagnostics']
             result['frames'].append(dict(seconds=seconds,path=str(path),sha256=hashlib.sha256(png).hexdigest(),
                 render_ms=(time.perf_counter()-frame_start)*1000,diagnostics=details))
         middle = result['frames'][3]['diagnostics']
@@ -169,7 +169,7 @@ def validate_draft_frames(draft: ThemeDraft, output: Path, *, cancel_check: Call
         elif not words:
             result['errors'].append('字幕文本未进入 DOM')
         result['motion_differences'] = [float(np.abs(b-a).mean()) for a,b in zip(pixels,pixels[1:])]
-        entrance,exit,has_motion=_bound_text_phases(middle,bool(draft.theme.get('motionSpec')))
+        entrance,exit,has_motion=_bound_text_phases(middle,bool(draft.theme.get('motionSpec')),6000)
         if not entrance:
             result['errors'].append('主字幕没有实际绑定的有限入场动画')
         if not exit:

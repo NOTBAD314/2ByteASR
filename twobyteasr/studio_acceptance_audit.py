@@ -12,11 +12,16 @@ def require(value, message='acceptance requirement failed'):
     if not value:
         raise AssertionError(message)
 
+def audit_tmp_root() -> Path:
+    # The daily launcher changes cwd to the bundle; it preserves its invoker's
+    # directory explicitly. Output remains restricted to that directory/tmp.
+    return (Path(os.environ.get('TWOBYTEASR_INVOKER_CWD') or Path.cwd())/'tmp').resolve()
+
 def audit_directory() -> Path | None:
     value = os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR', '')
     if not value: return None
     output = Path(value).resolve()
-    if not output.is_relative_to((Path.cwd()/'tmp').resolve()):
+    if not output.is_relative_to(audit_tmp_root()):
         raise ValueError('Acceptance output must be under cwd/tmp')
     project = Path(os.environ.get('TWOBYTEASR_STARTUP_PROJECT', '')).resolve()
     if not project.is_file() or not project.is_relative_to(output):

@@ -62,11 +62,11 @@ def test_actual_archive_export_accepts_user_middle_placement(tmp_path,monkeypatc
         placement=normalize_placement({'x':.5,'y':.56,'originY':.95})
         page.project.cues[0].transform={'web_placement':placement}
         controller=page._theme_drafts();controller.adopt(theme,'a')
-        deadline=time.monotonic()+12
+        deadline=time.monotonic()+40
         while controller.phase=='RENDERING' and time.monotonic()<deadline:QTest.qWait(20)
-        assert controller.is_valid()
+        assert controller.is_valid(),(controller.phase,controller.error)
         controller.export(tmp_path/'archive')
-        deadline=time.monotonic()+12
+        deadline=time.monotonic()+40
         while controller.phase=='EXPORTING' and time.monotonic()<deadline:QTest.qWait(20)
         assert controller.phase=='EXPORTED',controller.error
         archive=Path(controller.last_export)

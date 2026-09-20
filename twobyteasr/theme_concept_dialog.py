@@ -45,7 +45,7 @@ class ThemeConceptDialog(QDialog):
             card=QFrame(self);card.setObjectName('studioCard');inside=QVBoxLayout(card)
             title=QLabel(concept['name']);title.setObjectName('sectionTitle');inside.addWidget(title)
             picture=FittedPicture(previews.get(concept['id'],''))
-            if not previews.get(concept['id']):picture.setText('此候选未通过技术检查')
+            if not previews.get(concept['id']):picture.setText('此方向等待生成' if concept.get('pending') else '此候选尚无有效预览')
             inside.addWidget(picture,2)
             inside.addWidget(QLabel('主体细节放大图 · 完整动画中查看实际画面占比'))
             motion=concept.get('motion_preview',{})
@@ -58,7 +58,10 @@ class ThemeConceptDialog(QDialog):
                 play.clicked.connect(lambda checked=False,c=concept:self.play(c))
             description=QLabel(concept['composition']);description.setWordWrap(True);inside.addWidget(description,1)
             choose=QPushButton('采用这个方向');choose.setObjectName('studioPrimary')
-            choose.setEnabled(ready and concept.get('technical_status')!='failed')
+            choose.setEnabled((ready or not concept.get('creative_version') and bool(previews.get(concept['id'])))
+                and concept.get('technical_status') not in {'failed','pending'} and not concept.get('preview_integrity_error'))
+            if concept.get('preview_integrity_error'):
+                issue=QLabel('预览依赖已改变，需要重新试渲。'+concept['preview_integrity_error']);issue.setWordWrap(True);inside.addWidget(issue)
             review=concept.get('visual_review',{})
             if concept.get('technical_status')=='failed':
                 errors=concept.get('technical_errors',[])
@@ -78,10 +81,11 @@ class ThemeConceptDialog(QDialog):
                 failure.setStyleSheet('color:#ef9696');inside.addWidget(failure)
                 if review.get('blocking'):choose.setEnabled(False)
             choose.clicked.connect(lambda checked=False,key=concept['id']:self.choose(key));inside.addWidget(choose)
-            if concept.get('technical_status')!='failed':
+            if concept.get('technical_status') not in {'failed','pending'}:
                 refine=QPushButton('局部微调这个方向');inside.addWidget(refine)
                 refine.clicked.connect(lambda checked=False,key=concept['id']:self.refine_requested.emit(key))
             redo=QPushButton('重做这个方向');inside.addWidget(redo)
+            redo.setEnabled(not concept.get('pending'))
             redo.clicked.connect(lambda checked=False,key=concept['id']:self.redo_requested.emit(key))
             row.addWidget(card,1)
         cancel=QPushButton('保留方案，稍后选择');cancel.clicked.connect(self.reject);layout.addWidget(cancel)

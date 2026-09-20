@@ -8,7 +8,8 @@ import uuid
 
 def install_acceptance_budget(path):
     path=Path(path).resolve()
-    if not path.is_relative_to((Path.cwd()/'tmp').resolve()):raise ValueError('Audit budget must be under tmp')
+    from .studio_acceptance_audit import audit_tmp_root
+    if not path.is_relative_to(audit_tmp_root()):raise ValueError('Audit budget must be under tmp')
     from .provider_service import AIClient
     if getattr(AIClient.complete,'_acceptance_budget',False):return
     complete=AIClient.complete

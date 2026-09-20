@@ -3,6 +3,29 @@ import copy,json,re,time,uuid
 from pathlib import Path
 
 
+def preserve_typography(before,proposed):
+    """Restore explicitly frozen declarations, retaining exact source ranges."""
+    from .authored_repair import css_values
+    def fonts(css):
+        rows={}
+        for d in css_values(css):
+            if d['property'].startswith('font') or d['property']=='letter-spacing':
+                rows.setdefault((d['selector'],d['property']),[]).append(d)
+        return rows
+    old,new=fonts(before),fonts(proposed)
+    if old.keys()!=new.keys() or any(len(old[k])!=len(new[k]) for k in old):
+        raise ValueError('微调新增或移除了冻结字体声明；保留原候选')
+    changes=[]
+    for key in old:
+        for prior,current in zip(old[key],new[key]):
+            if prior['value']!=current['value']:
+                changes.append(dict(selector=key[0],property=key[1],start=current['start'],end=current['end'],
+                    proposed=current['value'],restored=prior['value'],action='restore_frozen_typography'))
+    for row in sorted(changes,key=lambda r:r['start'],reverse=True):
+        proposed=proposed[:row['start']]+row['restored']+proposed[row['end']:]
+    return proposed,changes
+
+
 def saved_payload(ledger):
     """Reconstruct explicit one-candidate generation without falsifying its raw response."""
     from .caption_creative_pipeline import canonical,digest
@@ -149,6 +172,8 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
         value=response_object(raw_result)
         import jsonschema
         jsonschema.validate(value,schema)
+        value['cueCss'],restored=preserve_typography(before['cueCss'],value['cueCss'])
+        ledger.value['visual_revision']['normalization']=restored
         def frozen(css):
             return (sorted(re.findall(r'#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)',css)),
                 sorted((d['selector'],d['property'],d['value']) for d in css_values(css) if d['property'].startswith('font') or d['property']=='letter-spacing'))

@@ -44,6 +44,7 @@ class StudioThemeDraftController(QObject):
         self.output_source = 'ai'
         self.compiler_phases = {}
         self.active_stage = None
+        self.generation_running = False
         self.finished.connect(self._ready)
         self.failed.connect(self._failed)
         self.stage.connect(self._stage)
@@ -71,6 +72,8 @@ class StudioThemeDraftController(QObject):
         self.root = studio_data_root()/'logs/theme-drafts'/self.current.request_id
         self.operation = self.current.request_id+'/provider'
         self.provider_operation = self.operation
+        self.generation_running = True
+        self.staged_generation = False
         self.phase = 'PROVIDER'
         self.evidence = None
         self.error = self.category = ''
@@ -97,11 +100,21 @@ class StudioThemeDraftController(QObject):
         return self.current
 
     def _compiler_event(self, operation, event):
-        if (operation != self.operation or self.cancel_event.is_set()
-                or self.phase != 'PROVIDER' or self.page.project is not self.project):return
+        if (operation != self.provider_operation or self.cancel_event.is_set()
+                or not self.generation_running or self.page.project is not self.project):return
         event = copy.deepcopy(event)
         self.compiler_phases[event['request_id']] = event
         self.active_stage = event
+        if event.get('partial_concepts'):
+            self.staged_generation=True
+            completed=event['partial_concepts']
+            pending=[dict(id=r['id'],name=r['name'],composition=r['composition_family'],
+                technical_status='pending',pending=True) for r in event.get('pending_directions',[])]
+            selected=self.design.get('selected_concept_id','')
+            self.design=dict(schema_version=4,brief=event['brief'],concepts=completed+pending,selected_concept_id=selected)
+            previews={c['id']:c['preview_picture'] for c in completed if c.get('preview_picture')}
+            if not self.current.theme_json:self._concepts_ready(self.operation,previews)
+            self._save_state()
         self.last_output = event.get('last_output_monotonic') or self.started
         self.detail = event['label'] + (' · 已完成' if event['status']=='complete' else '')
         if event.get('design'):
@@ -116,7 +129,7 @@ class StudioThemeDraftController(QObject):
 
     def provider_request_current(self, operation, generation, cancel):
         """Thread-safe identity reads shared by generation and one-shot repair."""
-        return bool(not cancel.is_set() and self.operation == operation and self.phase == 'PROVIDER'
+        return bool(not cancel.is_set() and self.provider_operation == operation and self.generation_running
                     and self.current is not None and self.current.generation == generation
                     and self.page._ai_request_generation == generation
                     and self.page.project is self.project
@@ -158,8 +171,15 @@ class StudioThemeDraftController(QObject):
             try:
                 for concept in design['concepts']:
                     if cancel.is_set():return
-                    if concept.get('technical_status')=='failed':continue
+                    if concept.get('technical_status') in {'failed','pending'}:continue
                     try:
+                        if concept.get('creative_version'):
+                            from .authored_preview import render_candidate_preview
+                            receipt=render_candidate_preview(concept,folder/concept['id'],text,
+                                cancel_check=cancel.is_set,progress=lambda text:self.stage.emit(operation,text))
+                            previews[concept['id']]=receipt['picture']
+                            previews.setdefault('_motion',{})[concept['id']]=receipt['motion']
+                            continue
                         theme=concept.get('authored_theme') or preview_theme(concept)
                         html=theme_archive_html(theme,sample_text=text,duration_seconds=6,auto_replay=False)
                         (folder/(concept['id']+'.html')).write_text(html,encoding='utf8')
@@ -171,31 +191,6 @@ class StudioThemeDraftController(QObject):
                         detail=folder/(concept['id']+'-detail.png')
                         if bounds:
                             bitmap.crop((max(0,bounds[0]-45),max(0,bounds[1]-35),min(bitmap.width,bounds[2]+45),min(bitmap.height,bounds[3]+35))).save(detail)
-                        if concept.get('creative_version'):
-                            from .caption_creative_pipeline import ThemeLedger
-                            ledger=ThemeLedger.open(concept['ledger_path'])
-                            frames=[]
-                            for suffix,ms in [('entrance',360),('hero',1500),('exit',5750)]:
-                                frame=folder/(concept['id']+'-'+suffix+'.png')
-                                frame.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(frame)
-                            media=next((r['path'] for r in ledger.value['reference_files'] if r['role']=='current-media' and r['exists']),None)
-                            if media:
-                                game=folder/(concept['id']+'-game.png')
-                                background=Image.open(media).convert('RGBA').resize((1920,1080))
-                                Image.alpha_composite(background,Image.open(frames[1]).convert('RGBA')).save(game);frames.append(game)
-                            frames.append(detail if bounds else path)
-                            import base64
-                            service.live_pause(cue_ms=1500,stage_ms=1500)
-                            material=folder/(concept['id']+'-material.png')
-                            material.write_bytes(base64.b64decode(service._live_request(
-                                {'type':'live_material_frame'},timeout=5)['png_base64']))
-                            frames.append(material)
-                            from .theme_direction_preview import render_motion_preview
-                            motion=render_motion_preview(service,html,folder,concept['id'],cancel_check=cancel.is_set,
-                                progress=lambda text:self.stage.emit(operation,text))
-                            frames.extend([Path(motion['video']),Path(motion['gif'])])
-                            previews.setdefault('_motion',{})[concept['id']]=motion
-                            ledger.record_preview(concept['id'],frames)
                         previews[concept['id']]=str(detail if bounds else path)
                     except Exception as exc:
                         if cancel.is_set():return
@@ -226,26 +221,34 @@ class StudioThemeDraftController(QObject):
                     ledger.value.setdefault('candidate_failures',[]).append(dict(id=concept['id'],errors=concept['technical_errors']))
                     ledger.save()
         self.concept_previews=previews
-        self.page._ai_request_active=False;self.page._ai_cancel_event=None
-        self.page.ai_generate.setText('生成三个方向');self.page._show_ai_progress_bar(False)
+        running=self.generation_running
+        self.page._ai_request_active=running
+        if not running:self.page._ai_cancel_event=None
+        self.page.ai_generate.setText('取消生成' if running else '生成三个方向');self.page._show_ai_progress_bar(running)
         if any(c.get('creative_version') for c in self.design.get('concepts',[])):
             from .caption_creative_pipeline import reviewed_concepts
-            try:reviewed_concepts(self.design['concepts'],raw_user_prompt=self.page.ai_prompt.toPlainText())
-            except ValueError as exc:
-                self._set_phase('VISUAL_REVIEW',str(exc));self.page.ai_concept_choice.hide()
+            for concept in self.design['concepts']:
+                concept.pop('preview_integrity_error',None)
+                if concept.get('technical_status') in {'failed','pending'}:continue
+                try:reviewed_concepts([concept],raw_user_prompt=self.page.ai_prompt.toPlainText(),allow_partial=True)
+                except (ValueError,OSError,KeyError) as exc:
+                    # A stale file for one version cannot disable healthy peers.
+                    concept['preview_integrity_error']=str(exc)
             from .caption_creative_pipeline import ThemeLedger
             for concept in self.design['concepts']:
-                if concept.get('technical_status')=='failed':continue
+                if concept.get('technical_status') in {'failed','pending'}:continue
                 ledger=ThemeLedger.open(concept['ledger_path'])
                 concept['visual_review']=next(c for c in ledger.value['candidates'] if c['id']==concept['id']).get('visual_review',{})
-        ready=sum(c.get('technical_status')!='failed' and c.get('motion_preview',{}).get('status')=='motion_ready'
+        ready=sum(c.get('technical_status')!='failed' and not c.get('preview_integrity_error') and (c.get('motion_preview',{}).get('status')=='motion_ready'
+                  or not c.get('creative_version') and c['id'] in previews)
                   for c in self.design.get('concepts',[]))
         total=len(self.design.get('concepts',[]))
-        summary=f'{ready}/{total} 稿完整动画可预览'
+        modern=any(c.get('creative_version') for c in self.design.get('concepts',[]))
+        summary=f'{ready}/{total} 稿完整动画可预览' if modern else f'{ready}/{total} 稿旧版方向图可预览'
         self.page.ai_suggestion_title.setText(summary if ready else '暂无可用预览 · 原稿已保存')
         self.page.ai_preview.setPlainText(summary+'。'+('查看画面后可主动采用；语义视觉审查状态单独显示。' if ready
             else '请展开候选详情，修复此稿或重做该方向；已有工程样式不变。'))
-        if ready:self._set_phase('CHOOSING',summary+' · 等待选择')
+        if ready:self._set_phase('CHOOSING',summary+(' · 其余方向继续生成' if running else ' · 等待选择'))
         elif self.phase!='VISUAL_REVIEW':self._set_phase('VISUAL_REVIEW','候选预览未完成 · 可分别重试')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
         from .theme_concept_dialog import ThemeConceptDialog
@@ -266,6 +269,23 @@ class StudioThemeDraftController(QObject):
                 row['user_selection']=dict(source_hash=row['generated_source_hash'],
                     preview_hash=row['rendered_preview_hash'],at=time.time(),action='choose_direction')
                 ledger.save()
+            if self.generation_running:
+                # Adopt the completed immutable version without cancelling the
+                # other candidate requests or changing their task generation.
+                self.design['selected_concept_id']=selected['id']
+                self.current=self.current.with_theme(selected['authored_theme'],selected['ledger_path'])
+                self.operation=self.current.request_id+'/selected/'+uuid.uuid4().hex
+                draft=self.current;operation=self.operation;cancel=self.cancel_event
+                self._set_phase('RENDERING','检查所选稿件 · 其他方向继续生成')
+                def validate_selected():
+                    try:
+                        evidence=validate_draft_frames(draft,self.root/'selected'/uuid.uuid4().hex,
+                            cancel_check=cancel.is_set,deadline_seconds=90)
+                        if not cancel.is_set():self.finished.emit(operation,evidence)
+                    except Exception as exc:
+                        if not cancel.is_set():self.failed.emit(operation,str(exc),'render_validation')
+                threading.Thread(target=validate_selected,daemon=True,name='selected-candidate-validation').start()
+                return
             self._set_phase('CHOOSING','已选择方向，正在准备完整动画')
             self.select_concept(dialog.selected_id);self._refresh_concept_choice();self.retry_theme_code()
         dialog.accepted.connect(accept);dialog.show()
@@ -283,6 +303,9 @@ class StudioThemeDraftController(QObject):
         if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),full_redo=True)
 
     def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False):
+        if self.generation_running:
+            self.page._show_studio_hint('当前仍在生成其他方向；完成后可单独修复此稿')
+            return
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
         candidate=next((c for c in self.design.get('concepts',[]) if c['id']==candidate_id),None)
         if not candidate or (candidate.get('technical_status')!='failed' and not feedback):return
@@ -299,6 +322,8 @@ class StudioThemeDraftController(QObject):
         self.operation=self.current.request_id+'/candidate-retry/'+uuid.uuid4().hex
         operation=self.operation;draft=self.current
         self.provider_operation=operation
+        self.generation_running=True
+        retained_concepts=copy.deepcopy(self.design.get('concepts',[]))
         self.active_stage=None;self.started=time.monotonic()
         folder=self.root/'candidate-retries'/uuid.uuid4().hex
         self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
@@ -320,6 +345,11 @@ class StudioThemeDraftController(QObject):
                     from .authored_visual_revision import revise_candidate
                     suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
                 else:suggestion=retry_saved_candidate(candidate['ledger_path'],candidate_id,self.settings,**options)
+                # A child ledger may predate completed siblings. Publish only
+                # the requested candidate from that ledger, retaining the
+                # current immutable versions and previews of its peers.
+                revised=next(c for c in suggestion.concepts if c['id']==candidate_id)
+                suggestion.concepts=[revised if c['id']==candidate_id else c for c in retained_concepts]
                 if not cancel.is_set():self.page.ai_web_theme_signal.emit(draft.generation,draft.cue_id,suggestion)
             except Exception as exc:
                 if not cancel.is_set():self.failed.emit(operation,str(exc),getattr(exc,'category','candidate_repair_error'))
@@ -337,6 +367,7 @@ class StudioThemeDraftController(QObject):
         self.render()
 
     def retry_theme_code(self):
+        if self.generation_running:return
         saved=getattr(self,'root',Path())/'creative'/'ledger.json'
         if self.phase=='FAILED' and not self.design and saved.is_file():
             self.continue_saved_response(saved)
@@ -353,6 +384,7 @@ class StudioThemeDraftController(QObject):
         draft = self.current
         self.operation = draft.request_id+'/provider/'+uuid.uuid4().hex
         self.provider_operation = self.operation
+        self.generation_running = True
         operation = self.operation
         design = copy.deepcopy(self.design)
         raw_user_prompt=self.page.ai_prompt.toPlainText()
@@ -388,10 +420,50 @@ class StudioThemeDraftController(QObject):
         threading.Thread(target=work,daemon=True,name='theme-code-retry').start()
 
     def open_saved_response(self):
-        from PySide6.QtWidgets import QFileDialog
+        if self.generation_running:
+            if self.design:self._concepts_ready(self.operation,getattr(self,'concept_previews',{}))
+            return
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
-        path,_=QFileDialog.getOpenFileName(self.page,'继续已保存的 AI 草稿',str(getattr(self,'root','')),'AI 草稿记录 (ledger.json)')
-        if path:self.continue_saved_response(path)
+        from .saved_theme_tasks import SavedThemeTasksDialog,saved_tasks
+        from .studio_project import studio_data_root
+        dialog=SavedThemeTasksDialog(saved_tasks(studio_data_root()/'logs/theme-drafts'),self.page)
+        if dialog.exec() and dialog.path:
+            if dialog.resume:self.continue_saved_response(dialog.path)
+            else:self.restore_saved_response(dialog.path)
+
+    def restore_saved_response(self,path):
+        from .caption_creative_pipeline import ThemeLedger
+        from .authored_preview import reusable_preview
+        try:
+            prior=ThemeLedger.open(path);cue_id=self.page.selected_cue_id
+            if not cue_id:raise ValueError('请先选择字幕')
+            self.page._ai_request_generation+=1
+            self.page._ai_last_instruction=prior.value['raw_user_prompt']
+            self.page.ai_prompt.setPlainText(prior.value['raw_user_prompt'])
+            provider=prior.value.get('provider',{})
+            self.begin(self.page._ai_request_generation,cue_id,provider=provider.get('provider',''),model=provider.get('model',''))
+            self.generation_running=False
+            concepts=copy.deepcopy(prior.value.get('partial_concepts',[]))
+            for row in prior.value.get('directions',{}).get('candidates',[]):
+                if not any(c['id']==row['id'] for c in concepts):
+                    concepts.append(dict(id=row['id'],name=row['name'],composition='上次未完成；可继续已保存任务',
+                        technical_status='pending',pending=True))
+            self.design=dict(schema_version=2,concepts=concepts,selected_concept_id='',
+                brief={'raw_user_prompt':prior.value['raw_user_prompt']},quality={'ledger_path':str(path)})
+            self.restored_ledger=str(path)
+            previews={};needs_render=False
+            for c in concepts:
+                if c.get('technical_status') in {'failed','pending'}:continue
+                receipt=reusable_preview(c,self.current.text)
+                if receipt:
+                    c.update(motion_preview=receipt['motion'],preview_picture=receipt['picture']);previews[c['id']]=receipt['picture']
+                else:
+                    c.pop('motion_preview',None);c.pop('preview_integrity_error',None);needs_render=True
+            if needs_render:self._render_concepts()
+            else:self._concepts_ready(self.operation,previews)
+        except Exception as exc:
+            self.generation_running=False
+            self.page._show_studio_hint('无法读取已保存成果：'+str(exc))
 
     def continue_saved_response(self,path):
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} or not self.page.project:return
@@ -425,15 +497,25 @@ class StudioThemeDraftController(QObject):
 
     def receive(self, generation, cue_id, suggestion):
         if (self.current is None or generation!=self.current.generation
-                or cue_id!=self.current.cue_id or self.phase!='PROVIDER'
+                or cue_id!=self.current.cue_id or (self.phase!='PROVIDER' and not self.generation_running)
                 or self.page.project is not self.project or self.cancel_event.is_set()):
             return
         if suggestion.source=='concepts':
-            self.design=dict(schema_version=suggestion.quality.get('design_version',2),brief=suggestion.brief,concepts=suggestion.concepts,selected_concept_id='')
-            self._save_state();self._render_concepts();return
+            self.generation_running=False
+            self.design=dict(schema_version=suggestion.quality.get('design_version',2),brief=suggestion.brief,concepts=suggestion.concepts,
+                selected_concept_id=self.design.get('selected_concept_id',''))
+            self._save_state()
+            if self.current.theme_json:
+                self.page._ai_request_active=False;self.page.ai_generate.setText('生成三个方向')
+                self.page._show_ai_progress_bar(False);return
+            if all(c.get('motion_preview') or c.get('technical_status')=='failed' for c in suggestion.concepts):
+                self._concepts_ready(self.operation,{c['id']:c['preview_picture'] for c in suggestion.concepts if c.get('preview_picture')})
+            else:self._render_concepts()
+            return
         if suggestion.source != 'ai':
             self._failed(self.operation, suggestion.message or '模型没有返回有效主题', 'provider_error')
             return
+        self.generation_running=False
         self.current = self.current.with_theme(suggestion.theme, getattr(suggestion,'trace_path',''))
         self.design = dict(brief=getattr(suggestion,'brief',{}),concepts=getattr(suggestion,'concepts',[]),
             selected_concept_id=getattr(suggestion,'selected_concept_id',''),quality=getattr(suggestion,'quality',{}),
@@ -448,6 +530,7 @@ class StudioThemeDraftController(QObject):
     def adopt(self, theme, cue_id, *, label='导入主题', auto_apply=True):
         self.page._ai_request_generation += 1
         self.begin(self.page._ai_request_generation, cue_id, 'fullscreen', provider='import')
+        self.generation_running=False
         self.current = self.current.with_theme(theme)
         self.auto_apply = auto_apply
         self.detail = label
@@ -461,7 +544,7 @@ class StudioThemeDraftController(QObject):
         self.events.append(dict(phase=phase,at=time.time(),detail=detail,
             operation_id=self.operation,generation=self.current.generation if self.current else None))
         self._actions()
-        self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} else self.timer.stop()
+        self.timer.start() if phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} or self.generation_running else self.timer.stop()
         self._tick()
         self._save_state()
 
@@ -492,7 +575,7 @@ class StudioThemeDraftController(QObject):
             from .local_subtitle_theme import supports_local_theme
             local.setEnabled(bool(self.design.get('concepts')) and supports_local_theme(self.design) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         cancel = getattr(self.page,'ai_cancel_render_button',None)
-        if cancel is not None: cancel.setEnabled(self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
+        if cancel is not None: cancel.setEnabled(self.generation_running or self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
         for button in getattr(self.page,'ai_directed_repair_buttons',[]):
             button.setEnabled(bool(self.current and self.current.theme_json) and self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'})
 
@@ -511,7 +594,7 @@ class StudioThemeDraftController(QObject):
             self._failed(self.operation, f'{self.detail}超过{limit}秒时限', category)
             return
         state = f'{self.detail} · {elapsed:.0f}s' if limit or self.phase=='PROVIDER' else self.detail
-        if self.phase=='PROVIDER':
+        if self.phase=='PROVIDER' or self.generation_running:
             active=self.active_stage or {}
             from .design_progress import status_text
             state+=' · '+status_text(active,time.monotonic())
@@ -524,12 +607,15 @@ class StudioThemeDraftController(QObject):
     def _stage(self, operation, detail):
         if operation != self.operation or self.cancel_event.is_set(): return
         # Late provider "thinking" events cannot replace a completed result.
-        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}:return
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} and not self.generation_running:return
         self.last_output = time.monotonic()
         self.detail = detail
         self._tick()
 
     def render(self):
+        if self.generation_running:
+            if getattr(self,'concept_previews',None):self._concepts_ready(self.operation,self.concept_previews)
+            return
         if self.phase=='VISUAL_REVIEW':
             self._concepts_ready(self.operation,self.concept_previews);return
         if self.current is not None and not self.current.theme_json and self.design.get('schema_version') in (2,4):
@@ -566,6 +652,7 @@ class StudioThemeDraftController(QObject):
         if (self.phase not in {'PROVIDER','RENDERING'} or operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False) or self.page.project is not self.project
                 or evidence['content_hash']!=self.current.content_hash): return
         from .style_recipe import StyleRecipe
+        if not getattr(self,'staged_generation',False):self.generation_running=False
         draft = self.current
         self.evidence = evidence
         self.last_valid = draft
@@ -573,11 +660,11 @@ class StudioThemeDraftController(QObject):
             name=draft.theme.get('name',''),request_id=draft.request_id,content_hash=draft.content_hash,
             recipe=StyleRecipe(name=draft.theme.get('name',''),engine='remotion',web_theme=draft.theme))
         frozen_pending = self.page._pending_web_theme
-        self.page._ai_request_active = False
-        self.page._ai_cancel_event = None
+        self.page._ai_request_active = self.generation_running
+        if not self.generation_running:self.page._ai_cancel_event = None
         self.page._set_ai_input_sections_visible(True)
-        self.page.ai_generate.setText('重新生成')
-        self.page._finish_ai_progress_bar()
+        self.page.ai_generate.setText('取消生成' if self.generation_running else '重新生成')
+        if not self.generation_running:self.page._finish_ai_progress_bar()
         self.page.ai_refine_row.show()
         self.page.ai_web_theme_storyboard_wrap.show()
         for label, frame in zip(getattr(self.page,'ai_storyboard_six_labels',()),evidence['frames']):
@@ -640,11 +727,12 @@ class StudioThemeDraftController(QObject):
                     and self.phase in {'READY','APPLIED','EXPORTED'})
 
     def cancel(self):
-        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
+        if self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} and not self.generation_running: return
         self.user_cancelled = True
         self._failed(self.operation,'当前请求已取消；已应用的主题保留','cancelled')
 
     def invalidate(self):
+        self.generation_running=False
         self.cancel_event.set()
         self.operation = uuid.uuid4().hex
         self.page._stop_storyboard_animation()
@@ -702,9 +790,29 @@ class StudioThemeDraftController(QObject):
         return self.current.request_id
 
     def _failed(self, operation, message, category):
-        if operation!=self.operation or self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
+        if (self.current is not None and self.page.project is self.project
+                and self.current.generation==self.page._ai_request_generation and self.generation_running):
+            if operation==self.provider_operation and operation!=self.operation:
+                # A selected version can already be playing/exporting while a
+                # later independent source request reaches its deadline.
+                self.generation_running=False;self.page._ai_request_active=False
+                self.page.ai_generate.setText('重新生成');self.page._show_ai_progress_bar(False)
+                self.design['generation_failure']=dict(category=category,message=message)
+                self.page._show_studio_hint('其余方向已停止：'+message+'；所选版本已保留')
+                self._save_state();return
+            if operation==self.operation and operation!=self.provider_operation and category=='render_validation':
+                self.design['selection_failure']=dict(category=category,message=message)
+                self.design['selected_concept_id']=''
+                self.current=replace(self.current,theme_json='',trace_path='')
+                self.evidence=None;self.page._pending_web_theme=None
+                self.operation=self.provider_operation
+                self._concepts_ready(self.operation,getattr(self,'concept_previews',{}))
+                self.page._show_studio_hint('所选版本验证失败：'+message+'；其他方向继续生成')
+                return
+        if operation!=self.operation or (self.phase not in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'} and not self.generation_running): return
         if self.current.generation != getattr(self.page, '_ai_request_generation', self.current.generation) or self.page.project is not self.project: return
         self.cancel_event.set()
+        self.generation_running=False
         self.page._stop_storyboard_animation()
         self.error,self.category = message,category
         self.page._ai_request_active = False
@@ -781,4 +889,5 @@ class StudioThemeDraftController(QObject):
     def _save_state(self):
         if not hasattr(self, 'root'): return
         self.root.mkdir(parents=True,exist_ok=True)
-        (self.root/'request.json').write_text(json.dumps(self.diagnostics(),ensure_ascii=False,indent=2),encoding='utf8')
+        from .theme_persistence import write_text_atomic
+        write_text_atomic(self.root/'request.json',json.dumps(self.diagnostics(),ensure_ascii=False,indent=2))

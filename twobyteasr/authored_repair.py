@@ -94,7 +94,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
     def patch(issues,repair_id,schema):
         numeric=all(issue['replacement_schema'].get('type') in ('number','integer','boolean') for issue in issues)
         if stage_callback:stage_callback(f'定点修复 {len(issues)} 个技术字段 · 完整重验')
-        text=('只修改白名单路径，保留全部未授权字段。CSS路径中的value@start:end只表示一个声明值，不能返回整段CSS。'
+        text=('只返回合法 JSON 对象。只修改白名单路径，保留全部未授权字段。CSS路径中的value@start:end只表示一个声明值，不能返回整段CSS。'
               '数值必须为有限数字，不用百分比字符串；selector只从已有内容class选择，不能更改宿主。'
               '本协议不接受.a.b复合选择器！只能用已有单一class（如.left，必须对应原目标），或空格/大于号分隔的后代class；不得凭空创建class。'
               'opacity范围0..1；xPercent/yPercent范围-100..100。允许有意的短暂淡入，合成可读性由渲染检查。'

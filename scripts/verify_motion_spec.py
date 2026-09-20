@@ -79,8 +79,10 @@ def main():
         boxes=[w['rect'] for w in text_nodes]
         checks['long_text_in_frame']=bool(boxes) and all(x>=0 and y>=0 and x+w<=1921 and y+h<=1081 for x,y,w,h in boxes)
         results['long_text']=dict(text=long_text,words=long_diag['words'])
+        from twobyteasr.style_recipe import StyleRecipe
+        recipe=StyleRecipe(name=theme['name'],engine='remotion',web_theme=theme).to_dict()
         props=dict(schemaVersion=1,width=1920,height=1080,fps=30,durationInFrames=90,
-            cues=[dict(id='test',text=text,startMs=0,endMs=3000,styleId='theme',visual=dict(webTheme=theme))],recipes=dict(theme=dict(webTheme=theme)))
+            cues=[dict(id='test',text=text,startMs=0,endMs=3000,styleId='theme',visual=recipe)],recipes=dict(theme=recipe))
         (out/'export-props.json').write_text(json.dumps(props,ensure_ascii=False),encoding='utf8')
         frame_times=[100,200,500,1500,2900,2966.6666666666665]
         service.live_text(text=text,duration_ms=3000)

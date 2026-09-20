@@ -795,6 +795,21 @@ const handleMessage = async (message) => {
           animation:c.animation,display:c.display,overflow:c.overflow};
       })
     }), message.selectors || []);
+    if (message.include_fonts) {
+      const probe = liveState().page._client();
+      try {
+        await probe.send('DOM.enable');
+        await probe.send('CSS.enable');
+        const {value:{root}} = await probe.send('DOM.getDocument');
+        const {value:{nodeIds}} = await probe.send('DOM.querySelectorAll', {nodeId:root.nodeId,
+          selector:'.wt-cue [data-caption-text], .wt-cue .wt-w'});
+        diagnostics.rendered_fonts=[];
+        for (const nodeId of nodeIds.slice(0,80)) {
+          const {value:{fonts}} = await probe.send('CSS.getPlatformFontsForNode',{nodeId});
+          diagnostics.rendered_fonts.push({node_id:nodeId,fonts});
+        }
+      } catch(error) { diagnostics.font_probe_error=String(error); }
+    }
     diagnostics.script_errors = liveState().scriptErrors || [];
     send({type:'result',request_id:message.request_id,status:'OK',diagnostics,
       live_generation:liveState().generation});

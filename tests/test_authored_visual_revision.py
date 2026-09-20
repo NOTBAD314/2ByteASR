@@ -6,6 +6,16 @@ from tests.test_caption_creative_pipeline import authored,candidates
 from twobyteasr.authored_visual_revision import revise_candidate
 
 
+def test_local_revision_restores_frozen_font_without_changing_geometry():
+    from twobyteasr.authored_visual_revision import preserve_typography
+    before='.a{font-size:52px;font-family:"Cubic";width:800px}'
+    proposed='.a{font-size:72px;font-family:"Cubic";width:400px}'
+    fixed,changes=preserve_typography(before,proposed)
+    assert fixed=='.a{font-size:52px;font-family:"Cubic";width:400px}'
+    assert len(changes)==1 and changes[0]['proposed']=='72px'
+    with pytest.raises(ValueError):preserve_typography(before,'.a{width:400px}')
+
+
 def test_full_redo_changes_art_direction_preserves_peers_and_real_provenance(tmp_path,monkeypatch):
     from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
     from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE

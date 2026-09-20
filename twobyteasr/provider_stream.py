@@ -263,8 +263,26 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
             if stop.is_set():
                 return
             if response.status_code != 200:
-                category = 'auth_error' if response.status_code in (401, 403) else 'rate_limited' if response.status_code == 429 else 'transport_error'
-                raise StreamProtocolError(f'Provider HTTP {response.status_code}', category)
+                category = 'auth_error' if response.status_code in (401, 403) else 'rate_limited' if response.status_code == 429 else 'request_rejected' if response.status_code in (400, 404, 422) else 'transport_error'
+                # Read only a bounded error body, without retaining headers or
+                # echoing arbitrary request content returned by a proxy.
+                from .provider_diagnostics import redact_diagnostics
+                error_bytes = bytearray()
+                for chunk in response.iter_content(chunk_size=1024):
+                    if stop.is_set(): return
+                    error_bytes.extend(chunk[:8192-len(error_bytes)])
+                    if len(error_bytes) >= 8192: break
+                message = ''
+                try:
+                    packet = json.loads(error_bytes.decode('utf-8'))
+                    error = packet.get('error', {}) if isinstance(packet, dict) else {}
+                    if isinstance(error, dict):
+                        message = str(redact_diagnostics(error.get('message', '')))[:500]
+                        diagnostics['provider_error'] = {key: redact_diagnostics(error[key])
+                            for key in ('type', 'code', 'param') if key in error}
+                except (ValueError, UnicodeError): pass
+                diagnostics['provider_error_message'] = message
+                raise StreamProtocolError(f'Provider HTTP {response.status_code}' + (': '+message if message else ''), category)
             if 'event-stream' not in diagnostics['content_type'].lower():
                 # Some proxies legitimately ignore stream:true. Consume this
                 # same response, never issue a second paid request.

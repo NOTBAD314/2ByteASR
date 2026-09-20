@@ -9,6 +9,23 @@ import pytest
 from twobyteasr.provider_stream import chat_body, StreamProtocolError
 from twobyteasr.structured_output import response_object, StructuredResponseError
 
+def test_http_request_rejection_keeps_bounded_redacted_reason(monkeypatch):
+    from twobyteasr.provider_stream import request_chat
+    class Response:
+        status_code=400
+        headers={'Content-Type':'application/json'}
+        def iter_content(self,**kwargs):
+            yield json.dumps({'error':{'message':'JSON is required; api_key=sk-123456789012345678',
+                                      'type':'invalid_request_error'}}).encode()
+        def close(self):pass
+    monkeypatch.setattr('requests.post',lambda *a,**kw:Response())
+    diagnostics={}
+    with pytest.raises(StreamProtocolError) as exc:
+        request_chat('https://invalid.example',{}, {},2,diagnostics,lambda *_:None)
+    assert exc.value.category=='request_rejected'
+    assert 'JSON is required' in str(exc.value) and '123456789012345678' not in str(exc.value)
+    assert diagnostics['provider_error']['type']=='invalid_request_error'
+
 
 def event(content=None, finish=None, **extra):
     return ('data: '+json.dumps(dict(id='request-framing', choices=[dict(index=0,
@@ -65,6 +82,16 @@ def test_pretty_truncated_body_does_not_become_jsonl_and_strings_are_not_redecod
     assert exc.value.category == 'cancelled'
 
 
+def test_agy_nested_structured_result_is_authoritative():
+    from twobyteasr.ai_providers import CLIProvider
+    state={};events=[]
+    CLIProvider._consume_cli_stream_line(json.dumps({'event':'result','result':{
+        'status':'SUCCESS','response':'{"candidates":[]}\n{"candidates":[],"toolAction":"submit"}',
+        'structured_output':{'candidates':[]}}}),state,lambda *x:events.append(x))
+    assert json.loads(state['final'])=={'candidates':[]}
+    assert state['finished'] and state['terminal_result']
+
+
 def test_provider_keeps_finish_metadata_and_does_not_retry(monkeypatch):
     from twobyteasr.ai_providers import OpenAICompatibleProvider, AIProviderError
     from twobyteasr.llm_adapter import LLMRequestError
@@ -83,6 +110,7 @@ def test_provider_keeps_finish_metadata_and_does_not_retry(monkeypatch):
 
 @pytest.mark.parametrize('operation,scope,thinking',[
     ('generate','three_new_candidates',True),('generate','one_full_creative_redo',True),
+    ('generate','design_directions',True),('generate','one_candidate',True),('generate','render_repair',True),
     ('local_patch','single_candidate',False),('polish','transcript',False)])
 def test_only_full_design_requests_enable_selected_deepseek_planning(monkeypatch,operation,scope,thinking):
     from twobyteasr.ai_providers import OpenAICompatibleProvider

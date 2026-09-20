@@ -196,8 +196,8 @@ def test_normal_provider_route_repairs_names_once_and_keeps_authored_source(tmp_
     from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
     from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
     from twobyteasr.caption_creative_pipeline import request_creative_options
-    from scripts.author_balatro_candidates import candidates
-    rows=candidates()
+    from tests.test_authored_generation import fixture
+    rows,directions=fixture()
     # Name repair tests keep the first caption frame readable, an independent gate.
     for row in rows:
         for track in row['generated_source']['motionSpec']['tracks']:
@@ -209,17 +209,21 @@ def test_normal_provider_route_repairs_names_once_and_keeps_authored_source(tmp_
         def capabilities(self):return SimpleNamespace(vision=False)
         def complete(self,messages,**kwargs):
             calls.append((messages,kwargs))
-            if len(calls)==1:return json.dumps({'candidates':rows})
-            return json.dumps({'patches':[{'candidate_index':i,'path':f'candidates[{i}].generated_source.name','value':f'补全名称-{i}'} for i in range(3)]})
+            if len(calls)==1:return json.dumps(directions)
+            return json.dumps(rows[len(calls)-2]['generated_source'])
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:Client())
+    monkeypatch.setattr('twobyteasr.authored_preview.render_candidate_preview',lambda *a,**kw:dict(
+        motion={'status':'motion_ready'},picture='fixture.png',full_frame='fixture.png',elapsed_seconds=0))
     result=request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x',text='合成字幕')]),
         'x','Balatro',{},ledger_root=tmp_path,request_id='fbbc674b-synthetic')
-    assert len(calls)==2 and all('json_schema' in kwargs for _,kwargs in calls)
-    assert [c['authored_theme']['name'] for c in result.concepts]==[f'补全名称-{i}' for i in range(3)]
+    assert len(calls)==4 and all('json_schema' in kwargs for _,kwargs in calls)
+    assert [c['authored_theme']['name'] for c in result.concepts]==[r['name'] for r in directions['candidates']]
     assert [c['authored_theme']['cueCss'] for c in result.concepts]==visuals
-    repair_prompt=json.dumps(calls[1][0],ensure_ascii=False)
-    assert 'cueCss' not in repair_prompt and '合成字幕' not in repair_prompt
+    assert all(kwargs['operation_kind']=='generate' for _,kwargs in calls)
+    for ident in ('A','B','C'):
+        ledger=json.loads((tmp_path/f'candidates/{ident}/v1/ledger.json').read_text('utf8'))
+        assert ledger['normalization']==[dict(path='generated_source.name',action='inherit_validated_direction_name',value=next(r['name'] for r in rows if r['id']==ident))]
 
 
 def test_motion_numeric_failure_reports_exact_field_path():

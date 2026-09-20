@@ -21,6 +21,7 @@ def start(window, out):
     result = dict(passed=False, phase=phase, real_user_click=False, user_verified=False,
                   checks=[], actual_buttons=[], states=[])
     started = time.monotonic()
+    QApplication.instance().aboutToQuit.connect(lambda:(out/(phase+'-closed.txt')).write_text('closed','utf8'))
 
     def write(name, value):
         path = out/name
@@ -225,6 +226,10 @@ def start(window, out):
             state('generating')
             wait(lambda: drafts.phase in {'VISUAL_REVIEW', 'CHOOSING', 'FAILED', 'CANCELLED'},
                  config['review_timeout_seconds'], 'real provider and candidate previews')
+            result['first_candidate_checkpoint_seconds']=round(time.monotonic()-started,3)
+            if drafts.generation_running:
+                state('partial-candidates')
+                wait(lambda:not drafts.generation_running,config['review_timeout_seconds'],'remaining independent candidates')
             if drafts.phase in {'FAILED', 'CANCELLED'}:
                 raise AssertionError('Real provider flow failed: '+drafts.category+' '+drafts.error)
             wait(lambda: not any(t.name=='theme-direction-previews' and t.is_alive()
@@ -386,6 +391,7 @@ def start(window, out):
             except Exception:
                 result['failure_capture_error'] = traceback.format_exc()
         finally:
+            result['completed'] = True
             result['elapsed_seconds'] = round(time.monotonic()-started, 3)
             write(phase+'-result.json', result)
             if page.video.controller:

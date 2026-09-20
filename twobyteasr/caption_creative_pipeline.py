@@ -66,9 +66,8 @@ class ThemeLedger:
             [(r['role'],r['sha256']) for r in refs],positive,negative]))
         self.save()
     def save(self):
-        path=self.root/'ledger.json';temp=self.root/'ledger.tmp'
-        temp.write_text(json.dumps(self.value,ensure_ascii=False,indent=2),encoding='utf8');temp.replace(path)
-        return path
+        from .theme_persistence import write_text_atomic
+        return write_text_atomic(self.root/'ledger.json',json.dumps(self.value,ensure_ascii=False,indent=2))
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
         if not isinstance(payload,dict):raise ValueError(name+': expected object')
         # The immutable user brief is authoritative. Author labels are evidence,
@@ -102,11 +101,12 @@ class ThemeLedger:
         self.stage('rendered_preview',{'theme':self.value['theme'],'frames':frames},candidate_id=candidate_id)
         self.save()
 
-def reviewed_concepts(concepts,*,raw_user_prompt=None):
+def reviewed_concepts(concepts,*,raw_user_prompt=None,allow_partial=False):
     """Never trust a score detached from the files and source actually reviewed."""
-    if len(concepts)!=3:raise ValueError('必须保留全部三个候选及其审核结果')
+    if not allow_partial and len(concepts)!=3:raise ValueError('必须保留全部三个候选及其审核结果')
     accepted_count=0
     for concept in concepts:
+        if concept.get('technical_status')=='pending':continue
         ledger=ThemeLedger.open(concept['ledger_path'])
         if raw_user_prompt is not None and digest(raw_user_prompt)!=ledger.value['raw_prompt_hash']:
             raise ValueError('当前原始要求已变更，旧预览不可复用')
@@ -322,6 +322,14 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         current_feedback=prefs.get('revision_feedback',[]) if relevant_history else [],
         negative_rules=prefs.get('negative_rules',[]) if relevant_history else [],
         material_direction=MATERIAL_DIRECTION)
+    media=getattr(project,'media',None)
+    render_settings=getattr(project,'render_settings',{}) or {}
+    creative['project_context']=dict(width=getattr(media,'width',0) or 1920,height=getattr(media,'height',0) or 1080,
+        fps=render_settings.get('fps',30),cue_start_ms=getattr(cue,'start_ms',0),cue_end_ms=getattr(cue,'end_ms',0),
+        cue_duration_ms=max(0,getattr(cue,'end_ms',0)-getattr(cue,'start_ms',0)),
+        preview_duration_ms=6000,time_contract='cue local time; host owns project mapping; original text and word timings immutable')
+    creative['theme_authority']={'source':'raw_user_prompt','explicit_requirements':raw,
+        'history_is_advisory':True,'semantic_theme_review':'actual rendered frames required'}
     ledger.value['creative_context']=creative;ledger.save()
     # Creativity is authoritative; the following is a separate delivery shape.
     delivery={'candidates':[{'id':'A','name':'作者命名','composition_family':'作者自己的构图描述，无模板枚举',
@@ -330,16 +338,17 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
             'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
             'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
-    prompt='先独立创作三个完整动态作品：主题辨识、主体轮廓、材质层次与动作因果优先；再把真实中文纳入构图，最后适配长短句。复杂度不作为审美扣分。分别写艺术契约、设计和入场/持续/出场分镜，再提供完整HTML/CSS与GSAP MotionSpec。只输出一个JSON对象。\n'
+    prompt='为用户创作主题清晰的动态字幕。先确认三份方向说明，再按当前阶段实现指定候选；不要一次写三稿长源码。主题辨识、轮廓、材质与动作因果优先，真实中文始终参与构图。仅输出当前阶段要求的JSON。\n'
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n产品设计skills（本次实际加载）：'+art_guidance
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
-    prompt+='\ngenerated_source.name 必须直接存在于主题对象内，不能再包 WebTheme；名称只允许简短非空字符串，不能数组、对象、null或说明段落。JSON Schema：'+canonical(AUTHORED_OUTPUT_SCHEMA)
+    prompt+='\n实现阶段的generated_source.name必须为简短非空字符串，不能再包WebTheme。每阶段以附后的Schema为准。'
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
+    prompt+='\n尺寸能力：浏览器预览会使用1920×1080、1280×720及960×540；普通CSS px不会随画幅自动缩放。布局与材质尺寸请用vw/vh/%或作者局部--design-px:calc(100vh / 1080)换算设计像素；例如宽900设计像素为calc(900 * var(--design-px))。正文宽度容许中文多行，不固定一行高度。程序会实测50/100/300/500ms短句、3秒长句与多行，不能依赖6秒样例长度。'
     prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
-    if ledger.value['theme']=='Balatro':prompt+='Balatro各稿契约theme保持Balatro，vocabulary/class由物件决定；纸张不强加foil，金币不强加CRT，不要求六个旧固定class。'
+
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish')
@@ -352,120 +361,25 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         client_type=type(client).__name__)
     (ledger.root/'provider-prompt.txt').write_bytes(prompt.encode('utf8'))
     ledger.save()
-    from .theme_generation_policy import authored_request_budget
-    output_tokens,limits=authored_request_budget(selection.provider,settings.get('models',{}),deadline_seconds)
-    ledger.value['authorship_budget']=dict(completion_tokens=output_tokens,total_seconds=limits.concepts,
-        includes_reasoning=selection.provider=='deepseek',explicit_deadline=deadline_seconds)
-    if stage_callback:stage_callback(f'按原始要求创作三个独立构图 · 最长{limits.concepts:g}秒')
-    started=time.monotonic()
-    beat=started;last_progress=0.;last_flush=started;pending=[];body_parts=[]
-    phase=dict(name='authored_generation',label='生成三份作者源码',request_id=request_id+'/authored',
-        started_monotonic=started,last_output_monotonic=None,last_response_monotonic=None,status='running',timeout_seconds=limits.concepts,
-        inactivity_seconds=limits.inactivity,read_idle_seconds=limits.read_idle,warning_seconds=limits.warning,
-        provider_state='starting',output_chars=0,completed_candidates=0)
-    def phase_event():
-        ledger.value['provider_phase']=dict(phase);ledger.save()
-        if stage_event_callback:stage_event_callback(dict(phase))
-    def stream_event(kind,detail):
-        nonlocal beat,last_progress,last_flush
-        from .design_progress import update_phase, complete_candidate_prefix
-        beat=time.monotonic()
-        update_phase(phase,kind,detail,beat)
-        if kind=='delta':
-            pending.append(str(detail));body_parts.append(str(detail))
-        if pending and on_stream_text and beat-last_flush>=.25:
-            on_stream_text(''.join(pending));pending.clear();last_flush=beat
-        if beat-last_progress>=1 or kind in ('final','thinking_end'):
-            partial=''.join(body_parts)
-            rows=complete_candidate_prefix(partial)
-            phase['completed_candidates']=len(rows)
-            if partial:
-                (ledger.root/'provider-partial.txt').write_bytes(partial.encode('utf8'))
-                ledger.value['partial_body']=dict(chars=len(partial),sha256=digest(partial),completed=False)
-            if rows:
-                (ledger.root/'completed-candidates.json').write_text(canonical({'candidates':rows}),'utf8')
-            phase_event();last_progress=beat
-    def generation_cancelled():
-        from .ai_providers import AIProviderError
-        if cancel_check and cancel_check():return True
-        if time.monotonic()-started>limits.concepts:raise AIProviderError('三稿生成达到配置的总时限',category='provider_total_timeout')
-        if time.monotonic()-beat>limits.inactivity:raise AIProviderError('服务超过无响应时限；已保留收到的正文与完整候选，可继续草稿',category='provider_inactivity_timeout')
-        return False
-    phase_event()
+    from .authored_generation import generate_staged
+    from .authored_preview import render_candidate_preview
     try:
-        raw_response=client.complete([{'role':'user','content':message}],timeout=limits.concepts,max_tokens=output_tokens,json_schema=AUTHORED_OUTPUT_SCHEMA,
-            cancel_check=generation_cancelled,on_stream_event=stream_event,operation_kind='generate',
-            input_scope={'kind':'three_new_candidates','candidate_ids':['A','B','C']},_timeout_policy=limits.transport_policy())
-        phase.update(status='complete',provider_state='complete',finished_monotonic=time.monotonic());phase_event()
-        from .provider_diagnostics import redact_diagnostics
-        generation_trace=getattr(client,'invocation_trace',lambda:{})()
-        (ledger.root/'generation-invocation.json').write_text(json.dumps(redact_diagnostics(generation_trace),ensure_ascii=False,indent=2),'utf8')
-        ledger.value['input_budget']=getattr(client,'last_timings',{}).get('request_budget')
-        if cancel_check and cancel_check():
-            from .ai_providers import AIProviderError
-            raise AIProviderError('字幕生成已取消。', category='cancelled')
-        ledger.raw_response(raw_response if isinstance(raw_response,str) else canonical(raw_response),selection.provider,selection.model)
-        parsed=parse_object(raw_response)
-        if not isinstance(raw_response,str):parse_path='object'
-        elif raw_response.lstrip().startswith('```'):parse_path='fenced_json'
-        else:
-            try:json.loads(raw_response);parse_path='json'
-            except (ValueError,TypeError):parse_path='jsonl'
-        ledger.value['response_shape']={'raw_type':type(raw_response).__name__,'top_level_keys':sorted(parsed),
-            'parse_path':parse_path,
-            'candidate_sources':[{'index':i,'type':type(row.get('generated_source')).__name__,
-                'keys':sorted(row['generated_source']) if isinstance(row.get('generated_source'),dict) else []}
-                for i,row in enumerate(parsed.get('candidates',[])) if isinstance(row,dict)]}
-        ledger.save()
-        def repair_names(fields):
-            if stage_callback:stage_callback('补全主题名称 · 保留全部视觉内容')
-            from .ai_providers import AIProviderError
-            remaining=limits.concepts-(time.monotonic()-started)
-            if remaining<=0:
-                raise AIProviderError('名称补全前已达到本次生成总时限',category='provider_total_timeout')
-            # This synchronous worker call has one result; duplicates and late
-            # responses are rejected by the common metadata boundary.
-            try:
-                return client.complete([{'role':'user','content':'只补全下面字段的简短中文主题名称。仅输出 {"names":[{"path":"原path","name":"1–80字单行名称"}]}。不得输出或修改视觉内容。字段：'+canonical(fields)}],
-                    timeout=min(25,remaining),max_tokens=600,json_schema=METADATA_REPAIR_SCHEMA,cancel_check=cancel_check,
-                    operation_kind='local_patch',input_scope={'allowed_paths':[field['path'] for field in fields],'kind':'metadata_only'})
-            finally:
-                trace=getattr(client,'invocation_trace',lambda:{})()
-                (ledger.root/'metadata-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
-        from .authored_repair import provider_callbacks
-        repair_technical,regenerate_candidate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
-            remaining_seconds=lambda:limits.concepts-(time.monotonic()-started),trace_root=ledger.root,stage_event_callback=stage_event_callback)
-        return accept_authored_set(parsed,ledger,selection.provider,selection.model,
-            metadata_repair=repair_names,technical_repair=repair_technical,candidate_regenerate=regenerate_candidate,
-            cancel_check=cancel_check,request_id=request_id,allow_partial=True)
+        return generate_staged(ledger,client,selection,prompt,settings,request_id=request_id or ledger.root.name,
+            cancel_check=cancel_check,stage_callback=stage_callback,stage_event_callback=stage_event_callback,
+            on_stream_text=on_stream_text,deadline_seconds=deadline_seconds,
+            image_parts=message[1:] if isinstance(message,list) else None,render_candidate=render_candidate_preview)
     except Exception as exc:
-        import threading, traceback
         from .provider_diagnostics import redact_diagnostics
-        if body_parts and not (ledger.root/'provider-original.txt').exists():
-            partial=''.join(body_parts)
-            (ledger.root/'provider-partial.txt').write_bytes(partial.encode('utf8'))
-            ledger.value['partial_body']=dict(chars=len(partial),sha256=digest(partial),completed=False)
-        if phase.get('status')!='complete':
-            phase.update(status='failed',finished_monotonic=time.monotonic(),error_category=getattr(exc,'category','provider_error'))
-            phase_event()
-        trace=getattr(client,'invocation_trace',lambda:{})()
-        ledger.value.setdefault('input_budget',trace.get('timings',{}).get('request_budget'))
-        ledger.value['failure_diagnostics'] = redact_diagnostics({
-            'request_id': request_id, 'operation': 'caption_generation',
-            'worker': threading.current_thread().name, 'elapsed_seconds': time.monotonic()-started,
-            'cancellation_requested': bool(cancel_check and cancel_check()),
-            'exception_type': type(exc).__name__,
-            'stack': [{'file': Path(f.filename).name, 'line': f.lineno, 'function': f.name}
-                      for f in traceback.extract_tb(exc.__traceback__)],
-            'traceback': traceback.format_exc(),
-        })
-        ledger.value.update(status='failed',error=type(exc).__name__+': '+str(exc)[:500]);ledger.save()
-        # No fallback direction, old brief, or different provider.
-        exc.trace_path=str(ledger.root/'ledger.json');raise
+        import traceback
+        ledger.value.update(status='cancelled' if getattr(exc,'category','')=='cancelled' else 'failed',
+            error=str(exc)[:600],failure_diagnostics=redact_diagnostics(dict(category=getattr(exc,'category','generation_error'),
+                traceback=traceback.format_exc())))
+        ledger.save();exc.trace_path=str(ledger.root/'ledger.json');raise
     finally:
         from .provider_diagnostics import redact_diagnostics
         trace=getattr(client,'invocation_trace',lambda:{})()
         (ledger.root/'provider-invocation.json').write_text(json.dumps(redact_diagnostics(trace),ensure_ascii=False,indent=2),'utf8')
+
 
 def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None):
     """One explicit candidate retry, keeping valid peers byte-for-byte."""
@@ -520,6 +434,31 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     from .authored_repair import provider_callbacks
     from .ai_providers import AIProviderError
     prior=ThemeLedger.open(path)
+    if prior.value.get('pipeline')=='authored-stages-1' and prior.value.get('directions'):
+        from .authored_generation import generate_staged
+        from .authored_preview import render_candidate_preview
+        selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+        configured=prior.value.get('provider',{})
+        if (selection.provider,selection.model)!=(configured.get('provider'),configured.get('model')):
+            raise ValueError('请选择此草稿原来的Provider与模型，不能静默切换')
+        resume_count=int(prior.value.get('explicit_resume_count',0))+1
+        if resume_count>2:raise ValueError('此任务已达到两次继续上限，请保留诊断后定向修改')
+        prior.value['explicit_resume_count']=resume_count;prior.save()
+        retained={}
+        for row in prior.value.get('candidates',[]):
+            if digest(canonical(row['generated_source']))!=row['generated_source_hash']:
+                raise ValueError('保留候选源码已改变')
+            retained[row['id']]=row
+        ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
+        ledger.value.update(creative_context=copy.deepcopy(prior.value.get('creative_context',{})),
+            reference_files=copy.deepcopy(prior.value.get('reference_files',[])),
+            explicit_resume_count=resume_count,resumed_from={'ledger':str(path),'kind':'explicit_completed_stage_reuse'})
+        prompt=(prior.root/'provider-prompt.txt').read_text('utf8')
+        (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8')
+        ledger.save()
+        return generate_staged(ledger,GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),selection,prompt,settings,
+            request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+            retained={'directions':prior.value['directions'],'candidates':retained},render_candidate=render_candidate_preview)
     from .authored_partial import retained_response_record
     original=retained_response_record(prior)
     prior.value['raw_response']=original
