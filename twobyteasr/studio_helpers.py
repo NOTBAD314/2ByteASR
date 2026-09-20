@@ -112,7 +112,10 @@ def resolve_fill_brush(fill: object, rect: QRectF) -> QBrush:
         radians = math.radians(angle)
         dx, dy = math.cos(radians), -math.sin(radians)
         center = rect.center()
-        radius = max(rect.width(), rect.height())
+        # Project the whole glyph block onto the gradient axis: both endpoint
+        # stops reach its edges, including a tall/short block at 90 degrees.
+        # Existing UI convention is 0=right, 90=up (CSS angle=90-angle).
+        radius = max(.001,(abs(dx)*rect.width()+abs(dy)*rect.height())/2)
         gradient = QLinearGradient(center.x() - dx * radius, center.y() - dy * radius, center.x() + dx * radius, center.y() + dy * radius)
     elif kind in {"radial", "radial-gradient"}:
         gradient = QRadialGradient(rect.center(), max(rect.width(), rect.height()) / 2)

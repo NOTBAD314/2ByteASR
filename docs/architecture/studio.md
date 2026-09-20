@@ -572,3 +572,9 @@ MainWindow延迟回调用QObject上下文绑定生命期；关闭页面后仍在
 跟随每次播放时钟 tick 滚动，手动滚动暂停跟随两秒，编辑拖动时不抢视口。字幕边界计时先将时间轴边界映射到源时钟，避免 1ms 定时器风暴。主轨多个片段共享 transport key 时仍更新片段实例身份。实测中位接近 16ms；冷代理切换及部分长帧仍存在，不能据定时器设置声称全程 60Hz。
 
 变速主轨以 `MpvCanvas._source_rate_multiplier` 区分源时钟速率和 UI/audio 传输速率：mpv 与源时钟使用片段速率 × UI 倍速，公开传输速率仍为 UI 值，避免音频图再次乘片段速率。切点、空白及卸载时更新/复位乘数。真实 2倍片段、重复实例与空白跨越检查见 `timeline_delivery_audit`。
+
+## 2026-09-20 静态字幕与词边界
+
+`static_caption_contract.shared_static_recipe` 限定可共享的静态字形；`advanced_live_renderer` 的墨迹锚点成为其预览/导出共同布局，描边阴影留边不改位置。`static_caption_export` 缓存裁剪PNG，简单图直接接入 `export_filtergraph`，普通ASS路径保留。丰富fill胜过旧scalar，梯度轴按字形块投影且CSS转换角度。
+
+`cue_word_alignment` 只读原token，按当前文本匹配后映射剪辑时间，保留多字token。自动断句用右词start；手动剃刀保留切点并提示首词间隔/缺证据回退，普通文本编辑不改时间。见ADR0046及本轮plan；音素真值不由模型时间/频谱冒充人工听辨。

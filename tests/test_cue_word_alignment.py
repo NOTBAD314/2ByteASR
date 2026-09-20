@@ -79,3 +79,13 @@ def test_reorder_repeated_speed_clip_maps_tokens_once():
     views=projected_cues(p)
     assert [(w.start_ms,w.end_ms) for w in cue_words(p,views[0])[0]]==[(3050,3150),(3450,3550)]
     assert cue_words(p,views[1])[0][1].start_ms==5900
+
+
+def test_pause_hint_uses_original_punctuation_index_and_casefold_width():
+    from twobyteasr.sentence_refine import pause_hints_for_cue
+    p=project('啊， 这个 FPS60 好好')
+    words,_=cue_words(p,p.cues[0])
+    assert pause_hints_for_cue(p.cues[0],[(w.text,w.start_ms,w.end_ms) for w in words])==[{'after_chars':0,'gap_ms':400}]
+    p=project('A，ß B',[('a',100,200),('SS',400,600),('B',700,900)])
+    words,_=cue_words(p,p.cues[0])
+    assert [(w.char_start,w.char_end) for w in words]==[(0,1),(2,3),(4,5)]

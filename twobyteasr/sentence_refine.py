@@ -249,19 +249,22 @@ def pause_hints_for_cue(
 ) -> list[dict]:
     """把词级证据里的词间真实停顿换算成"第几个字符后"的提示。
 
-    词文本累计字符长度近似对齐到原文索引（与 allocate_split_times 同一
-    口径）；gap = 后词 start − 前词 end。没有词级证据时返回空列表——
-    宁可无提示也不臆造停顿。
+    将已匹配的词文本映射回原文（含标点）的真实索引。
+    gap = 后词 start − 前词 end；无完整匹配时不臆造停顿。
     """
     hints: list[dict] = []
+    from .cue_word_alignment import content_positions
+    positions=content_positions(cue.text)
+    if ''.join(c for _,c in positions) != ''.join(c for text,_,_ in words for _,c in content_positions(text)):
+        return hints
     previous_end: int | None = None
     previous_chars = 0
     for text, start, end in words:
-        char_count = len("".join(str(text).split()))
+        char_count = len(content_positions(str(text)))
         if previous_end is not None:
             gap = int(start) - int(previous_end)
             if gap >= min_gap_ms:
-                hints.append({"after_chars": previous_chars - 1, "gap_ms": gap})
+                hints.append({"after_chars": positions[previous_chars - 1][0], "gap_ms": gap})
         previous_end = int(end)
         previous_chars += char_count
     return hints[:max_hints]

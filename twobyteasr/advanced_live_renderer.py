@@ -22,7 +22,7 @@ from .visual_design_graph import (
 from .visual_snapshot import VisualCueSnapshot
 
 
-LIVE_RENDERER_VERSION = "qt-live-v5-outside-ring"
+LIVE_RENDERER_VERSION = "qt-live-v6-static-glyph-anchor"
 
 
 class LiveLayerImages(dict[str, QImage]):

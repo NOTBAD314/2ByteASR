@@ -1056,8 +1056,13 @@ class StudioCueController:
                 self.model_changed,
             )
         )
-        self.page.save_state.setText('已按字词分配文字，保留手动切点' if preview.timing_source == 'exact_token_text'
+        gap = (preview.right_word_start_ms or preview.split_ms) - preview.split_ms
+        note = f' · 后段首词证据在切点后 {gap}ms，请试听' if gap > 0 else ''
+        self.page.save_state.setText(('已按字词分配文字，保留手动切点' + note) if preview.timing_source == 'exact_token_text'
                                     else '缺少可匹配字词时间：文字按比例分配，请试听检查切点')
+        self.page._studio_trace('RazorTiming', cue_id=cue_id, timeline_cut=preview.split_ms,
+                                stored_cut=mapped[0], source=preview.timing_source,
+                                reason=preview.timing_reason, right_word_start=preview.right_word_start_ms)
 
     def split_current(self) -> None:
         project = self.session.project

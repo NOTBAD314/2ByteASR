@@ -24,7 +24,7 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -107,6 +107,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'gradient-word':
+        from .gradient_word_audit import start
+        start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'export-sync':
         from .export_sync_audit import start
         start(window,output)

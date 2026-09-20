@@ -10,7 +10,7 @@ const gradient = (recipe: Recipe): string => {
   const stops = recipe.fill.stops.map((stop) => `${stop.color} ${Math.round(stop.pos * 100)}%`).join(', ');
   return recipe.fill.kind === 'radial'
     ? `radial-gradient(circle, ${stops})`
-    : `linear-gradient(${recipe.fill.angle}deg, ${stops})`;
+    : `linear-gradient(${90 - recipe.fill.angle}deg, ${stops})`;
 };
 
 const numberValue = (value: unknown, fallback: number): number => typeof value === 'number' ? value : fallback;

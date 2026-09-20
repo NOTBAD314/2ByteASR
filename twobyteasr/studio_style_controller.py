@@ -679,6 +679,8 @@ class StudioStyleController:
         page.style_shadow_offset_x.hide()
         page.style_shadow_offset_y.hide()
         page.style_shadow_angle = AngleDisc()
+        page.style_shadow_angle.scrubStarted.connect(page._begin_style_scrub)
+        page.style_shadow_angle.scrubFinished.connect(page._finish_style_scrub)
         page.style_shadow_angle_value = ScrubDoubleSpinBox()
         page.style_shadow_angle_value.setRange(0, 359)
         page.style_shadow_angle_value.setDecimals(0)
@@ -706,6 +708,7 @@ class StudioStyleController:
                 _page.style_shadow_offset_y.setValue(offset_y)
             finally:
                 _page._shadow_polar_syncing = False
+            _page._queue_style_commit()
 
         def _sync_polar_from_offsets(_page=page) -> None:
             if getattr(_page, "_shadow_polar_syncing", False):
@@ -729,13 +732,16 @@ class StudioStyleController:
         shadow_row1.setContentsMargins(0, 0, 0, 0)
         shadow_row1.setSpacing(8)
         page.style_shadow_swatch.setMaximumWidth(170)
-        shadow_row1.addWidget(page.style_shadow_swatch, 1)
+        shadow_row1.addWidget(page.style_shadow_swatch, 1, Qt.AlignmentFlag.AlignBottom)
         shadow_row1.addWidget(CompactNumericField(page.style_shadow_opacity, label="不透明度", unit="%"), 1)
         shadow_row2 = QHBoxLayout()
         shadow_row2.setSpacing(8)
-        page.style_shadow_angle.hide()
-        shadow_row2.addWidget(CompactNumericField(page.style_shadow_angle_value, label="方向", unit="°"), 1)
-        shadow_row2.addWidget(CompactNumericField(page.style_shadow_distance, label="距离", unit="px"), 1)
+        direction = QHBoxLayout()
+        direction.setSpacing(6)
+        direction.addWidget(page.style_shadow_angle)
+        direction.addWidget(CompactNumericField(page.style_shadow_angle_value, label="方向", unit="°"), 1, Qt.AlignmentFlag.AlignBottom)
+        shadow_row2.addLayout(direction, 1)
+        shadow_row2.addWidget(CompactNumericField(page.style_shadow_distance, label="距离", unit="px"), 1, Qt.AlignmentFlag.AlignBottom)
         shadow_row3 = QHBoxLayout()
         shadow_row3.setSpacing(8)
         shadow_row3.addWidget(CompactNumericField(page.style_shadow_blur, label="模糊", unit="px"), 1)
@@ -1077,7 +1083,7 @@ class StudioStyleController:
 
     def _queue_style_commit(self, *_args) -> None:
         page = self.page
-        if page._updating_style_ui:
+        if page._updating_style_ui or getattr(page, '_shadow_polar_syncing', False):
             return
         self._edit_draft = {
             "project": self.session.project,
@@ -1088,6 +1094,7 @@ class StudioStyleController:
         # commit below is only for undo/project mutation and Fidelity work.
         page._refresh_style_preview()
         if page._scrub_active:
+            page._commit_style_now()
             return
         page._style_debounce_timer.start()
 
@@ -1760,6 +1767,8 @@ class StudioStyleController:
                 merged = dict(cue_by_id(self.session.project, cue_id).appearance_override or {})
                 if fill.kind == "solid":
                     merged["primary_color"] = fallback
+                else:
+                    merged.pop("primary_color", None)
                 appearance_overrides[cue_id] = merged
         if not mapped:
             return
@@ -1777,6 +1786,7 @@ class StudioStyleController:
             style_recipes=recipes,
             text="修改字幕填充",
             changed=page._changed,
+            merge_enabled=False,
         ))
 
     def _update_color_swatch(self, button: QToolButton, value: str) -> None:

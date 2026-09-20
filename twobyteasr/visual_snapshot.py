@@ -207,7 +207,6 @@ def _materialize_recipe_appearance(
     keep_gradient = (
         isinstance(existing_fill, Mapping)
         and str(existing_fill.get("type") or "solid").casefold() != "solid"
-        and "primary_color" not in appearance_override
     )
     if not keep_gradient:
         recipe.colors["fill"] = style.primary_color
@@ -254,7 +253,6 @@ def _materialize_recipe_appearance(
             graph_has_gradient = (
                 isinstance(graph_fill, Mapping)
                 and str(graph_fill.get("type") or "solid").casefold() != "solid"
-                and "primary_color" not in appearance_override
             )
             if not graph_has_gradient:
                 text_layer["fill"] = {

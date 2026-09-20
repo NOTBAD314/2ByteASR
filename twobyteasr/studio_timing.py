@@ -200,6 +200,7 @@ class SplitPreview:
     right_end_ms: int
     timing_source: str = "estimated_text_allocation"
     timing_reason: str = "missing_word_timestamps"
+    right_word_start_ms: int | None = None
 
 
 def resolve_split(
@@ -228,6 +229,7 @@ def resolve_split(
     from .cue_word_alignment import cue_words
     words, reason = cue_words(project, cue)
     source = 'estimated_text_allocation'
+    right_word_start = None
     if words:
         # An already-started token belongs to the left. The razor remains at
         # the user's playhead; it never silently snaps to a distant word.
@@ -236,6 +238,7 @@ def resolve_split(
             return None  # no nonempty text boundary at this time
         position = right[0].char_start
         source = 'exact_token_text'
+        right_word_start = right[0].start_ms
         reason = 'inside_token_kept_left' if any(w.start_ms < clamped < w.end_ms for w in words) else 'manual_time_preserved'
     return SplitPreview(
         split_ms=clamped,
@@ -247,6 +250,7 @@ def resolve_split(
         right_end_ms=cue.end_ms,
         timing_source=source,
         timing_reason=reason,
+        right_word_start_ms=right_word_start,
     )
 
 

@@ -10,8 +10,9 @@ import unicodedata
 
 
 def content_positions(text):
-    return [(i, char.casefold()) for i, char in enumerate(text)
-            if not char.isspace() and not unicodedata.category(char).startswith(('P', 'Z'))]
+    return [(i, normalized) for i, char in enumerate(text)
+            if not char.isspace() and not unicodedata.category(char).startswith(('P', 'Z'))
+            for normalized in char.casefold()]
 
 
 @dataclass(frozen=True)

@@ -35,7 +35,7 @@ def simple_video_clips(graph):
     return clips
 
 
-def compile_video_filtergraph(ffmpeg, job, ass_filter):
+def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), caption_filter=None):
     from .audio_export import compile_audio_mix
     from .clip_time_mapper import project_to_source_exact
     graph = job.direct_video_graph
@@ -95,15 +95,27 @@ def compile_video_filtergraph(ffmpeg, job, ass_filter):
         blank(count-cursor)
     filters.append(''.join(pieces)+f'concat=n={len(pieces)}:v=1:a=0,settb=AVTB,setpts=N/({fps}*TB)[timeline]')
     filters.append(f'[timeline]setpts=PTS+{float(start):.9f}/TB,{ass_filter},setpts=PTS-{float(start):.9f}/TB[vout]')
-    if job.preview_url:
-        filters.append('[vout]split=2[vfinal][previewfull]')
-        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')
     audio_label = None
     if job.settings.audio_codec != 'none':
         audio_inputs, audio_filters, audio_label = compile_audio_mix(
             ffmpeg, job, graph['audio_mix'], input_offset=input_count)
         inputs += audio_inputs
         filters += audio_filters
-    args = inputs + ['-filter_complex_threads', '2', '-filter_complex', ';'.join(filters), '-map', '[vfinal]' if job.preview_url else '[vout]']
+    video_label='[vout]'
+    if caption_filter:
+        filters.append(f'{video_label}{caption_filter}[captionnative]');video_label='[captionnative]'
+    # Static caption rasters join the existing timeline/audio graph, so adding
+    # one gradient does not force a full-film Python media raster pass.
+    image_offset=inputs.count('-i')
+    for i,layer in enumerate(caption_overlays):
+        inputs += ['-i',str(layer['path'])]
+        x,y,*_=layer['bounds']
+        filters.append(f"{video_label}[{image_offset+i}:v]overlay=x={x}:y={y}:eof_action=repeat:format=auto:enable='gte(t,{layer['start']:.9f})*lt(t,{layer['end']:.9f})'[static{i}]")
+        video_label=f'[static{i}]'
+    if job.preview_url:
+        filters.append(f'{video_label}split=2[vfinal][previewfull]')
+        filters.append('[previewfull]fps=2:round=up:start_time=0:eof_action=pass,scale=640:-2[exportpreview]')
+        video_label='[vfinal]'
+    args = inputs + ['-filter_complex_threads', '2', '-filter_complex', ';'.join(filters), '-map', video_label]
     args += ['-map', audio_label] if audio_label else ['-an']
     return args + ['-t', f'{float(duration):.9f}']

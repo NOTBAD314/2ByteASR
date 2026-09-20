@@ -79,6 +79,8 @@ class AngleDisc(QWidget):
     """Compact 0–360° direction control. Does not own shadow offset fields."""
 
     angleChanged = Signal(float)
+    scrubStarted = Signal()
+    scrubFinished = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -114,6 +116,7 @@ class AngleDisc(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.MouseButton.LeftButton:
+            self.scrubStarted.emit()
             self._set_from_pos(event.position())
             event.accept()
             return
@@ -125,6 +128,14 @@ class AngleDisc(QWidget):
             event.accept()
             return
         super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            self._set_from_pos(event.position())
+            self.scrubFinished.emit()
+            event.accept()
+            return
+        super().mouseReleaseEvent(event)
 
     def paintEvent(self, _event) -> None:
         theme = theme_definition(theme_key())

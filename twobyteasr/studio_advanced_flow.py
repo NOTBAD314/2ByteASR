@@ -945,6 +945,19 @@ class StudioAdvancedFlowMixin:
                 self._studio_trace('CAPTION_PIXELS_HANDOFF',cue_id=snapshot.cue_id,prepared_at=prepared_pixels.finished,
                                    stage_ms=self.timeline.playhead_ms)
         memory_hit = pixmap is not None and not pixmap.isNull()
+        from .static_caption_contract import shared_static_recipe
+        if not memory_hit and shared_static_recipe(snapshot.style_recipe):
+            # A cold static cue must not first expose libass's different
+            # line-box anchor (or its solid-color gradient approximation).
+            # Prepared frames are preferred; the bounded on-demand raster uses
+            # the identical layout, with no sleep or hidden leading frames.
+            pixmap = QPixmap.fromImage(render_live_snapshot(snapshot,
+                width=live_resolution[0], height=live_resolution[1], device_pixel_ratio=dpr))
+            self._advanced_live_memory[live_key] = pixmap
+            while len(self._advanced_live_memory) > self._advanced_live_memory_limit:
+                self._advanced_live_memory.pop(next(iter(self._advanced_live_memory)))
+            return self._commit_advanced_live(pixmap, snapshot, identity, live_key, False,
+                                             (perf_counter()-started)*1000)
         if not memory_hit:
             # 2026-09-02 修复（倍速卡顿）：LIVE 光栅化曾在 GUI 线程同步执行，
             # 全 advanced 工程里每个 cue 入场冻结 90-450ms（真机实测）。
@@ -1215,6 +1228,17 @@ class StudioAdvancedFlowMixin:
             height=preview_height,
             job_kind="diagnostic" if diagnostic_mode else "production",
         )
+        from .static_caption_contract import shared_static_recipe
+        if identity.job_kind == 'production' and shared_static_recipe(snapshot.style_recipe):
+            # No Qt-ink -> browser-line-box takeover for static captions.
+            # Export consumes these same glyph rasters and the same anchor.
+            state = self._advanced_preview_state
+            self._advanced_preview_generation = state.select(identity, cache_hit=True, force=force)
+            self._advanced_preview_expected_key = identity.request_key
+            self._advanced_preview_snapshot = snapshot
+            self._publish_advanced_live(snapshot, identity)
+            self.advanced_style_status.setText('静态字幕 · 预览与导出共用字形布局')
+            return
         state = self._advanced_preview_state
         self._studio_trace(
             "ADVANCED_SELECT", cue_id=cue.id, request_key=identity.request_key,
@@ -1628,6 +1652,9 @@ class StudioAdvancedFlowMixin:
             # always AdvancedPreviewStateMachine and always owns an identity.
             current_identity = identity
         current_snapshot = getattr(self, "_advanced_preview_snapshot", None)
+        from .static_caption_contract import shared_static_recipe
+        if current_snapshot is not None and shared_static_recipe(current_snapshot.style_recipe):
+            return  # Reject a pre-existing/delayed browser still for this route.
         identity_generation = int(getattr(
             identity,
             "appearance_generation",

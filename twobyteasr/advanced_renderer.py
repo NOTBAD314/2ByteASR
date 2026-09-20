@@ -1036,6 +1036,12 @@ class AdvancedRendererBackend:
         cancelled: Callable[[], bool] | None = None,
         trace: Callable[[str, object], None] | None = None,
     ) -> Path:
+        from .static_caption_export import static_graph_project, render_static_graph
+        from .export_filtergraph import simple_video_clips
+        if static_graph_project(project) and job.video_graph and simple_video_clips(job.video_graph) is not None:
+            from dataclasses import replace
+            prepared=replace(job,direct_video_graph=job.video_graph,video_graph=None,edit_segments=())
+            return render_static_graph(project,ffmpeg_path,prepared,progress=progress,cancelled=cancelled,trace=trace)
         self.require_available()
         if job.video_graph:
             from .video_export import prepared_video_job

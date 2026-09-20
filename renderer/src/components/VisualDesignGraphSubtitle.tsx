@@ -150,7 +150,7 @@ export const VisualDesignGraphSubtitle:React.FC<{text:string; recipe:Recipe; gra
   const stops = Array.isArray(fill.stops) ? fill.stops as Array<Record<string,unknown>> : [];
   const fillStyle:React.CSSProperties = stringValue(fill.type,'solid') === 'solid'
     ? {color:cssColor(fill.color,'#ffffffff')}
-    : {color:'transparent',WebkitTextFillColor:'transparent',backgroundClip:'text',WebkitBackgroundClip:'text',backgroundImage:`linear-gradient(${numberValue(fill.angle,90)}deg,${stops.map((item)=>`${cssColor(item.color)} ${numberValue(item.position,0)*100}%`).join(',')})`};
+    : {color:'transparent',WebkitTextFillColor:'transparent',backgroundClip:'text',WebkitBackgroundClip:'text',backgroundImage:`linear-gradient(${90-numberValue(fill.angle,0)}deg,${stops.map((item)=>`${cssColor(item.color)} ${numberValue(item.position,0)*100}%`).join(',')})`};
   const panel = graph.panelLayer;
   const panelValues = values[panel.id] ?? {};
   const panelColor = cssColor(panel.params.color,'#000000aa');
