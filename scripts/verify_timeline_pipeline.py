@@ -19,7 +19,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--project",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
-    parser.add_argument("--speaker-source",choices=("provider","moss","auto"),default="moss")
+    parser.add_argument("--speaker-source",choices=("provider","moss","auto","ecapa","filetrans"),default="moss")
     parser.add_argument('--current-api', action='store_true', help='Use the exact configured API without substituting a model')
     args = parser.parse_args()
     out = args.output.resolve()
@@ -34,6 +34,11 @@ def main():
         config["models"].update(primary_asr_backend="api",qwen_asr_backend="api",
             qwen_asr_api_provider="openrouter",qwen_asr_api_protocol="openrouter_verbose_json",
             qwen_asr_api_model="microsoft/mai-transcribe-2",qwen_asr_api_url="https://openrouter.ai/api/v1/audio/transcriptions")
+    if args.speaker_source=='filetrans':
+        config['models'].update(primary_asr_backend='api',qwen_asr_backend='api',
+            qwen_asr_api_provider='qwen_filetrans',qwen_asr_api_protocol='dashscope_filetrans',
+            qwen_asr_api_model='qwen-audio-3.0-asr-flash-filetrans',
+            qwen_asr_api_url='https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/transcription')
     reader = llm_config._read_secrets
     llm_config._read_secrets = lambda: reader(read_only_path=source/"secrets.dat")
     os.environ.update(LOCALAPPDATA=str(out/"local"),APPDATA=str(out/"roaming"))

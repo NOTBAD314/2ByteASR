@@ -62,6 +62,8 @@ def main():
 
     import torch
     import torchaudio
+    if manifest.get('threads'):
+        torch.set_num_threads(max(1, int(manifest['threads'])))
 
     # SpeechBrain 1.0.3 queries torchaudio backends removed in newer
     # torchaudio; we feed tensors directly, so declaring the soundfile
@@ -131,12 +133,16 @@ def main():
         output_path.write_text("{}", encoding="utf-8")
         return
 
-    lengths = torch.tensor([len(item) for item in signals], dtype=torch.float32)
-    padded = torch.nn.utils.rnn.pad_sequence(signals, batch_first=True)
-    relative_lengths = lengths / padded.shape[1]
+    matrices = []
+    batch_size = max(1, int(manifest.get('batch_size') or 16))
     with torch.inference_mode():
-        matrix = encoder.encode_batch(padded, relative_lengths).squeeze(1)
-        matrix = torch.nn.functional.normalize(matrix, dim=-1).cpu().numpy()
+        for start in range(0, len(signals), batch_size):
+            batch = signals[start:start+batch_size]
+            lengths = torch.tensor([len(item) for item in batch], dtype=torch.float32)
+            padded = torch.nn.utils.rnn.pad_sequence(batch, batch_first=True)
+            matrix = encoder.encode_batch(padded, lengths/padded.shape[1]).squeeze(1)
+            matrices.append(torch.nn.functional.normalize(matrix, dim=-1).cpu().numpy())
+    matrix = np.concatenate(matrices)
 
     embeddings = {}
     for key, vector in zip(keys, matrix):

@@ -52,6 +52,7 @@ for filename in (
     "qwen_asr_worker.py",
     "sensevoice_worker.py",
     "extract_target_speaker.py",
+    "speaker_embed_worker.py",
     "register_host_voiceprint.py",
 ):
     path = ROOT / filename

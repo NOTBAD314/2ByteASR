@@ -29,3 +29,4 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。
 
 - [0034 — 桌面媒体接入与单实例 IPC](0034-desktop-media-intake-and-ipc.md)（Accepted）
+- [0045 — 字幕时间域与独立声学身份处理](0045-caption-domains-and-speaker-identity-only-processing.md)（Accepted）

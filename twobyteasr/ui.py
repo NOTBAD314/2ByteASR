@@ -4099,6 +4099,14 @@ class MainWindow(QWidget):
             value = str(models.get(key) or "")
             if value:
                 self._set_backend_combo(control, value)
+        if request_options.get('speaker_source') == 'filetrans':
+            # This is an explicit model selection in the recognition dialog.
+            provider_index = self.qwen_asr_api_provider.findData('qwen_filetrans')
+            self.qwen_asr_api_provider.setCurrentIndex(provider_index)
+            self._apply_asr_preset_fields('qwen_filetrans')
+            self.qwen_asr_api_model.setText('qwen-audio-3.0-asr-flash-filetrans')
+            self._set_backend_combo(self.primary_asr_backend, 'api')
+            models['primary'] = 'api'
         self._studio_recognition_context = {
             "media_path": str(media.resolve()),
             "project_path": str(project.resolve()),

@@ -340,11 +340,15 @@ class SpeakerManagerDialog(QDialog):
         self._role_boxes = {}
         self._preview_buttons = {}
         expected = state.get("expected_speakers") or "自动"
-        status = "检测到多个持续说话人，需要确认。" if state.get("needs_confirmation") else "原始 MOSS 标签已保留。"
+        processing = state.get('processing', {})
+        source = ('ECAPA 声学聚类' if processing.get('backend') == 'ecapa' else
+                  'Filetrans 原生标签' if processing.get('status') == 'native' else
+                  '完整 MOSS' if processing.get('moss_called') else '原始说话人标签')
+        status = "候选身份待确认。" if state.get("needs_confirmation") else "身份选择已保留。"
         self.candidate_note.setText(
-            f"{status} 预计说话人数：{expected}。标签不等于真人身份，可选择两位主要说话人。\n"
+            f"{source} · {status} 预计说话人数：{expected}。标签不等于真人身份，请按原音确认归属。\n"
             "先按需试听（每次 2–4 秒，不自动播放），再标记主要说话人 / 游戏或节目声 / 忽略。"
-            "应用时复用已有字幕；新增标签从 MOSS 原文与自然断句恢复，时间和文字待复核，不请求模型。"
+            "证据不足的短标签默认忽略并保留待恢复；可并入已确认身份。应用复用已有字幕；旧 MOSS 候选缺少字幕缓存时按原文恢复并标记复核，不请求模型。"
         )
         for row, item in enumerate(stats):
             label = item["label"]
@@ -366,8 +370,11 @@ class SpeakerManagerDialog(QDialog):
                 cell.setData(Qt.ItemDataRole.UserRole, label)
                 self.candidate_table.setItem(row, col, cell)
             role = StudioComboBox()
-            for title, value in (("待确认", "unconfirmed"), ("主要说话人", "main"), ("游戏或节目声", "game"), ("忽略", "ignore")):
+            for title, value in (("待确认", "unconfirmed"), ("主要说话人", "main"), ("游戏或节目声", "game"), ("忽略/待恢复", "ignore")):
                 role.addItem(title, value)
+            for other in stats:
+                if other['label'] != label:
+                    role.addItem(f"并入 {other['label']}", 'merge:'+other['label'])
             role.setCurrentIndex(max(0, role.findData(state["roles"].get(label, "unconfirmed"))))
             self._role_boxes[label] = role
             role.currentIndexChanged.connect(self._candidate_roles_changed)
@@ -394,7 +401,9 @@ class SpeakerManagerDialog(QDialog):
         selected = "、".join(f"原始{raw} → {shown}" for raw, shown in mapping.items()) or "尚未选择"
         pending = [label for label, role in roles.items() if role == "unconfirmed"]
         prefix = "有未应用修改。" if changed else "当前选择。"
-        self.apply_summary.setText(f"{prefix}主要说话人：{selected}；预计 {len(counts)} 条轨道 / {sum(counts.values())} cue。\n"
+        merged=sum(str(role).startswith('merge:') for role in roles.values())
+        ignored=sum(role=='ignore' for role in roles.values())
+        self.apply_summary.setText(f"{prefix}主要说话人：{selected}；预计 {len(counts)} 条轨道 / {sum(counts.values())} cue；并入 {merged} 个标签，忽略/待恢复 {ignored} 个。\n"
                                    + (f"未确认候选：{'、'.join(pending)}（保留待确认，不阻止应用）。" if pending else "全部候选已分类。"))
         self.rebuild_button.setEnabled(bool(counts))
         theme = _active_theme(None)
@@ -402,7 +411,7 @@ class SpeakerManagerDialog(QDialog):
             for col in range(4):
                 self.candidate_table.item(row, col).setBackground(QColor(theme.warning_soft) if label in changed else QBrush())
             box = self._role_boxes[label]
-            box.setToolTip("有未应用修改" if label in changed else "")
+            box.setToolTip(("有未应用修改。" if label in changed else "")+self._candidate_snapshot.get('reasons',{}).get(label,''))
             box.setStyleSheet(f"QComboBox {{ border:2px solid {theme.warning}; }}" if label in changed else "")
 
     def done(self, result):

@@ -119,11 +119,6 @@ def _split_exact_moss_phrases(row, moss_rows):
 
 
 def needs_moss_speakers(mode, references):
-    if mode == 'moss':
-        return True
-    if mode != 'auto':
-        return False
-    evidence = [row.get('speaker_evidence', {}) for row in references]
-    scopes = {item.get('request_index') for item in evidence if item.get('local_speaker') is not None}
-    return (not evidence or any(item.get('local_speaker') is None for item in evidence)
-            or len(scopes) > 1)
+    # Full ASR is deliberately opt-in; missing native tags are not permission
+    # to transcribe the same task again.
+    return mode == 'moss'

@@ -51,6 +51,7 @@ _SOURCE_FILES = {
     "firered_aed_worker.py",
     "asr_api_worker.py",
     "qwen_asr_worker.py",
+    "speaker_embed_worker.py",
 }
 _RENDERER_SOURCE_ROOTS = ("renderer/public/", "renderer/src/", "renderer/app/")
 _RENDERER_SOURCE_FILES = {

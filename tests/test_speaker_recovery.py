@@ -27,8 +27,8 @@ def fixture_project():
 def test_auto_requires_confirmation_without_claiming_an_identity():
     project, state = fixture_project()
     assert state["needs_confirmation"] and state["expected_speakers"] == 0
-    assert state["roles"] == {"S02": "main", "S03": "unconfirmed", "S06": "unconfirmed"}
-    result = rebuild_selected_speakers(project, state, state["roles"])
+    assert state["roles"] == {"S02": "ignore", "S03": "ignore", "S06": "ignore"}
+    result = rebuild_selected_speakers(project, state, {"S02": "main", "S03": "unconfirmed", "S06": "unconfirmed"})
     assert result.generation_metadata["speaker_recovery"]["unconfirmed_candidates"] == ["S03", "S06"]
     assert not result.generation_metadata["speaker_recovery"]["needs_confirmation"]
 
@@ -56,7 +56,7 @@ def test_manual_labels_override_expected_count_hint():
 
 def test_confirmed_s03_applies_while_s06_remains_unconfirmed():
     project, state = fixture_project()
-    roles = dict(state["roles"], S03="main")
+    roles = dict(S02="main", S03="main", S06="unconfirmed")
     result = rebuild_selected_speakers(project, state, roles)
     assert {c.speaker_id for c in result.cues} == {"S02", "S03"}
     assert {s.id: s.name for s in result.speakers} == {"S02": "S01", "S03": "S02"}
@@ -76,7 +76,7 @@ def test_display_ranking_and_custom_name_survive_round_trip(tmp_path):
     project, state = fixture_project()
     state["raw_segments"].append(dict(speaker="S03", start=33., end=37., text="更长发言"))
     project.speakers[0].name = "主播甲"
-    roles = dict(state["roles"], S03="main")
+    roles = dict(state["roles"], S02="main", S03="main")
     result = rebuild_selected_speakers(project, state, roles)
     assert selected_display_mapping(state, roles) == {"S03": "S01", "S02": "S02"}
     assert next(s for s in result.speakers if s.id == "S02").name == "主播甲"

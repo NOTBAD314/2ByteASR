@@ -2036,7 +2036,6 @@ def _transcribe_qwen_filetrans(
         variants = (
             ("context+diarization", {"diarization_enabled": True}, True),
             ("diarization", {"diarization_enabled": True}, False),
-            ("minimal", {}, False),
         )
         for label, parameters, use_context in variants:
             task_id = _filetrans_submit(

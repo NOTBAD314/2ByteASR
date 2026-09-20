@@ -4145,6 +4145,37 @@ def process_media(
             input_path=media_path, audio_seconds=audio_seconds, elapsed_seconds=time.perf_counter()-speaker_started,
             processing=speaker_processing)
 
+    if primary_backend == 'api' and speaker_processing['mode'] in {'auto', 'ecapa', 'filetrans'}:
+        from twobyteasr.speaker_diarization import has_native_speakers, diarize
+        references = moss_payload.get('references', [])
+        native = has_native_speakers(references)
+        if native and speaker_processing['mode'] != 'ecapa':
+            speaker_processing.update(status='native', moss_called=False, text_transcription_repeated=False)
+            print('   [说话人来源] 原生标签有效（单个标签也有效）；不运行 MOSS，不重复转写。')
+        else:
+            try:
+                if speaker_processing['mode'] == 'filetrans':
+                    raise RuntimeError('Filetrans 未返回可用原生 speaker_id；保留文字与原始结果，不自动重跑 MOSS')
+                from twobyteasr.processes import main_python_executable
+                root = Path(__file__).resolve().parent
+                worker = root/'workers'/'speaker_embed_worker.py'
+                if not worker.is_file(): worker = root/'speaker_embed_worker.py'
+                print('   [说话人来源] VAD + ECAPA 窗口声纹 + 保守聚类；不执行文字转写。')
+                references, receipt = diarize(references, shared_audio, speech_regions,
+                    sample_rate=legacy.AUDIO_SAMPLE_RATE, model_dir=_script_paths(legacy)['speaker_embedding'],
+                    cache_dir=cache_context['cache_dir'], worker_path=worker, python=main_python_executable())
+                moss_payload['references'] = references
+                moss_payload['segments'] = [{k:row[k] for k in ('start','end','text','speaker','speaker_evidence')} for row in references]
+                save_speaker_evidence(speaker_audit_root, 'ecapa-diarization', receipt)
+                speaker_processing.update(status='needs_review', backend='ecapa', **{k:v for k,v in receipt.items() if k not in ('windows','embeddings')})
+            except Exception as exc:
+                if runtime_context.cancellation_token: runtime_context.cancellation_token.raise_if_cancelled()
+                message=f'快速分离未完成：{exc}。API 文字已保留，请在说话人管理复核；没有启动完整 MOSS。'
+                print('   [警告] '+message)
+                legacy.add_review_item(0,'快速分离未完成',message,priority=3)
+                speaker_processing.update(status='failed',error=message,moss_called=False)
+        legacy.record_run_event('speaker_source',text_source='api',processing=speaker_processing)
+
     # Capture before host filtering, duplicate cleanup or voiceprint relabeling.
     # This is project evidence, independent of Stage 9 cache identities.
     from twobyteasr.speaker_recovery import candidate_snapshot
@@ -4678,6 +4709,12 @@ def process_media(
         # Refresh candidate roles without discarding the actual diarization
         # execution/failure receipt captured before downstream timing stages.
         runtime_context.speaker_recovery['processing'] = speaker_processing
+        runtime_context.speaker_recovery['allow_raw_recovery'] = primary_backend == 'moss'
+        if speaker_processing.get('backend') == 'ecapa':
+            runtime_context.speaker_recovery['needs_confirmation'] = True
+            if 'S00' in runtime_context.speaker_recovery['roles']:
+                runtime_context.speaker_recovery['roles']['S00'] = 'ignore'
+                runtime_context.speaker_recovery['reasons']['S00'] = '真实语音身份不确定；完整 API 文字保留，可恢复或手动归属'
         if speaker_processing.get('status') == 'failed':
             runtime_context.speaker_recovery['needs_confirmation'] = True
         if runtime_context.speaker_recovery["needs_confirmation"]:

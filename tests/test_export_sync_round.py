@@ -44,11 +44,12 @@ def test_progress_keeps_work_fraction_across_stages():
 
 
 def test_diarization_auto_requires_acoustic_global_identity():
-    assert needs_moss_speakers('auto',[{'speaker':'S00','speaker_evidence':{'local_speaker':None}}])
+    assert not needs_moss_speakers('auto',[{'speaker':'S00','speaker_evidence':{'local_speaker':None}}])
     assert not needs_moss_speakers('provider',[{'speaker':'S00'}])
     single = [{'speaker':'API_S00','speaker_evidence':{'local_speaker':0,'request_index':0}}]
     assert not needs_moss_speakers('auto',single)
-    assert needs_moss_speakers('auto',single+[{'speaker_evidence':{'local_speaker':0,'request_index':1}}])
+    assert not needs_moss_speakers('auto',single+[{'speaker_evidence':{'local_speaker':0,'request_index':1}}])
+    assert needs_moss_speakers('moss', single)
 
 
 def test_untimed_phrase_split_requires_exact_nonoverlapping_acoustic_text():
