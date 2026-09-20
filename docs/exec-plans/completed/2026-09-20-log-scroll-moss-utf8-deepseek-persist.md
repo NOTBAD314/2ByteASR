@@ -84,7 +84,7 @@ retired id 在任何一层都不参与解析。
 
 ## Current state
 
-**已完成并交付**（源码 HEAD a90adfb + 冻结 EXE a90adfb 已入位 dist/2ByteASR）。
+**已完成并交付**（源码 HEAD 7a6cd1a + 冻结 EXE git 7a6cd1a 已入位 dist/2ByteASR）。
 
 ### 验证证据（分层注明）
 
@@ -101,8 +101,10 @@ retired id 在任何一层都不参与解析。
 - headed 真屏：真实 MainWindow 真字体，追加含 run-signature 超长行 → 运行页/完成页 h=0、
   纵向追尾、手动横滚可达 max（截图 tmp/verify_log_scroll_headed.png）。
 - frozen：`--runtime-fixes-audit` 源码与冻结 EXE 双跑 ok=true（utf8_stdio/log_left_edge/
-  retired_model 三节全过），EXE=dist/2ByteASR（git a90adfb，2026-09-20T14:34Z，
-  SourceSHA 6b6b1b0e…abc67，708 输入）。
+  retired_model 三节全过），EXE=dist/2ByteASR（git 7a6cd1a=最终 HEAD，2026-09-20T14:56Z，
+  SourceSHA 6b6b1b0e…abc67 与 14:34Z 构建完全一致——docs/test 增量不进包；
+  Dirty=true 来自未跟踪 .v2c/；重建期间 dist/av/** 出现路径位删除锁，整树 rename
+  走后可删，疑为并行会话进程加载，未影响最终构建）。
 - 未做：整段 GPU MOSS 模型级 E2E（对三修无增量覆盖：stdio 链路已用真实 venv 验证，
   模型加载与编码无关）；真人验收待用户。
 
