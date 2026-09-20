@@ -279,7 +279,11 @@ def test_unified_toggle_never_resurrects_retired_model(tmp_path, monkeypatch, _n
 
 def test_repo_runtime_has_no_vision_exp_default():
     root = Path(__file__).resolve().parents[1]
-    allowed_files = {root / "twobyteasr" / "llm_config.py"}  # 墓碑定义本身
+    # 墓碑定义/自检允许引用该 id；生产默认逻辑不得引用
+    allowed_files = {
+        root / "twobyteasr" / "llm_config.py",
+        root / "twobyteasr" / "runtime_fixes_audit.py",
+    }
     offenders = []
     for path in list((root / "twobyteasr").rglob("*.py")) + [root / "moss_firered_pipeline.py"]:
         if path in allowed_files or not path.is_file():

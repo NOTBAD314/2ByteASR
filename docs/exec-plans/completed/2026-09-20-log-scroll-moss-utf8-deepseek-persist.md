@@ -84,18 +84,37 @@ retired id 在任何一层都不参与解析。
 
 ## Current state
 
-- 根因全部取证完毕（见上）。
-- 实施中。
+**已完成并交付**（源码 HEAD a90adfb + 冻结 EXE a90adfb 已入位 dist/2ByteASR）。
+
+### 验证证据（分层注明）
+
+- 源码单元/回归：`tests/test_utf8_worker_stdio.py` 5 项、`tests/test_runtime_log_left_edge.py` 5 项、
+  `tests/test_ai_model_selection_persistence.py` 11 项（Test1-8 + 方案复活链端到端）全绿；
+  相邻回归（profile/provider/settings/ui_motion/p5_llm 等 54+29+104+14 项）全绿（offscreen）。
+- 真实链路（source）：真实 `_run_streaming_worker` + 真实 `.venv-moss` 解释器 + `-I` 子进程
+  → 中文/日文/emoji/中文路径零 U+FFFD；反事实（仅环境变量旧姿势）纯中文行必乱码
+  （`'[�� 1/1] 0.0s ����Ƶ 112.5�룬��� 2048 tokens'`，与用户截图形态一致）。
+- 真实数据：用户真实 profiles.json 副本（方案「Qwen api」ref=vision-exp）启动应用后
+  编辑器保持全局 deepseek-v4-pro，状态栏提示「方案中的断句模型 … 已不可用」。
+- 真实请求：用户配置的 DeepSeek 端点真实自测成功，`[AI_REQUEST] provider=deepseek
+  model=deepseek-v4-pro`，无密钥泄漏；`[AI_CONFIG_SAVED]` 留痕已验证。
+- headed 真屏：真实 MainWindow 真字体，追加含 run-signature 超长行 → 运行页/完成页 h=0、
+  纵向追尾、手动横滚可达 max（截图 tmp/verify_log_scroll_headed.png）。
+- frozen：`--runtime-fixes-audit` 源码与冻结 EXE 双跑 ok=true（utf8_stdio/log_left_edge/
+  retired_model 三节全过），EXE=dist/2ByteASR（git a90adfb，2026-09-20T14:34Z，
+  SourceSHA 6b6b1b0e…abc67，708 输入）。
+- 未做：整段 GPU MOSS 模型级 E2E（对三修无增量覆盖：stdio 链路已用真实 venv 验证，
+  模型加载与编码无关）；真人验收待用户。
 
 ## Tasks
 
 - [x] 根因定位（三问题）
-- [ ] 修复 1 + 测试
-- [ ] 修复 2 + 测试
-- [ ] 修复 3 + 测试
-- [ ] 真实流程验证
-- [ ] EXE 重建验证
-- [ ] 文档收口（PROJECT_STATE、plan→completed）
+- [x] 修复 1 + 测试
+- [x] 修复 2 + 测试
+- [x] 修复 3 + 测试
+- [x] 真实链路验证（streaming worker/真实 profiles/真实 API/headed）
+- [x] EXE 重建 + frozen 自检
+- [x] 文档收口（PROJECT_STATE、plan→completed）
 
 ## Findings
 
