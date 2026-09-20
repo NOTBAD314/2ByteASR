@@ -51,6 +51,15 @@ def _segment(segment_id, text, *, start=0.0, end=2.0):
     )
 
 
+def test_analysis_has_no_unused_cloud_text_credential_gate(monkeypatch):
+    from twobyteasr.runtime import get_runtime_context
+    from twobyteasr import asr_provider_snapshot
+    get_runtime_context().recognition_purpose='analysis'
+    monkeypatch.setattr(asr_provider_snapshot,'resolve_provider_snapshot',
+                        lambda *a:pytest.fail('Analysis must not resolve unused text provider'))
+    pipeline_module._preflight_cloud_stages(subtitle_core)
+
+
 # ---------------------------------------------------------------- 配置失败分类
 
 

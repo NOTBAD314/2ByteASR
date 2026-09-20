@@ -781,10 +781,13 @@ def _preflight_cloud_stages(legacy):
     校对无 API 密钥，30 分钟 GPU 转写整轮作废。HTTP 端点缺模型/地址/密钥、
     CLI 传输未安装/未登录都必须在这里立即抛错，错误信息给出可行动指引。
     """
+    context = get_runtime_context()
+    if context.recognition_purpose == 'analysis':
+        legacy.record_run_event('cloud_preflight_skipped', reason='analysis_has_no_cloud_text_stages')
+        return
     from twobyteasr.ai_providers import provider_for_stage
     from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
     from twobyteasr.llm_config import validate_endpoint
-    context = get_runtime_context()
     if context.provider_snapshot is None:
         context.provider_snapshot = resolve_provider_snapshot(legacy.RUNTIME_SETTINGS)
     snapshot = context.provider_snapshot
