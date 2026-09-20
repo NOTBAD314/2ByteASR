@@ -25,7 +25,7 @@ def test_projection_delegates_negation_without_rejecting_valid_svg_texture():
     from twobyteasr.cli_schema import request_schema
     from twobyteasr.authored_theme_contract import CSS_SCHEMA
     projected, receipt = request_schema(CSS_SCHEMA)
-    assert receipt['local_only_constraints'] == ['$/allOf/2/not']
+    assert receipt['local_only_constraints'] == []
     assert jsonschema.Draft202012Validator(projected).is_valid('.x{color:#fff}')
     assert jsonschema.Draft202012Validator(projected).is_valid('.x{background:url("data:image/svg+xml,%3Csvg%3E")}')
     # The transport is advisory; the authoritative contract still rejects URLs.
@@ -41,11 +41,14 @@ def test_invalid_schema_is_rejected_before_provider_process():
         wire, receipt=request_schema({'not':{'pattern':pattern}})
         assert wire == {} and receipt['local_only_constraints'] == ['$/not']
 
-def test_specific_minecraft_theme_title_retained_and_unrelated_theme_rejected(tmp_path):
+def test_theme_labels_are_preserved_as_unreviewed_evidence(tmp_path):
     import pytest
     ledger=ThemeLedger(tmp_path,'Minecraft像素风格')
     ledger.stage('art_direction_contract',{'theme':'Minecraft草地方块小场景'},require_semantics=True)
     # The design_spec schema has no required duplicate theme label. Its
     # source remains bound to the accepted art contract and raw brief hash.
     ledger.stage('design_spec',{'core_metaphor':'草土浮岛'},require_semantics=True)
-    with pytest.raises(ValueError):ledger.stage('art_direction_contract',{'theme':'terminal'},require_semantics=True)
+    ledger.stage('art_direction_contract',{'theme':'terminal'},require_semantics=True)
+    assert ledger.value['theme']=='Minecraft'
+    assert ledger.value['stages'][-1]['author_theme']=='terminal'
+    assert ledger.value['stages'][-1]['semantic_review']=='pending'

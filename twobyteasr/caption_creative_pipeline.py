@@ -9,7 +9,7 @@ from .theme_metadata import NAME_SCHEMA, ID_SCHEMA, normalize_theme_input, recov
 from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL_DELIVERY,
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
-VERSION='caption-creative-source-8'
+VERSION='caption-creative-source-9'
 PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
           'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
@@ -70,19 +70,13 @@ class ThemeLedger:
         temp.write_text(json.dumps(self.value,ensure_ascii=False,indent=2),encoding='utf8');temp.replace(path)
         return path
     def stage(self,name,payload,*,candidate_id='',require_semantics=False):
-        if (require_semantics and self.value['theme']=='Minecraft'
-                and (name=='art_direction_contract' or payload.get('theme'))
-                and not re.search(r'Minecraft|我的世界',str(payload.get('theme','')),re.I)):
-            raise ValueError(name+': missing Minecraft theme')
-        if require_semantics and self.value['theme']=='Balatro':
-            # Preserve the requested subject without making every material
-            # carry a CRT, foil, chips and flame. Pixel review judges fidelity.
-            if payload.get('theme') not in ('Balatro','小丑牌'):
-                self.value['status']='rejected';self.value['error']=name+': missing Balatro theme';self.save()
-                raise ValueError(self.value['error'])
+        if not isinstance(payload,dict):raise ValueError(name+': expected object')
+        # The immutable user brief is authoritative. Author labels are evidence,
+        # never a keyword-based technical gate or proof of visual fidelity.
         row=dict(stage=name,candidate_id=candidate_id,raw_prompt_hash=self.value['raw_prompt_hash'],
             reference_hashes=[r['sha256'] for r in self.value['reference_files']],
-            payload_hash=digest(canonical(payload)),theme_preserved=True)
+            payload_hash=digest(canonical(payload)),requested_theme=self.value['theme'],
+            author_theme=payload.get('theme'),semantic_review='pending' if require_semantics else 'not_applicable')
         self.value['stages'].append(row);self.save();return row
     def raw_response(self,raw,provider,model,*,completed=True):
         path=self.root/('provider-original.txt' if completed else 'provider-partial.txt');path.write_bytes(raw.encode('utf8'))
@@ -125,18 +119,20 @@ def reviewed_concepts(concepts,*,raw_user_prompt=None):
             raise ValueError('源码与审核对象不一致')
         review=row.get('visual_review',{})
         frames=row.get('rendered_previews',[])
-        if not review:continue
+        if not frames:continue
         accepted=review.get('accepted',review.get('scores',{}).get('theme',0)>=8)
-        if (len(frames)<5 or not review.get('pixels_inspected') or accepted and not review.get('user_approval') and review.get('scores',{}).get('theme',0)<8
-                or not accepted and not review.get('notes')):
+        if len(frames)<5 or (review and (not review.get('pixels_inspected') or not accepted and not review.get('notes'))):
             raise ValueError('预览已保存，尚待实际看图审核；未开放方向选择')
         hashes=[reference_record(f['path'],'preview')['sha256'] for f in frames]
-        if None in hashes or digest(canonical(hashes))!=review.get('preview_hash'):
+        expected=row.get('rendered_preview_hash')
+        if None in hashes or digest(canonical(hashes))!=expected or review and expected!=review.get('preview_hash'):
             raise ValueError('预览文件已改变，需要重新审核')
         if any(reference_record(r['path'],r['role'])['sha256']!=r['sha256'] for r in ledger.value['reference_files']):
             raise ValueError('参考文件已改变，禁止复用旧brief')
-        accepted_count+=bool(accepted)
-    if not accepted_count:raise ValueError('三个候选均未通过实际看图审核，已保留失败原因，不能选择或应用')
+        # Ordinary aesthetic feedback never masquerades as a renderer failure.
+        # A reviewer must explicitly flag a core requirement violation to block.
+        accepted_count+=not review.get('blocking',False)
+    if not accepted_count:raise ValueError('暂无可采用候选：请先完成真实预览或修复阻断问题')
     return True
 
 def validate_material_contract(contract,theme):
@@ -145,14 +141,6 @@ def validate_material_contract(contract,theme):
     css=theme.get('cueCss','');html=theme.get('cueHtml','')
     from .material_contract import validate_material_bindings
     validate_material_bindings(contract,theme)
-    if material=='crystal':
-        required=('refraction-layer','highlight-facet','dispersion-edge','surface-reflection','crystal-type-core')
-        alphas=[float(m) for m in re.findall(r'rgba\([^)]*,\s*(0?\.\d+)\)',css)]
-        if (any(t not in html or '.'+t not in css for t in required)
-                or not any(.05<=a<=.75 for a in alphas)
-                or not contract.get('background_visible') or not contract.get('cold_white_core')
-                or not any(t.get('selector')=='.surface-reflection' for t in theme.get('motionSpec',{}).get('tracks',[]))):
-            raise ValueError('Crystal需要透底、内部折射、高光切面、色散和随表面反光，不能只换名称')
 
 def adapt_candidate(candidate,ledger):
     """No layout enumeration or local template. Reject incompatible source."""
@@ -163,11 +151,8 @@ def adapt_candidate(candidate,ledger):
     ledger.stage('art_direction_contract',contract,candidate_id=identity,require_semantics=True)
     ledger.stage('design_spec',spec,candidate_id=identity,require_semantics=True)
     family=str(candidate['composition_family'])
-    if ledger.value['theme']=='Balatro' and any(s in family for s in FORBIDDEN):raise ValueError('旧模板族不能替代Balatro构图')
     original=normalize_theme_input(candidate['generated_source'],path=f'candidates[{identity}].generated_source')
     text=canonical(original)
-    if ledger.value['theme']=='Balatro':
-        if any(s.lower() in text.lower() for s in FORBIDDEN):raise ValueError('生成源码回到了被拒绝的题材/模板')
     theme=WebThemeDocument.from_dict(original).to_dict()
     if not theme.get('motionSpec'):raise ValueError('技术适配需要作者的有限MotionSpec，不能代替作者编排动作')
     for section in ('cueHtml','cueCss','stageHtml','stageCss'):
@@ -178,8 +163,6 @@ def adapt_candidate(candidate,ledger):
                    if section.endswith('Html') else compact(original.get(section,''))==compact(theme.get(section,'')))
         if not unchanged:
             raise ValueError('安全适配改变了作者源码 '+section+'；请修改原稿，不静默重设计')
-    if ledger.value['theme']=='Crystal' and candidate['MaterialContract'].get('material','').lower()!='crystal':
-        raise ValueError('用户指定Crystal，材质契约不得改成不透明塑料')
     validate_material_contract(candidate['MaterialContract'],theme)
     roles=candidate['ColorRole'];by_role={r['role']:r for r in roles}
     if not {'base','primary','contrast','support','highlight','shadow'}<=set(by_role):raise ValueError('ColorRole六个用途不完整')
@@ -614,8 +597,9 @@ def resume_authored(design,instruction,*,render_validator=None,raw_user_prompt=N
     if digest(raw)!=selected['raw_prompt_hash']:raise ValueError('原始要求已改变，禁止复用旧主题brief')
     reviewed_concepts(design['concepts'],raw_user_prompt=raw if raw_user_prompt is None else raw_user_prompt)
     selected_ledger=ThemeLedger.open(selected['ledger_path'])
-    review=next(c for c in selected_ledger.value['candidates'] if c['id']==selected['id']).get('visual_review',{})
-    if not review.get('accepted',review.get('scores',{}).get('theme',0)>=8):raise ValueError('所选候选未通过实际看图审核，不能应用')
+    row=next(c for c in selected_ledger.value['candidates'] if c['id']==selected['id'])
+    if not row.get('rendered_previews'):raise ValueError('所选候选尚无真实预览，不能应用')
+    if row.get('visual_review',{}).get('blocking'):raise ValueError('所选候选违反核心要求，请先修复')
     theme=copy.deepcopy(selected['authored_theme'])
     evidence=render_validator(theme,35.) if render_validator else None
     return AIWebThemeSuggestion(theme=theme,source='ai',message='按已选创意源码生成；没有重新设计',

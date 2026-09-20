@@ -23,7 +23,7 @@ def test_authored_dom_survives_and_three_different_structures(tmp_path):
     assert len(result.concepts)==3
     assert [c['composition'] for c in result.concepts]==[c['composition_family'] for c in candidates()]
     assert len({c['generated_source_hash'] for c in ledger.value['candidates']})==3
-    assert all(s['raw_prompt_hash']==digest('Balatro 三个不同构图') and s['theme_preserved'] for s in ledger.value['stages'])
+    assert all(s['raw_prompt_hash']==digest('Balatro 三个不同构图') and s['semantic_review']=='pending' for s in ledger.value['stages'])
     assert 'pressed_ticket' not in canonical(ledger.value['candidates'])
 
 def test_cache_key_covers_prompt_reference_bytes_and_version(tmp_path):
@@ -33,11 +33,9 @@ def test_cache_key_covers_prompt_reference_bytes_and_version(tmp_path):
     ref.write_text('two')
     assert ThemeLedger(tmp_path/'three','Balatro',references=[(ref,'positive')]).value['cache_key']!=one
 
-@pytest.mark.parametrize('stage',['art_direction_contract','design_spec','generated_source'])
-def test_lost_theme_or_actual_material_layer_stops_candidate(tmp_path,stage):
+def test_actual_missing_material_layer_stops_candidate(tmp_path):
     rows=candidates()
-    if stage=='generated_source':rows[0][stage]['cueHtml']=rows[0][stage]['cueHtml'].replace('foil-shimmer','absent-foil')
-    else:rows[0][stage]['theme']='Crystal'
+    rows[0]['generated_source']['cueHtml']=rows[0]['generated_source']['cueHtml'].replace('foil-shimmer','absent-foil')
     with pytest.raises(ValueError):accept_authored_set({'candidates':rows},ThemeLedger(tmp_path,'Balatro'),'test','test')
 
 def test_score_cannot_bypass_unseen_or_changed_pixels(tmp_path):
@@ -74,9 +72,10 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
     sent=calls[0][0][0]['content']
     assert 'backgroundPositionY' in sent and 'repeat' in sent and '实体' in sent
 
-def test_crystal_cannot_be_an_opaque_blue_renaming():
-    with pytest.raises(ValueError,match='Crystal'):
-        validate_material_contract(dict(material='crystal',selectors=[]),dict(cueHtml='<div class="blue"></div>',cueCss='.blue{background:#2388cc}'))
+def test_material_label_is_not_visual_proof_or_a_fixed_class_template():
+    validate_material_contract(dict(material='crystal',selectors=[]),dict(cueHtml='<div class="blue"></div>',cueCss='.blue{background:#2388cc}'))
+    # Fidelity is pending actual pixels; technical validation does not invent
+    # five mandatory class names as a proxy for the appearance of crystal.
 
 def test_current_negative_samples_are_not_positive_preferences():
     from twobyteasr.caption_design_trials import CaptionPreferences
@@ -117,16 +116,16 @@ def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkey
 
 def test_rejected_peers_are_retained_but_cannot_be_selected(tmp_path):
     ledger,result=authored(tmp_path);paths=review(ledger)
-    ledger.record_preview('B',paths,dict(accepted=False,pixels_inspected=True,reviewer='test fixture',
+    ledger.record_preview('B',paths,dict(accepted=False,blocking=True,pixels_inspected=True,reviewer='test fixture',
         notes='字被裁切，拒绝应用',scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
     assert reviewed_concepts(result.concepts)
     assert [c['id'] for c in ledger.value['candidates']]==list('ABC')
     design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
-    with pytest.raises(ValueError,match='所选候选未通过'):resume_authored(design,'')
+    with pytest.raises(ValueError,match='所选候选违反核心要求'):resume_authored(design,'')
     for ident in 'AC':
-        ledger.record_preview(ident,paths,dict(accepted=False,pixels_inspected=True,notes='不可读',
+        ledger.record_preview(ident,paths,dict(accepted=False,blocking=True,pixels_inspected=True,notes='不可读',
             scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
-    with pytest.raises(ValueError,match='三个候选均未通过'):reviewed_concepts(result.concepts)
+    with pytest.raises(ValueError,match='暂无可采用候选'):reviewed_concepts(result.concepts)
 
 
 def test_partial_generation_keeps_good_candidates_and_failed_identity(tmp_path):
@@ -152,7 +151,7 @@ def test_explicit_user_choice_needs_no_fabricated_external_score(tmp_path):
     row=ledger.value['candidates'][0]
     assert row['visual_review']['user_approval'] and 'scores' not in row['visual_review']
     design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
-    with pytest.raises(ValueError,match='所选候选未通过'):resume_authored(design,'')
+    with pytest.raises(ValueError,match='所选候选尚无真实预览'):resume_authored(design,'')
 
 
 def test_saved_response_revalidates_retained_source_without_new_generation(tmp_path,monkeypatch):

@@ -300,11 +300,14 @@ def collect_issues(payload,ledger):
                 try:
                     remaining=checked_css_urls(value)
                     invalid=any(token.casefold() in remaining.casefold() for token in _FORBIDDEN_CSS_TOKENS)
-                except ValueError:invalid=True
+                    resource_error='CSS contains a prohibited structure' if invalid else ''
+                except ValueError as exc:invalid=True;resource_error=str(exc)
                 if invalid:
                     path=prefix+'.'+field+f"::value@{declaration['start']}:{declaration['end']}"
                     add(index,path,'css_url',schema={'type':'string','minLength':1,'maxLength':4096},value=value,
                         expected='仅内部SVG引用、受控静态SVG纹理data URL或等价CSS纹理；禁止网络、脚本、递归资源。保留全部材质。',
+                        constraint=resource_error,stage='technical_validation',blocking=True,
+                        validator_version='static-svg-2',candidate_id=row.get('id'),
                         field_path=prefix+'.'+field,span=[declaration['start'],declaration['end']],
                         context=local_context(source,declaration['selector']),property=declaration['property'])
         spec=source.get('motionSpec',{})

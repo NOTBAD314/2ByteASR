@@ -233,13 +233,20 @@ class StudioThemeDraftController(QObject):
             try:reviewed_concepts(self.design['concepts'],raw_user_prompt=self.page.ai_prompt.toPlainText())
             except ValueError as exc:
                 self._set_phase('VISUAL_REVIEW',str(exc));self.page.ai_concept_choice.hide()
-                self.page.ai_suggestion_title.setText('预览已就绪 · 检查画面后选择方向')
             from .caption_creative_pipeline import ThemeLedger
             for concept in self.design['concepts']:
                 if concept.get('technical_status')=='failed':continue
                 ledger=ThemeLedger.open(concept['ledger_path'])
                 concept['visual_review']=next(c for c in ledger.value['candidates'] if c['id']==concept['id']).get('visual_review',{})
-        if self.phase!='VISUAL_REVIEW':self._set_phase('CHOOSING','候选预览已就绪，选择后检查完整动画')
+        ready=sum(c.get('technical_status')!='failed' and c.get('motion_preview',{}).get('status')=='motion_ready'
+                  for c in self.design.get('concepts',[]))
+        total=len(self.design.get('concepts',[]))
+        summary=f'{ready}/{total} 稿完整动画可预览'
+        self.page.ai_suggestion_title.setText(summary if ready else '暂无可用预览 · 原稿已保存')
+        self.page.ai_preview.setPlainText(summary+'。'+('查看画面后可主动采用；语义视觉审查状态单独显示。' if ready
+            else '请展开候选详情，修复此稿或重做该方向；已有工程样式不变。'))
+        if ready:self._set_phase('CHOOSING',summary+' · 等待选择')
+        elif self.phase!='VISUAL_REVIEW':self._set_phase('VISUAL_REVIEW','候选预览未完成 · 可分别重试')
         self.page.ai_suggestion_card.show();self._refresh_concept_choice()
         from .theme_concept_dialog import ThemeConceptDialog
         dialog=ThemeConceptDialog(self.design['concepts'],previews,self.page)
@@ -252,13 +259,13 @@ class StudioThemeDraftController(QObject):
         def accept():
             selected=next(c for c in self.design['concepts'] if c['id']==dialog.selected_id)
             if selected.get('technical_status')=='failed':return
-            if selected.get('creative_version') and not selected.get('visual_review'):
+            if selected.get('creative_version'):
                 from .caption_creative_pipeline import ThemeLedger
                 ledger=ThemeLedger.open(selected['ledger_path'])
                 row=next(c for c in ledger.value['candidates'] if c['id']==selected['id'])
-                ledger.record_preview(selected['id'],[r['path'] for r in row['rendered_previews']],
-                    dict(accepted=True,user_approval=True,pixels_inspected=True,reviewer='local-user',
-                         notes='用户在真实候选预览中点击采用；进入完整动画预览后仍需主动应用。'))
+                row['user_selection']=dict(source_hash=row['generated_source_hash'],
+                    preview_hash=row['rendered_preview_hash'],at=time.time(),action='choose_direction')
+                ledger.save()
             self._set_phase('CHOOSING','已选择方向，正在准备完整动画')
             self.select_concept(dialog.selected_id);self._refresh_concept_choice();self.retry_theme_code()
         dialog.accepted.connect(accept);dialog.show()

@@ -13,6 +13,7 @@ _GEOMETRY={'x','y','width','height','rx','ry','cx','cy','r','x1','y1','x2','y2',
 _PAINT={'fill','stroke'}
 _OPACITY={'opacity','fill-opacity','stroke-opacity'}
 _NAMESPACE='{http://www.w3.org/2000/svg}'
+RESOURCE_POLICY_VERSION='static-svg-2'
 
 def _numbers(value,count=None):
     tokens=_NUMBER.findall(value)
@@ -36,12 +37,50 @@ def validate_svg_texture(url):
     if root.tag not in ('svg',_NAMESPACE+'svg'):raise ValueError('SVG texture root required')
     nodes=list(root.iter())
     if len(nodes)>64:raise ValueError('SVG texture node limit')
+    # Only a bounded static noise filter; no image, href, input graph or recursion.
+    # SVG noise has a deterministic default seed of zero.
+    parents={child:parent for parent in nodes for child in parent}
+    filters={}
+    for node in nodes:
+        if node.tag.removeprefix(_NAMESPACE)=='filter':
+            ident=node.get('id','')
+            if not re.fullmatch(r'[A-Za-z_][\w.-]{0,47}',ident) or ident in filters:
+                raise ValueError('SVG texture filter ID missing or duplicate')
+            filters[ident]=node
+    if len(filters)>4:raise ValueError('SVG texture filter limit')
     for node in nodes:
         tag=node.tag.removeprefix(_NAMESPACE)
-        if tag not in _TAGS or (node is not root and tag=='svg'):raise ValueError('SVG texture tag prohibited')
+        if tag not in _TAGS|{'defs','filter','feTurbulence'} or (node is not root and tag=='svg'):
+            raise ValueError('SVG texture tag prohibited: '+tag)
+        if tag=='feTurbulence':
+            parent=parents.get(node)
+            if parent is None or parent.tag.removeprefix(_NAMESPACE)!='filter' or len(parent)!=1:
+                raise ValueError('SVG noise must be the sole primitive in its filter')
+        if tag in {'defs','filter'} and parents.get(node) is not root and not (
+                tag=='filter' and parents.get(node) is not None and parents[node].tag.removeprefix(_NAMESPACE)=='defs'):
+            raise ValueError('SVG texture filter nesting prohibited')
+        if tag=='filter' and (len(node)!=1 or node[0].tag.removeprefix(_NAMESPACE)!='feTurbulence'):
+            raise ValueError('SVG texture supports only a single bounded noise filter')
         if (node.text or '').strip() or (node.tail or '').strip():raise ValueError('SVG textures cannot contain text')
         for key,value in node.attrib.items():
-            if key in _GEOMETRY:_numbers(value,1)
+            if tag=='feTurbulence':
+                if key=='type' and value in {'fractalNoise','turbulence'}:pass
+                elif key=='baseFrequency':
+                    values=_numbers(value)
+                    if len(values) not in (1,2) or any(not 0.001<=v<=1 for v in values):
+                        raise ValueError('SVG noise frequency must be 0.001..1')
+                elif key in {'numOctaves','seed'}:
+                    number=_numbers(value,1)[0]
+                    low,high=(1,4) if key=='numOctaves' else (0,4096)
+                    if not number.is_integer() or not low<=number<=high:raise ValueError('SVG noise '+key+' limit')
+                elif key=='stitchTiles' and value in {'stitch','noStitch'}:pass
+                else:raise ValueError('SVG noise attribute prohibited: '+key)
+            elif key=='id' and tag=='filter':pass
+            elif key=='filter' and tag in _TAGS-{'svg','g'}:
+                match=re.fullmatch(r'url\(#([A-Za-z_][\w.-]{0,47})\)',value)
+                if not match or match.group(1) not in filters:raise ValueError('SVG texture filter reference must resolve locally')
+            elif tag in {'filter','defs'}:raise ValueError('SVG texture filter attribute prohibited: '+key)
+            elif key in _GEOMETRY:_numbers(value,1)
             elif key=='viewBox' and node is root:
                 v=_numbers(value,4)
                 if v[2]<=0 or v[3]<=0 or v[2]>1024 or v[3]>1024:raise ValueError('SVG texture viewBox limit')

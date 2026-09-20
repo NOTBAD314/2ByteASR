@@ -1,7 +1,7 @@
 """Three actual component previews; the user explicitly chooses one direction."""
 from PySide6.QtCore import Qt,Signal
 from PySide6.QtGui import QPixmap,QMovie
-from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QFrame
+from PySide6.QtWidgets import QDialog,QVBoxLayout,QHBoxLayout,QLabel,QPushButton,QFrame,QPlainTextEdit,QScrollArea,QWidget
 
 
 class FittedPicture(QLabel):
@@ -39,7 +39,8 @@ class ThemeConceptDialog(QDialog):
         self.setStyleSheet(build_studio_qss())
         layout=QVBoxLayout(self)
         intro=QLabel('查看主体细节与完整动画后选择方向；点击应用才修改工程。',self);layout.addWidget(intro)
-        row=QHBoxLayout();layout.addLayout(row,1)
+        scroll=QScrollArea(self);scroll.setWidgetResizable(True);layout.addWidget(scroll,1)
+        content=QWidget();row=QHBoxLayout(content);scroll.setWidget(content)
         for concept in concepts:
             card=QFrame(self);card.setObjectName('studioCard');inside=QVBoxLayout(card)
             title=QLabel(concept['name']);title.setObjectName('sectionTitle');inside.addWidget(title)
@@ -57,17 +58,25 @@ class ThemeConceptDialog(QDialog):
                 play.clicked.connect(lambda checked=False,c=concept:self.play(c))
             description=QLabel(concept['composition']);description.setWordWrap(True);inside.addWidget(description,1)
             choose=QPushButton('采用这个方向');choose.setObjectName('studioPrimary')
+            choose.setEnabled(ready and concept.get('technical_status')!='failed')
             review=concept.get('visual_review',{})
             if concept.get('technical_status')=='failed':
                 errors=concept.get('technical_errors',[])
-                failure=QLabel('\n'.join(str(e.get('actual') or e.get('constraint') or e['path']+': '+e['category']) for e in errors))
-                failure.setWordWrap(True);inside.addWidget(failure);choose.setEnabled(False)
+                categories={e.get('category') for e in errors}
+                reason=('资源不符合支持范围，请修复此稿。' if 'css_url' in categories else
+                    '动画试渲失败，可重试此稿。' if 'runtime_render' in categories else '设计实现未通过检查，可修复此稿。')
+                failure=QLabel(reason);failure.setWordWrap(True);inside.addWidget(failure);choose.setEnabled(False)
+                details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(135)
+                import json
+                details.setPlainText(json.dumps(errors,ensure_ascii=False,indent=2));details.hide()
+                expand=QPushButton('展开技术详情');expand.setCheckable(True)
+                expand.toggled.connect(details.setVisible);inside.addWidget(expand);inside.addWidget(details)
                 retry=QPushButton('仅重试这个候选');inside.addWidget(retry)
                 retry.clicked.connect(lambda checked=False,key=concept['id']:self.retry_requested.emit(key))
             if review.get('accepted') is False:
                 failure=QLabel('未通过画面审核：'+str(review.get('notes','')));failure.setWordWrap(True)
                 failure.setStyleSheet('color:#ef9696');inside.addWidget(failure)
-                choose.setEnabled(False)
+                if review.get('blocking'):choose.setEnabled(False)
             choose.clicked.connect(lambda checked=False,key=concept['id']:self.choose(key));inside.addWidget(choose)
             if concept.get('technical_status')!='failed':
                 refine=QPushButton('局部微调这个方向');inside.addWidget(refine)
