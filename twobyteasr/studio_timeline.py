@@ -910,6 +910,10 @@ class WaveformTimeline(QWidget):
             self.waveform_caches.clear()
             self.waveform_clip_keys.clear()
             getattr(self, "_waveform_envelope_cache", {}).clear()
+            # 时间轴是跨工程常驻控件：上一工程的播放头绝不许漏进下一个
+            # 工程（2026-09-20 新工程被残留位置污染的防线）。已存工程的
+            # 保存位置由 open_project hydration 在其后 set_playhead 恢复。
+            self.playhead_ms = 0
         self.project = project
         self.filmstrip_visible = bool(project.studio_state.get('video_thumbnails_visible', True)) if project else True
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True

@@ -1730,6 +1730,31 @@ class StudioVideoFlowMixin:
             # through loadfile whenever the canvas believes no media is
             # attached, path change or not (EOF/黑屏恢复链).
             if not same_path or not bool(getattr(self.video, "_media_attached", True)):
+                # 换绑风暴门（2026-09-20 黑屏根因）：mpv 正在加载当前文件时，
+                # 立刻 replace 成新源（原片→seek代理→continuous代理的连环
+                # 切换）会把每次加载都打断，mpv 永远出不了第一帧（用户日志
+                # 实录 18s+ 黑屏、observed_media_ms 恒 0）。加载期只登记，
+                # 等画布 READY 后由 _retry_deferred_source_rebind 补切；
+                # 换切时的 position/pause/rate 继承由 switch_media_at_async
+                # 既有逻辑保证。gap/EOF 恢复（_media_attached=False）不走门。
+                startup = str(getattr(self.video, "_startup_state", "READY"))
+                loading_real_file = (
+                    startup == "MEDIA_OPENING"
+                    and bool(getattr(self.video, "_startup_play_requested", False))
+                    and str(getattr(self.video, "_media_path", "") or "") != ""
+                    and not same_path
+                )
+                if loading_real_file:
+                    self._deferred_source_rebind = True
+                    self._studio_trace(
+                        "VIDEO_REBIND_DEFERRED",
+                        desired_source=source_path,
+                        current_source=current_path,
+                        project_ms=int(timeline_ms),
+                        startup=startup,
+                    )
+                    target["switch_seek_posted"] = False
+                    return target, False
                 switch_at = getattr(self.video, "switch_media_at_async", None)
                 if callable(switch_at):
                     switch_seek_posted = bool(switch_at(
@@ -1745,6 +1770,7 @@ class StudioVideoFlowMixin:
                         str(self._preview_path or ""),
                     ):
                         return None
+                self._deferred_source_rebind = False
             self._active_video_preview_key = key
             self._active_video_preview_track_id = str(target["track_id"])
             self._active_video_preview_clip_id = str(target["clip_id"])
@@ -1965,6 +1991,17 @@ class StudioVideoFlowMixin:
             offset_ms=value,
             overrides=len(project.studio_state.get("av_sync_overrides") or []),
         )
+
+    def _retry_deferred_source_rebind(self) -> None:
+        """画布就绪后补一次被换绑风暴门延迟的源切换。"""
+        if not getattr(self, "_deferred_source_rebind", False):
+            return
+        self._deferred_source_rebind = False
+        self._studio_trace(
+            "VIDEO_REBIND_RETRY_AFTER_READY",
+            project_ms=int(self.timeline.playhead_ms),
+        )
+        self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
 
     def _sync_multitrack_preview_at(self, timeline_ms: int) -> None:
         self._maybe_apply_av_sync_map()

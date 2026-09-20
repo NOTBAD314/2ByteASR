@@ -1337,6 +1337,16 @@ class MpvCanvas(QFrame):
             trace("PLAYBACK_STARTUP_STATE", previous=previous, current=self._startup_state,
                   elapsed_ms=round((perf_counter() - self._startup_started_at) * 1000.0, 3),
                   **details)
+        if (
+            previous in {"MEDIA_OPENING", "CLOCK_SYNCING"}
+            and self._startup_state == "READY"
+            and getattr(page, "_deferred_source_rebind", False)
+        ):
+            # 加载完成：补一次被换绑风暴门延迟的源切换（见
+            # _activate_multitrack_preview 的 VIDEO_REBIND_DEFERRED）。
+            retry = getattr(page, "_retry_deferred_source_rebind", None)
+            if callable(retry):
+                QTimer.singleShot(0, retry)
 
     def startup_state_snapshot(self) -> dict[str, object]:
         return {"state": self._startup_state, "play_requested": self._startup_play_requested,
