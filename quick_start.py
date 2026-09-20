@@ -166,6 +166,10 @@ def main() -> int:
         # 真实工程播放验收自检（源码与冻结 EXE 同链路；不写用户工程/素材）
         from twobyteasr.playback_audit_selftest import main as playback_audit
         return playback_audit(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == '--runtime-fixes-audit':
+        # 2026-09-20 三修自检（日志横滚/子进程UTF-8/失效模型；不写用户数据）
+        from twobyteasr.runtime_fixes_audit import main as runtime_fixes_audit
+        return runtime_fixes_audit(sys.argv[2:])
     if len(sys.argv) > 2 and sys.argv[1] == '--studio-screen-probe':
         from twobyteasr.visible_pixel_probe import main as screen_probe_main
         screen_probe_main(sys.argv[2])
