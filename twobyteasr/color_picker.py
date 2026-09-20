@@ -794,6 +794,9 @@ class ColorPickerWidget(QWidget):
         self.hex_edit.setPlaceholderText("#RRGGBB")
         self.hex_edit.setMinimumHeight(28)
         self.hex_edit.editingFinished.connect(self._hex_committed)
+        # 编辑/提交分离：键入期间只做即时预览（仅当已是完整合法 HEX），
+        # 绝不因中间态（#、#F、#FF7…）改写颜色或回写文本（2026-09-20）。
+        self.hex_edit.textChanged.connect(self._hex_edited)
         hex_row.addWidget(hex_label)
         hex_row.addWidget(self.hex_edit, 1)
         self.eyedropper = QToolButton()
@@ -990,7 +993,16 @@ class ColorPickerWidget(QWidget):
             spin.blockSignals(True)
             spin.setValue(int(value))
             spin.blockSignals(False)
-        self.hex_edit.setText(color.name(QColor.NameFormat.HexRgb).upper())
+        formatted = color.name(QColor.NameFormat.HexRgb).upper()
+        # 用户正在编辑等价文本（大小写/有无 # 之差）时不重写：避免 setText
+        # 造成光标跳动与 textChanged 递归（十一：防信号递归）。
+        if self._hex_editing_compatible(self.hex_edit.text(), formatted):
+            self._clear_hex_validation()
+        else:
+            self.hex_edit.blockSignals(True)
+            self.hex_edit.setText(formatted)
+            self.hex_edit.blockSignals(False)
+            self._clear_hex_validation()
         self.alpha_spin.blockSignals(True)
         percent = alpha_to_percent(color.alpha())
         self.alpha_spin.setValue(percent)
@@ -1095,6 +1107,37 @@ class ColorPickerWidget(QWidget):
         color.setAlpha(percent_to_alpha(value))
         self._publish(color)
 
+    @staticmethod
+    def _hex_editing_compatible(current: str, formatted: str) -> bool:
+        """用户正在输入的文本是否与程序化 HEX 等价（大小写/# 前缀之差）。"""
+        return current.strip().lstrip("#").lower() == formatted.lstrip("#").lower()
+
+    def _show_hex_validation(self) -> None:
+        self.hex_edit.setStyleSheet("QLineEdit { border: 1px solid #d9534f; }")
+        self.hex_edit.setToolTip("请输入 6 位 HEX 颜色，例如 #FF7100")
+
+    def _clear_hex_validation(self) -> None:
+        self.hex_edit.setStyleSheet("")
+        self.hex_edit.setToolTip("")
+
+    def _hex_edited(self, text: str) -> None:
+        """键入即时预览：只在完整合法的 #RRGGBB/RRGGBB 时更新颜色。"""
+        if self._updating:
+            return
+        compact = str(text or "").strip().lstrip("#")
+        if len(compact) != 6 or any(
+            character not in "0123456789abcdefABCDEF" for character in compact
+        ):
+            self._clear_hex_validation()
+            return
+        color = QColor(f"#{compact}")
+        if not color.isValid():
+            self._clear_hex_validation()
+            return
+        color.setAlpha(self._color.alpha())
+        self._clear_hex_validation()
+        self._publish(color)
+
     def _hex_committed(self) -> None:
         text = self.hex_edit.text().strip()
         color = QColor(text)
@@ -1107,9 +1150,13 @@ class ColorPickerWidget(QWidget):
         if color.isValid():
             if len(text.lstrip("#")) == 6:
                 color.setAlpha(self._color.alpha())
+            self._clear_hex_validation()
             self.set_color(color)
         else:
+            # 非法提交：恢复上一个合法颜色（黑色是真实颜色，绝不能当解析
+            # 失败的替身），并给出轻量红框提示；下一次输入自动清除。
             self._sync_fields()
+            self._show_hex_validation()
 
     def _restore_previous(self) -> None:
         self.set_color(self._previous)

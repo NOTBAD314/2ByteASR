@@ -990,6 +990,12 @@ class SubtitleStudioPage(
                 or not self.isVisible()
             ):
                 return
+            # 模态/弹出对话框（颜色选择器等）打开期间绝不抢焦点：抢走焦点
+            # 会让对话框内的 QLineEdit 触发 editingFinished（失焦即提交），
+            # 把用户正在输入的 HEX 中间态吞掉并回写上一合法值（2026-09-20
+            # 「HEX 输入被纠正成黑色」根因）。
+            if QApplication.activeModalWindow() is not None:
+                return
             focus_missing = QApplication.activeWindow() is None
             if os.name == "nt" and not focus_missing:
                 import ctypes
@@ -1306,8 +1312,17 @@ class SubtitleStudioPage(
         if canvas_editor is not None and canvas_editor.isVisible():
             return True
         focus = QApplication.focusWidget()
-        if focus is None or (focus is not self and not self.isAncestorOf(focus)):
+        if focus is None:
             return False
+        # 任何本应用窗口（含模态对话框）里的可编辑控件都算"编辑中"：焦点
+        # 抢回只针对 mpv/预览子窗口把 Win32 焦点打到 NULL 的场景，绝不针
+        # 对用户正在输入的弹窗输入框（颜色选择器 HEX 等，2026-09-20）。
+        focus_window = focus.window()
+        if focus_window is None:
+            return False
+        if focus_window is not self and not self.isAncestorOf(focus_window):
+            if not focus_window.isVisible():
+                return False
         return (
             isinstance(focus, QLineEdit) and not focus.isReadOnly()
         ) or (
