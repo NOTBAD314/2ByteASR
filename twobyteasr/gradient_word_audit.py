@@ -129,7 +129,6 @@ def start(window, out):
             page.video.set_paused(True)
             page.undo_stack.setClean()
             window.close()
-            QApplication.quit()
     QTimer.singleShot(600, run)
 
 
