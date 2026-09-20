@@ -2228,15 +2228,15 @@ class StudioWorkspaceBuilder:
         suggestion_layout.addWidget(page.ai_quality_details)
         repair_grid = QGridLayout()
         page.ai_directed_repair_buttons = []
-        for index,(label,request) in enumerate((
-            ('修复动画','仅修复入场、持续、退场与短cue时间语义；保留所有主体物件和配色'),
-            ('调整位置','把主字幕放到下三分之一安全区，避免长中文和说话人裁切；保留舞台构图'),
-            ('降低遮挡','降低舞台不透明面积与大范围模糊，保留标志物件和可读性'),
-            ('增强设计感','增强与原主题吻合的材质、机械层级和具象物件联动；避免通用黑条、emoji和满屏发光'))):
+        for index,(label,request,art_revision) in enumerate((
+            ('修复动画','仅修复入场、持续、退场与短cue时间语义；保留所有主体物件和配色',False),
+            ('调整位置','把主字幕放到下三分之一安全区，避免长中文和说话人裁切；保留舞台构图',False),
+            ('降低遮挡','降低舞台不透明面积与大范围模糊，保留标志物件和可读性',False),
+            ('增强设计感','以真实正文重做美术构图：建立阅读重心和语义字组，让主题材质进入字形，角色与文字有明确关系；允许协调改变HTML、字体、字号层级、字距、轮廓与相关动作。重点动作落定后留下有特色的安静阅读画面；删去抢焦点而无作用的装饰。',True))):
             button = QPushButton(label)
             button.setObjectName('studioButton')
             button.setEnabled(False)
-            button.clicked.connect(lambda _checked=False,text=request:page._theme_drafts().repair(text))
+            button.clicked.connect(lambda _checked=False,text=request,art=art_revision:page._theme_drafts().repair(text,art_revision=art))
             repair_grid.addWidget(button,index//2,index%2)
             page.ai_directed_repair_buttons.append(button)
         suggestion_layout.addLayout(repair_grid)

@@ -311,6 +311,9 @@ class StudioMediaFlowMixin:
                 or self._media_ingest_generation != payload["generation"]):
             return
         from .studio_media_drop import MediaDropCommand
+        first_media = not getattr(project, "media_pool", None) and not any(
+            getattr(track, "clips", None) for track in getattr(project, "video_tracks", ())
+        )
         try:
             # Resolve locks against the current project after probing finishes.
             command = MediaDropCommand(project, payload["results"], payload["position_ms"], payload["track_id"])
@@ -323,9 +326,34 @@ class StudioMediaFlowMixin:
         self._sync_video_empty_state()
         self.timeline.refresh_media_graph()
         self._refresh_edit_playback_state()
+        if first_media:
+            # 空工程首媒体：播放头/视口归零，预览从第一帧开始。
+            self._reset_playhead_for_first_media(
+                reason="drop_first_media", position_ms=int(payload.get("position_ms") or 0)
+            )
         self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
         self._generate_project_waveforms()
         self.save_state.setText("素材已加入时间线")
+
+    def _reset_playhead_for_first_media(self, *, reason: str, position_ms: int = 0) -> None:
+        """首次主媒体的确定起点：播放头=0、视口最左，并留结构化取证日志。"""
+        try:
+            self._studio_trace(
+                "MEDIA_FIRST_LOAD",
+                project_id=str(getattr(self.project, "project_id", "") or ""),
+                source=str(getattr(getattr(self.project, "media", None), "path", "") or ""),
+                initial_position=0,
+                reason=reason,
+                drop_position_ms=int(position_ms),
+            )
+        except Exception:
+            pass
+        self.timeline.set_playhead(0)
+        try:
+            self.timeline.set_visible_window(0, self.timeline.visible_duration_ms)
+        except Exception:
+            pass
+        self._studio_trace("PLAYER_INITIAL_SEEK", target=0, reason=reason)
 
     def _begin_media_ingest(
         self,

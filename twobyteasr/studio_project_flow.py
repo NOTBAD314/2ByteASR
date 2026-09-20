@@ -218,16 +218,31 @@ class StudioProjectFlowMixin:
             self.open_project(projects[0])
         elif media:
             if self.project is not None:
-                point = self.timeline.mapFrom(self, event.position().toPoint())
-                inside = self.timeline.rect().contains(point) and point.x() >= self.timeline.TRACK_HEADER_WIDTH
-                position = self.timeline._x_to_time(point.x()) if inside else self.timeline.playhead_ms
-                track = self.timeline._video_track_at(point) if inside else ""
-                self._begin_media_drop(media, max(0, position), track or "")
+                if self._timeline_is_blank_for_first_media():
+                    # 空工程的第一次主媒体：无论拖到窗口哪里都从 0 开始（用户
+                    # 只是"把文件丢进来"，落点 x 换算成 4.4s/8.6s 起点是误伤，
+                    # 2026-09-20 未命名工程17 实录 REBIND project_ms=4457）。
+                    self._begin_media_drop(media, 0)
+                else:
+                    point = self.timeline.mapFrom(self, event.position().toPoint())
+                    inside = self.timeline.rect().contains(point) and point.x() >= self.timeline.TRACK_HEADER_WIDTH
+                    position = self.timeline._x_to_time(point.x()) if inside else self.timeline.playhead_ms
+                    track = self.timeline._video_track_at(point) if inside else ""
+                    self._begin_media_drop(media, max(0, position), track or "")
             else:
                 self.project_controller.create_blank_project(on_ready=lambda: self._begin_media_drop(media, 0))
         if subtitles:
             self._import_subtitle_file(subtitles[0])
         event.acceptProposedAction()
+
+    def _timeline_is_blank_for_first_media(self) -> bool:
+        """True 当工程还没有任何媒体池资产与视频片段（首条主媒体判定）。"""
+        project = self.project
+        if project is None:
+            return False
+        return not getattr(project, "media_pool", None) and not any(
+            getattr(track, "clips", None) for track in getattr(project, "video_tracks", ())
+        )
 
     def open_project(
         self,

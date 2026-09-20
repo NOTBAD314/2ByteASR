@@ -1,6 +1,36 @@
 // Shared by the standalone/LIVE page and Remotion. Never edit authored CSS
 // to fit a short cue: adjust the browser animation timing, deterministically.
 (function (runtime) {
+  // Declarative emphasis matches content, never character positions. The
+  // author supplies phrases, but only the host's real cue supplies text.
+  runtime.__2byteEmphasisSegments = function(text, raw) {
+    const phrases=Array.from(new Set(String(raw||'').split('|').map(s=>s.trim())
+      .filter(s=>s.length>0&&Array.from(s).length<=24))).slice(0,4).sort((a,b)=>b.length-a.length);
+    const result=[];let start=0,index=0;
+    while(index<text.length){
+      const phrase=phrases.find(p=>text.startsWith(p,index));
+      if(!phrase){index++;continue;}
+      if(index>start)result.push({text:text.slice(start,index),focus:false});
+      result.push({text:phrase,focus:true});index+=phrase.length;start=index;
+    }
+    if(start<text.length)result.push({text:text.slice(start),focus:false});
+    return result;
+  };
+  function prepareEmphasis(root) {
+    for(const node of root.querySelectorAll('[data-emphasis] > [data-caption-text]')){
+      // {{words}} has its own stable per-character topology. Do not rewrite it.
+      if(node.children.length)continue;
+      const fragments=runtime.__2byteEmphasisSegments(node.textContent,node.parentElement.getAttribute('data-emphasis'));
+      if(!fragments.some(f=>f.focus))continue;
+      const fragment=document.createDocumentFragment();
+      for(const part of fragments){
+        const child=part.focus?document.createElement('span'):document.createTextNode(part.text);
+        if(part.focus){child.className='wt-focus';child.textContent=part.text;}
+        fragment.appendChild(child);
+      }
+      node.replaceChildren(fragment);
+    }
+  }
   const captionReady = new WeakMap();
   runtime.__2bytePrepareCaption = function(root) {
     if(!root)return Promise.resolve(null);
@@ -8,6 +38,7 @@
     const prior=captionReady.get(root);
     if(prior&&prior.first===first)return prior.promise;
     root.style.visibility='hidden';
+    prepareEmphasis(root);
     const promise=(async()=>{
       root.getBoundingClientRect();
       // Measure authored layout, not an arbitrary entry/exit animation frame.
@@ -18,7 +49,7 @@
       for(const row of effects)row.effect.setKeyframes([]);
       try {
       const nodes=Array.from(root.querySelectorAll('[data-caption-text]'));
-      const fontRequests=nodes.map(node=>{
+      const fontRequests=[...nodes,...root.querySelectorAll('.wt-focus')].map(node=>{
         const css=getComputedStyle(node);
         return document.fonts.load(`${css.fontStyle} ${css.fontWeight} ${css.fontSize} ${css.fontFamily}`,node.textContent);
       });

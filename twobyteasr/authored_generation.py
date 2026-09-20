@@ -11,7 +11,7 @@ from pathlib import Path
 
 import jsonschema
 
-STAGED_VERSION='authored-stages-1'
+STAGED_VERSION='authored-stages-2'
 
 def candidate_source(parsed, ident, ledger):
     """Accept only unambiguous known envelopes; never choose among peers."""
@@ -30,13 +30,14 @@ def candidate_source(parsed, ident, ledger):
 
 def direction_schema():
     from .caption_creative_pipeline import AUTHORED_OUTPUT_SCHEMA
+    from .caption_material_direction import DESIGN_SPEC_FIELDS
     schema=copy.deepcopy(AUTHORED_OUTPUT_SCHEMA)
     item=schema['properties']['candidates']['items']
     item['required'].remove('generated_source');item['properties'].pop('generated_source')
     item['properties']['design_spec']={'type':'object',
         'required':['theme_identifiers','shape','material','typography','text_region','composition'],
-        'properties':{k:{'type':'string','minLength':3,'maxLength':1500} for k in
-            ('theme_identifiers','shape','material','typography','text_region','composition')}}
+        'properties':{k:{'type':'string','minLength':3,'maxLength':1500,'description':v}
+                      for k,v in DESIGN_SPEC_FIELDS.items()}}
     return schema
 
 def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_check=None,
@@ -97,8 +98,8 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
         directions=copy.deepcopy(retained['directions'])
     else:
         message=(prompt+'\n当前仅执行方向构思阶段：只返回三份精简设计说明，绝不生成generated_source。'
-            '沿用既有候选元数据字段与以下Schema。每稿明确主题辨识点、形体材质、真实字体、文字区域与配色、'
-            '入场/稳定阅读及持续细节/出场；三稿形体与动作逻辑有实质差异。'
+            '沿用既有六段设计说明和Schema中的字段解释，用本句正文作决策。每稿说明第一眼焦点、语义字组、字面材质、'
+            '角色与文字关系、一次重点动作及落定后的阅读画面；三稿轮廓、排字和图文因果有实质差异。'
             '正文参与主体结构，不把短字幕放在巨大空盒子里；纹理只能覆盖物体局部。'
             '用户原始需求是唯一主题来源，无须在多个对象重复theme。\n'+canonical(direction_schema()))
         directions=call('构思三个方向',ledger.root/'directions',direction_schema(),message,
@@ -128,7 +129,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
             else:
                 source_schema=AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['properties']['generated_source']
                 message=(prompt+'\n当前仅实现以下一个已通过说明检查的方向。只返回generated_source对应的WebTheme对象，'
-                    '不要返回三个候选、不要改其他方向。保留选定造型与动作逻辑，用实际字幕检查承载空间。'
+                    '不要返回三个候选、不要改其他方向。落实该方向的真实正文主次、字面材质和图文因果。'
                     '禁止把局部纹理铺到全画布；容器明确定位、范围和溢出裁切。'
                     '完整画面必须留出游戏可见区域；正文应与主题实体/排版有明确组合关系。'
                     '主体与工具、附属装饰尽量共用一个局部定位容器；不要把全画布百分比误作物体内坐标，'
@@ -174,7 +175,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                             progress=stage_callback or (lambda value:None))
                         concept.update(motion_preview=preview['motion'],preview_picture=preview['picture'],
                             full_frame_preview=preview['full_frame'],preview_receipt=preview,
-                            semantic_review='not_run')
+                            semantic_review=preview.get('semantic_review','not_run'))
                         state.update(stage='ready',status='complete',preview_seconds=preview['elapsed_seconds'])
                     except Exception as exc:
                         if cancel_check and cancel_check():check()
@@ -221,7 +222,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                                         ledger.value.get('creative_context',{}).get('subtitle_text','字幕'),
                                         cancel_check=lambda:bool(cancel_check and cancel_check()),progress=stage_callback or (lambda _:None))
                                     revised.update(motion_preview=preview['motion'],preview_picture=preview['picture'],
-                                        full_frame_preview=preview['full_frame'],preview_receipt=preview,semantic_review='not_run')
+                                        full_frame_preview=preview['full_frame'],preview_receipt=preview,semantic_review=preview.get('semantic_review','not_run'))
                                     concept=revised;child=version
                                     rows[index]=copy.deepcopy(next(c for c in version.value['candidates'] if c['id']==ident))
                                     state.update(stage='ready',status='complete',version=2,ledger_path=str(version.root/'ledger.json'),

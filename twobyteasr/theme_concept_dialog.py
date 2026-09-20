@@ -82,7 +82,7 @@ class ThemeConceptDialog(QDialog):
                 if review.get('blocking'):choose.setEnabled(False)
             choose.clicked.connect(lambda checked=False,key=concept['id']:self.choose(key));inside.addWidget(choose)
             if concept.get('technical_status') not in {'failed','pending'}:
-                refine=QPushButton('局部微调这个方向');inside.addWidget(refine)
+                refine=QPushButton('美术改版这个方向');inside.addWidget(refine)
                 refine.clicked.connect(lambda checked=False,key=concept['id']:self.refine_requested.emit(key))
             redo=QPushButton('重做这个方向');inside.addWidget(redo)
             redo.setEnabled(not concept.get('pending'))

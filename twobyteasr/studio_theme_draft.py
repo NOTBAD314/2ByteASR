@@ -93,6 +93,7 @@ class StudioThemeDraftController(QObject):
         from .theme_generation_policy import ThemeGenerationLimits
         self.provider_budget=ThemeGenerationLimits.from_settings(models).theme
         self.apply_targets = None
+        self.preserve_manual_overrides = False
         self.auto_apply = False
         self.page._pending_web_theme = None
         self.page._show_studio_hint('')
@@ -292,9 +293,9 @@ class StudioThemeDraftController(QObject):
 
     def refine_candidate(self,candidate_id):
         from PySide6.QtWidgets import QInputDialog
-        feedback,ok=QInputDialog.getMultiLineText(self.page,'局部微调字幕方向',
-            '描述此候选的构图、材质细节或动作问题。字体、配色、身份和其他候选保持不变：')
-        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip())
+        feedback,ok=QInputDialog.getMultiLineText(self.page,'美术改版字幕方向',
+            '指出要改善的字组、比例、材质或动作。新版本可重排字体和图文关系；其他候选与原稿保留：')
+        if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),art_revision=True)
 
     def redo_candidate(self,candidate_id):
         from PySide6.QtWidgets import QInputDialog
@@ -302,7 +303,7 @@ class StudioThemeDraftController(QObject):
             '说明要改变的创作方向。将重新设计此候选的构图、材质、配色和动画；其他候选保留：')
         if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),full_redo=True)
 
-    def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False):
+    def retry_technical_candidate(self,candidate_id,feedback=None,*,full_redo=False,art_revision=False):
         if self.generation_running:
             self.page._show_studio_hint('当前仍在生成其他方向；完成后可单独修复此稿')
             return
@@ -327,7 +328,7 @@ class StudioThemeDraftController(QObject):
         self.active_stage=None;self.started=time.monotonic()
         folder=self.root/'candidate-retries'/uuid.uuid4().hex
         self.page._ai_request_active=True;self.page._ai_cancel_event=cancel
-        self.page.ai_generate.setText('取消重新创作' if full_redo else '取消局部微调' if feedback else '取消局部修复')
+        self.page.ai_generate.setText('取消美术改版' if full_redo or art_revision else '取消局部微调' if feedback else '取消局部修复')
         self.page._show_ai_progress_bar(True)
         self._concept_dialog.close()
         self._set_phase('PROVIDER',f'{"重新创作" if full_redo else "局部修复"}候选 {candidate_id} · 保留其他方向')
@@ -337,10 +338,11 @@ class StudioThemeDraftController(QObject):
                 options=dict(ledger_root=folder,request_id=draft.request_id,
                     cancel_check=lambda:not self.provider_request_current(operation,draft.generation,cancel),
                     stage_callback=lambda text:self.stage.emit(operation,text))
-                if full_redo:
+                if full_redo or art_revision:
                     from .authored_visual_revision import redesign_candidate
                     options['stage_event_callback']=lambda event:self.compiler_event.emit(operation,event)
-                    suggestion=redesign_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
+                    suggestion=redesign_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,
+                        revision_kind='art_revision' if art_revision else 'redo',current_theme=candidate.get('authored_theme'),**options)
                 elif feedback:
                     from .authored_visual_revision import revise_candidate
                     suggestion=revise_candidate(candidate['ledger_path'],candidate_id,feedback,self.settings,**options)
@@ -349,6 +351,15 @@ class StudioThemeDraftController(QObject):
                 # the requested candidate from that ledger, retaining the
                 # current immutable versions and previews of its peers.
                 revised=next(c for c in suggestion.concepts if c['id']==candidate_id)
+                if full_redo or art_revision:
+                    # Do not replace a usable card with a new version that
+                    # loses text or breaks motion after technical validation.
+                    from .authored_preview import render_candidate_preview
+                    receipt=render_candidate_preview(revised,folder/'preview',draft.text,
+                        cancel_check=cancel.is_set,progress=lambda text:self.stage.emit(operation,text))
+                    revised.update(motion_preview=receipt['motion'],preview_picture=receipt['picture'],
+                        full_frame_preview=receipt['full_frame'],preview_receipt=receipt,
+                        semantic_review=receipt.get('semantic_review','not_run'))
                 suggestion.concepts=[revised if c['id']==candidate_id else c for c in retained_concepts]
                 if not cancel.is_set():self.page.ai_web_theme_signal.emit(draft.generation,draft.cue_id,suggestion)
             except Exception as exc:
@@ -695,7 +706,8 @@ class StudioThemeDraftController(QObject):
         targets = getattr(self,'apply_targets',None) or [draft.cue_id]
         self.apply_targets = None
         try:
-            applied = sum(bool(self.page._apply_web_theme(target,draft.theme)) for target in targets)
+            options={'preserve_overrides':True} if self.preserve_manual_overrides else {}
+            applied = sum(bool(self.page._apply_web_theme(target,draft.theme,**options)) for target in targets)
         except Exception as exc:
             self.page._pending_web_theme = frozen_pending
             self.error,self.category=str(exc),'apply_error'
@@ -744,7 +756,7 @@ class StudioThemeDraftController(QObject):
         else:
             self._save_state()
 
-    def repair(self, instruction, *, theme=None, cue_id=None, targets=None):
+    def repair(self, instruction, *, theme=None, cue_id=None, targets=None,art_revision=False,locked_paths=()):
         if self.phase in {'PROVIDER','RENDERING','EXPORTING','CONCEPT_PREVIEW'}: return
         from .studio_ai import refine_web_theme_design
         from dataclasses import replace
@@ -761,12 +773,23 @@ class StudioThemeDraftController(QObject):
         else:
             if previous is None or not previous.theme_json:return
             settings = self.settings
+        baseline=previous.theme
+        # Adopted themes may have been edited after this draft was generated.
+        # Compare only the same theme identity; never mistake another preset
+        # for a manual edit of this draft.
+        from .studio_commands import cue_by_id
+        current_cue=cue_by_id(self.page.project,previous.cue_id)
+        recipe=self.page.project.style_recipes.get(current_cue.style_id,{})
+        edited=recipe.get('web_theme',{}) if isinstance(recipe,dict) else {}
+        if edited and edited.get('id')==baseline.get('id'):
+            previous=previous.with_theme(edited)
         design_version=2 if 'DESIGN_V2' in str(previous.theme.get('notes','')) else 1
         reference_frames=tuple((self.evidence or {}).get('review_images',())) if self.evidence and self.evidence.get('content_hash')==previous.content_hash else ()
         self.page._ai_request_generation += 1
         generation = self.page._ai_request_generation
         self.begin(generation,previous.cue_id,previous.scope,previous.provider,previous.model)
         self.settings = settings
+        self.preserve_manual_overrides = True
         self.apply_targets = list(targets or [previous.cue_id])
         self.current = replace(self.current,text=previous.text,speaker=previous.speaker)
         operation,cancel = self.operation,self.cancel_event
@@ -776,8 +799,9 @@ class StudioThemeDraftController(QObject):
         def work():
             try:
                 result=refine_web_theme_design(previous.theme,instruction,cue_text=previous.text,
-                    speaker_name=previous.speaker,runtime_settings=settings,deadline_seconds=180,
+                    speaker_name=previous.speaker,runtime_settings=settings,deadline_seconds=None if art_revision else 180,
                     reference_frames=reference_frames,design_version=design_version,
+                    art_revision=art_revision,baseline_theme=baseline,locked_paths=locked_paths,
                     cancel_check=cancel.is_set,stage_callback=lambda value:self.stage.emit(operation,value))
                 if cancel.is_set(): return
                 if result.source != 'refined': raise RuntimeError(result.message)

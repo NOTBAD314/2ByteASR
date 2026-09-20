@@ -2001,10 +2001,10 @@ class StudioAIFlowMixin:
     def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
         return self.style_controller._apply_style_recipe(cue_id, recipe)
 
-    def _apply_web_theme(self, cue_id: str, theme) -> bool:
+    def _apply_web_theme(self, cue_id: str, theme, *, preserve_overrides=False) -> bool:
         # 单行委托（studio_ui 拆分后的 wrapper 纪律）：AI 面板回调与特效字幕库
         # 都通过 page._apply_web_theme 访问 controller。
-        return self.style_controller._apply_web_theme(cue_id, theme)
+        return self.style_controller._apply_web_theme(cue_id, theme,preserve_overrides=preserve_overrides)
 
     def _update_advanced_style_status(self, payload: Mapping[str, object]) -> None:
         if not hasattr(self, "advanced_style_status"):

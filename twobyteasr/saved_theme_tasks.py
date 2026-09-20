@@ -9,7 +9,7 @@ def saved_tasks(root,limit=30):
     for path in paths:
         try:
             data=json.loads(path.read_text('utf8'))
-            if data.get('pipeline')!='authored-stages-1':continue
+            if data.get('pipeline') not in {'authored-stages-1','authored-stages-2'}:continue
             concepts=data.get('partial_concepts',[])
             ready=sum(c.get('technical_status')!='failed' and bool(c.get('motion_preview')) for c in concepts)
             rows.append(dict(path=str(path),label=f"{data['raw_user_prompt'][:55]} · 已保存动画 {ready}/3 · {path.parent.parent.name[:8]}"))

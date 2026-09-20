@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import time
 
-PREVIEW_VERSION='authored-preview-2'
+PREVIEW_VERSION='authored-preview-3'
 
 def preview_fingerprint(theme,text,ledger,html=None):
     from .caption_creative_pipeline import digest,canonical
@@ -36,7 +36,7 @@ def reusable_preview(concept,text):
         return receipt
     except (OSError,ValueError,KeyError,StopIteration):return None
 
-def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,progress=lambda value:None):
+def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,progress=lambda value:None,keyframe_review=None):
     from .caption_creative_pipeline import ThemeLedger,digest,canonical
     from .renderer_service import RendererService
     from .web_theme import theme_archive_html
@@ -57,7 +57,8 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
         (folder/'theme.html').write_text(html,'utf8')
         service.live_set(html,width=1920,height=1080)
         frames=[]
-        for label,ms in [('entrance',360),('hero',1500),('hold',3500),('exit',5750),('end',6000),('after',6100)]:
+        stamps=[('entrance',160),('focal',560),('hero',1500),('hold',3500),('exit',5750),('end',6000),('after',6100)]
+        for label,ms in stamps:
             if cancel_check():raise InterruptedError('候选预览已取消')
             path=folder/(label+'.png');path.write_bytes(service.live_pause(cue_ms=ms,stage_ms=ms));frames.append(path)
         bitmap=Image.open(folder/'hero.png').convert('RGBA');bounds=bitmap.getchannel('A').getbbox()
@@ -68,13 +69,33 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
         if media:
             game=folder/'game.png';background=Image.open(media).convert('RGBA').resize((1920,1080))
             Image.alpha_composite(background,bitmap).save(game);frames.append(game)
+        # This receipt is durable before the expensive continuous preview.
+        # Review failures are advisory and cannot hide a technically valid work.
+        proof=dict(source_hash=digest(canonical(theme)),sample_text=text,viewport=[1920,1080],
+            frames=[dict(label=p.stem,path=str(p),sha256=digest(p.read_bytes()),
+                         milliseconds=dict(stamps).get(p.stem,1500)) for p in frames],
+            subject_bbox=list(bounds) if bounds else None,validation_passed=True,
+            review=dict(status='not_run',reason='当前生成模型未提供图像复核能力',blocking=False))
+        proof_path=folder/'keyframe-proof.json'
+        def save_proof():proof_path.write_text(json.dumps(proof,ensure_ascii=False,indent=2),'utf8')
+        save_proof();progress('真实文字关键帧已保存 · 检查构图与阅读')
+        if keyframe_review:
+            try:
+                proof['review']=dict(keyframe_review(proof),blocking=False)
+            except Exception as exc:
+                if cancel_check():raise InterruptedError('关键帧检查已取消') from exc
+                proof['review']=dict(status='failed',error=str(exc)[:600],blocking=False)
+            save_proof()
+        if cancel_check():raise InterruptedError('候选预览已取消')
+        progress('关键帧检查结束 · 制作完整动画')
         motion=render_motion_preview(service,html,folder,ident,cancel_check=cancel_check,progress=progress)
         frames.extend([Path(motion['video']),Path(motion['gif'])])
         ledger.record_preview(ident,frames)
         receipt=dict(version=PREVIEW_VERSION,source_hash=digest(canonical(theme)),
             dependency_fingerprint=preview_fingerprint(theme,text,ledger,html),
             html_sha256=digest(html),sample_text=text,viewport=[1920,1080],duration_ms=6000,
-            elapsed_seconds=time.monotonic()-started,validation=evidence,semantic_review='not_run',
+            elapsed_seconds=time.monotonic()-started,validation=evidence,semantic_review=proof['review']['status'],
+            keyframe_proof=str(proof_path),keyframe_review=proof['review'],
             picture=str(detail),full_frame=str(folder/'hero.png'),motion=motion)
         row=next(c for c in ledger.value['candidates'] if c['id']==ident)
         row['preview_receipt']=receipt;ledger.save()

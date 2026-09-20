@@ -97,11 +97,13 @@ def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path,
                      'HTML 白名单', 'style 属性', 'HTML 注释', '{{words}}', '.wt-w',
                      '主字幕必须绑定 build 和 resolve', '相同DOM标签树合法',
                      'aria-hidden', 'data-semantic-text', '0.03', '0.97', '0.98',
-                     'ColorRole', 'background_visible', 'cold_white_core'):
+                     'ColorRole', 'data-emphasis'):
         assert required in prompt
-    assert calls[0][1]['json_schema'] == pipeline.AUTHORED_OUTPUT_SCHEMA
+    from twobyteasr.authored_generation import direction_schema
+    assert calls[0][1]['json_schema'] == direction_schema()
     for required in ('文字从一开始参与','人物不是必需','data-block','4096字节','全画幅','定向重做'):
         assert required in prompt
     assert 'example-carrier' not in prompt
     ledger=json.loads((tmp_path/'ledger.json').read_text('utf8'))
-    assert ledger['design_skills']['version']=='theme-art-workflow-20260916.2'
+    from twobyteasr.design_guidance import VERSION
+    assert ledger['design_skills']['version']==VERSION

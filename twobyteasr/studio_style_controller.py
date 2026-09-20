@@ -1913,7 +1913,7 @@ class StudioStyleController:
             ]
         return [selected_id] if selected_id else []
 
-    def _apply_web_theme(self, cue_id: str, theme: dict) -> bool:
+    def _apply_web_theme(self, cue_id: str, theme: dict, *, preserve_overrides=False) -> bool:
         """Apply a web visual theme (HTML+CSS) as an Advanced StyleRecipe.
 
         The recipe carries the sanitized theme document; the native mirror
@@ -1975,7 +1975,7 @@ class StudioStyleController:
             },
             web_theme=document.to_dict(),
         )
-        applied = self._apply_style_recipe(cue_id, recipe)
+        applied = self._apply_style_recipe(cue_id, recipe,preserve_overrides=preserve_overrides)
         # Applying a project style must not replace a request-owned draft,
         # including through either range button or after partial application.
         coordinator = getattr(page, '_theme_draft_coordinator', None)
@@ -1995,7 +1995,7 @@ class StudioStyleController:
             )
         return applied
 
-    def _apply_style_recipe(self, cue_id: str, recipe) -> bool:
+    def _apply_style_recipe(self, cue_id: str, recipe, *, preserve_overrides=False) -> bool:
         page = self.page
         if not self.session.project:
             return False
@@ -2128,7 +2128,7 @@ class StudioStyleController:
                 cue_changes={
                     "style_id": plan_style.id,
                     "base_preset_id": plan_style.id,
-                    "appearance_override": {},
+                    "appearance_override": copy.deepcopy(cue_by_id(self.session.project,cue_id).appearance_override) if preserve_overrides else {},
                     "effect_id": effect_id,
                 },
                 styles=styles,

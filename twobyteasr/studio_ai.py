@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import base64
 import json
 import copy
@@ -2375,6 +2376,9 @@ def refine_web_theme_design(
     on_stream_text: Callable[[str], None] | None = None,
     reference_frames=(),
     design_version: int = 1,
+    art_revision: bool = False,
+    baseline_theme=None,
+    locked_paths=(),
 ) -> AIWebThemeSuggestion:
     """Iteratively refine an EXISTING web theme from a natural-language ask.
 
@@ -2390,6 +2394,8 @@ def refine_web_theme_design(
 
     started = time.monotonic()
     original = WebThemeDocument.from_dict(dict(theme)).to_dict()
+    from .theme_revision_constraints import capture_constraints,enforce_constraints
+    constraints=capture_constraints(original,baseline_theme,locked_paths)
     ask = str(instruction or "").strip()
     if not ask:
         return AIWebThemeSuggestion(
@@ -2444,6 +2450,9 @@ def refine_web_theme_design(
         "raw_provider_responses": [],
         "validation_errors": [],
         "web_theme_source": "",
+        "revision_kind": "art_revision" if art_revision else "directed_repair",
+        "before_theme": original,
+        "user_constraints": constraints,
     }
     provider_name = ""
     refined: dict[str, Any] | None = None
@@ -2467,6 +2476,32 @@ def refine_web_theme_design(
             f"用户修改要求：{ask}\n\n"
             f"当前主题原文：\n{sections_of(original)}"
         )
+        from .web_theme_compiler import REPAIR_SYSTEM
+        system_prompt=REPAIR_SYSTEM
+        output_tokens=8192
+        if art_revision:
+            from .caption_material_direction import MATERIAL_DIRECTION,MOTION_DELIVERY,TEXT_EMPHASIS_DELIVERY
+            from .design_guidance import load_design_guidance
+            from .theme_generation_policy import authored_request_budget
+            output_tokens,limits=authored_request_budget(selection.provider,models,candidate_count=1)
+            if deadline_seconds is None:budget=limits.concepts
+            guidance,receipt=load_design_guidance(str(original.get('concept',''))+' '+ask)
+            trace['design_skills']=receipt
+            system_prompt=('对当前字幕创作一个新的美术版本。可协同改变HTML、字体/字重/字号层级、字距、图文比例、材质、轮廓和相关动作。'
+                '原始正文和时序归宿主，保留主题身份与明确用户锁；程序默认字体不冻结。只输出完整原格式分节，含APPEARANCE和MOTION_SPEC。'
+                '不添加台词、口号、脚本或网络资源。\n'+MOTION_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
+            user_prompt=('为实际字幕“'+cue_text+'”美术改版。先确定语义重心和静态阅读构图，再设计一次重点动作。'
+                '反馈要求结构变化时不要保留坏框体只调颜色。\n修改要求：'+ask+
+                '\n共同构图建议：'+json.dumps(MATERIAL_DIRECTION,ensure_ascii=False)+'\n'+guidance+
+                '\n改前完整主题：\n'+sections_of(original))
+        user_prompt+='\n必须保留的手工修改与用户锁：'+json.dumps(constraints,ensure_ascii=False)
+        # Text-only providers receive observations as text, never hidden image
+        # attachments or a silent switch to another generation model.
+        from .provider_service import GLOBAL_PROVIDER_SERVICE
+        capabilities=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish').capabilities()
+        image_frames=reference_frames if capabilities.vision else ()
+        trace['reference_pixels_attached']=bool(image_frames)
+        trace['request_prompt']=user_prompt
 
         def beat() -> None:
             flow_state["last_beat"] = time.monotonic()
@@ -2544,18 +2579,17 @@ def refine_web_theme_design(
                         output_stats["last_note"] = now
                         progress(f"CLI 输出：{detail[-120:]}")
 
-            from .web_theme_compiler import REPAIR_SYSTEM
             # The shared provider owns file/stdin transport and model budgets.
             response_text = provider.complete(
                 [
-                    {"role": "system", "content": REPAIR_SYSTEM},
+                    {"role": "system", "content": system_prompt},
                     {"role": "user", "content": ([{'type':'text','text':attempt_prompt}]+[
                         {'type':'image_url','image_url':{'url':'data:image/png;base64,'+__import__('base64').b64encode(Path(frame).read_bytes()).decode('ascii')}}
-                        for frame in reference_frames]) if reference_frames else attempt_prompt},
+                        for frame in image_frames]) if image_frames else attempt_prompt},
                 ],
-                max_tokens=8192,
+                max_tokens=output_tokens,
                 temperature=0.4,
-                timeout=max(.1,min(budget-(time.monotonic()-started),300.0)),
+                timeout=max(.1,min(budget-(time.monotonic()-started),budget if art_revision else 300.0)),
                 cancel_check=guarded_cancel,
                 stage="studio_web_theme_refine",
                 on_stream_event=on_stream_event,
@@ -2574,6 +2608,8 @@ def refine_web_theme_design(
                     request_id=original['id'],repair=repair_metadata,cancel_check=guarded_cancel,
                     event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))['webTheme']
                 parsed['id']=original['id']
+                parsed,restored=enforce_constraints(parsed,constraints)
+                trace['restored_user_intent']=restored
                 _document = WebThemeDocument.from_dict(parsed)
                 if original.get('motionSpec') and not _document.motion_spec:
                     raise WebThemeValidationError('修改不得丢失原GSAP MotionSpec')
@@ -2589,7 +2625,7 @@ def refine_web_theme_design(
                 refined = None
         if refined is None:
             raise AIProviderError(
-                f"修改后的主题两次未通过契约校验：{last_error[:200]}",
+                f"修改后的主题未通过契约校验：{last_error[:200]}",
                 category="schema_validation",
             )
         message = "主题已按修改要求更新。"
@@ -2617,6 +2653,12 @@ def refine_web_theme_design(
         "elapsed_seconds": round(time.monotonic() - started, 3),
     }
     trace["theme_name"] = str((refined or {}).get("name") or "")
+    from .motion_spec_repair import changed_paths
+    from .theme_draft import canonical_theme
+    trace['after_theme']=refined
+    trace['before_hash']=hashlib.sha256(canonical_theme(original).encode('utf8')).hexdigest()
+    trace['after_hash']=hashlib.sha256(canonical_theme(refined or original).encode('utf8')).hexdigest()
+    trace['changed_paths']=changed_paths(original,refined or original)
     trace_path = _persist_ai_design_trace(trace)
     return AIWebThemeSuggestion(
         theme=refined or original,

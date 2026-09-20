@@ -17,6 +17,9 @@ def main():
     p.add_argument('--settings',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     p.add_argument('--service',default='deepseek');p.add_argument('--prompt',default='balatro小丑牌风格')
     p.add_argument('--text',default='收看嗯');p.add_argument('--seconds',type=int,default=1800)
+    p.add_argument('--game-frame',type=Path)
+    p.add_argument('--review-with-agy',action='store_true',help='Explicit separate image reviewer before full animation')
+    p.add_argument('--call-budget',type=int,default=16)
     p.add_argument('--prepare-only',action='store_true',help='Save the exact first request without any network call')
     args=p.parse_args();out=args.output.resolve()
     if not out.is_relative_to(ROOT/'tmp') or out.exists():raise ValueError('Use a fresh repository tmp directory')
@@ -62,9 +65,28 @@ def main():
             record['candidate_states']=e['candidate_states'];save()
             print(json.dumps({'stage':e['name'],'candidate':e['candidate_id'],'elapsed':round(time.monotonic()-started,2)},ensure_ascii=False),flush=True)
     save()
+    if not args.prepare_only:
+        from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+        factory=GLOBAL_PROVIDER_SERVICE.client_for_stage
+        record.update(call_budget=args.call_budget,external_calls=0)
+        def bounded_client(*a,**kw):
+            client=factory(*a,**kw);complete=client.complete
+            def bounded_complete(messages,**options):
+                if record['external_calls']>=args.call_budget:raise ValueError('本轮真实请求预算已用尽，保留现有证据')
+                record['external_calls']+=1;save()
+                return complete(messages,**options)
+            client.complete=bounded_complete
+            return client
+        GLOBAL_PROVIDER_SERVICE.client_for_stage=bounded_client
+    reviewer=None
+    if args.review_with_agy:
+        from review_theme_keyframes import agy_review
+        def reviewer(proof):
+            return agy_review(proof,Path(proof['frames'][0]['path']).parent/'agy-review')
     try:
         result=request_creative_options(project,cue.id,args.prompt,settings,ledger_root=out/'creative',
-            request_id=out.name,stage_event_callback=event,deadline_seconds=args.seconds)
+            request_id=out.name,stage_event_callback=event,deadline_seconds=args.seconds,
+            reference_frames=[str(args.game_frame.resolve())] if args.game_frame else (),keyframe_review=reviewer)
         (out/'concepts.json').write_text(json.dumps(result.concepts,ensure_ascii=False,indent=2),'utf8')
         record.update(status='complete',usable=sum(bool(c.get('motion_preview')) and c.get('technical_status')!='failed' for c in result.concepts),
             candidates=[dict(id=c['id'],name=c['name'],technical=c.get('technical_status','passed'),

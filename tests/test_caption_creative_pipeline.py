@@ -68,7 +68,9 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
     assert saved['status']=='failed' and len(calls)==1 and calls[0][1]['timeout']<=90
     context=saved['creative_context']
     assert 'Cubic 11' in context['bundled_fonts']
-    assert context['material_direction']['motion'] and context['current_feedback']
+    assert context['material_direction']['motion'] and not context['current_feedback']
+    assert saved['historical_feedback_not_applied']['revision_feedback']
+    assert '先无字HTML装置' not in calls[0][0][0]['content']
     sent=calls[0][0][0]['content']
     assert 'backgroundPositionY' in sent and 'repeat' in sent and '实体' in sent
 

@@ -589,3 +589,7 @@ authored_preview复用以原始需求、实际正文、源码、HTML、资源/�
 共享webThemeClock在字体屏障后以无动画的布局值测量一次，再还原动画并用显式局部时间采样，避免短句被墙钟时刻的出场字距污染。极短旧CSS整句降级不会创造字级ASR时间。实际字体诊断通过Chromium平台字体查询，元数据字体名本身不是命中证据。
 
 `authored_repair`将非breathe轨道的正repeat准确定位到单字段，replacement_schema仅允许0；模型补丁仍需逐叶保持其他源码，并保留原失败版本。技术与实际渲染通过、只有非阻断主题建议时允许主动采用；选择记录不改写accepted=false的审美结果。最终935b15a的保存稿恢复/采用/重开/导出证据绑定同一源码70a68bd1…1a85a6，不能冒充最终新生成通过，详见2026-09-20-ai-design-reliable-delivery活动计划。
+
+## 2026-09-20 · 文字主导美术改版
+
+Authored方向沿用六字段，移除自动继承历史单件容器要求；产品skills与请求SHA共同留痕。`data-emphasis`经共享webThemeClock在字体屏障前匹配实际正文，内容不变，换句不匹配时不生成重点；LIVE/档案/Remotion共用。美术改版允许HTML与排字协同变化，技术微调边界保留；明确用户锁及相对生成快照的手工差异由theme_revision_constraints保护。修订应用保留cue外观覆盖和宿主时序/Transform。关键帧先落盘并可选同模型图审，再渲完整动画；图审建议不作采用硬门。详见[ADR0048](../adr/0048-content-bound-emphasis-and-art-revision.md)。

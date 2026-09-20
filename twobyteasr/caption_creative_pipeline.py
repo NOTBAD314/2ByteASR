@@ -286,7 +286,7 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
 
 def request_creative_options(project,cue_id,instruction,settings,*,reference_frames=(),raw_user_prompt=None,
         ledger_root=None,request_id='',cancel_check=None,stage_callback=None,deadline_seconds=None,
-        on_stream_text=None,stage_event_callback=None,**unused):
+        on_stream_text=None,stage_event_callback=None,keyframe_review=None,**unused):
     from .provider_registry import GLOBAL_PROVIDER_REGISTRY
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .studio_project import studio_data_root
@@ -295,7 +295,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     from .web_theme_compiler import parse_object
     from .web_theme_fonts import FONT_FILES
     from .font_system import windows_font_family_names
-    from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY
+    from .caption_material_direction import MATERIAL_DIRECTION, MOTION_DELIVERY, TEXT_EMPHASIS_DELIVERY
     from .design_guidance import load_design_guidance
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
     prefs=CaptionPreferences(detect_install_root()/'docs/design/caption-preferences.json').read()
@@ -304,13 +304,17 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     install=detect_install_root()
     # Old Balatro feedback includes a pixel face and per-candidate art briefs.
     # It must not silently override paper/metal/Minecraft or an unrelated brief.
+    # Historical per-artwork commands are evidence, not standing requirements.
+    # They previously reintroduced three fixed containers on every Balatro ask.
     relevant_history=main_theme(raw)=='Balatro'
-    accepted_history=prefs.get('accepted_history',[]) if relevant_history else []
+    accepted_history=[]
     historical=[(install/p['path'],'accepted-history') for p in accepted_history if p.get('path')]
     ledger=ThemeLedger(ledger_root or studio_data_root()/'logs/creative-themes'/(request_id or uuid.uuid4().hex),raw,
         references=[(p,'current-media') for p in reference_frames]+historical,positive=accepted_history,
         negative=[r for r in prefs.get('trial_runs',[]) if r.get('accepted') is False] if relevant_history else [])
     ledger.value['visibility_policy']='composed-timeline-v2'
+    ledger.value['historical_feedback_not_applied']={k:prefs.get(k,[]) for k in
+        ('accepted_history','revision_feedback','negative_rules')} if relevant_history else {}
     ledger.value['design_skills'] = art_receipt
     cue=next(c for c in project.cues if c.id==cue_id)
     creative=dict(raw_user_prompt=raw,raw_prompt_hash=ledger.value['raw_prompt_hash'],
@@ -319,8 +323,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
         bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
         font_policy='按当前主题选择已打包字体；Cubic 11为像素字体，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
-        current_feedback=prefs.get('revision_feedback',[]) if relevant_history else [],
-        negative_rules=prefs.get('negative_rules',[]) if relevant_history else [],
+        current_feedback=[],negative_rules=[],
         material_direction=MATERIAL_DIRECTION)
     media=getattr(project,'media',None)
     render_settings=getattr(project,'render_settings',{}) or {}
@@ -338,12 +341,13 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
             'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
             'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
-    prompt='为用户创作主题清晰的动态字幕。先确认三份方向说明，再按当前阶段实现指定候选；不要一次写三稿长源码。主题辨识、轮廓、材质与动作因果优先，真实中文始终参与构图。仅输出当前阶段要求的JSON。\n'
+    prompt='为用户创作主题清晰的动态字幕。先用真实正文设计三份方向说明，再按当前阶段实现指定候选；不要一次写三稿长源码。从文字阅读重心和主题共同构图，不能先做设备/徽章/消息容器再把普通字放进去。仅输出当前阶段要求的JSON。\n'
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
+    prompt+='\n语义排字能力：'+TEXT_EMPHASIS_DELIVERY
     prompt+='\n产品设计skills（本次实际加载）：'+art_guidance
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
-    prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，例如 '+canonical({'fontFamily':'"Source Han Sans SC", sans-serif','fontSize':58,'fontWeight':900,'color':'#FFFFFF','strokeColor':'#000000','strokeWidth':3})+'；绝不能为外观描述字符串。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
+    prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，fontFamily为已打包字体栈字符串，fontSize/fontWeight为真实数值；数值由本稿排字决定，不能把示例当固定白字规格。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
     prompt+='\n实现阶段的generated_source.name必须为简短非空字符串，不能再包WebTheme。每阶段以附后的Schema为准。'
     prompt+='\nMotionSpec每个selector使用已有独立单一class，例如.left-line，禁止.a.b复合class；若要独立左右线，给它们不同class名。xPercent/yPercent所有值必须在-100..100内，需要更长扫光可用范围-1920..1920的x像素。'
     prompt+='\nMotionSpec的repeat仅允许在breathe阅读阶段使用；build入场与resolve出场的repeat必须为0或省略。退出余辉用单次显隐/收束轨道，不重复闪烁；保留实际材质与主体。'
@@ -364,11 +368,15 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     ledger.save()
     from .authored_generation import generate_staged
     from .authored_preview import render_candidate_preview
+    from .authored_keyframe_review import same_provider_reviewer
+    from functools import partial
+    reviewer=keyframe_review or same_provider_reviewer(client,selection,cancel_check=cancel_check)
     try:
         return generate_staged(ledger,client,selection,prompt,settings,request_id=request_id or ledger.root.name,
             cancel_check=cancel_check,stage_callback=stage_callback,stage_event_callback=stage_event_callback,
             on_stream_text=on_stream_text,deadline_seconds=deadline_seconds,
-            image_parts=message[1:] if isinstance(message,list) else None,render_candidate=render_candidate_preview)
+            image_parts=message[1:] if isinstance(message,list) else None,
+            render_candidate=partial(render_candidate_preview,keyframe_review=reviewer))
     except Exception as exc:
         from .provider_diagnostics import redact_diagnostics
         import traceback
@@ -435,7 +443,7 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
     from .authored_repair import provider_callbacks
     from .ai_providers import AIProviderError
     prior=ThemeLedger.open(path)
-    if prior.value.get('pipeline')=='authored-stages-1' and prior.value.get('directions'):
+    if prior.value.get('pipeline') in {'authored-stages-1','authored-stages-2'} and prior.value.get('directions'):
         from .authored_generation import generate_staged
         from .authored_preview import render_candidate_preview
         selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
