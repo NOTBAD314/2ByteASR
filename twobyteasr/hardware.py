@@ -13,6 +13,7 @@ from pathlib import Path
 
 from twobyteasr.processes import (
     main_python_executable,
+    python_utf8_command,
     run_hidden_subprocess,
     run_subprocess_with_tree_kill,
     sanitized_child_environment,
@@ -214,7 +215,7 @@ print(marker + json.dumps(result, ensure_ascii=False))
         }
     try:
         completed = run_hidden_subprocess(
-            [interpreter, "-I", "-c", script],
+            python_utf8_command([interpreter, "-I", "-c", script]),
             purpose="PyTorch runtime probe",
             runner=run_subprocess_with_tree_kill,
             capture_output=True,

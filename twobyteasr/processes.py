@@ -154,6 +154,39 @@ def sanitized_child_environment(env: dict[str, str] | None = None) -> dict[str, 
     return child
 
 
+def utf8_worker_environment(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Child env that makes a NON-isolated Python child speak UTF-8.
+
+    Children started without ``-I`` honor ``PYTHONIOENCODING``/``PYTHONUTF8``;
+    setting them explicitly means we never depend on the machine-level
+    environment (a clean Windows install has neither, and ACP=936 machines
+    then emit GBK into a pipe the parent decodes as UTF-8).
+    """
+    child = sanitized_child_environment(env)
+    child["PYTHONIOENCODING"] = "utf-8"
+    child["PYTHONUTF8"] = "1"
+    return child
+
+
+def python_utf8_command(command: Iterable[object]) -> list:
+    """Insert ``-X utf8`` behind the interpreter of a Python child command.
+
+    ``-I`` (isolated mode) implies ``-E`` and therefore IGNORES every
+    ``PYTHON*`` environment variable: on an ANSI-936 Windows the piped child
+    defaults its stdout to GBK while the parent decodes UTF-8, turning all
+    Chinese worker progress into U+FFFD (2026-09-20 MOSS log mojibake).
+    ``-X utf8`` is an explicit interpreter option and survives isolation,
+    so isolated workers MUST get their stdio pinned through argv.
+    """
+    args = [str(item) for item in command]
+    for index, token in enumerate(args):
+        if token == "-I":
+            args[index + 1 : index + 1] = ["-X", "utf8"]
+            return args
+    args[1:1] = ["-X", "utf8"]
+    return args
+
+
 def run_speaker_embed_worker(
     *,
     worker_path: str,
@@ -173,7 +206,7 @@ def run_speaker_embed_worker(
     manifest_path = (work_dir / "manifest.json").resolve()
     output_path = (work_dir / "embeddings.json").resolve()
     manifest_path.write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
-    command = [
+    command = python_utf8_command([
         str(Path(main_python).resolve()),
         "-I",
         str(Path(worker_path).resolve()),
@@ -181,7 +214,7 @@ def run_speaker_embed_worker(
         str(manifest_path),
         "--output",
         str(output_path),
-    ]
+    ])
     completed = run_hidden_subprocess(
         command,
         purpose="ECAPA speaker embeddings",
@@ -191,7 +224,7 @@ def run_speaker_embed_worker(
         errors="replace",
         timeout=900,
         cwd=str(Path(main_python).resolve().parent),
-        env=sanitized_child_environment(),
+        env=utf8_worker_environment(),
         shell=False,
     )
     tail = ((completed.stderr or "") + (completed.stdout or ""))[-600:]
@@ -630,7 +663,9 @@ __all__ = [
     "main_python_executable",
     "popen_hidden_subprocess",
     "process_action_scope",
+    "python_utf8_command",
     "run_hidden_subprocess",
     "run_subprocess_with_tree_kill",
     "stop_process_tree",
+    "utf8_worker_environment",
 ]

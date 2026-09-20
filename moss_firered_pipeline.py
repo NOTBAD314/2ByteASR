@@ -28,8 +28,10 @@ from twobyteasr.asr_schema import (
 
 from twobyteasr.processes import (
     hidden_subprocess_kwargs,
+    python_utf8_command,
     sanitized_child_environment,
     stop_process_tree,
+    utf8_worker_environment,
 )
 from twobyteasr.runtime import get_runtime_context
 from twobyteasr.service import CancelledError
@@ -849,13 +851,18 @@ def _run_streaming_worker(
     abort_event=None,
     line_prefix="",
 ):
+    # 所有走本函数的 worker 都以 `-I`（隔离模式）启动：隔离模式隐含 -E、
+    # 无视 PYTHON* 环境变量，ACP=936 的机器上子进程会把中文进度按 GBK 写进
+    # 管道（2026-09-20 运行日志乱码实录）。-X utf8 是显式解释器选项，在
+    # -I 下依然生效，因此在这里统一钉住子进程 stdio 编码。
+    command = python_utf8_command(command)
     # Python 3.12 子进程的 stdout 接到 PIPE 后会回落到 Windows 本地代码页；
-    # 主进程按 UTF-8 解码时就会把中文进度替换成问号/�。显式固定双方编码。
+    # 主进程按 UTF-8 解码时就会把中文进度替换成问号/�。注意 -I 会忽略全部
+    # PYTHON* 环境变量（隐含 -E），因此必须用 -X utf8 这个显式解释器选项
+    # 固定子进程 stdio 编码，环境变量只对无 -I 的子进程有意义。
     # P8C-R3.1: 剥离冻结宿主遗留的 PYTHONHOME/PYTHONPATH/_MEIPASS2，
     # 否则外部 venv python 无法启动（No module named 'encodings'）。
-    worker_env = sanitized_child_environment()
-    worker_env["PYTHONIOENCODING"] = "utf-8"
-    worker_env["PYTHONUTF8"] = "1"
+    worker_env = utf8_worker_environment()
     # P8C-R3.1: 子进程 CWD 绝不能是打包安装根——dist 根带有 GUI 的 cp310
     # .pyd，外部 venv python 的 sys.path[0]=''（CWD 搜索）会加载到它们并报
     # "Module use of python310.dll conflicts"。用解释器自己的 Scripts 目录。
@@ -2254,6 +2261,7 @@ def detect_firered_vad(audio, legacy):
             purpose="FireRedVAD worker",
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             timeout=1800,
+            env=utf8_worker_environment(),
         )
         if completed.returncode != 0:
             stderr_tail = (completed.stderr or completed.stdout or "")[-1200:].strip()
@@ -3547,13 +3555,13 @@ def review_disputes_with_firered_llm(segments, shared_audio, legacy):
                 json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
             )
             process = subprocess.Popen(
-                [paths["firered_llm_python"], "-I", paths["firered_llm_worker"], "--manifest", manifest_path, "--output", output_path, "--model-dir", paths["firered_llm"]],
+                python_utf8_command([paths["firered_llm_python"], "-I", paths["firered_llm_worker"], "--manifest", manifest_path, "--output", output_path, "--model-dir", paths["firered_llm"]]),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                env=sanitized_child_environment(),
+                env=utf8_worker_environment(),
                 cwd=os.path.dirname(paths["firered_llm_python"]) or None,
                 **hidden_subprocess_kwargs(),
             )

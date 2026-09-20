@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 
 from twobyteasr.processes import (
     popen_hidden_subprocess,
+    python_utf8_command,
     sanitized_child_environment,
     stop_process_tree,
 )
@@ -295,7 +296,9 @@ def _run_probe_process(role, contract, *, interpreter=None):
     # CWD is pinned to the project/install root for the same reason ('' in
     # sys.path resolves extensions from the CWD). It must never be the
     # external interpreter's Scripts/site-packages tree.
-    command = [python_executable, "-I", probe_script]
+    # -I 隐含 -E、无视 PYTHON* 环境变量：-X utf8 钉住探测子进程 stdio，
+    # 防止 ACP=936 机器上中文错误文本按 GBK 落管道、父进程按 UTF-8 误读。
+    command = python_utf8_command([python_executable, "-I", probe_script])
     probe_cwd = project_root() if not getattr(sys, "frozen", False) else install_root()
     try:
         process = popen_hidden_subprocess(

@@ -172,8 +172,10 @@ print("__2BYTEASR_MODEL_PROBE__" + json.dumps(result, ensure_ascii=False))
         else Path(__file__).resolve().parents[1]
     )
     try:
+        from twobyteasr.processes import python_utf8_command
+
         completed = subprocess.run(
-            [runtime, "-I", "-c", script],
+            python_utf8_command([runtime, "-I", "-c", script]),
             capture_output=True,
             text=True,
             encoding="utf-8",
