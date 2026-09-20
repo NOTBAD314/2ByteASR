@@ -320,6 +320,22 @@ def record_structured_output_failure(
     return category
 
 
+def _log_ai_request(*, stage, provider, model, mode) -> None:
+    """Console-visible request marker (never secrets).
+
+    Lets the run log answer "did the request dial the model the UI showed?"
+    (2026-09-20 DeepSeek vision-exp incident); pairs with AI_CONFIG_SAVED.
+    """
+    try:
+        print(
+            f"[AI_REQUEST] stage={stage or 'unknown'} provider={provider or 'custom'} "
+            f"model={model or ''} mode={mode}",
+            flush=True,
+        )
+    except Exception:
+        pass
+
+
 def post_chat_completion(
     messages,
     *,
@@ -345,6 +361,7 @@ def post_chat_completion(
     cancel_check=None,
     _total_deadline=None,
 ):
+    _log_ai_request(stage=stage, provider=provider, model=model, mode=request_mode)
     if request_diagnostics is not None:
         from .asr_http_transport import complete
         return complete(messages, model=model, api_key=api_key, url=url,
@@ -789,6 +806,7 @@ def post_responses(
     """Call the OpenAI Responses API and return its final text output."""
     import requests
 
+    _log_ai_request(stage=stage, provider=provider, model=model, mode="responses")
     if not api_key:
         record_llm_invocation(
             stage=stage, provider=provider, model=model, base_url=base_url,

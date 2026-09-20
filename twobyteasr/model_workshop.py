@@ -2841,7 +2841,14 @@ class ModelDownloadDialog(QDialog):
                 self._handle_progress_line(line.rstrip("\r"))
             self.log.moveCursor(QTextCursor.MoveOperation.End)
             self.log.insertPlainText(decoded)
+            # 下载 URL 行很长：ensureCursorVisible 会把无折行日志横向带到
+            # 行尾（与运行日志同族问题）。光标停回行首后再 ensure，纵向
+            # 依然追尾、横向落在第 0 列；再显式钉住左缘兜底。
+            self.log.moveCursor(QTextCursor.MoveOperation.StartOfLine)
             self.log.ensureCursorVisible()
+            from .ui import keep_log_view_at_left
+
+            keep_log_view_at_left(self.log)
 
     def _handle_progress_line(self, line: str):
         # Structured file marker emitted by downloaders: reveals the real filename immediately

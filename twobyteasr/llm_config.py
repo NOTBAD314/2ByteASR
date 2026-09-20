@@ -55,11 +55,9 @@ AI_SERVICE_SPECS = {
         "label": "DeepSeek API", "transport": "openai_compatible",
         "provider": "deepseek", "base_url": "https://api.deepseek.com/v1",
         # Registry fallback only. Live Studio selectors merge the provider's
-        # own /models listing (discover_models) on top of this list. The
-        # vision model id carries the server-side `-exp` suffix; dropping it
-        # makes every vision request fail with model-not-exist.
+        # own /models listing (discover_models) on top of this list.
         "model": "deepseek-v4-flash",
-        "models": ("deepseek-v4-flash", "deepseek-v4-pro", "deepseek-v4-flash-vision-exp"),
+        "models": ("deepseek-v4-flash", "deepseek-v4-pro"),
         "capabilities": ("text", "vision", "structured_output"),
     },
     "openai": {
@@ -441,6 +439,18 @@ ACTIVE_SERVICE_KEY = "ai_service"
 PROFILES_KEY = "provider_profiles"
 PROFILE_FIELDS = ("base_url", "model", "protocol")
 
+# 下线模型的墓碑集合：服务端已删除/永久失效的模型 id。任何运行时解析都
+# 不得把它当成可调用模型（2026-09-20 实录：识别方案快照里的
+# deepseek-v4-flash-vision-exp 每次启动被回灌，任务实际调用死模型）。
+# 只允许出现在：用户磁盘上的历史值（读取时拦截）、测试 fixture。
+RETIRED_MODEL_IDS = frozenset({
+    "deepseek-v4-flash-vision-exp",
+})
+
+
+def model_is_retired(model: object) -> bool:
+    return str(model or "").strip().casefold() in RETIRED_MODEL_IDS
+
 
 _KNOWN_MODEL_PREFIXES = {
     "deepseek": ("deepseek-",),
@@ -494,7 +504,7 @@ def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
     profile = normalize_provider_profile(profiles.get(service_id, {}))
     values: list[str] = []
     configured = profile.get("model", "")
-    if configured and not _model_is_cross_provider(service_id, configured):
+    if configured and not _model_is_cross_provider(service_id, configured) and not model_is_retired(configured):
         values.append(configured)
     discovered, _ = discovered_service_models(service_id)
     values.extend(discovered or tuple(str(item).strip() for item in spec.get("models", ()) if str(item).strip()))
@@ -549,12 +559,24 @@ def normalize_provider_profile(profile: dict) -> dict:
 
 
 def resolved_service_values(settings: dict, service_id: str) -> dict:
-    """Profile-over-spec endpoint values for one service (no global writes)."""
+    """Profile-over-spec endpoint values for one service (no global writes).
+
+    A configured model in the RETIRED tombstone never resolves: the value
+    falls through to the catalog/spec default so the request path can never
+    dial a server-side-dead model. The UI surfaces the retirement via
+    ``model_is_retired`` on the raw profile instead of a magic value here.
+    """
     spec = AI_SERVICE_SPECS.get(service_id, AI_SERVICE_SPECS["custom"])
     profile = normalize_provider_profile(get_provider_profiles(settings).get(service_id, {}))
     catalog = service_model_catalog(settings, service_id)
     configured_model = profile.get("model", "")
-    model = configured_model if configured_model and not _model_is_cross_provider(service_id, configured_model) else ""
+    model = (
+        configured_model
+        if configured_model
+        and not _model_is_cross_provider(service_id, configured_model)
+        and not model_is_retired(configured_model)
+        else ""
+    )
     model = model or (str(spec.get("model") or "") if str(spec.get("transport")) != "openai_compatible"
                       else (catalog[0] if catalog else ""))
     return {
@@ -586,7 +608,8 @@ def active_service_values(settings: dict, *, stage: str = "polish") -> dict:
             or flat_base != normalize_base_url(str(AI_SERVICE_SPECS.get(service_id, {}).get("base_url") or ""))
         ):
             values["base_url"] = flat_base
-        if flat_model and not leaked and not _model_is_cross_provider(service_id, flat_model):
+        if flat_model and not leaked and not _model_is_cross_provider(service_id, flat_model) \
+                and not model_is_retired(flat_model):
             values["model"] = flat_model
         values["models"] = list(service_model_catalog(settings, service_id))
     return values
@@ -730,6 +753,10 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     provider = str(models.get(f"{prefix}_provider", "bailian") or "bailian")
     base_url = normalize_base_url(models.get(f"{prefix}_base_url", ""))
     model = str(models.get(f"{prefix}_model", "") or "").strip()
+    if model_is_retired(model):
+        # 平铺字段也可能残留已下线模型（历史保存值）。运行时绝不允许拨号
+        # 墓碑模型：清空让后续 active-profile 解析回落到默认/可用模型。
+        model = ""
     protocol = str(models.get(f"{prefix}_protocol", "auto") or "auto").strip()
     if protocol == "auto":
         protocol = "responses" if provider == "openai" else "openai_compatible_chat"
@@ -780,8 +807,14 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
 
 
 def validate_endpoint(endpoint: dict, label: str = "大模型") -> None:
-    if not str(endpoint.get("model", "")).strip():
+    model = str(endpoint.get("model", "")).strip()
+    if not model:
         raise RuntimeError(f"{label}缺少模型名称。请在 AI 模型与密钥中完成配置。")
+    if model_is_retired(model):
+        raise RuntimeError(
+            f"{label}选择的模型 {model} 已不可用（服务商已下线）。"
+            "请重新选择当前可用模型后保存。"
+        )
     base_url = str(endpoint.get("base_url", ""))
     validate_transport_url(base_url, label)
     if not str(endpoint.get("api_key", "")).strip():

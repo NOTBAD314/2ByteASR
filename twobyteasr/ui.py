@@ -50,6 +50,7 @@ from PySide6.QtGui import (
     QPixmap,
     QPalette,
     QRegion,
+    QTextCursor,
     QTextOption,
 )
 from PySide6.QtWidgets import (
@@ -150,9 +151,12 @@ from twobyteasr.llm_config import (
     delete_api_key_for,
     endpoint_from_settings,
     get_active_service,
+    get_provider_profiles,
     fetch_openai_compatible_models,
     get_cached_models,
+    model_is_retired,
     normalize_base_url,
+    normalize_provider_profile,
     resolved_service_values,
     service_model_catalog,
     responses_url,
@@ -979,6 +983,46 @@ class SignalTextStream:
                     pass
 
 
+def keep_log_view_at_left(edit) -> None:
+    """Pin a runtime log view's horizontal scrollbar to the left edge.
+
+    Manual horizontal scrolling stays possible: this is only called right
+    after a programmatic content change, never on user input.
+    """
+    bar = edit.horizontalScrollBar()
+    if bar is not None:
+        bar.setValue(bar.minimum())
+
+
+def append_log_html_keep_left(edit, fragment: str) -> None:
+    """Append one log block, keep vertical tail-follow AND the left edge.
+
+    QTextEdit.append() parks the text cursor at the END of the appended
+    block. Under NoWrap, any later ensureCursorVisible() pass (page reveal,
+    details-row expand, window resize) scrolls the view to the far right of
+    a long line — the 2026-09-10s run-signature lines made the completion
+    log open showing only line tails. Park the cursor at the line start so
+    every layout pass lands on column 0, then pin both scrollbars
+    explicitly: horizontal to the minimum, vertical to the tail.
+    """
+    edit.append(fragment)
+    cursor = edit.textCursor()
+    cursor.movePosition(
+        QTextCursor.MoveOperation.StartOfLine, QTextCursor.MoveMode.MoveAnchor
+    )
+    edit.setTextCursor(cursor)
+    vertical = edit.verticalScrollBar()
+    if vertical is not None:
+        vertical.setValue(vertical.maximum())
+    keep_log_view_at_left(edit)
+
+
+def set_log_html_keep_left(edit, html_text: str) -> None:
+    """Replace the whole log (task reload/completion fill) from the left."""
+    edit.setHtml(html_text)
+    keep_log_view_at_left(edit)
+
+
 def _active_theme_definition():
     """Theme tokens for locally-styled runtime widgets (never warm literals)."""
     from twobyteasr.theme_manager import theme_key
@@ -1627,6 +1671,13 @@ class EndpointEditor(QFrame):
         self.discover_models_button.setToolTip("后台获取模型列表；不支持时仍可手动输入")
         model_row.addWidget(self.discover_models_button)
         model_form.addRow(self.model_label, model_row)
+        # 已下线模型的显式提示位：不静默换模型，也绝不把墓碑 id 当正常选项。
+        self.model_warning = QLabel()
+        self.model_warning.setObjectName("fieldHint")
+        self.model_warning.setWordWrap(True)
+        self.model_warning.setStyleSheet("color:#f2c66d;")
+        self.model_warning.hide()
+        model_form.addRow(self.model_warning)
         layout.addLayout(model_form)
         layout.addWidget(section_label("Capabilities"))
         layout.addWidget(self.capabilities_host)
@@ -1656,6 +1707,9 @@ class EndpointEditor(QFrame):
         # remember last resolved provider+url to avoid wiping typed key on focus changes
         self._last_key_scope = (str(prov), str(burl))
         self._service_changed(initial=True)
+        self._refresh_model_retirement_warning(restored_service)
+        # 用户手动改选模型即视为对"重新选择"警告的回应；保存后旧值移除。
+        self.model.currentTextChanged.connect(lambda *_: self.model_warning.hide())
         for signal in (
             self.base_url.textChanged,
             self.key.textChanged,
@@ -1664,6 +1718,27 @@ class EndpointEditor(QFrame):
         ):
             signal.connect(self._queue_model_discovery)
         self.refresh_theme_palette()
+
+    def _refresh_model_retirement_warning(self, service_id: str = "") -> None:
+        """已下线模型的显式告知：编辑器回落默认，但绝不静默沿用墓碑 id。"""
+        service_id = str(service_id or getattr(self, "_active_service_id", "") or "custom")
+        profile = normalize_provider_profile(
+            get_provider_profiles(self._settings_ref).get(service_id, {})
+        )
+        stored = profile.get("model", "")
+        if not stored:
+            flat_prefix = self.stage if self.stage in {"polish", "group"} else "polish"
+            stored = str(
+                self._settings_ref.get("models", {}).get(f"{flat_prefix}_model", "") or ""
+            ).strip()
+        if model_is_retired(stored):
+            self.model_warning.setText(
+                f"此前选择的模型 {stored} 已不可用，请从当前可用模型中重新选择；"
+                "保存新选择后旧值会被移除。"
+            )
+            self.model_warning.show()
+        else:
+            self.model_warning.hide()
 
     @staticmethod
     def _service_for_settings(transport: str, provider: str, base_url: str) -> str:
@@ -1724,6 +1799,7 @@ class EndpointEditor(QFrame):
             self._last_key_scope = (provider, values["base_url"])
             self.refresh_secret_status()
             self._queue_model_discovery()
+        self._refresh_model_retirement_warning(service_id)
         self.model.setPlaceholderText("默认模型" if not is_api else "模型名称")
         self.login_button.setText("打开官方 Codex 登录" if service_id == "codex_cli" else "打开 Google 登录" if service_id == "antigravity" else "管理 Grok 登录")
         self.logout_button.setVisible(service_id == "codex_cli")
@@ -1962,13 +2038,25 @@ class EndpointEditor(QFrame):
         self.model.clear()
         self.model.addItems([str(item) for item in models])
         if current:
+            # 刷新列表绝不悄悄改选择：saved model 仍存在 → 原样保留；
+            # 已不存在 → 保留文本但明确提示需要确认（Test 3/4）。
             self.model.setCurrentText(current)
         elif models:
             self.model.setCurrentIndex(0)
         self.model.blockSignals(False)
+        self._refresh_model_retirement_warning()
         self.discover_models_button.setEnabled(True)
-        self.status.setObjectName("statusGood")
-        self.status.setText(f"已发现 {len(models)} 个模型 · 可搜索选择或手动输入")
+        discovered = [str(item).strip() for item in models]
+        if current and discovered and current not in discovered:
+            self.status.setObjectName("statusWarn")
+            self.status.setText(
+                f"已发现 {len(models)} 个模型 · 当前所选不在最新列表中，请确认后保存"
+            )
+        else:
+            self.status.setObjectName("statusGood")
+            self.status.setText(f"已发现 {len(models)} 个模型 · 可搜索选择或手动输入")
+        self.status.style().unpolish(self.status)
+        self.status.style().polish(self.status)
         self.model.showPopup()
 
     def _model_discovery_failed(self, message: str) -> None:
@@ -2316,6 +2404,19 @@ def persist_ai_configuration(
     live_runtime = getattr(legacy, "RUNTIME_SETTINGS", None)
     if isinstance(live_runtime, dict):
         GLOBAL_PROVIDER_REGISTRY.bind(live_runtime)
+    # 结构化留痕（绝不含密钥）：对照 UI 展示值与磁盘/运行时实际生效值。
+    try:
+        print(
+            "[AI_CONFIG_SAVED] "
+            f"service={active_service or 'custom'} "
+            f"provider={group.get('provider', '')} "
+            f"model={group.get('model', '')} "
+            f"polish_model={polish.get('model', '')} "
+            f"unified={int(bool(unified))} use_ai_grouping={int(use_ai_grouping)}",
+            flush=True,
+        )
+    except Exception:
+        pass
     return {"models": models, "missing_keys": tuple(missing_keys)}
 
 
@@ -6338,12 +6439,18 @@ class MainWindow(QWidget):
             # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
             self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
             # llm 开关/断句模型引用恢复（此前为死字段：保存了但从不恢复）。
+            # 已下线模型（墓碑）不再回灌——那正是 vision-exp 反复复活的
+            # 根因链：方案快照存旧值 → 启动回灌 → 运行前自动保存固化。
             if hasattr(self, "ai_grouping") and bool(profile.llm_enabled) != self.ai_grouping.isChecked():
                 self.ai_grouping.setChecked(bool(profile.llm_enabled))
-            if getattr(profile, "llm_config_ref", ""):
-                model_index = self.group_editor.model.findText(profile.llm_config_ref)
+            retired_ref = ""
+            profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
+            if profile_ref and not model_is_retired(profile_ref):
+                model_index = self.group_editor.model.findText(profile_ref)
                 if model_index >= 0 and model_index != self.group_editor.model.currentIndex():
                     self.group_editor.model.setCurrentIndex(model_index)
+            elif profile_ref:
+                retired_ref = profile_ref
             settings = self.legacy.RUNTIME_SETTINGS
             settings.setdefault("glossary", {})["enabled_glossary_ids"] = list(profile.glossary_ids)
             settings["glossary"]["enable_domain_terms"] = bool(profile.glossary_ids)
@@ -6370,6 +6477,14 @@ class MainWindow(QWidget):
         self._refresh_glossary_chips()
         self._refresh_asr_summary()
         self._refresh_workshop_after_asr_change()
+        if retired_ref and hasattr(self, "ai_save_status"):
+            self.ai_save_status.setObjectName("statusWarn")
+            self.ai_save_status.setText(
+                f"方案中的断句模型 {retired_ref} 已不可用；已保留当前全局选择，"
+                "重新选择并保存后将更新方案。"
+            )
+            self.ai_save_status.style().unpolish(self.ai_save_status)
+            self.ai_save_status.style().polish(self.ai_save_status)
         self.profile_recommendation.setText(
             translate("已应用：", getattr(self, "_ui_language", current_language())) + profile.name
         )
@@ -7949,6 +8064,25 @@ class MainWindow(QWidget):
         self.group_editor._key_state = "unchanged"
         self.polish_editor.refresh_secret_status()
         self.group_editor.refresh_secret_status()
+        # 方案书签同步：保存 AI 配置是唯一权威写入时刻。不同步的话，识别
+        # 方案快照里的旧 llm_config_ref 会在下次启动/切方案时把已保存的
+        # 模型选择覆盖回去（vision-exp 反复复活的第二环）。
+        try:
+            current_profile = getattr(self, "current_project_profile", None)
+            if current_profile is not None:
+                saved_ref = str(self.group_editor.model.currentText() or "").strip()
+                if saved_ref and (
+                    str(current_profile.llm_config_ref) != saved_ref
+                    or bool(current_profile.llm_enabled) != self.ai_grouping.isChecked()
+                ):
+                    current_profile = self.profile_store.update(
+                        current_profile.id,
+                        llm_config_ref=saved_ref,
+                        llm_enabled=self.ai_grouping.isChecked(),
+                    )
+                    self.current_project_profile = current_profile
+        except Exception:
+            pass
         self._refresh_ai_summary()
         missing = result["missing_keys"]
         language = getattr(self, "_ui_language", current_language())
@@ -8434,12 +8568,10 @@ class MainWindow(QWidget):
         else:
             color, background = "#edf0e9", "transparent"
         safe = html.escape(compact).replace(" ", "&nbsp;")
-        self.console_log.append(
+        append_log_html_keep_left(
+            self.console_log,
             f'<div style="color:{color}; background:{background}; margin:1px 0; '
-            f'padding:2px 4px; white-space:pre;">{safe}</div>'
-        )
-        self.console_log.verticalScrollBar().setValue(
-            self.console_log.verticalScrollBar().maximum()
+            f'padding:2px 4px; white-space:pre;">{safe}</div>',
         )
 
     def _refresh_progress_cards(self):
@@ -8804,7 +8936,7 @@ class MainWindow(QWidget):
             self.result_task_selector.blockSignals(False)
             self._select_completion_task(0)
             self.open_subtitle_result_button.setVisible(False)
-        self.result_console.setHtml(self.console_log.toHtml())
+        set_log_html_keep_left(self.result_console, self.console_log.toHtml())
         apply_ui_language(self, getattr(self,"_ui_language","zh"))
         # Completion can also be exercised by guard-level tests that build a
         # deliberately minimal MainWindow shell without the full page stack.
@@ -8859,7 +8991,7 @@ class MainWindow(QWidget):
             f'<div style="background:{error_theme.danger_soft}; border-left:4px solid {error_theme.danger}; '
             f'padding:10px; border-radius:7px;"><b>启动失败</b><br>{html.escape(message)}</div>'
         )
-        self.result_console.setHtml(self.console_log.toHtml())
+        set_log_html_keep_left(self.result_console, self.console_log.toHtml())
         if getattr(self, "_studio_recognition_context", None):
             self.studio_page.fail_recognition_runtime(message)
             return
@@ -9564,7 +9696,7 @@ def _preview(screenshot_path: str, state: str = "settings") -> int:
         window._append_console_line("[完成] 断句：35 条，中位 5 字/1.22 秒。")
         window._append_console_line("[阶段 11/11] 写入剪映文稿、总SRT与分轨SRT（磁盘）")
         window._append_console_line("[文件完成 1/1] 168.4秒")
-        window.result_console.setHtml(window.console_log.toHtml())
+        set_log_html_keep_left(window.result_console, window.console_log.toHtml())
     elif state in {
         "workshop",
         "workshop-api",
