@@ -88,6 +88,13 @@ def test_real_render_diagnostic_repairs_only_one_new_version(tmp_path):
     assert (tmp_path/'candidates/A/v1/provider-original.txt').is_file()
     assert (tmp_path/'candidates/A/v2/provider-original.txt').is_file()
     assert client.calls[2][1]['input_scope']['kind']=='render_repair'
+    repair_text=client.calls[2][0][0]['content']
+    assert 'isolated test' not in repair_text
+    assert 'actual long text clipped' in repair_text
+    from twobyteasr.provider_input_budget import prepare_input
+    _,report=prepare_input(client.calls[2][0],schema=client.calls[2][1]['json_schema'],
+        max_tokens=32000,operation='generate',scope=client.calls[2][1]['input_scope'])
+    assert report['passed']
 
 def test_shared_renderer_failure_never_asks_model_to_redesign(tmp_path):
     rows,directions=fixture();client=Client([directions,*[r['generated_source'] for r in rows]])

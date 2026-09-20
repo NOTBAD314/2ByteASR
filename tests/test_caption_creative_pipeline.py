@@ -15,7 +15,8 @@ def review(ledger):
     paths=[]
     for index in range(5):
         path=ledger.root/f'frame-{index}.png';path.write_bytes(b'actual-test-fixture'+bytes([index]));paths.append(path)
-    for ident in 'ABC':ledger.record_preview(ident,paths,dict(pixels_inspected=True,scores=dict(theme=8,color=8,material=8,composition=8,typography=8),reviewer='test fixture'))
+    for ident in 'ABC':ledger.record_preview(ident,paths,dict(pixels_inspected=True,accepted=True,
+        notes='Fixture review binds five actual files',reviewer='test fixture'))
     return paths
 
 def test_authored_dom_survives_and_three_different_structures(tmp_path):
@@ -125,7 +126,7 @@ def test_rejected_peers_are_retained_but_cannot_be_selected(tmp_path):
     design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
     with pytest.raises(ValueError,match='所选候选违反核心要求'):resume_authored(design,'')
     for ident in 'AC':
-        ledger.record_preview(ident,paths,dict(accepted=False,blocking=True,pixels_inspected=True,notes='不可读',
+        ledger.record_preview(ident,paths,dict(accepted=False,blocking=True,pixels_inspected=True,notes='不可读',reviewer='test fixture',
             scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
     with pytest.raises(ValueError,match='暂无可采用候选'):reviewed_concepts(result.concepts)
 
@@ -154,6 +155,20 @@ def test_explicit_user_choice_needs_no_fabricated_external_score(tmp_path):
     assert row['visual_review']['user_approval'] and 'scores' not in row['visual_review']
     design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
     with pytest.raises(ValueError,match='所选候选尚无真实预览'):resume_authored(design,'')
+
+
+def test_qualitative_art_concerns_preserve_voluntary_adoption_without_scores(tmp_path):
+    ledger,result=authored(tmp_path);frames=review(ledger)
+    for ident in 'ABC':
+        ledger.record_preview(ident,frames,dict(accepted=False,blocking=False,pixels_inspected=True,
+            reviewer='actual reviewer',notes='闭合底板过大，装饰脱离正文；美术未达目标，技术预览可用'))
+    assert reviewed_concepts(result.concepts)
+    assert not any(r['visual_review']['accepted'] for r in ledger.value['candidates'])
+    design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
+    assert resume_authored(design,'')
+    with pytest.raises(ValueError,match='实际看图'):
+        ledger.record_preview('B',frames,dict(accepted=True,pixels_inspected=False,
+            reviewer='model',notes='score alone',scores=dict(theme=10)))
 
 
 def test_saved_response_revalidates_retained_source_without_new_generation(tmp_path,monkeypatch):

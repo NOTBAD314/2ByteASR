@@ -300,8 +300,9 @@ def start(window, out):
                     response_provider=original.get('provider'), response_model=original.get('model')))
             manifest['manifest_hash'] = digest(canonical(manifest))
             manifest['review_instructions'] = ('Inspect every candidate image before writing review.json with manifest_hash, selected_id, '
-                'and candidates: [{id, pixels_inspected: true, reviewer, notes, scores: {theme,color,material,composition,typography}}]. '
-                'Record actual observations and scores; a rejected candidate must not be marked passed.')
+                'and candidates: [{id, pixels_inspected: true, reviewer, notes, accepted, blocking}]. '
+                'Record concrete observations. Scores are optional and never an adoption threshold. '
+                'Aesthetic concerns do not imply blocking; a rejected design must not be marked accepted.')
             write('review-needed.json', manifest)
             concept_dialog=getattr(drafts,'_concept_dialog',None)
             if concept_dialog is not None:concept_dialog.grab().save(str(out/'direction-cards.png'))

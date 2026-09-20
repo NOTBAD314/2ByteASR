@@ -90,13 +90,13 @@ class ThemeLedger:
         if previous!=row['rendered_preview_hash']:row.pop('visual_review',None)
         row['rendered_previews']=frames
         if review is not None:
-            scores=review.get('scores',{})
-            accepted=review.get('accepted',scores.get('theme',0)>=8)
+            # Scores are retained as optional historical evidence only. A
+            # qualitative review must not invent numbers to allow adoption.
+            accepted=review.get('accepted') is True
             user_choice=review.get('user_approval') is True and review.get('reviewer')=='local-user'
-            if (accepted and not user_choice and scores.get('theme',0)<8 or not review.get('pixels_inspected')
-                    or not user_choice and not all(k in scores for k in ('color','material','composition','typography'))):
-                raise ValueError('主题服从低于8或没有实际看图，候选不得展示')
-            if not accepted and not str(review.get('notes','')).strip():raise ValueError('拒绝候选需要保留实际看图原因')
+            if not review.get('pixels_inspected') or not str(review.get('reviewer','')).strip():
+                raise ValueError('视觉记录需要实际看图与具名审核者')
+            if not str(review.get('notes','')).strip():raise ValueError('视觉记录需要具体画面观察')
             row['visual_review']=dict(review,accepted=bool(accepted),user_approval=user_choice,preview_hash=row['rendered_preview_hash'])
         self.stage('rendered_preview',{'theme':self.value['theme'],'frames':frames},candidate_id=candidate_id)
         self.save()
@@ -120,7 +120,7 @@ def reviewed_concepts(concepts,*,raw_user_prompt=None,allow_partial=False):
         review=row.get('visual_review',{})
         frames=row.get('rendered_previews',[])
         if not frames:continue
-        accepted=review.get('accepted',review.get('scores',{}).get('theme',0)>=8)
+        accepted=review.get('accepted') is True
         if len(frames)<5 or (review and (not review.get('pixels_inspected') or not accepted and not review.get('notes'))):
             raise ValueError('预览已保存，尚待实际看图审核；未开放方向选择')
         hashes=[reference_record(f['path'],'preview')['sha256'] for f in frames]

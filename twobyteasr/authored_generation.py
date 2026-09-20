@@ -13,6 +13,25 @@ import jsonschema
 
 STAGED_VERSION='authored-stages-2'
 
+
+def render_repair_message(ledger, direction, theme, evidence):
+    """Send one source and relevant runtime facts, without repeating ideation."""
+    from .caption_creative_pipeline import canonical
+    from .caption_material_direction import MOTION_DELIVERY,TEXT_EMPHASIS_DELIVERY
+    context=ledger.value.get('creative_context',{})
+    return ('仅修复当前候选的实际试渲问题，保持已选主题、形体、配色和动作意图。'
+        '只返回完整修复后的WebTheme对象，不带candidate包装。原稿已通过结构检查；'
+        '不要删材质/动效来过检查，不重做其他候选。正文不增删，时间和作用范围不变。'
+        '长句在安全宽度换行，1920×1080与960×540须同比例；参考像素用'
+        '--design-px:calc(100vh / 1080)和calc(N * var(--design-px))。'
+        '字体使用var(--wt-font)/var(--wt-size)，静态定位层与动作层分开。'
+        '保留HTML白名单与实际class对应，不引入网络/文件/脚本资源；舞台由宿主提供。'
+        '错误来自实际渲染，路径仅为证据；未附像素不能声称看过。\n原始要求：'+ledger.value['raw_user_prompt']+
+        '\n本句与范围：'+canonical({k:context.get(k) for k in ('subtitle_text','project_context','font_policy','bundled_fonts')})+
+        '\n检查：'+canonical(evidence)+'\n设计说明：'+canonical({k:v for k,v in direction.items() if k!='generated_source'})+
+        '\n原稿（仅此一份）：'+canonical(theme)+'\n'+MOTION_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
+
+
 def candidate_source(parsed, ident, ledger):
     """Accept only unambiguous known envelopes; never choose among peers."""
     from .theme_metadata import normalize_theme_input
@@ -198,12 +217,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                             version.save()
                             schema=AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['properties']['generated_source']
                             fixed=call('修复方向 '+ident+' 的真实渲染',version.root,schema,
-                                prompt+'\n仅修复当前候选的实际试渲问题，保持已选主题、形体、配色和动作意图。'
-                                '不要删除材质和动效来过检查。长句应在正文容器中换行，字幕内容和时长不可改。'
-                                '只返回修复后的WebTheme对象。错误来自实际渲染，并非视觉模型评价；'
-                                '路径只作证据记录，未附像素时不要声称看过。\n检查：'+canonical(repair_context)+
-                                '\n设计说明：'+canonical({k:v for k,v in row.items() if k!='generated_source'})+
-                                '\n原稿：'+canonical(concept['authored_theme'])+'\n本阶段仅返回以下WebTheme对象，禁止candidates包装：'+canonical(schema),max_tokens=tokens,
+                                render_repair_message(ledger,row,concept['authored_theme'],repair_context),max_tokens=tokens,
                                 scope={'kind':'render_repair','candidate_ids':[ident],'version':2})
                             proposed=copy.deepcopy(rows)
                             proposed[index]['generated_source']=candidate_source(fixed,ident,version)
