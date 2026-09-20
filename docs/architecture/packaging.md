@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+**2026-09-21当前日常包**：生产`ceb71a442c42c7306b9221ae92862ac8e33a3839`，SourceSHA`e4add02a0ce70464df26c95a80500704413971fa69d5d4ab616f12398d80127e`；EXE13,036,174B/SHA`ff5ffea793bfc672e0d4df9fd73261815dca814d1a280f046036651a8fa14504`。沿用spec独立staged构建后保留旧整包换入，根启动器未改；713输入/702原文件/380嵌入模块/1spec/4资源安装后核对零差异。dirty=true仅既有.v2c。COLLECT对照16391实际文件零缺失零改动，2个启动日志+2个webpack缓存作为验收产生项留在最终manifest。回退`dist/before-ai-art-20260921-a59d5e6`与`dist/before-ai-art-final-20260921-0c77a4c`。最终包根入口实际全新DeepSeek生成/预览/采用/播放/保存；同包重开后真实9秒导出及独立mpv画面有证据，两个旧审计辅助错误、一次准备遮罩和美术质量限制单列，不能称全部通过。详见[本轮活动计划](../exec-plans/active/2026-09-20-ai-typography-art-direction.md)。下面有日期条目为历史包记录。
+
 2026-09-20本轮日常包：`dist/2ByteASR/2ByteASR.exe`生产4c107c5，SourceSHA f9bfa234…73752b8e，13,013,823B，707输入/696原文件/377嵌入模块/1spec/4资源核对零差异。原启动器SHA未变且实际子进程确认此身份；旧935b15a整包保留在`dist/before-single-track-4c107c5/2ByteASR`。metadata dirty=true仅构建前既有未跟踪`.v2c/`。冻结连续51门、真实12秒阿里识别及同进程6门、根入口重启3门分列；封包后依据COLLECT清单移出93个本次生成的日志/pyc至tmp证据目录。详见[完成计划](../exec-plans/completed/2026-09-20-single-track-cut-range-frame.md)。
 
 2026-09-20：快速分离的 `speaker_embed_worker.py` 同时纳入构建指纹、根目录原文件与 `workers/` 隔离副本；运行优先选择 workers 副本。交付 a64db1e 的688输入/677原文件/363嵌入模块核对通过，日常启动器对子进程身份单独验证。
