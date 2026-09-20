@@ -30,8 +30,9 @@ def main():
     with (out/'application.log').open('wb') as log:
         r=run_hidden_subprocess(command,cwd=root,env=env,stdout=log,stderr=log,timeout=180,purpose='gradient and word split UI verification')
     report=json.loads((out/'runtime.json').read_text(encoding='utf-8'))
-    print(json.dumps(dict(passed=report['passed'],exit_code=r.returncode,error=report.get('error')),ensure_ascii=False))
-    return 0 if r.returncode==0 and report['passed'] else 1
+    passed=report['passed'] and all(report.get('checks',{}).values()) and r.returncode==0
+    print(json.dumps(dict(passed=passed,exit_code=r.returncode,error=report.get('error')),ensure_ascii=False))
+    return 0 if passed else 1
 
 
 if __name__=='__main__':raise SystemExit(main())

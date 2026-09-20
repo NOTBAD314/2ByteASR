@@ -7,6 +7,11 @@ from __future__ import annotations
 import json, os, time
 from pathlib import Path
 
+def require(value, message='acceptance requirement failed'):
+    """Frozen builds use optimize=1; acceptance gates must not be asserts."""
+    if not value:
+        raise AssertionError(message)
+
 def audit_directory() -> Path | None:
     value = os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR', '')
     if not value: return None

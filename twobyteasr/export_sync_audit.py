@@ -7,6 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
+from .studio_acceptance_audit import require
 
 
 def start(window, out):
@@ -22,19 +23,33 @@ def start(window, out):
             deadline=time.monotonic()+timeout
             while not predicate() and time.monotonic()<deadline:
                 pump(.03)
-            assert predicate(), 'runtime wait timed out'
+            require(predicate(), 'runtime wait timed out')
         def check(name, value):
             report['checks'][name]=bool(value)
-            assert value, name
+            require(value, name)
+        def subtitle_text():
+            from .studio_mpv import MpvCommandError
+            try:
+                return page.video.controller.get_property('sub-text')
+            except MpvCommandError as exc:
+                # No selected/native subtitle at this time is a normal mpv
+                # unavailable property, not an IPC/process failure.
+                if 'property unavailable' not in str(exc):raise
+                return ''
         try:
             from .build_identity import load_build_identity
             from .studio_edit_sequence import projected_cues
             report['build']=load_build_identity().to_dict()
             wait(lambda: page.project is not None and page._readiness.ready)
             page.video.set_paused(True)
-            available=window.screen().availableGeometry()
+            from PySide6.QtCore import QPoint
+            primary=QApplication.primaryScreen()
+            window.windowHandle().setScreen(primary)
+            available=primary.availableGeometry()
+            window.move(available.topLeft()+QPoint(120,100))
             window.resize(min(1440,available.width()-40),min(900,available.height()-60))
             pump(.5)
+            window.resize(min(1440,available.width()-40),min(900,available.height()-60));pump(.15)
             if os.environ.get('TWOBYTEASR_CAPTION_REPAIR_AUDIT')=='1':
                 from .caption_repair_audit import exercise
                 exercise(page,out,pump,wait)
@@ -46,7 +61,7 @@ def start(window, out):
                     page.video.controller.screenshot_to_file(path)
                     report['playback'].append({'project_seconds':seconds,
                         'mpv_time':page.video.controller.get_property('time-pos'),
-                        'subtitle':page.video.controller.get_property('sub-text'),
+                        'subtitle':subtitle_text(),
                         'expected':[c.text for c in projected_cues(page.project) if c.start_ms<=seconds*1000<c.end_ms]})
                 # Actual audible playback is recorded separately from human listening.
                 page._set_volume(35)
@@ -170,10 +185,12 @@ def start(window, out):
             if os.environ.get('TWOBYTEASR_CAPTION_REPAIR_AUDIT')=='1':
                 QTest.mouseClick(ui.success_page.back, Qt.LeftButton) if hasattr(ui.success_page,'back') else ui._back()
                 pump(.5)
-                page._seek(2.75);pump(.8)
+                first=projected_cues(page.project)[0]
+                page._seek((first.start_ms+first.end_ms)/2000);pump(.8)
                 page.video.controller.screenshot_to_file(out/'caption-after-export.png')
                 check('returned_to_editor',page.video.isVisible())
-                check('subtitle_after_export',bool(page.video.controller.get_property('sub-text')))
+                wait(lambda:bool(subtitle_text()),10)
+                check('subtitle_after_export',bool(subtitle_text()))
             report['passed']=True
         except Exception:
             report['error']=traceback.format_exc()

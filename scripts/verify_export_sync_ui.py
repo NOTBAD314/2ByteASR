@@ -57,8 +57,12 @@ def main():
     finally:
         stop.set();observer.join(4)
     report=json.loads((out/('restart-runtime.json' if args.restart else 'runtime.json')).read_text(encoding='utf-8'))
-    print(json.dumps({'passed':report['passed'],'error':report.get('error'),'exit_code':result.returncode},ensure_ascii=False))
-    return 0 if report['passed'] and result.returncode==0 else 1
+    passed=report['passed'] and all(report.get('checks',{}).values()) and result.returncode==0
+    if args.caption_checks:
+        caption=json.loads((out/'caption-repair.json').read_text(encoding='utf-8'))
+        passed=passed and caption.get('passed',False) and all(caption['checks'].values())
+    print(json.dumps({'passed':passed,'error':report.get('error'),'exit_code':result.returncode},ensure_ascii=False))
+    return 0 if passed else 1
 
 
 if __name__=='__main__':

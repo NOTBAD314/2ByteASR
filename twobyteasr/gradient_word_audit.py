@@ -4,6 +4,7 @@ import time
 import traceback
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
+from .studio_acceptance_audit import require
 
 
 def capture_window(page, path, pump):
@@ -28,7 +29,7 @@ def start(window, out):
             until = time.perf_counter() + 90
             while (page.project is None or not page._readiness.ready) and time.perf_counter() < until:
                 pump(.03)
-            assert page.project is not None and page._readiness.ready
+            require(page.project is not None and page._readiness.ready, 'project readiness')
             from PySide6.QtCore import QPoint
             primary=QApplication.primaryScreen()
             window.windowHandle().setScreen(primary)
@@ -49,7 +50,7 @@ def start(window, out):
             origin=page.video.mapTo(window,QPoint())
             report['video_origin']=[origin.x(),origin.y()]
             import os
-            assert abs(report['dpr']-float(os.environ.get('TWOBYTEASR_ACCEPTANCE_EXPECT_DPR','1')))<.02
+            require(abs(report['dpr']-float(os.environ.get('TWOBYTEASR_ACCEPTANCE_EXPECT_DPR','1')))<.02, 'actual DPR')
             import subprocess
             from pathlib import Path
             from .processes import popen_hidden_subprocess
@@ -118,7 +119,7 @@ def start(window, out):
                 result=run_hidden_subprocess([str(Path.cwd()/'tools/ffmpeg/bin/ffmpeg.exe'),
                     '-v','error','-y','-ss',str(seconds),'-i',str(out/'continuous.mp4'),
                     '-frames:v','1',path],capture_output=True,timeout=10,purpose='extract native GPU acceptance frame')
-                assert result.returncode==0 and Path(path).is_file()
+                require(result.returncode==0 and Path(path).is_file(), 'native frame extraction')
                 report['capture_points'].append(dict(path=path,seconds=seconds))
             window.grab().save(str(out/'controls.png'))
             report['passed'] = True
@@ -149,13 +150,13 @@ def exercise_controls(page, out, pump, report):
     report['checks']={}
     def check(name, passed):
         report['checks'][name]=bool(passed)
-        assert passed, name
+        require(passed, name)
     check('legacy_gradient_survives',build_visual_cue_snapshot(page.project,'11').fill['type']=='linear-gradient')
     colors=['#FFFF0000','#FF00FFFF']
     for i,angle in enumerate((0,90,180)):
         def edit_dialog():
             dialog=QApplication.activeModalWidget()
-            assert isinstance(dialog,QDialog)
+            require(isinstance(dialog,QDialog), 'fill dialog opened')
             dialog.mode_combo.setCurrentIndex(1)
             stops=[dict(position=0,color=colors[i%2]),dict(position=1,color=colors[1-i%2])]
             if i==2:stops.insert(1,dict(position=.35,color='#8000FF00'))
@@ -256,7 +257,7 @@ def exercise_real_burn(page,out,report):
         return np.asarray(im.constBits()).reshape(im.height(),im.width(),4).copy()
     expected=pixels(right);prior=pixels(left)
     mask=(expected[:,:,3]>250)&(expected[:,:,:3].astype(int).sum(2)>350)&(prior[:,:,3]==0)
-    assert mask.sum()>100
+    require(mask.sum()>100, 'word pixel signature')
     rows=[];first=None
     for frame in av.open(job.output_path).decode(video=0):
         t=72+float(frame.pts*frame.time_base)
@@ -264,7 +265,7 @@ def exercise_real_burn(page,out,report):
         match=(np.abs(rgb.astype(int)-expected[:,:,:3].astype(int)).max(2)<40)[mask].mean()
         if 73.2<t<73.7:rows.append(dict(project_ms=t*1000,match=float(match)))
         if match>.6 and first is None:first=t*1000;frame.to_image().save(out/'word-first-visible.png')
-    assert first is not None and 0<=first-right.start_ms<=1000/60+.1,(first,right.start_ms)
+    require(first is not None and 0<=first-right.start_ms<=1000/60+.1,(first,right.start_ms))
     report['word_burn']=dict(first_visible_ms=first,cue_start_ms=right.start_ms,
         extra_offset_ms=first-right.start_ms,frames=rows,elapsed_seconds=time.perf_counter()-began,traces=traces,
         audio_reference='audio/original-70.5s.wav; project = source + 1199 ms',
