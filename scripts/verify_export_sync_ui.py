@@ -18,6 +18,7 @@ def main():
     parser.add_argument('--exe',type=Path)
     parser.add_argument('--duration',type=float,default=12)
     parser.add_argument('--restart',action='store_true')
+    parser.add_argument('--caption-checks',action='store_true')
     args=parser.parse_args()
     out=args.output.resolve()
     if not out.is_relative_to(root/'tmp') or (out.exists() and not args.restart):
@@ -30,6 +31,7 @@ def main():
         TWOBYTEASR_STARTUP_PROJECT=str(out/'fixture.2byteproj'),TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',PYTHONIOENCODING='utf-8',
         TWOBYTEASR_EXPORT_DURATION=str(args.duration),TWOBYTEASR_EXPORT_RESTART='1' if args.restart else '0')
+    if args.caption_checks: env['TWOBYTEASR_CAPTION_REPAIR_AUDIT']='1'
     from twobyteasr.processes import run_hidden_subprocess
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
     stop=threading.Event()

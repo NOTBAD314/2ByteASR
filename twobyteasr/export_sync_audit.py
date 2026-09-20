@@ -34,6 +34,9 @@ def start(window, out):
             page.video.set_paused(True)
             window.resize(1440,900)
             pump(.5)
+            if os.environ.get('TWOBYTEASR_CAPTION_REPAIR_AUDIT')=='1':
+                from .caption_repair_audit import exercise
+                exercise(page,out,pump,wait)
             if os.environ.get('TWOBYTEASR_EXPORT_RESTART')!='1':
                 for seconds in (1.2,2.7,180.6,344.8):
                     page._seek(seconds)
@@ -143,6 +146,13 @@ def start(window, out):
             finally:
                 player.close(); screen.close()
             report['human_listening']='NOT VERIFIED'
+            if os.environ.get('TWOBYTEASR_CAPTION_REPAIR_AUDIT')=='1':
+                QTest.mouseClick(ui.success_page.back, Qt.LeftButton) if hasattr(ui.success_page,'back') else ui._back()
+                pump(.5)
+                page._seek(2.75);pump(.8)
+                page.video.controller.screenshot_to_file(out/'caption-after-export.png')
+                check('returned_to_editor',page.video.isVisible())
+                check('subtitle_after_export',bool(page.video.controller.get_property('sub-text')))
             report['passed']=True
         except Exception:
             report['error']=traceback.format_exc()

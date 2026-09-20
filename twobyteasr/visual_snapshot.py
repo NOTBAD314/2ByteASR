@@ -301,7 +301,9 @@ def build_visual_cue_snapshot(
         # 视图重建间隙里已消失的陈旧 id 返回 None（预热器跳过即可）。
         from .studio_edit_sequence import source_cue_id_of
         resolved_id = source_cue_id_of(str(cue_id))
-        cue = next((item for item in project.cues if item.id == resolved_id), None)
+        cue = next((item for item in project.cues if item.id == cue_id), None)
+        if cue is None:
+            cue = next((item for item in project.cues if item.id == resolved_id), None)
     if cue is None:
         return None
     resolved = resolve_cue_visual(project, cue)

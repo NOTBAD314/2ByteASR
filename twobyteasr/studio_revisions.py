@@ -212,6 +212,8 @@ class SubtitleRenderRevision:
     generation_metadata: FrozenJSON = ""
     studio_state: FrozenJSON = ""
     frame_rate: object = None
+    # LIVE consumers select cues in project time; native ASS uses source time.
+    timeline_cues: tuple[RenderCueDTO, ...] | None = None
 
     @property
     def compile_key(self) -> tuple[str, int, int, str]:
@@ -310,6 +312,7 @@ class StudioRevisionStore:
         self.visual_revision = 1
         self._cues = tuple(RenderCueDTO.capture(cue) for cue in project.cues)
         self._render_cues = self._capture_render_cues()
+        self._timeline_cues = self._capture_timeline_cues()
         self._styles = tuple(RenderStyleDTO.capture(style) for style in project.styles)
         self._speakers = tuple(SpeakerDTO.capture(speaker) for speaker in project.speakers)
         self._effects = freeze_json(project.effects)
@@ -335,6 +338,12 @@ class StudioRevisionStore:
             for cue in projected_cues(self.project, domain="source")
         )
 
+    def _capture_timeline_cues(self) -> tuple:
+        from .studio_edit_sequence import projected_cues, sequence_of
+        if sequence_of(self.project).is_identity():
+            return self._cues
+        return tuple(RenderCueDTO.capture(c) for c in projected_cues(self.project, domain='timeline'))
+
     def _capture_render(self, revision: int) -> SubtitleRenderRevision:
         settings = self.project.render_settings
         from .caption_frame_time import project_frame_rate
@@ -353,6 +362,7 @@ class StudioRevisionStore:
             generation_metadata=freeze_json(self.project.generation_metadata or {}),
             studio_state=freeze_json(self.project.studio_state or {}),
             frame_rate=project_frame_rate(self.project),
+            timeline_cues=self._timeline_cues,
         )
 
     def _capture_persistence(self, generation: int) -> PersistenceRevision:
@@ -425,6 +435,8 @@ class StudioRevisionStore:
             self._render_cues = self._capture_render_cues()
         if dirty & _VISUAL_DIRTY:
             self.visual_revision += 1
+        if dirty & (_CUE_DIRTY | _MAPPING_DIRTY):
+            self._timeline_cues = self._capture_timeline_cues()
         self.render = self._capture_render(delta.revision)
         if dirty & DirtyDomain.AUTOSAVE:
             self._persistence = self._capture_persistence(delta.revision)

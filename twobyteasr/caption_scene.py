@@ -87,6 +87,12 @@ class WebSceneCache:
                 except Exception as exc:
                     loaded = None
                     with self.condition: self.errors[key] = f'{type(exc).__name__}: {exc}'
+                    # Discard the failed lease. The next cue gets a fresh page;
+                    # the failed key remains quarantined (no per-frame retries).
+                    if service is not None:
+                        try: service.close()
+                        except Exception: pass
+                    service = None
                 finally:
                     with self.condition: self.inflight.discard(key)
                 if not self.closed: self.changed()
@@ -122,6 +128,8 @@ class SceneRasterizer:
         # 与 native ASS 一致的向上偏移；偏移是显示布局，只 replace 进本帧
         # snapshot，不写回样式。确定性：同一 cue 集合任何时刻结果一致。
         from .caption_playback_cache import FailedCaption as _FailedCaption
+        prepared_cues = tuple((key, p.fallback if isinstance(p, _FailedCaption) and p.fallback else p)
+                             for key, p in prepared_cues)
 
         active_prepared = [
             (cue_id, prepared) for cue_id, prepared in prepared_cues
@@ -144,11 +152,16 @@ class SceneRasterizer:
                 (float(prepared.snapshot.playres_y or 0) for _cid, prepared in active_prepared),
                 float(height),
             ) or float(height)
-            stack_layout = compute_stack_layout(
-                views,
-                resolve_one=lambda view: prepared_by_id[view.id].snapshot.resolved_caption,
-                play_res_y=playres_y,
-            )
+            try:
+                stack_layout = compute_stack_layout(
+                    views,
+                    resolve_one=lambda view: prepared_by_id[view.id].snapshot.resolved_caption,
+                    play_res_y=playres_y,
+                )
+            except Exception:
+                # Layout is optional presentation. An invalid sibling must not
+                # terminate the only foreground worker and hide every later cue.
+                stack_layout = StackLayout({})
         for cue_id, prepared in prepared_cues:
             row = {'cue_id': cue_id, 'status': 'pending'}
             evidence.append(row)
@@ -159,11 +172,13 @@ class SceneRasterizer:
                 row.update(status='failed',error=prepared.error);continue
             snapshot = prepared.snapshot
             stack_offset = stack_layout.offset_for(cue_id)
-            if stack_offset and not prepared.web:
+            if stack_offset and prepared.preview_error and not prepared.web:
                 snapshot = replace(
                     snapshot,
                     position_y=max(4.0, float(snapshot.position_y) - stack_offset),
                 )
+                prepared = replace(prepared, snapshot=snapshot,
+                                   snapshot_hash=snapshot.stable_hash())
             relative = max(0, milliseconds - snapshot.start_ms)
             row.update(snapshot_hash=prepared.snapshot_hash,
                        route='html' if prepared.web else prepared.route.engine,
@@ -175,8 +190,7 @@ class SceneRasterizer:
                         image, error = self.web_cache.get((prepared.snapshot_hash, generation, width, height), web,
                             float(relative), float(milliseconds), width, height)
                         if error:
-                            row.update(status='failed', error=error)
-                            continue
+                            raise RuntimeError(error)
                         if image is None:
                             continue
                     else:
@@ -191,8 +205,17 @@ class SceneRasterizer:
                 alpha = np.ndarray((packed.height(), packed.width(), 4), dtype=np.uint8,
                     buffer=packed.constBits(), strides=(packed.bytesPerLine(), 4, 1))[:, :, 3]
                 row.update(status='rendered', alpha_nonzero=int(np.count_nonzero(alpha)))
+                if prepared.preview_error:
+                    row.update(status='fallback', error=prepared.preview_error)
             except Exception as exc:
-                row.update(status='failed', error=f'{type(exc).__name__}: {exc}')
+                row.update(status='fallback', error=f'{type(exc).__name__}: {exc}')
+                try:
+                    basic = replace(snapshot, style_recipe={}, motion_recipe={'mode':'none'},
+                                    shadow={}, glow={}, fill='#FFFFFFFF',
+                                    strokes=({'width':2, 'color':'#FF000000', 'alignment':'OUTSIDE'},))
+                    painter.drawImage(output.rect(), render_live_snapshot(basic, width=width, height=height))
+                except Exception as fallback_error:
+                    row.update(status='failed', fallback_error=str(fallback_error))
         painter.end()
         return output, evidence
 
@@ -252,6 +275,7 @@ class CaptionScene(QObject):
         self.frames = OrderedDict()
         self.last_request = None
         self.published = None
+        self.failures = {}
         self.metrics = []
         self.lock = threading.Lock()
         self.wake = threading.Event()
@@ -290,6 +314,9 @@ class CaptionScene(QObject):
             self.published = None
             # In-flight uploads from the preceding active set are no longer valid.
             page.video._web_live_epoch += 1
+        if self.failures.get(token, 0) > 1:
+            page.video.set_native_subtitle_visible(True)
+            return True
         page.video.set_native_subtitle_visible(False)
         if not cues:
             page.video.remove_compositor_overlay(page.video.ADVANCED_OVERLAY_ID, force=True)
@@ -397,8 +424,15 @@ class CaptionScene(QObject):
                 if task is None: continue
                 token, cues, milliseconds, width, height = task
                 started = time.perf_counter()
-                image, rows = rasterizer.frame(cues, milliseconds, width, height, generation=token[3])
-                pixels = prepared_pixels(image, None, started, self.page.video._compositor_overlay_dir/'caption-scenes')
+                try:
+                    image, rows = rasterizer.frame(cues, milliseconds, width, height, generation=token[3])
+                    pixels = prepared_pixels(image, None, started, self.page.video._compositor_overlay_dir/'caption-scenes')
+                except Exception as exc:
+                    # A transient raster/upload failure gets one retry, then
+                    # yields native ownership for this revision instead of
+                    # leaving a dead worker holding a permanently blank layer.
+                    self.ready.emit(token, None, dict(error=f'{type(exc).__name__}: {exc}'))
+                    continue
                 trace = dict(expected_cue_ids=[key for key, _ in cues], cue_pixels=rows,
                              sample_ms=float(milliseconds), duration_ms=(time.perf_counter()-started)*1000)
                 if all(row['status']!='pending' for row in rows) and not any(animated_caption(p) for _,p in cues):
@@ -417,6 +451,20 @@ class CaptionScene(QObject):
         page = self.page
         if not self.still_current(token):
             return
+        if pixels is None:
+            count = self.failures.get(token, 0) + 1
+            self.failures[token] = count
+            if len(self.failures) > 32:
+                self.failures.pop(next(iter(self.failures)))
+            page._studio_trace('CAPTION_SCENE_RECOVERY', error=trace['error'], attempt=count)
+            if count <= 1:
+                self.last_request = None
+                page._present_caption_scene()
+            else:
+                page.video.remove_compositor_overlay(page.video.ADVANCED_OVERLAY_ID, force=True)
+                page.video.set_native_subtitle_visible(True)
+                page.save_state.setText('字幕合成暂不可用 · 使用基础预览')
+            return
         cues = active_cues(page, page._caption_sample_ms())
         if tuple(c.id for c in cues) != token[4]:
             return
@@ -430,11 +478,14 @@ class CaptionScene(QObject):
                                      cue_id=context['cue_id'] if accepted else '')
         self.metrics.append({**trace, 'posted': accepted})
         self.last_result_token = token
-        failed = [row for row in trace['cue_pixels'] if row['status']=='failed']
+        failed = [row for row in trace['cue_pixels'] if row['status'] in ('failed', 'fallback')]
         if failed:
-            page.save_state.setText(f"{len(failed)} 条字幕主题无法预览 · 其他字幕继续显示")
+            page.save_state.setText(f"{len(failed)} 条字幕主题异常 · 使用基础预览")
             by_id=page.session.runtime.cue_by_id
             page.save_state.setToolTip('\n'.join(f"轨道 {getattr(by_id.get(row['cue_id']),'speaker_id','?')} · {row['cue_id']}：{row['error']}" for row in failed))
+        elif '使用基础预览' in page.save_state.text():
+            page.save_state.setText('已保存' if page.undo_stack.isClean() else '未保存')
+            page.save_state.setToolTip('')
         del self.metrics[:-128]
         previous = getattr(self, '_last_trace', None)
         if previous is None or previous[0] != token or abs(trace['sample_ms'] - previous[1]) >= 100:

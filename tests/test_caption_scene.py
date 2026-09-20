@@ -51,18 +51,47 @@ def test_bad_and_unprepared_cues_do_not_suppress_healthy_peers(app, monkeypatch)
     import twobyteasr.advanced_live_renderer as live
     original=live.render_live_snapshot
     def render(snapshot, **kwargs):
-        if snapshot.cue_id=='cue-1': raise ValueError('invalid style fixture')
+        if snapshot.cue_id=='cue-1' and snapshot.style_recipe: raise ValueError('invalid style fixture')
         return original(snapshot, **kwargs)
     monkeypatch.setattr(live,'render_live_snapshot',render)
     renderer=SceneRasterizer()
     inputs=prepared(3)+[('empty-track',None)]
     image, rows=renderer.frame(inputs, 500, 600,480)
-    assert [r['status'] for r in rows]==['rendered','failed','rendered','pending']
+    assert [r['status'] for r in rows]==['rendered','fallback','rendered','pending']
     pixels=alpha(image)
     assert np.count_nonzero(pixels[15:65])>100
-    assert not np.any(pixels[80:130])
     assert np.count_nonzero(pixels[145:195])>100
     renderer.close()
+
+
+def test_recognized_timeline_snapshot_is_not_projected_twice(app):
+    from twobyteasr.studio_edit_sequence import EditSequence, VideoSegment, store_sequence
+    from twobyteasr.studio_revisions import StudioRevisionStore
+    from twobyteasr.caption_playback_cache import materialize_caption_project
+    p = SubtitleProject(media=StudioMedia('fixture.mp4', duration_ms=10000),
+        cues=[StudioCue('8', 1500, 2400, '原有字幕')], styles=[SubtitleStyle('default','Default')])
+    sequence = EditSequence(source_path='fixture.mp4', source_duration_ms=10000,
+        segments=[VideoSegment('clip', 'fixture.mp4', 4000, 8000, 1000, 5000)])
+    store_sequence(p, sequence)
+    p.generation_metadata['timeline_recognition'] = {'sequence':sequence.to_dict()}
+    revision = StudioRevisionStore(p).render
+    assert revision.cues[0].id == '8#clip'
+    assert revision.cues[0].start_ms == 4500
+    materialized = materialize_caption_project(revision)
+    snapshot = build_visual_cue_snapshot(materialized, '8')
+    assert snapshot.text == '原有字幕' and snapshot.start_ms == 1500
+    assert p.cues[0].id == '8' and p.cues[0].start_ms == 1500
+
+
+def test_layout_failure_does_not_kill_current_or_following_scene(app, monkeypatch):
+    import twobyteasr.subtitle_stacking as stacking
+    def broken(*args, **kwargs): raise ValueError('broken sibling layout')
+    monkeypatch.setattr(stacking, 'compute_stack_layout', broken)
+    renderer = SceneRasterizer()
+    for inputs in (prepared(2), prepared(1), prepared(3)):
+        image, rows = renderer.frame(inputs, 500, 600, 480)
+        assert all(r['status']=='rendered' for r in rows)
+        assert np.count_nonzero(alpha(image)) > 100
 
 
 def test_static_visual_graph_does_not_force_continuous_animation(app):
