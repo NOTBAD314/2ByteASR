@@ -18,6 +18,15 @@ from twobyteasr.video_export import capture_video_graph
 from twobyteasr.studio_render import RenderJob, RenderSettings, run_render_job
 from twobyteasr.export_preferences import output_basename, clean_affix
 from twobyteasr.export_progress import ExportProgress
+
+
+def test_static_gradient_progress_reserves_majority_for_actual_encoding():
+    progress=ExportProgress(100,advanced=True,static_advanced=True)
+    value,_=progress.update({'stage':'advanced_render','percent':100})
+    assert value==5
+    value,_=progress.update({'stage':'encode','out_time_us':'1760000'})
+    assert 5<value<10
+    assert progress.update({'stage':'mux','percent':100})[0]==100
 from twobyteasr.speaker_evidence import needs_moss_speakers, fuse_moss_speakers
 
 FFMPEG = Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'

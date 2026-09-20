@@ -221,3 +221,9 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 `scripts/verify_timeline_delivery_ui.py --project <结果工程> --queue-result <真实result.json> --output tmp/<新目录> --scale 1|1.25|1.5 [--exe dist/2ByteASR/2ByteASR.exe]` 从正常窗口进入 `timeline-delivery` 包内审计。隔离配置，阻断外网；实际播放/拖放/撤销/按钮导出，保存三语言截图与每次绘制、视口和不同 mpv 帧观察的 P50/P95/max。首段冷启动单列；实际 follow 内调用与异步代理切换区分留痕。重复、变速、空白场景取自工程的真实片段；双轨必须断言实际层数≥2。完成页使用本次真实结果快照，通过按钮打开导出对话框后勾选并写出，而非直接调用 exporter 充当 UI 验收。
 
 最新定向测试按 13 个文件独立 offscreen 进程执行，139 passed；证据 `tmp/timeline-recognition-round/final-tests/results.json`。未运行全库，未提供人工说话人准确率，也未把单轨中位16ms当作全部场景60fps。
+
+## 2026-09-20 渐变、首帧、剃刀与冻结验收门
+
+`scripts/verify_gradient_word_ui.py --project <只读工程> --output tmp/<新目录> --exe <候选EXE> --scale-percent 100|125|150 [--burn-word]` 走正常窗口、实际圆盘/填充对话框/鼠标剃刀。冷/热、两行、新字体和面板改变视口五组连续WGC录屏保留；四秒成片逐帧检测词首像素。多屏必须明确主屏并验证实际DPR，不能用QT_SCALE_FACTOR声明代替测量。QWidget.grab只证明控件，GPU视频使用连续WGC；捕获壁钟映射是近似值，精确成片调度用MP4 PTS。
+
+冻结spec使用optimize=1，**assert会被移除**。包内本轮审计用`studio_acceptance_audit.require`显式抛错，外层脚本独立核对全部checks和子审计，不单看passed字段。关闭只调用正常window.close，由既有close_ready流程退出，不能紧接QApplication.quit绕过异步清理。`export-sync --caption-checks` 的故障门按目标cue身份与每代次最多两次失败检查；阴影只比较WGC视频区域，排除控件数值变化。所有失败轮次保留，不作为通过证据。

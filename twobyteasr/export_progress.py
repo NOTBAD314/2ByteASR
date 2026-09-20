@@ -4,14 +4,14 @@ from .studio_render import parse_ffmpeg_out_time_seconds
 
 
 class ExportProgress:
-    def __init__(self, duration, *, raster=False, advanced=False):
+    def __init__(self, duration, *, raster=False, advanced=False, static_advanced=False):
         self.duration = max(.001, duration)
         self.weights = [('prepare_project', 2)]
         if raster:
             self.weights.append(('compose_video', 75 if not advanced else 45))
         self.weights.append(('prepare_subtitles', 1))
         if advanced:
-            self.weights.append(('advanced_render', 35))
+            self.weights.append(('advanced_render', 2 if static_advanced else 35))
         used = sum(w for _, w in self.weights)
         self.weights.extend([('encode', 96-used), ('mux', 4)])
         self.percent = 0.

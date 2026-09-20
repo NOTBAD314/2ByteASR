@@ -578,3 +578,5 @@ MainWindow延迟回调用QObject上下文绑定生命期；关闭页面后仍在
 `static_caption_contract.shared_static_recipe` 限定可共享的静态字形；`advanced_live_renderer` 的墨迹锚点成为其预览/导出共同布局，描边阴影留边不改位置。`static_caption_export` 缓存裁剪PNG，简单图直接接入 `export_filtergraph`，普通ASS路径保留。丰富fill胜过旧scalar，梯度轴按字形块投影且CSS转换角度。
 
 `cue_word_alignment` 只读原token，按当前文本匹配后映射剪辑时间，保留多字token。自动断句用右词start；手动剃刀保留切点并提示首词间隔/缺证据回退，普通文本编辑不改时间。见ADR0046及本轮plan；音素真值不由模型时间/频谱冒充人工听辨。
+
+字幕身份取 `PlaybackClock.media_frame_ms` 的实际观测帧，UI播放头仍可平滑推算。计时器预测的边界早于解码帧时，等待下一次媒体观测唤醒，不发布未来cue或以1ms计时器忙等。静态直接导出在fps=0时探测并继承源帧率，不能默认降为30fps。

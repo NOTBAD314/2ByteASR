@@ -1720,9 +1720,13 @@ class StudioExportWorkspace(QWidget):
         from .export_filtergraph import simple_video_clips
         from .export_progress import ExportProgress
         from .export_media import identity_video_graph
+        from .static_caption_export import static_graph_project
+        static_advanced=bool(self._advanced_route and static_graph_project(self._export_project))
+        static_direct=bool(static_advanced and job.video_graph and simple_video_clips(job.video_graph) is not None)
         self._has_composition_stage = bool(job.video_graph and not identity_video_graph(job.video_graph, job.media_path)
-            and (self._advanced_route or simple_video_clips(job.video_graph) is None))
-        self._work_progress = ExportProgress(effective_duration, raster=self._has_composition_stage, advanced=self._advanced_route)
+            and ((self._advanced_route and not static_direct) or simple_video_clips(job.video_graph) is None))
+        self._work_progress = ExportProgress(effective_duration, raster=self._has_composition_stage,
+            advanced=self._advanced_route, static_advanced=static_advanced)
         with self._preview_lock:
             self._pending_export_preview = None
         self.render_preview.clear()
