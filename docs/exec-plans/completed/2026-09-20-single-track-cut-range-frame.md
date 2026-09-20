@@ -41,6 +41,7 @@
 - 导出路由原来检查整工程而非冻结区间；队列只保存 ASS，没有高级样式依赖。现在路由依据提交时投影快照/范围，队列保存隔离工程及 recipe。未取得用户当时内存样式，不把所有派生 ID 报错归因于缓存。
 
 ## Progress
+- 交付封包清单收口：`tmp/single-track-cut-range-frame/build-4c107c5/final-manifest.json`逐文件SHA256共16,381文件/1,626,822,083字节，与构建COLLECT清单无多余/缺失文件；审计EXE进程已退出。最终文档提交不改生产指纹。
 - 最终4c107c5：`frozen-final/runtime.json`连续51门通过，包含真实多行/三cue重叠范围成片；两次2.5秒导出5.773/5.579s。原生WGC连续视频、成片抽帧和2560×1440 PNG实物已核对。根启动器`restart-runtime.json`确认日常路径/相同Build Identity，目录与字幕开关跨进程恢复3门通过。根启动器父进程先返回，临时runner首次读取receipt过早报FileNotFound；实际子进程随后正常写出通过receipt，不是产品失败，也未重复启动。
 - 最终4c107c5一次获准的12秒阿里ASR成功：`frozen-live-final/recognition-runtime.json`4条字幕/统一SUBTITLES轨，原始标签S00，mode=single。实际进程日志API worker PID48308、FireRedVAD PID53260，MOSS和speaker_embed worker均0；汇总MODEL_STARTED旧模板的MOSS路径不代表执行（已记KNOWN_ISSUES）。queue20.011s，实际文件10.382s，API worker2.307s；真实ASR文字通过生产attach_timeline_result重新绑定同一原录播前12秒，随后同一EXE进程归类撤销、切割保字幕、两次高级范围导出及2560×1440保存帧6门通过，导出4.378/4.064s，保存帧0.703s。未新增第二次真实识别；无复核/云端文字校对请求。本次实际接口只有S00，多标签收拢由离线回归覆盖，不冒称真实多人分离准确率。
 - 构建与提升：EXE13,013,823B、SHA110eeaba7964169a5c93a17a602bc328ed79105d13f6327e1ab491c5784834b8；SourceSHA f9bfa2344e4aff48658f3cd77f0254d06fe8919cf6210c39e2c1369a73752b8e。提升前后Build Truth707/696/377/1/4均零差异。旧包整体移动到dist/before-single-track-4c107c5/2ByteASR；本次包中93个新日志/pyc按COLLECT清单保留至tmp/build-4c107c5/generated-files-preserved，用户报告原件未删除。metadata dirty=true由既有.v2c造成，生产输入与提交一致。
