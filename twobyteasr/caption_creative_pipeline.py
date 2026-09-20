@@ -10,8 +10,8 @@ from .authored_theme_contract import (AUTHORED_SOURCE_SCHEMA, AUTHORED_TECHNICAL
     COLOR_ROLE_SCHEMA, SEMANTIC_MOTION_SCHEMA)
 
 VERSION='caption-creative-source-9'
-PRIORITY=['raw_user_prompt','current_positive_references','accepted_history',
-          'media_and_caption','technical_contract','aesthetic_skills','local_defaults']
+PRIORITY=['raw_user_prompt','media_and_caption','current_positive_references',
+          'technical_contract','aesthetic_skills','local_defaults']
 FORBIDDEN=('pressed_ticket','cut_crystal','glacier_window','雪脊','远征','赤岩','极地')
 
 # Send the actual object shape to every provider. The previous prose value
@@ -286,7 +286,7 @@ def accept_authored_set(payload,ledger,provider,model,*,metadata_repair=None,mot
 
 def request_creative_options(project,cue_id,instruction,settings,*,reference_frames=(),raw_user_prompt=None,
         ledger_root=None,request_id='',cancel_check=None,stage_callback=None,deadline_seconds=None,
-        on_stream_text=None,stage_event_callback=None,keyframe_review=None,**unused):
+        on_stream_text=None,stage_event_callback=None,keyframe_review=None,effect_scope='subtitle',**unused):
     from .provider_registry import GLOBAL_PROVIDER_REGISTRY
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .studio_project import studio_data_root
@@ -322,7 +322,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         accepted_positive_references=ledger.value['accepted_positive_references'],
         rejected_candidates=[{'name':r.get('candidate_id'),'rating':r.get('user_rating')} for r in ledger.value['negative_references']],
         bundled_fonts=list(FONT_FILES),installed_font_names=list(windows_font_family_names())[:100],
-        font_policy='按当前主题选择已打包字体；Cubic 11为像素字体，常规400、禁止伪粗体与斜体；中文回退只补缺字。系统字体不保证跨机可复现。',
+        font_policy='按当前主题选择实际打包字形：Cubic 11、ZCOOL KuaiLe、ZCOOL QingKe HuangYou为400；Source Han Sans SC/Medium为500，Heavy为900；Smiley Sans本身是斜体造型的固定字形。Cubic 11禁止伪粗体与斜体，不用fontWeight数值假装文件有多个字重；中文回退只补缺字。系统字体不保证跨机可复现。',
         current_feedback=[],negative_rules=[],
         material_direction=MATERIAL_DIRECTION)
     media=getattr(project,'media',None)
@@ -330,7 +330,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     creative['project_context']=dict(width=getattr(media,'width',0) or 1920,height=getattr(media,'height',0) or 1080,
         fps=render_settings.get('fps',30),cue_start_ms=getattr(cue,'start_ms',0),cue_end_ms=getattr(cue,'end_ms',0),
         cue_duration_ms=max(0,getattr(cue,'end_ms',0)-getattr(cue,'start_ms',0)),
-        preview_duration_ms=6000,time_contract='cue local time; host owns project mapping; original text and word timings immutable')
+        preview_duration_ms=6000,effect_scope=effect_scope,
+        time_contract='cue local time; host owns project mapping; original text and word timings immutable')
     creative['theme_authority']={'source':'raw_user_prompt','explicit_requirements':raw,
         'history_is_advisory':True,'semantic_theme_review':'actual rendered frames required'}
     ledger.value['creative_context']=creative;ledger.save()
@@ -345,6 +346,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n语义排字能力：'+TEXT_EMPHASIS_DELIVERY
+    prompt+='\n用户选择的效果范围：'+('特效字幕：图形动作集中在正文附近，优先留出游戏中心主体与HUD；不能扩展为全屏设备插画。位置服务于阅读和当前要求，不固定消息栏。' if effect_scope=='subtitle' else '全画面动效：允许利用更大构图空间，但正文仍清楚、游戏仍有可见区域。')
     prompt+='\n产品设计skills（本次实际加载）：'+art_guidance
     prompt+='\n作者源码与实际验收契约：'+AUTHORED_TECHNICAL_DELIVERY
     prompt+='\n字段类型硬约束：generated_source.appearance 必须为 JSON 对象，fontFamily为已打包字体栈字符串，fontSize/fontWeight为真实数值；数值由本稿排字决定，不能把示例当固定白字规格。palette 必须为含 primary 与 text 的 #RRGGBB 对象。motionSpec 必须为对象；x/backgroundPositionX 必须是 -1920..1920 的数字，y/backgroundPositionY 是 -1080..1080 的数字，不能填百分比字符串。'
@@ -353,6 +355,7 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
     prompt+='\nMotionSpec的repeat仅允许在breathe阅读阶段使用；build入场与resolve出场的repeat必须为0或省略。退出余辉用单次显隐/收束轨道，不重复闪烁；保留实际材质与主体。'
     prompt+='\n尺寸能力：浏览器预览会使用1920×1080、1280×720及960×540；普通CSS px不会随画幅自动缩放。布局与材质尺寸请用vw/vh/%或作者局部--design-px:calc(100vh / 1080)换算设计像素；例如宽900设计像素为calc(900 * var(--design-px))。正文宽度容许中文多行，不固定一行高度。程序会实测50/100/300/500ms短句、3秒长句与多行，不能依赖6秒样例长度。'
     prompt+='\n材质声明只指向实际存在的节点。正文可以随结构揭示或装配，稳定阅读时保留完整字芯；描边在字芯后绘制。字体和配色只由当前brief决定。正文及装饰副本若重合，应共享同一个排版容器与内边距；不要用top:0对齐带padding的正文。'
+    prompt+='\n同一作品须在1920×1080和960×540保持相同比例。描述中的像素是1080参考单位：可在作者根定义--design-px:calc(100vh / 1080)，长度写calc(数值 * var(--design-px))；字号相对运算写calc(var(--wt-size) * 倍率)。不要固定top:830px这类不能缩放的坐标，clamp的乘法须包在calc内；长句须在安全宽度内换行。'
 
     references=list(reference_frames)[:3];message=prompt
     delivery_record=dict(provider=selection.provider,model=selection.model,transport='text',pixels_attached=False,pixels_seen_confirmed=False)

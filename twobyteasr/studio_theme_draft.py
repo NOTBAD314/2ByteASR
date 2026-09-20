@@ -774,13 +774,15 @@ class StudioThemeDraftController(QObject):
             if previous is None or not previous.theme_json:return
             settings = self.settings
         baseline=previous.theme
+        if theme is not None and self.last_valid and self.last_valid.theme.get('id')==baseline.get('id'):
+            baseline=self.last_valid.theme
         # Adopted themes may have been edited after this draft was generated.
         # Compare only the same theme identity; never mistake another preset
         # for a manual edit of this draft.
         from .studio_commands import cue_by_id
         current_cue=cue_by_id(self.page.project,previous.cue_id)
         recipe=self.page.project.style_recipes.get(current_cue.style_id,{})
-        edited=recipe.get('web_theme',{}) if isinstance(recipe,dict) else {}
+        edited=recipe.get('webTheme',{}) if isinstance(recipe,dict) else {}
         if edited and edited.get('id')==baseline.get('id'):
             previous=previous.with_theme(edited)
         design_version=2 if 'DESIGN_V2' in str(previous.theme.get('notes','')) else 1

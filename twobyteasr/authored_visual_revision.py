@@ -32,7 +32,12 @@ def saved_payload(ledger):
     from .structured_output import response_object
     raw=Path(ledger.value['raw_response']['path']).read_bytes()
     if digest(raw)!=ledger.value['raw_response']['sha256']:raise ValueError('原始响应已改变')
-    if ledger.value['raw_response'].get('completed') is False:
+    normalized=ledger.value.get('normalized_response')
+    if normalized:
+        data=Path(normalized['path']).read_bytes()
+        if digest(data)!=normalized['sha256']:raise ValueError('规范化响应已改变')
+        parsed=json.loads(data)
+    elif ledger.value['raw_response'].get('completed') is False:
         from .authored_partial import retained_candidate_prefix
         parsed=retained_candidate_prefix(raw.decode('utf8'))
     else:parsed=response_object(raw.decode('utf8'))
@@ -50,6 +55,58 @@ def saved_payload(ledger):
         payload['candidates'][index]=row
         return payload
     return parsed
+
+
+def normalize_redo_response(value,candidate_id,ledger,*,peer_ids=()):
+    """The request owns the candidate slot; the model may name a new theme."""
+    from .caption_creative_pipeline import canonical,digest
+    if not isinstance(value,dict) or set(value)!={'candidate'}:return value
+    row=value['candidate']
+    if not isinstance(row,dict) or row.get('id')==candidate_id:return value
+    supplied=row.get('id')
+    if not supplied or supplied in peer_ids:raise ValueError('重新创作返回了其他候选身份')
+    normalized=copy.deepcopy(value);normalized['candidate']['id']=candidate_id
+    path=ledger.root/'normalized-response.json';path.write_text(canonical(normalized),'utf8')
+    ledger.value['normalized_response']=dict(path=str(path),sha256=digest(path.read_bytes()),
+        action='retain_requested_candidate_slot',candidate_id=candidate_id,provider_candidate_id=supplied)
+    ledger.save();return normalized
+
+
+def parse_redo_response(raw,ledger,client,schema,*,timeout,cancel_check=None):
+    """One metadata syntax repair, only when the entire artwork parses intact."""
+    from .structured_output import response_object
+    from .caption_creative_pipeline import canonical,digest
+    try:return response_object(raw)
+    except ValueError as exc:
+        if getattr(exc,'category','')!='structured_output_invalid_json' or not isinstance(raw,str):raise
+        matches=list(re.finditer(r'"generated_source"\s*:\s*',raw))
+        if len(matches)!=1:raise
+        start=matches[0].end()
+        source,length=json.JSONDecoder().raw_decode(raw[start:])
+        if not isinstance(source,dict) or not {'cueHtml','cueCss','motionSpec'}<=set(source):raise
+        metadata=raw[:start]+'{}'+raw[start+length:]
+    repair_schema=copy.deepcopy(schema)
+    allowed=['candidate.'+k for k in repair_schema['properties']['candidate']['properties'] if k!='generated_source']
+    # Syntax repair must not invent missing design metadata to satisfy the
+    # full contract. The usual bounded field repair validates that afterward.
+    repair_schema['properties']['candidate']={'type':'object','required':['generated_source'],
+        'properties':{'generated_source':{'type':'object','maxProperties':0}}}
+    prompt=('只修复以下单候选JSON元数据的语法/引号转义，保持全部说明、材质、颜色、身份和动作语义的值；'
+        '不得重新设计。generated_source的完整源码已经独立解析并锁定，本次必须保留为空对象。仅返回修复后的JSON。\n'+metadata)
+    (ledger.root/'envelope-repair-input.json').write_text(canonical(dict(prompt=prompt,schema=repair_schema)),'utf8')
+    repaired=client.complete([dict(role='user',content=prompt)],json_schema=repair_schema,
+        timeout=min(180,max(.1,timeout)),max_tokens=4096,cancel_check=cancel_check,
+        operation_kind='local_patch',input_scope=dict(kind='one_candidate_metadata_syntax',source_omitted=True,
+            allowed_paths=allowed))
+    (ledger.root/'envelope-repair-output.txt').write_text(repaired,'utf8')
+    value=response_object(repaired)
+    import jsonschema
+    jsonschema.validate(value,repair_schema)
+    value['candidate']['generated_source']=source
+    path=ledger.root/'normalized-response.json';path.write_text(canonical(value),'utf8')
+    ledger.value['normalized_response']=dict(path=str(path),sha256=digest(path.read_bytes()),
+        action='metadata_syntax_repair_source_unchanged',source_sha256=digest(canonical(source)))
+    ledger.save();return value
 
 
 def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_id,cancel_check=None,stage_callback=None,stage_event_callback=None,
@@ -87,11 +144,15 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     schema=dict(type='object',required=['candidate'],additionalProperties=False,properties={
         'candidate':copy.deepcopy(AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items'])})
     schema['properties']['candidate']['properties']['id']={'const':candidate_id}
+    # Send the editable source exactly once. The immutable baseline is already
+    # archived locally; repeating it exhausts the input budget before revision.
+    editable_candidate=copy.deepcopy(payload['candidates'][index])
+    editable_candidate['generated_source']=current
     prompt=('为此方向制作新的美术版本，允许协同重做构图、HTML、字体字号层级、字距、字形材质、配色和相关动作；保留候选id、原始主题和明确的用户锁。'
         '不受技术patch的默认字号冻结约束。先用真实正文设计重点字组和阅读帧，再设计一次重点动作。仅返回{candidate:完整新候选}。'
         '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
-        '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n改前候选：'+canonical(payload['candidates'][index])+
-        '\n当前手工编辑稿：'+canonical(current)+'\n必须逐值保留的用户锁：'+canonical(constraints)+
+        '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n当前候选（含已有手工修改，旧设计说明可重做）：'+canonical(editable_candidate)+
+        '\n必须逐值保留的用户锁：'+canonical(constraints)+
         '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
     guidance, receipt = load_design_guidance(prior.value['raw_user_prompt'])
     prompt+='\n产品设计skills（本次实际加载）：'+guidance
@@ -116,7 +177,8 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
             operation_kind='generate',input_scope=dict(kind='one_full_creative_redo',candidate_id=candidate_id))
         progress.finish('complete')
         ledger.raw_response(raw if isinstance(raw,str) else canonical(raw),selection.provider,selection.model)
-        value=response_object(raw) if isinstance(raw,str) else raw
+        value=parse_redo_response(raw,ledger,client,schema,timeout=request_timeout-(time.monotonic()-started),cancel_check=cancel_check)
+        value=normalize_redo_response(value,candidate_id,ledger,peer_ids={r['id'] for r in payload['candidates'] if r['id']!=candidate_id})
         if value.get('candidate',{}).get('id')!=candidate_id:raise ValueError('重新创作返回了错误候选身份')
         proposed,restored=enforce_constraints(value['candidate']['generated_source'],constraints)
         value['candidate']['generated_source']=proposed

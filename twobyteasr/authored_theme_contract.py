@@ -98,5 +98,5 @@ AUTHORED_TECHNICAL_DELIVERY = f'''以下是实际作者源码入口和选中后�
 AUTHORED_TECHNICAL_DELIVERY=AUTHORED_TECHNICAL_DELIVERY.replace(
     '禁止@import/expression/behavior/-moz-binding/javascript及任何外部/data URL；仅允许url(#内部SVG引用)，引用id必须实际存在。',
     '禁止@import/expression/behavior/-moz-binding/javascript及网络、文件、任意data URL。允许url(#内部SVG引用)，仅用于SVG paint/filter/clip，不能作为CSS background-image。背景纹理另支持有引号的url("data:image/svg+xml,百分号编码SVG")：解码≤4096字节、≤64节点、宽高1–1024；只支持svg/g/rect/circle/ellipse/line/polyline/polygon/path及数值几何、纯色#RGB或#RRGGBB fill/stroke/opacity。禁止script/style/事件/href/image/foreignObject/动画/字体/递归引用/DTD/实体。复杂纹理直接使用白名单内联SVG或CSS渐变。所有纹理随主题内嵌，不依赖外部文件。')
-AUTHORED_TECHNICAL_DELIVERY+='\n额外声明性属性仅允许data-block，值为1–48个英文数字下划线连字符且英文字母开头；用于内部标识/CSS选择，不会执行代码，MotionSpec仍仅选择class。其余任意data-*仍禁止。'
+AUTHORED_TECHNICAL_DELIVERY+='\n额外声明性属性支持data-block，值为1–48个英文数字下划线连字符且英文字母开头；data-emphasis用于下文说明的正文词组匹配。二者均不会执行代码，MotionSpec仍仅选择class。其余未列入白名单的data-*禁止。MaterialContract另允许SVG标签后代/子级选择器及实际data-emphasis对应的可选.wt-focus材质；此能力不放宽MotionSpec选择器。'
 AUTHORED_TECHNICAL_DELIVERY+='\n静态SVG纹理还支持defs/filter/feTurbulence：最多4个带唯一id的filter，每个仅一个feTurbulence；baseFrequency为0.001–1，numOctaves为1–4，seed为0–4096整数（省略为固定0）。形状filter仅引用同一SVG内url(#id)。禁止href、feImage、嵌套滤镜/输入图、外链与可执行内容。'

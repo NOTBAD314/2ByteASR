@@ -134,6 +134,8 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                     '完整画面必须留出游戏可见区域；正文应与主题实体/排版有明确组合关系。'
                     '主体与工具、附属装饰尽量共用一个局部定位容器；不要把全画布百分比误作物体内坐标，'
                     '导致印章、压印杆、光束游离成远处独立物体。短字幕按实际字宽收紧主体空白，'
+                    '方向中声称推动/托举/缠绕的部位须真正接触字组，检查其相对位置；不能只靠名称表达关系。'
+                    '实现沿用该方向MaterialContract声明的class，确保每个绑定指向最终HTML中有材质的节点。'
                     '长句在文字区域换行；保留主题所需形状，不强制所有作品套同一种底板。\n方向：'+
                     canonical({k:v for k,v in row.items() if k!='generated_source'})+'\n返回结构：'+canonical(source_schema))
                 parsed=call('实现方向 '+ident,child.root,source_schema,message,max_tokens=tokens,

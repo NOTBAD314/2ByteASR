@@ -1913,7 +1913,7 @@ class StudioStyleController:
             ]
         return [selected_id] if selected_id else []
 
-    def _apply_web_theme(self, cue_id: str, theme: dict, *, preserve_overrides=False) -> bool:
+    def _apply_web_theme(self, cue_id: str, theme: dict, *, preserve_overrides=None) -> bool:
         """Apply a web visual theme (HTML+CSS) as an Advanced StyleRecipe.
 
         The recipe carries the sanitized theme document; the native mirror
@@ -1932,6 +1932,12 @@ class StudioStyleController:
             if hasattr(page, "advanced_font_status"):
                 page.advanced_font_status.setText(f"⚠ 网页主题无效，未应用：{exc}")
             return False
+        if preserve_overrides is None:
+            from .theme_draft import canonical_theme
+            owner=getattr(page,'_theme_draft_coordinator',None)
+            preserve_overrides=bool(owner and getattr(owner,'preserve_manual_overrides',False)
+                and owner.project is self.session.project and owner.current
+                and owner.current.theme_json==canonical_theme(document.to_dict()))
         mirror = document.native_mirror_style()
         base = (
             page._selected_style_source(use_cue_style=True)

@@ -9,7 +9,7 @@ def main():
     from twobyteasr.renderer_service import RendererService,RendererJob
     from PIL import Image
     import numpy as np
-    p=argparse.ArgumentParser();p.add_argument('--theme',type=Path);p.add_argument('--output',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('--theme',type=Path);p.add_argument('--output',type=Path);p.add_argument('--text',default='啊感觉他就是你看');a=p.parse_args()
     out=(a.output or ROOT/'tmp/progressive-v2-theme/motion-runtime'/time.strftime('%H%M%S')).resolve();out.mkdir(parents=True,exist_ok=True)
     theme=json.loads(a.theme.read_text('utf8')) if a.theme else dict(name='Determinism fixture',concept='测试文字 .lettering 与雪痕 .snow-edge',
         palette=dict(primary='#F2EDE4',text='#F2EDE4'),appearance=dict(fontFamily='Smiley Sans, Source Han Sans SC',fontSize=86,bold=False),
@@ -19,7 +19,7 @@ def main():
             dict(selector='.slope',phase='build',start=0,end=1,ease='power2.out',**{'from':dict(x=90,opacity=0),'to':dict(x=0,opacity=1)}),
             dict(selector='.snow-edge',phase='breathe',start=0,end=.15,ease='sine.out',**{'from':dict(scaleX=.7),'to':dict(scaleX=1)}),
             dict(selector='.slope',phase='resolve',start=0,end=1,ease='power2.in',**{'from':dict(x=0,opacity=1),'to':dict(x=120,opacity=0)})]))
-    theme=WebThemeDocument.from_dict(theme).to_dict();text='啊感觉他就是你看'
+    theme=WebThemeDocument.from_dict(theme).to_dict();text=a.text
     service=RendererService();checks={};results={}
     try:
         html=theme_archive_html(theme,sample_text=text,duration_seconds=3,auto_replay=False)

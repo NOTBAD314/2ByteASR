@@ -2354,7 +2354,7 @@ def request_web_theme_design(project, cue_id, instruction, runtime_settings=None
         return request_creative_options(project,cue_id,instruction,runtime_settings or GLOBAL_PROVIDER_REGISTRY.settings(),
             request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,reference_frames=reference_frames,
             raw_user_prompt=raw_user_prompt,ledger_root=ledger_root,deadline_seconds=deadline_seconds,
-            on_stream_text=on_stream_text,stage_event_callback=stage_event_callback)
+            on_stream_text=on_stream_text,stage_event_callback=stage_event_callback,effect_scope=effect_scope)
     from .web_theme_compiler import compile_theme
     return compile_theme(project,cue_id,instruction,runtime_settings,
         deadline_seconds=deadline_seconds,cancel_check=cancel_check,stage_callback=stage_callback,

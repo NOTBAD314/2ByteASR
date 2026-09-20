@@ -35,7 +35,8 @@ def compact_patch_context(issues):
             # Selector replacement depends on the actual DOM. CSS values and
             # variables are unchanged by this operation, and need not be echoed.
             if row.get('category') == 'selector':
-                context = {'parent_structure': context.get('parent_structure', [])}
+                context = {'parent_structure': context.get('parent_structure', []),
+                    'available_nodes':context.get('available_nodes',[])}
             key = digest(context)[:16]
             contexts[key] = context
             row['context_ref'] = key
@@ -197,9 +198,12 @@ def css_values(text):
 def local_context(source,selector):
     targets=set(re.findall(r'\.([A-Za-z][\w-]*)',selector))
     class Nodes(HTMLParser):
-        def __init__(self):super().__init__();self.stack=[];self.chains=[]
+        def __init__(self):super().__init__();self.stack=[];self.chains=[];self.available=[]
         def handle_starttag(self,tag,attrs):
             row={'tag':tag,'attributes':dict(attrs)}
+            if row['attributes'].get('class'):
+                self.available.append(dict(tag=tag,classes=row['attributes']['class'],
+                    parent_classes=self.stack[-1]['attributes'].get('class','') if self.stack else ''))
             if targets.intersection(dict(attrs).get('class','').split()):self.chains.append([*self.stack,row])
             if tag not in ('br','hr','img','input','meta','link'):self.stack.append(row)
         def handle_startendtag(self,tag,attrs):
@@ -212,7 +216,8 @@ def local_context(source,selector):
     classes={name for chain in nodes.chains for node in chain for name in node['attributes'].get('class','').split()}
     css=source.get('cueCss','')+'\n'+source.get('stageCss','')
     declarations=list(css_values(css))
-    return dict(parent_structure=nodes.chains,css_variables={d['property']:d['value'] for d in declarations if d['property'].startswith('--')},
+    return dict(parent_structure=nodes.chains,available_nodes=nodes.available if not nodes.chains else [],
+        css_variables={d['property']:d['value'] for d in declarations if d['property'].startswith('--')},
         related_declarations=[{k:d[k] for k in ('selector','property','value')} for d in declarations
                               if classes.intersection(re.findall(r'\.([A-Za-z][\w-]*)',d['selector']))])
 

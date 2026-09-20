@@ -9,12 +9,12 @@ class MaterialBindingError(ValueError):
 
 
 def material_binding_issues(contract, source):
-    from .authored_repair import selector_targets, css_values
+    from .authored_repair import css_values
     html, css = source.get('cueHtml', ''), source.get('cueCss', '')
     css = re.sub(r'/\*.*?\*/', '', css, flags=re.S)
     declarations = list(css_values(css))
     from .theme_dom import ThemeDOM
-    dom=ThemeDOM(html)
+    dom=ThemeDOM(html,conditional_text=True)
     # SVG presentation attributes are real paint, not missing CSS. Recognize
     # them only on SVG geometry/inheritable SVG containers; the normal HTML
     # sanitizer still validates every attribute and URL before rendering.
@@ -37,11 +37,11 @@ def material_binding_issues(contract, source):
     styled=set(painted)
     for declaration in declarations:
         for rule in declaration['selector'].split(','):
-            matched = dom.targets(re.sub(r'::(?:before|after)$', '', rule.strip()))
+            matched = dom.targets(re.sub(r'::(?:before|after)$', '', rule.strip()),allow_tags=True)
             if matched:styled.update(matched)
     issues = []
     for index, selector in enumerate(contract.get('selectors', [])):
-        targets = selector_targets(html, selector)
+        targets = dom.targets(selector,allow_tags=True)
         related = [d for d in declarations if selector in [s.strip() for s in d['selector'].split(',')]]
         # Shared, compound and ancestor rules are valid when they style the
         # bound node. Substring occurrences in comments/values are not proof.

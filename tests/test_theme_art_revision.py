@@ -7,6 +7,31 @@ from pathlib import Path
 from twobyteasr.theme_revision_constraints import capture_constraints,enforce_constraints
 
 
+def test_svg_material_bindings_can_name_geometry_without_relaxing_motion_selectors():
+    import pytest
+    from twobyteasr.material_contract import validate_material_bindings
+    from twobyteasr.theme_dom import ThemeDOM
+    html='<svg class="bear"><g><rect fill="#bee"/><circle fill="#123"/></g></svg>'
+    validate_material_bindings({'selectors':['.bear rect']},{'cueHtml':html,'cueCss':''})
+    assert ThemeDOM(html).targets('.bear rect') is None
+    with pytest.raises(ValueError):
+        validate_material_bindings({'selectors':['.bear path']},{'cueHtml':html,'cueCss':''})
+
+
+def test_material_may_bind_conditional_focus_but_motion_cannot_depend_on_it():
+    import pytest
+    from twobyteasr.material_contract import validate_material_bindings
+    from twobyteasr.theme_dom import ThemeDOM
+    source=dict(cueHtml='<div class="copy" data-emphasis="滑雪">{{text}}</div>',
+                cueCss='.copy .wt-focus{color:#effaff;text-shadow:0 1px #14334a}')
+    validate_material_bindings({'selectors':['.copy .wt-focus']},source)
+    assert not ThemeDOM(source['cueHtml']).targets('.copy .wt-focus')
+    for markup in ('<div class="copy">{{text}}</div>',
+                   '<div class="copy" data-emphasis="滑雪">{{words}}</div>',
+                   '<div class="copy" data-emphasis="滑雪">literal</div>'):
+        with pytest.raises(ValueError):validate_material_bindings({'selectors':['.copy .wt-focus']},dict(source,cueHtml=markup))
+
+
 def test_default_type_is_editable_but_explicit_and_manual_values_survive():
     before={'appearance':{'fontSize':58,'fontWeight':700,'color':'#ffffff'},'cueHtml':'old','cueCss':'old'}
     current=copy.deepcopy(before);current['appearance']['color']='#ff0000'
@@ -51,4 +76,15 @@ def test_art_adoption_preserves_manual_overrides_and_text_time_placement(tmp_pat
         before=(cue.text,cue.start_ms,cue.end_ms,copy.deepcopy(cue.appearance_override),copy.deepcopy(cue.transform))
         assert page._apply_web_theme(cue.id,candidates()[0]['generated_source'],preserve_overrides=True)
         assert (cue.text,cue.start_ms,cue.end_ms,cue.appearance_override,cue.transform)==before
+        from twobyteasr.theme_draft import ThemeDraft
+        theme=candidates()[0]['generated_source']
+        controller=page._theme_drafts();controller.project=page.project
+        controller.current=ThemeDraft('revision',1,cue.id,cue.text,'','subtitle','test','test').with_theme(theme)
+        controller.preserve_manual_overrides=True
+        # Ordinary Adopt/Apply range buttons do not pass special kwargs.
+        assert page._apply_web_theme(cue.id,theme)
+        assert cue.appearance_override==before[3]
+        different=copy.deepcopy(theme);different['name']='another deliberate style'
+        assert page._apply_web_theme(cue.id,different)
+        assert cue.appearance_override=={}
     finally:_finish(page)

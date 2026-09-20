@@ -16,6 +16,46 @@ def test_local_revision_restores_frozen_font_without_changing_geometry():
     with pytest.raises(ValueError):preserve_typography(before,'.a{width:400px}')
 
 
+def test_redo_keeps_artwork_and_request_owned_candidate_identity(tmp_path):
+    from twobyteasr.authored_visual_revision import normalize_redo_response
+    from twobyteasr.caption_creative_pipeline import ThemeLedger
+    fresh=copy.deepcopy(candidates()[0]);source=fresh['generated_source']
+    fresh['id']='new-theme';source['id']='new-theme'
+    ledger=ThemeLedger(tmp_path,'a new direction')
+    normalized=normalize_redo_response({'candidate':fresh},'A',ledger)['candidate']
+    assert normalized['id']=='A' and normalized['generated_source']==source
+    assert ledger.value['normalized_response']['provider_candidate_id']=='new-theme'
+    with pytest.raises(ValueError):normalize_redo_response({'candidate':dict(normalized,id='B')},'A',ledger,peer_ids=('B','C'))
+
+
+def test_missing_motion_target_repair_receives_existing_targets():
+    from twobyteasr.authored_repair import local_context,compact_patch_context
+    value=local_context({'cueHtml':'<div class="cluster"><svg class="bear-svg"/></div>','cueCss':''},'.bear')
+    assert value['available_nodes']==[{'tag':'div','classes':'cluster','parent_classes':''},
+        {'tag':'svg','classes':'bear-svg','parent_classes':'cluster'}]
+    outgoing=compact_patch_context([{'category':'selector','context':value}])
+    assert next(iter(outgoing['contexts'].values()))['available_nodes']==value['available_nodes']
+
+
+def test_metadata_syntax_repair_never_sends_or_changes_valid_artwork(tmp_path):
+    from twobyteasr.authored_visual_revision import parse_redo_response
+    from twobyteasr.caption_creative_pipeline import ThemeLedger,AUTHORED_OUTPUT_SCHEMA
+    fresh=copy.deepcopy(candidates()[0]);source=fresh['generated_source']
+    broken=json.dumps({'candidate':fresh}).replace('"name": "','"name": "bad"quote',1)
+    schema=dict(type='object',required=['candidate'],properties={'candidate':copy.deepcopy(AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items'])})
+    class Client:
+        def complete(self,messages,**kwargs):
+            assert source['cueHtml'] not in messages[0]['content']
+            assert kwargs['input_scope']['source_omitted'] and kwargs['input_scope']['allowed_paths']
+            return json.dumps({'candidate':dict(fresh,generated_source={})})
+    ledger=ThemeLedger(tmp_path,'test')
+    result=parse_redo_response(broken,ledger,Client(),schema,timeout=60)
+    assert result['candidate']['generated_source']==source
+    ledger.raw_response(broken,'test','test')
+    from twobyteasr.authored_visual_revision import saved_payload
+    assert saved_payload(ledger)==result
+
+
 def test_full_redo_changes_art_direction_preserves_peers_and_real_provenance(tmp_path,monkeypatch):
     from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
     from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
