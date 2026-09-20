@@ -4160,7 +4160,37 @@ class MainWindow(QWidget):
 
     def _return_to_settings(self):
         self._refresh_available_asr_choices()
+        self._restore_global_recognition_plan_for_home()
         self._switch_page(self.settings_scroll)
+
+    def _restore_global_recognition_plan_for_home(self) -> None:
+        """返回主页时恢复全局上次使用的识别方案。
+
+        进 Studio 打开工程会临时应用该工程保存的方案（combo 被工程方案占
+        据）；用户回到主页准备新任务时应看到自己上次选的方案，而不是工
+        程方案（2026-09-20「总回 Qwen」的感知根因之一）。轻量恢复：只同
+        步控件与 ASR 快照，不写工程绑定、不动 glossary/studio 设置。
+        """
+        try:
+            current = getattr(self, "current_project_profile", None)
+            last_id = str(self.profile_store.last_selected_id() or "")
+            if not last_id or (current is not None and current.id == last_id):
+                return
+            profile = self.profile_store.get(last_id)
+            if profile is None:
+                return
+            self.current_project_profile = profile
+            self._applying_profile = True
+            try:
+                self._apply_profile_controls(profile)
+            finally:
+                self._applying_profile = False
+            self._asr_config_dirty = False
+            self._refresh_project_profile_combo(profile.id)
+            self._refresh_glossary_chips()
+            self._refresh_asr_summary()
+        except Exception:
+            pass
 
     def _handle_studio_recognition_request(
         self, action: str, media_path: str, project_path: str
@@ -6422,34 +6452,38 @@ class MainWindow(QWidget):
         except Exception:
             pass
 
+    def _apply_profile_controls(self, profile) -> None:
+        """同步方案到界面控件与全局 ASR 快照（不写工程绑定/不 mark_used）。"""
+        self._set_backend_combo(self.primary_asr_backend, profile.primary_asr)
+        self._set_backend_combo(self.firered_asr_backend, profile.timestamp_model)
+        self._set_backend_combo(self.qwen_asr_backend, profile.evidence_model)
+        plan_index = self.recognition_mode_combo.findData(profile.recognition_plan)
+        if plan_index >= 0:
+            self.recognition_mode_combo.setCurrentIndex(plan_index)
+        # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
+        self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
+        # llm 开关/断句模型引用恢复（墓碑 ref 不回灌，见 _save_ai_configuration
+        # 的方案书签同步）。
+        if hasattr(self, "ai_grouping") and bool(profile.llm_enabled) != self.ai_grouping.isChecked():
+            self.ai_grouping.setChecked(bool(profile.llm_enabled))
+        profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
+        if profile_ref and not model_is_retired(profile_ref):
+            model_index = self.group_editor.model.findText(profile_ref)
+            if model_index >= 0 and model_index != self.group_editor.model.currentIndex():
+                self.group_editor.model.setCurrentIndex(model_index)
+
     def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True) -> None:
         self.current_project_profile = profile
         self._applying_profile = True
         try:
-            self._set_backend_combo(self.primary_asr_backend, profile.primary_asr)
-            self._set_backend_combo(self.firered_asr_backend, profile.timestamp_model)
-            self._set_backend_combo(self.qwen_asr_backend, profile.evidence_model)
-            plan_index = self.recognition_mode_combo.findData(profile.recognition_plan)
-            if plan_index >= 0:
-                self.recognition_mode_combo.setCurrentIndex(plan_index)
             # 2026-09-19：方案不再驱动界面语言——历史方案存的 language 是保存时的
             # 界面语言快照，回灌会在启动时把用户已选语言覆盖回旧值（真机实录：
             # STARTUP_LANGUAGE en → 3 秒后 zh，来自 _restore_last_project_profile
             # 触发的方案应用）。profile.language 字段保留存储但永不应用。
-            # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
-            self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
-            # llm 开关/断句模型引用恢复（此前为死字段：保存了但从不恢复）。
-            # 已下线模型（墓碑）不再回灌——那正是 vision-exp 反复复活的
-            # 根因链：方案快照存旧值 → 启动回灌 → 运行前自动保存固化。
-            if hasattr(self, "ai_grouping") and bool(profile.llm_enabled) != self.ai_grouping.isChecked():
-                self.ai_grouping.setChecked(bool(profile.llm_enabled))
+            self._apply_profile_controls(profile)
             retired_ref = ""
             profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
-            if profile_ref and not model_is_retired(profile_ref):
-                model_index = self.group_editor.model.findText(profile_ref)
-                if model_index >= 0 and model_index != self.group_editor.model.currentIndex():
-                    self.group_editor.model.setCurrentIndex(model_index)
-            elif profile_ref:
+            if model_is_retired(profile_ref):
                 retired_ref = profile_ref
             settings = self.legacy.RUNTIME_SETTINGS
             settings.setdefault("glossary", {})["enabled_glossary_ids"] = list(profile.glossary_ids)
@@ -6562,6 +6596,8 @@ class MainWindow(QWidget):
         except ValueError as exc:
             QMessageBox.information(self, "无法新建方案", str(exc))
             return
+        # 用户显式创建/采用 = 全局上次使用（2026-09-20：否则重启回旧方案）。
+        self.profile_store.set_last_selected(profile.id)
         self._apply_project_profile(profile, mark_used=False)
 
     def _save_project_profile_as(self) -> None:
@@ -6577,6 +6613,7 @@ class MainWindow(QWidget):
         except (KeyError, ValueError) as exc:
             QMessageBox.information(self, "无法另存方案", str(exc))
             return
+        self.profile_store.set_last_selected(profile.id)
         self._apply_project_profile(profile, mark_used=False)
 
     def _rename_project_profile(self) -> None:
@@ -6601,6 +6638,7 @@ class MainWindow(QWidget):
             return
         profile = self.profile_store.update(profile.id, **self._profile_configuration())
         self.current_project_profile = profile
+        self.profile_store.set_last_selected(profile.id)
         self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
         self.profile_recommendation.setText(
@@ -8291,6 +8329,14 @@ class MainWindow(QWidget):
         if self._run_in_progress:
             self._run_block_reason = "已有识别任务在进行中，请等待完成或先取消。"
             return
+        # 用户点「开始生成字幕」= 对当前识别方案的确认使用：固化全局
+        # last_selected（2026-09-20 方案记忆规则）。
+        try:
+            profile = getattr(self, "current_project_profile", None)
+            if profile is not None:
+                self.profile_store.set_last_selected(profile.id)
+        except Exception:
+            pass
         # 四十二轮：早退分支的原因都记录在 _run_block_reason，供 Studio 后台
         # 识别把失败原因显示到字幕列表芯片（弹窗已关，看不到对话框的场景）。
         self._run_block_reason = ""
