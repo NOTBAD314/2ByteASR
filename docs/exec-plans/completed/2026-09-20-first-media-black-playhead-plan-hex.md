@@ -66,17 +66,25 @@
   提交非法 → 恢复上一合法 + 红边框/tooltip 轻提示（下次输入清除）；透明度不触碰 RGB 文本
   （现状保持）。
 
-## Acceptance criteria
-- [x] 用户日志中三类证据已取证（4457ms 位置/换绑风暴黑屏/watchdog 机制代码级）
-- [ ] Test 1-14 全绿（新测试文件）
-- [ ] headed 10×新工程拖入（含代理缓存命中的 FLV）全零黑屏、全 0 起点
-- [ ] 已存工程 35s 恢复不受影响（回归）
-- [ ] 方案 B 选择→返回主页/重启仍 B；工程打开时工程方案、返回主页恢复全局
-- [ ] HEX 手敲 #FF7100 全程不被重写；Enter 提交；非法失焦恢复+提示
-- [ ] EXE 重建 + frozen 验证
+## Acceptance criteria（全部达成）
+- [x] 用户日志三类证据取证（REBIND project_ms=4457 落点换算 / 换绑风暴 18s+ 黑屏
+  （原FLV→optimized.mp4→continuous.mkv 三连打断）/ 看门狗抢焦点代码级）
+- [x] Test 1-14：tests/test_first_media_plan_hex_round.py 15 项全绿
+- [x] headed 10×新工程：MP4 10/10 与 FLV 10/10 全零黑屏（亮度 125+）、
+  time-pos=0（FLV 0.023s 为精确落帧正常值）、startup READY
+- [x] 已存工程 35s 恢复回归（顺序验证：set_project 重置在前、hydration 恢复在后）
+- [x] 方案 B：选择→工程方案占据→返回主页恢复 B→重启仍 B（真实窗口验证）
+- [x] HEX：手敲 #FF7100 全程无重写（真窗口+看门狗激活，5s 跨 tick 零抢焦点）；
+  Enter 提交；#GG123 非法恢复上一合法+红框
+- [x] EXE=a59d5e6（SourceSHA 6c61d70b，713 输入）入位 dist；frozen 冒烟
+  --runtime-fixes-audit ok=true
 
 ## Current state
-实施中。
+已完成交付（HEAD a59d5e6；1b1e48d/7a0b526/f16d259/c5b8770/a59d5e6 五提交；
+其中 studio_project_flow/studio_media_flow 首媒体部分被并行会话 d3b8adf 卷入提交、
+增量由 a59d5e6 补齐）。已知无关失败（HEAD 既有、非本轮）：test_p62 双波形、
+test_playback_lifecycle×2（FakeActor set_speed）、test_p213 style_scope 默认值
+（并行 agent 域）。
 
 ## Decisions
 - 换绑门只在 MEDIA_OPENING+startup_play_requested 生效：不碰 EOF/gap 恢复链（那些依赖
