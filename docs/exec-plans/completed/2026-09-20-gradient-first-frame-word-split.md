@@ -14,18 +14,19 @@
 - 最终 EXE Build Truth/日常入口及相关回归，短普通/渐变性能；最多一次必要六分钟综合导出，对照173.107秒。
 
 ## Current state
-HEAD 037a4ad（a64db1e 之后仅文档）；日常 dist metadata a64db1e / c1938422…0eba55c0。起点仅未跟踪 .v2c/，保留。证据置于 tmp/export-sync-20260920/gradient-word-round/。
+最终代码86ada35已入位dist/2ByteASR，根启动器真实子进程验证通过；SourceSHA 80e7a35aa88c37e05a08483a1cc1c8bca08d36761159880aed413059044957dc，EXE SHA dbff9614154a57bf4ce53390ac88329f6e57e23aa4584eb21bfef0666187ead1。旧包dist-prev-a64db1e-before-gradient-20260920完整保留。起点HEAD037a4ad与未跟踪.v2c已保留；所有证据置于tmp/export-sync-20260920/gradient-word-round/。
 
 ## Tasks
 - [x] M1 冻结真实样例，诊断字词与首次布局。
 - [x] M2 修复并验证时间映射/切分与首帧一致性（源码，人工音素听辨未验证）。
 - [x] M3 渐变与阴影圆盘闭环、短片像素/性能（源码）。
-- [ ] M4 最终包、日常入口、回归、事实源和交付。
+- [x] M4 最终包、日常入口、回归、事实源和交付；下列未验证/原工程布局边界保留。
 
 ## Verification strategy
 先保留修改前证据。定向单文件 Qt 测试与真实 headed/native 像素分开，合成时序不代替原音真值。所有写入隔离副本，原文件只读；新构建独立目录，保留旧包。
 
 ## Findings
+- 完整成片5.642s抽帧中两条字幕位于相同作者锚点，出现叠印；当前Studio普通cue同样保留作者位置（SceneRasterizer仅失败回退自动分层）。本轮静态导出与当前Studio同锚点，不改用户布局；此重叠未修复，不将渲染/时序通过写成全片排版审美通过。
 - 已核实样式解析 materialize 会在 appearance_override 含 primary_color 时覆盖丰富 fill，需追踪控件写入确认。
 - 手动 split 当前 deepcopy 父 cue 后只改文字/边界，未分割 evidence，需检查再次切分/投影消费者。
 - 已冻结真实用户最新 autosave/保存工程共4份，原件 SHA 与路径记录于 originals.json。最新62cue工程含黄→青 gradient，同时 cue.appearance_override.primary_color=黄色；解析实测压成 solid。丰富 fill 成为单一填充权威，新编辑清理冗余scalar；明确纯色修改会替换recipe。
@@ -40,7 +41,7 @@ HEAD 037a4ad（a64db1e 之后仅文档）；日常 dist metadata a64db1e / c1938
 ## Progress
 - 25730f9冻结包Build Truth零差异，严格普通12秒导出7.5766s（14门全真、17项隔离/阴影全真），同62cue渐变10.1905s（+2.6139s/+34.50%）。本轮唯一六分钟综合导出210.2159s，1440p60/libx264 CRF20 medium、完整解码校验/真实处理预览/成片原生音频设备回放通过；比173.107s记录+21.44%。本轮62cue渐变，与旧普通字幕基线画面不同，不能称等成本回归或完全持平。
 - 完整导出暴露静态路线的进度UI还计入不存在的重型视频合成和35%高级渲染，编码初期总进度已83%。仅修正ExportProgress权重和Studio导出UI路线识别：简单静态图无视频中间合成阶段，静态栅格2%、主要权重留编码。2项进度测试及source-static-progress真实12秒通过。六分钟编码实现保持不变，不重复长导出；其生产者EXE保存为full-export-producer-25730f9.exe，最终UI补丁包短导出与编译模块同一性另核验，明确不冒充最终包重新跑了六分钟。
-- 冻结审计可信度补强：发现PyInstaller optimize=1移除了assert，旧r2普通短片汇总PASS但明细subtitle_after_export=False、caption-repair=False；因此拒绝其整轮验收。显式require门在python -O下验证仍抛错，外层脚本也独立汇总每条检查。修正审计中的固定2.75s空白位置、seek后未等待目标cue身份、按所有代次累加而非每代次重试计数、未展开面板及mpv空字幕属性读取；全程保留失败记录。阴影证据改持续WGC并只比较视频区域，排除控件数字变化。source-strict-ordinary-v4全部18项隔离/阴影及14项导出检查通过，正常退出。生产渲染与关闭逻辑未因这些审计问题改写。
+- 冻结审计可信度补强：发现PyInstaller optimize=1移除了assert，旧r2普通短片汇总PASS但明细subtitle_after_export=False、caption-repair=False；因此拒绝其整轮验收。显式require门在python -O下验证仍抛错，外层脚本也独立汇总每条检查。修正审计中的固定2.75s空白位置、seek后未等待目标cue身份、按所有代次累加而非每代次重试计数、未展开面板及mpv空字幕属性读取；全程保留失败记录。阴影证据改持续WGC并只比较视频区域，排除控件数字变化。source-strict-ordinary-v4全部17项隔离/阴影及14项导出检查通过，正常退出。生产渲染与关闭逻辑未因这些审计问题改写。
 - 最终r2五组GPU录屏（冷、热、两行、新字体、打开工具面板改变视口）实际字形位移0px。扩大录屏窗口后的repeat4晚段未匹配帧经看图为17.908s（已超过cue结束17.633s），随后控件检查主动seek回16.2s；不将这次合法清屏和seek算作播放中闪回。捕获壁钟与PTS映射有数百ms漂移，精确烧录首帧使用独立MP4时间基准，不依赖此近似映射。
 - c425b82候选Build Truth692/681/366/1/4零差异；100/125/150%控件和真实GPU五轮画面通过，但100与150轮退出0xc0000409。定位为本轮审计在window.close启动异步正常清理后立即QApplication.quit，绕过ui.py既有close_ready/finalize；日志停在renderer_begin。移除审计强制quit，交由现有正常关闭链完成，生产关闭代码不改。候选失败保留，不将画面PASS等同整轮PASS；重新构建并核验。
 - 后续连续帧发现独立的字幕倒退：解码在seek/resume停顿时 media_frame_ms 按墙钟推到下一cue，实际观测抵达后从15982退到15815ms、回显上句。现字幕只取实际观测帧，UI播放头平滑不变；等待观测期间取消1ms忙轮询。observed-frame-source 四轮冷/热/两行/新字体均无时间倒退，连续GPU录像匹配406帧文字位移0px；两行首个未匹配帧在首次匹配之前，未发现显示期间退回（捕获时钟近似不当作精确音素时间）。46项时钟/边界/帧时间测试通过。
@@ -57,3 +58,13 @@ HEAD 037a4ad（a64db1e 之后仅文档）；日常 dist metadata a64db1e / c1938
 
 ## Blockers
 暂无实施阻塞；人工听辨是否可完成取决于实际音频验收能力，不能伪造。
+
+## Final verification / 2026-09-20
+
+- 最终入位Build Truth：`delivered-build-truth.json`，692/681/366/1/4，errors=[]。根启动器：`daily-entry-final/process-identity.json`，PID43916/父52192、dist路径和cwd、launcher/child exit0；`runtime.json`26项全真。临时package/tmp联接已移除，无本轮残留媒体进程。
+- 最终三档：`final-r4-100` / `final-r4-125` / `final-r4-150`，各26项全真、正常退出，实际DPR1/1.25/1.5。颜色/不透明度输入同为38逻辑px且同行；圆盘72×72。`continuous.mp4`及`pixel-template-stability.json`给出逐帧证据，100%五次共512帧位移0px。125%扩大窗口内包含cue结束后清屏及主动seek恢复，已按真实画面时间区分，不掩盖为连续播放通过。
+- 真实词首：`final-r4-100/word-cut.mp4`与`word-first-visible.png`，首帧73416.667ms，相对手动73410ms多6.667ms。`word-evidence-comparison.json`含原音、保存的ASR tokens、规范化cue、手动/自动分配；`audio/word-spectrum.png`与WAV只证明保留了原音参考，人工音素范围仍null/NOT VERIFIED。62cue只读证据匹配均值1.862ms，无新增Provider调用。
+- 日常包回归：`delivery-ordinary/caption-repair.json`17项全真，`runtime.json`14项全真；`delivery-gradient/runtime.json`12项全真，进度3%静态准备→5%编码→100%。最新短片8.624/9.950s；前一独立配对7.577/10.191s同样保留，不择优抹去成本。
+- 唯一长片：`final-six-minute/runtime.json`、`exports/[NOTBAD]验收成片.mp4`，210.216s、1440p60/CRF20 medium。完整解码校验与开中尾原生设备回放通过；各阶段CPU/RSS/GPU记录在resources.jsonl。`full-producer-final-encoding-bytecode.json`核对最终包与该长片生产者9个编码模块相同；原始marshal字节比较有非规范序列差异，代码对象比较一致，保留两份比较文件。最后仅进度UI变更由最终短片验收覆盖，未冒充重跑最终六分钟。
+- 源回归76项时钟/词边界/断句、5项静态像素/渐变、8项真实媒体映射、2项进度均通过（重叠组不相加）；快速说话人政策、阴影输入与alpha组通过。TypeScript类型检查通过。命名管道沙箱失败经适当权限复验通过；全仓既有失败与真人听辨不因此解除。
+- `originals-delivery-verified.json`四份原工程SHA保持，用户配置隔离，未修改原字幕/样式。`5.642s`原作者位置冲突仍存在，完整排版审美与音素听辨未验收；本轮工程修复交付，不声称这些边界已解决。

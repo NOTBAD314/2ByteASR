@@ -109,3 +109,10 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 - `p64/p73b/p74*/p8*/p9a_*` 共 15 个阶段审计模块驻留 `twobyteasr/` 包内（当年为打包验收内嵌），
   应逐步收敛到单一审计框架或移入 scripts。见 `docs/KNOWN_ISSUES.md`。
 - `dist-r7/`、`dist-r7b/` 是历史构建快照（已 gitignore，物理保留供对照）。
+
+
+## 2026-09-20 渐变/字词修复日常包
+
+日常dist/2ByteASR生产86ada35，SourceSHA80e7a35a…445957dc，692源输入/681原文件/366编译模块/1spec/4资源零差异；根启动器子进程、包内身份与正常退出验证通过。旧包在dist-prev-a64db1e-before-gradient-20260920。最终三档DPI、真实剃刀四秒成片、普通/渐变短导出均由冻结包完成。六分钟唯一综合导出由25730f9产生，最终仅补进度UI，九个编码模块编译代码相同，不重复长导出。详见本轮完成plan。
+
+冻结优化级别1会移除assert；本轮验收改显式require，并由外部脚本独立核验逐条checks和子审计。审计关闭必须走应用异步清理链；不得紧接QApplication.quit。失败候选与记录保留，不能以汇总passed替代全部明细和实际GPU像素。
