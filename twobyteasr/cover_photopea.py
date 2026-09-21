@@ -194,10 +194,14 @@ class PhotopeaPane(QWidget):
         end = json.dumps(dict(marker, phase='end'))
         error = json.dumps(dict(marker, phase='error'))
         script = script.replace('__HOST_DATA__', json.dumps(dict(marker, phase='data')))
+        script = script.replace('__HOST_ERROR__', error)
         expected = op['document']
-        guard = ('if(!app.documents.length||app.activeDocument.source!=='+json.dumps(expected)+')throw new Error("当前文档已切换，请重新选择原文档");') if expected else ''
-        wrapped = ('try {'+guard+'app.echoToOE('+json.dumps(begin)+');'+script+
-                   ';app.echoToOE('+json.dumps(end)+');}catch(e){var m='+error+';m.error=String(e);app.echoToOE(JSON.stringify(m));}')
+        mismatch = ('(!app.documents.length||app.activeDocument.source!=='+json.dumps(expected)+')') if expected else 'false'
+        # Photopea's interpreter does not implement every JS exception path.
+        # Refuse the whole operation via an explicit else branch, not throw.
+        wrapped = ('if('+mismatch+'){var m='+error+';m.error="当前文档已切换，请重新选择原文档";app.echoToOE(JSON.stringify(m));}else{'
+                   'try {var b='+begin+';b.document=app.documents.length?app.activeDocument.source:"";app.echoToOE(JSON.stringify(b));'+script+
+                   ';var e='+end+';e.document=app.documents.length?app.activeDocument.source:"";app.echoToOE(JSON.stringify(e));}catch(e){var m='+error+';m.error=String(e);app.echoToOE(JSON.stringify(m));}}')
         self.run_js('window.command('+json.dumps(wrapped)+');')
 
     def receive(self, message):
@@ -227,11 +231,17 @@ class PhotopeaPane(QWidget):
                 op['document'] = document
         elif kind == 'marker' and message.get('token') == op['token']:
             if message.get('phase') == 'error':
-                self.fail(str(message.get('error', '编辑命令失败')))
+                self.fail(str(message.get('error', '编辑命令失败')), fatal=False)
                 return
             if message.get('phase') == 'begin':
+                if op['document'] and 'font' not in op and message.get('document') != op['document']:
+                    self.fail('返回数据的文档标识不匹配，未写入目标。')
+                    return
                 op['begun'] = True
             if message.get('phase') == 'end' and op.get('begun'):
+                if op['document'] and message.get('document') != op['document']:
+                    self.fail('操作完成时文档标识不匹配，未写入目标。')
+                    return
                 op['ended'] = True
             if message.get('phase') == 'data' and op.get('begun'):
                 op['result'] = message.get('value')
@@ -262,7 +272,10 @@ class PhotopeaPane(QWidget):
             self.pending = None
             self.web.setEnabled(True)
             self.metrics.append(dict(action=op['label'], seconds=time.perf_counter()-op['started'], bytes=len(op['received'])))
-            op['callback'](bytes(op['received']) if op['binary'] else op.get('result'))
+            try:
+                op['callback'](bytes(op['received']) if op['binary'] else op.get('result'))
+            except Exception as exc:
+                self.fail(str(exc),fatal=False)
             QTimer.singleShot(20, self.pump)
 
     def export(self, document, format, callback):
@@ -274,9 +287,9 @@ class PhotopeaPane(QWidget):
     def query(self, expression, callback, *, document=''):
         self.command('var m=__HOST_DATA__;m.value=('+expression+');app.echoToOE(JSON.stringify(m));', callback, document=document, label='读取文档状态')
 
-    def fail(self, message):
+    def fail(self, message, *, fatal=True):
         self.timeout.stop()
-        self.faulted = True
+        self.faulted = fatal
         self.queue.clear()
         self.pending = None
         self.web.setEnabled(True)

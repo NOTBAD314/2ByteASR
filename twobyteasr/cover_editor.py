@@ -6,13 +6,13 @@ from pathlib import Path
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QObject, QRect, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
-    QToolBar, QToolButton, QMenu, QGridLayout, QVBoxLayout, QWidget)
+    QToolBar, QToolButton, QMenu, QGridLayout, QStyledItemDelegate, QVBoxLayout, QWidget)
 
 from .cover_canvas import CoverSession, CoverView
 from .cover_document import CoverDocument, valid_size
@@ -35,6 +35,26 @@ class CoverJob(QObject):
                 if isValid(self):
                     self.finished.emit(value)
         threading.Thread(target=run, name='cover-file-io', daemon=True).start()
+
+
+class CoverLayerDelegate(QStyledItemDelegate):
+    def __init__(self,editor):
+        super().__init__(editor.layers);self.editor=editor
+        import qtawesome as qta
+        self.icons=[qta.icon('fa5s.lock-open',color='#849a8c'),qta.icon('fa5s.lock',color='#dfc482')]
+
+    def paint(self,painter,option,index):
+        super().paint(painter,option,index)
+        layer=self.editor.session.document.layer(index.data(Qt.UserRole))
+        if layer:self.icons[int(layer.locked)].paint(painter,QRect(option.rect.right()-23,option.rect.center().y()-7,14,14))
+
+    def editorEvent(self,event,model,option,index):
+        if event.type()==QEvent.MouseButtonRelease and event.button()==Qt.LeftButton and event.position().x()>option.rect.right()-28:
+            key=index.data(Qt.UserRole)
+            layer=self.editor.session.document.layer(key)
+            if layer:self.editor.session.edit('图层锁定',lambda doc:setattr(doc.layer(key),'locked',not layer.locked))
+            return True
+        return super().editorEvent(event,model,option,index)
 
 
 class CoverEditor(QDialog):
@@ -159,6 +179,7 @@ class CoverEditor(QDialog):
         side.setSpacing(4)
         side.addWidget(QLabel('图层 · 拖动排序'))
         self.layers = QListWidget()
+        self.layers.setItemDelegate(CoverLayerDelegate(self))
         self.layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.layers.setEditTriggers(QAbstractItemView.EditKeyPressed | QAbstractItemView.DoubleClicked)
         self.layers.setMinimumHeight(82)

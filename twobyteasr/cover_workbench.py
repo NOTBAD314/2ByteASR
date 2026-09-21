@@ -1,6 +1,7 @@
 """Application shell around the real Photopea editor, PSD templates and drafts."""
 from __future__ import annotations
 import json
+import base64
 from pathlib import Path
 import time
 import uuid
@@ -19,7 +20,7 @@ from .cover_psd import atomic_bytes,encode_psd,psd_id
 from .cover_templates_ui import TemplatePicker
 
 FIND_LAYER = 'function findLayer(ls,id){for(var i=0;i<ls.length;i++){var l=ls[i];if(l.id==id)return l;if(l.layers){var c=findLayer(l.layers,id);if(c)return c;}}return null;}'
-LAYER_QUERY = '''(function(){var d=app.activeDocument,a=[];function scan(ls){for(var i=0;i<ls.length;i++){var l=ls[i];a.push({id:l.id,name:l.name,kind:l.kind,text:l.kind==LayerKind.TEXT?l.textItem.contents:""});if(l.layers)scan(l.layers);}}scan(d.layers);return {layers:a,width:parseFloat(d.width),height:parseFloat(d.height),history:d.historyStates.length};})()'''
+LAYER_QUERY = '''(function(){var d=app.activeDocument,a=[];function scan(ls){for(var i=0;i<ls.length;i++){var l=ls[i];a.push({id:l.id,name:l.name,kind:l.kind,text:l.kind==LayerKind.TEXT?l.textItem.contents:""});if(l.layers)scan(l.layers);}}scan(d.layers);return {layers:a,width:d.width,height:d.height,history:d.historyStates.length};})()'''
 
 
 class CoverWorkbench(QDialog):
@@ -32,7 +33,7 @@ class CoverWorkbench(QDialog):
         self.document_id=uuid.uuid4().hex;self.filename='';self.last_psd=None
         self.dirty=True;self.busy=False;self.revision=0;self.template_id='';self.slots={}
         self.strategy='fill';self.focus=(.5,.5);self.metrics=[];self.jobs=set();self.layer_info=[]
-        self.local_editor=None;self._closing=False;self._loading=True;self._draft_revision=-1
+        self.local_editor=None;self._closing=False;self._loading=True;self._placing=False;self._draft_revision=-1;self._first_open=True
         base=self.original.layer(self.original.background_id)
         self.frame=self.original.assets.get(base.asset) if base else None
         self.slots={'background':psd_id(base.id)} if base else {}
@@ -107,25 +108,35 @@ class CoverWorkbench(QDialog):
         worker.finished.connect(success);worker.failed.connect(fail);worker.start(function);return True
 
     def failed(self,message):
-        self._closing=False;self._loading=False
+        self._closing=False;self._loading=False;self._placing=False
         self.status.setText(message+'；当前页面未刷新，未标记为已保存。')
 
     def available(self):
-        if self.busy or self.pane.pending or self.pane.queue or self._loading:
+        if self.busy or self.pane.pending or self.pane.queue or self._loading or self._placing:
             self.status.setText('正在完成上一项操作，请稍候。');return False
         if self.pane.faulted:
             self.status.setText('页面连接已中断；使用“更多 → 重新加载”恢复最近快照，或进入本地编辑。');return False
         return True
 
     def open_bytes(self,data,*,filename='',slots=None,template='',after=None):
-        self._loading=True;self.document_id=uuid.uuid4().hex
-        self.filename=filename;self.template_id=template;self.slots=dict(slots or {})
-        self.last_psd=data;self.dirty=not bool(filename)
+        self._loading=True;document=uuid.uuid4().hex
         def opened(_):
+            self.document_id=document;self.filename=filename;self.template_id=template;self.slots=dict(slots or {})
+            self.last_psd=data;self.dirty=not bool(filename)
             self._loading=False;self.revision+=1;self._draft_revision=-1
-            self.update_title();self.refresh_layers(after)
+            def loaded():
+                if after:after()
+                elif self._first_open and not self.library.draft() and str(self.settings.value('cover/start_last_template','false')).lower()=='true':
+                    key=str(self.settings.value('cover/last_template',''))
+                    if key:
+                        try:
+                            entry=self.library.get(key)
+                            if not entry.get('deleted'):QTimer.singleShot(50,lambda:self.apply_template(entry,True))
+                        except (ValueError,OSError):pass
+                self._first_open=False
+            self.update_title();self.refresh_layers(loaded)
             self.status.setText('Photopea 已就绪 · 本地字体已载入 · PSD 保留图层；Photopea 需要联网。')
-        self.pane.open_bytes(data,self.document_id,opened)
+        self.pane.open_bytes(data,document,opened)
 
     def refresh_layers(self,after=None):
         def receive(value):
@@ -233,20 +244,35 @@ class CoverWorkbench(QDialog):
         self.place_image(self.frame,'当前冻结帧',replace=True)
 
     def place_image(self,data,name,replace=False):
-        target=self.document_id;asset='asset-'+uuid.uuid4().hex
+        self._placing=True
+        target=self.document_id
         slot=self.slots.get('background',0);strategy=self.strategy;fx,fy=self.focus
-        def opened(_):
-            code=FIND_LAYER+'var src=app.activeDocument,d=null;for(var i=0;i<app.documents.length;i++){if(app.documents[i].source=='+json.dumps(target)+')d=app.documents[i];}if(!d)throw new Error("目标文档已关闭");'
-            code+='var old=findLayer(d.layers,'+str(slot)+');var l=src.activeLayer.duplicate(d,ElementPlacement.PLACEATBEGINNING);src.close(SaveOptions.DONOTSAVECHANGES);app.activeDocument=d;d.activeLayer=l;l.name='+json.dumps(name)+';'
+        # Official App.open(..., asSmart=true) preserves the original asset and
+        # avoids Photopea's cross-document duplicate implementation. This data
+        # URI is carried in a message body, never an address-bar/query parameter.
+        mime='image/png' if data.startswith(b'\x89PNG') else 'image/jpeg'
+        uri='data:'+mime+';base64,'+base64.b64encode(data).decode('ascii')
+        started=time.monotonic()
+        previous={layer['id'] for layer in self.layer_info}
+        def finish_place(_):
+            code=FIND_LAYER+'var d=app.activeDocument,old=findLayer(d.layers,'+str(slot)+');var l=d.activeLayer;l.allLocked=false;l.name='+json.dumps(name)+';'
             if replace:
-                code+='if(!old)throw new Error("模板底图槽位已失效");var b=l.bounds,w=parseFloat(b[2])-parseFloat(b[0]),h=parseFloat(b[3])-parseFloat(b[1]),dw=parseFloat(d.width),dh=parseFloat(d.height);'
-                code+='var s=Math.'+('min' if strategy=='fit' else 'max')+'(dw/w,dh/h);l.resize(s*100,s*100,AnchorPosition.TOPLEFT);var n=l.bounds;l.translate((dw-w*s)*'+str(fx)+'-parseFloat(n[0]),(dh-h*s)*'+str(fy)+'-parseFloat(n[1]));l.move(old,ElementPlacement.PLACEBEFORE);old.remove();'
-            code+='var m=__HOST_DATA__;m.value={id:l.id};app.echoToOE(JSON.stringify(m));'
+                code+='var b=l.bounds,w=b[2].value-b[0].value,h=b[3].value-b[1].value,dw=d.width,dh=d.height;if(old&&w>0&&h>0&&dw>0&&dh>0){'
+                code+='var s=Math.'+('min' if strategy=='fit' else 'max')+'(dw/w,dh/h);l.resize(s*100,s*100,AnchorPosition.TOPLEFT);var n=l.bounds;l.translate((dw-w*s)*'+str(fx)+'-n[0].value,(dh-h*s)*'+str(fy)+'-n[1].value);l.move(old,ElementPlacement.PLACEBEFORE);old.remove();'
+            code+='var m=__HOST_DATA__;m.value={id:l.id'+(',w:w,h:h,dw:dw,dh:dh,s:s,before:b,after:n' if replace else '')+'};app.echoToOE(JSON.stringify(m));'
+            if replace:code+='}else{var m=__HOST_ERROR__;m.error="图片边界或底图槽位无效，原底图保留";app.echoToOE(JSON.stringify(m));}'
             def placed(result):
+                self.last_placement=result
                 if replace:self.slots['background']=result['id']
+                self._placing=False
                 self.mark_dirty();self.refresh_layers()
-            self.pane.command(code,placed,document=asset,label='替换底图' if replace else '放置贴图')
-        self.pane.open_bytes(data,asset,opened)
+            self.pane.command(code,placed,document=target,label='替换底图' if replace else '放置贴图')
+        def check_loaded(value):
+            if value and value.get('id') not in previous:finish_place(value)
+            elif time.monotonic()-started>30:self.failed('放置素材超时，原图层仍保留')
+            else:QTimer.singleShot(150,probe)
+        def probe():self.pane.query('({id:app.activeDocument.activeLayer.id})',check_loaded,document=target)
+        self.pane.command('app.open('+json.dumps(uri)+',null,true);',lambda _:QTimer.singleShot(100,probe),document=target,label='载入本地素材')
 
     def change_title(self):
         if not self.available():return
@@ -349,7 +375,7 @@ class CoverWorkbench(QDialog):
     def reject(self):self.close()
 
     def closeEvent(self,event):
-        if self.busy or self.pane.pending:
+        if self.busy or self.pane.pending or self._placing:
             self.status.setText('请等待文件操作完成后关闭。');event.ignore();return
         if self.dirty and not self._closing:
             choice=QMessageBox.warning(self,'封面尚未保存','保存 PSD 后关闭？自动草稿与手动保存分开。',QMessageBox.Save|QMessageBox.Discard|QMessageBox.Cancel)
