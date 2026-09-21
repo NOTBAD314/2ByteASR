@@ -35,7 +35,7 @@ def seed_profile(profile, runtime):
     if not (profile/'gimprc').exists():
         (profile/'gimprc').write_text(
             '(config-version "3.2.6")\n(language "zh_CN")\n(check-updates no)\n'
-            '(show-welcome-dialog no)\n(theme-color-scheme dark)\n', encoding='utf8')
+            '(show-welcome-dialog no)\n(theme-color-scheme dark)\n(devices-share-tool yes)\n', encoding='utf8')
     if not (profile/'sessionrc').exists():
         # Only the application-owned initial layout; GIMP retains later user edits.
         session=(runtime/'etc/gimp/3.0/sessionrc').read_text(encoding='utf8')

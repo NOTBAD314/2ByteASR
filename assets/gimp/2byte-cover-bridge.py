@@ -86,9 +86,11 @@ class Bridge:
 
     def describe(self, key):
         image = self.document(key)
+        self.ensure_ids(image)
         file = image.get_xcf_file()
         return dict(document=key, image_id=image.get_id(), width=image.get_width(), height=image.get_height(),
                     dirty=image.is_dirty(), file=file.get_path() if file else '',
+                    selected=[read_tag(l,PARASITE) for l in image.get_selected_layers()],
                     metadata=json.loads(read_tag(image,ROLES_TAG) or '{}'),
                     layers=[dict(id=read_tag(l, PARASITE), native_id=l.get_id(), name=l.get_name(),
                                  source_psd_id=int(read_tag(l,'2byte-source-psd-id') or l.get_tattoo()),
@@ -251,6 +253,7 @@ class Bridge:
             Gimp.displays_flush()
             return self.describe(key)
         image = self.document(key)
+        self.ensure_ids(image)
         if op == 'describe':
             self.ensure_ids(image);return self.describe(key)
         if op == 'metadata':

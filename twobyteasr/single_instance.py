@@ -47,7 +47,10 @@ class SingleInstanceGuard(QObject):
         self.name = str(name)
         self.endpoint = _local_endpoint(self.name)
         self.server = QLocalServer(self)
-        self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
+        # The container's default DACL includes its restricted SID. Replacing it
+        # with a desktop user-only DACL makes CreateNamedPipe fail (AccessDenied).
+        if self.endpoint == self.name:
+            self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.newConnection.connect(self._answer_pending_connections)
         self._owns_endpoint = False
         self._mutex_handle: int | None = None
