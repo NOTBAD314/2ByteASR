@@ -2501,7 +2501,12 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
     from collections import deque
     from .cache import record_run_event
     lines=queue.Queue(maxsize=256)
-    record_run_event('asr_worker_started',backend=model_id.lower(),pid=process.pid)
+    worker_identity = dict(model_id=model_id, backend=model_id.lower(), pid=process.pid,
+                           worker=str(entrypoint), runtime=str(command[0]),
+                           role='primary_transcription' if model_id == 'PRIMARY_API' else 'asr_worker',
+                           execution='worker_process_started', loaded=None)
+    record_run_event('asr_worker_started', **worker_identity)
+    record_run_event('MODEL_STARTED', **worker_identity)
     stop_readers=threading.Event()
     captured={'stdout':deque(maxlen=200),'stderr':deque(maxlen=200)}
     def read_pipe(pipe,kind):

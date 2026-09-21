@@ -37,7 +37,7 @@ def isolate_acceptance_settings() -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -90,7 +90,8 @@ def isolate_acceptance_settings() -> None:
     class AuditSettings(original):
         def __init__(self, *args, **kwargs):
             super().__init__(str(output/'qt.ini'), original.Format.IniFormat)
-    QtCore.QSettings = AuditSettings
+    if not os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        QtCore.QSettings = AuditSettings
     from . import settings
     settings.stable_settings_root = lambda: output/'config'
     from . import studio_project

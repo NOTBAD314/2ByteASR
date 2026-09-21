@@ -178,7 +178,7 @@ def test_audited_model_stage_emits_explicit_six_state_contract(tmp_path):
     assert [event for event, _payload in events] == [
         "MODEL_SELECTED",
         "MODEL_ENVIRONMENT_READY",
-        "MODEL_STARTED",
+        "MODEL_STAGE_ENTERED",
         "MODEL_RESULT_SCHEMA",
         "MODEL_COMPLETED",
         "MODEL_SKIPPED",
@@ -235,7 +235,7 @@ def test_audited_model_stage_emits_one_failure_for_empty_result(tmp_path):
     assert [event for event, _payload in events] == [
         "MODEL_SELECTED",
         "MODEL_ENVIRONMENT_READY",
-        "MODEL_STARTED",
+        "MODEL_STAGE_ENTERED",
         "MODEL_RESULT_SCHEMA",
         "MODEL_FAILED",
     ]

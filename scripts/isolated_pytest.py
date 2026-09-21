@@ -6,6 +6,12 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
+import os
+import uuid
+os.environ.setdefault('TWOBYTEASR_TEST_ROOT',str(Path(__file__).resolve().parents[1]/'tmp'/'isolated-tests'/uuid.uuid4().hex))
+os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
+from twobyteasr.test_isolation import install
+install()
 _connect=socket.socket.connect
 def local_connect(sock,address):
     if isinstance(address,tuple):

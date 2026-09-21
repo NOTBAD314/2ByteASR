@@ -94,6 +94,8 @@ DEFAULT_SETTINGS = {
 
 def _legacy_settings_candidates():
     """Old settings locations, checked only to migrate into the stable root."""
+    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        return []
     candidates = []
     try:
         candidates.append(Path(__file__).resolve().parents[1] / SETTINGS_FILENAME)
@@ -112,6 +114,9 @@ def stable_settings_root():
     runtime_paths.user_data_root() (honors 2BYTEASR_USER_DATA_ROOT) so tests,
     audits and the runtime registry share one data root.
     """
+    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        from .test_isolation import isolation_root
+        return isolation_root() / 'config'
     if not getattr(sys, "frozen", False):
         return Path(__file__).resolve().parents[1]
     try:

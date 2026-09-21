@@ -241,7 +241,8 @@ def _model_stage_summary(legacy):
     summary = {}
     for event in events:
         if str(event.get("event", "")) not in {
-            "MODEL_SELECTED", "MODEL_ENVIRONMENT_READY", "MODEL_STARTED",
+            "MODEL_SELECTED", "MODEL_ENVIRONMENT_READY", "MODEL_STARTED", "MODEL_STAGE_ENTERED",
+            "MODEL_PLANNED", "MODEL_RESULT_AVAILABLE",
             "MODEL_COMPLETED", "MODEL_FAILED", "MODEL_SKIPPED",
         }:
             continue
@@ -262,16 +263,18 @@ def _model_stage_summary(legacy):
             "failure_reason": "",
         })
         state = str(event.get("event") or "")
-        if state == "MODEL_SELECTED":
+        if state in {"MODEL_SELECTED", "MODEL_PLANNED"}:
             item["selected"] = True
         elif state == "MODEL_ENVIRONMENT_READY":
             item["environment_ready"] = bool(event.get("environment_ready"))
+        elif state == "MODEL_STAGE_ENTERED":
+            item["stage_entered"] = True
         elif state == "MODEL_STARTED":
             item["started"] = True
             item["failed"] = False
             item["completed"] = False
             item["failure_reason"] = ""
-        elif state == "MODEL_COMPLETED":
+        elif state in {"MODEL_COMPLETED", "MODEL_RESULT_AVAILABLE"}:
             item["completed"] = True
             item["failed"] = False
             item["segment_count"] = int(event.get("segment_count") or 0)
@@ -564,7 +567,7 @@ def _run_audited_model_stage(
     started = time.time()
     _model_event(
         legacy,
-        "MODEL_STARTED",
+        "MODEL_STAGE_ENTERED",
         model_id=model_id,
         role=role,
         backend=backend,
@@ -572,6 +575,7 @@ def _run_audited_model_stage(
         worker=worker,
         runtime=runtime,
         started_at=started,
+        execution="stage_entered_not_worker_start",
     )
     try:
         value = runner()
@@ -3785,6 +3789,9 @@ def process_media(
     def run_moss_stage():
         audit_branch(primary_backend)
         if primary_backend != "moss":
+            legacy.record_run_event('MODEL_PLANNED', model_id=primary_backend,
+                role='primary_transcription', backend=primary_backend,
+                execution='planned_may_reuse_cache', loaded=None)
             api_primary_label = "在线 ASR API 主力转写"
             if primary_backend == "api":
                 try:
@@ -3884,17 +3891,13 @@ def process_media(
                 "references": references,
                 "primary_backend": primary_backend,
             }
-            return _run_audited_model_stage(
-                legacy,
-                model_id=primary_backend,
-                role="primary_transcription",
-                backend=primary_backend,
-                media_path=media_path,
-                worker=paths.get("moss_worker", ""),
-                runtime=paths.get("moss_python", ""),
-                runner=lambda: payload,
-                selected=True,
-            )
+            # The real backend already ran (or returned cached rows). This is
+            # a result receipt, never evidence that a MOSS worker was started.
+            legacy.record_run_event('MODEL_RESULT_AVAILABLE', model_id=primary_backend,
+                role='primary_transcription', backend=primary_backend,
+                segment_count=len(payload['segments']), loaded=None,
+                execution='result_available', worker_start_event='asr_worker_started')
+            return payload
         return _run_audited_model_stage(
             legacy,
             model_id="moss",
