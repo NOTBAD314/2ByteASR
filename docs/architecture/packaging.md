@@ -1,5 +1,9 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-21 GIMP 候选 **bdb2560 / 0.2.1** 已构建并运行，位置 `dist/gimp-candidate-r7/2ByteASR`，尚未提升日常 `dist/2ByteASR`（仍888d610）。固定官方 GIMP3.2.6 x64 及自带 Python/GI 随 `tools/gimp-3.2.6` 部署；专用 profile/字体/插件位于封面工作区，不写个人 GIMP 设置或系统字体。`scripts/deploy_gimp_runtime.py` 校验官方安装器/源码后提取；来源、原许可、桥接 GPL 源码、GIMP 对应源归档与逐文件清单保留。此为同机部署，不声称已完成公共第三方重打包分发的全部依赖源码合规。
+
+候选 spec 排除只被旧 Photopea 使用的 QtWebEngine Core/Widgets/Quick；既有字幕 Remotion/Chromium 保留。旧 Photopea 源码仅作历史兼容参考，不是新默认或在线转换路径。SourceSHA `d2e9ff45…534c03c`，763输入/752原文件/404编译模块与包一致。候选总计约2.282GB；旧回退包约2.069GB，不能宣称迁移后更轻。完整888d610回退位于 `dist/before-cover-gimp-20260921-888d610/2ByteASR`。用户停止后续验收；自动审批拒绝生产切换，保留候选和原入口。详细版本、验收边界及材料见 [GIMP说明](../integrations/GIMP_COVER.md)。
+
 2026-09-21 封面第二轮已交付888d610：新增 Qt WebEngine 官方 Photopea 运行时、`third_party/cover-psd.cjs`（固定 ag-psd 31.0.2，相关许可证随包）和 `assets/cover-templates` 两份自包含 PSD/缩略图。Node 继续复用应用自带版本，无在线 npm 安装和原生 canvas 依赖。封面 PSD bundle、许可证及模板均纳入 Build Truth 源指纹；官方网页仍需联网，不把打包 WebEngine 解释成 Photopea 离线化。
 
 实际日常包747输入/736原文件/398编译模块/1spec/4主题资源零差异，SourceSHA f2d16da7a9c8b7d8ec5de8b37f622011b987ce401b7b3e61cf9b100d8bc406a9；EXE13,169,386B/SHA ce517c6a7bf360d2124acdb980f61c7476c6a4004f770961b1f44ee6af81a56b。整包19,039文件/2,069,074,329B，旧e555197完整保存在dist/before-cover-photopea-20260921-e555197/2ByteASR；根启动器未改且实际子进程恢复/模板/导出通过。Photopea联网、缺字体与PSD兼容范围随交付说明保留。

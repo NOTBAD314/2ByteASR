@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-21 当前源码/可用候选 bdb2560：默认 `CoverWorkbench` 指向 `cover_gimp_workbench`，由 `GimpSession` 启动应用专用 GIMP 3.2.6 独立单窗口。冻结帧经本地会话暂存，GLib 主线程插件按会话/文档/请求 ID 串行处理；宿主管理目标能力、原子发布和活文档一致性后才标记保存。原生 Ctrl+S/另存回执同步宿主，工作台关闭不强关 GIMP。标题框按文档保留未应用输入，空闲时同步原生文字。模板母本改为自包含 XCF + PNG + 稳定槽位 parasite，旧 PSD/元数据/收藏/草稿备份保留，每文档独立双代 XCF 恢复。PSD 为带明确栅格化提示的交换格式。详见 [ADR0051](../adr/0051-local-gimp-cover-document-ownership.md) 和 [使用说明](../integrations/GIMP_COVER.md)。
+
+用户已要求停止进一步验收并写文档；实际日常包仍888d610，候选未提升。R7 Studio 取帧/播放通过，短片预检因隔离工程媒体尾点不一致失败，未重跑；不以新封面接通证明全部字幕导出已验收。以下 Photopea 架构仅描述旧日常包。
+
 2026-09-21 封面第二轮：默认入口改为 `CoverWorkbench` / `PhotopeaPane`，官方在线 iframe + 独立 Qt WebEngine profile。外层仅模板、当前帧、PSD、图片导出和快捷标题；字体/PSD/图片以客户端消息桥传入，宿主管理目标与原子落盘。命令 ID/token、文档 source、二进制回传和本地写入共同决定保存完成，加载/故障不自动刷新。`CoverLibrary` 自包含 PSD 模板用稳定 layer ID 槽位，版本资源先写后切元数据，草稿独立双代恢复。见 [ADR0050](../adr/0050-photopea-cover-psd-and-template-ownership.md)。
 
 已在日常888d610交付。原生变换尚未确认时，排队脚本不冻结输入，收到关联begin才禁用编辑，避免用户无法Enter/Esc；多图拖入按放置/图层刷新完成串行继续。窗口变化防抖调整浏览器缩放与官方fitTheArea，并清除旧文字光标造成的浏览器横向滚动，不删改官方DOM/广告/品牌。PSD真实可编辑性与字体替代分别验收；Photopea加载本地字体无需系统安装，外部Photoshop仍需自己的字体。

@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-21 GIMP 本地封面（按用户要求停止继续验收）
+
+`scripts/verify_cover_gimp.py --project <工程副本> --output <新tmp目录> --exe <候选EXE>` 走真实 Studio 默认入口和 GIMP 活文档桥。设置 `TWOBYTEASR_COVER_STUDIO_REGRESSION=1` 才追加取帧、播放和短片范围回归，避免重复无关长导出。脚本的 `--dpi` 仅控制 Qt，不能当作原生 GIMP/Windows DPI 证明。原生鼠标/GTK文件对话框/IME须单列证据，人工协助也须写明。
+
+R6零网络能力 AppContainer22项通过（宿主/插件实测TokenIsAppContainer及出站10013）；R7正常运行26项通过、第27项短片预检CLIP_MAPPING失败。原始结果都随 `dist/cover-gimp-delivery-20260921/验收证据` 保留，不以通过数量隐藏失败。构建指纹无差异；格式矩阵与Photoshop往返另列。用户最新指令结束补测，150%/完整低倍率矩阵/关闭取消/IME组合及最终根入口重验未覆盖。当前运行包与日常旧包不同，查阅 [GIMP说明](integrations/GIMP_COVER.md) 后再选择入口；不要依据旧Photopea验收推断GIMP结果。
+
 ## 2026-09-21 主题连续表面与实际节目
 
 `verify_normal_ai_entry.py --cue-seconds 1.5|3|6 --import-theme <原件> --exe <根入口>` 先安装TWOBYTEASR_TEST_ROOT再导入应用，isolator可预建config，创建目录须幂等。实际seek/压制采样按cue内部比例，不能把固定1.75秒当1.5秒字幕的中点。导入不调用模型，仍走普通预览/采用/播放/保存/重开/导出路径。检查result之外，要核对最终EXE身份、完整解码与源主题hash；时钟采样可暴露初始缓存帧交接，不可只凭passed断言无首帧跳变。
