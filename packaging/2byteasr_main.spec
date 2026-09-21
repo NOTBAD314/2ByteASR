@@ -28,6 +28,7 @@ for source, destination in (
     ("third_party", "third_party"),
     ("tools/ffmpeg", "tools/ffmpeg"),
     ("tools/mpv", "tools/mpv"),
+    ("tools/gimp-3.2.6", "tools/gimp-3.2.6"),
 ):
     path = ROOT / source
     if path.exists():
@@ -106,6 +107,9 @@ if importlib.util.find_spec('soundcard') is not None:
 binaries = [(str(Path(NODE).resolve()), "tools/node")]
 
 excluded_modules = [
+    # Photopea was the sole QtWebEngine consumer. Subtitle HTML rendering uses
+    # the separately shipped Remotion/Chromium route, which is unchanged.
+    "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
     "accelerate",
     "funasr",
     "gradio",

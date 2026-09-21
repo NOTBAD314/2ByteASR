@@ -136,7 +136,7 @@ class CoverEditor(QDialog):
         action('save', '保存 PSD', self.save_dialog, QKeySequence.Save)
         action('save_as', '另存为', lambda: self.save_dialog(save_as=True), QKeySequence.SaveAs)
         action('export', '导出图片', self.export_dialog, 'Ctrl+E')
-        action('photopea', 'Photopea / 模板', self.open_photopea)
+        action('gimp', 'GIMP / 模板', self.open_gimp)
         draft = self.library.draft()
         if draft and draft.get('kind') == '2bytecover':
             action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
@@ -851,7 +851,7 @@ class CoverEditor(QDialog):
         def finish(_):self.jobs.discard(job);job.deleteLater()
         job.finished.connect(finish);job.failed.connect(finish);job.start(work)
 
-    def open_photopea(self):
+    def open_gimp(self):
         self.flush_text()
         from .cover_workbench import CoverWorkbench
         editor=CoverWorkbench(self.session.document,self)

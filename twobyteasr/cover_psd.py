@@ -1,6 +1,6 @@
 """Offline RGB/8 PSD writer with real type layers; original assets in XMP.
 
-External/complex PSDs stay in Photopea: the Qt compatibility reader never
+External/complex PSDs use GIMP import: the Qt compatibility reader never
 silently flattens a changed or unsupported document and overwrites its source.
 """
 import base64
@@ -143,4 +143,4 @@ def load_local_psd(path):
                 archive = Path(folder)/'original.2bytecover'
                 archive.write_bytes(base64.b64decode(metadata['archive']))
                 return CoverDocument.load(archive)
-    raise ValueError('此 PSD 已由外部编辑器修改或包含本地编辑器不支持的结构。请使用 Photopea 打开；原文件未修改。')
+    raise ValueError('此 PSD 已由外部编辑器修改或包含轻量编辑器不支持的结构。请在 GIMP 中导入检查；原文件未修改。')

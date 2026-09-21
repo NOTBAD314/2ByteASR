@@ -1,4 +1,4 @@
-"""Thumbnail template picker shared by the Photopea and local workbenches."""
+"""Local thumbnail template picker; metadata is independent of editor windows."""
 from PySide6.QtCore import Qt, QSize
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLineEdit,QComboBox,QListWidget,
@@ -21,7 +21,7 @@ class TemplatePicker(QDialog):
         self.cards.setResizeMode(QListView.Adjust);self.cards.setMovement(QListView.Static)
         self.cards.setIconSize(QSize(224,126));self.cards.setGridSize(QSize(245,175));self.cards.setWordWrap(True)
         layout.addWidget(self.cards,1)
-        self.empty=QLabel('还没有模板。编辑封面后选择“保存为模板”，也可导入 PSD。')
+        self.empty=QLabel('还没有模板。编辑封面后选择“保存为模板”，也可导入 XCF / PSD。')
         layout.addWidget(self.empty)
         tools=QHBoxLayout()
         for title,action in [('收藏 / 取消',self.favorite),('重命名',self.rename),('复制',self.duplicate),('删除',self.delete)]:

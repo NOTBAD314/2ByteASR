@@ -49,3 +49,8 @@
 - 第一版本地持久插件/宿主串行文件队列已创建。真实GUI六层样例来自可信旧PSD元数据，保留可编辑中文/字体/描边/阴影、透明贴图。两份连续活文档XCF快照字节一致，导出成功：tmp/cover-gimp/bridge-probe.json；当前尚未接日常入口/模板迁移/保存确认/恢复。
 - 查明两项部署差异：3.2不接受旧prefer-dark-theme键，改用theme-color-scheme；开发环境LC_ALL=C.UTF-8覆盖中文语言，子进程需移除此覆盖。GLib用户数据通过XDG目录隔离，第二次探针没有写个人recently-used.xbel警告。
 - computer-use窗口截图接口两次报SetIsBorderRequired接口不支持；原生窗口控制/控件读取可用，视觉改用仅GIMP窗口的本地只读截图，未将此工具故障冒充视觉通过。
+- 源码正常Studio入口贯通21项相关检查，source-r2 61.99秒/source-r3 62.38秒（后一轮验证槽位写入XCF、桥接哈希、中文字体别名等实际变动）：冻结高清帧→可编辑中文/透明层→原子XCF并匹配活文档后clean→不可写失败/原件保留/重试→PNG/JPEG尺寸→两模板迁移、收藏/旧资源保留、母版不变→XCF重开改字→Studio工程字典不变。结果tmp/cover-gimp/source-r3/cover-gimp.json；原生鼠标/IME/DPI/最终EXE尚未验收。
+- 新默认入口为GIMP工作台；旧轻量编辑保持可开。模板库迁移前分文件哈希备份，XCF与缩略图使用同一快照代次，角色存入XCF持久parasite，外部变更无法通过原始元数据指纹时保留PSD、提示人工检查。首次采用的两份XCF/sample-*-gimp.png已逐个看图并加入assets/cover-templates/gimp-index.json，旧PSD/PNG仍保留。
+- 每文档独立草稿由GIMP实际活文档复制后保存/重开；8秒输入空闲且非鼠标拖拽/IME组合时尝试，最多30秒一次，每文档保留两代；源码运行期间观察到真实草稿写入。完整崩溃/重启/原生另存及失焦交互仍待后续验收。
+- GIMP 3.2.6→PSD已证实文字栅格化。Photoshop27.4打开本轮PSD为3个普通图层，文字数0；透明人物可单独移动24×12px并另存。证据tmp/cover-gimp/photoshop-check.json及photoshop-moved.psd。本机Photoshop未安装SourceHanSansSC-Heavy；未安装系统字体。PSD导出界面已明确损失，并先留独立XCF母本。
+- QtWebEngine只被旧Photopea及其旧审计引用；字幕HTML继续走独立Remotion/Chromium，spec仅排除QtWebEngine三模块，仍需最终Studio短片验证。尚未提升日常包；当前日常生产仍为888d610。
