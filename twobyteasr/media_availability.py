@@ -80,7 +80,8 @@ def probe_sources(sources, *, timeout=3.0, cancel_check=None, decode=False, prev
             if cancel_check and cancel_check():
                 raise InterruptedError('媒体探测已取消')
             if process is None:
-                connection, child = context.Pipe()
+                from .windows_ipc import process_pipe
+                connection, child = process_pipe(context)
                 process = context.Process(target=_probe_worker, args=(child,), daemon=True)
                 process.start()
                 child.close()

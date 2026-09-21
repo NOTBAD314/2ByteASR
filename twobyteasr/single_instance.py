@@ -15,22 +15,8 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 def _local_endpoint(name: str) -> str:
     """AppContainer pipes must use LOCAL; ordinary desktop names stay stable."""
-    if os.name != 'nt':return name
-    import ctypes
-    from ctypes import wintypes
-    kernel=ctypes.WinDLL('kernel32',use_last_error=True);adv=ctypes.WinDLL('advapi32',use_last_error=True)
-    kernel.GetCurrentProcess.restype=wintypes.HANDLE
-    adv.OpenProcessToken.argtypes=[wintypes.HANDLE,wintypes.DWORD,ctypes.POINTER(wintypes.HANDLE)]
-    adv.GetTokenInformation.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD)]
-    kernel.CloseHandle.argtypes=[wintypes.HANDLE]
-    handle=wintypes.HANDLE()
-    if not adv.OpenProcessToken(kernel.GetCurrentProcess(),8,ctypes.byref(handle)):return name
-    try:
-        value=wintypes.DWORD();size=wintypes.DWORD()
-        if adv.GetTokenInformation(handle,29,ctypes.byref(value),4,ctypes.byref(size)) and value.value:
-            return 'LOCAL\\'+name
-    finally:kernel.CloseHandle(handle)
-    return name
+    from .windows_ipc import in_app_container
+    return 'LOCAL\\'+name if in_app_container() else name
 
 
 class SingleInstanceGuard(QObject):
