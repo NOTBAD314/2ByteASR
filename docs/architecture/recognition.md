@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-21 日志语义：配置/环境检查不代表模型执行。通用审计阶段使用 `MODEL_STAGE_ENTERED`；非MOSS主稿使用实际backend的 `MODEL_PLANNED` 和 `MODEL_RESULT_AVAILABLE`。`asr._run_isolated_asr_worker` 仅在真实Popen成功后记录 `MODEL_STARTED`，附真实runtime、entrypoint、PID、model/backend和role；未确认加载时 `loaded=null`。缓存命中不伪报worker启动，汇总同时区分entered/started/completed。封面模块仅使用冻结帧和本地图片，不调用该管线；本轮日志回归均离线。
+
 2026-09-20 本轮默认策略：非 MOSS 主识别统一为 `single` 编辑轨，原生接口标签只保留为证据；不隐式启动 MOSS/ECAPA。原生标签分离、ECAPA、MOSS、Filetrans 均为显式高级选项，新偏好键不恢复旧 auto 分离设置。显式分离时以完整原始任务去重发言数严格 >10 为主要候选，其余保留字幕并归一个游戏背景声组；短样本统一轨。人工主要/主播优先。整理、合并、身份删除及恢复复用最新人工文字/样式，可一步撤销。详见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。先前默认 auto/ECAPA/MOSS 策略已被本轮替代；原生标签仍不是真人身份结论。
 
 2026-09-16最终独立包0108cca验证：原任务同路径空工程→完整1127条交接、正常编辑保存、新进程重开、实际原生播放通过；恢复副本幂等。源码真实GPU前74秒首批48.407秒显示临时证据，worker52.096秒退出，非等全部结束才显示；该探针只启动stage4，不能当整任务百分比或API重叠证明。FireRed整片batch1旧209.581→新208.084秒、结果hash完全一致；batch2 146.362秒但3窗口文本变化，默认仍1。完整外部API比较用户跳过；旧CPU/RSS测量无效。冻结stage9旧离线模拟契约不兼容仍失败，证据保留。

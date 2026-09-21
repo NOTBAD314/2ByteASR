@@ -10,4 +10,4 @@
 
 测试在最早twobyteasr包导入时根据显式TWOBYTEASR_TEST_ROOT重定向环境与QSettings，源启动器、冻结EXE和Windows spawn共享绝对隔离根；org/application保持独立INI命名空间，禁用旧配置迁移。普通用户启动不激活隔离。验证前后逐项比较相关注册表真实值/位置和现存配置白名单，不输出密钥、不以缺失文件作为保护证据。
 
-参考Qt 6.9实际安装接口：QGraphicsScene/QGraphicsView、QUndoStack、QSaveFile。导出选用共享QImage绘制而非场景抓屏，避免视口/DPI/选择状态进入结果。
+参考Qt 6.9实际安装接口：[QGraphicsScene::render](https://doc.qt.io/qt-6.9/qgraphicsscene.html#render)、[QUndoStack](https://doc.qt.io/qt-6.9/qundostack.html)、QSaveFile。已核对本机PySide6/Qt6.9.2与官方场景分层、命令合并/clean-state说明。导出选用共享QImage绘制而非场景抓屏，避免视口/DPI/选择状态进入结果。
