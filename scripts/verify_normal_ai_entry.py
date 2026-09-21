@@ -77,7 +77,7 @@ def main():
                 for item in value:clear_api_credentials(item)
         clear_api_credentials(settings)
     config = out/'config'
-    config.mkdir()
+    config.mkdir(exist_ok=True)
     settings_module.save_runtime_settings(settings, config)
     # Read through the application credential interface in the isolated child;
     # never export/copy even the encrypted credential store.
