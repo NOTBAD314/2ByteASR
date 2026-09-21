@@ -21,7 +21,7 @@ def render_repair_message(ledger, direction, theme, evidence):
     context=ledger.value.get('creative_context',{})
     return ('仅修复当前候选的实际试渲问题，保持已选主题、形体、配色和动作意图。'
         '只返回完整修复后的WebTheme对象，不带candidate包装。原稿已通过结构检查；'
-        '不要删材质/动效来过检查，不重做其他候选。正文不增删，时间和作用范围不变。'
+        '不要删框、角色、材质或认可动效来过检查，不重做其他候选。正文不增删，时间和作用范围不变。'
         '长句在安全宽度换行，1920×1080与960×540须同比例；参考像素用'
         '--design-px:calc(100vh / 1080)和calc(N * var(--design-px))。'
         '字体使用var(--wt-font)/var(--wt-size)，静态定位层与动作层分开。'
@@ -118,7 +118,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
     else:
         message=(prompt+'\n当前仅执行方向构思阶段：只返回三份精简设计说明，绝不生成generated_source。'
             '沿用既有六段设计说明和Schema中的字段解释，用本句正文作决策。每稿说明第一眼焦点、语义字组、字面材质、'
-            '角色与文字关系、一次重点动作及落定后的阅读画面；三稿轮廓、排字和图文因果有实质差异。'
+            '框体与角色辨识、文字承托关系、入场错峰、阅读段持续细节及出场呼应；三稿轮廓、排字和图文因果有实质差异。'
             '正文参与主体结构，不把短字幕放在巨大空盒子里；纹理只能覆盖物体局部。'
             '用户原始需求是唯一主题来源，无须在多个对象重复theme。\n'+canonical(direction_schema()))
         directions=call('构思三个方向',ledger.root/'directions',direction_schema(),message,

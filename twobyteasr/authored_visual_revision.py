@@ -136,6 +136,8 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     before=copy.deepcopy(payload['candidates'][index]['generated_source'])
     current=copy.deepcopy(current_theme if current_theme is not None else before)
     constraints=capture_constraints(current,before,locked_paths)
+    from .theme_design_preservation import PRESERVATION_DIRECTION,SURFACE_DIRECTION,protect_structure,validate_surface_revision
+    if revision_kind=='art_revision':constraints=protect_structure(current,constraints)
     ledger=ThemeLedger(ledger_root,prior.value['raw_user_prompt'])
     ledger.value.update(reference_files=copy.deepcopy(prior.value['reference_files']),visibility_policy='composed-timeline-v2',
         resumed_from=dict(ledger=str(path),candidate_id=candidate_id),creative_context=copy.deepcopy(prior.value.get('creative_context',{})))
@@ -148,13 +150,17 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     # archived locally; repeating it exhausts the input budget before revision.
     editable_candidate=copy.deepcopy(payload['candidates'][index])
     editable_candidate['generated_source']=current
-    prompt=('为此方向制作新的美术版本，允许协同重做构图、HTML、字体字号层级、字距、字形材质、配色和相关动作；保留候选id、原始主题和明确的用户锁。'
-        '不受技术patch的默认字号冻结约束。先用真实正文设计重点字组和阅读帧，再设计一次重点动作。仅返回{candidate:完整新候选}。'
+    scope=('保留HTML、构图和MotionSpec，增强框面、边缘、纹理和字面材质；' if revision_kind=='art_revision'
+           else '允许协调构图、HTML、字体字号、材质、配色和动作，但保留框体、角色辨识与认可动作意图；')
+    prompt=('为此方向制作新的美术版本，'+scope+'保留候选id、原始主题和明确的用户锁。'
+        '不受技术patch的默认字号冻结约束。先确认保护项，再设计材质和层次；仅返回{candidate:完整新候选}。'
         '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
         '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n当前候选（含已有手工修改，旧设计说明可重做）：'+canonical(editable_candidate)+
         '\n必须逐值保留的用户锁：'+canonical(constraints)+
         '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
     guidance, receipt = load_design_guidance(prior.value['raw_user_prompt'])
+    prompt+='\n'+PRESERVATION_DIRECTION
+    if revision_kind=='art_revision':prompt+='\n'+SURFACE_DIRECTION
     prompt+='\n产品设计skills（本次实际加载）：'+guidance
     ledger.value['design_skills'] = receipt
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
@@ -182,6 +188,7 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
         if value.get('candidate',{}).get('id')!=candidate_id:raise ValueError('重新创作返回了错误候选身份')
         proposed,restored=enforce_constraints(value['candidate']['generated_source'],constraints)
         value['candidate']['generated_source']=proposed
+        if revision_kind=='art_revision':validate_surface_revision(current,proposed)
         ledger.value['creative_redo']['restored_user_intent']=restored
         payload['candidates'][index]=value['candidate']
         patch,regenerate=provider_callbacks(client,request_id,cancel_check=cancel_check,stage_callback=stage_callback,
@@ -192,6 +199,7 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
         revised=next(c for c in result.concepts if c['id']==candidate_id)
         if revised.get('technical_status')=='failed':raise ValueError('新美术版本未通过技术检查；保留改前稿')
         after=revised['authored_theme']
+        if revision_kind=='art_revision':validate_surface_revision(current,after)
         if enforce_constraints(after,constraints)[1]:raise ValueError('技术修复改变了用户锁；保留改前稿')
         from .motion_spec_repair import changed_paths
         ledger.value['creative_redo'].update(after_hash=digest(canonical(after)),changed_paths=changed_paths(current,after))
@@ -241,6 +249,8 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
         '保持全部HTML、class、正文、主题名称/id、字体族/字重/字号/颜色不变；不要修改其他候选。颜色字面值清单必须保持。'
         '只处理反馈中点名的问题；MotionSpec必须保持受支持属性与有限范围。不得添加animation/transition/外部资源。'
         '\n反馈：'+feedback+'\n当前候选：'+canonical(payload['candidates'][index]))
+    from .theme_design_preservation import PRESERVATION_DIRECTION
+    prompt+='\n'+PRESERVATION_DIRECTION
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     ledger.value['visual_revision']=dict(feedback=feedback,allowed_paths=paths,status='requesting',before_hash=digest(canonical(source)))
     ledger.save();(ledger.root/'visual-revision-input.json').write_text(canonical(dict(prompt=prompt,schema=schema)),'utf8')

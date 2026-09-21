@@ -20,7 +20,7 @@ BRIEF_FIELDS = ('style','mood','scope','anchor','foreground','midground','backgr
                 'materials','palette_ratio','typography','entrance','hold','exit',
                 'forbidden_patterns','performance_level','transparent','allow_vignette')
 REPAIR_SYSTEM = '''修复提供的完整字幕主题，只修改列出的缺陷。保留名称、视觉主体、
-语义class、场景物件、配色与三段动画。输出完整原格式，禁止删段、省略、脚本、
+语义class、主题文字框、可辨识角色、场景物件、配色与三段动画；禁止用删框、缩角色或取消持续细节解决错误。输出完整原格式，禁止删段、省略、脚本、
 网络资源、自动重播。{{text}}或{{words}}必须保留；--wt-dur为cue时长；
 舞台透明，主字幕在指定安全区。CONCEPT点名物件必须对应实际HTML/CSS。
 如果原稿有motionSpec，完整保留MOTION_SPEC分节及GSAP单一权威，CSS保持静态，不改宿主placement。

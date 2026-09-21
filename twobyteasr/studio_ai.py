@@ -2396,6 +2396,8 @@ def refine_web_theme_design(
     original = WebThemeDocument.from_dict(dict(theme)).to_dict()
     from .theme_revision_constraints import capture_constraints,enforce_constraints
     constraints=capture_constraints(original,baseline_theme,locked_paths)
+    from .theme_design_preservation import PRESERVATION_DIRECTION,SURFACE_DIRECTION,protect_structure,validate_surface_revision
+    if art_revision:constraints=protect_structure(original,constraints)
     ask = str(instruction or "").strip()
     if not ask:
         return AIWebThemeSuggestion(
@@ -2487,13 +2489,15 @@ def refine_web_theme_design(
             if deadline_seconds is None:budget=limits.concepts
             guidance,receipt=load_design_guidance(str(original.get('concept',''))+' '+ask)
             trace['design_skills']=receipt
-            system_prompt=('对当前字幕创作一个新的美术版本。可协同改变HTML、字体/字重/字号层级、字距、图文比例、材质、轮廓和相关动作。'
+            system_prompt=('对当前字幕制作保留结构和动作的材质版本。保留HTML、构图比例和MotionSpec，协调字体、颜色、框面、边缘、纹理与阴影。'
                 '原始正文和时序归宿主，保留主题身份与明确用户锁；程序默认字体不冻结。只输出完整原格式分节，含APPEARANCE和MOTION_SPEC。'
                 '不添加台词、口号、脚本或网络资源。\n'+MOTION_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
-            user_prompt=('为实际字幕“'+cue_text+'”美术改版。先确定语义重心和静态阅读构图，再设计一次重点动作。'
-                '反馈要求结构变化时不要保留坏框体只调颜色。\n修改要求：'+ask+
+            user_prompt=('为实际字幕“'+cue_text+'”增强材质与层次，保留原框体、角色和完整动作。'
+                '保留完整框体、角色与认可动作，增强材质层次。\n修改要求：'+ask+
                 '\n共同构图建议：'+json.dumps(MATERIAL_DIRECTION,ensure_ascii=False)+'\n'+guidance+
                 '\n改前完整主题：\n'+sections_of(original))
+        user_prompt+='\n'+PRESERVATION_DIRECTION
+        if art_revision:user_prompt+='\n'+SURFACE_DIRECTION
         user_prompt+='\n必须保留的手工修改与用户锁：'+json.dumps(constraints,ensure_ascii=False)
         # Text-only providers receive observations as text, never hidden image
         # attachments or a silent switch to another generation model.
@@ -2610,12 +2614,16 @@ def refine_web_theme_design(
                 parsed['id']=original['id']
                 parsed,restored=enforce_constraints(parsed,constraints)
                 trace['restored_user_intent']=restored
+                if art_revision:validate_surface_revision(original,parsed)
                 _document = WebThemeDocument.from_dict(parsed)
                 if original.get('motionSpec') and not _document.motion_spec:
                     raise WebThemeValidationError('修改不得丢失原GSAP MotionSpec')
                 from .web_theme import validate_generated_theme
 
-                validate_generated_theme(_document, instruction=ask,design_version=design_version)
+                if art_revision:
+                    from .web_theme import validate_preserved_theme_revision
+                    validate_preserved_theme_revision(_document,original)
+                else:validate_generated_theme(_document, instruction=ask,design_version=design_version)
                 refined = _document.to_dict()
                 trace["validation_errors"] = []
                 break

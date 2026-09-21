@@ -342,8 +342,8 @@ def request_creative_options(project,cue_id,instruction,settings,*,reference_fra
         'MotionContract':'entrance/hold/exit语义对象','generated_source':{'name':'必填，1–80字单行显示名',
             'concept':'作者概念','appearance':{},'palette':{'primary':'#334455','text':'#FFFFFF'},
             'cueHtml':'完整作者HTML','cueCss':'完整作者CSS','stageHtml':'','stageCss':'','motionSpec':{}}}]}
-    prompt='为用户创作主题清晰的动态字幕。先用真实正文设计三份方向说明，再按当前阶段实现指定候选；不要一次写三稿长源码。从文字阅读重心和主题共同构图，不能先做设备/徽章/消息容器再把普通字放进去。仅输出当前阶段要求的JSON。\n'
-    prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。没有固定长条框、居中底板或统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
+    prompt='为用户创作主题清晰的动态字幕。先用真实正文设计三份方向说明，再按当前阶段实现指定候选；不要一次写三稿长源码。默认框体、文字和角色共同构图，主要阅读阶段保留有实际承托、能与背景分离的主题框或底板；只有用户明确无框才另行处理。仅输出当前阶段要求的JSON。\n'
+    prompt+='实际画布1920×1080，初次作品为6秒；缩小时等比。宿主只提供全画布，作者自行定位主体与文字；文字完整位于x=3%..97%、y=3%..98%，主体保持透明外画布和留白。框形随主题变化，不能用裸字、细线空框或小图标替代完整作品；不预设统一构图。静态定位层与动作层分开。高光、粒子和机构围绕主题组织，避免遮住正文。\n创意上下文：'+canonical(creative)+'\n交付形状：'+canonical(delivery)
     prompt+='\n技术交付附录：'+MOTION_DELIVERY
     prompt+='\n语义排字能力：'+TEXT_EMPHASIS_DELIVERY
     prompt+='\n用户选择的效果范围：'+('特效字幕：图形动作集中在正文附近，优先留出游戏中心主体与HUD；不能扩展为全屏设备插画。位置服务于阅读和当前要求，不固定消息栏。' if effect_scope=='subtitle' else '全画面动效：允许利用更大构图空间，但正文仍清楚、游戏仍有可见区域。')

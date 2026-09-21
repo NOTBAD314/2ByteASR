@@ -484,6 +484,25 @@ def validate_generated_theme(
     return document
 
 
+def validate_preserved_theme_revision(document: "WebThemeDocument", original: Mapping[str, Any]) -> "WebThemeDocument":
+    """A surface revision of existing markup must not acquire legacy ideation gates.
+
+    The full document parser still validates resources, markup and MotionSpec.
+    Actual material/geometry/readability checks happen in the production render.
+    """
+    value=document.to_dict()
+    for key in ('cueHtml','stageHtml','motionSpec'):
+        if value.get(key)!=original.get(key):
+            raise WebThemeValidationError('材质修订不得改写原结构或动作：'+key)
+    _reject_opaque_stage_surface(document.stage_css)
+    _reject_looping_text_layers(document)
+    _reject_unbalanced_css(document)
+    if not document.motion_spec:_require_dur_anchored_exit(document)
+    if _CONCEPT_CLASS_RE.findall(str(document.concept or '')):
+        _reject_unfulfilled_promises(document)
+    return document
+
+
 def _reject_unfulfilled_promises(document: "WebThemeDocument") -> None:
     concept = str(document.concept or "")
     promised = _CONCEPT_CLASS_RE.findall(concept)

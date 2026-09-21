@@ -9,7 +9,7 @@ AESTHETIC_REVIEW_SYSTEM='''你是动态排版审查员，依据实际渲染截�
 每项必须是 {"passed":布尔值,"evidence":"指明截图/时点/可见结构的具体依据"}。
 任何关键项失败必须拒收，不能以平均分抵消；证据不足也不能通过。这只是审查意见，不等于用户验收。
 普通黑条、廉价霓虹、emoji、无关飘饰、同构换色、主体遮挡、默认跑到画面中上部、无真实主题动作直接拒收。
-字幕为第一视觉层级，一个主符号和少量细节。浅色/深色都要可读；按时间检查入场、保持微动和干净退场。'''
+框、字、角色组成完整主题作品；主要阅读段保留实际承托框体，除非用户明确无框。检查原框和角色是否保留、新材质可辨且协调、已认可动作是否损失，以及持续细节和出入场。去框、变小、提高文字占比或减少动作不得算改善。意见关联实际截图和时间；只有静帧不能证明完整动画恢复。'''
 
 def validate_aesthetic_scores(critique):
     scores=critique.get('scores',{})
@@ -40,14 +40,14 @@ metaphor（一句话视觉隐喻）、silhouette（稳定帧整体轮廓）、hi
 colors（3至5项，每项hex和role）、material、rhythm（重量与Build/Breathe/Resolve节奏）、
 forbidden、content_relevance（为什么和内容相关）。所有文本简短具体。
 这份设计先保存为DESIGN.md，再各自生成完整静态HTML英雄帧，不能使用组件预设或固定图标列表。
-主字幕优先，只保留一个主视觉符号和少量辅助细节。不要为了物件数量或infinite数量堆装饰。
+框体、文字、角色共同构图，阅读段保留能与游戏背景分离的实体主题底板。不要为了物件数量或infinite数量堆装饰。
 三个方案在构图、字体处理、符号、材质、三段动作都应明显不同。
 只返回严格JSON，无HTML/CSS，无文件路径、用户名或工程信息。'''
 
 ART_DIRECTION_SYSTEM='''你是动态排版美术总监。理解字幕、用户brief和参考帧后，只输出JSON对象{"brief":{...}}。
 brief字段必须为style,mood,scope,anchor,foreground,midground,background,materials,palette_ratio,typography,
 entrance,hold,exit,forbidden_patterns,performance_level,transparent,allow_vignette。
-主字幕优先，一个主符号加少量细节。默认透明、底部安全区；70/25/5克制配色；材质字体动作统一。
+文字稳定可读，保留完整主题框与角色关系。透明外画布、底部安全区，框面具有可辨材质和明暗层次；按主题配色，动作统一且阅读段保留适量持续细节。
 不写HTML/CSS，不输出候选，不臆造参考帧没有出现的内容。各文本字段不超过100字。'''
 
 V2_OPTIONS_SYSTEM='''根据给定brief，为字幕设计三个明显不同的视觉方向。只输出JSON对象
@@ -80,7 +80,7 @@ V2_CODE_SYSTEM='''你是动态排版设计师，在已选静态hero_theme上添�
 ===MOTION_SPEC===严格JSON {"version":1,"runtime":"gsap","buildMs":320,"resolveMs":180,"tracks":[...]}
 ===NOTES===DESIGN_V2_HERO_GSAP；一行说明
 
-要求：文字是第一层级；一个主符号和一组细节，70/25/5克制配色；字体、材质和动作属于同一语言。
+要求：主题框、文字和角色组成完整作品；阅读段保留有实际承托和背景分离的框体，明确无框需求才例外。材质、文字和动作属于同一语言，配色随主题。
 禁止普通黑色圆角条、大面积霓虹、emoji、随机漂浮装饰、厚描边厚阴影彩虹渐变叠加。
 入场必须有主题语义；保持只让局部细节微动，正文稳定；出场干净。不能只缩放淡入。
 默认透明底部安全区x5%..95% y75%..95%。只有scope=fullscreen允许外围舞台。
@@ -92,8 +92,8 @@ GSAP paused timeline是唯一动作权威，Studio与Remotion仅传入时间。�
 start/end为该阶段0–1归一化位置，end>start。from/to显式同组属性：opacity,x,y,xPercent,yPercent,rotation,scaleX,scaleY,clipPath(inset/polygon),transformOrigin。
 ease只用none、power1/2/3.in/out/inOut、sine.in/out/inOut、expo.in/out。同元素同属性时间不得重叠。
 selector限内部class及first/last/nth-child(n)，不选宿主，不用伪元素；需要动作的细节用真实节点。
-最多32条有限动作，阅读阶段最多1条细节动作。build不超过cue20%、resolve不超过15%，至少65%稳定阅读。
-按主题语义建立—静读—退出，不逐字弹跳、不整行缩放、不无限循环、不随机雪花。
+最多32条有限动作，阅读阶段最多8条有协调关系的局部细节动作，repeat有界。build不超过cue20%、resolve不超过15%，至少65%文字稳定可读。
+按主题语义入场—完整形态与持续细节—呼应退出，不全句持续抖动、不无限循环、不随机雪花，不丢失已认可动作。
 字体消费var(--wt-font)、var(--wt-size)，尺寸用calc(N * var(--wt-u))，1u在1080高时为12px。
 允许内联SVG，禁止外部资源、脚本、事件属性、@import。长句必须显示前适配并保持单行，吉祥物不可抢字或遮字。
 总HTML/CSS控制在12000字以内；不要重述未选方案或输出历史日志。'''
