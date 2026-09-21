@@ -96,7 +96,7 @@ def start(window, out):
                 if value.get('webTheme')}
 
     def final_html_frame(label):
-        target_stage_ms=1750 if config.get('import_theme') else 1500
+        target_stage_ms=min(1750 if config.get('import_theme') else 1500,250+config.get('cue_seconds',3)*500)
         wait(lambda: getattr(page,'_advanced_canvas_source_kind','')=='web_live'
              and getattr(page,'_web_live_published_cue','')=='audit-ai'
              and abs(getattr(page.advanced_cue_overlay,'_web_frame_context',{}).get('web_stage_ms',-1)-target_stage_ms)<80,
@@ -132,7 +132,7 @@ def start(window, out):
             receipt=dict(ui._last_job.completion_metadata),start_ms=250,duration_ms=duration_ms)
         from .processes import run_hidden_subprocess
         from .runtime_paths import detect_install_root
-        for seconds in (.15,1.5,duration_ms/1000-.15):
+        for seconds in (.15,duration_ms/2000,duration_ms/1000-.15):
             run_hidden_subprocess([detect_install_root()/'tools/ffmpeg/bin/ffmpeg.exe','-v','error','-y',
                 '-ss',str(seconds),'-i',target,'-frames:v','1',out/f'export-{seconds:g}.png'],
                 check=True,timeout=15,purpose='decode real new-generation export')
@@ -153,7 +153,7 @@ def start(window, out):
         check('adopted theme plays through full cue '+label,bool(positions) and max(positions)>=config.get('cue_seconds',3)+.25)
         result.setdefault('actual_playback',{})[label]=samples
         native_frame('playback-end-'+label)
-        page._seek(1.75 if config.get('import_theme') else 1.5)
+        page._seek(min(1.75 if config.get('import_theme') else 1.5,.25+config.get('cue_seconds',3)*.5))
         final_html_frame('playback-return-'+label)
 
     def run():
@@ -177,7 +177,7 @@ def start(window, out):
             page.video.set_paused(True)
             page._set_review_mode(False)
             page.select_cue('audit-ai')
-            page._seek(1.75 if config.get('import_theme') else 1.5)
+            page._seek(min(1.75 if config.get('import_theme') else 1.5,.25+config.get('cue_seconds',3)*.5))
             pump(.5)
             if phase=='reopen':
                 expected = json.loads((out/'expected-theme.json').read_text('utf8'))
@@ -217,7 +217,7 @@ def start(window, out):
                 result['import_validation']=drafts.evidence
                 click(page.ai_apply_button,'apply imported complete theme')
                 check('applied archive source unchanged',theme_hash(theme_in_project())==theme_hash(chosen))
-                page._seek(1.75);final_html_frame('applied');state('applied')
+                page._seek(min(1.75,.25+config.get('cue_seconds',3)*.5));final_html_frame('applied');state('applied')
                 play_current_theme('imported')
                 if page.video.controller:
                     page.video.controller.screenshot_to_file(out/'applied-canvas.png',mode='window')

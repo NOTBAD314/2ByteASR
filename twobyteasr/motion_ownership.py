@@ -26,11 +26,15 @@ def motion_schedule(spec, duration_ms):
         begin,finish=boundaries[track['phase']];span=finish-begin
         start=begin+math.floor(track['start']*span+.5)
         end=begin+math.floor(track['end']*span+.5)
-        repeat=min(track.get('repeat',0),max(0,(end-start)//120000-1))
-        rows.append(dict(track_index=index,selector=track['selector'],phase=track['phase'],
+        cycle_ms=track.get('durationMs')
+        repeat=track.get('repeat',0) if cycle_ms is not None else min(track.get('repeat',0),max(0,(end-start)//120000-1))
+        if cycle_ms is not None:end=min(end,start+ticks(cycle_ms)*(repeat+1))
+        row=dict(track_index=index,selector=track['selector'],phase=track['phase'],
             start_tick=start,end_tick=end,start_ms=start/1000,end_ms=end/1000,
             repeat=repeat,requested_repeat=track.get('repeat',0),yoyo=track.get('yoyo',False),
-            properties=list(track['to']),source='authored',short_cue_settled=short))
+            properties=list(track['to']),source='authored',short_cue_settled=short)
+        if cycle_ms is not None:row['cycle_ms']=cycle_ms
+        rows.append(row)
     return rows
 
 

@@ -2479,16 +2479,21 @@ def refine_web_theme_design(
             f"当前主题原文：\n{sections_of(original)}"
         )
         from .web_theme_compiler import REPAIR_SYSTEM
+        from .design_guidance import load_design_guidance
+        guidance,receipt=load_design_guidance(str(original.get('concept',''))+' '+ask)
+        trace['design_skills']=receipt
         system_prompt=REPAIR_SYSTEM
         output_tokens=8192
+        if original.get('motionSpec'):
+            # A complete authored revision has the same source size/reasoning
+            # needs as one generated candidate, even on the animation path.
+            from .theme_generation_policy import authored_request_budget
+            output_tokens,_=authored_request_budget(selection.provider,models,candidate_count=1)
         if art_revision:
             from .caption_material_direction import MATERIAL_DIRECTION,MOTION_DELIVERY,TEXT_EMPHASIS_DELIVERY
-            from .design_guidance import load_design_guidance
             from .theme_generation_policy import authored_request_budget
             output_tokens,limits=authored_request_budget(selection.provider,models,candidate_count=1)
             if deadline_seconds is None:budget=limits.concepts
-            guidance,receipt=load_design_guidance(str(original.get('concept',''))+' '+ask)
-            trace['design_skills']=receipt
             system_prompt=('对当前字幕制作保留结构和动作的材质版本。保留HTML、构图比例和MotionSpec，协调字体、颜色、框面、边缘、纹理与阴影。'
                 '原始正文和时序归宿主，保留主题身份与明确用户锁；程序默认字体不冻结。只输出完整原格式分节，含APPEARANCE和MOTION_SPEC。'
                 '不添加台词、口号、脚本或网络资源。\n'+MOTION_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
@@ -2496,6 +2501,11 @@ def refine_web_theme_design(
                 '保留完整框体、角色与认可动作，增强材质层次。\n修改要求：'+ask+
                 '\n共同构图建议：'+json.dumps(MATERIAL_DIRECTION,ensure_ascii=False)+'\n'+guidance+
                 '\n改前完整主题：\n'+sections_of(original))
+        if not art_revision:
+            # Directed animation repair must receive the same current art
+            # decisions as generation without freezing its defective tracks.
+            from .caption_material_direction import MOTION_DELIVERY
+            user_prompt+='\n'+guidance+'\n'+MOTION_DELIVERY
         user_prompt+='\n'+PRESERVATION_DIRECTION
         if art_revision:user_prompt+='\n'+SURFACE_DIRECTION
         user_prompt+='\n必须保留的手工修改与用户锁：'+json.dumps(constraints,ensure_ascii=False)
@@ -2593,7 +2603,7 @@ def refine_web_theme_design(
                 ],
                 max_tokens=output_tokens,
                 temperature=0.4,
-                timeout=max(.1,min(budget-(time.monotonic()-started),budget if art_revision else 300.0)),
+                timeout=max(.1,budget-(time.monotonic()-started)),
                 cancel_check=guarded_cancel,
                 stage="studio_web_theme_refine",
                 on_stream_event=on_stream_event,
@@ -2630,6 +2640,9 @@ def refine_web_theme_design(
                 if art_revision:
                     from .web_theme import validate_preserved_theme_revision
                     validate_preserved_theme_revision(_document,original)
+                elif original.get('motionSpec'):
+                    from .web_theme import validate_existing_authored_revision
+                    validate_existing_authored_revision(_document)
                 else:validate_generated_theme(_document, instruction=ask,design_version=design_version)
                 refined = _document.to_dict()
                 trace["validation_errors"] = []

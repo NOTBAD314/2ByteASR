@@ -494,6 +494,16 @@ def validate_preserved_theme_revision(document: "WebThemeDocument", original: Ma
     for key in ('cueHtml','stageHtml','motionSpec'):
         if value.get(key)!=original.get(key):
             raise WebThemeValidationError('材质修订不得改写原结构或动作：'+key)
+    return validate_existing_authored_revision(document)
+
+
+def validate_existing_authored_revision(document: "WebThemeDocument") -> "WebThemeDocument":
+    """Retain safety without imposing legacy ideation on an existing GSAP work.
+
+    Directed repair may change HTML and motion. Existing concepts need not
+    acquire old four-object / infinite-CSS-animation promises, which conflict
+    with the finite single-clock motion contract. Explicit promises still apply.
+    """
     _reject_opaque_stage_surface(document.stage_css)
     _reject_looping_text_layers(document)
     _reject_unbalanced_css(document)

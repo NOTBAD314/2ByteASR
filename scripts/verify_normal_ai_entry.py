@@ -29,7 +29,7 @@ def main():
     parser.add_argument('--call-budget',type=Path)
     parser.add_argument('--game-scene',action='store_true',help='Use the fictional game corridor instead of a test pattern')
     parser.add_argument('--game-frame',type=Path,help='Read-only actual game frame for a six-second composition audit')
-    parser.add_argument('--cue-seconds',type=int,choices=(3,6),default=3)
+    parser.add_argument('--cue-seconds',type=float,choices=(1.5,3,6),default=3)
     parser.add_argument('--model')
     parser.add_argument('--redo-candidate')
     parser.add_argument('--redo-feedback')
@@ -47,10 +47,13 @@ def main():
     if out.exists() and any(out.iterdir()):
         raise ValueError('Use a new empty audit directory; existing evidence is retained')
     out.mkdir(parents=True, exist_ok=True)
-
+    original_local_appdata=Path(os.environ['LOCALAPPDATA'])
+    # Install the inherited boundary before importing any application/Qt code.
+    # Explicit QSettings constructors and spawned processes must be isolated too.
+    os.environ['TWOBYTEASR_TEST_ROOT']=str(out)
     from twobyteasr import settings as settings_module
     from twobyteasr.llm_config import activate_ai_service, update_active_profile, get_active_service, active_service_values
-    source = (args.settings or Path(os.environ['LOCALAPPDATA'])/'2ByteASR'/settings_module.SETTINGS_FILENAME).resolve()
+    source = (args.settings or original_local_appdata/'2ByteASR'/settings_module.SETTINGS_FILENAME).resolve()
     original = source.read_bytes()
     settings, _ = settings_module._merge_known_settings(settings_module.DEFAULT_SETTINGS, json.loads(original))
     settings = copy.deepcopy(settings)
@@ -78,7 +81,7 @@ def main():
     settings_module.save_runtime_settings(settings, config)
     # Read through the application credential interface in the isolated child;
     # never export/copy even the encrypted credential store.
-    secret_source = Path(os.environ['LOCALAPPDATA'])/'2ByteASR'/'secrets.dat'
+    secret_source = original_local_appdata/'2ByteASR'/'secrets.dat'
 
     env = os.environ.copy()
     env.update(LOCALAPPDATA=str(out/'local'), APPDATA=str(out/'roaming'), TEMP=str(out/'temp'), TMP=str(out/'temp'),

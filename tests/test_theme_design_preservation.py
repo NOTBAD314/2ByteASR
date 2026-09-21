@@ -67,3 +67,30 @@ def test_section_font_weight_and_explicit_current_font_references_survive():
     from tests.test_caption_creative_pipeline import candidates
     broken=copy.deepcopy(candidates()[0]['generated_source']);broken['appearance']={'fontFamily':'var(--wt-font)','fontSize':64}
     with pytest.raises(ValueError,match='fontFamily'):WebThemeDocument.from_dict(broken)
+
+
+def test_directed_motion_revision_loads_current_guidance_without_surface_freeze(tmp_path,monkeypatch):
+    import json
+    from types import SimpleNamespace
+    from tests.test_caption_creative_pipeline import candidates
+    from twobyteasr import studio_ai as api
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.web_theme import WebThemeDocument
+    theme=WebThemeDocument.from_dict(copy.deepcopy(candidates()[0]['generated_source'])).to_dict()
+    proposed=copy.deepcopy(theme);proposed['motionSpec']['buildMs']=701
+    proposed['cueHtml']='<div class="revision-frame">'+theme['cueHtml']+'</div>'
+    proposed['cueCss']+=' .revision-frame{position:absolute;inset:0}'
+    sent=[];traces=[]
+    class Provider:
+        provider_id='test'
+        def complete(self,messages,**kwargs):sent.append(messages);return json.dumps(proposed)
+    monkeypatch.setattr(api,'provider_for_stage',lambda *a,**k:Provider())
+    monkeypatch.setattr(api.GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='test',credential_ready=True))
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a,**k:SimpleNamespace(capabilities=lambda:SimpleNamespace(vision=False)))
+    monkeypatch.setattr(api,'_persist_ai_design_trace',lambda trace:(traces.append(copy.deepcopy(trace)) or str(tmp_path/'trace.json')))
+    result=api.refine_web_theme_design(theme,'明确修改已否定主动作，保留框体、角色与材质',runtime_settings={'models':{}},art_revision=False)
+    assert result.source=='refined',result.message
+    assert result.theme['cueHtml']==proposed['cueHtml'] and result.theme['motionSpec']['buildMs']==701
+    assert len(sent)==1 and '材料稳定性与主题事件' in sent[0][1]['content'] and 'durationMs' in sent[0][1]['content']
+    assert traces[0]['revision_kind']=='directed_repair'
+    assert traces[0]['design_skills']['version'].endswith('20260921.3')

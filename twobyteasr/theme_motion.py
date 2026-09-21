@@ -44,6 +44,7 @@ MOTION_OUTPUT_SCHEMA={'type':'object','required':['version','runtime','tracks'],
                 'end':{'type':'number','minimum':0,'maximum':1},
                 'ease':{'anyOf':[{'enum':sorted(EASES)},{'type':'string','pattern':'^'+STEPS_PATTERN+'$'}]},
                 'repeat':{'type':'integer','minimum':0,'maximum':24},'yoyo':{'type':'boolean'},
+                'durationMs':{'type':'number','minimum':120,'maximum':30000},
                 'from':MOTION_STATE_SCHEMA,'to':MOTION_STATE_SCHEMA}}}}}
 
 
@@ -93,6 +94,9 @@ def validate_motion_spec(value, *, cue_html=None, duration_ms=3000):
         item=dict(selector=selector,phase=phase,start=start,end=end,ease=ease,**{'from':clean[0],'to':clean[1]})
         if 'repeat' in row:item['repeat']=repeat
         if 'yoyo' in row:item['yoyo']=yoyo
+        if 'durationMs' in row:
+            if phase!='breathe':raise ValueError('durationMs 固定节奏只允许在阅读阶段')
+            item['durationMs']=number(row['durationMs'],120,30000,f'motionSpec.tracks[{track_index}].durationMs')
         result['tracks'].append(item)
     if breathe>8:raise ValueError('阅读阶段最多八个有界动作；各属性仍需独立且有限')
     from .motion_ownership import motion_ownership_issues,MotionOwnershipError

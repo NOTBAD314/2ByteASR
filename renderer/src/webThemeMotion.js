@@ -13,11 +13,15 @@
     const boundaries={build:[0,build],breathe:[build,duration-resolve],resolve:[duration-resolve,duration]};
     return spec.tracks.map((track,index)=>{
       const [begin,finish]=boundaries[track.phase],span=finish-begin;
-      const start=begin+Math.floor(track.start*span+.5),end=begin+Math.floor(track.end*span+.5);
+      const start=begin+Math.floor(track.start*span+.5);let end=begin+Math.floor(track.end*span+.5);
       const requested=track.repeat??0,yoyo=track.yoyo??false;
       if(!Number.isInteger(requested)||requested<0||requested>24||typeof yoyo!=='boolean'||(requested&&track.phase!=='breathe'))throw new Error('MotionSpec requires bounded material repetition');
+      const cycle=track.durationMs;
+      if(cycle!==undefined&&(!Number.isFinite(cycle)||cycle<120||cycle>30000||track.phase!=='breathe'))throw new Error('MotionSpec durationMs requires a bounded reading cadence');
+      if(cycle!==undefined)end=Math.min(end,start+ticks(cycle)*(requested+1));
       return {track_index:index,selector:track.selector,phase:track.phase,start_tick:start,end_tick:end,
-        start_ms:start/1000,end_ms:end/1000,repeat:Math.min(requested,Math.max(0,Math.floor((end-start)/120000)-1)),
+        start_ms:start/1000,end_ms:end/1000,repeat:cycle!==undefined?requested:Math.min(requested,Math.max(0,Math.floor((end-start)/120000)-1)),
+        ...(cycle!==undefined?{cycle_ms:cycle}:{}),
         requested_repeat:requested,yoyo,properties:Object.keys(track.to),source:'authored',short_cue_settled:short};
     });
   };
@@ -103,7 +107,7 @@
             if(!first.has(property)||start<first.get(property).start)first.set(property,{start,value:from[property]});
           }
         }
-        prepared.push({targets,from,to,start,end,ease:track.ease,repeat,yoyo});
+        prepared.push({targets,from,to,start,end,ease:track.ease,repeat,yoyo,cycleMs:row.cycle_ms});
         const explicit=root.querySelector('[data-semantic-text="true"]');
         const textNodes=Array.from(root.querySelectorAll('[data-caption-text]')).filter(n=>
           !n.closest('[aria-hidden="true"]')&&(!explicit||n.closest('[data-semantic-text="true"]')));
@@ -117,6 +121,15 @@
         Array.from(properties,([property,value])=>[property,value.value])),0);
       for(const item of prepared){
         if(item.start===item.end)timeline.set(item.targets,item.to,item.start);
+        else if(item.cycleMs!==undefined){
+          // A paused child retains real-time speed. The parent seeks only the
+          // available prefix, so short cues omit later events instead of
+          // accelerating an entire repeated material motion into the hold.
+          const material=runtime.gsap.timeline({paused:true}).fromTo(item.targets,item.from,{...item.to,
+            duration:item.cycleMs/1000,repeat:item.repeat,yoyo:item.yoyo,ease:item.ease,immediateRender:false});
+          timeline.fromTo(material,{time:0},{time:item.end-item.start,duration:item.end-item.start,
+            ease:'none',immediateRender:false},item.start);
+        }
         else timeline.fromTo(item.targets,item.from,{...item.to,
           duration:(item.end-item.start)/(item.repeat+1),repeat:item.repeat,yoyo:item.yoyo,
           ease:item.ease,immediateRender:false},item.start);

@@ -92,17 +92,20 @@ def test_late_cancel_never_commits(tmp_path):
     assert not ledger.value['candidates'] and ledger.value['motion_repairs'][0]['status']=='cancelled'
 
 
-@pytest.mark.parametrize('change',['operation','generation','page_generation','phase','cancel','project'])
+@pytest.mark.parametrize('change',['operation','generation','page_generation','finished','cancel','project'])
 def test_old_request_identity_rejected(change):
     from twobyteasr.studio_theme_draft import StudioThemeDraftController
     cancel=threading.Event();project=object()
-    obj=SimpleNamespace(operation='op',phase='PROVIDER',current=SimpleNamespace(generation=2),project=project,
+    obj=SimpleNamespace(provider_operation='op',generation_running=True,phase='PROVIDER',current=SimpleNamespace(generation=2),project=project,
         page=SimpleNamespace(project=project,_ai_request_generation=2,_close_requested=False))
     assert StudioThemeDraftController.provider_request_current(obj,'op',2,cancel)
-    if change=='operation':obj.operation='new'
+    # Rendering one independent candidate must not invalidate its siblings.
+    obj.phase='READY'
+    assert StudioThemeDraftController.provider_request_current(obj,'op',2,cancel)
+    if change=='operation':obj.provider_operation='new'
     if change=='generation':obj.current.generation=3
     if change=='page_generation':obj.page._ai_request_generation=3
-    if change=='phase':obj.phase='READY'
+    if change=='finished':obj.generation_running=False
     if change=='cancel':cancel.set()
     if change=='project':obj.page.project=object()
     assert not StudioThemeDraftController.provider_request_current(obj,'op',2,cancel)
