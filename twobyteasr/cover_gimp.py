@@ -42,6 +42,10 @@ def seed_profile(profile, runtime):
         session=session.replace('(size 800 600)','(size 1440 900)').replace('(position 0 0)','(position 80 80)')
         session=session.replace('(right-docks-width "205")','(right-docks-width "270")')
         session=session.replace('(position 336)','(position 200)')
+        # Bound native file chooser geometry on mixed-DPI desktops. Its GTK
+        # default can otherwise open taller than the primary work area.
+        for entry in ('gimp-file-open-dialog','gimp-file-save-dialog','gimp-file-export-dialog'):
+            session+='\n(session-info "toplevel" (factory-entry "'+entry+'") (position 100 80) (size 880 560))\n'
         (profile/'sessionrc').write_text(session, encoding='utf8')
     if not (profile/'contextrc').exists():
         (profile/'contextrc').write_text('(tool "gimp-move-tool")\n',encoding='utf8')

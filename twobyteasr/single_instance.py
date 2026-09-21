@@ -13,6 +13,26 @@ from PySide6.QtCore import QObject, Signal, QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 
+def _local_endpoint(name: str) -> str:
+    """AppContainer pipes must use LOCAL; ordinary desktop names stay stable."""
+    if os.name != 'nt':return name
+    import ctypes
+    from ctypes import wintypes
+    kernel=ctypes.WinDLL('kernel32',use_last_error=True);adv=ctypes.WinDLL('advapi32',use_last_error=True)
+    kernel.GetCurrentProcess.restype=wintypes.HANDLE
+    adv.OpenProcessToken.argtypes=[wintypes.HANDLE,wintypes.DWORD,ctypes.POINTER(wintypes.HANDLE)]
+    adv.GetTokenInformation.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD)]
+    kernel.CloseHandle.argtypes=[wintypes.HANDLE]
+    handle=wintypes.HANDLE()
+    if not adv.OpenProcessToken(kernel.GetCurrentProcess(),8,ctypes.byref(handle)):return name
+    try:
+        value=wintypes.DWORD();size=wintypes.DWORD()
+        if adv.GetTokenInformation(handle,29,ctypes.byref(value),4,ctypes.byref(size)) and value.value:
+            return 'LOCAL\\'+name
+    finally:kernel.CloseHandle(handle)
+    return name
+
+
 class SingleInstanceGuard(QObject):
     """Own a local endpoint and distinguish a live GUI from a stale endpoint."""
 
@@ -25,6 +45,7 @@ class SingleInstanceGuard(QObject):
     def __init__(self, name: str, parent: QObject | None = None) -> None:
         super().__init__(parent)
         self.name = str(name)
+        self.endpoint = _local_endpoint(self.name)
         self.server = QLocalServer(self)
         self.server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
         self.server.newConnection.connect(self._answer_pending_connections)
@@ -66,8 +87,8 @@ class SingleInstanceGuard(QObject):
         if os.name != "nt" and self._live_owner_responds(connect_timeout_ms):
             self._last_owner_responded = True
             return False
-        QLocalServer.removeServer(self.name)
-        if self.server.listen(self.name):
+        QLocalServer.removeServer(self.endpoint)
+        if self.server.listen(self.endpoint):
             self._owns_endpoint = True
             return True
         self._release_windows_mutex()
@@ -78,7 +99,7 @@ class SingleInstanceGuard(QObject):
             return
         self._owns_endpoint = False
         self.server.close()
-        QLocalServer.removeServer(self.name)
+        QLocalServer.removeServer(self.endpoint)
         self._release_windows_mutex()
 
     def _acquire_windows_mutex(self) -> bool:
@@ -114,7 +135,7 @@ class SingleInstanceGuard(QObject):
 
     def _live_owner_responds(self, timeout_ms: int) -> bool:
         socket = QLocalSocket()
-        socket.connectToServer(self.name)
+        socket.connectToServer(self.endpoint)
         if not socket.waitForConnected(max(1, int(timeout_ms))):
             socket.abort()
             return False
@@ -143,7 +164,7 @@ class SingleInstanceGuard(QObject):
         socket = QLocalSocket()
         deadline = time.monotonic() + timeout_ms / 1000
         remaining = lambda: max(1, int((deadline - time.monotonic()) * 1000))
-        socket.connectToServer(self.name)
+        socket.connectToServer(self.endpoint)
         if not socket.waitForConnected(remaining()):
             socket.abort()
             return False
