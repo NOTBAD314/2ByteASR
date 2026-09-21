@@ -202,8 +202,10 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                         if cancel_check and cancel_check():check()
                         # Shared browser failures are not authoring failures.
                         # Only diagnosed content/geometry gets one new version.
-                        if getattr(exc,'category','')=='render_validation' and deadline-time.monotonic()>45:
-                            state.update(stage='render_repair',render_repairs=1);ledger.save()
+                        if (getattr(exc,'category','')=='render_validation'
+                                and deadline-time.monotonic()>45 and budget_calls[0]<2):
+                            budget_calls[0]+=1
+                            state.update(stage='render_repair',render_repairs=1,repairs=budget_calls[0]);ledger.save()
                             evidence=getattr(exc,'render_evidence',{})
                             repair_context={'errors':evidence.get('errors',[str(exc)]),
                                 'alpha_coverage':evidence.get('alpha_coverage'),

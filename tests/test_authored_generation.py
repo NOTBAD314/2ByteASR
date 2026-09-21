@@ -85,6 +85,7 @@ def test_real_render_diagnostic_repairs_only_one_new_version(tmp_path):
     ledger,result=run(tmp_path,client,render_candidate=render)
     assert renders==['A','A','B','C'] and len(client.calls)==5
     assert ledger.value['candidate_states']['A']['version']==2
+    assert ledger.value['candidate_states']['A']['repairs']==1
     assert (tmp_path/'candidates/A/v1/provider-original.txt').is_file()
     assert (tmp_path/'candidates/A/v2/provider-original.txt').is_file()
     assert client.calls[2][1]['input_scope']['kind']=='render_repair'

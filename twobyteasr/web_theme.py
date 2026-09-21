@@ -563,7 +563,7 @@ def _clean_appearance(payload: Mapping[str, Any] | None) -> dict[str, Any]:
     if family:
         if len(family) > _APPEARANCE_FONT_MAX or any(
             token in family.casefold()
-            for token in ("javascript:", "url(", "@import", "<", ">")
+            for token in ("javascript:", "url(", "var(", "@import", "<", ">")
         ):
             raise WebThemeValidationError("appearance.fontFamily 含非法字体栈")
         appearance["fontFamily"] = family
@@ -1203,11 +1203,11 @@ def _parse_appearance_entries(body: str) -> dict[str, Any]:
         raw = value.strip()
         if key == "fontFamily":
             appearance["fontFamily"] = raw
-        elif key in ("fontSize", "strokeWidth", "stroke2Width", "letterSpacing"):
+        elif key in ("fontSize", "fontWeight", "strokeWidth", "stroke2Width", "letterSpacing"):
             try:
                 appearance[key] = float(raw)
             except ValueError:
-                continue
+                appearance[key] = raw
         elif key in ("bold", "italic"):
             appearance[key] = raw.strip().lower() not in {"0", "false", "no", "否", "off"}
         elif key in ("color", "strokeColor", "stroke2Color"):

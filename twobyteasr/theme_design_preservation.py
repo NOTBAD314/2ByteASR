@@ -15,6 +15,17 @@ def protect_structure(theme, constraints):
     return rows
 
 
+def resolve_appearance_references(proposed, original):
+    """An explicit current-font reference retains that source's literal value."""
+    value=copy.deepcopy(proposed);changes=[]
+    appearance=value.get('appearance',{})
+    for key,reference in (('fontFamily','var(--wt-font)'),('fontSize','var(--wt-size)')):
+        if appearance.get(key)==reference and key in original.get('appearance',{}):
+            appearance[key]=copy.deepcopy(original['appearance'][key])
+            changes.append(dict(path=['appearance',key],reference=reference,action='retain_current_literal'))
+    return value,changes
+
+
 def validate_surface_revision(before, after):
     """Reject geometry/visibility rewrites instead of transplanting incompatible CSS.
 
@@ -22,7 +33,7 @@ def validate_surface_revision(before, after):
     required: source invariants cannot establish perceived material quality.
     """
     from .authored_repair import css_values
-    material={'color','fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin',
+    material={'color','fill','fill-opacity','stroke','stroke-width','stroke-opacity','stroke-linecap','stroke-linejoin','paint-order',
               'box-shadow','text-shadow','filter','-webkit-text-stroke','-webkit-text-stroke-color',
               '-webkit-text-stroke-width','-webkit-text-fill-color','letter-spacing','line-height'}
     def editable(prop):

@@ -102,7 +102,9 @@ def start(window, out):
             ui.audio.setCurrentIndex(ui.audio.findData('aac'))
             length=float(os.environ.get('TWOBYTEASR_EXPORT_DURATION','12'))
             if length>0:
-                ui.in_ms=0;ui.out_ms=round(length*1000)
+                from .project_range import set_range
+                set_range(page.project,0,round(length*1000),page.undo_stack)
+                ui._update_range()
                 ui.export_range.setCurrentIndex(ui.export_range.findData('in_out'))
             ui.grab().save(str(out/'settings.png'))
             last=[-1]
@@ -170,15 +172,23 @@ def start(window, out):
                 player.set_volume(35)
                 player._send(['set_property','mute',False])
                 report['output_playback']=[]
+                from .studio_helpers import probe_media_identity
+                output_metadata=probe_media_identity(ui._last_job.output_path)
+                has_audio=bool(output_metadata.get('has_audio'))
+                output_seconds=float(output_metadata.get('duration_ms',0))/1000
+                report['output_has_audio']=has_audio
                 for at in ((1.2,179.2,343.4) if length<=0 else (1.2,)):
+                    at=min(at,max(0.,output_seconds-1.))
                     player.seek(at)
                     player.set_paused(False)
-                    pump(3)
+                    pump(min(3.,max(.1,output_seconds-at-.1)))
                     player.set_paused(True)
                     player.screenshot_to_file(out/f'output-playback-{at}.png')
-                    report['output_playback'].append({key:player.get_property(key) for key in
-                        ('path','time-pos','audio-pts','avsync','audio-out-params','volume','mute')})
-                check('output_audio_device',all(p['audio-out-params'] and p['mute'] is False for p in report['output_playback']))
+                    properties=['path','time-pos','volume','mute']
+                    if has_audio:properties.extend(['audio-pts','avsync','audio-out-params'])
+                    report['output_playback'].append({key:player.get_property(key) for key in properties})
+                if has_audio:check('output_audio_device',all(p['audio-out-params'] and p['mute'] is False for p in report['output_playback']))
+                else:report['output_audio_check']='not_applicable_no_audio_stream'
             finally:
                 player.close(); screen.close()
             report['human_listening']='NOT VERIFIED'

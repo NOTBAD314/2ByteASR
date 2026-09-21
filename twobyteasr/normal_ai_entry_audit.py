@@ -118,7 +118,9 @@ def start(window, out):
         ui.fps.setCurrentIndex(ui.fps.findData(30.0))
         ui.export_range.setCurrentIndex(ui.export_range.findData('in_out'))
         duration_ms=config.get('cue_seconds',3)*1000
-        ui.in_ms,ui.out_ms=250,250+duration_ms
+        from .project_range import set_range
+        set_range(page.project,250,250+duration_ms,page.undo_stack)
+        ui._update_range()
         ui._target_changed()
         good=[];errors=[]
         ui.render_succeeded.connect(good.append);ui.render_failed.connect(errors.append)
@@ -137,6 +139,23 @@ def start(window, out):
         native_frame('export-complete')
         page._close_export_workspace()
 
+    def play_current_theme(label):
+        page._seek(.25);pump(.35)
+        click(page.play_button,'play adopted theme '+label,panel=False)
+        samples=[]
+        until=time.monotonic()+config.get('cue_seconds',3)+.5
+        while time.monotonic()<until:
+            samples.append(dict(seconds=page.video.controller.observed_property('time-pos',None),
+                frame=dict(getattr(page.advanced_cue_overlay,'_web_frame_context',{}))))
+            pump(.05)
+        page.video.set_paused(True)
+        positions=[r['seconds'] for r in samples if isinstance(r['seconds'],(int,float))]
+        check('adopted theme plays through full cue '+label,bool(positions) and max(positions)>=config.get('cue_seconds',3)+.25)
+        result.setdefault('actual_playback',{})[label]=samples
+        native_frame('playback-end-'+label)
+        page._seek(1.75 if config.get('import_theme') else 1.5)
+        final_html_frame('playback-return-'+label)
+
     def run():
         try:
             from .build_identity import load_build_identity
@@ -148,6 +167,10 @@ def start(window, out):
                 transport=selection.transport, endpoint_host=urlsplit(selection.base_url).hostname)
             wait(lambda: page.project is not None and page.video.controller is not None and page.video.controller.running,
                  20, 'real Studio media readiness')
+            wait(lambda: page._readiness.ready or (not page._readiness.active and bool(page._readiness.profile.get('error'))),
+                 40,'complete project readiness before audit interaction')
+            check('project ready without preparation failure',page._readiness.ready)
+            result['project_readiness']=dict(page._readiness.profile)
             window.raise_()
             window.activateWindow()
             page.volume_slider.setValue(0)
@@ -167,6 +190,7 @@ def start(window, out):
                 if config.get('import_theme'):
                     page.video.controller.screenshot_to_file(out/'reopened-canvas.png',mode='window')
                 state('reopened')
+                play_current_theme('reopened')
                 export_short()
                 result['passed'] = True
                 return
@@ -194,6 +218,7 @@ def start(window, out):
                 click(page.ai_apply_button,'apply imported complete theme')
                 check('applied archive source unchanged',theme_hash(theme_in_project())==theme_hash(chosen))
                 page._seek(1.75);final_html_frame('applied');state('applied')
+                play_current_theme('imported')
                 if page.video.controller:
                     page.video.controller.screenshot_to_file(out/'applied-canvas.png',mode='window')
                 click(page.ai_save_style_button,'save imported theme to library')
@@ -346,8 +371,10 @@ def start(window, out):
                 click(play_buttons[play_index],'play complete direction animation',panel=False)
                 movie=dialog.findChild(MotionPreviewDialog)
                 check('full motion dialog opened',movie is not None and movie.isVisible())
-                seen=[];movie.movie.frameChanged.connect(seen.append);pump(1.2)
+                seen=[];movie.movie.frameChanged.connect(seen.append);pump(6.6)
                 check('direction movie advances actual frames',len(set(seen))>2)
+                result['complete_preview_playback']=dict(frame_count=movie.movie.frameCount(),observed_frames=seen,normal_speed=True)
+                check('complete direction movie reaches its exit',max(seen,default=-1)>=movie.movie.frameCount()-2)
                 native_frame('direction-motion-playing')
                 movie.close();pump(.1)
             choose_buttons = [b for b in dialog.findChildren(QPushButton) if b.text()=='采用这个方向']
@@ -378,6 +405,7 @@ def start(window, out):
             page._seek(1.5)
             final_html_frame('applied')
             state('applied')
+            play_current_theme('generated')
             click(page.ai_save_style_button, 'save theme to library')
             matches = [k for k, t in library_themes().items() if theme_hash(t)==theme_hash(chosen)]
             check('ordinary save style button stores exact theme', len(matches)==1)

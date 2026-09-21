@@ -36,6 +36,11 @@ def test_existing_authored_theme_can_be_refined_without_legacy_concept_tags(tmp_
     theme['concept']='带框的印刷作品，现有构图与动作已经选定。'
     theme=WebThemeDocument.from_dict(theme).to_dict()
     proposed=copy.deepcopy(theme);proposed['cueCss']+='\n.foil-shimmer{stroke-linecap:round}'
+    # A provider may echo reformatted protected markup above the generic size
+    # limit. Restore the selected source before validating that unused echo.
+    proposed['cueHtml']=' ' * 9000 + '<div>{{text}}</div>'
+    proposed['motionSpec']={'tracks':[]}
+    proposed['appearance']={**theme['appearance'],'fontFamily':'var(--wt-font)','fontSize':'var(--wt-size)'}
     sent=[]
     class Provider:
         provider_id='test'
@@ -49,3 +54,16 @@ def test_existing_authored_theme_can_be_refined_without_legacy_concept_tags(tmp_
     assert result.theme['motionSpec']==theme['motionSpec'] and result.theme['cueHtml']==theme['cueHtml']
     assert 'stroke-linecap:round' in result.theme['cueCss']
     assert len(sent)==1 and '主题框体' in sent[0][1]['content']
+
+
+def test_section_font_weight_and_explicit_current_font_references_survive():
+    from twobyteasr.web_theme import parse_web_theme_sections,WebThemeDocument
+    from twobyteasr.theme_design_preservation import resolve_appearance_references
+    parsed=parse_web_theme_sections('===APPEARANCE===\nfontFamily=var(--wt-font)\nfontSize=var(--wt-size)\nfontWeight=900')
+    old={'appearance':{'fontFamily':'ZCOOL KuaiLe','fontSize':64,'fontWeight':400}}
+    restored,changes=resolve_appearance_references(parsed,old)
+    assert restored['appearance']=={'fontFamily':'ZCOOL KuaiLe','fontSize':64,'fontWeight':900}
+    assert len(changes)==2
+    from tests.test_caption_creative_pipeline import candidates
+    broken=copy.deepcopy(candidates()[0]['generated_source']);broken['appearance']={'fontFamily':'var(--wt-font)','fontSize':64}
+    with pytest.raises(ValueError,match='fontFamily'):WebThemeDocument.from_dict(broken)

@@ -2608,12 +2608,19 @@ def refine_web_theme_design(
                     return provider.complete([{'role':'user','content':'只补全主题名称，输出 {"names":[{"path":"原path","name":"简短名称"}]}。禁止修改任何视觉内容。'+json.dumps(fields,ensure_ascii=False)}],
                         max_tokens=600,timeout=min(25.,max(.1,budget-(time.monotonic()-started))),
                         json_schema=METADATA_REPAIR_SCHEMA,cancel_check=guarded_cancel,stage='studio_web_theme_name_repair')
-                parsed=recover_generated_names({'webTheme':parse_theme_payload(response_text)},
-                    request_id=original['id'],repair=repair_metadata,cancel_check=guarded_cancel,
-                    event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))['webTheme']
+                parsed=parse_theme_payload(response_text)
                 parsed['id']=original['id']
+                # Restore protected sections before validating the echoed
+                # markup. Only the retained artwork can reach the renderer.
                 parsed,restored=enforce_constraints(parsed,constraints)
                 trace['restored_user_intent']=restored
+                if art_revision:
+                    from .theme_design_preservation import resolve_appearance_references
+                    parsed,retained=resolve_appearance_references(parsed,original)
+                    trace['retained_appearance_references']=retained
+                parsed=recover_generated_names({'webTheme':parsed},
+                    request_id=original['id'],repair=repair_metadata,cancel_check=guarded_cancel,
+                    event=lambda event,fields:trace.setdefault('metadata_events',[]).append(dict(event=event,**fields)))['webTheme']
                 if art_revision:validate_surface_revision(original,parsed)
                 _document = WebThemeDocument.from_dict(parsed)
                 if original.get('motionSpec') and not _document.motion_spec:
