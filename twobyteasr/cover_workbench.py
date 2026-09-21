@@ -183,7 +183,14 @@ class CoverWorkbench(QDialog):
     def drop_files(self,paths):
         if len(paths)==1 and Path(paths[0]).suffix.lower() in ('.psd','.2bytecover'):self.open_document(paths[0])
         else:
-            for path in paths:self.add_image(path)
+            remaining=list(paths)
+            def next_image():
+                if not remaining or not self.available():return
+                path=Path(remaining.pop(0))
+                try:data=path.read_bytes()
+                except OSError as exc:self.failed(str(exc));return
+                self.place_image(data,path.name,after=next_image)
+            next_image()
 
     def directory(self,key):
         value=str(self.settings.value('cover/'+key,''))
@@ -280,7 +287,7 @@ class CoverWorkbench(QDialog):
         if not self.slots.get('background'):self.status.setText('请先在“保存为模板”中指定可替换底图槽位。');return
         self.place_image(self.frame,'当前冻结帧',replace=True)
 
-    def place_image(self,data,name,replace=False):
+    def place_image(self,data,name,replace=False,after=None):
         self._placing=True
         target=self.document_id
         slot=self.slots.get('background',0);strategy=self.strategy;fx,fy=self.focus
@@ -302,7 +309,7 @@ class CoverWorkbench(QDialog):
                 self.last_placement=result
                 if replace:self.slots['background']=result['id']
                 self._placing=False
-                self.mark_dirty();self.refresh_layers()
+                self.mark_dirty();self.refresh_layers(after)
             self.pane.command(code,placed,document=target,label='替换底图' if replace else '放置贴图')
         def check_loaded(value):
             if value and value.get('id') not in previous:finish_place(value)

@@ -1,10 +1,10 @@
 """Opt-in normal-entry cover workflow acceptance. All outputs are isolated."""
 import copy,hashlib,json,os,time,traceback
 from pathlib import Path
-from PySide6.QtCore import QPoint,QPointF,QTimer,Qt,QEvent
-from PySide6.QtGui import QImage,QInputMethodEvent,QCursor,QMouseEvent,QWheelEvent
+from PySide6.QtCore import QPoint,QPointF,QTimer,Qt,QEvent,QMimeData,QUrl
+from PySide6.QtGui import QImage,QInputMethodEvent,QCursor,QMouseEvent,QWheelEvent,QDragEnterEvent,QDropEvent
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication,QDialog,QDialogButtonBox,QComboBox,QFileDialog,QLineEdit,QMessageBox,QPushButton
+from PySide6.QtWidgets import QApplication,QDialog,QDialogButtonBox,QComboBox,QFileDialog,QLineEdit,QMessageBox,QPushButton,QInputDialog
 from .studio_acceptance_audit import require
 
 
@@ -191,6 +191,16 @@ def start(window,out):
                 check(f'template-{index}-title-edit',any('中文改稿' in text for text in value))
                 if index==0:
                     from .cover_workbench import FIND_LAYER
+                    previous_ids={x['id'] for x in work.layer_info}
+                    mime=QMimeData();mime.setUrls([QUrl.fromLocalFile(str(out/'透明示例人物.png'))]*2)
+                    drop_target=work.pane.web.focusProxy() or work.pane.web
+                    enter=QDragEnterEvent(QPoint(200,200),Qt.CopyAction,mime,Qt.LeftButton,Qt.NoModifier)
+                    QApplication.sendEvent(drop_target,enter)
+                    dropped=QDropEvent(QPointF(200,200),Qt.CopyAction,mime,Qt.LeftButton,Qt.NoModifier)
+                    QApplication.sendEvent(drop_target,dropped);pump(.1);web_idle()
+                    new_ids=[x['id'] for x in work.layer_info if x['id'] not in previous_ids]
+                    check('native_multi_file_drop',enter.isAccepted() and dropped.isAccepted() and len(new_ids)==2)
+                    work.pane.command(FIND_LAYER+'var ids='+json.dumps(new_ids)+';for(var i=0;i<ids.length;i++)findLayer(app.activeDocument.layers,ids[i]).remove();',lambda _:work.refresh_layers(),document=work.document_id);web_idle()
                     person_layer=next(x for x in work.layer_info if '示例角色' in x['name'])
                     done=[]
                     work.pane.command(FIND_LAYER+'app.activeDocument.activeLayer=findLayer(app.activeDocument.layers,'+str(person_layer['id'])+');',done.append,document=work.document_id);web_idle()
@@ -250,7 +260,7 @@ def start(window,out):
             template_form=QTimer(window);timers.append(template_form);template_form.setInterval(60)
             def fill_template():
                 dialog=QApplication.activeModalWidget()
-                if dialog and dialog.windowTitle()=='当前封面保存为模板':
+                if dialog and dialog.windowTitle() in ('当前封面保存为模板','更新模板母版'):
                     dialog.findChild(QLineEdit).setText('验收 · 自定义模板')
                     for box,name in zip(dialog.findChildren(QComboBox),('当前冻结帧','主标题','副标题')):
                         box.setCurrentIndex(box.findText(name))
@@ -263,6 +273,39 @@ def start(window,out):
             QTest.mouseClick(next(b for b in picker.findChildren(QPushButton) if b.text()=='收藏 / 取消'),Qt.LeftButton)
             picker.filter.setCurrentIndex(1);check('template_favorite',picker.cards.count()==1)
             picker.grab().save(str(out/'template-library.jpg'));picker.close();pump(.1)
+            old_master=work.library.asset(custom,'psd')
+            template_form.start();work.save_template_dialog(update=True);web_idle()
+            custom=work.library.get(work.template_id)
+            check('template_explicit_update_versioned',work.library.asset(custom,'psd')!=old_master and old_master.is_file())
+            update_cancel=QTimer(window);timers.append(update_cancel);update_cancel.setInterval(50)
+            def cancel_template():
+                dialog=QApplication.activeModalWidget()
+                if dialog and dialog.windowTitle()=='更新模板母版':dialog.reject();update_cancel.stop()
+            update_cancel.timeout.connect(cancel_template);update_cancel.start();work.save_template_dialog(update=True);web_idle()
+            check('template_update_cancel_preserves_master',work.library.get(work.template_id)['psd']==custom['psd'])
+            picker=TemplatePicker(work.library,work.settings,work);picker.show();picker.search.setText('自定义');picker.cards.setCurrentRow(0)
+            previous_templates={e['id'] for e in work.library.entries()}
+            QTest.mouseClick(next(b for b in picker.findChildren(QPushButton) if b.text()=='复制'),Qt.LeftButton)
+            duplicate=next(e for e in work.library.entries() if e['id'] not in previous_templates)
+            check('template_duplicate_independent',duplicate['psd']!=custom['psd'] and work.library.asset(duplicate,'psd').read_bytes()==work.library.asset(custom,'psd').read_bytes())
+            def select_copy():
+                picker.search.clear()
+                for row in range(picker.cards.count()):
+                    if picker.cards.item(row).data(Qt.UserRole)['id']==duplicate['id']:picker.cards.setCurrentRow(row);return
+            select_copy()
+            rename=QTimer(window);timers.append(rename);rename.setInterval(50)
+            def rename_copy():
+                dialog=QApplication.activeModalWidget()
+                if isinstance(dialog,QInputDialog):dialog.setTextValue('验收 · 重命名模板');dialog.accept();rename.stop()
+            rename.timeout.connect(rename_copy);rename.start();QTest.mouseClick(next(b for b in picker.findChildren(QPushButton) if b.text()=='重命名'),Qt.LeftButton)
+            check('template_rename',work.library.get(duplicate['id'])['name']=='验收 · 重命名模板')
+            select_copy();remove=QTimer(window);timers.append(remove);remove.setInterval(50)
+            def delete_copy():
+                dialog=QApplication.activeModalWidget()
+                if isinstance(dialog,QMessageBox):QTest.mouseClick(dialog.button(QMessageBox.Yes),Qt.LeftButton);remove.stop()
+            remove.timeout.connect(delete_copy);remove.start();QTest.mouseClick(next(b for b in picker.findChildren(QPushButton) if b.text()=='删除'),Qt.LeftButton)
+            check('template_delete_only_selected',duplicate['id'] not in {e['id'] for e in work.library.entries()} and custom['id'] in {e['id'] for e in work.library.entries()})
+            picker.close();pump(.1)
             saved_file=work.filename;saved_bytes=Path(saved_file).read_bytes()
             file_dialog(None);work.save_dialog(save_as=True);check('save_as_cancel_keeps_target',work.filename==saved_file and Path(saved_file).read_bytes()==saved_bytes)
             work.mark_dirty();work.save_document(out/'missing-folder'/'fail.psd');web_idle()
@@ -288,7 +331,12 @@ def start(window,out):
                 if isinstance(dialog,QMessageBox):dialog.done(QMessageBox.Cancel);cancel.stop()
             cancel.timeout.connect(cancel_reload);cancel.start();work.reload()
             check('reload_cancel_preserves_document',work.pane is reload_pane and work.document_id==reload_id)
-            work.mark_dirty();work.save_draft();web_idle();check('draft_not_manual_save',work.dirty and work.library.draft() is not None)
+            draft_started=time.time();work.mark_dirty()
+            if os.environ.get('TWOBYTEASR_COVER_STUDIO_REGRESSION')=='1':
+                wait(lambda:work.library.draft() and work.library.draft()['time']>draft_started,25);web_idle()
+                check('automatic_idle_draft_saved',work._draft_revision==work.revision)
+            else:work.save_draft();web_idle()
+            check('draft_not_manual_save',work.dirty and work.library.draft() is not None)
             master_hashes={e['id']:hashlib.sha256(work.library.asset(e,'psd').read_bytes()).hexdigest() for e in entries[:2]}
             work.restore_draft();web_idle();check('draft_restore_unsaved',work.dirty and work.filename=='')
             check('draft_does_not_change_masters',all(hashlib.sha256(work.library.asset(e,'psd').read_bytes()).hexdigest()==master_hashes[e['id']] for e in entries[:2]))

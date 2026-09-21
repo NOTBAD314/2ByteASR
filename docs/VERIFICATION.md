@@ -8,6 +8,10 @@
 
 ## 2026-09-21 封面与统一隔离
 
+本轮 Photopea/PSD/模板入口使用 `scripts/verify_cover_workflow.py --project <只读工程> --output <新tmp目录> [--exe <EXE或根启动器>] [--dpi 100|125|150] [--studio-regression] [--recover-from <上一轮验收目录>]`。默认正常 Studio 全流程；`--studio-regression` 只追加一次返回取帧/播放/2.5秒范围导出，避免三 DPI 重复长导出；`--recover-from` 在新进程只复制自包含库/草稿，不复制原导入图片。Qt 文件对话框、鼠标/键盘/输入法事件在实际窗口执行，Photopea 画布几何只读 DOM 用于定位真实原生控制柄，不删除广告/品牌。
+
+新脚本通过测试专用 `QT_ENABLE_HIGHDPI_SCALING=0 / QT_FONT_DPI=96 / QT_SCALE_FACTOR=目标比例` 固定多屏基准，并核验实际 devicePixelRatioF。原脚本 `/175` 换算依赖单屏原生比例，不能直接据参数认领三档 DPI。旧 `verify_cover_editor.py` 对旧工具栏的断言不适用于重排后的入口；本轮完成证据以新脚本实际明细为准。Photopea 首次联网与已加载后的 PSD/模板操作耗时分开，不称物理冷盘或全网络性能保证。
+
 新验收必须先设置绝对 `TWOBYTEASR_TEST_ROOT=<workspace>/tmp/<本轮目录>`，再导入应用。包初始化统一隔离 LOCALAPPDATA/APPDATA/TEMP、稳定配置及所有显式组织/应用 QSettings（独立 INI 命名空间），Windows spawn和冻结/root入口继承；无Qt的独立角色仅安装文件/环境边界。`scripts/run_isolated_tests.py` 自动创建隔离根，离线网络守卫仍启用。不要仅依赖 QSettings.setDefaultFormat 或改 APPDATA。普通启动不设置该变量，仍保存用户自己的选择。
 
 先用 `scripts/snapshot_cover_preferences.ps1 -Output <tmp路径>` 记录相关真实键值/位置及现存配置白名单/哈希，末尾逐键对照；不输出密钥，不追认历史未知配置。`scripts/verify_cover_editor.py --project <只读原工程> --output <新tmp目录> [--exe <真实EXE>] [--dpi 100|125|150] [--sustain-seconds 120] [--long]` 复制输入后走生产 Studio。普通模式实际按钮/鼠标/Qt文件对话框/逐行输入法事件；长工程模式比较封面前后真实seek确认、起播及资源，未起播记录为 unresolved，不冒充全绿。DPI 参数在本机175%原生缩放基础上生成目标比例，并记录实际 devicePixelRatio。
