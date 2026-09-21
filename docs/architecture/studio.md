@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-21 框体主题重开：`MpvCanvas.load(start_seconds=...)` 必须在发送原子 load-at 前初始化暂停时钟到恢复目标，之后不能再次 force_position(0)。否则初始媒体图绑定会追加 seek=0，保存的 UI 播头仍在主题 cue 内，LIVE 持续出界并令 StudioReadiness 超时。就绪门继续等待实际字幕结果，不以镜像出现代替 LIVE 成功。实证与回归见主题框体恢复计划。
+
 2026-09-20 本轮：`project_range`/`ProjectRangeBar` 统一工程 In/Out；`segment_lineage` 保留切割实例关联；导出/队列持有独立工程域快照与ASS，不依赖预览文件生命周期。`speaker_organization` 将统一/背景轨与身份原证据分开，批量操作为单条撤销命令；非MOSS新任务默认统一轨。`project_stack_layout` 以完整cue集合计算稳定偏移，`frame_export` 冻结时间与媒体图后独立解码合成，输出原画布尺寸。详细边界见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。
 
 2026-09-20 字幕层：source 域 `render.cues` 仅用于 native ASS，LIVE cache 使用 `render.timeline_cues`，已投影数据不重建带原始映射的 runtime。单 cue 错误返回临时基础 snapshot，作者主题不变；Scene 后台任务有异常边界和有限重试，坏 cue 不使唯一前景线程退出。阴影使用一次 alpha 的模糊 glyph mask，与生产 CSS 阴影相同语义。压制运行页保留2fps处理帧邮箱，只在展示端按当前逻辑视口等比绘制；日志默认展开、可调双栏、帧状态独立短行，重试清空旧帧。
