@@ -155,7 +155,7 @@ class CoverDocument:
                 layer = previous
             else:
                 layer.name = '底图 · ' + name
-                layer.locked = True
+                layer.locked = False
                 self.layers.insert(0, layer)
                 self.background_id = layer.id
             self.fit_background(size)

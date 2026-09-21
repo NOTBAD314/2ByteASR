@@ -177,6 +177,8 @@ class CoverView(QGraphicsView):
         self.pan_point = None
         self.space_down = False
         self.auto_fit = True
+        self.hover_handle = None
+        self.setMouseTracking(True)
         self.setScene(QGraphicsScene(self))
         self.setObjectName('coverCanvas')
         self.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
@@ -284,10 +286,36 @@ class CoverView(QGraphicsView):
             painter.drawRect(bounds)
             if len(self.session.selected) == 1 and not item.layer.locked:
                 painter.setBrush(QColor('#ffffff'))
-                for point in (bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight()):
+                for index, point in enumerate(self.handle_points(bounds)):
+                    painter.setBrush(QColor('#79b69b') if self.hover_handle == index else QColor('#ffffff'))
                     painter.drawRect(QRectF(point.x()-handle_size/2, point.y()-handle_size/2, handle_size, handle_size))
                 painter.setBrush(Qt.NoBrush)
         painter.restore()
+
+    @staticmethod
+    def handle_points(bounds):
+        return [bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight(),
+                QPointF(bounds.center().x(), bounds.top()), QPointF(bounds.right(), bounds.center().y()),
+                QPointF(bounds.center().x(), bounds.bottom()), QPointF(bounds.left(), bounds.center().y())]
+
+    def hit_handle(self, point):
+        if len(self.session.selected) != 1:
+            return None
+        key = next(iter(self.session.selected))
+        item = self.items_by_id.get(key)
+        if item is None or item.layer.locked or not item.isVisible():
+            return None
+        candidates = []
+        for index, handle in enumerate(self.handle_points(item.sceneBoundingRect())):
+            delta = self.mapFromScene(handle)-point
+            if abs(delta.x()) <= 10 and abs(delta.y()) <= 10:
+                candidates.append((delta.x()**2+delta.y()**2, index))
+        # Nearest centre wins overlapping hit regions; deterministic tie break.
+        return min(candidates)[1] if candidates else None
+
+    def handle_cursor(self, index):
+        return [Qt.SizeFDiagCursor, Qt.SizeBDiagCursor, Qt.SizeBDiagCursor, Qt.SizeFDiagCursor,
+                Qt.SizeVerCursor, Qt.SizeHorCursor, Qt.SizeVerCursor, Qt.SizeHorCursor][index]
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MiddleButton or (self.space_down and event.button() == Qt.LeftButton):
@@ -302,13 +330,14 @@ class CoverView(QGraphicsView):
                 item = self.items_by_id[key]
                 if not item.layer.locked:
                     bounds = item.sceneBoundingRect()
-                    corners = [bounds.topLeft(), bounds.topRight(), bounds.bottomLeft(), bounds.bottomRight()]
-                    for index, corner in enumerate(corners):
-                        screen = self.mapFromScene(corner)
-                        if (screen-event.position().toPoint()).manhattanLength() <= 14:
-                            self.resize_drag = (key, index, corners[3-index], bounds, self.mapToScene(event.position().toPoint()))
-                            event.accept()
-                            return
+                    index = self.hit_handle(event.position().toPoint())
+                    if index is not None:
+                        proportional = index < 4 and (item.layer.keep_aspect or item.layer.kind == 'text')
+                        self.resize_drag = (key, index, bounds, self.mapToScene(event.position().toPoint()), proportional)
+                        self.viewport().grabMouse()
+                        self.setCursor(self.handle_cursor(index))
+                        event.accept()
+                        return
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -321,14 +350,18 @@ class CoverView(QGraphicsView):
             event.accept()
             return
         if self.resize_drag:
-            key, corner, anchor, bounds, start = self.resize_drag
+            key, corner, bounds, start, proportional = self.resize_drag
             original = self.before_drag.layer(key)
             layer = self.session.document.layer(key)
             delta = self.mapToScene(event.position().toPoint())-start
-            width = max(8., bounds.width()+delta.x()*(1 if corner in (1, 3) else -1))
-            height = max(8., bounds.height()+delta.y()*(1 if corner in (2, 3) else -1))
-            if layer.keep_aspect or layer.kind == 'text':
-                ratio = max(width/bounds.width(), height/bounds.height())
+            horizontal = corner in (0, 1, 2, 3, 5, 7)
+            vertical = corner in (0, 1, 2, 3, 4, 6)
+            left, top = corner in (0, 2, 7), corner in (0, 1, 4)
+            width = max(8., bounds.width()+delta.x()*(-1 if left else 1)) if horizontal else bounds.width()
+            height = max(8., bounds.height()+delta.y()*(-1 if top else 1)) if vertical else bounds.height()
+            if proportional:
+                rx, ry = width/bounds.width(), height/bounds.height()
+                ratio = rx if abs(rx-1) >= abs(ry-1) else ry
                 maximum = min(32768/bounds.width(), 32768/bounds.height())
                 minimum = max(8/bounds.width(), 8/bounds.height())
                 if layer.kind == 'text':
@@ -341,16 +374,21 @@ class CoverView(QGraphicsView):
                 width, height = bounds.width()*ratio, bounds.height()*ratio
             width, height = min(32768, width), min(32768, height)
             layer.width, layer.height = width, height
-            if layer.kind == 'text':
+            if layer.kind == 'text' and proportional:
                 ratio = width/bounds.width()
                 layer.style = deepcopy(original.style)
                 for field in ('size', 'stroke', 'shadow_blur', 'shadow_x', 'shadow_y'):
                     layer.style[field] = float(original.style.get(field, 0))*ratio
-            layer.x = anchor.x()-width if corner in (0, 2) else anchor.x()
-            layer.y = anchor.y()-height if corner in (0, 1) else anchor.y()
+            layer.x = bounds.right()-width if left else bounds.left()
+            layer.y = bounds.bottom()-height if top else bounds.top()
             self.sync_document()
             event.accept()
             return
+        self.hover_handle = self.hit_handle(event.position().toPoint())
+        if self.hover_handle is not None:
+            self.setCursor(self.handle_cursor(self.hover_handle))
+        elif not event.buttons():
+            self.unsetCursor()
         super().mouseMoveEvent(event)
         self.viewport().update()
 
@@ -362,12 +400,27 @@ class CoverView(QGraphicsView):
             return
         was_resize = self.resize_drag is not None
         self.resize_drag = None
+        if was_resize:
+            self.viewport().releaseMouse()
+            self.unsetCursor()
         if not was_resize:
             super().mouseReleaseEvent(event)
         if self.before_drag is not None:
             before, self.before_drag = self.before_drag, None
             self.session.commit(before, '缩放图层' if was_resize else '移动图层')
         self.viewport().update()
+
+    def focusOutEvent(self, event):
+        self.space_down = False
+        if self.resize_drag:
+            self.resize_drag = None
+            self.viewport().releaseMouse()
+            if self.before_drag is not None:
+                before, self.before_drag = self.before_drag, None
+                self.session.commit(before, '缩放图层')
+        self.pan_point = None
+        self.unsetCursor()
+        super().focusOutEvent(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Space:

@@ -19,12 +19,18 @@ class StudioCoverController(QObject):
         self.busy = False
         self.last_receipt = None
 
-    def show_editor(self, document=None):
+    def show_editor(self, document=None, *, local=False):
         if self.editor is not None:
             self.editor.raise_()
             self.editor.activateWindow()
             return self.editor
-        editor = CoverEditor(document, self.page.window())
+        import os
+        local = local or os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor'
+        if local:
+            editor = CoverEditor(document, self.page.window())
+        else:
+            from .cover_workbench import CoverWorkbench
+            editor = CoverWorkbench(document, self.page.window())
         self.editor = editor
         editor.destroyed.connect(self._editor_closed)
         editor.show()
@@ -86,14 +92,28 @@ class StudioCoverController(QObject):
         job.start(work)
 
     def from_image(self):
-        editor = self.show_editor()
-        editor.add_images(background=True, new=True)
+        from .cover_render import image_filter,load_image_file
+        path,_=QFileDialog.getOpenFileName(self.page,'从图片制作封面',str(self.settings.value('cover/image_directory','')),image_filter())
+        if not path:return
+        try:
+            data,image=load_image_file(path)
+            document=CoverDocument(width=image.width(),height=image.height())
+            document.add_image(data,Path(path).name,(image.width(),image.height()),background=True)
+            self.show_editor(document)
+        except (ValueError,OSError) as exc:self.page.save_state.setText('读取封面底图失败：'+str(exc))
 
     def open_document(self):
         path, _ = QFileDialog.getOpenFileName(self.page, '打开封面工程',
-            str(self.settings.value('cover/project_directory', '')), '2ByteASR 封面 (*.2bytecover)')
+            str(self.settings.value('cover/psd_directory', '')), '封面 (*.psd *.2bytecover)')
         if path:
-            self.show_editor().open_document(path)
+            editor = self.show_editor(local=path.lower().endswith('.2bytecover'))
+            if isinstance(editor,CoverEditor):editor.open_document(path)
+            else:
+                from PySide6.QtCore import QTimer
+                def open_ready():
+                    if editor._loading or editor.pane.pending or editor.busy:QTimer.singleShot(100,open_ready)
+                    else:editor.open_document(path,confirmed=True)
+                open_ready()
 
 
 def install_cover_button(page, layout):
@@ -101,7 +121,7 @@ def install_cover_button(page, layout):
     page.cover_controller = controller
     button = QToolButton()
     button.setText('制作封面')
-    button.setToolTip('冻结当前工程帧，进入本地图层编辑；菜单可从图片新建或打开封面')
+    button.setToolTip('冻结当前工程帧，进入 Photopea 封面编辑；菜单可选择离线轻量编辑')
     button.setPopupMode(QToolButton.MenuButtonPopup)
     button.clicked.connect(controller.create)
     menu = QMenu(button)
@@ -112,6 +132,7 @@ def install_cover_button(page, layout):
     menu.addSeparator()
     menu.addAction('从本地图片新建封面…', controller.from_image)
     menu.addAction('打开可编辑封面工程…', controller.open_document)
+    menu.addAction('本地轻量编辑（离线）…', lambda:controller.show_editor(local=True))
     button.setMenu(menu)
     layout.addWidget(button)
     page.make_cover_button = button

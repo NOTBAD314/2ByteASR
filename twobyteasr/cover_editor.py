@@ -6,13 +6,13 @@ from pathlib import Path
 import threading
 import time
 
-from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import QAction, QColor, QDesktopServices, QKeySequence
+from PySide6.QtCore import QEvent, QObject, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
-    QToolBar, QVBoxLayout, QWidget)
+    QToolBar, QToolButton, QMenu, QGridLayout, QVBoxLayout, QWidget)
 
 from .cover_canvas import CoverSession, CoverView
 from .cover_document import CoverDocument, valid_size
@@ -57,7 +57,14 @@ class CoverEditor(QDialog):
         self.last_export = ''
         self.metrics = []
         self.jobs = set()
+        from .cover_library import CoverLibrary
+        self.library = CoverLibrary()
         self._build()
+        self._autosave = QTimer(self)
+        self._autosave.setSingleShot(True)
+        self._autosave.setInterval(2500)
+        self._autosave.timeout.connect(self.save_local_draft)
+        self.session.changed.connect(self._autosave.start)
         self.session.changed.connect(self.refresh)
         self.session.undo.indexChanged.connect(self.refresh)
         self.view.selection_changed.connect(self.refresh)
@@ -71,8 +78,8 @@ class CoverEditor(QDialog):
 
     def _build(self):
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(14, 10, 14, 10)
-        layout.setSpacing(8)
+        layout.setContentsMargins(6, 4, 6, 4)
+        layout.setSpacing(4)
         self.toolbar = QToolBar()
         self.toolbar.setMovable(False)
         layout.addWidget(self.toolbar)
@@ -94,11 +101,38 @@ class CoverEditor(QDialog):
         action('undo', '撤销', self.undo, QKeySequence.Undo)
         action('redo', '重做', self.redo, QKeySequence.Redo)
         self.toolbar.addSeparator()
-        action('save', '保存工程', self.save_dialog, QKeySequence.Save)
+        action('save', '保存 PSD', self.save_dialog, QKeySequence.Save)
         action('save_as', '另存为', lambda: self.save_dialog(save_as=True), QKeySequence.SaveAs)
         action('export', '导出图片', self.export_dialog, 'Ctrl+E')
+        action('photopea', 'Photopea / 模板', self.open_photopea)
+        draft = self.library.draft()
+        if draft and draft.get('kind') == '2bytecover':
+            action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
+        file_menu = QMenu(self)
+        for key in ('new', 'open', 'save_as'):
+            self.toolbar.removeAction(self.actions[key])
+            file_menu.addAction(self.actions[key])
+        file_button = QToolButton()
+        file_button.setText('文件')
+        file_button.setMenu(file_menu)
+        file_button.setPopupMode(QToolButton.InstantPopup)
+        self.toolbar.insertWidget(self.toolbar.actions()[0], file_button)
+        action('lock', '锁定 / 解锁', self.toggle_lock)
+        action('sidebar', '图层 / 属性', lambda: self.sidebar.setVisible(not self.sidebar.isVisible()))
+        toolrow = QHBoxLayout()
+        self.tools = QToolBar()
+        self.tools.setOrientation(Qt.Vertical)
+        import qtawesome as qta
+        for key, icon in [('image', 'fa5s.image'), ('text', 'fa5s.font'), ('undo', 'fa5s.undo'), ('redo', 'fa5s.redo')]:
+            self.toolbar.removeAction(self.actions[key])
+            self.actions[key].setIcon(qta.icon(icon, color='#b9c6c0'))
+            self.actions[key].setToolTip(self.actions[key].text())
+            self.tools.addAction(self.actions[key])
+        self.tools.setToolButtonStyle(Qt.ToolButtonIconOnly)
+        toolrow.addWidget(self.tools)
         self.splitter = QSplitter(Qt.Horizontal)
-        layout.addWidget(self.splitter, 1)
+        toolrow.addWidget(self.splitter, 1)
+        layout.addLayout(toolrow, 1)
         canvas_host = QWidget()
         center = QVBoxLayout(canvas_host)
         center.setContentsMargins(0, 0, 0, 0)
@@ -114,28 +148,31 @@ class CoverEditor(QDialog):
         self.zoom_label = QLabel()
         self.view.zoom_changed.connect(lambda value: self.zoom_label.setText(f'查看 {value*100:.0f}%'))
         zoom_row.addWidget(self.zoom_label)
-        help_label = QLabel('滚轮缩放视图 · 空格 / 中键平移')
+        help_label = QLabel('角点等比 · 边柄单轴 · 滚轮查看')
         zoom_row.addWidget(help_label, 1, Qt.AlignRight)
         center.addLayout(zoom_row)
         self.splitter.addWidget(canvas_host)
-        sidebar = QWidget()
-        sidebar.setMinimumWidth(270)
-        sidebar.setMaximumWidth(420)
+        sidebar = self.sidebar = QWidget()
+        sidebar.setMinimumWidth(248)
         side = QVBoxLayout(sidebar)
-        side.setContentsMargins(10, 0, 0, 0)
-        side.addWidget(QLabel('图层 · 上方图层显示在最前'))
+        side.setContentsMargins(6, 0, 0, 0)
+        side.setSpacing(4)
+        side.addWidget(QLabel('图层 · 拖动排序'))
         self.layers = QListWidget()
         self.layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.layers.setEditTriggers(QAbstractItemView.EditKeyPressed | QAbstractItemView.DoubleClicked)
-        self.layers.setMinimumHeight(115)
-        self.layers.setMaximumHeight(210)
+        self.layers.setMinimumHeight(82)
+        self.layers.setMaximumHeight(140)
+        self.layers.setIconSize(QSize(40, 28))
+        self.layers.setDragDropMode(QAbstractItemView.InternalMove)
+        self.layers.setDefaultDropAction(Qt.MoveAction)
+        self.layers.model().rowsMoved.connect(lambda: QTimer.singleShot(0, self.reorder_from_list))
         self.layers.itemSelectionChanged.connect(self.layer_selection)
         self.layers.itemChanged.connect(self.layer_item_changed)
         self.layers.installEventFilter(self)
         side.addWidget(self.layers)
         layer_buttons = QHBoxLayout()
-        for text, slot in [('上移', lambda: self.reorder(1)), ('下移', lambda: self.reorder(-1)),
-                           ('复制', self.session.duplicate_selected), ('删除', self.session.delete_selected)]:
+        for text, slot in [('锁定 / 解锁', self.toggle_lock), ('复制', self.session.duplicate_selected), ('删除', self.session.delete_selected)]:
             button = QPushButton(text)
             button.clicked.connect(slot)
             layer_buttons.addWidget(button)
@@ -156,12 +193,18 @@ class CoverEditor(QDialog):
         self.name_edit.editingFinished.connect(lambda: self.change_layer('name', self.name_edit.text(), '重命名'))
         common_form.addRow('名称', self.name_edit)
         self.geometry = {}
-        for key, label in [('x', '横向位置'), ('y', '纵向位置'), ('width', '宽度'), ('height', '高度')]:
+        geometry_host = QWidget()
+        geometry_grid = QGridLayout(geometry_host)
+        geometry_grid.setContentsMargins(0, 0, 0, 0)
+        geometry_grid.setSpacing(4)
+        for index, (key, label) in enumerate([('x', 'X'), ('y', 'Y'), ('width', 'W'), ('height', 'H')]):
             box = self.number(-32768 if key in ('x', 'y') else 8, 32768, ' px')
             box.editingFinished.connect(lambda field=key, widget=box: self.change_geometry(field, widget.value()))
             self.geometry[key] = box
-            common_form.addRow(label, box)
-        self.aspect = QCheckBox('保持图片比例')
+            geometry_grid.addWidget(QLabel(label), index//2, (index%2)*2)
+            geometry_grid.addWidget(box, index//2, (index%2)*2+1)
+        common_form.addRow(geometry_host)
+        self.aspect = QCheckBox('角点 / 数值保持比例；边柄单轴')
         self.aspect.toggled.connect(lambda checked: self.change_layer('keep_aspect', checked, '保持比例'))
         common_form.addRow('', self.aspect)
         self.opacity = self.number(0, 100, ' %')
@@ -210,15 +253,23 @@ class CoverEditor(QDialog):
         relink = QPushButton('替换 / 重新定位素材…')
         relink.clicked.connect(self.relink_image)
         image_layout.addWidget(relink)
-        image_layout.addWidget(QLabel('保留原始图片，缩小后仍可放大。'))
+        image_tools = QHBoxLayout()
+        for title, mode in [('适应', 'fit'), ('填满', 'fill'), ('恢复', 'original')]:
+            button = QPushButton(title)
+            button.clicked.connect(lambda checked=False, value=mode: self.fit_selected(value))
+            image_tools.addWidget(button)
+        image_layout.addLayout(image_tools)
+        center_layer = QPushButton('移回画布中央')
+        center_layer.clicked.connect(lambda: self.fit_selected('center'))
+        image_layout.addWidget(center_layer)
         self.pages.addWidget(self.image_page)
         self.text_page = QWidget()
         text_form = QFormLayout(self.text_page)
         text_form.setContentsMargins(0, 0, 0, 0)
         self.text_edit = QPlainTextEdit()
         self.text_edit.setPlaceholderText('输入中文标题；Enter 换行')
-        self.text_edit.setMinimumHeight(100)
-        self.text_edit.setMaximumHeight(170)
+        self.text_edit.setMinimumHeight(56)
+        self.text_edit.setMaximumHeight(76)
         self.text_edit.setUndoRedoEnabled(False)
         self.text_edit.installEventFilter(self)
         self._text_commit_timer = QTimer(self)
@@ -275,7 +326,7 @@ class CoverEditor(QDialog):
         self.splitter.addWidget(sidebar)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([910, 330])
+        self.splitter.setSizes([980, 280])
         bottom = QHBoxLayout()
         self.status = QLabel('封面编辑只影响独立封面工程。')
         self.status.setWordWrap(True)
@@ -287,9 +338,15 @@ class CoverEditor(QDialog):
         self.open_folder.clicked.connect(lambda: self.open_result(folder=True))
         bottom.addWidget(self.open_folder)
         layout.addLayout(bottom)
-        self.setStyleSheet('QToolButton { min-height: 32px; padding: 3px 7px; } '
-                           'QPushButton, QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { min-height: 28px; } '
-                           'QGraphicsView#coverCanvas { border: 1px solid #abbeb0; border-radius: 10px; }')
+        self.setStyleSheet('''QDialog#coverEditor, QWidget { background:#202623; color:#d9e1dd; font-size:12px; }
+            QToolBar { border:0; spacing:3px; } QToolButton, QPushButton { min-height:22px; padding:2px 6px;
+                background:#303a34; border:1px solid #425048; border-radius:3px; }
+            QToolButton:hover, QPushButton:hover { background:#40594b; }
+            QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { min-height:22px; padding:1px; background:#171d19; border:1px solid #47554c; }
+            QPlainTextEdit, QListWidget { background:#171d19; border:1px solid #3c4941; }
+            QListWidget::item:selected { background:#355341; } QLabel { border:0; padding:0; }
+            QGraphicsView#coverCanvas { background:#141917; border:1px solid #46544b; border-radius:0; }
+            QScrollArea { border:0; } QSplitter::handle { background:#46544b; width:4px; }''')
 
     @staticmethod
     def number(low, high, suffix):
@@ -316,6 +373,12 @@ class CoverEditor(QDialog):
         self.layers.clear()
         for layer in reversed(doc.layers):
             item = QListWidgetItem(layer.name)
+            try:
+                preview = self.view.renderer.layer_image(doc, layer)
+                item.setIcon(QIcon(QPixmap.fromImage(preview.scaled(80, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation))))
+            except (ValueError, OSError):
+                pass
+            item.setSizeHint(QSize(120, 34))
             item.setData(Qt.UserRole, layer.id)
             item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
@@ -324,6 +387,8 @@ class CoverEditor(QDialog):
             item.setSelected(layer.id in self.session.selected)
         self.layers.blockSignals(False)
         layer = self.selected_layer()
+        self.actions['lock'].setEnabled(bool(self.session.selected))
+        self.actions['lock'].setText('解锁图层' if layer and layer.locked else '锁定图层')
         self.common.setVisible(layer is not None)
         if layer is None:
             self.property_title.setText('多选图层' if self.session.selected else f'画布 · {doc.width} × {doc.height} px')
@@ -363,6 +428,31 @@ class CoverEditor(QDialog):
                 self.shadow_toggle.setChecked(bool(layer.style.get('shadow')))
                 self.alignment.setCurrentIndex(max(0, self.alignment.findData(layer.style.get('alignment'))))
         self._refreshing = False
+
+    def toggle_lock(self):
+        ids = self.session.selected.copy()
+        layers = [layer for layer in self.session.document.layers if layer.id in ids]
+        value = not all(layer.locked for layer in layers)
+        self.session.edit('锁定 / 解锁', lambda doc: [setattr(layer, 'locked', value) for layer in doc.layers if layer.id in ids])
+
+    def reorder_from_list(self):
+        ids = [self.layers.item(i).data(Qt.UserRole) for i in reversed(range(self.layers.count()))]
+        if set(ids) != {layer.id for layer in self.session.document.layers}:
+            return
+        self.session.edit('拖动图层排序', lambda doc: setattr(doc, 'layers', [doc.layer(key) for key in ids]))
+
+    def fit_selected(self, mode):
+        layer = self.selected_layer()
+        if not layer or layer.locked or layer.kind != 'image':
+            return
+        def update(doc):
+            item = doc.layer(layer.id)
+            image = read_image_bytes(doc.assets[item.asset])
+            if mode != 'center':
+                ratio = 1 if mode == 'original' else (max if mode == 'fill' else min)(doc.width/image.width(), doc.height/image.height())
+                item.width, item.height = image.width()*ratio, image.height()*ratio
+            item.x, item.y = (doc.width-item.width)/2, (doc.height-item.height)/2
+        self.session.edit('恢复图层构图', update)
 
     def refresh_weights(self, layer):
         family = str(layer.style.get('family', ''))
@@ -661,31 +751,32 @@ class CoverEditor(QDialog):
     def open_dialog(self):
         if not self.maybe_discard(self.open_dialog):
             return
-        path, _ = QFileDialog.getOpenFileName(self, '打开可编辑封面', self.directory('project_directory'), '2ByteASR 封面 (*.2bytecover)')
+        path, _ = QFileDialog.getOpenFileName(self, '打开可编辑封面', self.directory('psd_directory'), '封面 (*.psd *.2bytecover)')
         if path:
             self.open_document(path)
 
-    def open_document(self, path):
+    def open_document(self, path, draft=False):
         def finish(document):
-            self.session.reset(document, path)
+            self.session.reset(document, '' if draft else path)
             self.settings.setValue('cover/project_directory', str(Path(path).parent))
             self.view.fit_canvas()
             if document.warnings:
                 self.status.setText('\n'.join(document.warnings))
-        return self.run_job('打开封面工程', lambda: CoverDocument.load(path), finish)
+        from .cover_psd import load_local_psd
+        return self.run_job('恢复草稿' if draft else '打开封面工程', lambda: load_local_psd(path) if str(path).lower().endswith('.psd') else CoverDocument.load(path), finish)
 
     def save_dialog(self, checked=False, *, save_as=False):
         path = self.session.filename
-        if save_as or not path:
-            path, _ = QFileDialog.getSaveFileName(self, '保存可编辑封面工程',
-                str(Path(self.directory('project_directory'))/(Path(path).name if path else '我的封面.2bytecover')),
-                '2ByteASR 封面 (*.2bytecover)')
+        if save_as or not path or not path.lower().endswith('.psd'):
+            path, selected_filter = QFileDialog.getSaveFileName(self, '保存可编辑 PSD',
+                str(Path(self.directory('psd_directory'))/(Path(path).stem+'.psd' if path else '我的封面.psd')),
+                'Photoshop 文档 (*.psd);;旧封面工程 (*.2bytecover)')
+            if path and Path(path).suffix.lower() not in ('.psd','.2bytecover'):
+                path += '.2bytecover' if '2bytecover' in selected_filter else '.psd'
         if not path:
             self._close_after_save = False
             self._after_save = None
             return False
-        if not path.lower().endswith('.2bytecover'):
-            path += '.2bytecover'
         return self.save_document(path)
 
     def save_document(self, path):
@@ -696,7 +787,7 @@ class CoverEditor(QDialog):
             self.session.saved_signature = snapshot.signature()
             if not self.session.dirty:
                 self.session.undo.setClean()
-            self.settings.setValue('cover/project_directory', str(Path(path).parent))
+            self.settings.setValue('cover/'+('psd_directory' if str(path).lower().endswith('.psd') else 'project_directory'), str(Path(path).parent))
             self.settings.setValue('cover/last_project', str(path))
             self.refresh()
             if self._close_after_save and not self.session.dirty:
@@ -705,7 +796,30 @@ class CoverEditor(QDialog):
             elif self._after_save and not self.session.dirty:
                 continuation, self._after_save = self._after_save, None
                 continuation()
-        return self.run_job('保存封面工程', lambda: snapshot.save(path), finish)
+        from .cover_psd import save_psd
+        return self.run_job('保存 PSD' if str(path).lower().endswith('.psd') else '保存封面工程',
+                            lambda: save_psd(snapshot,path) if str(path).lower().endswith('.psd') else snapshot.save(path), finish)
+
+    def save_local_draft(self):
+        if self.busy:
+            self._autosave.start();return
+        if not self.session.dirty:return
+        snapshot=self.session.document.snapshot()
+        def work():
+            import tempfile
+            with tempfile.TemporaryDirectory(prefix='cover-draft-') as folder:
+                path=Path(folder)/'draft.2bytecover';snapshot.save(path)
+                return self.library.save_draft(path.read_bytes(),kind='2bytecover',document=snapshot.id,filename=self.session.filename)
+        # Draft writes never set saved_signature or claim a manual save.
+        job=CoverJob(self);self.jobs.add(job)
+        def finish(_):self.jobs.discard(job);job.deleteLater()
+        job.finished.connect(finish);job.failed.connect(finish);job.start(work)
+
+    def open_photopea(self):
+        self.flush_text()
+        from .cover_workbench import CoverWorkbench
+        editor=CoverWorkbench(self.session.document,self)
+        editor.show()
 
     def export_dialog(self):
         if self.busy:
@@ -785,4 +899,5 @@ class CoverEditor(QDialog):
                 return
         self.settings.setValue('cover/geometry', self.saveGeometry())
         self.settings.sync()
+        self._autosave.stop()
         event.accept()
