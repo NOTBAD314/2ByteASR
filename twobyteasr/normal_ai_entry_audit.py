@@ -169,8 +169,8 @@ def start(window, out):
                  20, 'real Studio media readiness')
             wait(lambda: page._readiness.ready or (not page._readiness.active and bool(page._readiness.profile.get('error'))),
                  40,'complete project readiness before audit interaction')
-            check('project ready without preparation failure',page._readiness.ready)
             result['project_readiness']=dict(page._readiness.profile)
+            check('project ready without preparation failure',page._readiness.ready)
             window.raise_()
             window.activateWindow()
             page.volume_slider.setValue(0)

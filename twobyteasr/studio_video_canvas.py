@@ -870,6 +870,14 @@ class MpvCanvas(QFrame):
             self._startup_started_at = perf_counter()
             self._set_startup_state("MEDIA_OPENING")
             self.controller.set_paused(True)
+            # Restore the clock before posting loadfile. Resetting it to zero
+            # afterwards makes the initial media-graph binding seek back to
+            # zero, while the saved timeline still selects its themed cue.
+            # The LIVE worker then waits outside that cue and readiness stalls.
+            self._set_interpolation_base(
+                max(0.0, float(start_seconds or 0.0)),
+                paused=True, reason="media_opening",
+            )
             if start_seconds is None:
                 self.controller.load(media_path)
             else:
@@ -899,7 +907,6 @@ class MpvCanvas(QFrame):
                 post_speed(transport_rate)
             else:
                 self.controller.set_speed(transport_rate)
-            self._set_interpolation_base(0.0, paused=True, reason="media_opening")
             if ass_path and Path(ass_path).is_file():
                 self._subtitle_load_attempts = 0
                 QTimer.singleShot(100, self._load_subtitle_when_ready)

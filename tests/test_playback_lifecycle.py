@@ -74,6 +74,10 @@ class FakeActorBackedController:
     def set_paused(self, paused: bool) -> None:
         self.paused_commands.append(bool(paused))
 
+    def post_set_speed(self, speed: float) -> bool:
+        self.observed['speed'] = speed
+        return self.running
+
     def load(self, media_path: str) -> None:
         self.load_calls.append(media_path)
 
@@ -231,6 +235,23 @@ def test_playback_health_reports_requested_diagnostics():
         assert key in health, f"playback_health missing {key}"
     assert health["requested_paused"] is False
     assert health["mpv_core_idle"] is False
+    canvas.deleteLater()
+
+
+def test_load_at_saved_cue_preserves_clock_for_initial_media_binding():
+    canvas, controller = _playing_canvas(paused=False)
+    posted = []
+    controller.post_load_at = lambda path, seconds, **kw: posted.append(seconds) or True
+    controller.post_set_speed = lambda speed: True
+
+    canvas.load("media.mp4", start_seconds=1.766)
+
+    snapshot = canvas.playback_position_snapshot()
+    assert posted == [1.766]
+    assert snapshot.presentation_media_ms == pytest.approx(1766)
+    assert snapshot.paused
+    assert canvas._playback_clock.exact_seek_pending
+    assert canvas.visual_position() == pytest.approx(1.766)
     canvas.deleteLater()
 
 
