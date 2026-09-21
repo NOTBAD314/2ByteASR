@@ -57,6 +57,18 @@ class CoverLayerDelegate(QStyledItemDelegate):
         return super().editorEvent(event,model,option,index)
 
 
+class CoverPropertyStack(QStackedWidget):
+    def sizeHint(self):
+        return self.currentWidget().sizeHint() if self.currentWidget() else super().sizeHint()
+
+    def minimumSizeHint(self):
+        return self.currentWidget().minimumSizeHint() if self.currentWidget() else super().minimumSizeHint()
+
+    def setCurrentIndex(self,index):
+        super().setCurrentIndex(index)
+        self.updateGeometry()
+
+
 class CoverEditor(QDialog):
     """A separate top-level modal prevents Studio shortcuts and edits leaking in."""
 
@@ -235,7 +247,7 @@ class CoverEditor(QDialog):
         self.locked.toggled.connect(lambda checked: self.change_layer('locked', checked, '锁定图层'))
         common_form.addRow('', self.locked)
         properties.addWidget(self.common)
-        self.pages = QStackedWidget()
+        self.pages = CoverPropertyStack()
         properties.addWidget(self.pages)
         properties.addStretch()
         self.canvas_page = QWidget()
@@ -270,6 +282,8 @@ class CoverEditor(QDialog):
         self.pages.addWidget(self.canvas_page)
         self.image_page = QWidget()
         image_layout = QVBoxLayout(self.image_page)
+        image_layout.setAlignment(Qt.AlignTop)
+        image_layout.setSpacing(4)
         image_layout.setContentsMargins(0, 0, 0, 0)
         relink = QPushButton('替换 / 重新定位素材…')
         relink.clicked.connect(self.relink_image)
@@ -365,7 +379,8 @@ class CoverEditor(QDialog):
             QToolButton:hover, QPushButton:hover { background:#40594b; }
             QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { min-height:22px; padding:1px; background:#171d19; border:1px solid #47554c; }
             QPlainTextEdit, QListWidget { background:#171d19; border:1px solid #3c4941; }
-            QListWidget::item:selected { background:#355341; } QLabel { border:0; padding:0; }
+            QListWidget::item { color:#d9e1dd; padding-right:26px; }
+            QListWidget::item:selected { background:#355341; color:#ffffff; } QLabel { border:0; padding:0; }
             QGraphicsView#coverCanvas { background:#141917; border:1px solid #46544b; border-radius:0; }
             QScrollArea { border:0; } QSplitter::handle { background:#46544b; width:4px; }''')
 

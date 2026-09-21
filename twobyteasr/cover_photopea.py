@@ -12,7 +12,7 @@ import time
 import uuid
 
 from PySide6.QtCore import QObject, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
 from PySide6.QtWebChannel import QWebChannel
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
 from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -168,24 +168,39 @@ class PhotopeaPane(QWidget):
             return
         op = self.pending = self.queue.popleft()
         op.update(started=time.perf_counter(), received=bytearray(), ended=False, binary_done=False)
+        focus=QApplication.focusWidget()
+        op['restore_focus']=focus is self.web or (focus is not None and self.web.isAncestorOf(focus))
         self.state.emit(op['label']+'…')
         self.web.setEnabled(False)
         self.timeout.start(60000)
         self.run_js('window.begin('+json.dumps(op['id'])+','+json.dumps(op['token'])+','+json.dumps(bool(op['binary']))+');')
         if 'input' in op:
-            self.run_js('window.inputBegin();')
-            data = op.pop('input')
-            chunks = deque(base64.b64encode(data[p:p+196608]).decode('ascii') for p in range(0, len(data), 196608))
-            def next_chunk(_=None):
-                if self.pending is not op:
-                    return
-                if chunks:
-                    self.run_js('window.inputChunk('+json.dumps(chunks.popleft())+');', next_chunk)
-                else:
-                    self.run_js('window.inputEnd();')
-            next_chunk()
+            if not op.get('font'):
+                op['target_document'],op['document']=op['document'],''
+                op['stage']='preflight'
+                self.send_script('var m=__HOST_DATA__;m.value={count:app.documents.length};app.echoToOE(JSON.stringify(m));')
+            else:
+                self.send_input(op)
         else:
             self.send_script(op['script'])
+
+    def send_input(self,op):
+        op['stage']='upload'
+        self.run_js('window.inputBegin();')
+        data=op.pop('input')
+        chunks=deque(base64.b64encode(data[p:p+196608]).decode('ascii') for p in range(0,len(data),196608))
+        def next_chunk(_=None):
+            if self.pending is not op:return
+            if chunks:self.run_js('window.inputChunk('+json.dumps(chunks.popleft())+');',next_chunk)
+            else:self.run_js('window.inputEnd();')
+        next_chunk()
+
+    def check_loaded_document(self,op):
+        if self.pending is not op:return
+        op['stage']='check-load'
+        script='var m=__HOST_DATA__;m.value={loaded:false};if(app.documents.length>'+str(op['before_count'])+'){' \
+            'app.activeDocument.source='+json.dumps(op['target_document'])+';m.value={loaded:true,source:app.activeDocument.source};}app.echoToOE(JSON.stringify(m));'
+        self.send_script(script)
 
     def send_script(self, script):
         op = self.pending
@@ -221,14 +236,12 @@ class PhotopeaPane(QWidget):
         if not op or message.get('id') != op['id']:
             return
         if kind == 'loaded':
+            if op.get('stage')!='upload':return
             if op.get('font'):
                 op['document'] = ''
                 self.send_script('')
             else:
-                document = op['document']
-                op['document'] = ''
-                self.send_script('if(!app.documents.length)throw new Error("未收到文档");app.activeDocument.source='+json.dumps(document)+';')
-                op['document'] = document
+                self.check_loaded_document(op)
         elif kind == 'marker' and message.get('token') == op['token']:
             if message.get('phase') == 'error':
                 self.fail(str(message.get('error', '编辑命令失败')), fatal=False)
@@ -268,9 +281,26 @@ class PhotopeaPane(QWidget):
                 return
             op['binary_done'] = True
         if op['ended'] and (not op['binary'] or op['binary_done']):
+            if op.get('stage')=='preflight':
+                op['before_count']=op['result']['count']
+                op.update(ended=False,begun=False)
+                op.pop('result',None)
+                self.send_input(op)
+                return
+            if op.get('stage')=='check-load':
+                result=op.get('result') or {}
+                if not result.get('loaded'):
+                    op.update(ended=False,begun=False)
+                    op.pop('result',None)
+                    QTimer.singleShot(150,lambda:self.check_loaded_document(op))
+                    return
+                if result.get('source')!=op['target_document']:
+                    self.fail('新文档标识未确认，原文档未标记保存。')
+                    return
             self.timeout.stop()
             self.pending = None
             self.web.setEnabled(True)
+            if op.get('restore_focus'):self.web.setFocus(Qt.OtherFocusReason)
             self.metrics.append(dict(action=op['label'], seconds=time.perf_counter()-op['started'], bytes=len(op['received'])))
             try:
                 op['callback'](bytes(op['received']) if op['binary'] else op.get('result'))

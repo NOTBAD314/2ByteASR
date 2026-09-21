@@ -115,6 +115,7 @@ class LayerItem(QGraphicsObject):
         self.image = None
         self.error = ''
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
+        self.setAcceptHoverEvents(True)
         self.update_layer(layer)
 
     def boundingRect(self):
@@ -191,6 +192,9 @@ class CoverView(QGraphicsView):
         self.scene().selectionChanged.connect(self.on_selection)
         self.session.changed.connect(self.sync_document)
         self.sync_document()
+        # setScene()/setDragMode() can reset the native viewport's tracking.
+        self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
 
     def sync_document(self):
         self.syncing = True
@@ -385,11 +389,11 @@ class CoverView(QGraphicsView):
             event.accept()
             return
         self.hover_handle = self.hit_handle(event.position().toPoint())
+        super().mouseMoveEvent(event)
         if self.hover_handle is not None:
             self.setCursor(self.handle_cursor(self.hover_handle))
         elif not event.buttons():
             self.unsetCursor()
-        super().mouseMoveEvent(event)
         self.viewport().update()
 
     def mouseReleaseEvent(self, event):

@@ -28,8 +28,13 @@ _SOURCE_EXTENSIONS = {
     ".ts",
     ".tsx",
 }
-_SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/")
+_SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/", "assets/cover-templates/")
 _SOURCE_FILES = {
+    "third_party/cover-psd.cjs",
+    "third_party/cover-psd-NOTICE.md",
+    "third_party/cover-psd-LICENSE.txt",
+    "third_party/cover-psd-pako-LICENSE.txt",
+    "third_party/cover-psd-base64-LICENSE.txt",
     "assets/design-skills/2byteskill/SKILL.md",
     "assets/design-skills/subtitle-theme-aesthetics/SKILL.md",
     "assets/design-skills/references/miku.md",
@@ -114,6 +119,8 @@ def _version_payload(root: Path) -> dict[str, object]:
 
 def _is_source_file(relative: str) -> bool:
     normalized = relative.replace("\\", "/")
+    if normalized.startswith('assets/cover-templates/'):
+        return Path(normalized).suffix.lower() in {'.psd','.png','.json','.md'}
     if normalized in _SOURCE_FILES or normalized in _RENDERER_SOURCE_FILES:
         return True
     if normalized.startswith(_RENDERER_SOURCE_ROOTS):

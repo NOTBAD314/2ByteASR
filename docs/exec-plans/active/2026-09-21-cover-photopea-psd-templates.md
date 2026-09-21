@@ -48,6 +48,15 @@
 ## Blockers
 尚无已证实不可解阻碍。最终 EXE、完整鼠标/DPI/输入法/断网验证、两模板与交付尚未完成。
 
+### 正常入口源码验收（2026-09-21）
+`tmp/cover-photopea/source-workflow-100-r15/cover-workflow.json` 176 项通过、33.72s，来自 quick_start 正常 Studio 入口；真实窗口内向 Qt 视口派发鼠标事件，非直接调用变换函数。含底图/透明人物 8 柄 × 3 视图、悬停/单轴/等比/撤销、锁定、输入法提交中文、本地 PSD 和 PNG 像素一致、紧凑小窗口、两种 PSD 模板实际选择/换帧/改字/导出、另存取消/不可写重试/草稿和 Studio 原工程/播放头/撤销栈不变。37 项相关单测分 3 个独立进程再次通过。
+
+验收修正：QTest QWidget.mouseMove 在本机可能只产生 Enter；QWindow 输入及真实视口 QMouseEvent 已验证鼠标事件路径。系统指针在并行使用桌面时会干扰悬停状态，因此自动化使用明确坐标的 Qt 输入事件，不宣称人工鼠标验收。多屏原生 DPI 不同导致 /175 换算失真，改以仅测试环境 `QT_ENABLE_HIGHDPI_SCALING=0 / QT_FONT_DPI=96 / QT_SCALE_FACTOR=目标比例` 固定基准，并断言实际 devicePixelRatioF。
+
+模板替换原有 30ms 延迟会给宿主制造短暂“空闲”，用户快速改标题可能遇到操作被拒绝；已改为关联回调内启动替换，验收等待连续空闲后操作。两份不同布局的自包含 PSD 已打入 assets/cover-templates，使用独立稳定图层标识。当前仅源码验收，最终 EXE/125/150%、真实新进程恢复和原生 Photopea 鼠标流程仍待完成。
+
+agy 图像外传被自动审批拒绝，未发送图片；已采用本地直接看图检查界面和两份示例，未把未发生的 agy 审美评审记作通过。
+
 ### 产品壳实测（源码，中间里程碑）
 `tmp/cover-photopea/workbench-correlation.log` 实际窗口通过改中文→当前帧→模板保存→PSD 保存→PNG 导出→模板重开→换帧→草稿，`workbench-fixed.jpg` 直接取自最终 PNG，图层保持独立。冷 Photopea ready 2.810s，准备 PSD 1.100s，字体传入 0.390s，首次 PSD 打开 2.659s；PSD 回传约0.65s/26,843,610B + 原子写0.022s，PNG回传0.438s/2,053,443B，已加载模板打开0.448s。均为单轮本机数据，非全硬件/网络承诺。
 

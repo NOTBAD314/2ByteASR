@@ -111,6 +111,8 @@ class StudioCoverController(QObject):
             else:
                 from PySide6.QtCore import QTimer
                 def open_ready():
+                    from shiboken6 import isValid
+                    if not isValid(editor) or editor.pane.faulted:return
                     if editor._loading or editor.pane.pending or editor.busy:QTimer.singleShot(100,open_ready)
                     else:editor.open_document(path,confirmed=True)
                 open_ready()

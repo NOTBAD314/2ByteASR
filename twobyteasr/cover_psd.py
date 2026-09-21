@@ -120,6 +120,13 @@ def inspect_psd(path):
         return json.loads(target.read_text(encoding='utf8'))
 
 
+def psd_metadata(path):
+    with tempfile.TemporaryDirectory(prefix='2byte-psd-meta-') as folder:
+        target=Path(folder)/'structure.json'
+        _adapter('meta',path,target)
+        return json.loads(target.read_text(encoding='utf8'))
+
+
 def load_local_psd(path):
     result = inspect_psd(path)
     xmp = result['document'].get('imageResources',{}).get('xmpMetadata','')

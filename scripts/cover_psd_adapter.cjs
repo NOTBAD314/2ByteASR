@@ -34,6 +34,11 @@ if (mode === 'write') {
   const metadata = Buffer.from(JSON.stringify({ version: 1, fingerprint: fingerprint(read), archive })).toString('base64');
   input.imageResources = { xmpMetadata: '<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:bc="https://2byteasr.local/cover/1" bc:data="'+metadata+'"/></rdf:RDF></x:xmpmeta>' };
   fs.writeFileSync(target, psd.writePsdBuffer(input, {generateThumbnail:false}));
+} else if (mode === 'meta') {
+  const read = psd.readPsd(fs.readFileSync(source), {skipLayerImageData:true,skipCompositeImageData:true,skipThumbnail:true,skipLinkedFilesData:true});
+  const flatten = layers => (layers || []).map(l => ({id:l.id,name:l.name,hidden:l.hidden,opacity:l.opacity,left:l.left,top:l.top,right:l.right,bottom:l.bottom,
+    text:l.text,effects:l.effects,protected:l.protected,placedLayer:l.placedLayer?{transform:l.placedLayer.transform,type:l.placedLayer.type}:undefined,children:flatten(l.children)}));
+  fs.writeFileSync(target,JSON.stringify({width:read.width,height:read.height,layers:flatten(read.children)}));
 } else if (mode === 'read') {
   const read = psd.readPsd(fs.readFileSync(source), options);
   const result = { fingerprint: fingerprint(read), document: read };

@@ -16,7 +16,7 @@ from .cover_document import CoverDocument
 from .cover_editor import CoverEditor,CoverJob
 from .cover_library import CoverLibrary
 from .cover_photopea import PhotopeaPane
-from .cover_psd import atomic_bytes,encode_psd,psd_id
+from .cover_psd import atomic_bytes,encode_psd,psd_id,psd_metadata
 from .cover_templates_ui import TemplatePicker
 
 FIND_LAYER = 'function findLayer(ls,id){for(var i=0;i<ls.length;i++){var l=ls[i];if(l.id==id)return l;if(l.layers){var c=findLayer(l.layers,id);if(c)return c;}}return null;}'
@@ -59,6 +59,7 @@ class CoverWorkbench(QDialog):
         more=QToolButton();more.setText('更多');more.setMenu(menu);more.setPopupMode(QToolButton.InstantPopup);self.toolbar.addWidget(more)
         self.quick=QLineEdit();self.quick.setPlaceholderText('模板主标题 · Enter 应用');self.quick.setMaximumWidth(300)
         self.quick.returnPressed.connect(self.change_title);self.toolbar.addWidget(self.quick)
+        self.font_notice=QLabel();self.font_notice.setWordWrap(True);self.font_notice.hide();layout.addWidget(self.font_notice)
         self.recovery=QWidget();row=QHBoxLayout(self.recovery);row.setContentsMargins(6,2,6,2)
         row.addWidget(QLabel('发现未完成的本地草稿。恢复不会覆盖手动保存的 PSD。'),1)
         restore=QPushButton('恢复草稿');restore.clicked.connect(self.restore_draft);row.addWidget(restore)
@@ -134,7 +135,10 @@ class CoverWorkbench(QDialog):
                             if not entry.get('deleted'):QTimer.singleShot(50,lambda:self.apply_template(entry,True))
                         except (ValueError,OSError):pass
                 self._first_open=False
-            self.update_title();self.refresh_layers(loaded)
+            self.update_title()
+            label=Path(filename).name if filename else '封面草稿.psd'
+            self.pane.command('app.activeDocument.name='+json.dumps(label)+';app.UI.fitTheArea();',
+                lambda _:self.refresh_layers(loaded),document=self.document_id,label='显示封面')
             self.status.setText('Photopea 已就绪 · 本地字体已载入 · PSD 保留图层；Photopea 需要联网。')
         self.pane.open_bytes(data,document,opened)
 
@@ -188,9 +192,30 @@ class CoverWorkbench(QDialog):
     def open_document(self,path,confirmed=False):
         if not confirmed and not self.maybe_discard(lambda:self.open_document(path,True)):return
         def work():
-            if Path(path).suffix.lower()=='.2bytecover':return encode_psd(CoverDocument.load(path))
-            data=Path(path).read_bytes();self.library.check_psd(data);return data
-        self.job('读取封面',work,lambda data:self.open_bytes(data,filename=path if str(path).lower().endswith('.psd') else ''))
+            if Path(path).suffix.lower()=='.2bytecover':return encode_psd(CoverDocument.load(path)),[]
+            data=Path(path).read_bytes();self.library.check_psd(data)
+            metadata=psd_metadata(path);fonts=set()
+            def scan(layers):
+                for layer in layers:
+                    text=layer.get('text') or {}
+                    font=text.get('style',{}).get('font',{}).get('name')
+                    if font:fonts.add(font)
+                    for run in text.get('styleRuns',[]):
+                        font=run.get('style',{}).get('font',{}).get('name')
+                        if font:fonts.add(font)
+                    scan(layer.get('children',[]))
+            scan(metadata['layers']);return data,fonts
+        def loaded(result):
+            from .font_metadata import local_faces
+            data,fonts=result;faces={face.postscript:face for face in local_faces()};missing=[]
+            for name in fonts:
+                face=faces.get(name)
+                if face:self.pane.open_bytes(Path(face.file).read_bytes(),'',lambda _:None,font=True)
+                else:missing.append(name)
+            self.font_notice.setText('本机未找到字体：'+', '.join(missing)+'。Photopea 可能使用在线字体或替代字体；请核对画面，或通过“更多”载入原字体。')
+            self.font_notice.setVisible(bool(missing))
+            self.open_bytes(data,filename=str(path) if str(path).lower().endswith('.psd') else '')
+        self.job('读取封面',work,loaded)
 
     def save_dialog(self,checked=False,*,save_as=False,after=None):
         if not self.available():return False
@@ -278,7 +303,7 @@ class CoverWorkbench(QDialog):
         if not self.available():return
         key=self.slots.get('title')
         if not key:self.status.setText('请先指定主标题槽位，或直接使用 Photopea 文字工具。');return
-        script=FIND_LAYER+'var l=findLayer(app.activeDocument.layers,'+str(key)+');if(!l||l.kind!=LayerKind.TEXT)throw new Error("主标题槽位不是可编辑文字");l.textItem.contents='+json.dumps(self.quick.text().replace('\n','\r'))+';'
+        script=FIND_LAYER+'var l=findLayer(app.activeDocument.layers,'+str(key)+');if(l&&l.kind==LayerKind.TEXT){l.textItem.contents='+json.dumps(self.quick.text().replace('\n','\r'))+';}else{var m=__HOST_ERROR__;m.error="主标题槽位不是可编辑文字";app.echoToOE(JSON.stringify(m));}'
         self.pane.command(script,lambda _:self.mark_dirty(),document=self.document_id,label='修改主标题')
 
     def templates(self):
@@ -293,7 +318,7 @@ class CoverWorkbench(QDialog):
         self.strategy=entry.get('strategy','fill');self.focus=entry.get('focus',[.5,.5])
         def loaded():
             self.library.mark_used(entry);self.settings.setValue('cover/last_template',entry['id'])
-            if replace and self.frame and self.slots.get('background'):QTimer.singleShot(30,self.replace_frame)
+            if replace and self.frame and self.slots.get('background'):self.replace_frame()
             else:self.mark_dirty()
         self.open_bytes(self.library.asset(entry,'psd').read_bytes(),slots=entry.get('slots'),template=entry['id'],after=loaded)
 
@@ -334,7 +359,7 @@ class CoverWorkbench(QDialog):
         if not self.available():self.autosave.start(10000);return
         revision=self.revision
         def received(data):
-            def saved(_):self.last_psd=data;self._draft_revision=revision;self.status.setText('草稿已恢复点保存 · 尚未手动保存 PSD。')
+            def saved(_):self.last_psd=data;self._draft_revision=revision;self.status.setText('自动草稿已保存 · 尚未手动保存 PSD。')
             self.job('保存草稿',lambda:self.library.save_draft(data,document=self.document_id,filename=self.filename,template=self.template_id,slots=self.slots),saved)
         self.pane.export(self.document_id,'psd',received)
 

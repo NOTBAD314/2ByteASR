@@ -18,6 +18,17 @@ class CoverLibrary:
         self.root.mkdir(parents=True, exist_ok=True)
         self.templates = self.root/'templates'
         self.templates.mkdir(exist_ok=True)
+        self.seed_bundled()
+
+    def seed_bundled(self):
+        directory=Path(__file__).resolve().parents[1]/'assets/cover-templates'
+        manifest=directory/'index.json'
+        if not manifest.is_file():return
+        for item in json.loads(manifest.read_text(encoding='utf8')):
+            if self._manifest(item['id']).exists():continue
+            if Path(item['psd']).name!=item['psd'] or Path(item['thumbnail']).name!=item['thumbnail']:continue
+            self.save(item['name'],(directory/item['psd']).read_bytes(),(directory/item['thumbnail']).read_bytes(),
+                      key=item['id'],slots=item['slots'],strategy=item.get('strategy','fill'),focus=item.get('focus',(.5,.5)))
 
     @staticmethod
     def check_psd(data):
