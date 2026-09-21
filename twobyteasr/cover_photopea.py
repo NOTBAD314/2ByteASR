@@ -301,6 +301,7 @@ class PhotopeaPane(QWidget):
             self.pending = None
             self.web.setEnabled(True)
             if op.get('restore_focus'):self.web.setFocus(Qt.OtherFocusReason)
+            self.state.emit('Photopea 已就绪')
             self.metrics.append(dict(action=op['label'], seconds=time.perf_counter()-op['started'], bytes=len(op['received'])))
             try:
                 op['callback'](bytes(op['received']) if op['binary'] else op.get('result'))
