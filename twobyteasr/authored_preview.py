@@ -3,7 +3,7 @@ from pathlib import Path
 import json
 import time
 
-PREVIEW_VERSION='authored-preview-3'
+PREVIEW_VERSION='authored-preview-4'
 
 def preview_fingerprint(theme,text,ledger,html=None):
     from .caption_creative_pipeline import digest,canonical
@@ -13,7 +13,8 @@ def preview_fingerprint(theme,text,ledger,html=None):
     dependencies={}
     for relative in ('renderer/service.mjs','renderer/src/webThemeClock.js','renderer/src/webThemeMotion.js',
                      'renderer/package-lock.json','twobyteasr/theme_draft.py','twobyteasr/composed_text_probe.py',
-                     'twobyteasr/theme_texture_resource.py','twobyteasr/web_theme.py','2byteasr_build.json'):
+                     'twobyteasr/theme_texture_resource.py','twobyteasr/web_theme.py',
+                     'twobyteasr/authored_motion_review.py','twobyteasr/authored_keyframe_review.py','2byteasr_build.json'):
         path=root/relative
         if path.is_file():dependencies[relative]=digest(path.read_bytes())
     for path in sorted((root/'assets/fonts').glob('*')):
@@ -69,11 +70,15 @@ def render_candidate_preview(concept,folder,text,*,cancel_check=lambda:False,pro
         if media:
             game=folder/'game.png';background=Image.open(media).convert('RGBA').resize((1920,1080))
             Image.alpha_composite(background,bitmap).save(game);frames.append(game)
+        from .authored_motion_review import capture_motion_review
+        motion_frames, motion_sampling = capture_motion_review(service,theme,text,folder,cancel_check=cancel_check)
+        frames.extend(motion_frames)
         # This receipt is durable before the expensive continuous preview.
         # Review failures are advisory and cannot hide a technically valid work.
         proof=dict(source_hash=digest(canonical(theme)),sample_text=text,viewport=[1920,1080],
             frames=[dict(label=p.stem,path=str(p),sha256=digest(p.read_bytes()),
-                         milliseconds=dict(stamps).get(p.stem,1500)) for p in frames],
+                         milliseconds=None if p.stem.startswith('motion_') else dict(stamps).get(p.stem,1500)) for p in frames],
+            motion_sampling=motion_sampling,
             subject_bbox=list(bounds) if bounds else None,validation_passed=True,
             review=dict(status='not_run',reason='当前生成模型未提供图像复核能力',blocking=False))
         proof_path=folder/'keyframe-proof.json'

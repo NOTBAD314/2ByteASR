@@ -294,7 +294,7 @@ class StudioThemeDraftController(QObject):
     def refine_candidate(self,candidate_id):
         from PySide6.QtWidgets import QInputDialog
         feedback,ok=QInputDialog.getMultiLineText(self.page,'美术改版字幕方向',
-            '在保留当前框体、角色、构图和动效的基础上，说明要增强的材质、边缘、颜色或字面细节。需要重构可使用“重做这个方向”；原稿保留：')
+            '保留当前框体、角色、构图和动效，说明要增强的框体及文字表面质感（如显像、阴刻或霜面）。动作或比例需要改变时使用“重做这个方向”并写明保护项；已采用稿也可用“修复动画”。原稿保留：')
         if ok and feedback.strip():self.retry_technical_candidate(candidate_id,feedback.strip(),art_revision=True)
 
     def redo_candidate(self,candidate_id):

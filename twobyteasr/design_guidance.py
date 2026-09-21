@@ -2,7 +2,7 @@
 import hashlib
 from pathlib import Path
 
-VERSION = 'framed-theme-workflow-20260921.1'
+VERSION = 'framed-theme-workflow-20260921.2'
 
 
 def load_design_guidance(raw_prompt, *, root=None):
