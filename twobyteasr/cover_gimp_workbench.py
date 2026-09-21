@@ -32,6 +32,7 @@ class CoverWorkbench(QDialog):
         self.frame=self.original.assets.get(base.asset) if base else None
         self.current='';self.documents={};self.jobs=set();self.busy=False;self._initialized=False
         self._preview=None;self._preview_requested=set();self._seen_draft={};self._local=[]
+        self._quick_pending={};self._quick_syncing=False
         self._build()
         self.session.ready.connect(self.initialize);self.session.event.connect(self.on_event);self.session.failed.connect(self.failed)
         if self.session.is_ready:QTimer.singleShot(0,self.initialize)
@@ -66,6 +67,7 @@ class CoverWorkbench(QDialog):
         self.preview.setStyleSheet('background:#171c1a;color:#9baaa2;border:1px solid #39413d;');center.addWidget(self.preview,1)
         self.preview.mouseDoubleClickEvent=lambda e:self.present()
         self.quick=QTextEdit();self.quick.setPlaceholderText('模板主标题：可在此快速修改，也可在 GIMP 中直接编辑');self.quick.setMaximumHeight(82)
+        self.quick.textChanged.connect(self.quick_changed)
         quickrow=QHBoxLayout();quickrow.addWidget(self.quick,1)
         apply=QPushButton('应用标题');apply.clicked.connect(self.change_title);quickrow.addWidget(apply)
         center.addLayout(quickrow)
@@ -112,15 +114,25 @@ class CoverWorkbench(QDialog):
         else:
             found=QListWidgetItem(text);found.setData(Qt.UserRole,key);self.list.addItem(found)
         if not self.current:self.list.setCurrentItem(found)
-        if key==self.current:self.update_status()
+        if key==self.current:self.sync_quick();self.update_status()
 
-    def select_document(self,item,*_):
-        if not item:return
-        self.current=item.data(Qt.UserRole);meta=self.session.meta.get(self.current,{})
+    def quick_changed(self):
+        if self.current and not self._quick_syncing:self._quick_pending[self.current]=self.quick.toPlainText()
+
+    def sync_quick(self):
+        meta=self.session.meta.get(self.current,{})
         state=self.documents.get(self.current,{})
         slot=meta.get('slots',{}).get('title')
         layer=next((l for l in state.get('layers',[]) if l['id']==slot),None)
-        self.quick.setPlainText(layer.get('text') or '' if layer else '')
+        value=self._quick_pending.get(self.current,(layer.get('text') or '') if layer else '')
+        if value!=self.quick.toPlainText():
+            self._quick_syncing=True
+            try:self.quick.setPlainText(value)
+            finally:self._quick_syncing=False
+
+    def select_document(self,item,*_):
+        if not item:return
+        self.current=item.data(Qt.UserRole);self.sync_quick()
         self._preview=None;self.preview.setText('双击此处进入 GIMP 原生编辑');self.update_status()
         self.refresh_preview()
 
@@ -149,6 +161,7 @@ class CoverWorkbench(QDialog):
                 if key==self.current:self.update_status()
             except (OSError,ValueError) as exc:self.failed('草稿保存失败：'+str(exc))
         elif kind=='closed':
+            self._quick_pending.pop(key,None)
             self.documents.pop(key,None);self.library.dismiss_xcf_draft(key)
             for i in range(self.list.count()-1,-1,-1):
                 if self.list.item(i).data(Qt.UserRole)==key:self.list.takeItem(i)
@@ -349,17 +362,22 @@ class CoverWorkbench(QDialog):
     def add_text(self):
         key=self.current
         if not key:return
+        text=self.quick.toPlainText() or '中文标题'
         def added(state):
+            if self._quick_pending.get(key)==text:self._quick_pending.pop(key,None)
             self.accept_state(state);meta=self.session.meta[key];slots=dict(meta.get('slots',{}))
             if not slots.get('title'):slots['title']=next(l['id'] for l in state['layers'] if l.get('text') is not None);self.update_metadata(key,slots=slots)
             self.choose(key);self.present()
-        self.session.request('add-text',key,added,self.failed,text=self.quick.toPlainText() or '中文标题')
+        self.session.request('add-text',key,added,self.failed,text=text)
 
     def change_title(self):
         key=self.current;slot=self.session.meta.get(key,{}).get('slots',{}).get('title')
         if not slot:self.add_text();return
-        def changed(state):self.accept_state(state);self.refresh_preview()
-        self.session.request('title',key,changed,self.failed,slot=slot,text=self.quick.toPlainText())
+        text=self.quick.toPlainText()
+        def changed(state):
+            if self._quick_pending.get(key)==text:self._quick_pending.pop(key,None)
+            self.accept_state(state);self.refresh_preview()
+        self.session.request('title',key,changed,self.failed,slot=slot,text=text)
 
     def replace_frame(self,checked=False,*,key=None):
         key=key or self.current

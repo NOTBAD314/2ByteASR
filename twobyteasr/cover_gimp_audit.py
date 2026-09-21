@@ -115,11 +115,54 @@ def start(window,out):
             text=next(l for l in st['layers'] if l['text'] is not None)
             check('xcf_reopen_editable_title_and_alpha_layer',text['text']=='修改后标题\n只改变第一文档' and len(st['layers'])==3)
             request('title',reopened,slot=text['id'],text='XCF 重开后再次修改')
-            check('xcf_reopen_modify',next(l for l in request('describe',reopened)['layers'] if l['id']==text['id'])['text']=='XCF 重开后再次修改')
+            native=request('describe',reopened);work.accept_state(native)
+            check('xcf_reopen_modify',next(l for l in native['layers'] if l['id']==text['id'])['text']=='XCF 重开后再次修改')
+            check('native_title_syncs_to_workbench',work.quick.toPlainText()=='XCF 重开后再次修改')
+            work.quick.setPlainText('工作台尚未应用的输入')
+            work.accept_state(request('title',reopened,slot=text['id'],text='原生窗口再次修改'))
+            work.choose(first);work.choose(reopened)
+            check('pending_title_survives_native_update_and_document_switch',work.quick.toPlainText()=='工作台尚未应用的输入')
+            work.change_title();idle()
+            work.accept_state(request('title',reopened,slot=text['id'],text='提交后恢复原生同步'))
+            check('applied_title_resumes_native_sync',work.quick.toPlainText()=='提交后恢复原生同步')
             work.show();work.raise_();work.refresh_preview();idle();pump(.3);work.grab().save(str(out/'workbench.png'))
             picker=TemplatePicker(work.library,work.settings,work);picker.show();pump(.3);picker.grab().save(str(out/'templates.png'));picker.close()
             work.hide();pump(.2)
             check('studio_project_preserved',page.project.to_dict()==before)
+            if os.environ.get('TWOBYTEASR_COVER_STUDIO_REGRESSION')=='1':
+                frames=out/'frames';frames.mkdir(exist_ok=True)
+                page.frame_capture.settings.setValue('frame_export/directory',str(frames))
+                page.frame_capture.settings.setValue('frame_export/subtitles',True)
+                page._seek(8.25);page.frame_capture.last=None
+                QTest.mouseClick(page.save_frame_button,Qt.LeftButton);wait(lambda:not page.frame_capture.busy)
+                receipt=page.frame_capture.last;report['return_frame']=receipt
+                check('studio_return_original_resolution_frame',receipt and receipt['width']==page.project.media.width and abs(receipt['milliseconds']-8250)<70)
+                page._toggle_playback();pump(1.3);page.video.set_paused(True)
+                check('studio_return_playback',page.timeline.playhead_ms>8500)
+                from .project_range import set_range
+                # Exercise the independent HTML subtitle renderer after excluding
+                # Photopea's QtWebEngine; only this private audit project changes.
+                from .web_theme import import_theme_archive
+                theme=import_theme_archive(Path(__file__).resolve().parents[1]/'assets/themes/Balatro_Dealer_Press.2byte-theme')
+                page.project.style_recipes['cover-return-html']=dict(name=theme['name'],engine='remotion',webTheme=theme)
+                selected=[cue for cue in page.project.cues if cue.start_ms<10000 and cue.end_ms>7500]
+                require(bool(selected),'短片范围没有字幕可验收')
+                for cue in selected:cue.style_id='cover-return-html'
+                report['return_html_theme']=theme['name']
+                set_range(page.project,7500,10000)
+                QTest.mouseClick(page.studio_render_button,Qt.LeftButton);wait(lambda:page.export_workspace is not None)
+                ui=page.export_workspace;pump(.3);(out/'video').mkdir(exist_ok=True)
+                ui.directory.setText(str(out/'video'));ui.filename.setText('cover-return-range')
+                ui.filename_prefix.clear();ui.filename_suffix.clear();ui.resolution.setCurrentIndex(ui.resolution.findData((1280,720)))
+                if ui.encoder.findData('libx264')<0:ui.encoder.addItem('Software x264','libx264')
+                ui.encoder.setCurrentIndex(ui.encoder.findData('libx264'));started=time.perf_counter()
+                QTest.mouseClick(ui.export_button,Qt.LeftButton);wait(lambda:ui._last_job is not None);wait(lambda:not ui._running,160)
+                check('studio_return_io_range_export',ui.pages.currentWidget()==ui.success_page)
+                report['video_export']=dict(path=ui._last_job.output_path,seconds=time.perf_counter()-started,metadata=ui._last_job.completion_metadata)
+                window.grab().save(str(out/'studio-return.png'));page.undo_stack.setClean()
+            import psutil
+            process=psutil.Process()
+            report['memory']=dict(host_rss=process.memory_info().rss,children=[dict(name=p.name(),rss=p.memory_info().rss) for p in process.children(recursive=True)])
             report['metrics']+=work.session.metrics
             report['passed']=True
         except Exception:report['error']=traceback.format_exc()
