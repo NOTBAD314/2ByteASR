@@ -15,6 +15,7 @@ def main():
     parser.add_argument('--dpi', type=int, default=100)
     parser.add_argument('--quick', action='store_true')
     parser.add_argument('--sustain-seconds', type=int, default=0)
+    parser.add_argument('--long', action='store_true')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp') or out.exists():
@@ -34,7 +35,7 @@ def main():
         TWOBYTEASR_ACCEPTANCE_DIR=str(out), TWOBYTEASR_ACCEPTANCE_SCENARIO='cover-editor',
         TWOBYTEASR_STARTUP_PROJECT=str(fixture), TWOBYTEASR_STARTUP_OPEN_STUDIO='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', TWOBYTEASR_COVER_QUICK='1' if args.quick else '0',
-        TWOBYTEASR_COVER_SUSTAIN=str(args.sustain_seconds))
+        TWOBYTEASR_COVER_SUSTAIN=str(args.sustain_seconds), TWOBYTEASR_COVER_LONG='1' if args.long else '0')
     cmd = [str(args.exe.resolve())] if args.exe else [sys.executable, '-X', 'utf8', '-B', str(root/'quick_start.py')]
     from twobyteasr.processes import run_hidden_subprocess
     with (out/'application.log').open('wb') as log:

@@ -36,7 +36,9 @@ def test_measurement_invalidates_when_authored_content_changes():
     key = measurement_key(c, style, 1920, 1080)
     p = SimpleNamespace(studio_state={'theme_visual_bounds': {key: {'version':1, 'bounds':[620,680,680,280]}}})
     assert measured_bounds(p, c, style, 1920, 1080)
-    for field, value in [('text','修改正文'), ('end_ms',2700), ('transform',{'rotation':12})]:
+    for field, value in [('text','修改正文'), ('start_ms',1100), ('end_ms',2700), ('transform',{'rotation':12})]:
         changed = deepcopy(c);setattr(changed, field, value)
         assert measured_bounds(p, changed, style, 1920, 1080) is None
     assert measured_bounds(p, c, style, 2560, 1440) is None
+    p.render_settings={'fps':60}
+    assert measured_bounds(p,c,style,1920,1080) is None

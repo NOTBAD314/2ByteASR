@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-21 封面与统一隔离
+
+新验收必须先设置绝对 `TWOBYTEASR_TEST_ROOT=<workspace>/tmp/<本轮目录>`，再导入应用。包初始化统一隔离 LOCALAPPDATA/APPDATA/TEMP、稳定配置及所有显式组织/应用 QSettings（独立 INI 命名空间），Windows spawn和冻结/root入口继承；无Qt的独立角色仅安装文件/环境边界。`scripts/run_isolated_tests.py` 自动创建隔离根，离线网络守卫仍启用。不要仅依赖 QSettings.setDefaultFormat 或改 APPDATA。普通启动不设置该变量，仍保存用户自己的选择。
+
+先用 `scripts/snapshot_cover_preferences.ps1 -Output <tmp路径>` 记录相关真实键值/位置及现存配置白名单/哈希，末尾逐键对照；不输出密钥，不追认历史未知配置。`scripts/verify_cover_editor.py --project <只读原工程> --output <新tmp目录> [--exe <真实EXE>] [--dpi 100|125|150] [--sustain-seconds 120] [--long]` 复制输入后走生产 Studio。普通模式实际按钮/鼠标/Qt文件对话框/逐行输入法事件；长工程模式比较封面前后真实seek确认、起播及资源，未起播记录为 unresolved，不冒充全绿。DPI 参数在本机175%原生缩放基础上生成目标比例，并记录实际 devicePixelRatio。
+
+`verify_cover_theme_bounds.py` 校验完整装饰的离线测量/重叠/高清取帧。视觉检查必须同时看编辑器和实际PNG/JPEG，几何/文件成功不能代签用户审美。短/持续/长工程、首次进程/重复资源分别报告；无清OS缓存时不可称物理冷盘benchmark。
+
 ## 2026-09-11 预设/生产压制真实回归
 
 `scripts/verify_preset_export.py --project <只读来源副本> --presets <原始预设副本> --output <cwd/tmp目录> [--exe <独立包>] [--export-mode native|advanced]`从正常Studio入口走current/selected/speaker/all、重复应用、缺失字体提示/undo、保存重开、真实57.55秒生产输出。审计修改一条为15CJK并引入第二说话人；交付原文另使用同入口且保留原cue内容。不能只读result.passed：必须完整解码音视频、核对尾PTS/音频hash，并检查活动字幕成片像素。旧HTML透明MP4曾通过文件校验，已经撤销成功判定。

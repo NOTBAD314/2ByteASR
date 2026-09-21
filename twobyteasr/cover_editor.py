@@ -25,10 +25,15 @@ class CoverJob(QObject):
 
     def start(self, function):
         def run():
+            from shiboken6 import isValid
             try:
-                self.finished.emit(function())
+                value = function()
             except Exception as exc:
-                self.failed.emit(str(exc))
+                if isValid(self):
+                    self.failed.emit(str(exc))
+            else:
+                if isValid(self):
+                    self.finished.emit(value)
         threading.Thread(target=run, name='cover-file-io', daemon=True).start()
 
 
@@ -334,7 +339,7 @@ class CoverEditor(QDialog):
             if self.name_edit.text() != layer.name:
                 self.name_edit.setText(layer.name)
             for key, box in self.geometry.items():
-                value = self.view.renderer.layer_rect(doc, layer).height() if layer.kind == 'text' and key == 'height' else getattr(layer, key)
+                value = self.view.items_by_id[layer.id].boundingRect().height() if layer.kind == 'text' and key == 'height' else getattr(layer, key)
                 box.setValue(value)
                 box.setEnabled(not layer.locked and not (layer.kind == 'text' and key == 'height'))
             self.aspect.setChecked(layer.keep_aspect)
@@ -597,12 +602,16 @@ class CoverEditor(QDialog):
         if self.busy:
             return False
         self.busy = True
+        self.toolbar.setEnabled(False)
+        self.splitter.setEnabled(False)
         started = time.perf_counter()
         self.status.setText(label+'…')
         job = CoverJob(self)
         self.jobs.add(job)
         def cleanup():
             self.busy = False
+            self.toolbar.setEnabled(True)
+            self.splitter.setEnabled(True)
             self.jobs.discard(job)
             job.deleteLater()
         def success(value):

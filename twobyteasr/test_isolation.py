@@ -30,7 +30,12 @@ def install():
     for key in tuple(os.environ):
         if key.endswith(('_API_KEY', '_ACCESS_TOKEN', '_AUTH_TOKEN')):
             os.environ.pop(key, None)
-    from PySide6 import QtCore
+    try:
+        from PySide6 import QtCore
+    except ImportError:
+        # Headless role environments may not install Qt. They still inherit
+        # the filesystem/config boundary and cannot construct QSettings.
+        return
     if getattr(QtCore.QSettings, '_twobyte_isolated', False):
         return
     original = QtCore.QSettings

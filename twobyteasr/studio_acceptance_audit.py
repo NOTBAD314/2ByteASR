@@ -122,7 +122,10 @@ def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor':
-        from .cover_acceptance_audit import start
+        if os.environ.get('TWOBYTEASR_COVER_LONG') == '1':
+            from .cover_performance_audit import start
+        else:
+            from .cover_acceptance_audit import start
         start(window, output)
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'single-track-recognition':

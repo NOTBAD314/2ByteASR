@@ -189,3 +189,29 @@ def test_ime_delete_select_all_and_text_undo_stay_in_cover(app):
     assert editor.session.document.layer(title_id).text
     editor.session.saved_signature = editor.session.document.signature()
     editor.close();QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+
+
+def test_close_cancel_and_failed_save_preserve_document(app, tmp_path):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QMessageBox
+    from twobyteasr.cover_editor import CoverEditor
+    editor = CoverEditor(CoverDocument(width=640, height=360))
+    editor.show();editor.add_text();app.processEvents()
+    signature = editor.session.document.signature()
+    def cancel():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, QMessageBox):dialog.button(QMessageBox.Cancel).click()
+    QTimer.singleShot(30, cancel)
+    editor.close()
+    assert editor.isVisible() and editor.session.dirty
+    assert editor.session.document.signature() == signature
+    editor.save_document(tmp_path/'missing'/'failure.2bytecover')
+    import time
+    deadline=time.monotonic()+3
+    while editor.busy and time.monotonic()<deadline:
+        app.processEvents();time.sleep(.005)
+    assert not editor.busy and editor.session.dirty and not editor.session.filename
+    assert editor.session.document.signature()==signature and '失败' in editor.status.text()
+    assert editor.toolbar.isEnabled() and editor.splitter.isEnabled()
+    editor.session.saved_signature=signature;editor.close()
+    QCoreApplication.sendPostedEvents(None,QEvent.DeferredDelete)

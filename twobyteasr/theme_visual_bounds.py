@@ -12,17 +12,19 @@ import tempfile
 import time
 
 
-def measurement_key(cue, resolved, width, height):
+def measurement_key(cue, resolved, width, height, fps=30.):
     from .studio_revisions import thaw_json
     payload = [str(cue.text), int(cue.start_ms), int(cue.end_ms), resolved.recipe.to_dict(),
-               thaw_json(cue.transform), int(width), int(height)]
+               thaw_json(cue.transform), int(width), int(height), float(fps)]
     return hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
 def measured_bounds(project, cue, resolved, width, height):
     if not getattr(resolved.recipe, 'web_theme', {}):
         return None
-    value = project.studio_state.get('theme_visual_bounds', {}).get(measurement_key(cue, resolved, width, height))
+    from .caption_frame_time import project_frame_rate
+    fps = min(60., max(1., float(project_frame_rate(project) or 30)))
+    value = project.studio_state.get('theme_visual_bounds', {}).get(measurement_key(cue, resolved, width, height, fps))
     if not isinstance(value, dict) or value.get('version') != 1:
         return None
     bounds = value.get('bounds')
@@ -64,7 +66,7 @@ def calibrate_theme_bounds(project, *, output=None, progress=None, cancelled=Non
         for cue, resolved in selected:
             if cancelled and cancelled():
                 raise InterruptedError('主题测量已取消。')
-            key = measurement_key(cue, resolved, width, height)
+            key = measurement_key(cue, resolved, width, height, fps)
             if key in results:
                 continue
             duration_ms = cue.end_ms-cue.start_ms
@@ -116,7 +118,7 @@ def calibrate_theme_bounds(project, *, output=None, progress=None, cancelled=Non
 
 def start_studio_calibration(page):
     """Explicit right-click action; no rendering work in the layout hot path."""
-    from PySide6.QtCore import QObject, Signal
+    import threading
     from PySide6.QtGui import QUndoCommand
     from .cover_editor import CoverJob
     from .export_timeline import export_project_snapshot
@@ -132,6 +134,8 @@ def start_studio_calibration(page):
     page._theme_bounds_busy = True
     page.save_state.setText('正在离线测量重叠 HTML 主题装饰…')
     job = CoverJob(page)
+    cancelled = threading.Event()
+    page.destroyed.connect(lambda: cancelled.set())
     def finish(value):
         page._theme_bounds_busy = False
         job.deleteLater()
@@ -160,4 +164,4 @@ def start_studio_calibration(page):
         page.save_state.setText('主题装饰测量失败：'+message+'；保持原位置，可手动调整。')
     job.finished.connect(finish)
     job.failed.connect(fail)
-    job.start(lambda: calibrate_theme_bounds(snapshot))
+    job.start(lambda: calibrate_theme_bounds(snapshot, cancelled=cancelled.is_set))

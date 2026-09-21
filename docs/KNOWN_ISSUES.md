@@ -15,7 +15,9 @@
 
 4c107c5的共享避让覆盖真实字体、多行、描边/阴影/背景和内建入出场运动；任意HTML/visual graph超出文字测量范围的装饰没有完整几何契约，仍须目视检查。此次51门只对受控文字/内建渐变多行场景作自动与像素验证，不等价任意主题均无遮挡。
 
-API主稿的旧`MODEL_STARTED`汇总事件仍填入MOSS worker/runtime模板字段，不能用该字段认定实际启动了MOSS。本轮进程日志明确只有`firered_vad_worker.py`和`workers/asr_api_worker.py`，无MOSS/ECAPA进程；真实`PRIMARY_API_PROCESS`和`asr_worker_started`是本轮实际调用证据。后续应将汇总元数据改为实际backend的worker信息，避免诊断误导。
+[已解决 2026-09-21，源码里程碑 b06f16b] API主稿旧`MODEL_STARTED`汇总误填MOSS路径：现在调度仅报 `MODEL_PLANNED`/`MODEL_RESULT_AVAILABLE`，模型阶段进入报 `MODEL_STAGE_ENTERED`；只有真实worker Popen成功才报包含backend/model/runtime/entrypoint/PID的 `MODEL_STARTED`，未证实加载时loaded=null。缓存复用不伪称启动。离线模型事件与实际本地受控worker回归通过，本轮没有重发付费ASR。旧12秒任务只作为历史证据。
+
+2026-09-21封面轮补充：本轮新测试统一继承配置隔离，真实键值前后另核；不追认历史偏好。HTML通过显式逐帧alpha联合边界支持已验证的木刻/CRT完整装饰，未经测量或指纹失效时仍明确文字框回退，任意第三方/不确定脚本仍不保证。四小时3835字幕工程在**首次进入封面之前**已有一小时seek确认后10秒内不起播的实测，保留在 `tmp/local-cover-editor/source-long-r2/cover-runtime.json` 与 r3 对照；不属于本轮已修复项目，也不以短片播放成功覆盖它。
 
 ### 2026-09-20：AI主题质量、生成耗时与严格验收缺口
 
