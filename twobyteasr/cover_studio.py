@@ -23,10 +23,11 @@ class StudioCoverController(QObject):
     def show_editor(self, document=None, *, local=False):
         import os
         local = local or os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor'
-        if local and self.editor is not None and not isinstance(self.editor,CoverEditor):
-            if self.local_editor is None:
+        if local:
+            if self.local_editor is None or document is not None:
                 self.local_editor=CoverEditor(document,self.page.window())
-                self.local_editor.destroyed.connect(lambda:setattr(self,'local_editor',None))
+                owned=self.local_editor
+                self.local_editor.destroyed.connect(lambda:self._local_closed(owned))
             self.local_editor.show();self.local_editor.raise_();self.local_editor.activateWindow()
             return self.local_editor
         if self.editor is not None:
@@ -36,11 +37,8 @@ class StudioCoverController(QObject):
             self.editor.raise_()
             self.editor.activateWindow()
             return self.editor
-        if local:
-            editor = CoverEditor(document, self.page.window())
-        else:
-            from .cover_workbench import CoverWorkbench
-            editor = CoverWorkbench(document, self.page.window())
+        from .cover_workbench import CoverWorkbench
+        editor = CoverWorkbench(document, self.page.window())
         self.editor = editor
         editor.destroyed.connect(self._editor_closed)
         editor.show()
@@ -48,6 +46,9 @@ class StudioCoverController(QObject):
 
     def _editor_closed(self):
         self.editor = None
+
+    def _local_closed(self,editor):
+        if self.local_editor is editor:self.local_editor=None
 
     def create(self):
         if self.busy:
@@ -114,15 +115,7 @@ class StudioCoverController(QObject):
             str(self.settings.value('cover/xcf_directory', '')), '封面 (*.xcf *.psd *.2bytecover)')
         if path:
             editor = self.show_editor()
-            if isinstance(editor,CoverEditor):editor.open_document(path)
-            else:
-                from PySide6.QtCore import QTimer
-                def open_ready():
-                    from shiboken6 import isValid
-                    if not isValid(editor) or editor.session.dead:return
-                    if not editor.session.is_ready:QTimer.singleShot(100,open_ready)
-                    else:editor.open_document(path,confirmed=True)
-                open_ready()
+            editor.open_document(path)
 
 
 def install_cover_button(page, layout):
@@ -130,7 +123,7 @@ def install_cover_button(page, layout):
     page.cover_controller = controller
     button = QToolButton()
     button.setText('制作封面')
-    button.setToolTip('冻结当前工程帧，进入本地 GIMP；离线编辑、XCF 模板、图片与 PSD 导出')
+    button.setToolTip('冻结当前工程帧，自选 GIMP 或本地简易编辑；无需安装 GIMP 也可保存当前帧')
     button.setPopupMode(QToolButton.MenuButtonPopup)
     button.clicked.connect(controller.create)
     menu = QMenu(button)
@@ -141,7 +134,7 @@ def install_cover_button(page, layout):
     menu.addSeparator()
     menu.addAction('从本地图片新建封面…', controller.from_image)
     menu.addAction('打开可编辑封面工程…', controller.open_document)
-    menu.addAction('旧封面轻量编辑…', lambda:controller.show_editor(local=True))
+    menu.addAction('本地简易编辑…', lambda:controller.show_editor(local=True))
     button.setMenu(menu)
     layout.addWidget(button)
     page.make_cover_button = button

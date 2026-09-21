@@ -9,57 +9,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
 import subprocess
 import time
 import uuid
 
 from PySide6.QtCore import QObject, QTimer, Signal
 from .cover_psd import atomic_bytes
-
-GIMP_VERSION = '3.2.6'
-
-
-def runtime_root():
-    root = Path(__file__).resolve().parents[1]
-    candidates = [root/'tools'/f'gimp-{GIMP_VERSION}']
-    # Bundled runtime is deliberately preferred over an unverified personal install.
-    for path in candidates:
-        if (path/'bin/gimp-3.exe').is_file() and (path/'bin/python.exe').is_file():
-            return path
-    raise RuntimeError('缺少已验证的 GIMP 3.2.6 运行时；请使用包含 tools/gimp-3.2.6 的完整安装包。')
-
-
-def seed_profile(profile, runtime):
-    profile.mkdir(parents=True, exist_ok=True)
-    if not (profile/'gimprc').exists():
-        (profile/'gimprc').write_text(
-            '(config-version "3.2.6")\n(language "zh_CN")\n(check-updates no)\n'
-            '(show-welcome-dialog no)\n(theme-color-scheme dark)\n(devices-share-tool yes)\n', encoding='utf8')
-    if not (profile/'sessionrc').exists():
-        # Only the application-owned initial layout; GIMP retains later user edits.
-        session=(runtime/'etc/gimp/3.0/sessionrc').read_text(encoding='utf8')
-        session=session.replace('(size 800 600)','(size 1440 900)').replace('(position 0 0)','(position 80 80)')
-        session=session.replace('(right-docks-width "205")','(right-docks-width "270")')
-        session=session.replace('(position 336)','(position 200)')
-        # Bound native file chooser geometry on mixed-DPI desktops. Its GTK
-        # default can otherwise open taller than the primary work area.
-        for entry in ('gimp-file-open-dialog','gimp-file-save-dialog','gimp-file-export-dialog'):
-            session+='\n(session-info "toplevel" (factory-entry "'+entry+'") (position 100 80) (size 880 560))\n'
-        (profile/'sessionrc').write_text(session, encoding='utf8')
-    if not (profile/'contextrc').exists():
-        (profile/'contextrc').write_text('(tool "gimp-move-tool")\n',encoding='utf8')
-    options=profile/'tool-options';options.mkdir(exist_ok=True)
-    if not (options/'gimp-move-tool').exists():
-        (options/'gimp-move-tool').write_text('(move-current yes)\n',encoding='utf8')
-    resource=Path(__file__).resolve().parents[1]
-    fonts=profile/'fonts'; fonts.mkdir(exist_ok=True)
-    for name in ('SourceHanSansSC-Heavy.otf','LICENSE.txt'):
-        src=resource/'assets/fonts'/name; dst=fonts/name
-        if not dst.exists() or dst.stat().st_size != src.stat().st_size: shutil.copy2(src,dst)
-    plugin_dir=profile/'plug-ins/2byte-cover-bridge';plugin_dir.mkdir(parents=True,exist_ok=True)
-    shutil.copy2(resource/'assets/gimp/2byte-cover-bridge.py',plugin_dir/'2byte-cover-bridge.py')
-
+from .cover_gimp_runtime import inspect_runtime, profile_path, seed_profile
 
 class GimpSession(QObject):
     ready=Signal()
@@ -69,16 +25,20 @@ class GimpSession(QObject):
     _shared={}
 
     @classmethod
-    def acquire(cls,workspace):
+    def acquire(cls,workspace,runtime,*,mode='cover',dark=True):
         from PySide6.QtCore import QCoreApplication
-        key=str(Path(workspace).resolve())
+        key=str(profile_path(workspace,runtime).resolve())
+        if key in cls._shared and cls._shared[key].process and cls._shared[key].process.poll() is not None:
+            cls._shared[key].dead=True
         if key not in cls._shared or cls._shared[key].dead:
-            cls._shared[key]=cls(workspace,QCoreApplication.instance())
+            cls._shared[key]=cls(workspace,runtime,QCoreApplication.instance(),mode=mode,dark=dark)
         return cls._shared[key]
 
-    def __init__(self, workspace, parent=None):
+    def __init__(self, workspace, runtime, parent=None, *, mode='cover', dark=True):
         super().__init__(parent)
         self.workspace=Path(workspace);self.id=uuid.uuid4().hex;self.token=uuid.uuid4().hex+uuid.uuid4().hex
+        self.runtime=runtime;self.mode=mode;self.dark=dark
+        self.profile=profile_path(workspace,runtime).resolve()
         self.root=self.workspace/'gimp-sessions'/self.id
         for folder in ('requests','events','inputs','outputs','capabilities'):
             (self.root/folder).mkdir(parents=True,exist_ok=True)
@@ -103,7 +63,8 @@ class GimpSession(QObject):
             try:
                 value=json.loads(live.read_text(encoding='utf8'))
                 cfg=json.loads((live.parent/'session.json').read_text(encoding='utf8'))
-                if time.time()-value['time']>10 or value['version']!=GIMP_VERSION or value['token']!=cfg['token']:continue
+                if time.time()-value['time']>10 or value['version']!=self.runtime.version or value['token']!=cfg['token']:continue
+                if cfg.get('profile')!=str(self.profile) or cfg.get('runtime')!=str(self.runtime.root):continue
                 if cfg.get('root')!=str(live.parent.resolve()):continue
                 if value.get('bridge_sha256')!=self.bridge_hash:
                     self.dead=True
@@ -113,13 +74,16 @@ class GimpSession(QObject):
                 self.seen={p.name for p in (self.root/'events').glob('*.json')}
                 self.meta={p.stem:json.loads(p.read_text(encoding='utf8')) for p in (self.root/'documents').glob('*.json')}
                 self.documents=value['documents'];self.is_ready=True;self.attached=True
+                self.mode=cfg.get('workspace_mode','cover')
                 self.timer.start();QTimer.singleShot(0,self.ready.emit)
                 return
             except (OSError,KeyError,ValueError):continue
-        runtime=runtime_root()
-        profile=self.workspace/'gimp-profile-3.2'
-        seed_profile(profile,runtime)
-        atomic_bytes(self.root/'session.json',json.dumps(dict(session=self.id,token=self.token,root=str(self.root.resolve()))).encode())
+        # Revalidate at the launch boundary in case the selected install moved.
+        self.runtime=inspect_runtime(self.runtime.executable)
+        runtime=self.runtime.root
+        profile=seed_profile(self.workspace,self.runtime,mode=self.mode,dark=self.dark)
+        atomic_bytes(self.root/'session.json',json.dumps(dict(session=self.id,token=self.token,root=str(self.root.resolve()),
+            profile=str(profile),runtime=str(runtime),workspace_mode=self.mode)).encode())
         env=os.environ.copy()
         env.update(GIMP3_DIRECTORY=str(profile.resolve()),GIMP3_CACHEDIR=str((self.workspace/'gimp-cache').resolve()),
                    GIMP3_TEMPDIR=str((self.root/'outputs').resolve()),GIMP3_LOCALEDIR=str(runtime/'share/locale'),
@@ -195,7 +159,7 @@ class GimpSession(QObject):
                 self.seen.add(path.name)
                 if event.get('session')!=self.id or event.get('token')!=self.token:continue
                 if event['event']=='ready':
-                    if event['version'] != GIMP_VERSION:raise RuntimeError('GIMP 版本不符：'+event['version'])
+                    if event['version'] != self.runtime.version:raise RuntimeError('GIMP 版本不符：'+event['version'])
                     if event.get('bridge_sha256')!=self.bridge_hash:raise RuntimeError('GIMP 桥接插件版本不符，未发送编辑操作')
                     self.is_ready=True
                     self.metrics.append(dict(action='gimp-ready',seconds=time.monotonic()-self.started))

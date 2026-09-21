@@ -44,7 +44,7 @@ def start(window, out):
                 rss_bytes=process.memory_info().rss, handles=process.num_handles(), threads=process.num_threads(),
                 children=[{'name': p.name(), 'pid': p.pid} for p in process.children(recursive=True)]))
         def action(key):
-            QTest.mouseClick(editor.toolbar.widgetForAction(editor.actions[key]), Qt.LeftButton)
+            QTest.mouseClick(editor.toolbar.widgetForAction(editor.cover_actions[key]), Qt.LeftButton)
             pump(.06)
         def fill_dialog(path):
             timer = QTimer(window)

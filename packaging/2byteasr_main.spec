@@ -28,7 +28,6 @@ for source, destination in (
     ("third_party", "third_party"),
     ("tools/ffmpeg", "tools/ffmpeg"),
     ("tools/mpv", "tools/mpv"),
-    ("tools/gimp-3.2.6", "tools/gimp-3.2.6"),
 ):
     path = ROOT / source
     if path.exists():

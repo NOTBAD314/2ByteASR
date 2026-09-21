@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-22 可选 GIMP：`cover_workbench.CoverWorkbench` 现在是无启动副作用的编辑方式入口；仅显式使用才创建原 `cover_gimp_workbench` 和 `GimpSession`。冻结帧、待打开路径由入口持有，直接传入选定编辑器；重连已有会话时仍创建此次传入的新帧文档。`cover_gimp_runtime` 只读版本/资源检测，配置可用、检测未选择、不可用三态分开。精简 toolrc/sessionrc 写入按运行时区分的应用专用目录，字体加载亦沿用此目录；主题使用现有深浅色，完整工具下次启动可恢复。文档身份/保存回执/模板/草稿桥接不变。见 [ADR0052](../adr/0052-optional-gimp-cover-runtime.md)。本轮仅离屏验证宿主，实际原生图形流程待用户检查。以下 9 月 21 日条目是旧候选/日常包历史。
+
 2026-09-21 当前源码/可用候选 bdb2560：默认 `CoverWorkbench` 指向 `cover_gimp_workbench`，由 `GimpSession` 启动应用专用 GIMP 3.2.6 独立单窗口。冻结帧经本地会话暂存，GLib 主线程插件按会话/文档/请求 ID 串行处理；宿主管理目标能力、原子发布和活文档一致性后才标记保存。原生 Ctrl+S/另存回执同步宿主，工作台关闭不强关 GIMP。标题框按文档保留未应用输入，空闲时同步原生文字。模板母本改为自包含 XCF + PNG + 稳定槽位 parasite，旧 PSD/元数据/收藏/草稿备份保留，每文档独立双代 XCF 恢复。PSD 为带明确栅格化提示的交换格式。详见 [ADR0051](../adr/0051-local-gimp-cover-document-ownership.md) 和 [使用说明](../integrations/GIMP_COVER.md)。
 
 用户已要求停止进一步验收并写文档；实际日常包仍888d610，候选未提升。R7 Studio 取帧/播放通过，短片预检因隔离工程媒体尾点不一致失败，未重跑；不以新封面接通证明全部字幕导出已验收。以下 Photopea 架构仅描述旧日常包。

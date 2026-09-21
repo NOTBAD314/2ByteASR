@@ -115,14 +115,14 @@ class CoverEditor(QDialog):
         self.toolbar = QToolBar()
         self.toolbar.setMovable(False)
         layout.addWidget(self.toolbar)
-        self.actions = {}
+        self.cover_actions = {}
         def action(key, label, slot, shortcut=None):
             item = QAction(label, self)
             if shortcut:
                 item.setShortcut(shortcut)
             item.triggered.connect(slot)
             self.toolbar.addAction(item)
-            self.actions[key] = item
+            self.cover_actions[key] = item
             return item
         action('new', '新建', self.new_document, QKeySequence.New)
         action('open', '打开', self.open_dialog, QKeySequence.Open)
@@ -142,8 +142,8 @@ class CoverEditor(QDialog):
             action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
         file_menu = QMenu(self)
         for key in ('new', 'open', 'save_as'):
-            self.toolbar.removeAction(self.actions[key])
-            file_menu.addAction(self.actions[key])
+            self.toolbar.removeAction(self.cover_actions[key])
+            file_menu.addAction(self.cover_actions[key])
         file_button = QToolButton()
         file_button.setText('文件')
         file_button.setMenu(file_menu)
@@ -156,10 +156,10 @@ class CoverEditor(QDialog):
         self.tools.setOrientation(Qt.Vertical)
         import qtawesome as qta
         for key, icon in [('image', 'fa5s.image'), ('text', 'fa5s.font'), ('undo', 'fa5s.undo'), ('redo', 'fa5s.redo')]:
-            self.toolbar.removeAction(self.actions[key])
-            self.actions[key].setIcon(qta.icon(icon, color='#b9c6c0'))
-            self.actions[key].setToolTip(self.actions[key].text())
-            self.tools.addAction(self.actions[key])
+            self.toolbar.removeAction(self.cover_actions[key])
+            self.cover_actions[key].setIcon(qta.icon(icon, color='#b9c6c0'))
+            self.cover_actions[key].setToolTip(self.cover_actions[key].text())
+            self.tools.addAction(self.cover_actions[key])
         self.tools.setToolButtonStyle(Qt.ToolButtonIconOnly)
         toolrow.addWidget(self.tools)
         self.splitter = QSplitter(Qt.Horizontal)
@@ -373,7 +373,13 @@ class CoverEditor(QDialog):
         self.open_folder.clicked.connect(lambda: self.open_result(folder=True))
         bottom.addWidget(self.open_folder)
         layout.addLayout(bottom)
-        self.setStyleSheet('''QDialog#coverEditor, QWidget { background:#202623; color:#d9e1dd; font-size:12px; }
+        self.refresh_theme_palette()
+
+    def refresh_theme_palette(self):
+        from .theme_manager import theme_key
+        from .ui_theme import theme_definition
+        theme = theme_definition(theme_key())
+        sheet = '''QDialog#coverEditor, QWidget { background:#202623; color:#d9e1dd; font-size:12px; }
             QToolBar { border:0; spacing:3px; } QToolButton, QPushButton { min-height:22px; padding:2px 6px;
                 background:#303a34; border:1px solid #425048; border-radius:3px; }
             QToolButton:hover, QPushButton:hover { background:#40594b; }
@@ -382,7 +388,14 @@ class CoverEditor(QDialog):
             QListWidget::item { color:#d9e1dd; padding-right:26px; }
             QListWidget::item:selected { background:#355341; color:#ffffff; } QLabel { border:0; padding:0; }
             QGraphicsView#coverCanvas { background:#141917; border:1px solid #46544b; border-radius:0; }
-            QScrollArea { border:0; } QSplitter::handle { background:#46544b; width:4px; }''')
+            QScrollArea { border:0; } QSplitter::handle { background:#46544b; width:4px; }'''
+        for source, target in {'#202623':theme.app_background, '#d9e1dd':theme.text,
+                '#303a34':theme.surface, '#425048':theme.border, '#40594b':theme.accent_soft,
+                '#171d19':theme.input_surface, '#47554c':theme.border_strong, '#3c4941':theme.border,
+                '#355341':theme.selected, '#ffffff':theme.text, '#141917':theme.media,
+                '#46544b':theme.border_strong}.items():
+            sheet = sheet.replace(source, target)
+        self.setStyleSheet(sheet)
 
     @staticmethod
     def number(low, high, suffix):
@@ -401,8 +414,8 @@ class CoverEditor(QDialog):
         doc = self.session.document
         name = Path(self.session.filename).name if self.session.filename else '未命名封面'
         self.setWindowTitle(f'{"● " if self.session.dirty else ""}{name} · 2ByteASR 封面')
-        self.actions['undo'].setEnabled(self.session.undo.canUndo())
-        self.actions['redo'].setEnabled(self.session.undo.canRedo())
+        self.cover_actions['undo'].setEnabled(self.session.undo.canUndo())
+        self.cover_actions['redo'].setEnabled(self.session.undo.canRedo())
         self.open_image.setEnabled(bool(self.last_export))
         self.open_folder.setEnabled(bool(self.last_export))
         self.layers.blockSignals(True)
@@ -423,8 +436,8 @@ class CoverEditor(QDialog):
             item.setSelected(layer.id in self.session.selected)
         self.layers.blockSignals(False)
         layer = self.selected_layer()
-        self.actions['lock'].setEnabled(bool(self.session.selected))
-        self.actions['lock'].setText('解锁图层' if layer and layer.locked else '锁定图层')
+        self.cover_actions['lock'].setEnabled(bool(self.session.selected))
+        self.cover_actions['lock'].setText('解锁图层' if layer and layer.locked else '锁定图层')
         self.common.setVisible(layer is not None)
         if layer is None:
             self.property_title.setText('多选图层' if self.session.selected else f'画布 · {doc.width} × {doc.height} px')

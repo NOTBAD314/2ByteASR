@@ -30,6 +30,7 @@ _SOURCE_EXTENSIONS = {
 }
 _SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/", "assets/cover-templates/", "assets/gimp/")
 _SOURCE_FILES = {
+    "assets/gimp/cover-sessionrc",
     "third_party/cover-psd.cjs",
     "third_party/cover-psd-NOTICE.md",
     "third_party/cover-psd-LICENSE.txt",

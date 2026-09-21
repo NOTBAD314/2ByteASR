@@ -59,8 +59,8 @@ def start(window,out):
                         if not dialog.isVisible():timer.stop()
             timer.timeout.connect(choose);timer.start()
         def click_action(editor,key):
-            widget=editor.toolbar.widgetForAction(editor.actions[key])
-            if widget is None:widget=editor.tools.widgetForAction(editor.actions[key])
+            widget=editor.toolbar.widgetForAction(editor.cover_actions[key])
+            if widget is None:widget=editor.tools.widgetForAction(editor.cover_actions[key])
             QTest.mouseClick(widget,Qt.LeftButton);pump()
         def drag(view,start,end):
             move(view,start)
@@ -165,7 +165,7 @@ def start(window,out):
             expected=CoverRenderer().render(local.session.document)
             check('local_export_matches_composition',QImage(str(out/'local-export.png')).convertToFormat(expected.format())==expected)
             local.resize(900,600);pump(.2);local.grab().save(str(out/'local-small.jpg'))
-            check('small_window_core_save',local.toolbar.widgetForAction(local.actions['save']).isVisible())
+            check('small_window_core_save',local.toolbar.widgetForAction(local.cover_actions['save']).isVisible())
             item=next(local.layers.item(i) for i in range(local.layers.count()) if local.layers.item(i).data(Qt.UserRole)==overlay.id)
             QTest.mouseClick(local.layers.viewport(),Qt.LeftButton,pos=local.layers.visualItemRect(item).center());local.view.set_zoom(.5)
             rect=local.view.items_by_id[overlay.id].sceneBoundingRect();local.view.centerOn(rect.center());pump(.05)

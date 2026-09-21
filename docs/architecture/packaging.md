@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-22：主 spec 不再纳入 `tools/gimp-3.2.6`。桥接插件、`assets/gimp/cover-sessionrc`、应用字体、XCF/PSD 模板仍随主包；工作区配置纳入构建指纹。GIMP 由用户自行安装/选择，现有仓库测试部署保留。0.2.2 独立候选输出到 `dist/gimp-optional-20260922/2ByteASR`，不得通过构建或后续脚本覆盖根日常 `dist/2ByteASR`。实际图形未在本轮验收，静态 Build Truth 与定向无界面检查分开记录。见 [ADR0052](../adr/0052-optional-gimp-cover-runtime.md)。
+
 2026-09-21 GIMP 候选 **bdb2560 / 0.2.1** 已构建并运行，位置 `dist/gimp-candidate-r7/2ByteASR`，尚未提升日常 `dist/2ByteASR`（仍888d610）。固定官方 GIMP3.2.6 x64 及自带 Python/GI 随 `tools/gimp-3.2.6` 部署；专用 profile/字体/插件位于封面工作区，不写个人 GIMP 设置或系统字体。`scripts/deploy_gimp_runtime.py` 校验官方安装器/源码后提取；来源、原许可、桥接 GPL 源码、GIMP 对应源归档与逐文件清单保留。此为同机部署，不声称已完成公共第三方重打包分发的全部依赖源码合规。
 
 候选 spec 排除只被旧 Photopea 使用的 QtWebEngine Core/Widgets/Quick；既有字幕 Remotion/Chromium 保留。旧 Photopea 源码仅作历史兼容参考，不是新默认或在线转换路径。SourceSHA `d2e9ff45…534c03c`，763输入/752原文件/404编译模块与包一致。候选总计约2.282GB；旧回退包约2.069GB，不能宣称迁移后更轻。完整888d610回退位于 `dist/before-cover-gimp-20260921-888d610/2ByteASR`。用户停止后续验收；自动审批拒绝生产切换，保留候选和原入口。详细版本、验收边界及材料见 [GIMP说明](../integrations/GIMP_COVER.md)。

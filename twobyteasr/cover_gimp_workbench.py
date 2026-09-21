@@ -21,12 +21,19 @@ from .cover_templates_ui import TemplatePicker
 
 
 class CoverWorkbench(QDialog):
-    def __init__(self,document=None,parent=None):
+    def __init__(self,document=None,parent=None,*,runtime,initial_path=None):
         super().__init__(parent,Qt.Window)
         self.setWindowTitle('封面工作台 · 本地 GIMP');self.resize(1060,720);self.setMinimumSize(760,510)
         self.settings=QSettings('2ByteASR','2ByteASR');self.library=GimpCoverLibrary()
         self.library.collect_session_drafts()
-        self.session=GimpSession.acquire(self.library.root)
+        from .theme_manager import theme_key
+        from .ui_theme import theme_definition
+        from PySide6.QtGui import QColor
+        theme=theme_definition(theme_key())
+        self.session=GimpSession.acquire(self.library.root,runtime,
+            mode=str(self.settings.value('cover/gimp_workspace','cover')),
+            dark=QColor(theme.app_background).lightness()<128)
+        self._has_initial_document=document is not None;self._initial_path=initial_path
         self.original=(document or CoverDocument()).snapshot()
         base=self.original.layer(self.original.background_id)
         self.frame=self.original.assets.get(base.asset) if base else None
@@ -38,15 +45,16 @@ class CoverWorkbench(QDialog):
         if self.session.is_ready:QTimer.singleShot(0,self.initialize)
         else:
             try:self.session.start()
-            except Exception as exc:self.failed(str(exc))
+            except Exception as exc:self.session.dead=True;self.failed(str(exc))
 
     def _build(self):
         layout=QVBoxLayout(self);layout.setContentsMargins(10,8,10,8);layout.setSpacing(8)
-        bar=QToolBar();layout.addWidget(bar);self.actions={}
+        bar=QToolBar();layout.addWidget(bar);self.cover_actions={}
         def action(key,label,slot):
-            value=QAction(label,self);value.triggered.connect(slot);bar.addAction(value);self.actions[key]=value
+            value=QAction(label,self);value.triggered.connect(slot);bar.addAction(value);self.cover_actions[key]=value
         action('templates','模板',self.templates)
         action('edit','进入 GIMP 编辑',self.present)
+        action('open','打开封面',self.open_dialog)
         action('save','保存封面（XCF）',self.save_dialog)
         action('export','导出图片',self.export_dialog)
         menu=QMenu(self)
@@ -57,14 +65,17 @@ class CoverWorkbench(QDialog):
                            ('换入当前冻结帧',self.replace_frame),('空白新建',self.new_document),('恢复草稿…',self.restore_dialog),
                            ('载入本地字体…',self.add_font),('旧 .2bytecover 轻量编辑',self.open_local)]:
             menu.addAction(label,slot)
+        menu.addSeparator()
+        menu.addAction('封面精简工作区（下次启动）',lambda:self.set_workspace('cover'))
+        menu.addAction('完整工具 / 恢复默认工作区（下次启动）',lambda:self.set_workspace('full'))
         more=QToolButton();more.setText('更多');more.setMenu(menu);more.setPopupMode(QToolButton.InstantPopup);bar.addWidget(more)
-        self.notice=QLabel('本地 GIMP · 中文原生窗口 · 无需联网');self.notice.setWordWrap(True);layout.addWidget(self.notice)
+        self.notice=QLabel('独立 GIMP 编辑窗口 · 已安装后的日常编辑无需联网');self.notice.setWordWrap(True);layout.addWidget(self.notice)
         splitter=QSplitter();layout.addWidget(splitter,1)
         self.list=QListWidget();self.list.setMinimumWidth(155);self.list.setMaximumWidth(280)
         self.list.currentItemChanged.connect(self.select_document);splitter.addWidget(self.list)
         body=QWidget();center=QVBoxLayout(body);center.setContentsMargins(8,0,0,0)
         self.preview=QLabel('正在启动本地编辑器…');self.preview.setAlignment(Qt.AlignCenter);self.preview.setMinimumSize(320,200)
-        self.preview.setStyleSheet('background:#171c1a;color:#9baaa2;border:1px solid #39413d;');center.addWidget(self.preview,1)
+        self.preview.setBackgroundRole(self.palette().ColorRole.Base);self.preview.setAutoFillBackground(True);center.addWidget(self.preview,1)
         self.preview.mouseDoubleClickEvent=lambda e:self.present()
         self.quick=QTextEdit();self.quick.setPlaceholderText('模板主标题：可在此快速修改，也可在 GIMP 中直接编辑');self.quick.setMaximumHeight(82)
         self.quick.textChanged.connect(self.quick_changed)
@@ -78,11 +89,15 @@ class CoverWorkbench(QDialog):
         self.status=QLabel('正在等待 GIMP 文档桥接…');self.status.setWordWrap(True);layout.addWidget(self.status)
         self.help=QLabel('GIMP：M 移动 · Shift+S 缩放 · 链条控制比例 · Enter 确认 / Esc 取消 · Ctrl+Z 撤销。\n'
                          '在 GIMP 顶部“2ByteASR”菜单可返回、保存或导出；关闭此工作台会返回 Studio，GIMP 文档继续保留。')
-        self.help.setWordWrap(True);self.help.setStyleSheet('color:#97aaa0;font-size:11px;');layout.addWidget(self.help)
-        self.setStyleSheet('QDialog{background:#222825;color:#dce4df;} QLabel{color:#dce4df;} '
-                           'QToolBar{border:0;spacing:5px;} QToolButton,QPushButton{min-height:27px;padding:2px 8px;border:1px solid #526258;background:#35463c;color:#ecf2ee;border-radius:3px;} '
-                           'QTextEdit,QListWidget,QLineEdit,QComboBox{background:#19201b;color:#dce5df;border:1px solid #45534a;} '
-                           'QListWidget::item{color:#dce5df;} QListWidget::item:selected{background:#516d5a;color:#ffffff;} QCheckBox{color:#dce5df;}')
+        self.help.setWordWrap(True);layout.addWidget(self.help)
+        from .studio_theme import apply_secondary_surface_theme
+        apply_secondary_surface_theme(self)
+        bar.setMovable(False)
+
+    def set_workspace(self,mode):
+        self.settings.setValue('cover/gimp_workspace',mode)
+        self.notice.setText(('完整工具 / 默认工作区' if mode=='full' else '封面精简工作区')+
+            '已记住。请自行保存并关闭专用 GIMP，下次“使用 GIMP 编辑”生效；当前窗口不重启。')
 
     def initialize(self):
         if self._initialized:return
@@ -90,7 +105,9 @@ class CoverWorkbench(QDialog):
         if self.session.documents:
             for state in self.session.documents:self.accept_state(state)
             self.status.setText('已重新连接仍在运行的本地 GIMP 文档。')
-            self.refresh_preview();return
+            if not self._has_initial_document and not self._initial_path:self.refresh_preview();return
+        if self._initial_path:
+            self.open_document(self._initial_path,confirmed=True);return
         key=str(self.settings.value('cover/last_template',''))
         if key and str(self.settings.value('cover/start_last_template','false')).lower()=='true':
             try:
@@ -502,7 +519,7 @@ class CoverWorkbench(QDialog):
         if not path:return
         # GIMP reads this application-only directory. Never install system fonts.
         import hashlib
-        data=Path(path).read_bytes();target=self.library.root/'gimp-profile-3.2/fonts'/(hashlib.sha256(data).hexdigest()+Path(path).suffix)
+        data=Path(path).read_bytes();target=self.session.profile/'fonts'/(hashlib.sha256(data).hexdigest()+Path(path).suffix)
         atomic_bytes(target,data)
         self.session.request('fonts-refresh',self.current,lambda _:self.status.setText('本地字体已刷新，可在 GIMP 字体列表选择；XCF 不嵌入字体。'),self.failed)
 
