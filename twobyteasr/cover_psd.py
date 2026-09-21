@@ -60,6 +60,11 @@ def psd_id(key):
 def encode_psd(document):
     renderer = CoverRenderer()
     doc = dict(width=document.width, height=document.height, children=[], imageData=_pixels(renderer.render(document)))
+    canvas_color=QColor(document.background)
+    if canvas_color.alpha():
+        canvas=QImage(document.width,document.height,QImage.Format_RGBA8888);canvas.fill(canvas_color)
+        doc['children'].append(dict(name='画布底色',id=psd_id('cover-canvas-fill'),left=0,top=0,opacity=1,
+            hidden=False,blendMode='normal',protected=dict(composite=True,position=True,transparency=True),imageData=_pixels(canvas)))
     for layer in document.layers:
         image = renderer.layer_image(document, layer)
         if layer.kind == 'image':

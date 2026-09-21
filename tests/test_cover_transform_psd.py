@@ -80,3 +80,12 @@ def test_real_psd_type_layers_original_assets_and_atomic_failure(tmp_path,app,mo
     monkeypatch.setattr(module.os,'replace',lambda *args: (_ for _ in ()).throw(PermissionError('readonly')))
     with pytest.raises(PermissionError): save_psd(doc,path)
     assert path.read_bytes()==before
+
+
+def test_psd_retains_visible_canvas_fill(tmp_path,app):
+    doc=document();doc.background='#284c39'
+    path=tmp_path/'fill.psd';save_psd(doc,path)
+    layers=inspect_psd(path)['document']['children']
+    assert layers[0]['name']=='画布底色'
+    assert layers[0]['left']==0 and layers[0]['top']==0
+    assert load_local_psd(path).background=='#284c39'

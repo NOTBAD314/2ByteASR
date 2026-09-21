@@ -2,7 +2,7 @@
 import copy,hashlib,json,os,time,traceback
 from pathlib import Path
 from PySide6.QtCore import QPoint,QPointF,QTimer,Qt,QEvent
-from PySide6.QtGui import QImage,QInputMethodEvent,QCursor,QMouseEvent
+from PySide6.QtGui import QImage,QInputMethodEvent,QCursor,QMouseEvent,QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QDialog,QDialogButtonBox,QComboBox,QFileDialog,QLineEdit,QMessageBox,QPushButton
 from .studio_acceptance_audit import require
@@ -82,9 +82,11 @@ def start(window,out):
             page.video.set_paused(True);pump(.2)
             before=copy.deepcopy(page.project.to_dict());position=page.timeline.playhead_ms
             history=(page.undo_stack.index(),page.undo_stack.count())
-            QTest.mouseClick(page.make_cover_button,Qt.LeftButton)
+            open_started=time.perf_counter();QTest.mouseClick(page.make_cover_button,Qt.LeftButton)
             wait(lambda:page.cover_controller.editor is not None)
             work=page.cover_controller.editor;web_idle()
+            report['open_editor_seconds']=time.perf_counter()-open_started
+            report['frame_receipt']=page.cover_controller.last_receipt
             report['dpi']=work.devicePixelRatioF()
             check('requested_dpi',abs(report['dpi']-float(os.environ['TWOBYTEASR_COVER_DPI'])/100)<.01)
             check('studio_frame_is_original_pixels',work.original.width==page.cover_controller.last_receipt['width'])
@@ -116,6 +118,14 @@ def start(window,out):
             check('full_size_base_direct_move',local.session.document.layer(base_id).x!=old_x);local.undo()
             rect=local.view.items_by_id[base_id].sceneBoundingRect();corner=local.view.mapFromScene(rect.bottomRight());width=rect.width()
             drag(local.view,corner,corner-QPoint(22,14));check('full_size_base_direct_scale',local.session.document.layer(base_id).width!=width);local.undo()
+            local.view.setFocus();pump(.05);undo_index=local.session.undo.index()
+            QTest.mousePress(local.view.viewport(),Qt.LeftButton,pos=corner);move(local.view,corner-QPoint(16,12),Qt.LeftButton)
+            local.layers.setFocus();pump(.05);QTest.mouseRelease(local.view.viewport(),Qt.LeftButton,pos=corner-QPoint(16,12))
+            check('focus_loss_finishes_one_drag',local.view.resize_drag is None and local.session.undo.index()==undo_index+1);local.undo()
+            before_wheel=local.session.document.signature();zoom=local.view.transform().m11();point=QPoint(200,200)
+            QApplication.sendEvent(local.view.viewport(),QWheelEvent(QPointF(point),QPointF(local.view.viewport().mapToGlobal(point)),QPoint(),QPoint(0,120),Qt.NoButton,Qt.NoModifier,Qt.NoScrollPhase,False))
+            check('wheel_only_changes_view',local.session.document.signature()==before_wheel and local.view.transform().m11()>zoom)
+            local.view.fit_canvas()
             local.grab().save(str(out/'local-full-frame.jpg'))
             for key in (local.session.document.background_id,overlay.id):
                 item=next(local.layers.item(i) for i in range(local.layers.count()) if local.layers.item(i).data(Qt.UserRole)==key)
@@ -155,6 +165,11 @@ def start(window,out):
             check('local_export_matches_composition',QImage(str(out/'local-export.png')).convertToFormat(expected.format())==expected)
             local.resize(900,600);pump(.2);local.grab().save(str(out/'local-small.jpg'))
             check('small_window_core_save',local.toolbar.widgetForAction(local.actions['save']).isVisible())
+            item=next(local.layers.item(i) for i in range(local.layers.count()) if local.layers.item(i).data(Qt.UserRole)==overlay.id)
+            QTest.mouseClick(local.layers.viewport(),Qt.LeftButton,pos=local.layers.visualItemRect(item).center());local.view.set_zoom(.5)
+            rect=local.view.items_by_id[overlay.id].sceneBoundingRect();local.view.centerOn(rect.center());pump(.05)
+            point=local.view.mapFromScene(local.view.handle_points(rect)[5]);old_width=local.selected_layer().width
+            drag(local.view,point,point+QPoint(18,0));check('resize_window_keeps_transform',local.selected_layer().width>old_width);local.undo()
             local.session.saved_signature=local.session.document.signature();local.close();pump(.2);local=None
             # Native Photopea PSD and template lifecycle through the application controls.
             entries=work.library.entries();check('two_distinct_bundled_templates',len(entries)>=2 and len({(e['width'],e['height']) for e in entries})>=2)
@@ -285,11 +300,31 @@ def start(window,out):
             fallback.session.saved_signature=fallback.session.document.signature();fallback.close();pump(.1)
             offline.dirty=False;offline.close();pump(.1)
             report['metrics']=work.metrics+work.pane.metrics
+            work.resize(900,600);pump(.2);work.grab().save(str(out/'photopea-small.jpg'))
+            check('photopea_small_core_actions',all(work.toolbar.widgetForAction(work.actions[key]).isVisible() and work.toolbar.widgetForAction(work.actions[key]).geometry().right()<work.toolbar.width() for key in ('templates','save','export')))
             proc=psutil.Process();report['resources'].append(dict(rss=proc.memory_info().rss,children=[dict(name=p.name(),rss=p.memory_info().rss) for p in proc.children(recursive=True)]))
             work.dirty=False;work.close();pump(.2);work=None
             check('studio_project_preserved',page.project.to_dict()==before)
             check('studio_playhead_preserved',page.timeline.playhead_ms==position)
             check('studio_history_preserved',(page.undo_stack.index(),page.undo_stack.count())==history)
+            if os.environ.get('TWOBYTEASR_COVER_STUDIO_REGRESSION')=='1':
+                frames=out/'frames';frames.mkdir();page.frame_capture.settings.setValue('frame_export/directory',str(frames))
+                page.frame_capture.settings.setValue('frame_export/subtitles',True);page._seek(8.25);page.frame_capture.last=None
+                QTest.mouseClick(page.save_frame_button,Qt.LeftButton);wait(lambda:not page.frame_capture.busy,120)
+                receipt=page.frame_capture.last;report['return_frame']=receipt
+                check('studio_return_original_resolution_frame',receipt and receipt['width']==page.project.media.width and abs(receipt['milliseconds']-8250)<70)
+                page._toggle_playback();pump(1.3);page.video.set_paused(True);check('studio_return_playback',page.timeline.playhead_ms>8500)
+                from .project_range import set_range
+                set_range(page.project,7500,10000);QTest.mouseClick(page.studio_render_button,Qt.LeftButton);wait(lambda:page.export_workspace is not None)
+                ui=page.export_workspace;pump(.3);(out/'video').mkdir();ui.directory.setText(str(out/'video'));ui.filename.setText('cover-return-range')
+                ui.filename_prefix.clear();ui.filename_suffix.clear();ui.resolution.setCurrentIndex(ui.resolution.findData((1280,720)))
+                if ui.encoder.findData('libx264')<0:ui.encoder.addItem('Software x264','libx264')
+                ui.encoder.setCurrentIndex(ui.encoder.findData('libx264'));export_start=time.perf_counter();QTest.mouseClick(ui.export_button,Qt.LeftButton)
+                wait(lambda:ui._last_job is not None);wait(lambda:not ui._running,160)
+                check('studio_return_io_range_export',ui.pages.currentWidget()==ui.success_page)
+                report['video_export']=dict(path=ui._last_job.output_path,seconds=time.perf_counter()-export_start,metadata=ui._last_job.completion_metadata)
+                window.grab().save(str(out/'studio-return.jpg'))
+                page.undo_stack.setClean()
             report['passed']=True
         except Exception:
             report['error']=traceback.format_exc()
