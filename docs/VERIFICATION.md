@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-22 可选 GIMP 有限验证
+
+遵守本轮用户限制：只用 `scripts/run_isolated_tests.py` 在 tmp/QT_QPA_PLATFORM=offscreen 检查，不运行旧桌面验收矩阵、不启动 GIMP、不改显示/网络/ACL、不外传图。`test_cover_gimp_optional.py` 12 项覆盖三态/选择持久化/失效恢复/专用工作区/显式启动边界/当前帧与待打开文件/文档关联/重连/主题；`test_cover_gimp_library.py` 2 项、`test_cover_editor.py` 9 项、`test_cover_library.py` 与 `test_cover_transform_psd.py` 29 项通过。涉及进程边界的测试使用替身，不冒充真实 GIMP。
+
+宿主 warm/plum 离屏图本地查看（初次缺字体渲染未采用，注册已有应用字体后重新渲染）；不代表当前物理屏幕或原生 GIMP 图形验收。现有官方 3.2.6 PE 与 toolrc 只读确认，生成5显示/40隐藏工具配置。Build Truth 及15项资源哈希核对独立候选，确认不含完整GIMP、日常三个入口/身份文件哈希未变。证据 `tmp/gimp-optional-20260922` 及候选父目录 `verification`。本轮图形验收仅留给用户“制作封面 → 选用 GIMP → 选模板 → 换图改字 → 保存/导出”；旧R7结果单独归属，CLIP_MAPPING未复验。以下旧验收脚本不是本轮执行要求。
+
 ## 2026-09-21 GIMP 本地封面（按用户要求停止继续验收）
 
 `scripts/verify_cover_gimp.py --project <工程副本> --output <新tmp目录> --exe <候选EXE>` 走真实 Studio 默认入口和 GIMP 活文档桥。设置 `TWOBYTEASR_COVER_STUDIO_REGRESSION=1` 才追加取帧、播放和短片范围回归，避免重复无关长导出。脚本的 `--dpi` 仅控制 Qt，不能当作原生 GIMP/Windows DPI 证明。原生鼠标/GTK文件对话框/IME须单列证据，人工协助也须写明。

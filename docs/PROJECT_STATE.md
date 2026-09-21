@@ -1,5 +1,11 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-22 可选 GIMP 接入已交付独立候选 0.2.2 / d904a71。** 路径 `dist/gimp-optional-20260922/2ByteASR/2ByteASR.exe`。制作封面先冻结帧并显示编辑方式；已配置/检测未选择/不可用三态明确，仅显式“使用 GIMP 编辑”启动。无 GIMP 可保存帧或本地简易编辑，不自动下载或进入 Photopea。主包不捆绑完整 GIMP，旧部署保留；专用工作区隐藏绘画工具、保留五项常用工具及图层/工具选项，完整工作区可记为下次启动偏好。宿主兼容现有深浅主题，XCF/模板/草稿/保存回执继续复用。详见[使用说明](integrations/GIMP_COVER.md)、[本轮计划](exec-plans/completed/2026-09-22-optional-gimp-cover.md)、[ADR0052](adr/0052-optional-gimp-cover-runtime.md)。
+
+本轮 52 项针对性离屏/单元回归通过；warm/plum 宿主离屏布局本地查看，真实安装只读 PE 版本/官方配置检查。候选 Build Truth 无差异，15 项相关资源哈希匹配，确认无捆绑 GIMP；SourceSHA `ef6b3e720185348599fb56c8d95aa1ff362a749acbe76e44e5a28520c1e2fc63`，EXE SHA `3ba95c6b048fb46373e9fcad9be3bc80182407518cd3bcfc58e08dc5039dcfe8`。构建 dirty=true 仅既存 `.v2c/`。**本轮未启动真实 GIMP/候选图形入口，当前屏幕下实际交互待用户一次短流程检查**；旧 R7 原生结果仍属于旧包。日常入口仍 888d610 / 0.2.0，启动器/日常 EXE/metadata 哈希未变，未做生产提升。
+
+R7 `CLIP_MAPPING` 只读核对原诊断/同步缓存为源尾点368784ms、解码时长367661ms，本轮未改视频导出代码、未复验。交接中的 DISPLAY2 临时125%（原100%）及 AppContainer/SID 权限遗留未核验现状、未恢复或清理。没有更改显示/系统网络/ACL、终止现有进程或外传截图。以下9月21日记录均为旧候选/日常包历史，不覆盖本条。
+
 **2026-09-21 GIMP 本地封面已接通，可用候选 0.2.1 / bdb2560；用户要求停止后续测试并整理文档。** `dist/gimp-candidate-r7/2ByteASR/2ByteASR.exe` 是已运行的完整新包。默认使用受管理独立 GIMP 3.2.6 中文单窗口，冻结帧/中文可编辑文字/透明贴图、XCF 保存与模板、PNG/JPEG/PSD 导出、按文档草稿及原生另存联动已接入；不加载 Photopea，无在线转换，不重设原生窗口父级。旧库先备份，旧 PSD/私有工程/收藏/最近保留；Qt 轻量编辑入口继续兼容。见 [使用与交付说明](integrations/GIMP_COVER.md)、[收尾计划](exec-plans/completed/2026-09-21-cover-gimp-offline-workflow.md)、[ADR0051](adr/0051-local-gimp-cover-document-ownership.md)。
 
 **日常入口仍为 888d610 / 0.2.0，尚未替换。** 自动审批阻止了候选提升（未通过的短片验收及用户最新停止测试指令），没有绕过。候选 SourceSHA `d2e9ff45027cbaf05f12f3aaa35088951c11b194ca7fe932af62f2428534c03c`，763 输入/752 原文件/404 编译模块/1 spec/4 主题资源一致；EXE 13,186,615B / SHA `537be5078237828159f9ff510ae5f23b88cbd2ad833834468b7c5c8ff508d2a8`。完整旧包在 `dist/before-cover-gimp-20260921-888d610/2ByteASR`；新 XCF/PNG/PSD 示例和证据在 `dist/cover-gimp-delivery-20260921`。
@@ -1029,6 +1035,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-22：可选 GIMP 封面接入交付独立 0.2.2/d904a71；显式选择、无安装回退、专用精简/完整工作区与应用主题接通，52项定向检查及静态包资源核对通过。日常入口未改，实际图形流程待用户，旧CLIP_MAPPING及系统遗留不重跑/不更改。
 
 - 2026-09-21：AI文字主导策略/整稿美术修订及恢复边界交付ceb71a4；CRT/熊/新木刻作品与日常新生成到实际9秒导出留证，美术稳定性、熊严格像素与重开审计缺口仍开放。
 
