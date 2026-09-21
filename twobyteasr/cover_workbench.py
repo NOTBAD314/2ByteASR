@@ -70,6 +70,8 @@ class CoverWorkbench(QDialog):
         self.setStyleSheet('QDialog#coverWorkbench {background:#202623;color:#d9e1dd;} QToolBar {background:#202623;border:0;spacing:4px;} '
             'QToolButton,QPushButton {min-height:26px;padding:2px 8px;background:#35473d;color:#dce6df;border:1px solid #506256;border-radius:3px;} '
             'QLabel {color:#bccfc0;} QLineEdit {min-height:26px;background:#17201a;color:#e1e9e3;}')
+        self._view_fit=QTimer(self);self._view_fit.setSingleShot(True);self._view_fit.setInterval(300)
+        self._view_fit.timeout.connect(self.fit_window)
         self._make_pane()
         self.autosave=QTimer(self);self.autosave.setSingleShot(True);self.autosave.setInterval(8000);self.autosave.timeout.connect(self.save_draft)
         QApplication.instance().installEventFilter(self)
@@ -81,6 +83,16 @@ class CoverWorkbench(QDialog):
         self.pane.state.connect(self.status.setText)
         self.pane.failed.connect(self.failed)
         self.pane.action.connect(lambda action:self.open_dialog() if action=='open' else self.save_dialog(save_as=action=='save-as'))
+        self.pane.viewport_changed.connect(self._view_fit.start)
+
+    def fit_window(self):
+        if not self.isVisible() or self.pane.faulted:return
+        if self.busy or self._loading or self._placing or self.pane.pending or self.pane.queue:
+            self._view_fit.start();return
+        def fitted(_):
+            self.pane.reset_viewport_scroll()
+            QTimer.singleShot(120,self.pane.reset_viewport_scroll)
+        self.pane.command('app.UI.fitTheArea();',fitted,document=self.document_id,label='适应窗口')
 
     def initialize(self):
         from .font_metadata import resolve_local_face
@@ -136,7 +148,7 @@ class CoverWorkbench(QDialog):
                         except (ValueError,OSError):pass
                 self._first_open=False
             self.update_title()
-            label=Path(filename).name if filename else '封面草稿.psd'
+            label=Path(filename).stem if filename else '封面草稿'
             self.pane.command('app.activeDocument.name='+json.dumps(label)+';app.UI.fitTheArea();',
                 lambda _:self.refresh_layers(loaded),document=self.document_id,label='显示封面')
             self.status.setText('Photopea 已就绪 · 本地字体已载入 · PSD 保留图层；Photopea 需要联网。')
@@ -158,7 +170,7 @@ class CoverWorkbench(QDialog):
 
     def eventFilter(self,watched,event):
         if isinstance(watched,QWidget) and (watched is self.pane.web or self.pane.web.isAncestorOf(watched)):
-            if event.type() in (QEvent.MouseButtonRelease,QEvent.KeyRelease,QEvent.InputMethod) and not self._loading and not self.pane.pending:
+            if event.type() in (QEvent.MouseButtonRelease,QEvent.KeyRelease,QEvent.InputMethod) and not self._loading and self.pane.web.isEnabled():
                 self.mark_dirty()
             if event.type() in (QEvent.DragEnter,QEvent.DragMove) and event.mimeData().hasUrls():
                 event.acceptProposedAction();return True
@@ -395,7 +407,7 @@ class CoverWorkbench(QDialog):
         if self.busy:return
         text='重新加载会恢复最近收到的 PSD/草稿；页面内尚未回传的修改可能丢失。继续？'
         if QMessageBox.warning(self,'重新连接 Photopea',text,QMessageBox.Yes|QMessageBox.Cancel,QMessageBox.Cancel)!=QMessageBox.Yes:return
-        self.autosave.stop();old=self.pane;self.host.removeWidget(old);old.hide();old.deleteLater();self._loading=True;self._make_pane()
+        self.autosave.stop();self._view_fit.stop();old=self.pane;self.host.removeWidget(old);old.hide();old.deleteLater();self._loading=True;self._make_pane()
 
     def reject(self):self.close()
 
@@ -407,6 +419,6 @@ class CoverWorkbench(QDialog):
             if choice==QMessageBox.Cancel:event.ignore();return
             if choice==QMessageBox.Save:
                 event.ignore();self.save_dialog(after=self._close_saved);return
-        self.autosave.stop();QApplication.instance().removeEventFilter(self);self.settings.sync();event.accept()
+        self.autosave.stop();self._view_fit.stop();QApplication.instance().removeEventFilter(self);self.settings.sync();event.accept()
 
     def _close_saved(self):self._closing=True;self.close()

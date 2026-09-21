@@ -21,8 +21,8 @@ ORIGIN = 'https://www.photopea.com'
 MAX_BYTES = 512 * 1024 * 1024
 
 HTML = r'''<!doctype html><html><head><meta charset="utf-8">
-<style>html,body{margin:0;width:100%;height:100%;background:#202623;color:#d6e1d9}
-iframe{width:100%;height:100%;border:0}#state{position:absolute;top:45%;width:100%;text-align:center}</style>
+<style>html,body{margin:0;width:100%;height:100%;overflow:clip;background:#202623;color:#d6e1d9}
+iframe{display:block;width:100%;height:100%;border:0}#state{position:absolute;top:45%;width:100%;text-align:center}</style>
 <script src="qrc:///qtwebchannel/qwebchannel.js"></script></head><body>
 <div id="state">正在连接 Photopea…需要联网，已有草稿保留在本机。</div><iframe id="editor" allow="clipboard-read; clipboard-write"></iframe>
 <script>
@@ -108,6 +108,7 @@ class PhotopeaPane(QWidget):
     failed = Signal(str)
     action = Signal(str)
     dirty_hint = Signal()
+    viewport_changed = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -150,6 +151,26 @@ class PhotopeaPane(QWidget):
         else:
             self.page.runJavaScript(code)
 
+    def resizeEvent(self,event):
+        super().resizeEvent(event)
+        if hasattr(self,'web'):
+            # Keep the official editor's menus, panels and advertising inside
+            # a usable browser viewport at small host-window sizes. This is
+            # ordinary browser zoom, without modifying the remote page DOM.
+            factor=max(.5,min(1.,self.width()/1200.))
+            if abs(self.web.zoomFactor()-factor)>.005:self.web.setZoomFactor(factor)
+            self.viewport_changed.emit()
+
+    def reset_viewport_scroll(self):
+        from shiboken6 import isValid
+        if not isValid(self) or not isValid(self.page):return
+        # Chromium can scroll the entire iframe to an old text-input caret
+        # after resize. Recenter the browser viewport; no remote DOM, branding
+        # or advertising is changed. Canvas panning stays inside Photopea.
+        for frame in self.page.mainFrame().children():
+            if frame.url().toString().startswith(ORIGIN+'/'):
+                frame.runJavaScript('window.scrollTo(0,0);',lambda _:None)
+
     def command(self, script, callback, *, document='', binary='', label='编辑操作'):
         operation = dict(id=uuid.uuid4().hex, token=uuid.uuid4().hex, script=script,
                          callback=callback, document=document, binary=binary, label=label)
@@ -171,7 +192,10 @@ class PhotopeaPane(QWidget):
         focus=QApplication.focusWidget()
         op['restore_focus']=focus is self.web or (focus is not None and self.web.isAncestorOf(focus))
         self.state.emit(op['label']+'…')
-        self.web.setEnabled(False)
+        # Photopea defers scripts during a native text/transform operation.
+        # Keep input available until its correlated begin marker, so users can
+        # confirm/cancel that operation instead of being trapped by the host.
+        if 'input' in op:self.web.setEnabled(False)
         self.timeout.start(60000)
         self.run_js('window.begin('+json.dumps(op['id'])+','+json.dumps(op['token'])+','+json.dumps(bool(op['binary']))+');')
         if 'input' in op:
@@ -251,6 +275,7 @@ class PhotopeaPane(QWidget):
                     self.fail('返回数据的文档标识不匹配，未写入目标。')
                     return
                 op['begun'] = True
+                self.web.setEnabled(False)
             if message.get('phase') == 'end' and op.get('begun'):
                 if op['document'] and message.get('document') != op['document']:
                     self.fail('操作完成时文档标识不匹配，未写入目标。')

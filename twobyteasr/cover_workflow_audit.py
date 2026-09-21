@@ -102,7 +102,8 @@ def start(window,out):
                 entry=work.library.entries()[0];work.dirty=False;work.apply_template(entry,True);web_idle()
                 work.export_document(out/'template-without-source.png');web_idle()
                 check('template_self_contained_after_restart',QImage(str(out/'template-without-source.png')).width()>0)
-                work.grab().save(str(out/'recovery.jpg'))
+                work.resize(900,600);pump(.5);web_idle();work.grab().save(str(out/'recovery.jpg'))
+                report['small_browser_zoom']=work.pane.web.zoomFactor()
                 report['metrics']=work.metrics+work.pane.metrics;report['passed']=True
                 return
             # Local compatibility editor: actual pointer events across all handles.
@@ -209,6 +210,10 @@ def start(window,out):
                         center=pixel((b[0]+b[2])/2,(b[1]+b[3])/2)
                         QTest.mouseClick(focus,Qt.LeftButton,pos=center);pump(.1)
                         QTest.keyClick(focus,Qt.Key_T,Qt.ControlModifier);pump(.3)
+                        deferred=[]
+                        if native_handle=='right':
+                            work.pane.export(work.document_id,'psd',deferred.append);pump(.15)
+                            check('native_transform_pending_keeps_input',work.pane.web.isEnabled() and not deferred)
                         work.grab().save(str(out/f'native-{native_handle}-before.jpg'))
                         origin=pixel(b[2],(b[1]+b[3])/2) if native_handle=='right' else pixel((b[0]+b[2])/2,b[1]) if native_handle=='top' else pixel(b[2],b[3])
                         delta=QPoint(-22,0) if native_handle=='right' else QPoint(0,22) if native_handle=='top' else QPoint(-22,-22)
@@ -217,6 +222,8 @@ def start(window,out):
                             p=origin+delta*step/8
                             QApplication.sendEvent(focus,QMouseEvent(QEvent.MouseMove,QPointF(p),QPointF(focus.mapToGlobal(p)),Qt.NoButton,Qt.LeftButton,Qt.NoModifier));pump(.025)
                         QTest.mouseRelease(focus,Qt.LeftButton,pos=origin+delta);pump(.1);QTest.keyClick(focus,Qt.Key_Return);pump(.3)
+                        web_idle()
+                        if native_handle=='right':check('native_transform_then_save_returns_psd',bool(deferred) and deferred[0].startswith(b'8BPS'))
                         after_native=query(bounds_query)
                         report['native_transforms'].append(dict(handle=native_handle,before=before_native,after=after_native))
                         check('photopea-native-'+native_handle,after_native['bounds']!=before_native['bounds'])
@@ -300,7 +307,12 @@ def start(window,out):
             fallback.session.saved_signature=fallback.session.document.signature();fallback.close();pump(.1)
             offline.dirty=False;offline.close();pump(.1)
             report['metrics']=work.metrics+work.pane.metrics
-            work.resize(900,600);pump(.2);work.grab().save(str(out/'photopea-small.jpg'))
+            work.resize(900,600);pump(.5);web_idle();work.grab().save(str(out/'photopea-small.jpg'))
+            report['small_viewports']=[]
+            for frame in [work.pane.page.mainFrame()]+work.pane.page.mainFrame().children():
+                geometry=[];frame.runJavaScript('JSON.stringify({url:location.origin,width:innerWidth,height:innerHeight,x:scrollX,y:scrollY,dpr:devicePixelRatio,scrollWidth:document.documentElement.scrollWidth,body:document.body.getBoundingClientRect().toJSON()})',geometry.append)
+                wait(lambda:bool(geometry));report['small_viewports'].append(json.loads(geometry[0]))
+            check('small_iframe_not_scrolled_offscreen',all(abs(v['x'])<1 for v in report['small_viewports']))
             check('photopea_small_core_actions',all(work.toolbar.widgetForAction(work.actions[key]).isVisible() and work.toolbar.widgetForAction(work.actions[key]).geometry().right()<work.toolbar.width() for key in ('templates','save','export')))
             proc=psutil.Process();report['resources'].append(dict(rss=proc.memory_info().rss,children=[dict(name=p.name(),rss=p.memory_info().rss) for p in proc.children(recursive=True)]))
             work.dirty=False;work.close();pump(.2);work=None
