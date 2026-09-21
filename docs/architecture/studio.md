@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-21 主题事件与材质节奏：MotionSpec breathe轨可选 `durationMs`（120..30000），Python ownership和JS调度使用相同微秒边界，暂停子时间线保持真实周期速度，父时钟只seek当前cue容纳的前缀；旧轨不变。见[ADR0049](../adr/0049-real-time-material-cadence.md)。固定非发光木纹/刻槽不强制持续循环；自发光CRT保留扫描。定向动画修订装载当前打包技能并允许相关HTML/MotionSpec变化，使用既有单候选输出预算；当前稿安全/显式CONCEPT承诺仍检查，旧“四对象+无限CSS”不套入GSAP修订。严格仅材质修订继续冻结结构与动作。图审少量帧不能认定连续无闪烁，需同条件连续字区和实际EXE成片。
+
 2026-09-21 本地封面：`cover_studio` 在按钮点击时冻结工程域快照/视频图/毫秒位置，并复用 `frame_export` 全画幅合成；`CoverEditor` 为独立模态窗口，不使用 Studio 撤销栈。`cover_document` 自包含 ZIP v1 保存原图与结构化文字，`cover_canvas` 用像素坐标和 QGraphicsView 交互，`cover_render` 为画布/原尺寸 PNG/JPEG 共用文字栅格和图片语义。文件任务读取快照与 QImage，期间禁用编辑控件但继续处理 UI 事件；不启动识别/设计模型。保存工程、导出图片、保存帧三套路径偏好独立。见 [ADR0048](../adr/0048-portable-cover-documents.md)。
 
 HTML 装饰边界：`theme_visual_bounds` 通过“字幕自动避让”右键显式离线测量，按当前帧率遍历重叠主题完整时段，保留绝对工程时间，联合透明像素外接范围；640宽测量图加2测量像素保护边界。结果按文字/样式/变换/起止/分辨率/帧率指纹存在既有 `studio_state` 扩展区，应用可撤销；失效时明确提示文字框回退和手动固定位置。上限24个主题、每条15秒，不在播放热路径渲染。完整取帧始终合成全舞台，不依赖选择框；该机制不保证任意外部脚本/非确定动画。

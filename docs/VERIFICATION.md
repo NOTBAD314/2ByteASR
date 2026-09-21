@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-21 主题连续表面与实际节目
+
+`verify_normal_ai_entry.py --cue-seconds 1.5|3|6 --import-theme <原件> --exe <根入口>` 先安装TWOBYTEASR_TEST_ROOT再导入应用，isolator可预建config，创建目录须幂等。实际seek/压制采样按cue内部比例，不能把固定1.75秒当1.5秒字幕的中点。导入不调用模型，仍走普通预览/采用/播放/保存/重开/导出路径。检查result之外，要核对最终EXE身份、完整解码与源主题hash；时钟采样可暴露初始缓存帧交接，不可只凭passed断言无首帧跳变。
+
+木刻诊断须按固定文字区域保存连续1.5/3/6秒全部帧，对ink-sheen、main纹理、press-light单项及联合消融，保留阴刻滤镜；不使用全画面MAE或少量关键帧代替。原始帧与编码后字区分别测量，连续差仅是定位辅助。新服务载入/空首帧/首次可见PNG/持续请求/真实播放分列，清楚声明是否清OS缓存，不换算显示FPS。最近证据tmp/theme-event-20260921及dist/ai-theme-event-delivery-20260921。
+
 ## 2026-09-21 封面与统一隔离
 
 新验收必须先设置绝对 `TWOBYTEASR_TEST_ROOT=<workspace>/tmp/<本轮目录>`，再导入应用。包初始化统一隔离 LOCALAPPDATA/APPDATA/TEMP、稳定配置及所有显式组织/应用 QSettings（独立 INI 命名空间），Windows spawn和冻结/root入口继承；无Qt的独立角色仅安装文件/环境边界。`scripts/run_isolated_tests.py` 自动创建隔离根，离线网络守卫仍启用。不要仅依赖 QSettings.setDefaultFormat 或改 APPDATA。普通启动不设置该变量，仍保存用户自己的选择。
