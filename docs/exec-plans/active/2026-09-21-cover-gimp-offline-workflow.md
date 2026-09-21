@@ -54,3 +54,6 @@
 - 每文档独立草稿由GIMP实际活文档复制后保存/重开；8秒输入空闲且非鼠标拖拽/IME组合时尝试，最多30秒一次，每文档保留两代；源码运行期间观察到真实草稿写入。完整崩溃/重启/原生另存及失焦交互仍待后续验收。
 - GIMP 3.2.6→PSD已证实文字栅格化。Photoshop27.4打开本轮PSD为3个普通图层，文字数0；透明人物可单独移动24×12px并另存。证据tmp/cover-gimp/photoshop-check.json及photoshop-moved.psd。本机Photoshop未安装SourceHanSansSC-Heavy；未安装系统字体。PSD导出界面已明确损失，并先留独立XCF母本。
 - QtWebEngine只被旧Photopea及其旧审计引用；字幕HTML继续走独立Remotion/Chromium，spec仅排除QtWebEngine三模块，仍需最终Studio短片验证。尚未提升日常包；当前日常生产仍为888d610。
+- 外部 Photopea 旧 PSD 真实文字记录迁移已通过：3 个原生中文文字层+3 个隐藏原外观参考层，9 层 XCF 保存/PNG导出23.775秒。发现 GIMP duplicate 会重编号 tattoo，已在复制前保留 PSD 数值ID；重建仅依据实际文字记录和ID，不猜层名。证据tmp/cover-gimp/psd-rebuild-probe.json、旧PSD迁移.xcf/png，已本地看图。
+- Windows 零网络能力 AppContainer 已成功运行官方运行时 Python：TokenIsAppContainer=1，对两个正常环境可达IP均WinError10013；开发环境禁网标志本身不拦出站，明确不算离线证明。接下来用同机制验证冻结应用和子GIMP全链路。临时测试容器ACL仅授予测试目录与运行时，只读运行时/可写测试目录，不更改全机防火墙。
+- 固定运行时部署脚本、官方源归档/版本/许可证、每文件SHA清单已准备。移除 --console-messages，避免 GIMP 为插件拉起额外控制台。候选版本0.2.1；日常包仍888d610，未提前提升。

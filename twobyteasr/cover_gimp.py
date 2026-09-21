@@ -43,6 +43,11 @@ def seed_profile(profile, runtime):
         session=session.replace('(right-docks-width "205")','(right-docks-width "270")')
         session=session.replace('(position 336)','(position 200)')
         (profile/'sessionrc').write_text(session, encoding='utf8')
+    if not (profile/'contextrc').exists():
+        (profile/'contextrc').write_text('(tool "gimp-move-tool")\n',encoding='utf8')
+    options=profile/'tool-options';options.mkdir(exist_ok=True)
+    if not (options/'gimp-move-tool').exists():
+        (options/'gimp-move-tool').write_text('(move-current yes)\n',encoding='utf8')
     resource=Path(__file__).resolve().parents[1]
     fonts=profile/'fonts'; fonts.mkdir(exist_ok=True)
     for name in ('SourceHanSansSC-Heavy.otf','LICENSE.txt'):
@@ -122,8 +127,9 @@ class GimpSession(QObject):
                     'LC_ALL','LC_CTYPE','LC_MESSAGES','TERM'):
             env.pop(key,None)
         self.log=(self.root/'runtime.log').open('ab')
-        self.process=subprocess.Popen([str(runtime/'bin/gimp-3.exe'),'--new-instance','--no-splash','--console-messages'],
-                                      env=env,cwd=str(runtime),stdout=self.log,stderr=subprocess.STDOUT)
+        self.process=subprocess.Popen([str(runtime/'bin/gimp-3.exe'),'--new-instance','--no-splash'],
+                                      env=env,cwd=str(runtime),stdout=self.log,stderr=subprocess.STDOUT,
+                                      creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
         self.timer.start()
 
     def stage(self, data, suffix):

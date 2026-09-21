@@ -15,6 +15,7 @@ from .cover_document import CoverDocument
 from .cover_editor import CoverEditor,CoverJob
 from .cover_gimp import GimpSession
 from .cover_gimp_library import GimpCoverLibrary
+from .cover_gimp_psd import rebuild_plan
 from .cover_psd import atomic_bytes,load_local_psd,psd_id,psd_metadata
 from .cover_templates_ui import TemplatePicker
 
@@ -53,7 +54,7 @@ class CoverWorkbench(QDialog):
                            ('更新此模板…',lambda:self.save_template_dialog(update=True)),('导入 XCF / PSD 模板…',self.import_template),
                            ('设置模板槽位…',self.slot_dialog),('添加透明贴图…',self.add_image),('添加中文文字',self.add_text),
                            ('换入当前冻结帧',self.replace_frame),('空白新建',self.new_document),('恢复草稿…',self.restore_dialog),
-                           ('载入本地字体…',self.add_font),('旧 .2bytecover 轻量编辑',self.open_local),('关闭当前封面…',self.close_document)]:
+                           ('载入本地字体…',self.add_font),('旧 .2bytecover 轻量编辑',self.open_local)]:
             menu.addAction(label,slot)
         more=QToolButton();more.setText('更多');more.setMenu(menu);more.setPopupMode(QToolButton.InstantPopup);bar.addWidget(more)
         self.notice=QLabel('本地 GIMP · 中文原生窗口 · 无需联网');self.notice.setWordWrap(True);layout.addWidget(self.notice)
@@ -69,7 +70,7 @@ class CoverWorkbench(QDialog):
         apply=QPushButton('应用标题');apply.clicked.connect(self.change_title);quickrow.addWidget(apply)
         center.addLayout(quickrow)
         controls=QHBoxLayout()
-        for label,slot in [('换入当前帧',self.replace_frame),('刷新预览',self.refresh_preview),('打开导出结果',self.open_result),('返回 Studio',self.hide)]:
+        for label,slot in [('换入当前帧',self.replace_frame),('刷新预览',self.refresh_preview),('打开导出结果',self.open_result),('返回 Studio',self.return_studio)]:
             button=QPushButton(label);button.clicked.connect(slot);controls.addWidget(button)
         center.addLayout(controls);splitter.addWidget(body);splitter.setSizes([185,840])
         self.status=QLabel('正在等待 GIMP 文档桥接…');self.status.setWordWrap(True);layout.addWidget(self.status)
@@ -188,18 +189,27 @@ class CoverWorkbench(QDialog):
         for i in range(self.list.count()):
             if self.list.item(i).data(Qt.UserRole)==key:self.list.setCurrentRow(i);break
 
-    def open_file_bytes(self,data,suffix,*,name='未命名封面',slots=None,template='',filename='',after=None):
+    def open_file_bytes(self,data,suffix,*,name='未命名封面',slots=None,template='',filename='',after=None,psd_rebuild=None,legacy_slots=None):
         key=uuid.uuid4().hex;self.session.metadata(key,slots=slots or {},template=template,name=name,filename=filename)
         def opened(state):
+            if legacy_slots:
+                mapping={l['source_psd_id']:l['id'] for l in state['layers'] if not l.get('reference')}
+                roles={role:mapping[int(value)] for role,value in legacy_slots.items() if str(value).isdigit() and int(value) in mapping}
+                if roles:self.update_metadata(key,slots=roles)
             self.accept_state(state);self.choose(key)
             if filename and suffix=='.xcf':self.session.request('set-target',key,self.accept_state,self.failed,target=filename)
             self.present()
             if after:after(key)
-        self.session.request('open-file',key,opened,self.failed,file=self.session.stage(data,suffix),metadata={'slots':slots} if slots else None)
+        self.session.request('open-file',key,opened,self.failed,file=self.session.stage(data,suffix),metadata={'slots':slots} if slots else None,psd_rebuild=psd_rebuild)
         return key
 
     def present(self):
         if self.current:self.session.request('present',self.current,self.accept_state,self.failed)
+
+    def return_studio(self):
+        self.hide()
+        if self.parentWidget():
+            parent=self.parentWidget().window();parent.show();parent.raise_();parent.activateWindow()
 
     def new_document(self):self.open_model(CoverDocument())
 
@@ -253,9 +263,16 @@ class CoverWorkbench(QDialog):
                     self.notice.setText('此旧 PSD 的原始文字/样式元数据校验通过，已重建为 GIMP 可编辑图层；原 PSD 保留。')
                     self.open_model(doc,name=path.stem,after=after)
                 else:
-                    self.notice.setText('外部 PSD 按 GIMP 兼容性导入，文字/智能对象/效果可能改变。原件保留，请检查图层并设置槽位后另存 XCF。')
-                    self.open_file_bytes(path.read_bytes(),'.psd',name=path.stem,after=after)
+                    plan=rebuild_plan(metadata)
+                    self.show_psd_notes(plan)
+                    self.open_file_bytes(path.read_bytes(),'.psd',name=path.stem,after=after,psd_rebuild=plan)
             self.job(prepare,loaded)
+
+    def show_psd_notes(self,plan):
+        notes='\n'.join(plan['warnings']) or '未发现可重建的文字记录；按 GIMP 兼容性导入。'
+        self.notice.setText('PSD 导入：原件保留，文字外观需检查；详细差异见提示。')
+        self.notice.setToolTip(notes)
+        QMessageBox.information(self,'PSD 导入兼容性',notes+'\n\n请检查图层并指定模板槽位，然后另存 XCF。')
 
     def save_dialog(self,checked=False,*,save_as=False,after=None):
         key=self.current
@@ -370,10 +387,11 @@ class CoverWorkbench(QDialog):
         else:
             path=self.library.asset(entry,'psd')
             def prepared(value):
-                doc=value
+                doc,metadata=value
                 if doc is None:
-                    self.notice.setText('此旧 PSD 没有可校验的原始文字元数据。保留原层导入，需人工检查文字并指定槽位；模板原件未改。')
-                    self.open_file_bytes(path.read_bytes(),'.psd',name=entry['name'],template=entry['id'],after=applied)
+                    plan=rebuild_plan(metadata);self.show_psd_notes(plan)
+                    self.open_file_bytes(path.read_bytes(),'.psd',name=entry['name'],template=entry['id'],after=applied,
+                                         psd_rebuild=plan,legacy_slots=entry.get('slots',{}))
                 else:
                     mapping={psd_id(layer.id):layer.id for layer in doc.layers}
                     slots={role:mapping[value] for role,value in entry.get('slots',{}).items() if value in mapping}
@@ -382,8 +400,8 @@ class CoverWorkbench(QDialog):
                         self.notice.setText('已由校验通过的旧 PSD 元数据重建可编辑文字。检查后选“更新此模板”保存 XCF；原 PSD 已备份并保留。')
                     self.open_model(doc,slots=slots,template=entry['id'],name=entry['name'],after=migrated)
             def prepare():
-                try:return load_local_psd(path)
-                except ValueError:return None
+                try:return load_local_psd(path),None
+                except ValueError:return None,psd_metadata(path)
             self.job(prepare,prepared)
 
     def save_template_dialog(self,checked=False,*,update=False):

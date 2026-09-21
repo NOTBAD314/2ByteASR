@@ -89,7 +89,8 @@ class Bridge:
                     dirty=image.is_dirty(), file=file.get_path() if file else '',
                     metadata=json.loads(read_tag(image,ROLES_TAG) or '{}'),
                     layers=[dict(id=read_tag(l, PARASITE), native_id=l.get_id(), name=l.get_name(),
-                                 source_psd_id=l.get_tattoo(),
+                                 source_psd_id=int(read_tag(l,'2byte-source-psd-id') or l.get_tattoo()),
+                                 reference=bool(read_tag(l,'2byte-cover-reference-v1')),
                                  text=l.get_text() if l.is_text_layer() else None,
                                  font=l.get_font().get_name() if l.is_text_layer() else '',
                                  group=l.is_group(), visible=l.get_visible(), opacity=l.get_opacity(),
@@ -132,6 +133,7 @@ class Bridge:
         # These are localized names of the SAME bundled OpenType face, verified
         # against the runtime font list; this is not a visual substitution.
         candidates=[face]
+        if face=='SourceHanSansSC-Heavy':candidates+=['Source Han Sans SC Heavy','思源黑体 Heavy']
         if face=='Source Han Sans SC Heavy':candidates.append('思源黑体 Heavy')
         if face=='思源黑体 Heavy':candidates.append('Source Han Sans SC Heavy')
         for name in candidates:
@@ -141,6 +143,27 @@ class Bridge:
         if not fallback:raise RuntimeError('应用本地字体尚不可用，请检查专用 fonts 目录后重新启动编辑器')
         self.emit('font-substitution',requested=face,actual=fallback.get_name())
         return fallback
+
+    def rebuild_psd_text(self,image,plan):
+        for row in plan.get('text_layers',[]):
+            original=next((l for l in layers(image) if int(read_tag(l,'2byte-source-psd-id') or l.get_tattoo())==row['source_id'] and not l.is_group()),None)
+            if original is None or original.is_text_layer():continue
+            style=row['style'];font=self.font((style['family']+' '+style.get('font_style','')).strip())
+            layer=Gimp.TextLayer.new(image,row['text'],font,style['size'],Gimp.Unit.pixel())
+            image.insert_layer(layer,original.get_parent(),image.get_item_position(original))
+            layer.set_name(row['name']);layer.set_offsets(round(row['x']),round(row['y']))
+            layer.set_opacity(row['opacity']*100);layer.set_visible(row['visible']);layer.set_color(Gegl.Color.new(style['color']))
+            layer.set_justification({'center':Gimp.TextJustification.CENTER,'right':Gimp.TextJustification.RIGHT}.get(style.get('alignment'),Gimp.TextJustification.LEFT))
+            if style.get('stroke'):
+                layer.set_outline(Gimp.TextOutline.STROKE_FILL);layer.set_outline_width(style['stroke'],Gimp.Unit.pixel());layer.set_outline_color(Gegl.Color.new(style['stroke_color']))
+            if style.get('shadow'):
+                effect=Gimp.DrawableFilter.new(layer,'gegl:dropshadow','PSD 阴影重建');config=effect.get_config()
+                for source,target in [('shadow_x','x'),('shadow_y','y'),('shadow_blur','radius')]:config.set_property(target,float(style[source]))
+                color=style['shadow_color'];config.set_property('color',Gegl.Color.new('#'+color[3:]+color[1:3]))
+                effect.update();layer.append_filter(effect)
+            tag(layer,'2byte-source-psd-id',str(row['source_id']));tag(layer,'2byte-cover-original-text-v1',json.dumps(row,ensure_ascii=False))
+            tag(original,'2byte-cover-reference-v1','PSD 原外观，未删除');original.set_name(row['name']+' · PSD原外观参考');original.set_visible(False)
+        tag(image,'2byte-psd-import-notes',json.dumps(plan.get('warnings',[]),ensure_ascii=False))
 
     def build_model(self, model):
         image = Gimp.Image.new(int(model['width']), int(model['height']), Gimp.ImageBaseType.RGB)
@@ -186,6 +209,23 @@ class Bridge:
 
     def run(self, req):
         op, key = req['op'], req['document']
+        if op=='offline-evidence' and os.environ.get('TWOBYTEASR_COVER_OFFLINE_AUDIT')=='1':
+            from ctypes import wintypes
+            import _socket
+            kernel=ctypes.windll.kernel32;adv=ctypes.windll.advapi32
+            kernel.GetCurrentProcess.restype=wintypes.HANDLE
+            adv.OpenProcessToken.argtypes=[wintypes.HANDLE,wintypes.DWORD,ctypes.POINTER(wintypes.HANDLE)]
+            adv.GetTokenInformation.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD)]
+            handle=wintypes.HANDLE();adv.OpenProcessToken(kernel.GetCurrentProcess(),8,ctypes.byref(handle))
+            value=wintypes.DWORD();size=wintypes.DWORD();ok=adv.GetTokenInformation(handle,29,ctypes.byref(value),4,ctypes.byref(size))
+            kernel.CloseHandle(handle)
+            result=dict(pid=os.getpid(),appcontainer=value.value if ok else None,network={})
+            for host in ('1.1.1.1','140.82.114.4'):
+                sock=_socket.socket();sock.settimeout(2)
+                try:sock.connect((host,443));result['network'][host]='connected'
+                except OSError as exc:result['network'][host]=getattr(exc,'winerror',None)
+                finally:sock.close()
+            return result
         if op=='fonts-refresh':return dict(refreshed=Gimp.fonts_refresh())
         if op in ('open-model', 'open-file'):
             if key in self.docs: raise ValueError('文档 ID 已打开')
@@ -194,7 +234,12 @@ class Bridge:
             else:
                 imported = Gimp.file_load(Gimp.RunMode.NONINTERACTIVE, Gio.File.new_for_path(str(self.path(req['file']))))
                 if not imported: raise ValueError('GIMP 未能读取文件')
+                if req.get('psd_rebuild'):
+                    # GIMP's duplicate renumbers tattoos. Persist actual PSD IDs
+                    # before duplicating; names and list positions are ambiguous.
+                    for layer in layers(imported):tag(layer,'2byte-source-psd-id',str(layer.get_tattoo()))
                 image=imported.duplicate();imported.delete()  # Never bind a template master or staging file.
+                if req.get('psd_rebuild'):self.rebuild_psd_text(image,req['psd_rebuild'])
             self.ensure_ids(image); tag(image, DOC_TAG, key)
             if req.get('metadata'):tag(image,ROLES_TAG,json.dumps(req['metadata'],ensure_ascii=False))
             self.docs[key] = image
@@ -285,6 +330,7 @@ class Bridge:
             self.ensure_ids(image)
             before=self.describe(key)
             out = self.path(req['output'])
+            if not out.is_relative_to(self.root/'outputs'):raise ValueError('仅允许会话输出路径')
             if out.suffix.lower() != '.xcf': raise ValueError('快照只允许 XCF')
             result=dict(file=req['output'],sha256=self.snapshot(image,out),state=before)
             if req.get('preview'):

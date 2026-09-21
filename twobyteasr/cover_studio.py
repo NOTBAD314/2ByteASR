@@ -16,10 +16,19 @@ class StudioCoverController(QObject):
         self.page = page
         self.settings = QSettings('2ByteASR', '2ByteASR')
         self.editor = None
+        self.local_editor = None
         self.busy = False
         self.last_receipt = None
 
     def show_editor(self, document=None, *, local=False):
+        import os
+        local = local or os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor'
+        if local and self.editor is not None and not isinstance(self.editor,CoverEditor):
+            if self.local_editor is None:
+                self.local_editor=CoverEditor(document,self.page.window())
+                self.local_editor.destroyed.connect(lambda:setattr(self,'local_editor',None))
+            self.local_editor.show();self.local_editor.raise_();self.local_editor.activateWindow()
+            return self.local_editor
         if self.editor is not None:
             if document is not None and not isinstance(self.editor,CoverEditor):
                 self.editor.new_frame(document)
@@ -27,8 +36,6 @@ class StudioCoverController(QObject):
             self.editor.raise_()
             self.editor.activateWindow()
             return self.editor
-        import os
-        local = local or os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor'
         if local:
             editor = CoverEditor(document, self.page.window())
         else:

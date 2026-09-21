@@ -7,6 +7,25 @@ from PySide6.QtWidgets import QApplication
 from .studio_acceptance_audit import require
 
 
+def offline_evidence():
+    import ctypes,_socket
+    from ctypes import wintypes
+    kernel=ctypes.windll.kernel32;adv=ctypes.windll.advapi32
+    kernel.GetCurrentProcess.restype=wintypes.HANDLE
+    adv.OpenProcessToken.argtypes=[wintypes.HANDLE,wintypes.DWORD,ctypes.POINTER(wintypes.HANDLE)]
+    adv.GetTokenInformation.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD)]
+    handle=wintypes.HANDLE();adv.OpenProcessToken(kernel.GetCurrentProcess(),8,ctypes.byref(handle))
+    value=wintypes.DWORD();size=wintypes.DWORD();ok=adv.GetTokenInformation(handle,29,ctypes.byref(value),4,ctypes.byref(size))
+    kernel.CloseHandle(handle)
+    result=dict(pid=os.getpid(),appcontainer=value.value if ok else None,network={})
+    for host in ('1.1.1.1','140.82.114.4'):
+        sock=_socket.socket();sock.settimeout(2)
+        try:sock.connect((host,443));result['network'][host]='connected'
+        except OSError as exc:result['network'][host]=getattr(exc,'winerror',None)
+        finally:sock.close()
+    return result
+
+
 def start(window,out):
     def run():
         from .build_identity import load_build_identity
@@ -42,6 +61,9 @@ def start(window,out):
             work=page.cover_controller.editor
             wait(lambda:work.session.is_ready and bool(work.documents));idle()
             first=document();state=request('describe',first)
+            if os.environ.get('TWOBYTEASR_COVER_OFFLINE_AUDIT')=='1':
+                report['offline']={'host':offline_evidence(),'gimp_plugin':request('offline-evidence',first)}
+                check('actual_process_network_isolation',all(v['appcontainer']==1 and set(v['network'].values())=={10013} for v in report['offline'].values()))
             report['gimp_session']=str(work.session.root)
             report['metrics'].append(dict(action='studio-frame-to-editable-gimp',seconds=time.perf_counter()-begun))
             check('studio_frame_unlocked_live_layer',len(state['layers'])==1 and not state['layers'][0]['position_locked'] and page.cover_controller.last_receipt is not None)
@@ -104,5 +126,5 @@ def start(window,out):
         finally:
             report['seconds']=time.perf_counter()-begun
             (out/'cover-gimp.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf8')
-            QApplication.quit()
+            if os.environ.get('TWOBYTEASR_COVER_KEEP_OPEN')!='1':QApplication.quit()
     QTimer.singleShot(1800,run)
