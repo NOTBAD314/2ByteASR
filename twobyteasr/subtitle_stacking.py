@@ -92,7 +92,7 @@ def _cue_stack_metrics(resolved) -> tuple[float, float]:
     return height, gap
 
 
-def compute_stack_layout(cues, *, resolve_one, play_res_y, enabled=True, play_res_x=1920, effect_for=None):
+def compute_stack_layout(cues, *, resolve_one, play_res_y, enabled=True, play_res_x=1920, effect_for=None, bounds_for=None):
     """Allocate stable spatial positions for each full cue lifetime.
 
     Only temporally overlapping rectangles reserve space. A later cue keeps
@@ -152,6 +152,13 @@ def compute_stack_layout(cues, *, resolve_one, play_res_y, enabled=True, play_re
                 x+=sx*(2*ax-1);y+=sy*(2*ay-1)
                 left,right=x-width*ax,x+width*(1-ax)
                 top,bottom=y-height*ay,y+height*(1-ay)
+                if getattr(recipe, 'web_theme', {}):
+                    measured = bounds_for(cue, resolved) if bounds_for else None
+                    if measured is None:
+                        warnings.append(f'{cue.id}:HTML装饰未测量，当前仅按文字避让；右键“字幕自动避让”可测量，或手动固定位置')
+                    else:
+                        left, top, width, height = measured
+                        right, bottom = left+width, top+height
                 original_bottom=bottom
                 obstacles=[r for other,r in placed if _pair_overlap_ms(cue,other)>0]
                 def collision(rect):
@@ -189,10 +196,12 @@ def project_stack_layout(project):
     cues=projected_cues(project)
     width=int(project.render_settings.get('play_res_x',1920))
     try:
+        from .theme_visual_bounds import measured_bounds
         layout=compute_stack_layout(cues,resolve_one=lambda c:resolve_caption_style(project.styles,project.speakers,c,project.style_recipes,width),
             play_res_y=int(project.render_settings.get('play_res_y',1080)),play_res_x=width,
             enabled=project.studio_state.get('auto_subtitle_stacking',True),
-            effect_for=lambda c:project.effects.get(c.effect_id,{}))
+            effect_for=lambda c:project.effects.get(c.effect_id,{}),
+            bounds_for=lambda c,resolved:measured_bounds(project,c,resolved,width,int(project.render_settings.get('play_res_y',1080))))
     except Exception as exc:
         layout=StackLayout({},(f'自动避让暂不可用：{type(exc).__name__}，可调整固定位置',))
     project._stack_layout_cache=(key,layout)

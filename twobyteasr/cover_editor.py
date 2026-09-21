@@ -1,0 +1,779 @@
+"""Offline cover workbench with an independent document and undo context."""
+from __future__ import annotations
+
+from copy import deepcopy
+from pathlib import Path
+import threading
+import time
+
+from PySide6.QtCore import QEvent, QObject, QSettings, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QColor, QDesktopServices, QKeySequence
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
+    QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
+    QToolBar, QVBoxLayout, QWidget)
+
+from .cover_canvas import CoverSession, CoverView
+from .cover_document import CoverDocument, valid_size
+from .cover_render import export_image, image_filter, load_image_file, read_image_bytes, text_font
+
+
+class CoverJob(QObject):
+    finished = Signal(object)
+    failed = Signal(str)
+
+    def start(self, function):
+        def run():
+            try:
+                self.finished.emit(function())
+            except Exception as exc:
+                self.failed.emit(str(exc))
+        threading.Thread(target=run, name='cover-file-io', daemon=True).start()
+
+
+class CoverEditor(QDialog):
+    """A separate top-level modal prevents Studio shortcuts and edits leaking in."""
+
+    def __init__(self, document=None, parent=None):
+        super().__init__(parent, Qt.Window)
+        self.setWindowModality(Qt.ApplicationModal)
+        self.setAttribute(Qt.WA_DeleteOnClose)
+        self.setObjectName('coverEditor')
+        self.resize(1280, 820)
+        self.setMinimumSize(800, 520)
+        self.settings = QSettings('2ByteASR', '2ByteASR')
+        self.session = CoverSession(document, self)
+        self.session.saved_signature = ''
+        self.busy = False
+        self._refreshing = False
+        self._close_after_save = False
+        self._after_save = None
+        self.last_export = ''
+        self.metrics = []
+        self.jobs = set()
+        self._build()
+        self.session.changed.connect(self.refresh)
+        self.session.undo.indexChanged.connect(self.refresh)
+        self.view.selection_changed.connect(self.refresh)
+        self.view.edit_text.connect(self.edit_text)
+        self.view.files_dropped.connect(self.add_images)
+        self.refresh()
+        geometry = self.settings.value('cover/geometry')
+        if geometry:
+            self.restoreGeometry(geometry)
+        QTimer.singleShot(0, self.view.fit_canvas)
+
+    def _build(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 10, 14, 10)
+        layout.setSpacing(8)
+        self.toolbar = QToolBar()
+        self.toolbar.setMovable(False)
+        layout.addWidget(self.toolbar)
+        self.actions = {}
+        def action(key, label, slot, shortcut=None):
+            item = QAction(label, self)
+            if shortcut:
+                item.setShortcut(shortcut)
+            item.triggered.connect(slot)
+            self.toolbar.addAction(item)
+            self.actions[key] = item
+            return item
+        action('new', '新建', self.new_document, QKeySequence.New)
+        action('open', '打开', self.open_dialog, QKeySequence.Open)
+        self.toolbar.addSeparator()
+        action('image', '添加图片', lambda: self.add_images())
+        action('text', '添加文字', self.add_text)
+        self.toolbar.addSeparator()
+        action('undo', '撤销', self.undo, QKeySequence.Undo)
+        action('redo', '重做', self.redo, QKeySequence.Redo)
+        self.toolbar.addSeparator()
+        action('save', '保存工程', self.save_dialog, QKeySequence.Save)
+        action('save_as', '另存为', lambda: self.save_dialog(save_as=True), QKeySequence.SaveAs)
+        action('export', '导出图片', self.export_dialog, 'Ctrl+E')
+        self.splitter = QSplitter(Qt.Horizontal)
+        layout.addWidget(self.splitter, 1)
+        canvas_host = QWidget()
+        center = QVBoxLayout(canvas_host)
+        center.setContentsMargins(0, 0, 0, 0)
+        self.view = CoverView(self.session)
+        center.addWidget(self.view, 1)
+        zoom_row = QHBoxLayout()
+        fit = QPushButton('适应窗口')
+        fit.clicked.connect(self.view.fit_canvas)
+        zoom_row.addWidget(fit)
+        actual = QPushButton('100%')
+        actual.clicked.connect(lambda: self.view.set_zoom(1))
+        zoom_row.addWidget(actual)
+        self.zoom_label = QLabel()
+        self.view.zoom_changed.connect(lambda value: self.zoom_label.setText(f'查看 {value*100:.0f}%'))
+        zoom_row.addWidget(self.zoom_label)
+        help_label = QLabel('滚轮缩放视图 · 空格 / 中键平移')
+        zoom_row.addWidget(help_label, 1, Qt.AlignRight)
+        center.addLayout(zoom_row)
+        self.splitter.addWidget(canvas_host)
+        sidebar = QWidget()
+        sidebar.setMinimumWidth(270)
+        sidebar.setMaximumWidth(420)
+        side = QVBoxLayout(sidebar)
+        side.setContentsMargins(10, 0, 0, 0)
+        side.addWidget(QLabel('图层 · 上方图层显示在最前'))
+        self.layers = QListWidget()
+        self.layers.setSelectionMode(QAbstractItemView.ExtendedSelection)
+        self.layers.setEditTriggers(QAbstractItemView.EditKeyPressed | QAbstractItemView.DoubleClicked)
+        self.layers.setMinimumHeight(115)
+        self.layers.setMaximumHeight(210)
+        self.layers.itemSelectionChanged.connect(self.layer_selection)
+        self.layers.itemChanged.connect(self.layer_item_changed)
+        self.layers.installEventFilter(self)
+        side.addWidget(self.layers)
+        layer_buttons = QHBoxLayout()
+        for text, slot in [('上移', lambda: self.reorder(1)), ('下移', lambda: self.reorder(-1)),
+                           ('复制', self.session.duplicate_selected), ('删除', self.session.delete_selected)]:
+            button = QPushButton(text)
+            button.clicked.connect(slot)
+            layer_buttons.addWidget(button)
+        side.addLayout(layer_buttons)
+        self.property_title = QLabel('画布')
+        side.addWidget(self.property_title)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QScrollArea.NoFrame)
+        property_host = QWidget()
+        properties = QVBoxLayout(property_host)
+        properties.setContentsMargins(0, 2, 8, 6)
+        self.common = QWidget()
+        common_form = QFormLayout(self.common)
+        common_form.setContentsMargins(0, 0, 0, 6)
+        common_form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        self.name_edit = QLineEdit()
+        self.name_edit.editingFinished.connect(lambda: self.change_layer('name', self.name_edit.text(), '重命名'))
+        common_form.addRow('名称', self.name_edit)
+        self.geometry = {}
+        for key, label in [('x', '横向位置'), ('y', '纵向位置'), ('width', '宽度'), ('height', '高度')]:
+            box = self.number(-32768 if key in ('x', 'y') else 8, 32768, ' px')
+            box.editingFinished.connect(lambda field=key, widget=box: self.change_geometry(field, widget.value()))
+            self.geometry[key] = box
+            common_form.addRow(label, box)
+        self.aspect = QCheckBox('保持图片比例')
+        self.aspect.toggled.connect(lambda checked: self.change_layer('keep_aspect', checked, '保持比例'))
+        common_form.addRow('', self.aspect)
+        self.opacity = self.number(0, 100, ' %')
+        self.opacity.editingFinished.connect(lambda: self.change_layer('opacity', self.opacity.value()/100, '不透明度'))
+        common_form.addRow('不透明度', self.opacity)
+        self.locked = QCheckBox('锁定图层')
+        self.locked.toggled.connect(lambda checked: self.change_layer('locked', checked, '锁定图层'))
+        common_form.addRow('', self.locked)
+        properties.addWidget(self.common)
+        self.pages = QStackedWidget()
+        properties.addWidget(self.pages)
+        properties.addStretch()
+        self.canvas_page = QWidget()
+        canvas_form = QFormLayout(self.canvas_page)
+        canvas_form.setContentsMargins(0, 0, 0, 0)
+        self.preset = QComboBox()
+        for title, size in [('自定义', None), ('1920 × 1080', (1920, 1080)), ('2560 × 1440', (2560, 1440)),
+                             ('1280 × 720', (1280, 720)), ('1600 × 900', (1600, 900)), ('1080 × 1080', (1080, 1080))]:
+            self.preset.addItem(title, size)
+        self.preset.activated.connect(self.canvas_preset)
+        canvas_form.addRow('画布尺寸', self.preset)
+        self.canvas_width = self.number(16, 16384, ' px')
+        self.canvas_height = self.number(16, 16384, ' px')
+        canvas_form.addRow('宽度', self.canvas_width)
+        canvas_form.addRow('高度', self.canvas_height)
+        self.fit_mode = QComboBox()
+        for title, key in [('适应 · 完整显示底图', 'fit'), ('填充 · 居中裁切底图', 'fill'), ('原尺寸 · 居中不缩放', 'original')]:
+            self.fit_mode.addItem(title, key)
+        canvas_form.addRow('底图布局', self.fit_mode)
+        resize = QPushButton('应用画布尺寸与底图布局')
+        resize.clicked.connect(self.resize_canvas)
+        canvas_form.addRow(resize)
+        self.background_button = QPushButton('设置画布背景色 / 透明度')
+        self.background_button.clicked.connect(self.canvas_background)
+        canvas_form.addRow(self.background_button)
+        replace = QPushButton('更换底图…（保留标题和贴图）')
+        replace.clicked.connect(lambda: self.add_images(background=True))
+        canvas_form.addRow(replace)
+        self.source_label = QLabel()
+        self.source_label.setWordWrap(True)
+        canvas_form.addRow(self.source_label)
+        self.pages.addWidget(self.canvas_page)
+        self.image_page = QWidget()
+        image_layout = QVBoxLayout(self.image_page)
+        image_layout.setContentsMargins(0, 0, 0, 0)
+        relink = QPushButton('替换 / 重新定位素材…')
+        relink.clicked.connect(self.relink_image)
+        image_layout.addWidget(relink)
+        image_layout.addWidget(QLabel('保留原始图片，缩小后仍可放大。'))
+        self.pages.addWidget(self.image_page)
+        self.text_page = QWidget()
+        text_form = QFormLayout(self.text_page)
+        text_form.setContentsMargins(0, 0, 0, 0)
+        self.text_edit = QPlainTextEdit()
+        self.text_edit.setPlaceholderText('输入中文标题；Enter 换行')
+        self.text_edit.setMinimumHeight(100)
+        self.text_edit.setMaximumHeight(170)
+        self.text_edit.setUndoRedoEnabled(False)
+        self.text_edit.installEventFilter(self)
+        self._text_commit_timer = QTimer(self)
+        self._text_commit_timer.setSingleShot(True)
+        self._text_commit_timer.setInterval(0)
+        self._text_commit_timer.timeout.connect(self.text_changed)
+        self.text_edit.textChanged.connect(self._queue_text_change)
+        text_form.addRow(self.text_edit)
+        self.font_family = QComboBox()
+        self.font_family.setEditable(True)
+        self.font_family.setInsertPolicy(QComboBox.NoInsert)
+        self.font_family.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.font_family.setMinimumContentsLength(10)
+        from .font_metadata import local_faces
+        self.font_faces = local_faces()
+        for family in sorted({face.family for face in self.font_faces}, key=str.casefold):
+            self.font_family.addItem(family)
+        self.font_family.activated.connect(self.choose_font)
+        self.font_family.lineEdit().editingFinished.connect(self.choose_font)
+        text_form.addRow('字体', self.font_family)
+        self.font_weight = QComboBox()
+        self.font_weight.activated.connect(self.choose_weight)
+        text_form.addRow('真实字重', self.font_weight)
+        self.font_warning = QLabel()
+        self.font_warning.setWordWrap(True)
+        text_form.addRow(self.font_warning)
+        self.text_numbers = {}
+        for key, label, low, high in [('size', '字号', 8, 2048), ('stroke', '描边宽度', 0, 100),
+                                     ('shadow_blur', '阴影模糊', 0, 100), ('shadow_x', '阴影横移', -200, 200), ('shadow_y', '阴影纵移', -200, 200)]:
+            box = self.number(low, high, ' px')
+            box.editingFinished.connect(lambda field=key, widget=box: self.change_style(field, widget.value()))
+            self.text_numbers[key] = box
+            text_form.addRow(label, box)
+        self.color_buttons = {}
+        for key, title in [('color', '文字颜色'), ('stroke_color', '描边颜色'), ('shadow_color', '阴影颜色')]:
+            button = QPushButton(title)
+            button.clicked.connect(lambda checked=False, field=key: self.choose_text_color(field))
+            self.color_buttons[key] = button
+            text_form.addRow(button)
+        self.shadow_toggle = QCheckBox('显示基础阴影')
+        self.shadow_toggle.toggled.connect(lambda checked: self.change_style('shadow', checked))
+        text_form.addRow(self.shadow_toggle)
+        self.alignment = QComboBox()
+        for title, key in [('左对齐', 'left'), ('居中', 'center'), ('右对齐', 'right')]:
+            self.alignment.addItem(title, key)
+        self.alignment.activated.connect(lambda: self.change_style('alignment', self.alignment.currentData()))
+        text_form.addRow('多行对齐', self.alignment)
+        self.pages.addWidget(self.text_page)
+        self.multi_page = QLabel('已选中多个图层。\n在画布中一起拖动，或复制 / 删除。\n锁定的图层不会移动或删除。')
+        self.multi_page.setWordWrap(True)
+        self.pages.addWidget(self.multi_page)
+        self.scroll.setWidget(property_host)
+        side.addWidget(self.scroll, 1)
+        self.splitter.addWidget(sidebar)
+        self.splitter.setStretchFactor(0, 1)
+        self.splitter.setStretchFactor(1, 0)
+        self.splitter.setSizes([910, 330])
+        bottom = QHBoxLayout()
+        self.status = QLabel('封面编辑只影响独立封面工程。')
+        self.status.setWordWrap(True)
+        bottom.addWidget(self.status, 1)
+        self.open_image = QPushButton('打开图片')
+        self.open_image.clicked.connect(lambda: self.open_result())
+        bottom.addWidget(self.open_image)
+        self.open_folder = QPushButton('打开文件夹')
+        self.open_folder.clicked.connect(lambda: self.open_result(folder=True))
+        bottom.addWidget(self.open_folder)
+        layout.addLayout(bottom)
+        self.setStyleSheet('QToolButton { min-height: 32px; padding: 3px 7px; } '
+                           'QPushButton, QComboBox, QLineEdit, QSpinBox, QDoubleSpinBox { min-height: 28px; } '
+                           'QGraphicsView#coverCanvas { border: 1px solid #abbeb0; border-radius: 10px; }')
+
+    @staticmethod
+    def number(low, high, suffix):
+        box = QDoubleSpinBox()
+        box.setRange(low, high)
+        box.setDecimals(1)
+        box.setSuffix(suffix)
+        box.setKeyboardTracking(False)
+        return box
+
+    def selected_layer(self):
+        return self.session.document.layer(next(iter(self.session.selected))) if len(self.session.selected) == 1 else None
+
+    def refresh(self, *_):
+        self._refreshing = True
+        doc = self.session.document
+        name = Path(self.session.filename).name if self.session.filename else '未命名封面'
+        self.setWindowTitle(f'{"● " if self.session.dirty else ""}{name} · 2ByteASR 封面')
+        self.actions['undo'].setEnabled(self.session.undo.canUndo())
+        self.actions['redo'].setEnabled(self.session.undo.canRedo())
+        self.open_image.setEnabled(bool(self.last_export))
+        self.open_folder.setEnabled(bool(self.last_export))
+        self.layers.blockSignals(True)
+        self.layers.clear()
+        for layer in reversed(doc.layers):
+            item = QListWidgetItem(layer.name)
+            item.setData(Qt.UserRole, layer.id)
+            item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
+            item.setToolTip(('已锁定 · ' if layer.locked else '')+('可编辑文字' if layer.kind == 'text' else '图片图层'))
+            self.layers.addItem(item)
+            item.setSelected(layer.id in self.session.selected)
+        self.layers.blockSignals(False)
+        layer = self.selected_layer()
+        self.common.setVisible(layer is not None)
+        if layer is None:
+            self.property_title.setText('多选图层' if self.session.selected else f'画布 · {doc.width} × {doc.height} px')
+            self.pages.setCurrentIndex(3 if self.session.selected else 0)
+            self.canvas_width.setValue(doc.width)
+            self.canvas_height.setValue(doc.height)
+            self.fit_mode.setCurrentIndex(max(0, self.fit_mode.findData(doc.background_fit)))
+            source = doc.source
+            self.source_label.setText((f'来源时间：{source.get("milliseconds", 0)/1000:.3f} 秒\n' if 'milliseconds' in source else '')+
+                ('底图包含软件字幕；这些文字已成为图片像素。' if source.get('subtitles') else '标题以独立文字图层保存，可继续修改。'))
+        else:
+            self.property_title.setText(('文字' if layer.kind == 'text' else '图片')+(' · 已锁定' if layer.locked else ''))
+            if self.name_edit.text() != layer.name:
+                self.name_edit.setText(layer.name)
+            for key, box in self.geometry.items():
+                value = self.view.renderer.layer_rect(doc, layer).height() if layer.kind == 'text' and key == 'height' else getattr(layer, key)
+                box.setValue(value)
+                box.setEnabled(not layer.locked and not (layer.kind == 'text' and key == 'height'))
+            self.aspect.setChecked(layer.keep_aspect)
+            self.aspect.setVisible(layer.kind == 'image')
+            self.opacity.setValue(layer.opacity*100)
+            self.locked.setChecked(layer.locked)
+            self.pages.setCurrentIndex(2 if layer.kind == 'text' else 1)
+            self.pages.currentWidget().setEnabled(not layer.locked)
+            if layer.kind == 'text':
+                if self.text_edit.toPlainText() != layer.text:
+                    self.text_edit.setPlainText(layer.text)
+                self.font_family.setCurrentText(layer.style.get('family', 'Source Han Sans SC'))
+                self.refresh_weights(layer)
+                _, warning, face = text_font(layer.style)
+                self.font_warning.setText(warning or f'{face.style} · {face.weight}')
+                for key, box in self.text_numbers.items():
+                    box.setValue(float(layer.style.get(key, 0)))
+                for key, button in self.color_buttons.items():
+                    value = layer.style.get(key, '#ffffff')
+                    button.setText({'color':'文字', 'stroke_color':'描边', 'shadow_color':'阴影'}[key]+'  '+value)
+                self.shadow_toggle.setChecked(bool(layer.style.get('shadow')))
+                self.alignment.setCurrentIndex(max(0, self.alignment.findData(layer.style.get('alignment'))))
+        self._refreshing = False
+
+    def refresh_weights(self, layer):
+        family = str(layer.style.get('family', ''))
+        values = {(face.weight, face.style) for face in self.font_faces if family.casefold() in {a.casefold() for a in face.aliases}}
+        requested = (int(layer.style.get('weight', 900)), layer.style.get('font_style', 'Heavy'))
+        self.font_weight.clear()
+        for weight, style in sorted(values):
+            self.font_weight.addItem(f'{style} · {weight}', (weight, style))
+        if requested not in values:
+            self.font_weight.addItem(f'缺失 · {requested[1]} / {requested[0]}', requested)
+        self.font_weight.setCurrentIndex(max(0, self.font_weight.findData(requested)))
+
+    def layer_selection(self):
+        if self._refreshing:
+            return
+        self.session.selected = {item.data(Qt.UserRole) for item in self.layers.selectedItems()}
+        self.view.sync_document()
+        self.refresh()
+
+    def layer_item_changed(self, item):
+        if self._refreshing:
+            return
+        key, name, visible = item.data(Qt.UserRole), item.text(), item.checkState() == Qt.Checked
+        def update(doc):
+            layer = doc.layer(key)
+            layer.name, layer.visible = name, visible
+        self.session.edit('图层名称 / 显示', update)
+
+    def change_layer(self, field, value, label):
+        layer = self.selected_layer()
+        if self._refreshing or layer is None or (layer.locked and field not in ('locked', 'name')):
+            return
+        key = layer.id
+        self.session.edit(label, lambda doc: setattr(doc.layer(key), field, value))
+
+    def change_geometry(self, field, value):
+        layer = self.selected_layer()
+        if self._refreshing or layer is None or layer.locked:
+            return
+        key = layer.id
+        def update(doc):
+            item = doc.layer(key)
+            if field in ('width', 'height') and item.keep_aspect and item.kind == 'image':
+                ratio = value/getattr(item, field)
+                other = 'height' if field == 'width' else 'width'
+                ratio = min(ratio, 32768/getattr(item, other))
+                value_adjusted = getattr(item, field)*ratio
+                setattr(item, other, getattr(item, other)*ratio)
+                setattr(item, field, value_adjusted)
+            else:
+                setattr(item, field, value)
+        self.session.edit('调整尺寸 / 位置', update)
+
+    def change_style(self, field, value):
+        layer = self.selected_layer()
+        if self._refreshing or layer is None or layer.kind != 'text' or layer.locked:
+            return
+        self.session.edit('文字样式', lambda doc: doc.layer(layer.id).style.update({field: value}))
+
+    def text_changed(self):
+        layer = self.selected_layer()
+        if self._refreshing or layer is None or layer.locked:
+            return
+        text = self.text_edit.toPlainText()
+        self.session.edit('编辑文字', lambda doc: setattr(doc.layer(layer.id), 'text', text), 'text:'+layer.id)
+
+    def _queue_text_change(self):
+        if not self._refreshing:
+            # Do not rebuild property controls while an IME commit is still
+            # updating QTextDocument's preedit layout and selection.
+            self._text_commit_timer.start()
+
+    def flush_text(self):
+        if self._text_commit_timer.isActive():
+            self._text_commit_timer.stop()
+            self.text_changed()
+
+    def choose_font(self):
+        layer = self.selected_layer()
+        if self._refreshing or not layer:
+            return
+        family = self.font_family.currentText()
+        matches = [face for face in self.font_faces if family.casefold() in {a.casefold() for a in face.aliases}]
+        def update(doc):
+            style = doc.layer(layer.id).style
+            style['family'] = family
+            if matches:
+                face = min(matches, key=lambda f: abs(f.weight-int(style.get('weight', 900))))
+                style.update(weight=face.weight, font_style=face.style)
+        self.session.edit('选择字体', update)
+
+    def choose_weight(self):
+        layer = self.selected_layer()
+        if self._refreshing or not layer:
+            return
+        weight, style = self.font_weight.currentData()
+        self.session.edit('选择真实字重', lambda doc: doc.layer(layer.id).style.update(weight=weight, font_style=style))
+
+    def choose_text_color(self, field):
+        layer = self.selected_layer()
+        if not layer:
+            return
+        color = QColorDialog.getColor(QColor(layer.style.get(field, '#ffffff')), self, '颜色与透明度', QColorDialog.ShowAlphaChannel)
+        if color.isValid():
+            self.change_style(field, color.name(QColor.HexArgb))
+
+    def canvas_background(self):
+        color = QColorDialog.getColor(QColor(self.session.document.background), self, '画布背景 · Alpha 0 为透明', QColorDialog.ShowAlphaChannel)
+        if color.isValid():
+            self.session.edit('画布背景', lambda doc: setattr(doc, 'background', color.name(QColor.HexArgb)))
+
+    def canvas_preset(self):
+        size = self.preset.currentData()
+        if size:
+            self.canvas_width.setValue(size[0])
+            self.canvas_height.setValue(size[1])
+
+    def resize_canvas(self):
+        try:
+            width, height = valid_size(self.canvas_width.value(), self.canvas_height.value())
+            mode = self.fit_mode.currentData()
+            def update(doc):
+                doc.width, doc.height, doc.background_fit = width, height, mode
+                background = doc.layer(doc.background_id)
+                if background and background.asset in doc.assets:
+                    image = read_image_bytes(doc.assets[background.asset])
+                    doc.fit_background((image.width(), image.height()))
+            self.session.edit('画布尺寸与底图布局', update)
+            self.view.fit_canvas()
+        except (ValueError, OSError) as exc:
+            self.error(str(exc))
+
+    def reorder(self, direction):
+        selected = self.session.selected.copy()
+        def update(doc):
+            indices = range(len(doc.layers)-2, -1, -1) if direction > 0 else range(1, len(doc.layers))
+            for index in indices:
+                other = index+direction
+                if doc.layers[index].id in selected and doc.layers[other].id not in selected:
+                    doc.layers[index], doc.layers[other] = doc.layers[other], doc.layers[index]
+        self.session.edit('调整图层顺序', update)
+
+    def add_text(self):
+        selected = []
+        self.session.edit('添加文字', lambda doc: selected.append(doc.add_text().id))
+        self.session.selected = set(selected)
+        self.view.sync_document()
+        self.refresh()
+        self.edit_text(selected[0])
+
+    def edit_text(self, layer_id):
+        layer = self.session.document.layer(layer_id)
+        if layer and not layer.locked:
+            self.session.selected = {layer_id}
+            self.view.sync_document()
+            self.refresh()
+            self.text_edit.setFocus()
+            self.text_edit.selectAll()
+            self.scroll.ensureWidgetVisible(self.text_edit)
+
+    def add_images(self, filenames=None, *, background=False, relink=None, new=False):
+        if self.busy:
+            return
+        if not filenames:
+            filenames, _ = QFileDialog.getOpenFileNames(self, '选择本地图片', self.directory('image_directory'), image_filter())
+        if not filenames:
+            return
+        paths = list(filenames[:1] if background or relink or new else filenames)
+        def work():
+            return [(path, *load_image_file(path)) for path in paths]
+        def finish(results):
+            selected = []
+            if new:
+                image = results[0][2]
+                document = CoverDocument(width=image.width(), height=image.height())
+                document.add_image(results[0][1], Path(results[0][0]).name, (image.width(), image.height()), background=True)
+                self.session.reset(document)
+            else:
+                def update(doc):
+                    for path, data, image in results:
+                        if relink:
+                            layer = doc.layer(relink)
+                            layer.asset = doc.add_asset(data, Path(path).name)
+                            selected.append(layer.id)
+                        else:
+                            layer = doc.add_image(data, Path(path).name, (image.width(), image.height()), background=background)
+                            selected.append(layer.id)
+                self.session.edit('更换底图' if background else '重新定位素材' if relink else '添加图片', update)
+                self.session.selected = set(selected)
+                self.view.sync_document()
+            self.settings.setValue('cover/image_directory', str(Path(paths[0]).parent))
+            self.refresh()
+            if new or background:
+                self.view.fit_canvas()
+        self.run_job('读取图片', work, finish)
+
+    def relink_image(self):
+        layer = self.selected_layer()
+        if layer and not layer.locked:
+            self.add_images(relink=layer.id)
+
+    def undo(self):
+        self.flush_text()
+        self.session.undo.undo()
+        self.refresh()
+
+    def redo(self):
+        self.flush_text()
+        self.session.undo.redo()
+        self.refresh()
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.KeyPress:
+            if event.matches(QKeySequence.Undo):
+                self.undo()
+                return True
+            if event.matches(QKeySequence.Redo):
+                self.redo()
+                return True
+            if watched is self.layers and self.layers.state() != QAbstractItemView.EditingState:
+                if event.matches(QKeySequence.Delete):
+                    self.session.delete_selected()
+                    return True
+                if event.modifiers() & Qt.ControlModifier and event.key() == Qt.Key_D:
+                    self.session.duplicate_selected()
+                    return True
+        return super().eventFilter(watched, event)
+
+    def directory(self, key):
+        directory = str(self.settings.value('cover/'+key, ''))
+        if directory and not Path(directory).is_dir():
+            self.status.setText('上次目录已不可用；请在文件窗口选择新目录。')
+            return str(Path.home()/'Pictures')
+        return directory or str(Path.home()/'Pictures')
+
+    def run_job(self, label, function, finished):
+        if self.busy:
+            return False
+        self.busy = True
+        started = time.perf_counter()
+        self.status.setText(label+'…')
+        job = CoverJob(self)
+        self.jobs.add(job)
+        def cleanup():
+            self.busy = False
+            self.jobs.discard(job)
+            job.deleteLater()
+        def success(value):
+            cleanup()
+            elapsed = time.perf_counter()-started
+            self.metrics.append(dict(action=label, elapsed_seconds=elapsed))
+            self.status.setText(f'{label}成功 · {elapsed:.3f} 秒')
+            try:
+                finished(value)
+            except Exception as exc:
+                self.error(str(exc))
+        def failure(message):
+            cleanup()
+            self._close_after_save = False
+            self._after_save = None
+            self.metrics.append(dict(action=label, elapsed_seconds=time.perf_counter()-started, error=message))
+            self.error(label+'失败：'+message)
+        job.finished.connect(success)
+        job.failed.connect(failure)
+        job.start(function)
+        return True
+
+    def error(self, message):
+        self.status.setText(message+'；可更改路径或素材后重试。')
+
+    def maybe_discard(self, continuation=None):
+        if self.busy:
+            self.status.setText('文件操作正在完成，请稍候。')
+            return False
+        if not self.session.dirty:
+            return True
+        choice = QMessageBox.warning(self, '封面有未保存修改', '保存可编辑封面工程后再继续？',
+            QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if choice == QMessageBox.Save:
+            self._after_save = continuation
+            self.save_dialog()
+            return False
+        return choice == QMessageBox.Discard
+
+    def new_document(self):
+        if not self.maybe_discard(self.new_document):
+            return
+        self.session.reset(CoverDocument())
+        self.add_images(background=True, new=True)
+        self.view.fit_canvas()
+
+    def open_dialog(self):
+        if not self.maybe_discard(self.open_dialog):
+            return
+        path, _ = QFileDialog.getOpenFileName(self, '打开可编辑封面', self.directory('project_directory'), '2ByteASR 封面 (*.2bytecover)')
+        if path:
+            self.open_document(path)
+
+    def open_document(self, path):
+        def finish(document):
+            self.session.reset(document, path)
+            self.settings.setValue('cover/project_directory', str(Path(path).parent))
+            self.view.fit_canvas()
+            if document.warnings:
+                self.status.setText('\n'.join(document.warnings))
+        return self.run_job('打开封面工程', lambda: CoverDocument.load(path), finish)
+
+    def save_dialog(self, checked=False, *, save_as=False):
+        path = self.session.filename
+        if save_as or not path:
+            path, _ = QFileDialog.getSaveFileName(self, '保存可编辑封面工程',
+                str(Path(self.directory('project_directory'))/(Path(path).name if path else '我的封面.2bytecover')),
+                '2ByteASR 封面 (*.2bytecover)')
+        if not path:
+            self._close_after_save = False
+            self._after_save = None
+            return False
+        if not path.lower().endswith('.2bytecover'):
+            path += '.2bytecover'
+        return self.save_document(path)
+
+    def save_document(self, path):
+        self.flush_text()
+        snapshot = self.session.document.snapshot()
+        def finish(_):
+            self.session.filename = str(path)
+            self.session.saved_signature = snapshot.signature()
+            if not self.session.dirty:
+                self.session.undo.setClean()
+            self.settings.setValue('cover/project_directory', str(Path(path).parent))
+            self.settings.setValue('cover/last_project', str(path))
+            self.refresh()
+            if self._close_after_save and not self.session.dirty:
+                self._close_after_save = False
+                self.close()
+            elif self._after_save and not self.session.dirty:
+                continuation, self._after_save = self._after_save, None
+                continuation()
+        return self.run_job('保存封面工程', lambda: snapshot.save(path), finish)
+
+    def export_dialog(self):
+        if self.busy:
+            return
+        dialog = QDialog(self)
+        dialog.setWindowTitle('导出封面图片')
+        form = QFormLayout(dialog)
+        format_box = QComboBox()
+        format_box.addItems(['PNG · 保留透明区域', 'JPEG · 合成背景色'])
+        form.addRow('格式', format_box)
+        quality = QSpinBox()
+        quality.setRange(1, 100)
+        quality.setValue(int(self.settings.value('cover/jpeg_quality', 95)))
+        quality.setSuffix(' %')
+        form.addRow('JPEG 质量', quality)
+        color = QColor(self.session.document.jpeg_background)
+        color_button = QPushButton(color.name())
+        def choose():
+            nonlocal color
+            value = QColorDialog.getColor(color, dialog, 'JPEG 背景色')
+            if value.isValid():
+                color = value
+                color_button.setText(color.name())
+        color_button.clicked.connect(choose)
+        form.addRow('JPEG 背景', color_button)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        form.addRow(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        suffix = '.jpg' if format_box.currentIndex() else '.png'
+        path, _ = QFileDialog.getSaveFileName(self, '导出封面图片',
+            str(Path(self.directory('export_directory'))/('我的封面'+suffix)), 'JPEG (*.jpg *.jpeg)' if suffix == '.jpg' else 'PNG (*.png)')
+        if not path:
+            return
+        if Path(path).suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+            path += suffix
+        self.session.edit('JPEG 背景色', lambda doc: setattr(doc, 'jpeg_background', color.name()))
+        self.export_document(path, quality.value())
+
+    def export_document(self, path, quality=95):
+        self.flush_text()
+        snapshot = self.session.document.snapshot()
+        def finish(receipt):
+            self.last_export = receipt['path']
+            self.settings.setValue('cover/export_directory', str(Path(path).parent))
+            self.settings.setValue('cover/jpeg_quality', quality)
+            self.status.setText(f'已导出 {receipt["width"]} × {receipt["height"]} · {Path(path).name}')
+            self.refresh()
+        return self.run_job('导出图片', lambda: export_image(snapshot, path, quality=quality), finish)
+
+    def open_result(self, folder=False):
+        if self.last_export:
+            path = Path(self.last_export)
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(path.parent if folder else path)))
+
+    def reject(self):
+        self.close()
+
+    def closeEvent(self, event):
+        self.flush_text()
+        if self.busy:
+            self.status.setText('文件操作正在完成，请稍候再关闭。')
+            event.ignore()
+            return
+        if self.session.dirty:
+            choice = QMessageBox.warning(self, '封面有未保存修改', '保存可编辑封面工程后关闭？',
+                QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+            if choice == QMessageBox.Cancel:
+                event.ignore()
+                return
+            if choice == QMessageBox.Save:
+                self._close_after_save = True
+                self.save_dialog()
+                event.ignore()
+                return
+        self.settings.setValue('cover/geometry', self.saveGeometry())
+        self.settings.sync()
+        event.accept()

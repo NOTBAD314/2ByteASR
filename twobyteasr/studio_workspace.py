@@ -797,6 +797,14 @@ class StudioWorkspaceBuilder:
                 page.project.studio_state['auto_subtitle_stacking']=bool(checked)
                 page._changed()
         page.auto_stacking_toggle.toggled.connect(toggle_stacking)
+        page.auto_stacking_toggle.setContextMenuPolicy(Qt.CustomContextMenu)
+        def stacking_menu(point):
+            from PySide6.QtWidgets import QMenu
+            from .theme_visual_bounds import start_studio_calibration
+            menu = QMenu(page.auto_stacking_toggle)
+            menu.addAction('测量重叠 HTML 主题装饰…', lambda: start_studio_calibration(page))
+            menu.exec(page.auto_stacking_toggle.mapToGlobal(point))
+        page.auto_stacking_toggle.customContextMenuRequested.connect(stacking_menu)
         def refresh_stacking():
             if not page.project:return
             from .subtitle_stacking import project_stack_layout
@@ -811,6 +819,8 @@ class StudioWorkspaceBuilder:
         page.project_range_bar.layout().insertWidget(0,page.auto_stacking_toggle)
         from .frame_export_ui import install_frame_button
         install_frame_button(page,page.project_range_bar.layout())
+        from .cover_studio import install_cover_button
+        install_cover_button(page,page.project_range_bar.layout())
         timeline_toolbar.setContentsMargins(12, 6, 10, 6)
         timeline_title = QLabel("时间轴")
         timeline_title.setObjectName("sectionTitle")
