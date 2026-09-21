@@ -145,6 +145,8 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    from twobyteasr.offline_audit_io import install as install_offline_audit_io
+    install_offline_audit_io()
     if len(sys.argv) == 3 and sys.argv[1] == '--caption-cli-audit':
         from twobyteasr.caption_cli_audit import main as caption_cli_audit
         return caption_cli_audit(sys.argv[2])

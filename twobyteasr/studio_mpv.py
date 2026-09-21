@@ -118,7 +118,9 @@ def mpv_startup_arguments(
 
 
 def _ipc_pipe_name() -> str:
-    return rf"\\.\pipe\2byteasr-studio-{os.getpid()}-{uuid.uuid4().hex}"
+    from .windows_ipc import in_app_container
+    namespace = 'LOCAL\\' if in_app_container() else ''
+    return rf"\\.\pipe\{namespace}2byteasr-studio-{os.getpid()}-{uuid.uuid4().hex}"
 
 
 class _MpvActorRequest:
