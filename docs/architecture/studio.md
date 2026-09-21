@@ -2,6 +2,8 @@
 
 2026-09-21 封面第二轮：默认入口改为 `CoverWorkbench` / `PhotopeaPane`，官方在线 iframe + 独立 Qt WebEngine profile。外层仅模板、当前帧、PSD、图片导出和快捷标题；字体/PSD/图片以客户端消息桥传入，宿主管理目标与原子落盘。命令 ID/token、文档 source、二进制回传和本地写入共同决定保存完成，加载/故障不自动刷新。`CoverLibrary` 自包含 PSD 模板用稳定 layer ID 槽位，版本资源先写后切元数据，草稿独立双代恢复。见 [ADR0050](../adr/0050-photopea-cover-psd-and-template-ownership.md)。
 
+已在日常888d610交付。原生变换尚未确认时，排队脚本不冻结输入，收到关联begin才禁用编辑，避免用户无法Enter/Esc；多图拖入按放置/图层刷新完成串行继续。窗口变化防抖调整浏览器缩放与官方fitTheArea，并清除旧文字光标造成的浏览器横向滚动，不删改官方DOM/广告/品牌。PSD真实可编辑性与字体替代分别验收；Photopea加载本地字体无需系统安装，外部Photoshop仍需自己的字体。
+
 `CoverEditor` 保留旧 `.2bytecover` 和离线编辑；新底图解锁，旧锁状态不变。八柄以 10 DIP 显示/20 DIP 命中，最近柄优先，角点比例与边柄单轴语义在按下时冻结，一次拖动一次撤销。固定画布只在输出裁切。局部属性、缩略图/锁/显隐和列表拖排替代宽表单。`cover_psd` 用随包 ag-psd 写真实文字/独立像素图层及受支持效果；仅内嵌快照指纹未改变的 PSD 可还原 Qt，外部高级 PSD 留在 Photopea 编辑，不悄悄栅格化。
 
 2026-09-21 主题事件与材质节奏：MotionSpec breathe轨可选 `durationMs`（120..30000），Python ownership和JS调度使用相同微秒边界，暂停子时间线保持真实周期速度，父时钟只seek当前cue容纳的前缀；旧轨不变。见[ADR0049](../adr/0049-real-time-material-cadence.md)。固定非发光木纹/刻槽不强制持续循环；自发光CRT保留扫描。定向动画修订装载当前打包技能并允许相关HTML/MotionSpec变化，使用既有单候选输出预算；当前稿安全/显式CONCEPT承诺仍检查，旧“四对象+无限CSS”不套入GSAP修订。严格仅材质修订继续冻结结构与动作。图审少量帧不能认定连续无闪烁，需同条件连续字区和实际EXE成片。

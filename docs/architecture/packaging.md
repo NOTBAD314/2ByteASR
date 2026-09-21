@@ -1,6 +1,8 @@
 # 打包 / 安装 / 运行环境架构
 
-2026-09-21 封面第二轮待提升：新增 Qt WebEngine 官方 Photopea 运行时、`third_party/cover-psd.cjs`（固定 ag-psd 31.0.2，相关许可证随包）和 `assets/cover-templates` 两份自包含 PSD/缩略图。Node 继续复用应用自带版本，无在线 npm 安装和原生 canvas 依赖。封面 PSD bundle、许可证及模板均纳入 Build Truth 源指纹；官方网页仍需联网，不把打包 WebEngine 解释成 Photopea 离线化。
+2026-09-21 封面第二轮已交付888d610：新增 Qt WebEngine 官方 Photopea 运行时、`third_party/cover-psd.cjs`（固定 ag-psd 31.0.2，相关许可证随包）和 `assets/cover-templates` 两份自包含 PSD/缩略图。Node 继续复用应用自带版本，无在线 npm 安装和原生 canvas 依赖。封面 PSD bundle、许可证及模板均纳入 Build Truth 源指纹；官方网页仍需联网，不把打包 WebEngine 解释成 Photopea 离线化。
+
+实际日常包747输入/736原文件/398编译模块/1spec/4主题资源零差异，SourceSHA f2d16da7a9c8b7d8ec5de8b37f622011b987ce401b7b3e61cf9b100d8bc406a9；EXE13,169,386B/SHA ce517c6a7bf360d2124acdb980f61c7476c6a4004f770961b1f44ee6af81a56b。整包19,039文件/2,069,074,329B，旧e555197完整保存在dist/before-cover-photopea-20260921-e555197/2ByteASR；根启动器未改且实际子进程恢复/模板/导出通过。Photopea联网、缺字体与PSD兼容范围随交付说明保留。
 
 **2026-09-21 当前日常包e555197**：本轮沿用最新437977d封面/隔离功能，新增真实时间材质节奏与主题事件指导20260921.3。独立staged构建后核验727输入/716原文件/391嵌入模块/1spec/4资源零差异；SourceSHA b84289f0d2c2ccd269cade186cd6d3588f8d457970a7130ff061ef1f25d2fc73，EXE13,110,208B/SHA ce06107c230e4e8c68a5feffd7f551acc3691be7fe9a52511eb8bd04e310c513。日常根入口实际子进程分别通过CRT6s/木刻1.5s各23门并完成导出。原437977d完整包在dist/before-theme-event-20260921-437977d，根启动器哈希未改；中间a55a4f6在before-theme-event-final-20260921-a55a4f6。源码dirty只有既存.v2c未跟踪，不含入包。作品及证据见dist/ai-theme-event-delivery-20260921，模型两次截断与实时起播交接边界必须随报告保留，不称生成稳定或播放零时延。
 
