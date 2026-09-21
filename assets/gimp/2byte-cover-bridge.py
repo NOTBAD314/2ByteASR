@@ -73,8 +73,10 @@ class Bridge:
 
     def emit(self, kind, **data):
         self.counter += 1
+        event=dict(session=self.session,token=self.token,event=kind,time=time.time())
+        event.update(data)
         atomic_json(self.root/'events'/f'{self.counter:010d}.json',
-                    dict(session=self.session, token=self.token, event=kind, time=time.time(), **data))
+                    event)
 
     def document(self, key):
         image = self.docs.get(key)
