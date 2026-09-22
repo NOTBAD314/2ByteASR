@@ -66,8 +66,10 @@ class ThemeConceptDialog(QDialog):
             if concept.get('technical_status')=='failed':
                 errors=concept.get('technical_errors',[])
                 categories={e.get('category') for e in errors}
-                reason=('资源不符合支持范围，请修复此稿。' if 'css_url' in categories else
-                    '动画试渲失败，可重试此稿。' if 'runtime_render' in categories else '设计实现未通过检查，可修复此稿。')
+                reason=('设计说明已保存；实现请求被输入预算阻断，尚未发送。' if 'request_too_large' in categories else
+                    '模型实现正文不完整；原响应已保存，可重新完成此实现。' if categories & {'structured_output_truncated','structured_output_reasoning_exhausted','provider_no_body','output_truncated','reasoning_only'} else
+                    '资源不符合支持范围，请修复此稿。' if 'css_url' in categories else
+                    '实际动画试渲未通过；源码与错误帧已保存。' if categories & {'runtime_render','render_validation'} else '源码技术校验未通过，可局部修复此稿。')
                 failure=QLabel(reason);failure.setWordWrap(True);inside.addWidget(failure);choose.setEnabled(False)
                 details=QPlainTextEdit();details.setReadOnly(True);details.setMaximumHeight(135)
                 import json

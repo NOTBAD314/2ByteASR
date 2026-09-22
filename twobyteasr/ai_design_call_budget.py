@@ -16,14 +16,16 @@ def install_acceptance_budget(path):
     lock=threading.Lock()
     def guarded(self,messages,**kwargs):
         operation=kwargs.get('operation_kind','general')
-        bucket=('redo' if kwargs.get('input_scope',{}).get('kind')=='one_full_creative_redo'
-                else 'generation') if operation=='generate' else 'repair'
+        scope=kwargs.get('input_scope',{})
+        kind=scope.get('kind')
+        bucket=('repair' if kind=='render_repair' else
+                'redo' if kind=='one_full_creative_redo' else 'generation') if operation=='generate' else 'repair'
         with lock:
             data=json.loads(path.read_text('utf8')) if path.exists() else dict(limits=dict(generation=12,repair=6),calls=[])
             used=sum(row['bucket']==bucket and row.get('dispatched',True) for row in data['calls'])
             if used>=data['limits'][bucket]:raise ValueError(f'本轮{bucket}调用预算已用完')
             call=dict(id=uuid.uuid4().hex,bucket=bucket,operation=operation,model=self.model,
-                provider=self.provider_id,status='started',started=time.time())
+                provider=self.provider_id,input_scope=scope,status='started',started=time.time())
             data['calls'].append(call);path.parent.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps(data,ensure_ascii=False,indent=2),'utf8')
         started=time.monotonic()

@@ -128,3 +128,39 @@ def test_failure_boundaries_do_not_retry_or_disable_peers(tmp_path,category,stag
     assert len(client.calls)==4
     assert ledger.value['candidate_states']['A']['stage']==stage
     assert all(c.get('technical_status')!='failed' for c in result.concepts[1:])
+
+
+def test_budget_blocked_card_rebuilds_only_its_saved_direction(tmp_path,monkeypatch):
+    from twobyteasr.ai_providers import AIProviderError
+    from twobyteasr.caption_creative_pipeline import retry_saved_candidate
+    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr import authored_preview
+    from twobyteasr.authored_prompt import VERSION
+    rows,directions=fixture()
+    ledger,result=run(tmp_path/'original',Client([directions,
+        AIProviderError('local limit',category='request_too_large'),
+        rows[1]['generated_source'],rows[2]['generated_source']]))
+    peers=copy.deepcopy(ledger.value['candidates'])
+    path=result.concepts[0]['ledger_path']
+    client=Client([rows[0]['generated_source']])
+    monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:
+        SimpleNamespace(provider='deepseek',model='deepseek-v4-pro'))
+    monkeypatch.setattr(GLOBAL_PROVIDER_SERVICE,'client_for_stage',lambda *a:client)
+    renders=[]
+    def render(c,*a,**k):
+        renders.append(c['id'])
+        return dict(motion={'status':'motion_ready'},picture='test.png',full_frame='full.png',elapsed_seconds=1)
+    monkeypatch.setattr(authored_preview,'render_candidate_preview',render)
+    restored=retry_saved_candidate(path,'A',{},ledger_root=tmp_path/'retry',request_id='retry')
+    assert renders==['A'] and len(client.calls)==1
+    assert client.calls[0][1]['input_scope']=={'kind':'one_candidate','candidate_ids':['A']}
+    assert [c['id'] for c in restored.concepts]==['A']
+    assert restored.concepts[0].get('technical_status')!='failed'
+    assert ThemeLedger.open(ledger.root/'ledger.json').value['candidates']==peers
+    child=ThemeLedger.open(path)
+    assert child.value['implementation_retries_by_assembly'][VERSION]==1
+    child.value['implementation_retries_by_assembly'][VERSION]=2;child.save()
+    with pytest.raises(ValueError,match='两次'):
+        retry_saved_candidate(path,'A',{},ledger_root=tmp_path/'extra',request_id='extra')
+    assert len(client.calls)==1

@@ -64,7 +64,7 @@ def direction_schema():
 
 def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_check=None,
                     stage_callback=None,stage_event_callback=None,on_stream_text=None,deadline_seconds=None,
-                    retained=None,image_parts=None,render_candidate=None):
+                    retained=None,image_parts=None,render_candidate=None,only_candidate=None):
     from .caption_creative_pipeline import canonical,digest,ThemeLedger,accept_authored_set,AUTHORED_OUTPUT_SCHEMA
     from .theme_generation_policy import authored_request_budget
     from .structured_output import response_object
@@ -143,6 +143,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
     concepts=[]
     for index,row in enumerate(rows):
         ident=row['id'];check()
+        if only_candidate is not None and ident!=only_candidate:continue
         child=ThemeLedger(ledger.root/'candidates'/ident/'v1',ledger.value['raw_user_prompt'])
         child.value.update(reference_files=copy.deepcopy(ledger.value.get('reference_files',[])),
             creative_context=copy.deepcopy(ledger.value.get('creative_context',{})),parent_ledger=str(ledger.root/'ledger.json'),
@@ -287,7 +288,7 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
         assembled={'candidates':[{k:v for k,v in r.items() if k in AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['required']} for r in rows]}
         path=ledger.root/'provider-assembled.json';path.write_text(canonical(assembled),'utf8')
         ledger.value['raw_response']=dict(path=str(path),sha256=digest(path.read_bytes()),provider=selection.provider,
-            model=selection.model,completed=len(concepts)==3,kind='assembled_stages')
+            model=selection.model,completed=len(concepts)==(1 if only_candidate else 3),kind='assembled_stages')
         ledger.value['candidates']=[copy.deepcopy(r) for r in rows if r.get('generated_source_hash')]
         ledger.value['partial_concepts']=copy.deepcopy(concepts);ledger.save()
         if stage_event_callback:
@@ -301,7 +302,8 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
     ready=sum(c.get('technical_status')!='failed' for c in concepts)
     usable=sum(bool(c.get('motion_preview')) and c.get('technical_status')!='failed' for c in concepts)
     ledger.value.update(status=('ready' if usable else 'render_pending') if ready else 'failed',elapsed_seconds=time.monotonic()-started);ledger.save()
-    return AIWebThemeSuggestion(theme={},source='concepts',message=f'{usable}/3稿有完整动画，{3-ready}稿尚未完成（各稿显示具体阶段）',
+    total=1 if only_candidate else 3
+    return AIWebThemeSuggestion(theme={},source='concepts',message=f'{usable}/{total}稿有完整动画，{total-ready}稿尚未完成（各稿显示具体阶段）',
         request_id=request_id,provider=selection.provider,model=selection.model,
         brief={'raw_user_prompt':ledger.value['raw_user_prompt'],'raw_prompt_hash':ledger.value['raw_prompt_hash'],
                'theme':ledger.value['theme']},concepts=concepts,selected_concept_id='',

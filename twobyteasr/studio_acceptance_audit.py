@@ -34,6 +34,13 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    # Windowed frozen builds have no stderr. Keep a dedicated descriptor alive
+    # for the process lifetime so native faults in an opt-in audit retain stacks.
+    import faulthandler
+    global _audit_fault_stream
+    phase=os.environ.get('TWOBYTEASR_NORMAL_AI_PHASE','audit')
+    _audit_fault_stream=(output/(phase+'-native-fault.log')).open('w',encoding='utf8')
+    faulthandler.enable(file=_audit_fault_stream,all_threads=True)
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None

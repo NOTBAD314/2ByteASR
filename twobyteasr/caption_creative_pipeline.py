@@ -400,6 +400,32 @@ def retry_saved_candidate(path,candidate_id,settings,*,ledger_root,request_id,ca
     from .provider_service import GLOBAL_PROVIDER_SERVICE
     from .authored_repair import provider_callbacks
     prior=ThemeLedger.open(path)
+    if prior.value.get('pipeline') in {'authored-stages-1','authored-stages-2'} and not prior.value.get('raw_response'):
+        # A locally blocked/unfinished source has no JSON to patch. Rebuild
+        # this one implementation from its immutable saved direction instead.
+        from .authored_generation import generate_staged
+        from .authored_prompt import VERSION as assembly_version,assemble
+        from .authored_preview import render_candidate_preview
+        parent=ThemeLedger.open(prior.value['parent_ledger'])
+        if prior.value.get('candidate_id')!=candidate_id:
+            raise ValueError('候选身份不匹配，不能继续其他方向')
+        selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
+        configured=parent.value['provider']
+        if (selection.provider,selection.model)!=(configured['provider'],configured['model']):
+            raise ValueError('继续实现必须使用原Provider与模型')
+        counts=prior.value.setdefault('implementation_retries_by_assembly',{})
+        if counts.get(assembly_version,0)>=2:
+            raise ValueError('当前组装器下此实现已重试两次；请根据具体限制调整后再继续')
+        counts[assembly_version]=counts.get(assembly_version,0)+1;prior.save()
+        ledger=ThemeLedger(ledger_root,parent.value['raw_user_prompt'])
+        ledger.value.update(creative_context=copy.deepcopy(parent.value.get('creative_context',{})),
+            reference_files=copy.deepcopy(parent.value.get('reference_files',[])),
+            resumed_from=dict(ledger=str(path),candidate_id=candidate_id,kind='saved_direction_implementation'))
+        prompt,_=assemble(ledger);ledger.save()
+        return generate_staged(ledger,GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),selection,prompt,settings,
+            request_id=request_id,cancel_check=cancel_check,stage_callback=stage_callback,
+            retained={'directions':parent.value['directions']},only_candidate=candidate_id,
+            render_candidate=render_candidate_preview)
     source=Path(prior.value['raw_response']['path']);raw=source.read_bytes()
     if digest(raw)!=prior.value['raw_response']['sha256']:raise ValueError('原始响应已改变，无法局部重试')
     selection=GLOBAL_PROVIDER_REGISTRY.selection(settings,stage='polish')
