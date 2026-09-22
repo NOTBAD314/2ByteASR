@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-22 本地封面与模板
+
+本轮以用户最新“只保留本地简易编辑”为准，取消 GIMP 选择页；上一轮 `test_cover_gimp_optional.py` 的入口预期被 `test_cover_local_workflow.py` 替代。通过既有隔离 runner 的 8 项本地流程、21 项手柄/PSD/旧模板库、9 项编辑器回归，共 38 项。覆盖三入口、无进程/网页启动、八手柄两种缩放模式及撤销、数值比例、模板完整图层/素材恢复、失去原素材仍可打开、母版不被普通保存覆盖和元数据失败保留。当前帧路由用取帧替身，不冒充新增真实视频解码证据。
+
+warm/plum 编辑器与模板页在 Qt offscreen 下使用现有应用字体渲染并本地查看；不控制桌面、不改显示、不启动 GIMP、不外传图片。独立 0.2.3 候选只做静态 Build Truth 和资源核对，实际屏幕交互待用户：**制作封面 → 当前截图 → 加图并等比缩放 → 保存为模板 → 选择模板 → 保存/导出**。证据位于 `tmp/local-cover-20260922` 和候选父目录 `verification`。以下 GIMP/Photopea/物理显示验收均是历史说明，不是本轮执行要求。
+
 ## 2026-09-22 可选 GIMP 有限验证
 
 遵守本轮用户限制：只用 `scripts/run_isolated_tests.py` 在 tmp/QT_QPA_PLATFORM=offscreen 检查，不运行旧桌面验收矩阵、不启动 GIMP、不改显示/网络/ACL、不外传图。`test_cover_gimp_optional.py` 12 项覆盖三态/选择持久化/失效恢复/专用工作区/显式启动边界/当前帧与待打开文件/文档关联/重连/主题；`test_cover_gimp_library.py` 2 项、`test_cover_editor.py` 9 项、`test_cover_library.py` 与 `test_cover_transform_psd.py` 29 项通过。涉及进程边界的测试使用替身，不冒充真实 GIMP。
