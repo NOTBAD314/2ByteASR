@@ -18,6 +18,20 @@ class FontMetadata:
     units_per_em: int = 1000
     win_ascent: int = 1000
     win_descent: int = 0
+    display_family: str = ''
+    display_style: str = ''
+
+
+def _chinese_name(records, kinds):
+    # Windows Chinese locales first; do not mistake Japanese Kanji for a
+    # Chinese localization. Unicode records may have no locale identifier.
+    languages = {0x804: 0, 0x1004: 1, 0x404: 2, 0xC04: 3, 0x1404: 4}
+    choices = [(languages.get(language, 5), kinds.index(kind), text)
+               for kind, language, text in records if kind in kinds
+               and (language in languages or language == 0)
+               and any('\u3400' <= char <= '\u9fff' for char in text)
+               and not any('\u3040' <= char <= '\u30ff' for char in text)]
+    return min(choices)[2] if choices else ''
 
 
 @lru_cache(maxsize=1024)
@@ -32,7 +46,7 @@ def read_faces(filename: str) -> tuple[FontMetadata, ...]:
         for i in range(u16(offset + 4)):
             at = offset + 12 + i * 16
             tables[data[at:at + 4]] = u32(at + 8)
-        names = {}; aliases = set()
+        names = {}; aliases = set(); localized = []
         start = tables[b'name']; strings = start + u16(start + 4)
         for i in range(u16(start + 2)):
             platform, encoding, language, kind, length, pos = struct.unpack_from('>6H', data, start + 6 + i * 12)
@@ -42,6 +56,7 @@ def read_faces(filename: str) -> tuple[FontMetadata, ...]:
                 text = data[strings + pos:strings + pos + length].decode('utf-16-be' if platform in (0, 3) else 'mac_roman')
             except UnicodeError:
                 continue
+            if platform in (0, 3): localized.append((kind, language, text))
             if kind in (1, 4, 6, 16): aliases.add(text)
             if kind not in names or language == 0x409: names[kind] = text
         faces.append(FontMetadata(str(Path(filename).resolve()), index,
@@ -50,30 +65,47 @@ def read_faces(filename: str) -> tuple[FontMetadata, ...]:
             u16(tables[b'OS/2'] + 4) if b'OS/2' in tables else 400, tuple(sorted(aliases)),
             u16(tables[b'head'] + 18),
             u16(tables[b'OS/2'] + 74) if b'OS/2' in tables else u16(tables[b'hhea'] + 4),
-            u16(tables[b'OS/2'] + 76) if b'OS/2' in tables else -struct.unpack_from('>h', data, tables[b'hhea'] + 6)[0]))
+            u16(tables[b'OS/2'] + 76) if b'OS/2' in tables else -struct.unpack_from('>h', data, tables[b'hhea'] + 6)[0],
+            _chinese_name(localized, (16, 1)) or names.get(16, names.get(1, '')),
+            _chinese_name(localized, (17, 2)) or names.get(17, names.get(2, ''))))
     return tuple(faces)
 
 
-@lru_cache(maxsize=1)
-def local_faces() -> tuple[FontMetadata, ...]:
-    """Bundled bytes first; installed files supply their localized aliases too."""
+def local_font_paths():
+    """Read app, system and per-user font locations; never install fonts."""
     import os
-    paths = list((Path(__file__).resolve().parents[1] / 'assets/fonts').glob('*.otf'))
-    paths += list((Path(__file__).resolve().parents[1] / 'assets/fonts').glob('*.ttf'))
+    root = Path(__file__).resolve().parents[1]
+    directories = [root/'assets/fonts', root/'tools/fonts']
+    paths = []
     if os.name == 'nt':
         import winreg
+        system = Path(os.environ.get('WINDIR', r'C:\Windows'))/'Fonts'
+        user = Path(os.environ.get('LOCALAPPDATA', str(Path.home()/'AppData/Local')))/'Microsoft/Windows/Fonts'
+        directories += [system, user]
         key_path = r'SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts'
         for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
             try:
                 with winreg.OpenKey(hive, key_path) as key:
                     for i in range(winreg.QueryInfoKey(key)[1]):
-                        value = Path(str(winreg.EnumValue(key, i)[1]))
-                        if not value.is_absolute(): value = Path(os.environ.get('WINDIR', r'C:\Windows')) / 'Fonts' / value
-                        paths.append(value)
+                        value = Path(os.path.expandvars(str(winreg.EnumValue(key, i)[1])))
+                        if value.is_absolute():
+                            paths.append(value)
+                        else:
+                            # Per-user registrations can contain just a filename.
+                            paths += [directory/value for directory in
+                                      ((user, system) if hive == winreg.HKEY_CURRENT_USER else (system, user))]
             except OSError:
                 pass
+    files = [path for directory in directories for path in sorted(directory.glob('*'))
+             if path.suffix.lower() in ('.otf', '.ttf', '.ttc', '.otc')]
+    return tuple(dict.fromkeys(files + paths))
+
+
+@lru_cache(maxsize=1)
+def local_faces() -> tuple[FontMetadata, ...]:
+    """Bundled bytes first; installed files supply their localized aliases too."""
     found = []
-    for path in dict.fromkeys(paths):
+    for path in local_font_paths():
         try: found.extend(read_faces(str(path)))
         except (OSError, KeyError, struct.error, ValueError): pass
     return tuple(found)

@@ -321,17 +321,13 @@ class CoverEditor(QDialog):
         self._text_commit_timer.timeout.connect(self.text_changed)
         self.text_edit.textChanged.connect(self._queue_text_change)
         text_form.addRow(self.text_edit)
-        self.font_family = QComboBox()
-        self.font_family.setEditable(True)
-        self.font_family.setInsertPolicy(QComboBox.NoInsert)
-        self.font_family.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
-        self.font_family.setMinimumContentsLength(10)
+        from .cover_font_picker import FontFamilyCombo
         from .font_metadata import local_faces
         self.font_faces = local_faces()
-        for family in sorted({face.family for face in self.font_faces}, key=str.casefold):
-            self.font_family.addItem(family)
+        self.font_family = FontFamilyCombo(self.font_faces)
         self.font_family.activated.connect(self.choose_font)
         self.font_family.lineEdit().editingFinished.connect(self.choose_font)
+        self.font_family.completer().activated[str].connect(self.choose_font_completion)
         text_form.addRow('字体', self.font_family)
         self.font_weight = QComboBox()
         self.font_weight.activated.connect(self.choose_weight)
@@ -473,10 +469,11 @@ class CoverEditor(QDialog):
             if layer.kind == 'text':
                 if self.text_edit.toPlainText() != layer.text:
                     self.text_edit.setPlainText(layer.text)
-                self.font_family.setCurrentText(layer.style.get('family', 'Source Han Sans SC'))
+                self.font_family.show_family(layer.style.get('family', 'Source Han Sans SC'))
                 self.refresh_weights(layer)
                 _, warning, face = text_font(layer.style)
-                self.font_warning.setText(warning or f'{face.style} · {face.weight}')
+                from .cover_font_picker import style_label
+                self.font_warning.setText(warning or f'{face.display_family or face.family} · {style_label(face.display_style or face.style)} · {face.weight}')
                 for key, box in self.text_numbers.items():
                     box.setValue(float(layer.style.get(key, 0)))
                 for key, button in self.color_buttons.items():
@@ -517,7 +514,8 @@ class CoverEditor(QDialog):
         requested = (int(layer.style.get('weight', 900)), layer.style.get('font_style', 'Heavy'))
         self.font_weight.clear()
         for weight, style in sorted(values):
-            self.font_weight.addItem(f'{style} · {weight}', (weight, style))
+            from .cover_font_picker import style_label
+            self.font_weight.addItem(f'{style_label(style)} · {weight}', (weight, style))
         if requested not in values:
             self.font_weight.addItem(f'缺失 · {requested[1]} / {requested[0]}', requested)
         self.font_weight.setCurrentIndex(max(0, self.font_weight.findData(requested)))
@@ -589,9 +587,12 @@ class CoverEditor(QDialog):
 
     def choose_font(self):
         layer = self.selected_layer()
-        if self._refreshing or not layer:
+        if self._refreshing or not layer or layer.kind != 'text' or layer.locked:
             return
-        family = self.font_family.currentText()
+        family = self.font_family.family()
+        if not family:
+            self.font_family.show_family(layer.style.get('family', 'Source Han Sans SC'))
+            return
         matches = [face for face in self.font_faces if family.casefold() in {a.casefold() for a in face.aliases}]
         def update(doc):
             style = doc.layer(layer.id).style
@@ -600,6 +601,11 @@ class CoverEditor(QDialog):
                 face = min(matches, key=lambda f: abs(f.weight-int(style.get('weight', 900))))
                 style.update(weight=face.weight, font_style=face.style)
         self.session.edit('选择字体', update)
+        self.font_family.show_family(self.session.document.layer(layer.id).style['family'])
+
+    def choose_font_completion(self, name):
+        self.font_family.setEditText(name)
+        self.choose_font()
 
     def choose_weight(self):
         layer = self.selected_layer()

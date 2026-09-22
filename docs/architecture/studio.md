@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-22 字体后续：`font_metadata` 合并应用字体、Windows系统/用户目录和注册路径，识别集合字面；name表的中文family/style作为独立显示字段，canonical身份与别名保持兼容。`cover_font_picker` 优先中文标签、中英文搜索，存储仍用canonical family/style；空查询不会写入缺失字体。封面渲染只在进程内载入当前字体文件，不安装系统字体。`--cover-font-self-test` 仅在显式tmp隔离下运行offscreen字体/模板/PNG校验，用于冻结包和根入口核对。
+
 2026-09-22 后续用户反馈：封面回归 **仅本地编辑**。`StudioCoverController` 的三项菜单为当前截图、新建封面、选择模板，直接创建 `CoverEditor`，不同新帧不覆盖已有窗口未保存内容；`cover_workbench` 仅保留本地编辑器别名。`LocalCoverLibrary` 复用 `.2bytecover` v1保存完整图层/素材/几何和PNG缩略图，加载是新文档副本、文件目标为空。原PSD/XCF数据不迁移；XCF母版不会以旧PSD冒充当前模板。图片等比开关控制全部手柄及数值，边柄缩放固定对侧中点；文字排版框语义不变。见[ADR0053](../adr/0053-local-only-cover-templates.md)。下述GIMP选择页是上一候选历史，不是最新产品入口。
 
 2026-09-22 可选 GIMP：`cover_workbench.CoverWorkbench` 现在是无启动副作用的编辑方式入口；仅显式使用才创建原 `cover_gimp_workbench` 和 `GimpSession`。冻结帧、待打开路径由入口持有，直接传入选定编辑器；重连已有会话时仍创建此次传入的新帧文档。`cover_gimp_runtime` 只读版本/资源检测，配置可用、检测未选择、不可用三态分开。精简 toolrc/sessionrc 写入按运行时区分的应用专用目录，字体加载亦沿用此目录；主题使用现有深浅色，完整工具下次启动可恢复。文档身份/保存回执/模板/草稿桥接不变。见 [ADR0052](../adr/0052-optional-gimp-cover-runtime.md)。本轮仅离屏验证宿主，实际原生图形流程待用户检查。以下 9 月 21 日条目是旧候选/日常包历史。

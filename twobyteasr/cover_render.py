@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import OrderedDict
+from functools import lru_cache
 import json
 import math
 from pathlib import Path
@@ -45,10 +46,19 @@ def image_filter():
     return '图片 ('+' '.join('*.'+fmt for fmt in supported)+')'
 
 
+@lru_cache(maxsize=512)
+def _load_font_file(filename):
+    # Register only the selected face in this application, including fonts
+    # discovered in local directories but not registered system-wide.
+    from PySide6.QtGui import QFontDatabase
+    return QFontDatabase.addApplicationFont(filename)
+
+
 def text_font(style):
     from .font_metadata import resolve_local_face
     face, warning = resolve_local_face(str(style.get('family', 'Source Han Sans SC')),
                                       int(style.get('weight', 900)), str(style.get('font_style', '')))
+    _load_font_file(face.file)
     font = QFont(face.family)
     font.setStyleName(face.style)
     font.setWeight(QFont.Weight(face.weight))
