@@ -110,7 +110,8 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         from .authored_prompt import compose
         contract,_,_=text.partition('\n')
         text,assembly=compose(dict(step_contract=contract,diagnostics=dict(parent_request_id=parent_request_id,
-            repair_request_id=repair_id,**compact_patch_context(issues))),schema=schema)
+            repair_request_id=repair_id,**compact_patch_context(issues))))
+        assembly['schema_argument']=compose({'schema':schema})[1]['components']['schema']
         raw=complete(repair_id,[{'role':'user','content':text}],_assembly=assembly,timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
             operation_kind='numeric_patch' if numeric else 'local_patch',
             input_scope={'allowed_paths':[issue['path'] for issue in issues],'kind':'validator_owned_leaves_and_css_values'},cancel_check=cancel_check)
@@ -145,7 +146,8 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         editable=compact_brief.pop('original_candidate')
         editable['generated_source']=authoring_source(editable['generated_source'])
         text,assembly=compose(dict(step_contract=text.partition('\n')[0],
-            current_candidate=editable,diagnostics=compact_brief),schema=schema)
+            current_candidate=editable,diagnostics=compact_brief))
+        assembly['schema_argument']=compose({'schema':schema})[1]['components']['schema']
         raw=complete(repair_id,[{'role':'user','content':text}],_assembly=assembly,timeout=seconds(180,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
                 'allowed_paths':brief['allowed_paths'],'other_candidates':'not sent'},cancel_check=cancel_check)

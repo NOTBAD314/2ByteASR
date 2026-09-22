@@ -28,7 +28,7 @@ _SOURCE_EXTENSIONS = {
     ".ts",
     ".tsx",
 }
-_SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/", "assets/cover-templates/", "assets/gimp/")
+_SOURCE_ROOTS = ("packaging/", "scripts/", "twobyteasr/", "assets/cover-templates/", "assets/gimp/", "assets/theme-examples/")
 _SOURCE_FILES = {
     "assets/gimp/cover-sessionrc",
     "third_party/cover-psd.cjs",
