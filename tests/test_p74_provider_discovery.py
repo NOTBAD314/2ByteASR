@@ -38,16 +38,16 @@ def test_openai_model_discovery_uses_cache_and_refreshes(monkeypatch):
 
     monkeypatch.setattr(
         "twobyteasr.ai_providers.get_cached_models",
-        lambda provider, base_url: cache.get((provider, base_url)),
+        lambda provider, base_url, **kwargs: cache.get((provider, base_url)),
     )
     monkeypatch.setattr(
         "twobyteasr.ai_providers.fetch_openai_compatible_models",
-        lambda base_url, api_key, timeout: fetches.append((base_url, api_key, timeout))
+        lambda base_url, api_key, timeout, **kwargs: fetches.append((base_url, api_key, timeout))
         or ["fresh-b", "fresh-a"],
     )
     monkeypatch.setattr(
         "twobyteasr.ai_providers.set_cached_models",
-        lambda provider, base_url, models: cache.__setitem__((provider, base_url), list(models)),
+        lambda provider, base_url, models, **kwargs: cache.__setitem__((provider, base_url), list(models)),
     )
     provider = OpenAICompatibleProvider(_endpoint())
 

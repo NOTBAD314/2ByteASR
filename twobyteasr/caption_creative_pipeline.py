@@ -453,8 +453,11 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         configured=prior.value.get('provider',{})
         if (selection.provider,selection.model)!=(configured.get('provider'),configured.get('model')):
             raise ValueError('请选择此草稿原来的Provider与模型，不能静默切换')
-        resume_count=int(prior.value.get('explicit_resume_count',0))+1
+        from .authored_prompt import VERSION as assembly_version
+        resume_counts=prior.value.setdefault('resume_counts_by_assembly',{})
+        resume_count=int(resume_counts.get(assembly_version,0))+1
         if resume_count>2:raise ValueError('此任务已达到两次继续上限，请保留诊断后定向修改')
+        resume_counts[assembly_version]=resume_count
         prior.value['explicit_resume_count']=resume_count;prior.save()
         retained={}
         for row in prior.value.get('candidates',[]):
@@ -465,7 +468,9 @@ def resume_saved_response(path,project,cue_id,settings,*,ledger_root,request_id,
         ledger.value.update(creative_context=copy.deepcopy(prior.value.get('creative_context',{})),
             reference_files=copy.deepcopy(prior.value.get('reference_files',[])),
             explicit_resume_count=resume_count,resumed_from={'ledger':str(path),'kind':'explicit_completed_stage_reuse'})
-        prompt=(prior.root/'provider-prompt.txt').read_text('utf8')
+        # Current assembler rebuilds from the saved intent and latest contracts.
+        from .authored_prompt import assemble
+        prompt, _ = assemble(ledger)
         (ledger.root/'provider-prompt.txt').write_text(prompt,'utf8')
         ledger.save()
         return generate_staged(ledger,GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish'),selection,prompt,settings,

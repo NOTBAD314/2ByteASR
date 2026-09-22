@@ -422,7 +422,7 @@ def models_url(base_url: str) -> str:
             base = base[: -len(suffix)].rstrip("/")
             break
     path = urlsplit(base).path.rstrip("/").lower()
-    complete_mount = path.endswith("/v1") or path.endswith("/openai")
+    complete_mount = bool(path)
     return f"{base}/models" if complete_mount else f"{base}/v1/models"
 
 
@@ -479,16 +479,32 @@ _discovered_service_models = {}
 _discovered_service_lock = threading.Lock()
 
 
-def cache_service_models(service_id: str, models) -> None:
+def _service_discovery_identity(service_id, settings=None):
+    from .model_discovery import identity
+    spec=AI_SERVICE_SPECS.get(service_id,AI_SERVICE_SPECS['custom'])
+    profile=normalize_provider_profile(get_provider_profiles(settings or {}).get(service_id,{}))
+    base=profile.get('base_url') or spec.get('base_url','')
+    key=read_api_key(spec['provider'],base)[0] if spec['transport']=='openai_compatible' else ''
+    for prefix in ('polish','group'):
+        values=(settings or {}).get('models',{})
+        if (values.get(prefix+'_provider')==spec['provider']
+                and normalize_base_url(values.get(prefix+'_base_url',''))==normalize_base_url(base)
+                and values.get(prefix+'_api_key')):
+            key=values[prefix+'_api_key']
+    return identity(service_id,base,key)
+
+
+def cache_service_models(service_id: str, models, *, settings=None) -> None:
     values=tuple(dict.fromkeys(str(item).strip() for item in models if str(item).strip()))
     if values:
         with _discovered_service_lock:
-            _discovered_service_models[str(service_id)] = (values,time.time())
+            _discovered_service_models[_service_discovery_identity(service_id,settings)] = (values,time.time())
 
 
-def discovered_service_models(service_id: str):
+def discovered_service_models(service_id: str, settings=None):
     with _discovered_service_lock:
-        return _discovered_service_models.get(str(service_id), ((),0.0))
+        hit=_discovered_service_models.get(_service_discovery_identity(service_id,settings), ((),0.0))
+        return hit if time.time()-hit[1]<300 else ((),0.0)
 
 
 def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
@@ -504,9 +520,9 @@ def service_model_catalog(settings: dict, service_id: str) -> tuple[str, ...]:
     profile = normalize_provider_profile(profiles.get(service_id, {}))
     values: list[str] = []
     configured = profile.get("model", "")
-    if configured and not _model_is_cross_provider(service_id, configured) and not model_is_retired(configured):
+    if configured:
         values.append(configured)
-    discovered, _ = discovered_service_models(service_id)
+    discovered, _ = discovered_service_models(service_id,settings)
     values.extend(discovered or tuple(str(item).strip() for item in spec.get("models", ()) if str(item).strip()))
     default = str(spec.get("model") or "").strip()
     if not discovered and default and not _model_is_cross_provider(service_id, default):
@@ -573,8 +589,6 @@ def resolved_service_values(settings: dict, service_id: str) -> dict:
     model = (
         configured_model
         if configured_model
-        and not _model_is_cross_provider(service_id, configured_model)
-        and not model_is_retired(configured_model)
         else ""
     )
     model = model or (str(spec.get("model") or "") if str(spec.get("transport")) != "openai_compatible"
@@ -753,10 +767,6 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     provider = str(models.get(f"{prefix}_provider", "bailian") or "bailian")
     base_url = normalize_base_url(models.get(f"{prefix}_base_url", ""))
     model = str(models.get(f"{prefix}_model", "") or "").strip()
-    if model_is_retired(model):
-        # 平铺字段也可能残留已下线模型（历史保存值）。运行时绝不允许拨号
-        # 墓碑模型：清空让后续 active-profile 解析回落到默认/可用模型。
-        model = ""
     protocol = str(models.get(f"{prefix}_protocol", "auto") or "auto").strip()
     if protocol == "auto":
         protocol = "responses" if provider == "openai" else "openai_compatible_chat"
@@ -790,7 +800,7 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     if str(AI_SERVICE_SPECS.get(active_id,{}).get('transport') or '').endswith('_cli') and (stage=='polish' or unified_model):
         return {'provider':provider,'model':model,'base_url':'','protocol':protocol,'url':'',
                 'api_key':'','key_source':'CLI manages account'}
-    api_key, key_source = read_scoped_api_key(provider, base_url)
+    api_key, key_source = ((ephemeral_key, '当前输入') if ephemeral_key else read_scoped_api_key(provider, base_url))
     if not api_key and provider in {"bailian", "dashscope"}:
         api_key, key_source = resolve_api_key(credential_stage)
     if not api_key and ephemeral_key:
@@ -1059,81 +1069,19 @@ def _is_loopback_host(hostname: str | None) -> bool:
 # OpenAI-compatible /v1/models fetch + small process cache (P0-4)
 # ------------------------------------------------------------------
 
-# In-memory cache: key -> (list[str], timestamp)
-_models_cache: dict[tuple[str, str], tuple[list[str], float]] = {}
+def fetch_openai_compatible_models(base_url: str, api_key: str, *, timeout: float = 12.0, provider='custom', refresh=True) -> list[str]:
+    from .model_discovery import discover
+    return [r['id'] for r in discover(provider, base_url, api_key, timeout=timeout, force=refresh)['records']]
 
 
-def _cache_key(provider: str, base_url: str) -> tuple[str, str]:
-    p = str(provider or "custom").strip().lower()
-    b = normalize_base_url(base_url or "")
-    return (p, b)
+def get_cached_models(provider: str, base_url: str, *, max_age=300.0, api_key=''):
+    from .model_discovery import cached
+    hit=cached(provider,base_url,api_key,max_age=max_age)
+    return [r['id'] for r in hit['records']] if hit else None
 
 
-def fetch_openai_compatible_models(base_url: str, api_key: str, *, timeout: float = 12.0) -> list[str]:
-    """Fetch model ids from an OpenAI-compatible endpoint.
-
-    Tries GET {base}/v1/models with Authorization: Bearer.
-    Returns a sorted unique list of ids. Raises on hard failure so caller can fallback.
-    """
-    import time as _time
-    import requests as _requests
-
-    base = normalize_base_url(base_url or "")
-    if not base:
-        raise RuntimeError("请先填写 API 地址")
-    url = models_url(base)
-    headers = {}
-    k = str(api_key or "").strip()
-    if k:
-        headers["Authorization"] = f"Bearer {k}"
-    # Some vendors accept without key for public listing; still send if we have one.
-    resp = _requests.get(url, headers=headers, timeout=timeout)
-    resp.raise_for_status()
-    data = resp.json() if resp.content else {}
-    ids: list[str] = []
-    # OpenAI style: {"object":"list","data":[{"id":"..."}, ...]}
-    for item in (data.get("data") or []):
-        mid = None
-        if isinstance(item, dict):
-            mid = item.get("id") or item.get("model") or item.get("name")
-        elif isinstance(item, str):
-            mid = item
-        if mid:
-            ids.append(str(mid).strip())
-    ids = sorted(set(i for i in ids if i))
-    if not ids:
-        # Some vendors return {"models":[{"id":...}]} or a bare list
-        for item in (data.get("models") or data.get("result") or []):
-            mid = None
-            if isinstance(item, dict):
-                mid = item.get("id") or item.get("model") or item.get("name")
-            elif isinstance(item, str):
-                mid = item
-            if mid:
-                ids.append(str(mid).strip())
-        ids = sorted(set(i for i in ids if i))
-    if not ids:
-        raise RuntimeError("服务端未返回可用模型列表")
-    # update cache
-    ck = _cache_key("", base)
-    _models_cache[ck] = (ids, _time.time())
-    return ids
-
-
-def get_cached_models(provider: str, base_url: str, *, max_age: float = 300.0) -> list[str] | None:
-    """Return cached list if fresh, else None."""
-    import time as _time
-    ck = _cache_key(provider, base_url)
-    hit = _models_cache.get(ck)
-    if not hit:
-        return None
-    lst, ts = hit
-    if (_time.time() - ts) <= max_age and lst:
-        return list(lst)
-    return None
-
-
-def set_cached_models(provider: str, base_url: str, models: list[str]) -> None:
-    import time as _time
-    ck = _cache_key(provider, base_url)
-    _models_cache[ck] = (list(models or []), _time.time())
+def set_cached_models(provider: str, base_url: str, models: list[str], *, api_key=''):
+    from .model_discovery import cached,remember
+    hit=cached(provider,base_url,api_key)
+    old={r['id']:r for r in (hit or {}).get('records',[])}
+    remember(provider,base_url,api_key,[old.get(mid,{'id':mid}) for mid in models])

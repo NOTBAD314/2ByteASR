@@ -1711,12 +1711,16 @@ class EndpointEditor(QFrame):
         # 用户手动改选模型即视为对"重新选择"警告的回应；保存后旧值移除。
         self.model.currentTextChanged.connect(lambda *_: self.model_warning.hide())
         for signal in (
-            self.base_url.textChanged,
-            self.key.textChanged,
+            self.base_url.editingFinished,
+            self.key.editingFinished,
             self.protocol.currentIndexChanged,
             self.service.currentIndexChanged,
         ):
             signal.connect(self._queue_model_discovery)
+        self._discovery_pending = False
+        self.base_url.textChanged.connect(self._invalidate_model_discovery)
+        self.key.textChanged.connect(self._invalidate_model_discovery)
+        self._queue_model_discovery()
         self.refresh_theme_palette()
 
     def _refresh_model_retirement_warning(self, service_id: str = "") -> None:
@@ -1974,9 +1978,34 @@ class EndpointEditor(QFrame):
         overlay["models"][f"{self.stage}_protocol"] = values["protocol"]
         overlay["models"][f"{self.stage}_model"] = values["model"]
         overlay["models"][f"{self.stage}_base_url"] = values["base_url"]
+        update_active_profile(overlay, stage=self.stage, base_url=values['base_url'],
+                              model=values['model'], protocol=values['protocol'])
         # Ephemeral only: persist_ai_configuration never serializes this key.
         overlay["models"][f"{self.stage}_api_key"] = values["key"]
         return overlay
+
+    def _model_discovery_identity(self):
+        from .model_discovery import identity
+        values=self.values()
+        key=values['key'] or read_api_key(values['provider'],values['base_url'])[0]
+        return identity(values['provider'], values['base_url'], key)+(values['service'],values['protocol'])
+
+    def _invalidate_model_discovery(self, *_):
+        self._model_discovery_timer.stop()
+        if self._model_discovery_running():
+            self._model_discovery_worker.requestInterruption()
+        # Edits invalidate old callbacks immediately; only editingFinished
+        # or an explicit refresh initiates network traffic.
+
+    def _model_discovery_done(self, worker):
+        if self._model_discovery_worker is worker:
+            self._model_discovery_worker=None
+            self.discover_models_button.setText('刷新模型')
+            self.discover_models_button.setEnabled(True)
+            if self._discovery_pending:
+                self._discovery_pending=False
+                self._queue_model_discovery()
+        worker.deleteLater()
 
     def _queue_model_discovery(self, *_args) -> None:
         if not hasattr(self, "_model_discovery_timer"):
@@ -1998,6 +2027,7 @@ class EndpointEditor(QFrame):
 
     def discover_models(self, *, refresh: bool = False) -> None:
         if self._model_discovery_running():
+            self._discovery_pending=True
             return
         values = self.values()
         if not supports_model_discovery(values.get("service", "custom")):
@@ -2020,9 +2050,12 @@ class EndpointEditor(QFrame):
             parent=self,
         )
         self._model_discovery_worker = worker
-        worker.succeeded.connect(self._model_discovery_succeeded)
-        worker.failed.connect(self._model_discovery_failed)
-        worker.finished.connect(lambda: self.discover_models_button.setText("刷新模型"))
+        scope=self._model_discovery_identity()
+        worker.succeeded.connect(lambda models: self._model_discovery_succeeded(models)
+            if scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
+        worker.failed.connect(lambda message: self._model_discovery_failed(message)
+            if scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
+        worker.finished.connect(lambda:self._model_discovery_done(worker))
         worker.start()
 
     def cancel_model_discovery(self) -> None:
@@ -2041,8 +2074,9 @@ class EndpointEditor(QFrame):
             # 刷新列表绝不悄悄改选择：saved model 仍存在 → 原样保留；
             # 已不存在 → 保留文本但明确提示需要确认（Test 3/4）。
             self.model.setCurrentText(current)
-        elif models:
-            self.model.setCurrentIndex(0)
+        else:
+            self.model.setCurrentIndex(-1)
+            self.model.setEditText('')
         self.model.blockSignals(False)
         self._refresh_model_retirement_warning()
         self.discover_models_button.setEnabled(True)
@@ -2057,7 +2091,6 @@ class EndpointEditor(QFrame):
             self.status.setText(f"已发现 {len(models)} 个模型 · 可搜索选择或手动输入")
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
-        self.model.showPopup()
 
     def _model_discovery_failed(self, message: str) -> None:
         self.discover_models_button.setEnabled(True)

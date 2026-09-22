@@ -572,7 +572,7 @@ class ProviderService:
         runtime.health = ProviderHealth(state, status.message, time.monotonic(), tuple(status.models))
         if status.models:
             from .llm_config import active_service_values, cache_service_models
-            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models)
+            cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),status.models,settings=dict(settings))
         self._record(runtime, "health", {
             "status": state.value,
             "total_ms": round((time.monotonic() - started) * 1000.0, 3),
@@ -669,7 +669,7 @@ class ProviderService:
             tuple(models),
         )
         from .llm_config import active_service_values, cache_service_models
-        cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models)
+        cache_service_models(active_service_values(dict(settings),stage=stage).get('service'),models,settings=dict(settings))
         self._record(runtime, "model_discovery", {
             "status": "OK",
             "model_count": len(models),
@@ -706,13 +706,20 @@ class ProviderService:
         # HTTP readiness probe performed by _execute. Adapters repeat the
         # deterministic check at their own direct-call boundary.
         if kwargs.get('operation_kind') is not None:
+            from .llm_config import endpoint_from_settings
+            from .model_discovery import model_limits
+            endpoint=endpoint_from_settings(dict(settings),stage)
+            kwargs['_model_limits']=model_limits(endpoint.get('provider',''),endpoint.get('base_url',''),
+                endpoint.get('api_key',''),endpoint.get('model',''))
             from .provider_input_budget import prepare_input,InputBudgetError
             try:
                 prepare_input(messages,schema=schema or kwargs.get('json_schema'),max_tokens=kwargs.get('max_tokens',3500),
                     operation=kwargs['operation_kind'],scope=kwargs.get('input_scope'),
-                    crops=kwargs.get('image_crops'),comparison=bool(kwargs.get('image_comparison')))
+                    crops=kwargs.get('image_crops'),comparison=bool(kwargs.get('image_comparison')),
+                    model_limits=kwargs.get('_model_limits'),user_limits=kwargs.get('_user_limits'))
             except InputBudgetError as exc:
-                raise AIProviderError(str(exc),category='request_too_large') from exc
+                error=AIProviderError(str(exc),category='request_too_large');error.report=exc.report
+                raise error from exc
         runtime = self._runtime_for(settings, stage, sender)
         request_id = uuid.uuid4().hex
         policy = kwargs.get("_timeout_policy")

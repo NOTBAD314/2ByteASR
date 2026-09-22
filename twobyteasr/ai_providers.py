@@ -192,6 +192,10 @@ class OpenAICompatibleProvider(AIProvider):
         self._sender = sender or post_chat_completion
         self._validation_cache: tuple[float, ProviderStatus] | None = None
 
+    def runtime_capabilities(self):
+        from .model_discovery import capabilities
+        return capabilities(self.provider_id,self.endpoint.get('base_url',''),self.endpoint.get('api_key',''),self.model)
+
     def structured_output_mode(self) -> StructuredOutputMode:
         protocol = str(self.endpoint.get("protocol") or "openai_compatible_chat")
         if protocol == "responses":
@@ -260,23 +264,23 @@ class OpenAICompatibleProvider(AIProvider):
         provider = str(self.endpoint.get("provider") or "custom")
         base_url = str(self.endpoint.get("base_url") or "")
         if not refresh:
-            cached = get_cached_models(provider, base_url)
+            cached = get_cached_models(provider, base_url, api_key=str(self.endpoint.get("api_key") or ""))
             if cached:
                 return tuple(cached)
         try:
             models = fetch_openai_compatible_models(
                 base_url,
                 str(self.endpoint.get("api_key") or ""),
-                timeout=max(0.1, float(timeout)),
+                timeout=max(0.1, float(timeout)), provider=provider, refresh=refresh,
             )
         except Exception as exc:
             raise AIProviderError(
                 f"无法自动获取模型列表：{exc}。可继续手动输入模型 ID。",
-                category="model_discovery",
+                category=getattr(exc,"category","model_discovery"),
             ) from exc
         if _cancelled(cancel_check):
             raise AIProviderError("模型发现已取消。", category="cancelled")
-        set_cached_models(provider, base_url, list(models))
+        set_cached_models(provider, base_url, list(models), api_key=str(self.endpoint.get("api_key") or ""))
         return tuple(models)
 
     def complete(self, messages, *, max_tokens=3500, temperature=0.2, timeout=120.0,
@@ -289,6 +293,11 @@ class OpenAICompatibleProvider(AIProvider):
         design_thinking=(operation=='generate' and isinstance(scope,dict)
             and scope.get('kind') in {'three_new_candidates','one_full_creative_redo','design_directions','one_candidate','render_repair'}
             and self.endpoint.get('provider')=='deepseek')
+        # The design is already checkpointed for implementation/repair. On the
+        # documented official DeepSeek endpoint, reserve completion for source
+        # instead of repeating the design reasoning that exhausted 32K before.
+        if isinstance(scope,dict) and scope.get('kind') in {'one_candidate','render_repair'}:
+            design_thinking=False
         crops=kwargs.pop('image_crops',None)
         comparison=kwargs.pop('image_comparison',False)
         search=kwargs.pop('enable_search',False)
@@ -296,12 +305,18 @@ class OpenAICompatibleProvider(AIProvider):
             raise AIProviderError('当前 HTTP Provider 未验证联网检索能力。',category='unsupported_search')
         if operation is not None:
             from .provider_input_budget import prepare_input,InputBudgetError
+            from .model_discovery import model_limits
+            limits=kwargs.pop('_model_limits',None)
+            if limits is None:
+                limits=model_limits(self.provider_id,self.endpoint.get('base_url',''),self.endpoint.get('api_key',''),self.model)
             try:
                 messages,budget=prepare_input(messages,schema=json_schema,max_tokens=max_tokens,
-                    operation=operation,scope=scope,crops=crops,comparison=comparison)
+                    operation=operation,scope=scope,crops=crops,comparison=comparison,
+                    model_limits=limits,user_limits=kwargs.pop('_user_limits',None))
             except InputBudgetError as exc:
                 self.last_timings={'request_budget':exc.report}
-                raise AIProviderError(str(exc),category='request_too_large') from exc
+                error=AIProviderError(str(exc),category='request_too_large');error.report=exc.report
+                raise error from exc
             self.last_timings={'request_budget':budget}
         # Interactive stages pass on_stream_event; HTTP transports now try a
         # real SSE stream first (deltas to the console + stall heartbeat) and

@@ -450,7 +450,7 @@ class StudioAIFlowMixin:
         model.blockSignals(False)
         self._commit_ai_design_provider_selection(persist=True, provider_changed=True)
         self._refresh_ai_design_provider_summary()
-        self._start_ai_provider_probe(service_id)
+        self._start_ai_provider_probe(service_id,refresh_models=True)
 
     def _ai_design_model_changed(self, _value: str = "") -> None:
         self._commit_ai_design_provider_selection(persist=True)
@@ -482,7 +482,7 @@ class StudioAIFlowMixin:
         client=provider_for_stage(settings,"polish")
         cached=getattr(client,"cached_health",lambda:None)()
         from .llm_config import discovered_service_models
-        discovered,stamp=discovered_service_models(service_id)
+        discovered,stamp=discovered_service_models(service_id,self.runtime_settings)
         self._merge_discovered_models(service_id,discovered)
         age=time.monotonic()-cached.checked_monotonic if cached else float('inf')
         ready=cached is not None and str(getattr(cached.state,"value",cached.state))=="READY"

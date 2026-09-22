@@ -12,7 +12,7 @@ import math
 import re
 import subprocess
 import threading
-from dataclasses import dataclass,asdict
+from dataclasses import dataclass,asdict,replace
 
 
 @dataclass(frozen=True)
@@ -74,9 +74,27 @@ def measure(messages,schema,max_tokens,operation,images,scope=None):
         source_scope=scope or {'kind':'full_request' if operation in ('general','generate') else 'unspecified'})
 
 
-def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general', scope=None, crops=None, comparison=False):
+def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general', scope=None, crops=None, comparison=False,
+                  model_limits=None, user_limits=None):
     if operation not in POLICIES:raise ValueError('Unknown input operation: '+str(operation))
     policy=POLICIES[operation]
+    default_policy=policy
+    known=model_limits or {}
+    hard=user_limits or {}
+    def positive(values,key,fallback):
+        value=values.get(key)
+        return value if isinstance(value,int) and not isinstance(value,bool) and value>0 else fallback
+    context=min(policy.context_tokens,positive(known,'context_tokens',policy.context_tokens),
+                positive(hard,'context_tokens',policy.context_tokens))
+    # Application input allocation is soft only when the selected endpoint has
+    # reported its context. Unknown/other-model capabilities never lift it.
+    verified_context=bool(known.get('source') and positive(known,'context_tokens',0))
+    available=max(0,context-int(max_tokens)-1024)
+    inputs=available if verified_context else min(policy.input_tokens,available)
+    inputs=min(inputs,positive(known,'input_tokens',inputs),positive(hard,'input_tokens',inputs))
+    policy=replace(policy,input_tokens=inputs,context_tokens=context,
+        output_tokens=min(policy.output_tokens,positive(known,'output_tokens',policy.output_tokens),
+                          positive(hard,'output_tokens',policy.output_tokens)))
     source_images=sum(block.get('type')=='image_url' for message in messages
         for block in (message.get('content') if isinstance(message.get('content'),list) else []))
     max_images=2 if comparison and operation in ('local_patch','visual_feedback') else policy.images
@@ -121,6 +139,12 @@ def prepare_input(messages, *, schema=None, max_tokens=3500, operation='general'
                     format='JPEG',quality=quality,bytes=len(encoded),base64_bytes=4*math.ceil(len(encoded)/3),sha256=hashlib.sha256(encoded).hexdigest()))
                 index+=1
     report=measure(prepared,schema,max_tokens,operation,images,scope)
+    report.update(policy=asdict(policy), application_defaults=asdict(default_policy),
+        budget_sources=dict(application='provider_input_budget.POLICIES; soft input allocation',
+                            model=known or 'unknown', user_hard_limits=hard or None),
+        safety_margin_tokens=1024, envelope_utf8_bytes=256+sum(len(str(m.get('role','user')).encode('utf8'))+6 for m in prepared),
+        available_input_tokens=inputs, unused_input_tokens=inputs-report['input_token_estimate'],
+        reallocated=inputs>default_policy.input_tokens, dispatched=False)
     report['image_limit']=max_images
     reasons=[]
     if report['input_token_estimate']>policy.input_tokens:reasons.append('输入token估算超过操作限额')
