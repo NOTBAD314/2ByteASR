@@ -10,9 +10,9 @@ from PySide6.QtCore import QEvent, QObject, QRect, QSettings, QSize, Qt, QTimer,
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QIcon, QKeySequence, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QSplitter, QStackedWidget,
-    QToolBar, QToolButton, QMenu, QGridLayout, QStyledItemDelegate, QVBoxLayout, QWidget)
+    QToolBar, QToolButton, QMenu, QGridLayout, QStyledItemDelegate, QVBoxLayout, QWidget, QSizePolicy)
 
 from .cover_canvas import CoverSession, CoverView
 from .cover_document import CoverDocument, valid_size
@@ -81,6 +81,7 @@ class CoverEditor(QDialog):
         self.setMinimumSize(800, 520)
         self.settings = QSettings('2ByteASR', '2ByteASR')
         self.session = CoverSession(document, self)
+        self.frame_document = document.snapshot() if document is not None and document.source.get('captured_at') else None
         self.session.saved_signature = ''
         self.busy = False
         self._refreshing = False
@@ -89,8 +90,8 @@ class CoverEditor(QDialog):
         self.last_export = ''
         self.metrics = []
         self.jobs = set()
-        from .cover_library import CoverLibrary
-        self.library = CoverLibrary()
+        from .cover_local_library import LocalCoverLibrary
+        self.library = LocalCoverLibrary()
         self._build()
         self._autosave = QTimer(self)
         self._autosave.setSingleShot(True)
@@ -136,7 +137,8 @@ class CoverEditor(QDialog):
         action('save', '保存 PSD', self.save_dialog, QKeySequence.Save)
         action('save_as', '另存为', lambda: self.save_dialog(save_as=True), QKeySequence.SaveAs)
         action('export', '导出图片', self.export_dialog, 'Ctrl+E')
-        action('gimp', 'GIMP / 模板', self.open_gimp)
+        action('templates', '选择模板', self.choose_template)
+        action('save_template', '保存为模板', self.save_template_dialog)
         draft = self.library.draft()
         if draft and draft.get('kind') == '2bytecover':
             action('restore', '恢复草稿', lambda:self.open_document(self.library.root/draft['file'],draft=True))
@@ -180,7 +182,8 @@ class CoverEditor(QDialog):
         self.zoom_label = QLabel()
         self.view.zoom_changed.connect(lambda value: self.zoom_label.setText(f'查看 {value*100:.0f}%'))
         zoom_row.addWidget(self.zoom_label)
-        help_label = QLabel('角点等比 · 边柄单轴 · 滚轮查看')
+        help_label = QLabel('等比开关控制缩放 · 滚轮查看')
+        help_label.setWordWrap(True)
         zoom_row.addWidget(help_label, 1, Qt.AlignRight)
         center.addLayout(zoom_row)
         self.splitter.addWidget(canvas_host)
@@ -230,14 +233,19 @@ class CoverEditor(QDialog):
         geometry_grid = QGridLayout(geometry_host)
         geometry_grid.setContentsMargins(0, 0, 0, 0)
         geometry_grid.setSpacing(4)
+        geometry_grid.setColumnStretch(1, 1)
+        geometry_grid.setColumnStretch(3, 1)
         for index, (key, label) in enumerate([('x', 'X'), ('y', 'Y'), ('width', 'W'), ('height', 'H')]):
             box = self.number(-32768 if key in ('x', 'y') else 8, 32768, ' px')
+            box.setMinimumWidth(72)
+            box.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
             box.editingFinished.connect(lambda field=key, widget=box: self.change_geometry(field, widget.value()))
             self.geometry[key] = box
             geometry_grid.addWidget(QLabel(label), index//2, (index%2)*2)
             geometry_grid.addWidget(box, index//2, (index%2)*2+1)
         common_form.addRow(geometry_host)
-        self.aspect = QCheckBox('角点 / 数值保持比例；边柄单轴')
+        self.aspect = QCheckBox('等比缩放')
+        self.aspect.setToolTip('勾选时：拖动角点、边柄或修改宽高都保持比例。取消后可单独拉宽或拉高。')
         self.aspect.toggled.connect(lambda checked: self.change_layer('keep_aspect', checked, '保持比例'))
         common_form.addRow('', self.aspect)
         self.opacity = self.number(0, 100, ' %')
@@ -361,7 +369,7 @@ class CoverEditor(QDialog):
         self.splitter.addWidget(sidebar)
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
-        self.splitter.setSizes([980, 280])
+        self.splitter.setSizes([948, 312])
         bottom = QHBoxLayout()
         self.status = QLabel('封面编辑只影响独立封面工程。')
         self.status.setWordWrap(True)
@@ -794,7 +802,7 @@ class CoverEditor(QDialog):
         if not self.maybe_discard(self.new_document):
             return
         self.session.reset(CoverDocument())
-        self.add_images(background=True, new=True)
+        self.frame_document = None
         self.view.fit_canvas()
 
     def open_dialog(self):
@@ -864,11 +872,58 @@ class CoverEditor(QDialog):
         def finish(_):self.jobs.discard(job);job.deleteLater()
         job.finished.connect(finish);job.failed.connect(finish);job.start(work)
 
-    def open_gimp(self):
+    def choose_template(self):
         self.flush_text()
-        from .cover_workbench import CoverWorkbench
-        editor=CoverWorkbench(self.session.document,self)
-        editor.show()
+        if not self.maybe_discard(self.choose_template):
+            return
+        from .cover_templates_ui import TemplatePicker
+        picker = TemplatePicker(self.library, self.settings, self, local=True, has_frame=self.frame_document is not None)
+        if picker.exec() != QDialog.Accepted:
+            return
+        if picker.selected.get('blank'):
+            self.session.reset(CoverDocument())
+            self.view.fit_canvas()
+        else:
+            self.apply_template(picker.selected, replace=picker.replace.isChecked())
+
+    def apply_template(self, entry, *, replace=False):
+        frame = self.frame_document.snapshot() if replace and self.frame_document is not None else None
+        def load():
+            document = self.library.load_copy(entry)
+            if frame is not None:
+                self.library.replace_frame(document, frame)
+            return document
+        def finish(document):
+            self.session.reset(document)
+            self.view.fit_canvas()
+            self.library.mark_used(entry)
+            self.status.setText('已打开模板副本：' + entry['name'] + '；保存封面不会覆盖模板。')
+        return self.run_job('打开模板', load, finish)
+
+    def save_template_dialog(self):
+        if self.busy:
+            return
+        self.flush_text()
+        name, ok = QInputDialog.getText(self, '保存为模板', '模板名称（保留全部图片、文字、图层与位置）',
+                                       text=Path(self.session.filename).stem if self.session.filename else '我的封面模板')
+        if ok and name.strip():
+            self.save_template(name)
+
+    def save_template(self, name):
+        self.flush_text()
+        snapshot = self.session.document.snapshot()
+        def work():
+            from PySide6.QtCore import QBuffer, QIODevice
+            from .cover_render import CoverRenderer
+            preview = CoverRenderer().render(snapshot).scaled(448, 252, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+            buffer = QBuffer()
+            buffer.open(QIODevice.WriteOnly)
+            if not preview.save(buffer, 'PNG'):
+                raise ValueError('无法生成模板缩略图')
+            return self.library.save_native(name, snapshot, bytes(buffer.data()))
+        def finish(entry):
+            self.status.setText('模板已保存：' + entry['name'] + '；下次可从“选择模板”打开。')
+        return self.run_job('保存模板', work, finish)
 
     def export_dialog(self):
         if self.busy:

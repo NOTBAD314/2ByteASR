@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLineEdit,QComboB
 
 
 class TemplatePicker(QDialog):
-    def __init__(self,library,settings,parent=None):
+    def __init__(self,library,settings,parent=None,*,local=False,has_frame=False):
         super().__init__(parent)
         self.library,self.settings=library,settings
         self.selected=None
@@ -21,18 +21,25 @@ class TemplatePicker(QDialog):
         self.cards.setResizeMode(QListView.Adjust);self.cards.setMovement(QListView.Static)
         self.cards.setIconSize(QSize(224,126));self.cards.setGridSize(QSize(245,175));self.cards.setWordWrap(True)
         layout.addWidget(self.cards,1)
-        self.empty=QLabel('还没有模板。编辑封面后选择“保存为模板”，也可导入 XCF / PSD。')
+        self.empty=QLabel('还没有模板。编辑封面后点击“保存为模板”，即可保留所有图层和位置。' if local else
+                         '还没有模板。编辑封面后选择“保存为模板”，也可导入 XCF / PSD。')
+        self.empty.setWordWrap(True)
         layout.addWidget(self.empty)
         tools=QHBoxLayout()
         for title,action in [('收藏 / 取消',self.favorite),('重命名',self.rename),('复制',self.duplicate),('删除',self.delete)]:
             button=QPushButton(title);button.clicked.connect(action);tools.addWidget(button)
         layout.addLayout(tools)
         self.replace=QCheckBox('换入本次 Studio 冻结帧（保留模板构图）');self.replace.setChecked(True)
+        if local:
+            self.replace.setText('换入此次截图（其余图层和位置不变）')
+            self.replace.setChecked(False)
+            self.replace.setVisible(has_frame)
         layout.addWidget(self.replace)
         self.last=QCheckBox('下次按上次模板开始')
         self.last.setChecked(str(settings.value('cover/start_last_template','false')).lower()=='true')
         self.last.toggled.connect(lambda value:settings.setValue('cover/start_last_template',value))
         layout.addWidget(self.last)
+        if local:self.last.hide()
         bottom=QHBoxLayout();bottom.addStretch()
         blank=QPushButton('空白新建');blank.clicked.connect(self.blank);bottom.addWidget(blank)
         cancel=QPushButton('取消');cancel.clicked.connect(self.reject);bottom.addWidget(cancel)
@@ -40,6 +47,8 @@ class TemplatePicker(QDialog):
         layout.addLayout(bottom)
         self.cards.itemDoubleClicked.connect(self.use)
         self.search.textChanged.connect(self.refresh);self.filter.currentIndexChanged.connect(self.refresh)
+        from .studio_theme import apply_secondary_surface_theme
+        apply_secondary_surface_theme(self)
         self.refresh()
 
     def current(self):

@@ -4,7 +4,7 @@ import tempfile
 import time
 
 from PySide6.QtCore import QObject, QSettings
-from PySide6.QtWidgets import QFileDialog, QMenu, QToolButton
+from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QToolButton
 
 from .cover_document import CoverDocument
 from .cover_editor import CoverEditor, CoverJob
@@ -17,38 +17,42 @@ class StudioCoverController(QObject):
         self.settings = QSettings('2ByteASR', '2ByteASR')
         self.editor = None
         self.local_editor = None
+        self.editors = []
         self.busy = False
         self.last_receipt = None
 
     def show_editor(self, document=None, *, local=False):
-        import os
-        local = local or os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-editor'
-        if local:
-            if self.local_editor is None or document is not None:
-                self.local_editor=CoverEditor(document,self.page.window())
-                owned=self.local_editor
-                self.local_editor.destroyed.connect(lambda:self._local_closed(owned))
-            self.local_editor.show();self.local_editor.raise_();self.local_editor.activateWindow()
-            return self.local_editor
-        if self.editor is not None:
-            if document is not None and not isinstance(self.editor,CoverEditor):
-                self.editor.new_frame(document)
+        # Keep an edited cover intact when another screenshot or template opens.
+        if self.editor is not None and document is None:
             self.editor.show()
             self.editor.raise_()
             self.editor.activateWindow()
             return self.editor
-        from .cover_workbench import CoverWorkbench
-        editor = CoverWorkbench(document, self.page.window())
+        editor = CoverEditor(document, self.page.window())
         self.editor = editor
-        editor.destroyed.connect(self._editor_closed)
+        self.local_editor = editor
+        self.editors.append(editor)
+        editor.destroyed.connect(lambda:self._editor_closed(editor))
         editor.show()
         return editor
 
-    def _editor_closed(self):
-        self.editor = None
-
-    def _local_closed(self,editor):
+    def _editor_closed(self,editor):
+        if editor in self.editors:self.editors.remove(editor)
+        if self.editor is editor:self.editor=None
         if self.local_editor is editor:self.local_editor=None
+
+    def new_cover(self):
+        return self.show_editor(CoverDocument())
+
+    def select_template(self):
+        from .cover_local_library import LocalCoverLibrary
+        from .cover_templates_ui import TemplatePicker
+        picker = TemplatePicker(LocalCoverLibrary(), self.settings, self.page, local=True)
+        if picker.exec() != QDialog.Accepted:
+            return
+        editor = self.new_cover()
+        if not picker.selected.get('blank'):
+            editor.apply_template(picker.selected)
 
     def create(self):
         if self.busy:
@@ -56,7 +60,7 @@ class StudioCoverController(QObject):
             return
         if (self.page.project is None or not getattr(self.page.project, 'media', None)
                 or not str(getattr(self.page.project.media, 'path', '')).strip()):
-            self.from_image()
+            self.page.save_state.setText('当前没有可截图的视频；可选择“新建封面”或“选择模板”。')
             return
         # Capture before opening any chooser or waiting for a video seek ACK.
         from .export_timeline import export_project_snapshot
@@ -112,9 +116,9 @@ class StudioCoverController(QObject):
 
     def open_document(self):
         path, _ = QFileDialog.getOpenFileName(self.page, '打开封面工程',
-            str(self.settings.value('cover/xcf_directory', '')), '封面 (*.xcf *.psd *.2bytecover)')
+            str(self.settings.value('cover/project_directory', '')), '封面 (*.psd *.2bytecover)')
         if path:
-            editor = self.show_editor()
+            editor = self.new_cover()
             editor.open_document(path)
 
 
@@ -123,18 +127,12 @@ def install_cover_button(page, layout):
     page.cover_controller = controller
     button = QToolButton()
     button.setText('制作封面')
-    button.setToolTip('冻结当前工程帧，自选 GIMP 或本地简易编辑；无需安装 GIMP 也可保存当前帧')
-    button.setPopupMode(QToolButton.MenuButtonPopup)
-    button.clicked.connect(controller.create)
+    button.setToolTip('本地封面编辑：当前截图、新建封面或选择模板')
+    button.setPopupMode(QToolButton.InstantPopup)
     menu = QMenu(button)
-    subtitles = menu.addAction('底图包含软件字幕（文字将成为像素）')
-    subtitles.setCheckable(True)
-    subtitles.setChecked(str(controller.settings.value('cover/subtitles', 'true')).lower() not in ('false', '0'))
-    subtitles.toggled.connect(lambda checked: controller.settings.setValue('cover/subtitles', checked))
-    menu.addSeparator()
-    menu.addAction('从本地图片新建封面…', controller.from_image)
-    menu.addAction('打开可编辑封面工程…', controller.open_document)
-    menu.addAction('本地简易编辑…', lambda:controller.show_editor(local=True))
+    menu.addAction('当前截图', controller.create)
+    menu.addAction('新建封面', controller.new_cover)
+    menu.addAction('选择模板', controller.select_template)
     button.setMenu(menu)
     layout.addWidget(button)
     page.make_cover_button = button

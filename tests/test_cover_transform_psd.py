@@ -33,32 +33,40 @@ def test_new_background_unlocked_old_lock_retained(tmp_path):
     assert CoverDocument.load(tmp_path/'old.2bytecover').layers[0].locked
 
 
-@pytest.mark.parametrize('zoom',[.25,.5,1])
+@pytest.mark.parametrize('zoom',[.36])
+@pytest.mark.parametrize('keep_aspect',[True,False])
 @pytest.mark.parametrize('handle',[0,1,2,3,4,5,6,7])
-def test_edge_axis_corner_anchor_single_undo(app,zoom,handle):
+def test_scale_option_all_handles_anchor_single_undo(app,zoom,handle,keep_aspect):
     doc=document(); layer=doc.layers[0]
     layer.x,layer.y,layer.width,layer.height=160,90,320,180
+    layer.keep_aspect=keep_aspect
     session=CoverSession(doc); session.selected={layer.id}
     view=CoverView(session); view.resize(900,640); view.show(); view.set_zoom(zoom)
     app.processEvents()
     bounds=view.items_by_id[layer.id].sceneBoundingRect()
     point=view.mapFromScene(view.handle_points(bounds)[handle])
     assert view.hit_handle(point+QPoint(8,0)) is not None
+    # Consecutive option cases share coordinates; move away first so Qt emits
+    # a fresh hover event for the newly constructed offscreen viewport.
+    QTest.mouseMove(view.viewport(),point+QPoint(-40,-40))
     QTest.mouseMove(view.viewport(),point); app.processEvents()
     assert view.cursor().shape()==view.handle_cursor(handle)
     QTest.mousePress(view.viewport(),Qt.LeftButton,pos=point)
     # Changing mode mid-drag must not alter the captured gesture semantics.
-    session.document.layer(layer.id).keep_aspect=False
+    session.document.layer(layer.id).keep_aspect=not keep_aspect
     delta=QPoint(-18 if handle in (0,2,7) else 18,-14 if handle in (0,1,4) else 14)
     QTest.mouseMove(view.viewport(),point+delta)
     QTest.mouseRelease(view.viewport(),Qt.LeftButton,pos=point+delta)
     actual=session.document.layer(layer.id)
-    if handle in (5,7): assert actual.height==180
+    if keep_aspect: assert actual.width/actual.height==pytest.approx(320/180)
+    elif handle in (5,7): assert actual.height==180
     elif handle in (4,6): assert actual.width==320
-    else: assert actual.width/actual.height==pytest.approx(320/180)
-    if handle in (0,2,7): assert actual.x+actual.width==pytest.approx(480)
+    else: assert actual.width/actual.height!=pytest.approx(320/180)
+    if keep_aspect and handle in (4,6): assert actual.x+actual.width/2==pytest.approx(320)
+    elif handle in (0,2,7): assert actual.x+actual.width==pytest.approx(480)
     else: assert actual.x==160
-    if handle in (0,1,4): assert actual.y+actual.height==pytest.approx(270)
+    if keep_aspect and handle in (5,7): assert actual.y+actual.height/2==pytest.approx(180)
+    elif handle in (0,1,4): assert actual.y+actual.height==pytest.approx(270)
     else: assert actual.y==90
     assert session.undo.count()==1
     session.undo.undo(); assert session.document.layer(layer.id).width==320

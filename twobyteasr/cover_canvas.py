@@ -336,7 +336,7 @@ class CoverView(QGraphicsView):
                     bounds = item.sceneBoundingRect()
                     index = self.hit_handle(event.position().toPoint())
                     if index is not None:
-                        proportional = index < 4 and (item.layer.keep_aspect or item.layer.kind == 'text')
+                        proportional = index < 4 if item.layer.kind == 'text' else item.layer.keep_aspect
                         self.resize_drag = (key, index, bounds, self.mapToScene(event.position().toPoint()), proportional)
                         self.viewport().grabMouse()
                         self.setCursor(self.handle_cursor(index))
@@ -385,6 +385,10 @@ class CoverView(QGraphicsView):
                     layer.style[field] = float(original.style.get(field, 0))*ratio
             layer.x = bounds.right()-width if left else bounds.left()
             layer.y = bounds.bottom()-height if top else bounds.top()
+            if proportional and not horizontal:
+                layer.x = bounds.center().x()-width/2
+            if proportional and not vertical:
+                layer.y = bounds.center().y()-height/2
             self.sync_document()
             event.accept()
             return
