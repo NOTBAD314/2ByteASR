@@ -587,9 +587,15 @@ class LiveWebPreviewWorker(QObject):
                     geometry_key=self._selection_geometry_request
                     if not playing and paused_png and geometry_key is not None:
                         self._selection_geometry_request=None
-                        measured=service._live_request({'type':'live_selection_geometry'},timeout=5)['geometry']
-                        from .selection_geometry import alpha_bounds
-                        measured['bounds']=alpha_bounds(paused_png,measured['subject_rect']) if measured.get('subject_rect') else None
+                        try:
+                            measured=service._live_request({'type':'live_selection_geometry'},timeout=5)['geometry']
+                            from .selection_geometry import alpha_bounds
+                            measured['bounds']=alpha_bounds(paused_png,measured['subject_rect']) if measured.get('subject_rect') else None
+                        except Exception as exc:
+                            # Selection handles are ancillary. Their failure
+                            # must never discard a ready animation page.
+                            measured=dict(bounds=None,error=str(exc))
+                            self.metrics.append(dict(phase='selection_geometry_error',message=str(exc),wall=time.monotonic()))
                         measured.update(renderer='html-live',worker_id=id(self),content_key=content_key,
                                         configuration_generation=generation,clock_generation=info_clock_generation)
                         if (generation==self._configuration_generation and not self._stop.is_set()
@@ -605,7 +611,9 @@ class LiveWebPreviewWorker(QObject):
                     if self._stop.is_set():
                         return
                     failures += 1
-                    self.metrics.append({"phase":"error", "message":str(exc), "wall":time.monotonic()})
+                    import traceback
+                    self.metrics.append({"phase":"error", "message":str(exc), "wall":time.monotonic(),
+                                         "traceback":traceback.format_exc()})
                     if failures >= _MAX_CONSECUTIVE_FAILURES:
                         self.failed.emit(str(exc))
                         return

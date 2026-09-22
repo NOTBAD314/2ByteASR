@@ -880,14 +880,16 @@ class CoverEditor(QDialog):
 
     def choose_template(self):
         self.flush_text()
-        if not self.maybe_discard(self.choose_template):
+        if self.busy:
             return
         from .cover_templates_ui import TemplatePicker
         picker = TemplatePicker(self.library, self.settings, self, local=True, has_frame=self.frame_document is not None)
         if picker.exec() != QDialog.Accepted:
             return
         if picker.selected.get('blank'):
-            self.session.reset(CoverDocument())
+            before=self.session.document.snapshot()
+            self.session.document=CoverDocument(id=before.id)
+            self.session.commit(before,'应用空白模板')
             self.view.fit_canvas()
         else:
             self.apply_template(picker.selected, replace=picker.replace.isChecked())
@@ -900,24 +902,52 @@ class CoverEditor(QDialog):
                 self.library.replace_frame(document, frame)
             return document
         def finish(document):
-            self.session.reset(document)
+            # Template application is one reversible document transaction.
+            before = self.session.document.snapshot()
+            document.id = before.id
+            self.session.document = document
+            self.session.commit(before, '应用模板和底图')
             self.view.fit_canvas()
             self.library.mark_used(entry)
             self.status.setText('已打开模板副本：' + entry['name'] + '；保存封面不会覆盖模板。')
+            if frame is not None:self._show_frame_obstructions()
         return self.run_job('打开模板', load, finish)
+
+    def use_frozen_frame(self, document):
+        self.flush_text()
+        self.session.edit('更新当前视频帧', lambda current:self.library.replace_frame(current,document))
+        self.frame_document=document.snapshot()
+        self.status.setText(f"底图已更新至 {document.source.get('milliseconds',0)/1000:.3f} 秒；标题与贴图保留，可撤销。")
+        self._show_frame_obstructions()
+
+    def _show_frame_obstructions(self):
+        names=self.library.frame_obstructions(self.session.document)
+        if names:
+            self.status.setText('当前帧位于底层，但被不透明设计图层遮挡：'+'、'.join(names)+
+                '。这些设计层已保留；在右侧图层列表取消其可见勾选即可看到当前帧。')
 
     def save_template_dialog(self):
         if self.busy:
             return
         self.flush_text()
-        name, ok = QInputDialog.getText(self, '保存为模板', '模板名称（保留全部图片、文字、图层与位置）',
-                                       text=Path(self.session.filename).stem if self.session.filename else '我的封面模板')
-        if ok and name.strip():
-            self.save_template(name)
+        dialog=QDialog(self);dialog.setWindowTitle('保存为模板');layout=QVBoxLayout(dialog)
+        layout.addWidget(QLabel('模板名称（保留标题、贴图和位置）'))
+        name=QLineEdit(Path(self.session.filename).stem if self.session.filename else '我的封面模板')
+        layout.addWidget(name)
+        include=QCheckBox('同时把本次视频截图存入模板底图')
+        include.setVisible(bool(self.session.document.source.get('project_id')))
+        layout.addWidget(include)
+        buttons=QDialogButtonBox(QDialogButtonBox.Save|QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
+        if dialog.exec()==QDialog.Accepted and name.text().strip():
+            self.save_template(name.text(),include_frame=include.isChecked())
 
-    def save_template(self, name):
+    def save_template(self, name, *, include_frame=False):
         self.flush_text()
         snapshot = self.session.document.snapshot()
+        if not include_frame and snapshot.source.get('project_id') and snapshot.source.get('captured_at'):
+            snapshot.layers=[layer for layer in snapshot.layers if layer.id!=snapshot.background_id]
+            snapshot.background_id='';snapshot.source={}
         def work():
             from PySide6.QtCore import QBuffer, QIODevice
             from .cover_render import CoverRenderer

@@ -54,16 +54,33 @@ class LocalCoverLibrary(CoverLibrary):
 
     @staticmethod
     def replace_frame(document, frame_document):
-        """Replace only the background asset, retaining all saved layer geometry."""
+        """Replace the explicit background slot, preserving every foreground."""
         background = document.layer(document.background_id)
         source = frame_document.layer(frame_document.background_id)
         if source is None:
-            return
+            raise ValueError('没有有效冻结帧；原封面保持不变。')
+        from .cover_render import read_image_bytes
+        data = frame_document.assets[source.asset]
+        image = read_image_bytes(data)
         if background is None:
-            from .cover_render import read_image_bytes
-            data = frame_document.assets[source.asset]
-            image = read_image_bytes(data)
             document.add_image(data, '当前截图.png', (image.width(), image.height()), background=True)
         else:
-            background.asset = document.add_asset(frame_document.assets[source.asset], '当前截图.png')
+            background.asset = document.add_asset(data, '当前截图.png')
+            background.name = '底图 · 当前截图.png'
+            background.visible, background.opacity = True, 1.0
+            document.fit_background((image.width(), image.height()))
         document.source = deepcopy(frame_document.source)
+
+    @staticmethod
+    def frame_obstructions(document):
+        """Name opaque foreground artwork without deleting or reclassifying it."""
+        import io
+        from PIL import Image
+        names=[]
+        for layer in document.layers:
+            if (layer.id==document.background_id or layer.kind!='image' or not layer.visible
+                    or layer.opacity<1 or layer.x>0 or layer.y>0
+                    or layer.x+layer.width<document.width or layer.y+layer.height<document.height):continue
+            with Image.open(io.BytesIO(document.assets[layer.asset])) as image:
+                if image.convert('RGBA').getchannel('A').getextrema()==(255,255):names.append(layer.name)
+        return names

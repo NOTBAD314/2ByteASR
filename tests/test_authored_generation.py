@@ -114,3 +114,17 @@ def test_single_matching_envelope_recovery_preserves_source_and_rejects_peers(tm
         candidate_source({'candidates':[rows[0]]},'C',ledger)
     with pytest.raises(ValueError,match='多个方向'):
         candidate_source({'candidates':rows},'C',ledger)
+
+
+@pytest.mark.parametrize('category,stage',[
+    ('request_too_large','local_budget'),('structured_output_truncated','output_incomplete'),
+    ('structured_output_reasoning_exhausted','output_incomplete'),('provider_no_body','output_incomplete')])
+def test_failure_boundaries_do_not_retry_or_disable_peers(tmp_path,category,stage):
+    from twobyteasr.ai_providers import AIProviderError
+    rows,directions=fixture()
+    client=Client([directions,AIProviderError(category,category=category),
+        rows[1]['generated_source'],rows[2]['generated_source']])
+    ledger,result=run(tmp_path,client)
+    assert len(client.calls)==4
+    assert ledger.value['candidate_states']['A']['stage']==stage
+    assert all(c.get('technical_status')!='failed' for c in result.concepts[1:])

@@ -714,9 +714,12 @@ const handleMessage = async (message) => {
       const boxes=Array.from(elements).map(e=>{
         const r=rect(e),s=getComputedStyle(e);
         const b=parseFloat(s.webkitTextStrokeWidth)||0;
-        const scale=Math.max(r[2]/Math.max(1,e.offsetWidth),r[3]/Math.max(1,e.offsetHeight));
+        // SVG decorations have no offsetWidth/offsetHeight. NaN padding was
+        // serialized as null and made Python restart the otherwise ready page.
+        const scale=Math.max(r[2]/Math.max(1,Number(e.offsetWidth)||r[2]),
+                             r[3]/Math.max(1,Number(e.offsetHeight)||r[3]));
         const pad=b*scale+2;return [r[0]-pad,r[1]-pad,r[2]+2*pad,r[3]+2*pad];
-      });
+      }).filter(r=>r.every(Number.isFinite));
       const x=Math.min(...boxes.map(r=>r[0])),y=Math.min(...boxes.map(r=>r[1]));
       const right=Math.max(...boxes.map(r=>r[0]+r[2])),bottom=Math.max(...boxes.map(r=>r[1]+r[3]));
       return {viewport:[innerWidth,innerHeight],dpr:devicePixelRatio,fonts_ready:document.fonts.status==='loaded',

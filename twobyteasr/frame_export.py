@@ -45,7 +45,8 @@ def decode_frame(path, seconds):
                       'next_seconds':None if future is None else float(future-origin),'path':str(path)}
 
 
-def save_project_frame(project, graph, milliseconds, directory, name, *, subtitles=True, extension='png', ffmpeg=None):
+def save_project_frame(project, graph, milliseconds, directory, name, *, subtitles=True, extension='png', ffmpeg=None,
+                       require_video_frame=False):
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage,QPainter
     from .video_export import paint_layer
@@ -73,6 +74,8 @@ def save_project_frame(project, graph, milliseconds, directory, name, *, subtitl
                 receipt['clip_id']=clip['id'];receipts.append(receipt)
                 paint_layer(painter,width,height,layer,clip)
     finally:painter.end()
+    if require_video_frame and not receipts:
+        raise ValueError('当前时间位于空轨或已停用的视频片段，没有可用视频帧')
     with tempfile.TemporaryDirectory(prefix='2byte-frame-') as temp:
         temp=Path(temp)
         if subtitles:

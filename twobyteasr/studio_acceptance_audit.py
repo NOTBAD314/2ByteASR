@@ -37,7 +37,7 @@ def isolate_acceptance_settings() -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -121,6 +121,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-frame':
+        from .cover_frame_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-gimp':
         from .cover_gimp_audit import start
         start(window,output)

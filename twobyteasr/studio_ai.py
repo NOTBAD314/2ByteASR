@@ -2441,7 +2441,7 @@ def refine_web_theme_design(
             f"===CUE_HTML===\n{payload.get('cueHtml', '')}\n"
             f"===CUE_CSS===\n{payload.get('cueCss', '')}\n"
             f"{motion_text}"
-            f"===NOTES===\n{payload.get('notes', '')}"
+            "===NOTES===\n历史说明仅在本地留档；只遵循本次要求与独立用户锁。"
         )
 
     trace: dict[str, Any] = {
@@ -2474,7 +2474,7 @@ def refine_web_theme_design(
             f"然后原样输出修改后的完整主题（十个 ===分节=== 全部保留，含 ===APPEARANCE===）。\n"
             f"未被要求修改的部分必须逐字保留原文；只改动与修改要求相关的部分。\n"
             f"用户改字体/字号/颜色时，改 ===APPEARANCE=== 分节对应键即可（不要大改 CSS）。\n\n"
-            f"字幕示例文本：{cue_text[:60]}\n说话人：{speaker_name or '（无）'}\n\n"
+            f"字幕示例文本：{cue_text}\n说话人：{speaker_name or '（无）'}\n\n"
             f"用户修改要求：{ask}\n\n"
             f"当前主题原文：\n{sections_of(original)}"
         )

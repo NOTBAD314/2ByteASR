@@ -20,6 +20,8 @@ class StudioCoverController(QObject):
         self.editors = []
         self.busy = False
         self.last_receipt = None
+        self._capture_generation = 0
+        self._update_editor = None
 
     def show_editor(self, document=None, *, local=False):
         # Keep an edited cover intact when another screenshot or template opens.
@@ -32,6 +34,8 @@ class StudioCoverController(QObject):
         self.editor = editor
         self.local_editor = editor
         self.editors.append(editor)
+        update=editor.toolbar.addAction('使用 / 更新当前帧')
+        update.triggered.connect(lambda:self.begin_frame_update(editor))
         editor.destroyed.connect(lambda:self._editor_closed(editor))
         editor.show()
         return editor
@@ -40,27 +44,41 @@ class StudioCoverController(QObject):
         if editor in self.editors:self.editors.remove(editor)
         if self.editor is editor:self.editor=None
         if self.local_editor is editor:self.local_editor=None
+        if self._update_editor is editor:self._update_editor=None
+
+    def begin_frame_update(self, editor):
+        self._update_editor=editor
+        editor.hide()
+        self.page.save_state.setText('请定位新画面，再点“制作封面 → 当前截图”更新此封面的底图。')
 
     def new_cover(self):
         return self.show_editor(CoverDocument())
 
     def select_template(self):
+        if self._update_editor is not None:
+            self._update_editor.show()
+            self._update_editor=None
+        if getattr(self.page,'project',None) is not None and getattr(self.page.project,'media',None):
+            return self.create(choose_template=True)
+        return self._pick_template(None)
+
+    def _pick_template(self, frame):
         from .cover_local_library import LocalCoverLibrary
         from .cover_templates_ui import TemplatePicker
-        picker = TemplatePicker(LocalCoverLibrary(), self.settings, self.page, local=True)
-        if picker.exec() != QDialog.Accepted:
-            return
-        editor = self.new_cover()
+        picker=TemplatePicker(LocalCoverLibrary(),self.settings,self.page,local=True,has_frame=frame is not None)
+        if picker.exec()!=QDialog.Accepted:return
+        editor=self.show_editor(frame if frame is not None else CoverDocument())
         if not picker.selected.get('blank'):
-            editor.apply_template(picker.selected)
+            editor.apply_template(picker.selected,replace=picker.replace.isChecked())
 
-    def create(self):
+    def create(self, *, choose_template=False):
         if self.busy:
             self.page.save_state.setText('正在准备已冻结的高清底图…')
             return
         if (self.page.project is None or not getattr(self.page.project, 'media', None)
                 or not str(getattr(self.page.project.media, 'path', '')).strip()):
             self.page.save_state.setText('当前没有可截图的视频；可选择“新建封面”或“选择模板”。')
+            if choose_template:self._pick_template(None)
             return
         # Capture before opening any chooser or waiting for a video seek ACK.
         from .export_timeline import export_project_snapshot
@@ -70,6 +88,12 @@ class StudioCoverController(QObject):
         graph = capture_video_graph(self.page.project)
         milliseconds = int(self.page.timeline.playhead_ms)
         subtitles = str(self.settings.value('cover/subtitles', 'true')).lower() not in ('false', '0')
+        self._capture_generation += 1
+        generation=self._capture_generation
+        project_id=project.project_id
+        source_project=self.page.project
+        target=self._update_editor if not choose_template else None
+        document_id=target.session.document.id if target is not None else None
         source_path = str(getattr(self.page, 'project_path', '') or '')
         self.page.video.set_paused(True)
         self.busy = True
@@ -79,7 +103,8 @@ class StudioCoverController(QObject):
             from .frame_export import save_project_frame
             with tempfile.TemporaryDirectory(prefix='2byte-cover-frame-') as directory:
                 receipt = save_project_frame(project, graph, milliseconds, directory, '封面底图',
-                    subtitles=subtitles, ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe')
+                    subtitles=subtitles, require_video_frame=True,
+                    ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe')
                 data = Path(receipt['path']).read_bytes()
             document = CoverDocument(width=receipt['width'], height=receipt['height'])
             document.source = dict(project_id=project.project_id, project_path=source_path,
@@ -93,12 +118,28 @@ class StudioCoverController(QObject):
             document, receipt = result
             receipt['open_elapsed_seconds'] = time.perf_counter()-started
             self.last_receipt = receipt
-            self.show_editor(document)
+            if generation!=self._capture_generation or self.page.project is not source_project:
+                self.page.save_state.setText('工程已切换，已丢弃旧取帧结果。')
+                return
+            if choose_template:
+                self._pick_template(document)
+            elif target is not None:
+                if target not in self.editors or target.session.document.id!=document_id:
+                    self.page.save_state.setText('封面已关闭或切换，已丢弃旧取帧结果。')
+                    return
+                target.use_frozen_frame(document)
+                target.show();target.raise_()
+                self._update_editor=None
+            else:
+                self.show_editor(document)
             self.page.save_state.setText('封面底图已冻结；字幕如已包含，则为图片像素。')
         def failed(message):
             self.busy = False
             job.deleteLater()
+            if generation!=self._capture_generation or self.page.project is not source_project:return
             self.page.save_state.setText('制作封面失败：'+message+'；可重试或从本地图片新建。')
+            if target in self.editors:target.show()
+            if choose_template:self._pick_template(None)
         job.finished.connect(complete)
         job.failed.connect(failed)
         job.start(work)

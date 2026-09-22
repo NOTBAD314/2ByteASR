@@ -348,10 +348,13 @@ class OpenAICompatibleProvider(AIProvider):
                     cancel_check=cancel_check,
                     enable_thinking=True if design_thinking else None,
                     total_deadline=kwargs.get('_total_deadline'),
+                    input_budget=getattr(self,'last_timings',{}).get('request_budget'),
                 )
                 return text
             except LLMRequestError as exc:
-                raise AIProviderError(str(exc), category=exc.category) from exc
+                error=AIProviderError(str(exc),category=exc.category)
+                if hasattr(exc,'report'):error.report=exc.report
+                raise error from exc
             finally:
                 from .llm_adapter import get_last_llm_response_diagnostics
                 diagnostics = get_last_llm_response_diagnostics()
@@ -392,6 +395,7 @@ class OpenAICompatibleProvider(AIProvider):
                 base_url=self.endpoint.get("base_url", ""),
                 stage=stage,
                 key_source=str(self.endpoint.get("key_source") or ""),
+                _input_budget=getattr(self,'last_timings',{}).get('request_budget'),
                 **kwargs,
                 )
             finally:
@@ -1250,7 +1254,10 @@ class CLIProvider(AIProvider):
             clean = line.strip().lstrip("*- ").strip()
             clean = clean.removesuffix("(default)").strip()
             model_id = clean.split("\t", 1)[0].strip()
-            if model_id and not any(char.isspace() for char in model_id) and any(char.isdigit() for char in model_id):
+            # CLI lists mark rows with bullets; IDs may be aliases without a
+            # version number. Headings/status prose are not model identities.
+            listed=line.strip().startswith(('* ', '- '))
+            if model_id and not any(char.isspace() for char in model_id) and (listed or any(char.isdigit() for char in model_id)):
                 models.append(model_id)
         return tuple(dict.fromkeys(models))
 

@@ -19,6 +19,20 @@ def authoring_source(theme):
     return source
 
 
+def compose(parts, *, schema=None):
+    """An inspectable, lossless partition of exactly the assembled prompt."""
+    parts={key:value if isinstance(value,str) else canonical(value) for key,value in parts.items()}
+    if schema is not None:parts['schema']=canonical(schema)
+    message='\n\n'.join(f'[{name}]\n{value}' for name,value in parts.items())
+    breakdown={name:dict(characters=len(value),utf8_bytes=len(value.encode('utf8')),
+        token_estimate=math.ceil(len(value.encode('utf8'))/3),
+        sha256=hashlib.sha256(value.encode('utf8')).hexdigest()) for name,value in parts.items()}
+    return message,dict(version=VERSION,components=breakdown,
+        token_method='ceil(UTF8 bytes/3), conservative estimate, not billing',
+        message_utf8_bytes=len(message.encode('utf8')),
+        labels_and_separators_utf8_bytes=len(message.encode('utf8'))-sum(x['utf8_bytes'] for x in breakdown.values()))
+
+
 def assemble(ledger, *, direction=None, schema=None):
     from .design_guidance import load_design_guidance
     from .caption_material_direction import MOTION_DELIVERY, TEXT_EMPHASIS_DELIVERY, MATERIAL_DIRECTION
@@ -55,14 +69,7 @@ def assemble(ledger, *, direction=None, schema=None):
                      implementation_contract=AUTHORED_TECHNICAL_DELIVERY)
     # Exactly one inline schema: HTTP JSON mode does not transmit a native
     # schema; CLI adapters may move this identical value into their argument.
-    if schema is not None:
-        parts['schema'] = canonical(schema)
-    message = '\n\n'.join(f'[{name}]\n{value}' for name, value in parts.items())
-    breakdown = {name: dict(characters=len(value), utf8_bytes=len(value.encode('utf8')),
-                           token_estimate=math.ceil(len(value.encode('utf8'))/3),
-                           sha256=hashlib.sha256(value.encode('utf8')).hexdigest())
-                 for name, value in parts.items()}
+    message,assembly=compose(parts,schema=schema)
     ledger.value['design_skills'] = receipt
-    return message, dict(version=VERSION, components=breakdown, skills=receipt,
-                         token_method='ceil(UTF8 bytes/3), conservative estimate, not billing',
-                         preserved_user_sha256=hashlib.sha256(raw.encode('utf8')).hexdigest())
+    assembly.update(skills=receipt,preserved_user_sha256=hashlib.sha256(raw.encode('utf8')).hexdigest())
+    return message,assembly

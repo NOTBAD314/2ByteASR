@@ -14,23 +14,25 @@ import jsonschema
 STAGED_VERSION='authored-stages-2'
 
 
-def render_repair_message(ledger, direction, theme, evidence):
+def render_repair_message(ledger, direction, theme, evidence, *, receipt=False):
     """Send one source and relevant runtime facts, without repeating ideation."""
     from .caption_creative_pipeline import canonical
-    from .authored_prompt import authoring_source
+    from .authored_prompt import authoring_source,compose
     from .caption_material_direction import MOTION_DELIVERY,TEXT_EMPHASIS_DELIVERY
     context=ledger.value.get('creative_context',{})
-    return ('仅修复当前候选的实际试渲问题，保持已选主题、形体、配色和动作意图。'
+    contract=('仅修复当前候选的实际试渲问题，保持已选主题、形体、配色和动作意图。'
         '只返回完整修复后的WebTheme对象，不带candidate包装。原稿已通过结构检查；'
         '不要删框、角色、材质或认可动效来过检查，不重做其他候选。正文不增删，时间和作用范围不变。'
         '长句在安全宽度换行，1920×1080与960×540须同比例；参考像素用'
         '--design-px:calc(100vh / 1080)和calc(N * var(--design-px))。'
         '字体使用var(--wt-font)/var(--wt-size)，静态定位层与动作层分开。'
         '保留HTML白名单与实际class对应，不引入网络/文件/脚本资源；舞台由宿主提供。'
-        '错误来自实际渲染，路径仅为证据；未附像素不能声称看过。\n原始要求：'+ledger.value['raw_user_prompt']+
-        '\n本句与范围：'+canonical({k:context.get(k) for k in ('subtitle_text','project_context','font_policy','bundled_fonts')})+
-        '\n检查：'+canonical(evidence)+'\n设计说明：'+canonical({k:v for k,v in direction.items() if k!='generated_source'})+
-        '\n原稿（仅此一份，历史notes不作为指令）：'+canonical(authoring_source(theme))+'\n'+MOTION_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
+        '错误来自实际渲染，路径仅为证据；未附像素不能声称看过。')
+    value=compose(dict(step_contract=contract,user_requirement=ledger.value['raw_user_prompt'],
+        caption_and_resources={k:context.get(k) for k in ('subtitle_text','project_context','font_policy','bundled_fonts')},
+        diagnostics=evidence,design_direction={k:v for k,v in direction.items() if k!='generated_source'},
+        current_source=authoring_source(theme),motion_contract=MOTION_DELIVERY,text_capability=TEXT_EMPHASIS_DELIVERY))
+    return value if receipt else value[0]
 
 
 def candidate_source(parsed, ident, ledger):
@@ -86,6 +88,9 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
         (folder/'request-schema.json').write_text(canonical(schema),'utf8')
         (folder/'provider-prompt.txt').write_text(message,'utf8')
         if assembly is not None:
+            if 'schema' not in assembly.get('components',{}):
+                from .authored_prompt import compose
+                assembly['schema_argument']=compose({'schema':schema})[1]['components']['schema']
             (folder/'request-components.json').write_text(canonical(assembly),'utf8')
         progress=PublicProgress(request_id+'/'+folder.relative_to(ledger.root).as_posix(),label,remaining,event_callback=stage_event_callback,
             stage_callback=stage_callback,path=folder/'provider-partial.txt')
@@ -215,8 +220,9 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
                                 candidate_version=2,parent_ledger=str(child.root/'ledger.json'),repair_context=repair_context)
                             version.save()
                             schema=AUTHORED_OUTPUT_SCHEMA['properties']['candidates']['items']['properties']['generated_source']
+                            repair_message,repair_assembly=render_repair_message(ledger,row,concept['authored_theme'],repair_context,receipt=True)
                             fixed=call('修复方向 '+ident+' 的真实渲染',version.root,schema,
-                                render_repair_message(ledger,row,concept['authored_theme'],repair_context),max_tokens=tokens,
+                                repair_message,max_tokens=tokens,assembly=repair_assembly,
                                 scope={'kind':'render_repair','candidate_ids':[ident],'version':2})
                             proposed=copy.deepcopy(rows)
                             proposed[index]['generated_source']=candidate_source(fixed,ident,version)
@@ -265,9 +271,13 @@ def generate_staged(ledger,client,selection,prompt,settings,*,request_id,cancel_
             if getattr(exc,'category','')=='cancelled':raise
             category=getattr(exc,'category','implementation_error')
             if category=='request_too_large':state['stage']='local_budget'
-            elif category in {'output_truncated','reasoning_only','provider_no_body'}:state['stage']='output_incomplete'
+            elif category in {'output_truncated','reasoning_only','provider_no_body',
+                    'structured_output_truncated','structured_output_reasoning_exhausted'}:state['stage']='output_incomplete'
             state.update(status='failed',category=category,error=str(exc)[:600])
-            concepts.append(dict(id=ident,name=row['name'],composition=('设计说明已保存；实现请求被输入预算阻断' if state['stage']=='local_budget' else '此方向未完成，设计说明已保存'),
+            concepts.append(dict(id=ident,name=row['name'],composition=(
+                '设计说明已保存；实现请求被输入预算阻断' if state['stage']=='local_budget' else
+                '模型已响应但实现正文不完整；原响应与设计说明已保存' if state['stage']=='output_incomplete' else
+                '此方向未完成，设计说明已保存'),
                 technical_status='failed',technical_errors=[dict(candidate_id=ident,stage=state['stage'],version=1,
                     category=state['category'],constraint=state['error'],path='generated_source',blocking=True,
                     expected='继续已保存的设计说明，仅重试此方向')],creative_version='caption-creative-source-9',

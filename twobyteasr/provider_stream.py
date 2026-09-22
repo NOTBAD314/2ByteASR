@@ -233,9 +233,27 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
     raise StreamProtocolError('Responses连接结束但未收到完整终态', 'structured_output_truncated')
 
 
-def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat', total_deadline=None):
+def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=None, *, protocol='chat', total_deadline=None, input_budget=None):
     """One cancellable request; never retries a partially received response."""
     import requests
+    # Match requests' JSON encoding at the final transport boundary. Only
+    # byte count, digest and public parameters are retained, never auth headers.
+    encoded=requests.Request('POST',url,json=body).prepare().body
+    diagnostics['wire_payload']=dict(bytes=len(encoded),sha256=hashlib.sha256(encoded).hexdigest(),
+        encoding='requests JSON, UTF-8 (ASCII escapes included)',
+        parameters={key:body[key] for key in ('model','max_tokens','max_output_tokens','temperature','stream',
+                    'thinking','enable_thinking','response_format') if key in body})
+    if input_budget is not None:
+        limit=input_budget['policy']['payload_bytes']
+        input_budget['wire_payload_bytes']=len(encoded)
+        input_budget['wire_payload_limit']=limit
+        input_budget['wire_payload_passed']=len(encoded)<=limit
+        diagnostics['wire_payload'].update(limit=limit,passed=len(encoded)<=limit)
+        if len(encoded)>limit:
+            input_budget.update(passed=False,dispatched=False)
+            error=StreamProtocolError('最终序列化请求体超过本操作字节限额；请求未发送。','request_too_large')
+            error.report=input_budget
+            raise error
     events = queue.Queue(maxsize=128)
     stop = threading.Event()
     holder = {}
@@ -256,6 +274,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
     def work():
         response = None
         try:
+            if input_budget is not None:input_budget['dispatched']=True
             response = requests.post(url, headers=headers, json=body, stream=True, timeout=network_timeout)
             holder['response'] = response
             diagnostics['http_status'] = response.status_code

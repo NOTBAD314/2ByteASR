@@ -18,6 +18,8 @@ def alpha_bounds(png, subject=None):
     alpha = image.getchannel('A')
     if subject:
         import math
+        if len(subject)!=4 or any(not isinstance(n,(int,float)) or not math.isfinite(n) for n in subject):
+            return None
         x,y,w,h=subject
         region=(max(0,math.floor(x)),max(0,math.floor(y)),min(image.width,math.ceil(x+w)),min(image.height,math.ceil(y+h)))
         if region[2]<=region[0] or region[3]<=region[1]: return None

@@ -58,6 +58,7 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
         from .theme_generation_policy import DesignTransportPolicy
         from pathlib import Path
         seconds=float(kwargs['timeout'])
+        assembly=kwargs.pop('_assembly',None)
         progress=PublicProgress(repair_id,'修复候选技术字段',seconds,event_callback=stage_event_callback,stage_callback=stage_callback,
             path=Path(trace_root)/f'repair-partial-{repair_id}.txt' if trace_root else None)
         kwargs.update(on_stream_event=progress.stream,_timeout_policy=DesignTransportPolicy(total=seconds,read_idle=min(300.,seconds)))
@@ -67,6 +68,8 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
                 messages=messages,schema=kwargs.get('json_schema'),operation_kind=kwargs.get('operation_kind'),
                 timeout_seconds=kwargs.get('timeout'),input_scope=kwargs.get('input_scope'))
             (Path(trace_root)/f'repair-input-{repair_id}.json').write_text(canonical(request),'utf8')
+            if assembly is not None:
+                (Path(trace_root)/f'repair-components-{repair_id}.json').write_text(canonical(assembly),'utf8')
         try:
             raw=client.complete(messages,**kwargs)
             if trace_root is not None:
@@ -104,7 +107,11 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               '返回 {"patches":[{"candidate_index":0,"path":"原path","value":"符合该replacement_schema的值"}]}。'
               '每个path恰好一次，context_ref指向共享DOM/CSS证据。禁止返回完整主题或其他候选。\n'+canonical(dict(
                   parent_request_id=parent_request_id,repair_request_id=repair_id,**compact_patch_context(issues))))
-        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
+        from .authored_prompt import compose
+        contract,_,_=text.partition('\n')
+        text,assembly=compose(dict(step_contract=contract,diagnostics=dict(parent_request_id=parent_request_id,
+            repair_request_id=repair_id,**compact_patch_context(issues))),schema=schema)
+        raw=complete(repair_id,[{'role':'user','content':text}],_assembly=assembly,timeout=seconds(45,90),max_tokens=4096,json_schema=schema,
             operation_kind='numeric_patch' if numeric else 'local_patch',
             input_scope={'allowed_paths':[issue['path'] for issue in issues],'kind':'validator_owned_leaves_and_css_values'},cancel_check=cancel_check)
         return RepairResponse(raw,receipt())
@@ -133,7 +140,13 @@ def provider_callbacks(client,parent_request_id,*,cancel_check=None,stage_callba
               'SVG只用原契约允许的原语，不支持feDropShadow时改为feGaussianBlur/feOffset/feComposite/feMerge以外的已支持组合，或保留原CSS阴影；不要增加不支持的标签。'
               '只可移除不支持的aria-label/title等属性，不改变class、正文及现有层级。CSS禁止url(data:)和外部URL。'
               '材质声明绑定真实存在且已有样式的材质节点。\n'+canonical(compact_brief))
-        raw=complete(repair_id,[{'role':'user','content':text}],timeout=seconds(180,300),max_tokens=8000,json_schema=schema,
+        from .authored_prompt import compose,authoring_source
+        compact_brief=copy.deepcopy(compact_brief)
+        editable=compact_brief.pop('original_candidate')
+        editable['generated_source']=authoring_source(editable['generated_source'])
+        text,assembly=compose(dict(step_contract=text.partition('\n')[0],
+            current_candidate=editable,diagnostics=compact_brief),schema=schema)
+        raw=complete(repair_id,[{'role':'user','content':text}],_assembly=assembly,timeout=seconds(180,300),max_tokens=8000,json_schema=schema,
             operation_kind='regenerate_candidate',input_scope={'kind':'single_candidate','candidate_index':brief['candidate_index'],
                 'allowed_paths':brief['allowed_paths'],'other_candidates':'not sent'},cancel_check=cancel_check)
         fixed,_=apply_patch_transaction({'candidates':[{}]*index+[source]},raw,fields)

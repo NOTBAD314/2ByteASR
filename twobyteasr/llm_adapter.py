@@ -748,6 +748,7 @@ def post_chat_completion_stream(
     cancel_check=None,
     enable_thinking=None,
     total_deadline=None,
+    input_budget=None,
 ):
     """One bounded request with byte-safe framing and an explicit final state."""
     import requests
@@ -771,11 +772,13 @@ def post_chat_completion_stream(
         return request_chat(url, {'Authorization': f'Bearer {api_key}',
             'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
             body, timeout, diagnostics, on_stream_event or (lambda *_: None), cancel_check,
-            total_deadline=total_deadline)
+            total_deadline=total_deadline,input_budget=input_budget)
     except (StreamProtocolError, requests.RequestException) as exc:
         category = getattr(exc, 'category', 'transport_error')
         diagnostics['failure_category'] = category
-        raise LLMRequestError(str(exc), category=category, diagnostics=diagnostics) from exc
+        error=LLMRequestError(str(exc),category=category,diagnostics=diagnostics)
+        if hasattr(exc,'report'):error.report=exc.report
+        raise error from exc
     finally:
         _DIAGNOSTIC_LOCAL.value = dict(diagnostics)
         record_llm_invocation(stage=stage, provider=provider, model=model, base_url=base_url,
@@ -864,7 +867,7 @@ def post_responses(
             return request_chat(url, {'Authorization': f'Bearer {api_key}',
                 'Content-Type': 'application/json', 'Accept': 'text/event-stream'},
                 body, timeout, diagnostics, on_stream_event, cancel_check, protocol='responses',
-                total_deadline=_kwargs.get('_total_deadline'))
+                total_deadline=_kwargs.get('_total_deadline'),input_budget=_kwargs.get('_input_budget'))
         except (StreamProtocolError, requests.RequestException) as exc:
             category = getattr(exc, 'category', 'transport_error')
             diagnostics['failure_category'] = category

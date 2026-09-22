@@ -268,3 +268,11 @@ def test_native_visible_debounce_keeps_advanced_overlay():
     canvas.set_native_subtitle_visible(True)
     assert canvas._native_subtitle_visible is True
     canvas.deleteLater()
+
+
+def test_invalid_svg_selection_rectangle_does_not_break_frame_alpha():
+    from twobyteasr.selection_geometry import alpha_bounds
+    png=_tiny_png_bytes()
+    assert alpha_bounds(png,[None,None,None,None]) is None
+    assert alpha_bounds(png,[0,0,float('nan'),10]) is None
+    assert alpha_bounds(png) is not None

@@ -31,9 +31,10 @@ class TemplatePicker(QDialog):
         layout.addLayout(tools)
         self.replace=QCheckBox('换入本次 Studio 冻结帧（保留模板构图）');self.replace.setChecked(True)
         if local:
-            self.replace.setText('换入此次截图（其余图层和位置不变）')
-            self.replace.setChecked(False)
+            self.replace.setText('使用当前视频帧作为底图（保留模板标题和贴图）')
+            self.replace.setChecked(has_frame and str(settings.value('cover/use_current_frame','true')).lower() not in ('false','0'))
             self.replace.setVisible(has_frame)
+            self.replace.toggled.connect(lambda value:settings.setValue('cover/use_current_frame',value))
         layout.addWidget(self.replace)
         self.last=QCheckBox('下次按上次模板开始')
         self.last.setChecked(str(settings.value('cover/start_last_template','false')).lower()=='true')

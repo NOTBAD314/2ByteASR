@@ -20,6 +20,7 @@ def capture_constraints(current, baseline=None, explicit_paths=()):
     def diff(old,new,path=()):
         if isinstance(old,dict) and isinstance(new,dict):
             for key in sorted(old.keys()|new.keys()):
+                if not path and key=='notes':continue  # provenance is not an inferred user lock
                 if key not in old or key not in new:protect((*path,key),'manual_edit')
                 else:diff(old[key],new[key],(*path,key))
         elif old!=new:protect(path,'manual_edit')

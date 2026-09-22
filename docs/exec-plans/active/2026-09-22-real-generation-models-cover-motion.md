@@ -47,3 +47,11 @@ tmp/real-paths-20260922隔离工程和配置；Qt按文件独立运行。先修�
 
 ## Blockers
 暂无；缺失附件使用可确认对应的本地原件，不声称读过未提供文件。
+
+## 第二里程碑：源码真实入口（未发布）
+- 正常UI新生成 `5ce66756633e4200a0d355d7fe1779f2`：bridge-console技术失败，anchor-chain-emboss与deepsea-signal预览成功；人工看图选择deepsea-signal验证功能，未把字体偏小/分行等美术不足标作用户认可。采用→完整播放→保存库/工程→独立进程重开→导出通过。模型原始输出和自动修复均保留于 `tmp/real-paths-20260922/new-ui`。
+- Grok真实账号CLI清单含grok-4.7、grok-4.7-build-fast、grok-4.6、grok-4.5及两个custom别名；当前选择4.6未改。xAI API未配置，不冒充其账户清单。新增编辑完成/晚回调/换Key与Base/手动别名保存重开及出站ID测试。
+- 封面 `tmp/real-paths-20260922/cover-ui/result.json` 两个正常GUI进程通过：原透明模板2560×1440；冻结1秒，打开选择器后播放头移4秒仍取1秒；主动更新4秒，前景三层、撤销重做、母版哈希、保存重开PNG及可编辑PSD通过。
+- CRT首播复现SVG offsetWidth缺失→NaN→Python选框floor(None)→错误恢复重载预览页。已修有限几何与选框异常隔离；`crt-ui-metrics`原首个推进帧约0.61秒，`crt-ui-fixed`约0.219秒且只有一次page_load/无worker错误。后者30fps视频时约50ms一张HTML捕获，不能声称稳定30fps或用户人工首播验收。
+- 45项生成/分帧/美术修订/模型身份/封面定向测试通过；随后新增最终requests序列化字节检查和SVG坏选框回归，相关30项通过。最终字节包含ASCII转义，token仍是UTF8/3估算，不是计费usage。
+- 已渲染CRT/木刻原稿与人工修订各1.5/3/6秒完整视频，木刻阅读区域亮度变化0；CRT1.5秒外壳退出过短仍在细调。主题人工修改不计作模型生成。agy外部图像审查被自动审批拒绝，按技能允许回退当前助手本地读图/浏览器播放；没有绕过发送。

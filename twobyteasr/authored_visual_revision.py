@@ -149,19 +149,21 @@ def redesign_candidate(path,candidate_id,feedback,settings,*,ledger_root,request
     # Send the editable source exactly once. The immutable baseline is already
     # archived locally; repeating it exhausts the input budget before revision.
     editable_candidate=copy.deepcopy(payload['candidates'][index])
-    editable_candidate['generated_source']=current
+    from .authored_prompt import authoring_source,compose
+    editable_candidate['generated_source']=authoring_source(current)
     scope=('保留HTML、构图和MotionSpec，增强框面、边缘、纹理和字面材质；' if revision_kind=='art_revision'
            else '允许协调构图、HTML、字体字号、材质、配色和动作，但保留框体、角色辨识与认可动作意图；')
-    prompt=('为此方向制作新的美术版本，'+scope+'保留候选id、原始主题和明确的用户锁。'
-        '不受技术patch的默认字号冻结约束。先确认保护项，再设计材质和层次；仅返回{candidate:完整新候选}。'
-        '\n原始要求：'+prior.value['raw_user_prompt']+'\n此次反馈：'+feedback+
-        '\n创意上下文：'+canonical(ledger.value['creative_context'])+'\n当前候选（含已有手工修改，旧设计说明可重做）：'+canonical(editable_candidate)+
-        '\n必须逐值保留的用户锁：'+canonical(constraints)+
-        '\n创作建议：'+canonical(MATERIAL_DIRECTION)+'\n技术交付：'+MOTION_DELIVERY+'\n'+AUTHORED_TECHNICAL_DELIVERY+'\n'+TEXT_EMPHASIS_DELIVERY)
     guidance, receipt = load_design_guidance(prior.value['raw_user_prompt'])
-    prompt+='\n'+PRESERVATION_DIRECTION
-    if revision_kind=='art_revision':prompt+='\n'+SURFACE_DIRECTION
-    prompt+='\n产品设计skills（本次实际加载）：'+guidance
+    prompt,assembly=compose(dict(step_contract='为此方向制作新的美术版本，'+scope+
+        '保留候选id、原始主题和明确的用户锁。不受技术patch的默认字号冻结约束。'
+        '先确认保护项，再设计材质和层次；仅返回{candidate:完整新候选}。',
+        user_requirement=prior.value['raw_user_prompt'],feedback=feedback,
+        caption_context=ledger.value['creative_context'],current_candidate=editable_candidate,
+        user_locks=constraints,design_direction=MATERIAL_DIRECTION,motion_contract=MOTION_DELIVERY,
+        implementation_contract=AUTHORED_TECHNICAL_DELIVERY,text_capability=TEXT_EMPHASIS_DELIVERY,
+        preservation=PRESERVATION_DIRECTION,surface=SURFACE_DIRECTION if revision_kind=='art_revision' else '',
+        design_skills='\n\n'.join(dict.fromkeys(p.strip() for p in guidance.split('\n\n') if p.strip()))),schema=schema)
+    (ledger.root/'request-components.json').write_text(canonical(assembly),'utf8')
     ledger.value['design_skills'] = receipt
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     ledger.value['creative_redo']=dict(candidate_id=candidate_id,feedback=feedback,status='requesting',budget_kind='generation',
@@ -245,12 +247,16 @@ def revise_candidate(path,candidate_id,feedback,settings,*,ledger_root,request_i
     paths=[f'candidates[{index}].generated_source.cueCss',f'candidates[{index}].generated_source.motionSpec']
     schema=dict(type='object',additionalProperties=False,required=['cueCss'],properties={
         'cueCss':dict(type='string',maxLength=32768),'motionSpec':dict(type='object')})
-    prompt=('只返回JSON对象，含完整修正后的cueCss，必要时另含完整motionSpec。只微调这一个候选的构图、材质细节和动作。'
+    contract=('只返回JSON对象，含完整修正后的cueCss，必要时另含完整motionSpec。只微调这一个候选的构图、材质细节和动作。'
         '保持全部HTML、class、正文、主题名称/id、字体族/字重/字号/颜色不变；不要修改其他候选。颜色字面值清单必须保持。'
-        '只处理反馈中点名的问题；MotionSpec必须保持受支持属性与有限范围。不得添加animation/transition/外部资源。'
-        '\n反馈：'+feedback+'\n当前候选：'+canonical(payload['candidates'][index]))
+        '只处理反馈中点名的问题；MotionSpec必须保持受支持属性与有限范围。不得添加animation/transition/外部资源。')
     from .theme_design_preservation import PRESERVATION_DIRECTION
-    prompt+='\n'+PRESERVATION_DIRECTION
+    from .authored_prompt import compose,authoring_source
+    editable=copy.deepcopy(payload['candidates'][index])
+    editable['generated_source']=authoring_source(editable['generated_source'])
+    prompt,assembly=compose(dict(step_contract=contract,feedback=feedback,current_candidate=editable,
+        user_requirement=prior.value['raw_user_prompt'],preservation=PRESERVATION_DIRECTION),schema=schema)
+    (ledger.root/'request-components.json').write_text(canonical(assembly),'utf8')
     client=GLOBAL_PROVIDER_SERVICE.client_for_stage(settings,'polish');started=time.monotonic()
     ledger.value['visual_revision']=dict(feedback=feedback,allowed_paths=paths,status='requesting',before_hash=digest(canonical(source)))
     ledger.save();(ledger.root/'visual-revision-input.json').write_text(canonical(dict(prompt=prompt,schema=schema)),'utf8')

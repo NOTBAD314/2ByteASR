@@ -141,17 +141,21 @@ def start(window, out):
 
     def play_current_theme(label):
         page._seek(.25);pump(.35)
+        playback_started=time.monotonic()
         click(page.play_button,'play adopted theme '+label,panel=False)
         samples=[]
         until=time.monotonic()+config.get('cue_seconds',3)+.5
         while time.monotonic()<until:
             samples.append(dict(seconds=page.video.controller.observed_property('time-pos',None),
+                wall_since_click=time.monotonic()-playback_started,
                 frame=dict(getattr(page.advanced_cue_overlay,'_web_frame_context',{}))))
             pump(.05)
         page.video.set_paused(True)
         positions=[r['seconds'] for r in samples if isinstance(r['seconds'],(int,float))]
         check('adopted theme plays through full cue '+label,bool(positions) and max(positions)>=config.get('cue_seconds',3)+.25)
         result.setdefault('actual_playback',{})[label]=samples
+        worker=getattr(page,'_web_live_worker',None)
+        if worker:result.setdefault('web_worker_metrics',{})[label]=list(worker.metrics)
         native_frame('playback-end-'+label)
         page._seek(min(1.75 if config.get('import_theme') else 1.5,.25+config.get('cue_seconds',3)*.5))
         final_html_frame('playback-return-'+label)

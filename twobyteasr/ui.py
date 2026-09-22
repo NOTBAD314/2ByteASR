@@ -1982,6 +1982,9 @@ class EndpointEditor(QFrame):
                               model=values['model'], protocol=values['protocol'])
         # Ephemeral only: persist_ai_configuration never serializes this key.
         overlay["models"][f"{self.stage}_api_key"] = values["key"]
+        if overlay.get('switches',{}).get('unified_glm_processing'):
+            overlay['models']['group_api_key']=values['key']
+            overlay['models']['polish_api_key']=values['key']
         return overlay
 
     def _model_discovery_identity(self):

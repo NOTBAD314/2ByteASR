@@ -6,6 +6,23 @@ from pathlib import Path
 
 import pytest
 
+
+def test_wire_ascii_escaping_rechecked_before_network(monkeypatch):
+    from twobyteasr.provider_stream import request_chat,StreamProtocolError
+    from twobyteasr.provider_input_budget import prepare_input
+    import requests
+    messages=[{'role':'user','content':'字幕'*80}]
+    _,budget=prepare_input(messages,operation='generate',max_tokens=32000)
+    budget['policy']['payload_bytes']=800
+    assert budget['payload_utf8_bytes']<800
+    monkeypatch.setattr(requests,'post',lambda *a,**k:pytest.fail('oversize request reached network'))
+    diagnostics={}
+    with pytest.raises(StreamProtocolError) as caught:
+        request_chat('https://example.test/v1/chat/completions',{},dict(model='custom',messages=messages,max_tokens=32000),
+            10,diagnostics,lambda *_:None,input_budget=budget)
+    assert caught.value.category=='request_too_large'
+    assert budget['wire_payload_bytes']>800 and budget['dispatched'] is False
+
 from twobyteasr.provider_stream import chat_body, StreamProtocolError
 from twobyteasr.structured_output import response_object, StructuredResponseError
 
@@ -110,7 +127,7 @@ def test_provider_keeps_finish_metadata_and_does_not_retry(monkeypatch):
 
 @pytest.mark.parametrize('operation,scope,thinking',[
     ('generate','three_new_candidates',True),('generate','one_full_creative_redo',True),
-    ('generate','design_directions',True),('generate','one_candidate',True),('generate','render_repair',True),
+    ('generate','design_directions',True),('generate','one_candidate',False),('generate','render_repair',False),
     ('local_patch','single_candidate',False),('polish','transcript',False)])
 def test_only_full_design_requests_enable_selected_deepseek_planning(monkeypatch,operation,scope,thinking):
     from twobyteasr.ai_providers import OpenAICompatibleProvider
