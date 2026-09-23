@@ -1155,6 +1155,7 @@ class MpvController:
         self._desired_subtitle_path = path
         if not self._subtitle_media_ready:
             return
+        epoch = self._subtitle_binding_epoch
         # mpv can discover sidecar subtitle files after loadfile even when an
         # earlier build omitted --sub-auto=no. Remove every external subtitle
         # track before attaching Studio's generated ASS; embedded tracks may
@@ -1163,7 +1164,8 @@ class MpvController:
             tracks = self.get_property("track-list", [])
         except RuntimeError:
             tracks = []
-        removed: set[int | str] = set()
+        if epoch != self._subtitle_binding_epoch:
+            return
         if isinstance(tracks, list):
             for track in tracks:
                 if not isinstance(track, dict) or track.get("type") != "sub":
@@ -1175,14 +1177,17 @@ class MpvController:
                 )
                 if external and track_id not in {None, False, "no"}:
                     self._send(["sub-remove", track_id])
-                    removed.add(track_id)
-        if self._studio_subtitle_sid not in {None, False, "no"} and self._studio_subtitle_sid not in removed:
-            self._send(["sub-remove", self._studio_subtitle_sid])
+        # Cached sid belongs to a previous load. A valid empty track-list is
+        # authoritative; removing that unloaded id would abort the new sub-add.
+        if epoch != self._subtitle_binding_epoch:
+            return
         self._send(["sub-add", path, "select"])
         try:
             sid = self.get_property("sid")
         except RuntimeError:
             sid = None
+        if epoch != self._subtitle_binding_epoch:
+            return
         self._studio_subtitle_sid = sid if sid not in {False, "no"} else None
         self._studio_subtitle_path = path
 

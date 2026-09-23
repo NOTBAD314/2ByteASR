@@ -174,6 +174,8 @@ def test_subtitle_reload_removes_previous_studio_track(tmp_path):
 
     def send(command, timeout=2.0):
         commands.append(command)
+        if command == ['get_property','track-list']:
+            return {'data':[{'type':'sub','id':3,'external':True}]}
         return {"data": 3} if command == ["get_property", "sid"] else {}
 
     controller._send = send

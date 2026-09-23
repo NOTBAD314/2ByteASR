@@ -65,3 +65,15 @@ def test_same_project_proxy_rebind_keeps_latest_queued_subtitle(tmp_path):
     while c.queued:c.queued.pop(0)()
     deliver(c,'file-loaded')
     assert [Path(cmd[1]).name for cmd in c.sent if cmd[0]=='sub-add']==['latest.ass']
+
+def test_same_media_reload_does_not_remove_unloaded_cached_sid(tmp_path):
+    from twobyteasr.studio_mpv import MpvCommandError
+    c=controller(tmp_path);c._subtitle_media_ready=True
+    c._studio_subtitle_sid=1  # A prior file-loaded callback completed during reload.
+    def send(command):
+        c.sent.append(command)
+        if command[0]=='sub-remove':raise MpvCommandError(command,'invalid parameter')
+        return {}
+    c._send=send  # Current track-list is empty: mpv already unloaded that id.
+    c.set_subtitle_file(tmp_path/'new.ass')
+    assert [Path(cmd[1]).name for cmd in c.sent if cmd[0]=='sub-add']==['new.ass']
