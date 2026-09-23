@@ -43,6 +43,7 @@ class GlossaryTaskState:
     service_label: str
     model_label: str
     started_at: float
+    game_id: str = ""
     status: str = "queued"        # queued / running / finished / failed / cancelled
     stage: str = ""
     stage_note: str = ""
@@ -223,11 +224,14 @@ class GlossaryUpdateManager(QObject):
         model_label: str = "",
         resume_task_id: str = "",
     ) -> tuple[str, bool]:
-        """提交任务；同游戏+同模式 queued/running 去重。返回 (task_id, 是否新建)。"""
+        """提交任务；相同词库身份的 queued/running 跨模式去重。"""
         game_name = str(game_name or "").strip()
+        canonicalize = getattr(self.legacy, 'canonicalize_runtime_game_name', str)
+        game_name = str(canonicalize(game_name))
+        game_id = self._game_identity(game_name)
         mode = "full" if mode == "full" else "incremental"
         for task in self._tasks.values():
-            if task.game.strip().casefold() == game_name.strip().casefold() and task.status in {"queued", "running"}:
+            if (task.game_id or self._game_identity(task.game)) == game_id and task.status in {"queued", "running"}:
                 return task.task_id, False
         sequence = next(self._serial)
         task_id = f"gt{int(time.time() * 1000):x}-{sequence:03d}-{uuid.uuid4().hex[:6]}"
@@ -238,6 +242,7 @@ class GlossaryUpdateManager(QObject):
             service_label=str(service_label or ""),
             model_label=str(model_label or ""),
             started_at=time.time(),
+            game_id=game_id,
         )
         self._tasks[task_id] = state
         self._settings_by_task[task_id] = dict(settings) if isinstance(settings, Mapping) else {}
@@ -286,9 +291,14 @@ class GlossaryUpdateManager(QObject):
     def pending_for_game(self, game_name: str) -> GlossaryTaskState | None:
         """该游戏是否有 queued/running 任务（按钮语义用）。"""
         for task in self._tasks.values():
-            if task.game == game_name and task.status in {"queued", "running"}:
+            if (task.game_id or self._game_identity(task.game)) == self._game_identity(game_name) and task.status in {"queued", "running"}:
                 return task
         return None
+
+    def _game_identity(self, name):
+        canonicalize = getattr(self.legacy, 'canonicalize_runtime_game_name', str)
+        identity = getattr(self.legacy, 'runtime_game_identity', lambda value:value.strip().casefold())
+        return str(identity(canonicalize(str(name or ''))))
 
     def running_task(self) -> GlossaryTaskState | None:
         if self._runner is not None:

@@ -19,6 +19,15 @@ from twobyteasr.glossary_skill import SearchedTerm, TermDiff  # noqa: E402
 class _Legacy:
     pass
 
+def test_alias_identity_deduplicates_full_and_incremental(manager,monkeypatch):
+    monkeypatch.setattr(manager,'_pump',lambda:None)
+    manager.legacy.runtime_game_identity=lambda value:value.replace('：','').replace(':','').casefold()
+    first,created=manager.submit('洛克王国：世界','full',{})
+    second,duplicate=manager.submit('洛克王国:世界','incremental',{})
+    assert created and not duplicate and second==first
+    assert manager.get(first).game_id=='洛克王国世界'
+    assert manager.pending_for_game('洛克王国:世界').task_id==first
+
 
 @pytest.fixture()
 def app():

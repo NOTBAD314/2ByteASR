@@ -125,7 +125,7 @@ def start(window, output):
                     expected={'A1'} if mode=='V1' else {'A2'} if mode in {'V2','both_A1_muted'} else {'A1','A2'}
                     audio=row['audio']
                     self.check(f'{mode}_{rate:g}_actual_routes',
-                        {s['track_id'] for s in audio.get('active_sources',[])}==expected)
+                        {s.get('audio_track_id') or s['track_id'] for s in audio.get('active_sources',[])}==expected)
                     self.check(f'{mode}_{rate:g}_actual_rate',abs(audio.get('effective_rate',0)-rate)<.001)
                     self.check(f'{mode}_{rate:g}_pcm_submitted',(output/(capture+'.pcm')).stat().st_size>0)
                     if mode in {'V2','V1_hidden'}:
