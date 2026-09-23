@@ -429,6 +429,24 @@ def group_llm_settings():
     return endpoint_from_settings(RUNTIME_SETTINGS, "group")
 
 
+def adopt_profile_runtime_settings(settings, warnings=()):
+    """Publish an already persisted complete profile to legacy task globals."""
+    global RUNTIME_SETTINGS, RUNTIME_SETTINGS_WARNINGS
+    RUNTIME_SETTINGS = settings
+    RUNTIME_SETTINGS_WARNINGS = list(warnings)
+    names = {
+        'PRIMARY_ASR_BACKEND': 'primary_asr_backend', 'QWEN_ASR_BACKEND': 'qwen_asr_backend',
+        'QWEN_ASR_MODEL': 'qwen_asr_model', 'QWEN_ASR_API_MODEL': 'qwen_asr_api_model',
+        'QWEN_ASR_API_URL': 'qwen_asr_api_url', 'FIRERED_ASR_BACKEND': 'firered_asr_backend',
+        'LLM_MODEL': 'polish_model', 'POLISH_LLM_BASE_URL_DEFAULT': 'polish_base_url',
+        'GROUP_LLM_MODEL': 'group_model', 'GROUP_LLM_BASE_URL_DEFAULT': 'group_base_url',
+    }
+    for name, key in names.items():
+        globals()[name] = settings['models'][key]
+    globals()['USE_QWEN_ASR_REFERENCE'] = settings['models']['qwen_asr_backend'] != 'off'
+    globals()['USE_FIRERED_BOUNDARY_REFINEMENT'] = settings['models']['firered_asr_backend'] != 'off'
+
+
 def configure_runtime_llms(
     models,
     *,

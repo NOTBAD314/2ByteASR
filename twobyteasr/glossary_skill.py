@@ -542,9 +542,10 @@ def _record_update_session(session: Mapping[str, Any]) -> None:
     if not isinstance(payload, dict):
         raise ValueError("词库更新历史格式无效，未覆盖")
     sessions = payload.setdefault("sessions", [])
-    if isinstance(sessions, list):
-        sessions.append(dict(session))
-        sessions[:] = sessions[-100:]
+    if not isinstance(sessions, list):
+        raise ValueError("词库更新历史 sessions 格式无效，未覆盖")
+    sessions.append(dict(session))
+    sessions[:] = sessions[-100:]
     payload["schema_version"] = SCHEMA_VERSION
     from .cache import atomic_write_json
     path.parent.mkdir(parents=True, exist_ok=True)

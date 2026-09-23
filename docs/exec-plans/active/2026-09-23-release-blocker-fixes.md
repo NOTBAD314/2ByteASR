@@ -48,3 +48,10 @@ A02 当前仍调用 ripple_cues 改 canonical；projected_cues 已有 source 和
 
 ## Blockers
 尚无实施阻塞。真实桌面/冻结是否可完成按实际环境记录。
+
+## 第二次反证与 D03
+- G02：ASS 反斜线/花括号回读、Windows 不区分大小写的 speaker 名冲突再取得 2 败→绿；补首个空 SRT cue 不吞后条，最终 10 过。
+- D01：显式勾选在重试后保持、损坏 history、批量稳定 game 身份与实际失败统计再取得 4 败→绿；最终 10 过。独立批量复核窗口自行关闭，回执刷新批量列表。
+- D03：增加可选非密钥 llm_config 快照（保留 schema_version=2）；完整恢复 service/provider/transport/base_url/model/protocol 与统一/断句开关。旧 model-only 书签不跨 provider 回灌。初始 8 败→8 过。
+- 只读复核发现失败切换混合状态、浅拷贝提前污染 provider_profiles、旧 CLI 检测/登录/测试晚到。新增 5 个有效失败反例→修复后 13 过；原方案隔离 11 过、store 3 过。完整方案先预校验、一次 settings 写成功后才发布 runtime/控件/活动身份。首次测试草稿 Grok service key 拼错已修正后重跑失败证据；随后 mock 签名适配 persist 参数。
+- G01/G03：当前原始行为新增 12 败/1 过（image-set/转义/SVG 属性、仅随包浏览器、全部浏览器缺失），开始最小资源边界修复。

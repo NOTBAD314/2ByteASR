@@ -11,7 +11,7 @@ def project(text="中文😀字幕"):
     p.validate()
     return p
 
-@pytest.mark.parametrize("fmt,text", [("srt", "第一行\r\n第二行"), ("txt", "甲\u2028乙"), ("txt", "甲\u2029乙")])
+@pytest.mark.parametrize("fmt,text", [("srt", "第一行\r\n第二行"), ("txt", "甲\u2028乙"), ("txt", "甲\u2029乙"), ("ass", "甲\r\n乙{x} C:\\path")])
 def test_real_newline_variants_export_and_read_back(tmp_path, fmt, text):
     p = project(text)
     artifacts = export.export_subtitle_artifacts(p, tmp_path, "result", export.SubtitleExportOptions(frozenset({fmt})))
@@ -64,3 +64,20 @@ def test_success_all_formats_reopens_with_same_unicode_and_times(tmp_path):
     artifacts = export.export_subtitle_artifacts(loaded, tmp_path / "out", "result", export.SubtitleExportOptions(frozenset({"json", "txt", "srt", "ass"})))
     assert len(artifacts) == 4
     assert all(export.verify_subtitle_artifact(a, loaded).valid for a in artifacts)
+
+def test_speaker_filename_collisions_remain_unique_on_windows(tmp_path):
+    from twobyteasr.studio_project import StudioSpeaker
+    p = project()
+    ids = ["A", "A_3", "a"]
+    p.speakers = [StudioSpeaker(s, s) for s in ids]
+    p.cues = [StudioCue(str(i), 0, 1000, s, speaker_id=s) for i, s in enumerate(ids)]
+    artifacts = export.export_subtitle_artifacts(p, tmp_path, "result", export.SubtitleExportOptions(frozenset({"json"}), "per_speaker"))
+    assert len({a.path.name.casefold() for a in artifacts}) == 3
+    import json
+    assert [json.loads(a.path.read_text(encoding="utf8"))["cues"][0]["speaker_id"] for a in artifacts] == ids
+
+def test_empty_first_srt_cue_does_not_consume_next_record(tmp_path):
+    p = project('')
+    p.cues.append(StudioCue('second', 2200, 2800, '第二条'))
+    artifacts = export.export_subtitle_artifacts(p, tmp_path, 'empty-first', export.SubtitleExportOptions(frozenset({'srt'})))
+    assert export.verify_subtitle_artifact(artifacts[0], p).valid

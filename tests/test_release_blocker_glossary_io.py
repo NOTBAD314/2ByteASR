@@ -96,3 +96,36 @@ def test_batch_reports_actual_applied_and_cancel_stops_next_game(monkeypatch):
     assert results[0]["auto_applied"] == 0
     assert results[0]["auto_session"]["failed"] == 1
     assert summaries[0]["skipped"] == 1
+    assert summaries[0]["done"] == 0 and summaries[0]["failed"] == 1
+
+def test_failed_retry_preserves_explicit_selection(monkeypatch):
+    owner = QWidget(); owner.legacy = legacy
+    excluded = diff("排除")
+    selected = diff("选择"); selected.checked_by_default = False
+    dialog = ui.GlossaryUpdateReviewDialog(owner, "测试", {"diffs": [excluded, selected]})
+    dialog.model._checked = {i for i, d in enumerate(dialog.model._diffs) if d.term.term == "选择"}
+    monkeypatch.setattr(legacy, "atomic_write_json", lambda *a: (_ for _ in ()).throw(PermissionError("locked")))
+    dialog._apply()
+    assert [d.term.term for d in dialog.model.checked_diffs()] == ["选择"]
+    owner.deleteLater()
+
+def test_bad_history_structure_not_reported_saved(tmp_path):
+    path = tmp_path / "history.json"; path.write_text('{"sessions": {}}')
+    before = path.read_bytes()
+    result = gs.apply_term_updates(legacy, "测试", [diff()])
+    assert result["history_saved"] is False
+    assert path.read_bytes() == before
+
+def test_batch_retains_review_data_and_stable_game_identity():
+    from PySide6.QtCore import Qt
+    owner = QWidget(); owner.legacy = legacy
+    dialog = ui.BatchUpdateDialog(owner, ["游戏甲"], lambda: {})
+    dialog._done = 0
+    dialog.list.item(0).setCheckState(Qt.CheckState.Checked)
+    result = {"diffs": [diff("失败词")], "auto_applied": 3,
+              "auto_session": {"added": 3, "failed": 1, "failed_keys": [["失败词", "失败词"]]}}
+    dialog._on_game_diff("游戏甲", result)
+    assert dialog._selected_games() == ["游戏甲"]
+    assert dialog._review_results["游戏甲"] == result
+    assert "失败 1" in dialog.list.item(0).text()
+    owner.deleteLater()

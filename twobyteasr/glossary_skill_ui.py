@@ -161,7 +161,11 @@ class BatchGlossaryUpdateWorker(QThread):
                     result["auto_session"] = session
                 result["auto_applied"] = result.get("auto_session", {}).get("added", 0)
                 self.game_diff.emit(game, result)
-                done += 1
+                session = result.get("auto_session", {})
+                if session.get("failed") or session.get("history_saved") is False:
+                    failed += 1
+                else:
+                    done += 1
             except GlossarySearchError as exc:
                 if exc.code == "cancelled":
                     skipped += 1
@@ -434,6 +438,7 @@ class GlossaryUpdateReviewDialog(QWidget):
         self.result = dict(result)
         self.diffs = list(result.get("diffs", ()))
         self.apply_locked = apply_locked
+        self._history_failed = False
         self.setObjectName("glossaryUpdateReview")
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 12)
@@ -664,22 +669,30 @@ class GlossaryUpdateReviewDialog(QWidget):
             session.get("duplicates", 0),
         )
         self.application_result.emit(self.game_name, session)
+        self._history_failed = self._history_failed or session.get("history_saved") is False
         if session.get("failed"):
             failed_targets = {key[1] for key in session.get("failed_keys", [])}
             # Retain failed rows (including partial alias failures). Retrying is
             # idempotent at the real store, so successful mappings stay intact.
             self.diffs = [d for d in self.diffs if d not in selected or d.term.term in failed_targets]
             self.model.set_diffs(self.diffs)
+            self.model._checked = {i for i, d in enumerate(self.model._diffs) if d in selected}
+            self.model.layoutChanged.emit()
             self._refresh_checked_label()
             self.detail.setText(f"已保存 {session['added']} 条，已存在 {session['duplicates']} 条，失败 {session['failed']} 条。失败候选已保留，请重试。")
+            if self._history_failed:
+                self.detail.setText(self.detail.text() + " 本轮部分撤销记录未保存。")
             return
-        if session.get("history_saved") is False:
+        if self._history_failed:
             self.detail.setText(f"已保存 {session['added']} 条；撤销记录保存失败，不能通过更新历史撤销此次入库。请保留当前结果。")
             self.apply_button.setEnabled(False)
             return
         self._close()
 
     def _close(self):
+        if self.isWindow():
+            self.hide()
+            return
         host = getattr(self.owner, "_modal_host", None)
         if host is not None:
             try:
@@ -867,6 +880,7 @@ class BatchUpdateDialog(QWidget):
         self.list.setMinimumHeight(280)
         for game in self.games:
             item = QListWidgetItem(game)
+            item.setData(Qt.ItemDataRole.UserRole, game)
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Unchecked)
             self.list.addItem(item)
@@ -894,13 +908,15 @@ class BatchUpdateDialog(QWidget):
         actions.addWidget(self.start_button)
         layout.addLayout(actions)
         self._results: dict[str, str] = {}
+        self._review_results = {}
+        self.list.itemDoubleClicked.connect(self._review_game)
 
     def _selected_games(self) -> list[str]:
         games = []
         for index in range(self.list.count()):
             item = self.list.item(index)
             if item.checkState() == Qt.CheckState.Checked:
-                games.append(str(item.text()))
+                games.append(str(item.data(Qt.ItemDataRole.UserRole)))
         return games
 
     def _start(self):
@@ -942,14 +958,42 @@ class BatchUpdateDialog(QWidget):
         self._done += 1
         self.progress.setValue(self._done)
         diffs = result.get("diffs", ())
+        self._review_results[game] = result
+        session = result.get("auto_session", {})
+        failed_targets = {key[1] for key in session.get("failed_keys", [])}
+        pending = sum(not d.checked_by_default or d.term.term in failed_targets for d in diffs)
         self._results[game] = (
-            f"候选 {result.get('candidate_count', 0)} · 自动应用 {result.get('auto_applied', 0)}"
-            f" · 待审阅 {max(0, len(diffs) - result.get('auto_applied', 0))}"
+            f"已保存映射 {result.get('auto_applied', 0)} · 失败 {session.get('failed', 0)}"
+            f" · 待审阅词条 {pending}（双击查看/重试）"
+            + (" · 撤销记录未保存" if session.get("history_saved") is False else "")
         )
         for index in range(self.list.count()):
             item = self.list.item(index)
-            if item.text() == game:
-                item.setText(f"{game}    ✓ {self._results[game]}")
+            if item.data(Qt.ItemDataRole.UserRole) == game:
+                mark = "!" if session.get("failed") or session.get("history_saved") is False else "✓"
+                item.setText(f"{game}    {mark} {self._results[game]}")
+
+    def _review_game(self, item):
+        game = str(item.data(Qt.ItemDataRole.UserRole))
+        result = self._review_results.get(game)
+        if not result:
+            return
+        self._review_dialog = GlossaryUpdateReviewDialog(self.owner, game, result, self)
+        self._review_dialog.application_result.connect(self._on_review_result)
+        self._review_dialog._history_failed = result.get("auto_session", {}).get("history_saved") is False
+        self._review_dialog.setWindowFlag(Qt.WindowType.Window, True)
+        self._review_dialog.resize(1000, 680)
+        self._review_dialog.show()
+
+    def _on_review_result(self, game, session):
+        self._results[game] = f"复核已保存 {session['added']} · 已存在 {session['duplicates']} · 失败 {session['failed']}"
+        if session.get('history_saved') is False:
+            self._results[game] += ' · 撤销记录未保存'
+        for index in range(self.list.count()):
+            item = self.list.item(index)
+            if item.data(Qt.ItemDataRole.UserRole) == game:
+                item.setText(f"{game}    {self._results[game]}")
+        self.batch_finished.emit({'review_game': game, 'added': session['added'], 'failed': session['failed']})
 
     def _on_game_failed(self, game: str, code: str, message: str):
         self._done += 1
@@ -957,7 +1001,7 @@ class BatchUpdateDialog(QWidget):
         self._results[game] = f"失败（{code}）：{message}"
         for index in range(self.list.count()):
             item = self.list.item(index)
-            if item.text() == game:
+            if item.data(Qt.ItemDataRole.UserRole) == game:
                 item.setText(f"{game}    ✗ {self._results[game]}")
 
     def _on_queue_finished(self, summary: dict):
@@ -965,7 +1009,7 @@ class BatchUpdateDialog(QWidget):
         self.cancel_button.setEnabled(False)
         self.status.setText(
             f"批量完成：成功 {summary.get('done', 0)} · 失败 {summary.get('failed', 0)}"
-            f" · 跳过 {summary.get('skipped', 0)}。已应用项已入库；待审阅项可重新单独更新查看。"
+            f" · 跳过 {summary.get('skipped', 0)}。已保存项已入库；双击结果可查看候选和重试失败项。"
         )
         self.batch_finished.emit(summary)
 

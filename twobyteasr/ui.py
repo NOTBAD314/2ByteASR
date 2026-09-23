@@ -132,7 +132,7 @@ from twobyteasr.model_workshop import (
 from twobyteasr.model_registry import ModelHealth, ModelRegistry, scan_model_registry
 from twobyteasr.recognition_history import RecognitionHistoryPage
 from twobyteasr.glossary_learning import GlossaryLearningStore
-from twobyteasr.project_profiles import ASR_CONFIG_KEYS, ProjectProfile, ProjectProfileStore
+from twobyteasr.project_profiles import ASR_CONFIG_KEYS, ProjectProfile, ProjectProfileStore, normalize_llm_config
 from twobyteasr.runtime_trace import GLOBAL_STUDIO_TRACE
 from twobyteasr.recognition_plans import (
     lightweight_media_profile,
@@ -1767,6 +1767,7 @@ class EndpointEditor(QFrame):
         return "custom"
 
     def _service_changed(self, _index: int = -1, *, initial: bool = False) -> None:
+        self._invalidate_endpoint_tasks()
         service_id = str(self.service.currentData() or "custom")
         spec = AI_SERVICE_SPECS[service_id]
         self._active_service_id = service_id
@@ -1938,6 +1939,35 @@ class EndpointEditor(QFrame):
             "structured_output": self.structured_output.isChecked(),
             "stream": False,
         }
+
+    def restore_profile_values(self, values: dict, settings: dict) -> None:
+        """Restore one endpoint without intermediate signals or network work."""
+        from PySide6.QtCore import QSignalBlocker
+        self._invalidate_model_discovery()
+        self._discovery_pending = False
+        self._settings_ref = settings
+        controls = (self.service, self.provider, self.transport, self.model, self.base_url,
+                    self.protocol, self.key, self.custom_name, self.json_mode, self.structured_output)
+        blockers = [QSignalBlocker(control) for control in controls]
+        try:
+            index = self.service.findData(values["service"])
+            if index < 0:
+                raise ValueError("方案中的 AI 服务不可用")
+            self.service.setCurrentIndex(index)
+            self._service_changed(initial=True)
+            self.model.setCurrentText(values["model"])
+            self.base_url.setText(values["base_url"])
+            self.protocol.setCurrentIndex(max(0, self.protocol.findData(values.get("protocol") or "auto")))
+            self.custom_name.setText(values.get("provider_name") or "自定义服务")
+            self.json_mode.setChecked(values.get("json_mode", True))
+            self.structured_output.setChecked(values.get("structured_output", True))
+            self.key.clear()
+            self._key_state = "unchanged"
+            self._last_key_scope = (values["provider"], values["base_url"])
+        finally:
+            del blockers
+        self.refresh_secret_status()
+        self._refresh_endpoint_hint()
 
     def _cli_settings(self) -> dict:
         """Test exactly what Generate will resolve after these edits are saved.
@@ -2113,7 +2143,7 @@ class EndpointEditor(QFrame):
         self._tester = ProviderConnectionTester(
             self._cli_settings(), self.stage, prompt_test=False, force_refresh=True
         )
-        self._tester.finished_status.connect(self._detect_finished)
+        self._tester.finished_status.connect(self._endpoint_callback(self._tester, '_tester', self._detect_finished))
         self._tester.start()
 
     def _detect_finished(self, ok: bool, message: str) -> None:
@@ -2159,8 +2189,8 @@ class EndpointEditor(QFrame):
         self.logout_button.setEnabled(False)
         self.account_status.setText("正在启动官方登录窗口…" if action == "login" else "正在退出官方 CLI 登录…")
         self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage, action=action)
-        self._login_worker.finished_status.connect(self._login_finished)
-        self._login_worker.login_progress.connect(self._login_progress)
+        self._login_worker.finished_status.connect(self._endpoint_callback(self._login_worker, '_login_worker', self._login_finished))
+        self._login_worker.login_progress.connect(self._endpoint_callback(self._login_worker, '_login_worker', self._login_progress))
         self._login_worker.start()
 
     @staticmethod
@@ -2228,7 +2258,7 @@ class EndpointEditor(QFrame):
             self.test_button.setText("取消测试")
             self.status.setText("正在执行最小连接测试…")
             self._tester = ProviderConnectionTester(self._cli_settings(), self.stage, prompt_test=True)
-            self._tester.finished_status.connect(self._connection_finished)
+            self._tester.finished_status.connect(self._endpoint_callback(self._tester, '_tester', self._connection_finished))
             self._tester.start()
             tester = self._tester
             QTimer.singleShot(5000, lambda: self._show_slow_connection_hint(tester))
@@ -2269,13 +2299,41 @@ class EndpointEditor(QFrame):
         self.test_button.setEnabled(False)
         self.status.setText("正在测试…")
         self._tester = ConnectionTester(endpoint)
-        self._tester.finished_status.connect(self._connection_finished)
+        self._tester.finished_status.connect(self._endpoint_callback(self._tester, '_tester', self._connection_finished))
         self._tester.start()
 
     def _show_slow_connection_hint(self, tester) -> None:
         if tester is self._tester and tester is not None and tester.isRunning():
             elapsed = max(5, int(time.monotonic() - self._connection_started_at))
             self.status.setText(f"模型响应较慢，仍在等待… {elapsed} 秒 · 可取消")
+
+    def _invalidate_endpoint_tasks(self) -> None:
+        self._endpoint_epoch = getattr(self, '_endpoint_epoch', 0) + 1
+        for name in ('_tester', '_login_worker'):
+            worker = getattr(self, name, None)
+            if worker is not None and worker.isRunning():
+                worker.requestInterruption()
+                # Keep the parentless QThread alive until its native run exits.
+                pending = getattr(self, '_retired_endpoint_tasks', set())
+                self._retired_endpoint_tasks = pending
+                pending.add(worker)
+                if hasattr(worker, 'finished'):
+                    worker.finished.connect(lambda w=worker, owned=pending: owned.discard(w))
+            setattr(self, name, None)
+        if hasattr(self, 'test_button'):
+            self.test_button.setEnabled(True)
+            self.test_button.setText('测试连接')
+            self.detect_cli_button.setEnabled(True)
+            self.logout_button.setEnabled(True)
+
+    def _endpoint_callback(self, worker, slot, callback):
+        epoch = getattr(self, '_endpoint_epoch', 0)
+        identity = self.values()
+        def deliver(*args):
+            if (epoch == getattr(self, '_endpoint_epoch', 0)
+                    and getattr(self, slot, None) is worker and self.values() == identity):
+                callback(*args)
+        return deliver
 
     def _connection_finished(self, ok: bool, message: str):
         self.test_button.setEnabled(True)
@@ -2346,6 +2404,7 @@ def persist_ai_configuration(
     share_key: bool,
     require_ready: bool,
     use_ai_grouping: bool = True,
+    dry_run: bool = False,
 ) -> dict:
     """Validate and persist AI form values without requiring a subtitle run."""
     use_ai_grouping = bool(use_ai_grouping)
@@ -2408,7 +2467,7 @@ def persist_ai_configuration(
     active_service = str(polish.get("service") or "")
     if active_service in AI_SERVICE_SPECS:
         profile_view = {
-            "models": dict(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
+            "models": copy.deepcopy(getattr(legacy, "RUNTIME_SETTINGS", {}).get("models", {})),
             "switches": {"unified_glm_processing": bool(unified)},
         }
         activate_ai_service(
@@ -2424,6 +2483,8 @@ def persist_ai_configuration(
         )
         models["ai_service"] = active_service
         models["provider_profiles"] = profile_view["models"].get("provider_profiles", {})
+    if dry_run:
+        return {"models": models, "unified": unified, "missing_keys": tuple(missing_keys)}
     if polish_key and models["polish_transport"] == AITransport.OPENAI_COMPATIBLE.value:
         save_api_key_for(polish["provider"], polish["base_url"], polish_key)
     if group_key and models["group_transport"] == AITransport.OPENAI_COMPATIBLE.value:
@@ -6433,6 +6494,7 @@ class MainWindow(QWidget):
             "evidence_model": str(self.qwen_asr_backend.currentData() or ""),
             "llm_enabled": llm_enabled,
             "llm_config_ref": llm_config_ref,
+            "llm_config": self._llm_profile_configuration(),
             # 2026-09-19 方案独立轮：ASR 细参数（provider/protocol/model/url/风格等）
             # 随方案深拷贝快照保存——此前只有一个全局槽，改 A 必改 B。
             "asr_config": copy.deepcopy(self._asr_values()),
@@ -6446,7 +6508,38 @@ class MainWindow(QWidget):
             "review_strategy": str(review.get("strategy", "risk_first")),
         }
 
-    def _apply_profile_asr_config(self, asr_config: dict) -> None:
+    def _llm_profile_configuration(self) -> dict:
+        return normalize_llm_config({"polish": self.polish_editor.values(),
+                                     "group": self.group_editor.values(),
+                                     "unified": self.unified_glm.isChecked(),
+                                     "use_ai_grouping": self.ai_grouping.isChecked()})
+
+    def _apply_profile_llm_config(self, snapshot: dict, *, persist: bool = True) -> bool:
+        snapshot = normalize_llm_config(snapshot)
+        if not snapshot:
+            # Model-only legacy bookmarks cannot identify a billing endpoint.
+            return False
+        for editor in (self.polish_editor, self.group_editor):
+            editor._invalidate_model_discovery()
+            editor._discovery_pending = False
+        if persist:
+            persist_ai_configuration(self.legacy, snapshot["polish"], snapshot["group"],
+                unified=snapshot["unified"], share_key=False, require_ready=False,
+                use_ai_grouping=snapshot["use_ai_grouping"])
+        from PySide6.QtCore import QSignalBlocker
+        blockers = [QSignalBlocker(box) for box in (self.ai_grouping, self.unified_glm, self.share_key)]
+        try:
+            self.ai_grouping.setChecked(snapshot["use_ai_grouping"])
+            self.unified_glm.setChecked(snapshot["unified"])
+            self.share_key.setChecked(False)
+            self.polish_editor.restore_profile_values(snapshot["polish"], self.legacy.RUNTIME_SETTINGS)
+            self.group_editor.restore_profile_values(snapshot["group"], self.legacy.RUNTIME_SETTINGS)
+        finally:
+            del blockers
+        self._apply_ai_grouping_mode(snapshot["use_ai_grouping"])
+        return True
+
+    def _apply_profile_asr_config(self, asr_config: dict, *, persist: bool = True) -> None:
         """把方案 ASR 快照写回全局 settings 并同步到界面控件。
 
         快照不含密钥：密钥按 provider+base_url 继续走 DPAPI 存储。
@@ -6457,7 +6550,8 @@ class MainWindow(QWidget):
         models = {key: str(asr_config.get(key, "") or "") for key in ASR_CONFIG_KEYS}
         # 先落全局（configure_runtime_asr 内部深拷贝+落盘+刷新模块全局），
         # 这样后续 _apply_asr_preset_fields 读到的"已保存值"就是快照本身。
-        self.legacy.configure_runtime_asr(models, qwen_asr_key="")
+        if persist:
+            self.legacy.configure_runtime_asr(models, qwen_asr_key="")
         provider = models.get("qwen_asr_api_provider", "")
         provider_index = self.qwen_asr_api_provider.findData(provider) if provider else -1
         if provider_index >= 0 and provider_index != self.qwen_asr_api_provider.currentIndex():
@@ -6489,7 +6583,7 @@ class MainWindow(QWidget):
         except Exception:
             pass
 
-    def _apply_profile_controls(self, profile) -> None:
+    def _apply_profile_controls(self, profile, *, persist: bool = True) -> None:
         """同步方案到界面控件与全局 ASR 快照（不写工程绑定/不 mark_used）。"""
         self._set_backend_combo(self.primary_asr_backend, profile.primary_asr)
         self._set_backend_combo(self.firered_asr_backend, profile.timestamp_model)
@@ -6498,31 +6592,41 @@ class MainWindow(QWidget):
         if plan_index >= 0:
             self.recognition_mode_combo.setCurrentIndex(plan_index)
         # ASR 细参数快照恢复（v1 无快照=保持全局现状）。
-        self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {})
+        self._apply_profile_asr_config(getattr(profile, "asr_config", {}) or {}, persist=persist)
         # llm 开关/断句模型引用恢复（墓碑 ref 不回灌，见 _save_ai_configuration
         # 的方案书签同步）。
         if hasattr(self, "ai_grouping") and bool(profile.llm_enabled) != self.ai_grouping.isChecked():
             self.ai_grouping.setChecked(bool(profile.llm_enabled))
-        profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
-        if profile_ref and not model_is_retired(profile_ref):
-            model_index = self.group_editor.model.findText(profile_ref)
-            if model_index >= 0 and model_index != self.group_editor.model.currentIndex():
-                self.group_editor.model.setCurrentIndex(model_index)
+        self._apply_profile_llm_config(getattr(profile, "llm_config", {}), persist=persist)
 
-    def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True) -> None:
-        self.current_project_profile = profile
+    def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True) -> bool:
+        previous = self.current_project_profile
         self._applying_profile = True
         try:
             # 2026-09-19：方案不再驱动界面语言——历史方案存的 language 是保存时的
             # 界面语言快照，回灌会在启动时把用户已选语言覆盖回旧值（真机实录：
             # STARTUP_LANGUAGE en → 3 秒后 zh，来自 _restore_last_project_profile
             # 触发的方案应用）。profile.language 字段保留存储但永不应用。
-            self._apply_profile_controls(profile)
+            # Validate and save the entire snapshot before changing any active
+            # profile, control or module global. One atomic settings write.
+            settings = copy.deepcopy(self.legacy.RUNTIME_SETTINGS)
+            asr = getattr(profile, 'asr_config', {}) or {}
+            if asr:
+                settings['models'].update({k: str(v) for k, v in asr.items() if k in ASR_CONFIG_KEYS and str(v)})
+                settings['switches']['enable_qwen_asr_reference'] = settings['models']['qwen_asr_backend'] != 'off'
+                settings['switches']['enable_firered_boundary_refinement'] = settings['models']['firered_asr_backend'] != 'off'
+            from .project_profiles import normalize_llm_config
+            llm = normalize_llm_config(getattr(profile, 'llm_config', {}))
+            if llm:
+                prepared = persist_ai_configuration(self.legacy, llm['polish'], llm['group'],
+                    unified=llm['unified'], share_key=False, require_ready=False,
+                    use_ai_grouping=llm['use_ai_grouping'], dry_run=True)
+                settings['models'].update(prepared['models'])
+                settings['switches'].update(unified_glm_processing=prepared['unified'], use_ai_grouping=llm['use_ai_grouping'])
             retired_ref = ""
             profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
             if model_is_retired(profile_ref):
                 retired_ref = profile_ref
-            settings = self.legacy.RUNTIME_SETTINGS
             settings.setdefault("glossary", {})["enabled_glossary_ids"] = list(profile.glossary_ids)
             settings["glossary"]["enable_domain_terms"] = bool(profile.glossary_ids)
             settings.setdefault("studio", {}).update({
@@ -6535,12 +6639,28 @@ class MainWindow(QWidget):
                 "threshold": profile.review_threshold,
                 "strategy": profile.review_strategy,
             })
-            save_runtime_settings(settings)
+            settings, _, warnings = save_runtime_settings(settings)
+        except (OSError, ValueError, RuntimeError) as exc:
+            self._refresh_project_profile_combo(previous.id if previous else '')
+            self.profile_recommendation.setText(f'方案切换失败，仍保留原方案：{exc}')
+            return False
         finally:
             self._applying_profile = False
+        self.legacy.adopt_profile_runtime_settings(settings, warnings)
+        GLOBAL_PROVIDER_REGISTRY.bind(settings)
+        self.current_project_profile = profile
+        self._applying_profile = True
+        try:
+            self._apply_profile_controls(profile, persist=False)
+        finally:
+            self._applying_profile = False
+        usage_warning = ''
         if mark_used:
-            profile = self.profile_store.mark_used(profile.id, self.media_paths)
-            self.current_project_profile = profile
+            try:
+                profile = self.profile_store.mark_used(profile.id, self.media_paths)
+                self.current_project_profile = profile
+            except (OSError, ValueError) as exc:
+                usage_warning = f'；最近使用记录未保存：{exc}'
         if self.studio_page.project:
             self.studio_page.project.studio_state["profile_id"] = profile.id
         self._asr_config_dirty = False
@@ -6557,8 +6677,9 @@ class MainWindow(QWidget):
             self.ai_save_status.style().unpolish(self.ai_save_status)
             self.ai_save_status.style().polish(self.ai_save_status)
         self.profile_recommendation.setText(
-            translate("已应用：", getattr(self, "_ui_language", current_language())) + profile.name
+            translate("已应用：", getattr(self, "_ui_language", current_language())) + profile.name + usage_warning
         )
+        return True
 
     def _project_profile_selected(self, _index: int = -1) -> None:
         if getattr(self, "_applying_profile", False):
@@ -6573,7 +6694,9 @@ class MainWindow(QWidget):
                 self._refresh_project_profile_combo(current.id if current else "")
                 return
             if answer == "save" and current is not None:
-                self._update_project_profile()
+                if not self._update_project_profile():
+                    self._refresh_project_profile_combo(current.id)
+                    return
         profile = self.profile_store.get(new_id)
         if profile is not None:
             self._apply_project_profile(profile)
@@ -6668,19 +6791,24 @@ class MainWindow(QWidget):
         self.current_project_profile = profile
         self._refresh_project_profile_combo(profile.id)
 
-    def _update_project_profile(self) -> None:
+    def _update_project_profile(self) -> bool:
         profile = self.current_project_profile
         if profile is None:
             self._new_project_profile()
-            return
-        profile = self.profile_store.update(profile.id, **self._profile_configuration())
+            return False
+        try:
+            profile = self.profile_store.update(profile.id, **self._profile_configuration())
+            self.profile_store.set_last_selected(profile.id)
+        except (OSError, ValueError) as exc:
+            self.profile_recommendation.setText(f"方案保存失败：{exc}")
+            return False
         self.current_project_profile = profile
-        self.profile_store.set_last_selected(profile.id)
         self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
         self.profile_recommendation.setText(
             translate("已更新方案：", getattr(self, "_ui_language", current_language())) + profile.name
         )
+        return True
 
     def _delete_project_profile(self) -> None:
         profile = self.current_project_profile
@@ -8084,6 +8212,7 @@ class MainWindow(QWidget):
     def _mark_ai_configuration_dirty(self, *_args):
         if getattr(self, "_applying_profile", False):
             return
+        self._mark_profile_configuration_dirty()
         if not hasattr(self, "ai_save_status"):
             return
         self.ai_save_status.setObjectName("statusWarn")
@@ -8139,6 +8268,8 @@ class MainWindow(QWidget):
         self.group_editor._key_state = "unchanged"
         self.polish_editor.refresh_secret_status()
         self.group_editor.refresh_secret_status()
+        for editor in (self.polish_editor, self.group_editor):
+            editor._settings_ref = self.legacy.RUNTIME_SETTINGS
         # 方案书签同步：保存 AI 配置是唯一权威写入时刻。不同步的话，识别
         # 方案快照里的旧 llm_config_ref 会在下次启动/切方案时把已保存的
         # 模型选择覆盖回去（vision-exp 反复复活的第二环）。
@@ -8146,18 +8277,23 @@ class MainWindow(QWidget):
             current_profile = getattr(self, "current_project_profile", None)
             if current_profile is not None:
                 saved_ref = str(self.group_editor.model.currentText() or "").strip()
-                if saved_ref and (
+                saved_llm_config = self._llm_profile_configuration()
+                if (
                     str(current_profile.llm_config_ref) != saved_ref
                     or bool(current_profile.llm_enabled) != self.ai_grouping.isChecked()
+                    or getattr(current_profile, "llm_config", {}) != saved_llm_config
                 ):
                     current_profile = self.profile_store.update(
                         current_profile.id,
                         llm_config_ref=saved_ref,
                         llm_enabled=self.ai_grouping.isChecked(),
+                        llm_config=saved_llm_config,
                     )
                     self.current_project_profile = current_profile
-        except Exception:
-            pass
+        except Exception as exc:
+            self._run_block_reason = f"AI 配置已保存，但当前方案保存失败：{exc}"
+            self.ai_save_status.setText(self._run_block_reason)
+            return False
         self._refresh_ai_summary()
         missing = result["missing_keys"]
         language = getattr(self, "_ui_language", current_language())

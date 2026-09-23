@@ -42,6 +42,24 @@ def normalize_asr_config(values: Any) -> dict[str, str]:
     return {key: value for key, value in normalized.items() if value} or {}
 
 
+def normalize_llm_config(values: Any) -> dict:
+    """Additive non-secret snapshot. Empty legacy bookmarks retain globals."""
+    if not isinstance(values, dict):
+        return {}
+    result = {}
+    for stage in ("polish", "group"):
+        endpoint = values.get(stage)
+        if not isinstance(endpoint, dict) or not endpoint.get("service"):
+            return {}
+        result[stage] = {key: str(endpoint.get(key) or "") for key in
+                         ("service", "provider", "transport", "base_url", "model", "protocol", "provider_name")}
+        for key in ("json_mode", "structured_output"):
+            result[stage][key] = bool(endpoint.get(key, True))
+    result["unified"] = bool(values.get("unified", True))
+    result["use_ai_grouping"] = bool(values.get("use_ai_grouping", True))
+    return result
+
+
 def _utc_now() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
@@ -85,6 +103,7 @@ class ProjectProfile:
     llm_enabled: bool = False
     llm_config_ref: str = ""
     asr_config: dict[str, str] = field(default_factory=dict)
+    llm_config: dict = field(default_factory=dict)
     glossary_ids: list[str] = field(default_factory=list)
     language: str = "zh"
     subtitle_mode: str = "monolingual"
@@ -109,6 +128,7 @@ class ProjectProfile:
         self.llm_enabled = bool(self.llm_enabled)
         self.llm_config_ref = str(self.llm_config_ref or "")
         self.asr_config = normalize_asr_config(self.asr_config)
+        self.llm_config = normalize_llm_config(self.llm_config)
         self.glossary_ids = _unique_strings(self.glossary_ids)
         self.language = str(self.language or "zh")
         self.subtitle_mode = "bilingual" if self.subtitle_mode == "bilingual" else "monolingual"

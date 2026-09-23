@@ -11,7 +11,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Iterable
 
-from .ass_compiler import compile_ass, compile_txt
+from .ass_compiler import compile_ass, compile_txt, escape_ass_text
 from .studio_project import StudioCue, SubtitleProject
 
 
@@ -189,8 +189,10 @@ def export_subtitle_artifacts(
             # display/export numbering. Legacy projects keep their established IDs.
             mapping = project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {})
             label = _speaker_filename(mapping.get(speaker_id, speaker_id))
-            if label.casefold() in used_names:
-                label = f"{label}_{len(used_names) + 1}"
+            original_label, suffix = label, 2
+            while label.casefold() in used_names:
+                label = f"{original_label}_{suffix}"
+                suffix += 1
             used_names.add(label.casefold())
             cues = [cue for cue in project.cues if cue.speaker_id == speaker_id]
             scopes.append((speaker_id, _project_for_cues(project, cues), f"{stem}_{label}"))
@@ -198,7 +200,7 @@ def export_subtitle_artifacts(
     # All candidates use the destination filesystem and pass read-back before
     # any existing user file is replaced. Multi-file rename is not atomic:
     # a later locked target produces an explicit partial-publication receipt.
-    with tempfile.TemporaryDirectory(prefix=".subtitle-export-", dir=target_dir) as stage:
+    with tempfile.TemporaryDirectory(prefix=".subtitle-export-", dir=target_dir, ignore_cleanup_errors=True) as stage:
         pending = []
         for speaker_id, scoped_project, scoped_stem in scopes:
             for format_name in sorted(options.formats):
@@ -227,9 +229,9 @@ def export_subtitle_artifacts(
 
 
 _SRT_BLOCK = re.compile(
-    r"(?ms)^\s*\d+\s*\n"
-    r"(\d{2}:\d{2}:\d{2},\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2},\d{3})\s*\n"
-    r"(.*?)(?=\n{2,}\d+\s*\n|\Z)"
+    r"(?ms)^[ \t]*\d+[ \t]*\n"
+    r"(\d{2}:\d{2}:\d{2},\d{3})[ \t]*-->[ \t]*(\d{2}:\d{2}:\d{2},\d{3})[ \t]*\n"
+    r"(.*?)(?=\n{2,}\d+[ \t]*\n|\Z)"
 )
 
 
@@ -269,7 +271,7 @@ def verify_subtitle_artifact(
         speaker_mapping_valid = all(
             any(f",{cue.speaker_id}," in row for row in rows) for cue in expected
         )
-        unicode_valid = all(cue.text.replace("\n", r"\N") in content for cue in expected)
+        unicode_valid = all(escape_ass_text(cue.text) in content for cue in expected)
     elif artifact.format == "txt":
         # TXT stores one LF-delimited row per cue; U+2028/U+2029 are text.
         rows = content.removesuffix("\n").split("\n") if expected else []

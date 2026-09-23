@@ -1510,6 +1510,7 @@ class TermLibraryDialog(QWidget):
                 return str(glossaries[0])
         return ""
 
+    @glossary_write_errors
     def _accept_learning_suggestions(self, mode):
         candidate_ids = self._selected_learning_ids()
         destination = self._learning_destination(mode)
@@ -2166,6 +2167,7 @@ class TermLibraryDialog(QWidget):
 
         self._edit_sheet = sheet
         self._edit_dim = dim
+        added_by_this_edit = set()
 
         @glossary_write_errors(owner=self)
         def _save():
@@ -2177,15 +2179,19 @@ class TermLibraryDialog(QWidget):
             if (new_source, new_target) == (source, target) and (cat.currentData() or "其他") == self._mapping_category(mapping):
                 _cleanup()
                 return
-            ok = self.legacy.add_learned_mapping(
-                game_name, new_source, new_target,
-                category=str(cat.currentData() or "其他"),
-                origin=self._mapping_origin(mapping),
-            )
+            key = (new_source, new_target)
+            ok = key in added_by_this_edit
+            if not ok:
+                ok = self.legacy.add_learned_mapping(
+                    game_name, new_source, new_target,
+                    category=str(cat.currentData() or "其他"),
+                    origin=self._mapping_origin(mapping),
+                )
+                if ok:
+                    added_by_this_edit.add(key)
             if not ok:
                 # keep simple; surface via owner hint
                 self.owner.term_hint.setText("修改后的术语已存在或内容为空")
-                _cleanup()
                 return
             self.legacy.delete_learned_mappings(game_name, [(source, target)])
             _cleanup()
