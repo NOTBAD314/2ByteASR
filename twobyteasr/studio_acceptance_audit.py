@@ -41,10 +41,13 @@ def isolate_acceptance_settings() -> None:
     phase=os.environ.get('TWOBYTEASR_NORMAL_AI_PHASE','audit')
     _audit_fault_stream=(output/(phase+'-native-fault.log')).open('w',encoding='utf8')
     faulthandler.enable(file=_audit_fault_stream,all_threads=True)
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'release-blockers':
+        from .ui import EndpointEditor
+        EndpointEditor._queue_model_discovery = lambda *a: None
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -128,6 +131,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'release-blockers':
+        from .release_blocker_audit import start
+        start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workshop-playhead':
         from .workshop_playhead_audit import start
         start(window, output)

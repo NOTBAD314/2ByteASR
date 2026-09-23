@@ -4,6 +4,7 @@ import path from 'node:path';
 import {bundle} from '@remotion/bundler';
 import {openBrowser, selectComposition, renderMedia} from '@remotion/renderer';
 import {openExportBrowser} from './export-browser.mjs';
+import {installBundleBoundary} from './resource-boundary.mjs';
 
 const manifest=JSON.parse(await fs.readFile(process.argv[2],'utf8'));
 const inputProps=JSON.parse(await fs.readFile(manifest.props,'utf8'));
@@ -12,8 +13,9 @@ const emit=(type,value)=>process.stdout.write(JSON.stringify({type,atMs:performa
 const serveUrl=await bundle({entryPoint:path.resolve('src/index.ts'),onProgress:()=>{}});
 emit('bundle',{});
 const browser=await openExportBrowser(manifest.browser,manifest.referenceBrowser);
-emit('browser',{genericFonts:browser.exportFontFamilies});
+emit('browser',{genericFonts:browser.exportFontFamilies,fontSource:browser.exportFontSource,executable:browser.exportExecutable});
 try {
+  await installBundleBoundary(browser,serveUrl,(event)=>emit('resource_blocked',event));
   const composition=await selectComposition({serveUrl,id:'SubtitleOverlay',inputProps,puppeteerInstance:browser,logLevel:'error'});
   emit('composition',{});
   let completed=0;

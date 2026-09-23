@@ -67,6 +67,7 @@ _RENDERER_SOURCE_FILES = {
     "renderer/service.mjs",
     "renderer/render-overlays.mjs",
     "renderer/export-browser.mjs",
+    "renderer/resource-boundary.mjs",
     "renderer/tsconfig.json",
 }
 

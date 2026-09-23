@@ -21,9 +21,9 @@
 起点 c93124a / feature/subtitle-studio；tracked 干净，已有未跟踪 .v2c/、audits/ 保留。日常包 0.2.5/bc9b98a。用户已让忽略未找到的 Release_Blocker_Fix_Prompt.md，按本轮七项要求执行。
 
 ## Tasks
-- [ ] 第一阶段 A02、A01、G02、D01
-- [ ] 第二阶段 D03、G03、G01
-- [ ] 相关自动化和真实短媒体/浏览器验证
+- [x] 第一阶段 A02、A01、G02、D01 源码/定向自动化
+- [x] 第二阶段 D03、G03、G01 源码/定向自动化
+- [x] 相关自动化和真实短媒体/浏览器验证（随包浏览器）
 - [ ] 独立候选构建、身份、冻结验收
 - [ ] 真实桌面验收（能力不足保持开放）
 - [ ] 更新状态/架构、按里程碑提交
@@ -47,7 +47,9 @@ A02 当前仍调用 ripple_cues 改 canonical；projected_cues 已有 source 和
 - D01：真实 atomic_write_json 故障注入 7 败→7 过；既有失败测试 7 过、词库 UI 6 过。存储 I/O/损坏文件不再返回重复，候选部分成功/失败可重试；历史采用原子写并独立报告失败；所有手工 add_learned_mapping 调用方加错误边界保留输入。首次 history 改动 Path 未转 str 被测试发现并修正，保留日志。
 
 ## Blockers
-尚无实施阻塞。真实桌面/冻结是否可完成按实际环境记录。
+真实桌面尚未验收：本轮只能取得离屏与无头证据，当前 CUA native computer API 未启用。冻结候选继续独立构建验证，不因此停工。
+
+系统 Chrome 字体参考在深层隔离 profile 的三个时序测试中曾完成输出但 Node 未退出，均只按命令行核实后停止本轮子进程；单独的系统参考探针正常完成。移除未激活页 rAF 等待并显式关闭参考页，但深层 profile 条件仍开放复核。本轮无系统 Chrome 路径通过已有浏览器环境选择回退随包浏览器完成；不把这条通过算作系统参考全环境通过。
 
 ## 第二次反证与 D03
 - G02：ASS 反斜线/花括号回读、Windows 不区分大小写的 speaker 名冲突再取得 2 败→绿；补首个空 SRT cue 不吞后条，最终 10 过。
@@ -55,3 +57,7 @@ A02 当前仍调用 ripple_cues 改 canonical；projected_cues 已有 source 和
 - D03：增加可选非密钥 llm_config 快照（保留 schema_version=2）；完整恢复 service/provider/transport/base_url/model/protocol 与统一/断句开关。旧 model-only 书签不跨 provider 回灌。初始 8 败→8 过。
 - 只读复核发现失败切换混合状态、浅拷贝提前污染 provider_profiles、旧 CLI 检测/登录/测试晚到。新增 5 个有效失败反例→修复后 13 过；原方案隔离 11 过、store 3 过。完整方案先预校验、一次 settings 写成功后才发布 runtime/控件/活动身份。首次测试草稿 Grok service key 拼错已修正后重跑失败证据；随后 mock 签名适配 persist 参数。
 - G01/G03：当前原始行为新增 12 败/1 过（image-set/转义/SVG 属性、仅随包浏览器、全部浏览器缺失），开始最小资源边界修复。
+- G01/G03 最终 13 过；原纹理 33 过、web theme 15 过、advanced renderer 5 过。真实随包 Chromium 请求边界 3 过（重启2次、6页、外链/任意文件/proxy拒绝、合法资源放行）。`production-render-source4/result.json`：LIVE乱序seek/still重启2次、单段/分段MOV完整解码、回环探针0请求。
+- 构建前只读复核发现单段统一 runner 后合成漏加渲染窗 delay。实际 `timing-before4` 0.5秒出现10653绿色字幕像素（应为0）；加回delay后 `timing-after` 冷/热/非零start九组像素门全过、三片完整解码，确认热segment cache实际命中。同时 service 路径改用 fileURLToPath 支持空格/中文。
+- 新验收脚本的初始fixture缺必填字段、进程内回读误用canonical期望而非投影，均已按当前契约修正并保留失败日志。`source-inprocess2/result.json`：正常源码启动、15项明确 require、进程exit0；这是离屏冒烟，不是桌面。
+- P6 两项失败用 c93124a 原测试+原 edit_sequence/highlight_analyzer 在同一隔离环境复现（p6-baseline.log）：默认锁过时断言/个人skill不可见。未扩大本轮范围修改其产品默认行为。

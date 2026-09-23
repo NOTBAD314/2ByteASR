@@ -2761,15 +2761,17 @@ class SubtitleStudioPage(
             handover.wait()
             # Decode/provider cancellation is cooperative. Join only on this
             # cleanup thread; parentless retained workers cannot die with UI.
+            analysis_workers_alive = 0
             for analysis_worker in analysis_workers:
                 try:
-                    analysis_worker.wait(3000)
+                    if not analysis_worker.wait(3000):
+                        analysis_workers_alive += 1
                 except RuntimeError:  # already finished and deleted on GUI
                     pass
             autosave_revision = handover_state.get("autosave_revision")
             autosave_path = handover_state.get("autosave_path")
             detached_player = handover_state.get("detached_player")
-            phases: dict[str, float | str | bool] = {}
+            phases: dict[str, float | str | bool] = {"analysis_workers_alive": analysis_workers_alive}
             cleanup_started = perf_counter()
 
             def cleanup_step(step: str) -> None:

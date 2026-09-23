@@ -38,7 +38,11 @@ def test_ripple_preserves_canonical_export_undo_and_reopen(tmp_path, recognized,
         later = next(c for c in view if source_cue_id_of(c.id) == "later")
         assert (later.start_ms, later.end_ms) == expected
         assert "后句" in _compile_format(p, "srt")
-        assert "后句" in _compile_format(p, "ass")
+        ass = _compile_format(p, "ass")
+        assert "后句" in ass
+        wanted = { (5000, 7000): ',0:00:05.00,0:00:07.00,',
+                   (29000, 31000): ',0:00:29.00,0:00:31.00,' }[expected]
+        assert any(wanted in line and '后句' in line for line in ass.splitlines())
         command.undo()
         assert p.cues == original
         command.redo()

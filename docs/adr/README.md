@@ -28,6 +28,8 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。
 
+- [0055 — 编辑任务、方案与渲染资源边界](0055-release-blocker-ownership-and-resource-boundaries.md)（Accepted）
+
 - [0034 — 桌面媒体接入与单实例 IPC](0034-desktop-media-intake-and-ipc.md)（Accepted）
 - [0045 — 字幕时间域与独立声学身份处理](0045-caption-domains-and-speaker-identity-only-processing.md)（Accepted）
 - [0052 — GIMP 作为可选编辑组件](0052-optional-gimp-cover-runtime.md)（Accepted）

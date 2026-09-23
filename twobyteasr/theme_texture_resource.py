@@ -13,7 +13,7 @@ _GEOMETRY={'x','y','width','height','rx','ry','cx','cy','r','x1','y1','x2','y2',
 _PAINT={'fill','stroke'}
 _OPACITY={'opacity','fill-opacity','stroke-opacity'}
 _NAMESPACE='{http://www.w3.org/2000/svg}'
-RESOURCE_POLICY_VERSION='static-svg-2'
+RESOURCE_POLICY_VERSION='static-svg-3'
 
 def _numbers(value,count=None):
     tokens=_NUMBER.findall(value)
@@ -102,7 +102,7 @@ def validate_svg_texture(url):
         if key not in root.attrib or not 0<float(root.attrib[key])<=1024:raise ValueError('SVG texture dimensions must be 1..1024')
     return {'bytes':len(raw),'nodes':len(nodes),'width':float(root.attrib['width']),'height':float(root.attrib['height'])}
 
-def checked_css_urls(text):
+def checked_css_urls(text, *, allow_texture=True):
     """Validate every url(), returning masked CSS for the remaining token checks."""
     matches=list(_URL.finditer(text))
     remainder=_URL.sub('',text)
@@ -115,9 +115,14 @@ def checked_css_urls(text):
     remainder=re.sub(r'\\(?:\r\n|[\r\n\f])','',remainder)
     remainder=re.sub(r'\\([0-9a-fA-F]{1,6})(?:\r\n|[ \t\r\n\f])?|\\([^\r\n\f])',unescape,remainder)
     if re.search(r'url\s*\(',remainder,re.I):raise ValueError('Malformed or escaped CSS URL')
+    # These functions can load string URLs without url(). Keep the resource
+    # grammar deliberately bounded; gradients/ordinary CSS remain unchanged.
+    if re.search(r'(?<![\w-])(?:-webkit-image-set|image-set|image|src)\s*\(', remainder, re.I):
+        raise ValueError('CSS string resource functions are prohibited')
     for match in matches:
         value=next(v for v in match.groups() if v is not None).strip()
         if re.fullmatch(r'#[A-Za-z_][\w:.-]*',value):continue
+        if not allow_texture:raise ValueError('SVG presentation references must be internal fragments')
         validate_svg_texture(value)
     return remainder
 

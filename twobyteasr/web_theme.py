@@ -148,7 +148,11 @@ def _sanitize_html_text(text: str, section: str) -> str:
                 if name == 'id' and (not re.fullmatch(r'[A-Za-z_][\w:.-]*', cleaned)
                                      or cleaned in {'wt-cue', 'wt-frame', 'wt-theme-data'}):
                     raise WebThemeValidationError(f'{section} HTML 含无效或保留的 id')
-                lowered = cleaned.casefold()
+                from .theme_texture_resource import checked_css_urls
+                try:
+                    lowered = checked_css_urls(cleaned, allow_texture=False).casefold()
+                except ValueError as exc:
+                    raise WebThemeValidationError(f'{section} HTML 属性 {name}: {exc}') from exc
                 if any(token in lowered for token in _FORBIDDEN_ATTR_VALUE_TOKENS):
                     raise WebThemeValidationError(
                         f"{section} HTML 属性 {name} 含禁止的值：{cleaned[:80]}"
@@ -1496,6 +1500,7 @@ def theme_archive_html(
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'">
 <title>{html_escape(document.name)} · 2ByteASR 字幕特效档案</title>
 <style>
 {font_css}

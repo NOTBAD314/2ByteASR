@@ -2,17 +2,40 @@
 // A fresh Chinese Chrome uses NSimSun for monospace; Shell defaults to Courier.
 // Read a synthetic page, never a user browser profile or authored theme text.
 import {openBrowser} from '@remotion/renderer';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+export async function existingExecutable(executable) {
+  if (!executable) return false;
+  try { return (await fs.stat(executable)).isFile(); } catch { return false; }
+}
+
+export async function localBrowserExecutable(root, configured) {
+  const bundled=path.join(root,'node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe');
+  for (const candidate of [configured, bundled, 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe']) {
+    if (await existingExecutable(candidate)) return path.resolve(candidate);
+  }
+  throw new Error('Local renderer browser is missing; repair the bundled Chromium installation (automatic download is disabled).');
+}
 
 export async function openExportBrowser(executable, referenceExecutable) {
-  const reference=await openBrowser('chrome',{browserExecutable:referenceExecutable,logLevel:'error'});
+  if (!await existingExecutable(executable)) throw new Error('Local renderer browser is missing: '+executable);
+  let reference;
+  let referencePage;
   let fontFamilies;
-  try {
+  let fontSource='bundled-defaults';
+  if (referenceExecutable !== executable && await existingExecutable(referenceExecutable)) try {
+    reference=await openBrowser('chrome',{browserExecutable:referenceExecutable,logLevel:'error'});
     const page=await reference.newPage({context:null,logLevel:'error',indent:false,pageIndex:0,onBrowserLog:null,onLog:()=>{}});
+    referencePage=page;
     const client=page._client();
     await client.send('DOM.enable');await client.send('CSS.enable');
     const families={standard:'initial',fixed:'monospace',serif:'serif',sansSerif:'sans-serif',cursive:'cursive',fantasy:'fantasy'};
     await page.evaluate((entries)=>{document.documentElement.lang='zh-CN';document.body.innerHTML='';for(const [id,family] of Object.entries(entries)){const p=document.createElement('p');p.id=id;p.style.fontFamily=family;p.textContent='Abc012';document.body.append(p);}},families);
-    await page.evaluate(async()=>{document.body.getBoundingClientRect();await document.fonts.ready;await new Promise(requestAnimationFrame);});
+    // An about:blank reference tab may not receive animation frames until a
+    // screenshot activates its compositor. Font readiness plus the capture
+    // below is sufficient; waiting for rAF here can leave a timed-out CDP job.
+    await page.evaluate(async()=>{document.body.getBoundingClientRect();await document.fonts.ready;});
     await client.send('Page.captureScreenshot',{format:'png'});
     const documentNode=(await client.send('DOM.getDocument')).value.root.nodeId;
     fontFamilies={};
@@ -23,7 +46,13 @@ export async function openExportBrowser(executable, referenceExecutable) {
       if(!selected?.familyName)throw new Error('Cannot resolve reference generic font: '+key);
       fontFamilies[key]=selected.familyName;
     }
-  } finally {await reference.close({silent:true});}
+    fontSource='installed-reference';
+  } catch {
+    fontFamilies=undefined;
+  } finally {
+    if(referencePage) await referencePage.close().catch(()=>{});
+    if(reference) await reference.close({silent:true}).catch(()=>{});
+  }
   const browser=await openBrowser('chrome',{browserExecutable:executable,logLevel:'error'});
   // Remotion's public page factory is invoked once per worker. CDP preferences
   // are installed before navigation, without rewriting any authored font stack.
@@ -31,10 +60,12 @@ export async function openExportBrowser(executable, referenceExecutable) {
     const create=context.newPage.bind(context);
     context.newPage=async(options)=>{
       const page=await create(options);
-      await page._client().send('Page.setFontFamilies',{fontFamilies,forScripts:[{script:'Hans',fontFamilies},{script:'Latn',fontFamilies}]});
+      if(fontFamilies) await page._client().send('Page.setFontFamilies',{fontFamilies,forScripts:[{script:'Hans',fontFamilies},{script:'Latn',fontFamilies}]});
       return page;
     };
   }
   browser.exportFontFamilies=fontFamilies;
+  browser.exportFontSource=fontSource;
+  browser.exportExecutable=executable;
   return browser;
 }

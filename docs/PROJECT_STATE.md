@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-09-23 发布阻断源码修复已进入独立冻结验证：** A02/A01/G02/D01/D03/G03/G01 均有生产改动与定向失败转绿回归；随包浏览器真实 LIVE/still/单段/分段导出回环0请求，实际合成时序冷/热/非零起点9门通过，正常源码启动15项离屏冒烟exit0。构建前发现的单段合成漏加delay已补。系统Chrome字体参考在深层隔离profile驻留的环境复核、真实桌面仍开放。日常 EXE/根启动器/default dist 未提升。详见 [本轮计划](exec-plans/active/2026-09-23-release-blocker-fixes.md)、[ADR0055](adr/0055-release-blocker-ownership-and-resource-boundaries.md)。
+
 **2026-09-23 工坊语义、E 播放头编辑与完成提醒已接入日常 0.2.5 / bc9b98a。** 继续运行根 `2ByteASR.exe`，实际转交 `dist/2ByteASR/2ByteASR.exe`；独立包 `dist/workshop-playhead-20260923/2ByteASR` 仍保留。普通模式 E 按播放头选字幕并暂停，空白不编辑旧选择，复核与双击保留显式目标；成功发布成片后一次提示音/任务栏/托盘提醒。工坊按任务命名指标，补工作方式/最多五标签/大小与速度说明；Canary显示英语参考分且明示不支持中文，Omni准确度和Aligner速度无数据不画空条；有来源的数字与约数保留，修复缩放后依据退回占位文案。161项定向测试、源码/最终EXE各42项正常UI检查、warm/plum截图及6秒成片完整解码通过；冻结压制0.968秒、提醒调用一次。780输入/769原文件/409编译模块Build Truth无差异；自动审批拒绝agy外发，已本地读图。请求760px矮窗实际受宿主约束为1049px，未代签760px验收；系统音与气泡未做人类感知确认。详见[交付说明与完整证据](exec-plans/completed/2026-09-23-workshop-playhead-completion.md)。
 
 用户后续明确要求“换到日常入口吧”：16,463 文件完整副本逐文件 SHA256 一致后整体提升，旧 0.2.4 保存在 `dist/before-workshop-playhead-20260923-2ba8ea4/2ByteASR`，根启动器哈希不变。安装后 Build Truth 零差异；原根入口启动的实际主程序身份确认是 0.2.5/bc9b98a，42 项正常 UI 检查全部通过，6 秒成片压制 0.829 秒、完整解码通过、提醒调用一次，测试子进程全部自然退出。证据在 `tmp/workshop-playhead-20260923/daily-root` 和交付目录 `evidence/daily-root`。未修改用户工程或配置，未终止用户进程。以下旧日常版本描述为历史。

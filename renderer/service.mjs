@@ -3,6 +3,9 @@ import process from 'node:process';
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import {AsyncLocalStorage} from 'node:async_hooks';
+import {fileURLToPath} from 'node:url';
+import {localBrowserExecutable} from './export-browser.mjs';
+import {installBundleBoundary, installPageBoundary, protectLiveHtml} from './resource-boundary.mjs';
 import {
   makeCancelSignal,
   openBrowser,
@@ -12,7 +15,7 @@ import {
 
 const PROTOCOL_VERSION = 1;
 const RENDERER_JOB_KINDS = new Set(['production', 'diagnostic', 'thumbnail', 'card_preview']);
-const rendererRoot = path.dirname(new URL(import.meta.url).pathname.replace(/^\/(.:\/)/, '$1'));
+const rendererRoot = path.dirname(fileURLToPath(import.meta.url));
 const entryPoint = path.join(rendererRoot, 'src', 'index.ts');
 const configuredChrome = process.env.TWOBYTEASR_RENDERER_CHROME ||
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
@@ -180,12 +183,12 @@ const ensureBrowser = async () => {
   if (browserStarting) return browserStarting;
   browserStarting = (async () => {
     const started = performance.now();
-    let browserExecutable = null;
-    try { await fs.access(configuredChrome); browserExecutable = configuredChrome; } catch {}
+    const browserExecutable = await localBrowserExecutable(rendererRoot, configuredChrome);
     browser = await openBrowser('chrome', {browserExecutable,
       chromiumOptions: {headless: true}, logLevel: 'error'});
+    if (serveUrl) await installBundleBoundary(browser, serveUrl, event => record('resource_blocked',event));
     rendererGeneration += 1;
-    return [record('browser_start', {duration_ms: elapsed(started), renderer_generation: rendererGeneration})];
+    return [record('browser_start', {duration_ms: elapsed(started), renderer_generation: rendererGeneration, executable:browserExecutable})];
   })();
   try { return await browserStarting; } finally { browserStarting = null; }
 };
@@ -197,6 +200,7 @@ const ensureWarm = async () => {
       const started = performance.now();
       const {bundle} = await import('@remotion/bundler');
       serveUrl = await bundle({entryPoint, enableCaching: true, onProgress: () => undefined});
+      await installBundleBoundary(browser, serveUrl, event => record('resource_blocked',event));
       return record('bundle_ready', {duration_ms: elapsed(started)});
     })();
     try { events.push(await bundleStarting); } finally { bundleStarting = null; }
@@ -469,12 +473,14 @@ const handleLiveSet = async (message) => {
   const liveDir = pathMod.join(os.tmpdir(), '2ByteASR-live-preview');
   fsSync.mkdirSync(liveDir, {recursive: true});
   const htmlPath = pathMod.join(liveDir, `live-${++liveSetSequence}.html`);
-  fsSync.writeFileSync(htmlPath, String(message.html || ''), 'utf-8');
+  fsSync.writeFileSync(htmlPath, protectLiveHtml(message.html || ''), 'utf-8');
   try {
     if (liveState().streaming) await page._client().send('Page.stopScreencast');
     liveState().streaming = false;
     liveState().everyNthFrame = 0;
-    await page.goto({url: urlMod.pathToFileURL(htmlPath).href, timeout: 15000});
+    const documentUrl = urlMod.pathToFileURL(htmlPath).href;
+    await installPageBoundary(page, {documentUrl}, event => record('resource_blocked',event));
+    await page.goto({url: documentUrl, timeout: 15000});
   } finally { fsSync.rmSync(htmlPath, {force: true}); }
   // 二十一轮：持久透明背景——screencast 推帧与截图共用；不设则推帧是
   // 页面默认白底，整个视频被白背景盖住（暂停种子帧透明→播放全白=闪烁）。

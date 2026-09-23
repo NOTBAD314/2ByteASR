@@ -643,7 +643,7 @@ def _renderer_cache_fingerprint() -> str:
     digest = hashlib.sha256()
     # Browser/driver changes invalidate pixels even when authored props match.
     digest.update(b'headless-shell-export-v2')
-    for name in ('render-overlays.mjs','export-browser.mjs'):
+    for name in ('render-overlays.mjs','export-browser.mjs','resource-boundary.mjs'):
         runner=root/name
         if runner.is_file():digest.update(runner.read_bytes())
     for browser in sorted({_export_browser(root, web=True),_export_browser(root,web=False)}):
@@ -658,10 +658,11 @@ def _renderer_cache_fingerprint() -> str:
 
 
 def _export_browser(root: Path, *, web: bool) -> Path:
-    if web:
-        bundled = root/'node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe'
-        if bundled.is_file():return bundled
-    return Path(r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+    bundled = root/'node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe'
+    system = Path(os.environ.get('TWOBYTEASR_RENDERER_CHROME') or r'C:\Program Files\Google\Chrome\Application\chrome.exe')
+    for browser in ((bundled, system) if web else (system, bundled)):
+        if browser.is_file():return browser
+    raise RuntimeError('本地渲染浏览器缺失；请修复安装中的 Chromium 后重试（不会自动下载）。')
 
 
 def _trim_overlay_cache() -> None:
@@ -792,6 +793,8 @@ class AdvancedRendererBackend:
             return AdvancedRendererStatus(False, "Remotion 依赖尚未安装")
         try:renderer_node_command(self.root)
         except RuntimeError as exc:return AdvancedRendererStatus(False,str(exc))
+        try:_export_browser(self.root, web=True)
+        except RuntimeError as exc:return AdvancedRendererStatus(False,str(exc))
         return AdvancedRendererStatus(True)
 
     def require_available(self) -> None:
@@ -828,7 +831,7 @@ class AdvancedRendererBackend:
             if not path.is_file() or path.stat().st_size <= 0
         ]
         if missing:
-            if _web_theme_composition(props) and chrome.name == 'chrome-headless-shell.exe':
+            if _web_theme_composition(props):
                 pages=min(4,max(2,(os.cpu_count() or 4)//2))
                 manifest=temp/'html-segments.json'
                 manifest.write_text(json.dumps({'props':str(props_path),'browser':str(chrome),'referenceBrowser':str(_export_browser(self.root,web=False)),'pages':pages,
@@ -1174,11 +1177,11 @@ class AdvancedRendererBackend:
                         indeterminate=False,
                         speed="cache",
                     ))
-            elif use_segments:
+            elif use_segments or _web_theme_composition(props):
                 # 分段并行：每段一个 remotion 进程（--frames=a-b），段级缓存，
                 # 进度按全局完成帧数聚合、剩余时间按实测吞吐自算。
                 segment_overlays = self._render_overlay_segments(
-                    props=props, props_path=props_path, temp=temp, windows=windows,
+                    props=props, props_path=props_path, temp=temp, windows=windows if use_segments else [(0, total_frames-1)],
                     cli=cli, chrome=chrome, fps=fps,
                     progress=progress, cancelled=cancelled, trace=trace,
                     timings=timings,
@@ -1237,8 +1240,8 @@ class AdvancedRendererBackend:
             overlay_inputs: list[tuple[float, float, Path]] = []
             if segment_overlays:
                 for seg_a, seg_b, seg_path in segment_overlays:
-                    seg_start_sec = seg_a / fps
-                    seg_end_sec = (seg_b + 1) / fps
+                    seg_start_sec = delay + seg_a / fps
+                    seg_end_sec = delay + (seg_b + 1) / fps
                     overlay_inputs.append((seg_start_sec, seg_end_sec, seg_path))
             elif overlay.is_file() and overlay.stat().st_size > 0:
                 overlay_inputs.append((delay, duration + 1.0, overlay))

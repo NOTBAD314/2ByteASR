@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-23 发布阻断修复：ProjectProfile 的可选 `llm_config` 保存完整非密钥 polish/group 端点与 unified/use_ai_grouping。切换先验证、一次落盘，再刷新全局 runtime 与 UI；旧 model-only 方案不跨 Provider 回灌。端点发现/检测/登录/连接回调按身份与代次丢弃迟到结果。词库映射抛出真实存储错误，批量回执分别记录 added/duplicates/failed/history_saved；失败候选与显式勾选保留。见 [ADR0055](../adr/0055-release-blocker-ownership-and-resource-boundaries.md)。
+
 2026-09-23 工坊说明层：安装健康仍由 `ModelRegistry/ModelRecord` 管理；`WorkshopModel` 保留能力与 adapter 绑定并增可选 `model_type`。纯数据 `model_task_metadata` 的 `ModelTask` 定义任务、指标、输入/处理/输出、已有文本要求、独立转写能力、对齐场景；`ModelCopy` 定义定位、适用、限制、流程说明与优势。pipeline review 角色不会把 Qwen3-ASR 变成纯文本模型。卡片和详情共同消费任务语义；纯英语模型显示有来源的英语指标，对齐固定对齐场景，缺数据隐藏空条。旧 `model_benchmarks` 数字/来源/估算及 `model_evaluation_metadata` 官方数据继续独立，不改识别管线、下载或用户 schema。
 
 2026-09-21 日志语义：配置/环境检查不代表模型执行。通用审计阶段使用 `MODEL_STAGE_ENTERED`；非MOSS主稿使用实际backend的 `MODEL_PLANNED` 和 `MODEL_RESULT_AVAILABLE`。`asr._run_isolated_asr_worker` 仅在真实Popen成功后记录 `MODEL_STARTED`，附真实runtime、entrypoint、PID、model/backend和role；未确认加载时 `loaded=null`。缓存命中不伪报worker启动，汇总同时区分entered/started/completed。封面模块仅使用冻结帧和本地图片，不调用该管线；本轮日志回归均离线。
