@@ -1,5 +1,9 @@
 # 验证方法与测试约定
 
+## 2026-09-23 工坊任务语义 / E播放头编辑 / 完成提醒
+
+`scripts/verify_workshop_playhead.py --output tmp/<新目录> [--exe <独立完整包EXE>]` 创建6秒720p静音合成媒体，通过正常quick_start/冻结入口，实际Space→E→编辑/撤销/空白，warm/plum五模型与窗口缩放，然后按钮触发真实生产压制及全解码；42项结果和截图在runtime.json旁。TWOBYTEASR_TEST_ROOT在导入应用前设置，禁止外网；程序化通知仅确认成功调用一次，不代签人工听音或系统气泡呈现。请求760px高度在当前宿主实际为1049px，结果记录实际尺寸。首次窗口截图应在布局稳定后采集；文本是否截断按实际列宽heightForWidth，不能用默认sizeHint误判。13文件161项定向测试见[完成计划](exec-plans/completed/2026-09-23-workshop-playhead-completion.md)。
+
 ## 2026-09-22 封面字体与日常提升
 
 `test_cover_fonts.py` 5项验证中文family/英文身份、系统/用户字体目录及集合、坏文件隔离、空搜索不改文档、真实QRawFont字节、模板与PNG重开一致。连同既有字体契约7项、编辑器9项、本地流程8项及手柄/PSD19项，共48项分别通过。两份Qt文件合跑在退出阶段heap错误，已按约定拆进程，不计合跑为成功。

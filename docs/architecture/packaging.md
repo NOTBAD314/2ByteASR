@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-23 工坊/播放头/提醒独立完整包：`dist/workshop-playhead-20260923/2ByteASR/2ByteASR.exe`，0.2.5 / bc9b98a，channel=workshop-playhead-20260923。SourceSHA14974506…9ff97；EXE13,192,338 bytes/SHA7fff6357…a9e77b4；780输入、769原文件、409编译模块、1spec、4主题资源Build Truth无差异。最终正常入口42项通过及6秒生产成片完整解码，证据与说明随包外层evidence/README。日常根入口仍0.2.4/2ba8ea4；本包未做生产提升，必须保留完整onedir。见[完成计划](../exec-plans/completed/2026-09-23-workshop-playhead-completion.md)。
+
 2026-09-22 日常提升：用户明确要求“改好后接入到日常入口”，0.2.4/2ba8ea4在独立目录构建并验证后整体换入 `dist/2ByteASR`，旧0.2.0完整移动至 `dist/before-local-cover-fonts-20260922-888d610/2ByteASR`。根启动器字节不变，沙箱外根入口实际子程序的offscreen字体自检通过；沙箱内启动器未返回的单次试验单列记录，不当作成功。安装后Build Truth零差异，23份字体/模板资源匹配。SourceSHA3f9a022d…808ff0，EXE SHA7530d72e…3d9aeb；不包含完整GIMP。未终止用户既有进程或改配置/工程，实际屏幕交互未新增验收。以下均为历史。
 
 2026-09-22 最新：0.2.3 / 3fec45e 本地封面候选位于 `dist/local-cover-20260922/2ByteASR`，渠道 local-cover-candidate。封面入口仅用 Qt，本地模板模块随主包；历史桥接源码/资源保留但无产品启动入口，继续不捆绑完整 GIMP。静态 Build Truth 无差异，21 项封面素材/字体/模块资源哈希一致，新模块已编译；根启动器及日常 0.2.0/888d610 的 EXE/metadata 哈希未变。SourceSHA 548706eb…ad1b4d；实际候选图形入口未运行，仅定向 offscreen 检查。见 [ADR0053](../adr/0053-local-only-cover-templates.md)。以下均为历史包说明。
