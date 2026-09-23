@@ -273,3 +273,12 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 `scripts/verify_gradient_word_ui.py --project <只读工程> --output tmp/<新目录> --exe <候选EXE> --scale-percent 100|125|150 [--burn-word]` 走正常窗口、实际圆盘/填充对话框/鼠标剃刀。冷/热、两行、新字体和面板改变视口五组连续WGC录屏保留；四秒成片逐帧检测词首像素。多屏必须明确主屏并验证实际DPR，不能用QT_SCALE_FACTOR声明代替测量。QWidget.grab只证明控件，GPU视频使用连续WGC；捕获壁钟映射是近似值，精确成片调度用MP4 PTS。
 
 冻结spec使用optimize=1，**assert会被移除**。包内本轮审计用`studio_acceptance_audit.require`显式抛错，外层脚本独立核对全部checks和子审计，不单看passed字段。关闭只调用正常window.close，由既有close_ready流程退出，不能紧接QApplication.quit绕过异步清理。`export-sync --caption-checks` 的故障门按目标cue身份与每代次最多两次失败检查；阴影只比较WGC视频区域，排除控件数值变化。所有失败轮次保留，不作为通过证据。
+## 2026-09-23 发布阻断定向验证补充
+
+`tests/test_release_blocker_*.py` 按文件独立离屏/隔离配置运行；本轮最终65项通过，不是全仓库suite结论。`tests/renderer_resource_boundary.test.mjs` 使用随包Chromium与本地合成HTTP探针（3项），验证精确资源边界和浏览器重启。
+
+- `scripts/verify_release_blocker_renderer.py --renderer <源码或候选renderer> --output tmp/<新目录>`：无系统浏览器配置回退随包浏览器，LIVE/still两次重启、单段/分段MOV完整解码、回环0请求。
+- `scripts/verify_release_blocker_timing.py --renderer <renderer> --output tmp/<新目录>`：实际最终MP4冷/热/非零start的9组出现/消失像素门及全解码；不能用仅overlay MOV代替成片时序验证。
+- `scripts/verify_release_blocker_candidate.py --exe <独立候选EXE> --output tmp/<新目录>`：正常冻结入口、固定15门、正常close_ready退出。源码模式省略exe。此路径强制offscreen，不是桌面验收。
+
+准确身份、原始失败、基线失败与开放门见 [本轮计划](exec-plans/active/2026-09-23-release-blocker-fixes.md)。脚本会覆盖其隔离输出，务必选择新的tmp目录；不对真实工程/配置运行。

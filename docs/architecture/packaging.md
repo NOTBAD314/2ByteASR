@@ -2,6 +2,8 @@
 
 2026-09-23 发布阻断候选：仅启动已有本地 Chromium，系统 Chrome 字体参考可缺省，缺所有浏览器明确失败、不自动下载。`resource-boundary.mjs` 纳入 Build Truth。此轮以独立 distpath/workpath/metadata 构建，禁止覆盖日常包/根启动器；固定 `release-blockers` 进程内场景要求 cwd/tmp 工程与隔离配置，不执行任意脚本。候选身份及源码/自动化/冻结/真实桌面四类门见 [修复计划](../exec-plans/active/2026-09-23-release-blocker-fixes.md)。
 
+已构建 `dist/release-blockers-20260923 candidate/2ByteASR`（0.2.5/3b4cc68，SourceSHA bffe036b…991db6a，EXE c9a17ee8…12f0a13）。787输入/776原文件/412编译模块零差异，EXE内15门离屏通过；含空格目录的候选自带渲染工具链实际导出通过。真实桌面与系统Chrome特殊隔离profile复核开放，未提升日常包。
+
 2026-09-23 工坊/播放头/提醒包已按用户“换到日常入口吧”提升至日常 `dist/2ByteASR`：0.2.5 / bc9b98a，保留原构建 channel=workshop-playhead-20260923，独立目录 `dist/workshop-playhead-20260923/2ByteASR` 仍保留。SourceSHA14974506…9ff97；EXE13,192,338 bytes/SHA7fff6357…a9e77b4；780输入、769原文件、409编译模块、1spec、4主题资源安装后 Build Truth 无差异。16,463 文件暂存副本逐项 SHA256 一致后整体换入，旧 0.2.4 整体保留到 `dist/before-workshop-playhead-20260923-2ba8ea4/2ByteASR`；根启动器 SHA e7160c12…8664 不变。原根入口正常启动后，实际子程序身份、42项UI检查、6秒成片完整解码及一次完成提醒通过，压制0.829秒；本轮测试配置/工程均隔离至tmp，所有测试子进程自然退出。证据随独立包外层 `evidence/daily-root` 保留。完整onedir不得拆分。见[完成计划](../exec-plans/completed/2026-09-23-workshop-playhead-completion.md)。
 
 2026-09-22 日常提升：用户明确要求“改好后接入到日常入口”，0.2.4/2ba8ea4在独立目录构建并验证后整体换入 `dist/2ByteASR`，旧0.2.0完整移动至 `dist/before-local-cover-fonts-20260922-888d610/2ByteASR`。根启动器字节不变，沙箱外根入口实际子程序的offscreen字体自检通过；沙箱内启动器未返回的单次试验单列记录，不当作成功。安装后Build Truth零差异，23份字体/模板资源匹配。SourceSHA3f9a022d…808ff0，EXE SHA7530d72e…3d9aeb；不包含完整GIMP。未终止用户既有进程或改配置/工程，实际屏幕交互未新增验收。以下均为历史。

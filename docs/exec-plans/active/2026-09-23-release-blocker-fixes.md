@@ -24,9 +24,9 @@
 - [x] 第一阶段 A02、A01、G02、D01 源码/定向自动化
 - [x] 第二阶段 D03、G03、G01 源码/定向自动化
 - [x] 相关自动化和真实短媒体/浏览器验证（随包浏览器）
-- [ ] 独立候选构建、身份、冻结验收
+- [x] 独立候选构建、身份、冻结进程内冒烟与候选渲染资源验收
 - [ ] 真实桌面验收（能力不足保持开放）
-- [ ] 更新状态/架构、按里程碑提交
+- [x] 更新状态/架构/ADR、按里程碑提交；真实桌面与环境复核未关闭，plan 保持 active
 
 ## Verification strategy
 所有合成工程、配置、日志位于 tmp/release-blockers-20260923；Qt 逐文件独立进程 offscreen，隔离环境凭据和 QSettings。原审计证据只读。失败日志与 JUnit 保留；不把模拟回调或 offscreen 当桌面验收。不调用真实云端/模型。
@@ -61,3 +61,24 @@ A02 当前仍调用 ripple_cues 改 canonical；projected_cues 已有 source 和
 - 构建前只读复核发现单段统一 runner 后合成漏加渲染窗 delay。实际 `timing-before4` 0.5秒出现10653绿色字幕像素（应为0）；加回delay后 `timing-after` 冷/热/非零start九组像素门全过、三片完整解码，确认热segment cache实际命中。同时 service 路径改用 fileURLToPath 支持空格/中文。
 - 新验收脚本的初始fixture缺必填字段、进程内回读误用canonical期望而非投影，均已按当前契约修正并保留失败日志。`source-inprocess2/result.json`：正常源码启动、15项明确 require、进程exit0；这是离屏冒烟，不是桌面。
 - P6 两项失败用 c93124a 原测试+原 edit_sequence/highlight_analyzer 在同一隔离环境复现（p6-baseline.log）：默认锁过时断言/个人skill不可见。未扩大本轮范围修改其产品默认行为。
+
+## 本轮交付与分层验收
+
+| 层级 | 结果 | 范围与证据（均在 tmp/release-blockers-20260923） |
+|---|---|---|
+| 源码修复 | 已实现七项 | 主代理整合；e26a369、e958a7e、e5c8cc8、3b4cc68 四个生产里程碑；本轮不宣称整体发布完成 |
+| 自动化验证 | 65 定向回归全过 | targeted-test-summary.json，按6个文件最终一轮分别8/11/10/10/13/13计数；不把重复运行累计，也不称全仓库suite通过 |
+| 真实渲染自动化 | 通过 | browser-after-escalated.log（3项）；production-render-source4/result.json（5门）；timing-after/result.json（9像素门+3片全解码） |
+| 冻结候选 | 身份核对及有限验收通过 | build-truth.json零差异；frozen-inprocess/result.json为EXE内15门、exit0；production-render-candidate/result.json与timing-candidate/result.json为源码验收驱动运行候选自带Node/Chromium/ffmpeg，5门+9像素门全过 |
+| 真实桌面 | **未执行，开放** | 当前原生桌面控制能力不可用；离屏窗口、无头浏览器及像素样本不冒充真实桌面操作验收 |
+
+候选：`dist/release-blockers-20260923 candidate/2ByteASR/2ByteASR.exe`。
+- 版本 0.2.5，channel `release-blocker-candidate`；Git `3b4cc6820dc321e3ed63665ebad77394b56a3776`。
+- Metadata build time `2026-09-23T11:22:00Z`；dirty=true 来自既存未跟踪 `.v2c/`、`audits/`，打包时无未提交生产代码。
+- SourceSHA256 `bffe036bae6e51c9f0e39ced80e93b688b5b2799b6927e87d30d1eeac991db6a`；787输入/776原文件/412编译模块/1spec/4主题资源核对，errors=[]。
+- EXE 13,205,684 bytes；SHA256 `c9a17ee8b79dd974a3e45bddc7afbe2bd34c1582a8899d4c5c03786a912f0a13`。
+- 初次相对tmp workpath构建在写base_library.zip时目录不存在而失败；保留build.log。改为新建绝对 `build/release-blockers-20260923-candidate` workpath后成功（build-retry.log），未修改spec或日常输出。
+- 含空格候选路径的服务自动回退浏览器、LIVE乱序seek/still重启、单段/分段完整解码、回环0请求均通过；最终MP4冷/热/非零start字幕出现与消失9门通过。
+- 根启动器、日常 `dist/2ByteASR/2ByteASR.exe`、其metadata前后SHA256一致，见protected-after.json。未提升日常版本。
+
+仍开放：真实桌面的方案切换/取消/保存重开/导出短流程；系统Chrome可选字体参考在深层隔离profile条件的驻留复核。两个P6基线失败另记，不改默认锁或依赖用户个人skills来让隔离测试通过。
