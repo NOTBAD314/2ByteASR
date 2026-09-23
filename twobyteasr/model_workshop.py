@@ -1498,6 +1498,10 @@ class ElideLabel(QLabel):
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         self._apply_elide()
 
+    def setText(self, text: str):
+        self._full_text = str(text)
+        self._apply_elide()
+
     def _apply_elide(self):
         metrics = self.fontMetrics()
         elided = metrics.elidedText(

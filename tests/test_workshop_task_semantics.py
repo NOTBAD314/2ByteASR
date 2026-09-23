@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from PySide6.QtWidgets import QApplication
 from twobyteasr.model_task_metadata import task_for
-from twobyteasr.model_workshop import MODELS, ModelCard, ModelWorkshopPage, _metric_evidence, model_task_badges, model_workflow
+from twobyteasr.model_workshop import MODELS, ElideLabel, ModelCard, ModelWorkshopPage, _metric_evidence, model_task_badges, model_workflow
 
 APP = QApplication.instance() or QApplication([])
 MODELS_BY_KEY = {model.key: model for model in MODELS}
@@ -50,3 +50,16 @@ def test_detail_scope_matches_alignment_and_english_and_badges_bounded():
     for model in MODELS:
         assert 1 <= len(model_task_badges(model)) <= 5
     page.deleteLater()
+
+
+def test_evidence_label_preserves_updated_text_after_resize():
+    label = ElideLabel("读取官方资料")
+    label.setText("官方来源：当前模型的可靠依据")
+    label.resize(400, 30)
+    label.show()
+    APP.processEvents()
+    assert label.text() == "官方来源：当前模型的可靠依据"
+    label.resize(40, 30)
+    APP.processEvents()
+    assert label.toolTip() == "官方来源：当前模型的可靠依据"
+    label.deleteLater()

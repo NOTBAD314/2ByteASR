@@ -102,6 +102,8 @@ def start(window, out):
                 # A shorter window must keep bottom actions reachable by scrolling.
                 window.resize(1280, 760)
                 pump(.2)
+                report.setdefault("window_sizes", {})[theme] = {"requested": [1280, 760], "actual": [window.width(), window.height()]}
+                check(f"{theme}_evidence_survives_resize", workshop.capability_rows[0]._note._full_text == workshop.capability_rows[0]._evidence["note"])
                 scroller = next(s for s in workshop.findChildren(QScrollArea) if s.widget() is workshop.detail)
                 scroller.ensureWidgetVisible(workshop.detail_action)
                 pump(.1)
@@ -135,6 +137,7 @@ def start(window, out):
             check("output_published", Path(ui._last_job.output_path).is_file())
             report["receipt"] = ui._last_job.completion_metadata
             report["output"] = str(ui._last_job.output_path)
+            pump(.4)
             capture("export-completed")
             ui._show_success(ui._last_job.output_path)
             check("repeated_receipt_does_not_notify", len(report["notifications"]) == 1)

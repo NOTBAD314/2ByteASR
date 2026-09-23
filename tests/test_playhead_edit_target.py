@@ -64,3 +64,12 @@ def test_review_keeps_locked_candidate_and_existing_editor_keeps_identity():
         page._canvas_editor = object() if mode == "editor" else None
         StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
         assert calls == [("edit", "old")]
+
+
+def test_cut_sequence_targets_project_time_not_source_time():
+    from twobyteasr.studio_edit_sequence import delete_timeline_range, ensure_edit_sequence, replace_runtime_sequence, source_cue_id_of
+    page, calls = page_at(500, paused=True)
+    sequence = ensure_edit_sequence(page.project)
+    replace_runtime_sequence(page.project, delete_timeline_range(sequence, 0, 1000))
+    StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
+    assert source_cue_id_of(calls[-1][1]) == "now"
