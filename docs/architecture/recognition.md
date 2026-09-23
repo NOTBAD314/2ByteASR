@@ -176,3 +176,7 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_json` → 服务层 `prepare_recognition_input`，先生成整段成片音频，再启动任何识别分支。16k 单声道 WAV 保留空白、片段速率及音轨混合；锁定不参与静音。源文件 stat 和音频图参与任务缓存指纹。结果使用独立任务目录保存，迟到结果不覆盖当前编辑。默认管线不再生成 `_剪映文稿.srt` 或 TXT；工程保存成功是完成条件。
 
 `speaker-evidence/` 保存实际请求参数、原始响应、归一化/合并、MOSS 原始、混合、对齐、校对、最终层。MAI 使用 OpenRouter verbose_json 和 Azure diarization；word speaker 是 phrase 标签继承。普通 Flash 丢弃声道伪标签；Filetrans 提交 diarization_enabled。独立请求身份隔离，可选 API 文本 + 完整 MOSS 时间轴；歧义词保留 S00，短换人回应不得被最终语气词清理吞掉。详见 [ADR0043](../adr/0043-timeline-recognition-snapshot.md)。
+
+## 2026-09-23 方案记忆与术语证据
+
+方案选择只记录 last_selected；识别 worker 成功启动后原子记录 last_started 非密钥快照，启动恢复优先使用该配置，端点保存失败不发布新的显示身份。Grok 等适配器的真实 search_receipt 进入术语任务；完整建库按角色目录优先，MediaWiki 保留游戏 API 前缀，逐页发布名称及准确请求 URL，HTTP 回执保存状态和正文哈希。目录核对与页面核对分开；覆盖不足、预算耗尽或来源阻断返回可续跑的部分状态。未核对版本、失败来源、缺失分类可在预览展开查看；无来源或冲突别名不默认采用。见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。

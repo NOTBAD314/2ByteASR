@@ -289,7 +289,7 @@ def normalize_category(raw: str) -> tuple[str, str]:
 
 
 def normalize_searched_terms(
-    payload: Mapping[str, Any], *, verification: str = "none"
+    payload: Mapping[str, Any], *, verification: str = "none", limit: int | None = MAX_TERMS_PER_UPDATE
 ) -> list[SearchedTerm]:
     """Parse + validate the AI contract. Bad rows are dropped, never repaired."""
     if not isinstance(payload, dict):
@@ -315,6 +315,8 @@ def normalize_searched_terms(
                 aliases.append(alias)
         sources = []
         raw_sources = item.get("sources", ()) or ()
+        if not raw_sources and isinstance(item.get('evidence_url'), str):
+            raw_sources = [{'url':item['evidence_url'], 'title':item.get('source_title','')}]
         if isinstance(raw_sources, list):
             for source in raw_sources:
                 # Accept both shapes: schema asks for {url,title} objects, but
@@ -346,15 +348,29 @@ def normalize_searched_terms(
                 priority=priority,
                 formality=formality,
                 sources=tuple(sources[:3]),
-                evidence=str(item.get("evidence") or "")[:160],
+                evidence=str(item.get("evidence") or item.get('description') or "")[:160],
                 version_note=str(item.get("version_note") or "")[:80],
                 frequency_note=str(item.get("frequency_note") or "")[:80],
                 verification=verification,
             )
         )
-        if len(result) >= MAX_TERMS_PER_UPDATE:
+        if limit is not None and len(result) >= limit:
             break
     return result
+
+
+def bind_search_sources(terms, receipts):
+    """Keep model claims visible, but only receipt-linked URLs are sourced."""
+    rows = receipts if isinstance(receipts, list) else []
+    urls = {str(url).rstrip('/') for row in rows if isinstance(row, dict) for url in row.get('urls', [])}
+    for term in terms:
+        matched = tuple(s for s in term.sources if str(s.get('url','')).rstrip('/') in urls)
+        if matched:
+            term.sources = matched
+            term.verification = 'community' if term.formality == 'community' else 'sourced'
+        else:
+            term.verification = 'unverified'
+    return terms
 
 
 # ---------------------------------------------------------------- 差异比较
@@ -401,6 +417,19 @@ def diff_term_updates(
             and quote_normalize_term(alias) not in existing
             and quote_normalize_term(alias) not in existing_aliases.get(norm, set())
         )
+        if (not candidate.source_urls or candidate.verification == 'unverified') and (norm not in existing or new_aliases):
+            diffs.append(TermDiff(change_type='unverifiable', term=candidate,
+                detail='没有可核对的来源证据，默认不采用', suggested_aliases=new_aliases, checked_by_default=False))
+            continue
+        conflict = next((f'与已确认纠错 {source}→{target} 冲突'
+            for alias in (candidate.term, *candidate.aliases)
+            for source,target in confirmed_pairs
+            if quote_normalize_term(alias)==quote_normalize_term(source)
+            and quote_normalize_term(target)!=norm), '')
+        if conflict:
+            diffs.append(TermDiff(change_type='conflict', term=candidate, detail=conflict,
+                suggested_aliases=new_aliases, checked_by_default=False))
+            continue
         if norm in existing:
             if new_aliases:
                 diffs.append(
@@ -413,36 +442,12 @@ def diff_term_updates(
                     )
                 )
             continue  # 已存在的词条本体不重复入库（幂等）
-        if not candidate.source_urls:
+        if not candidate.source_urls or candidate.verification == 'unverified':
             diffs.append(
                 TermDiff(
                     change_type="unverifiable",
                     term=candidate,
                     detail="没有可核实的来源链接，默认不采用",
-                    suggested_aliases=new_aliases,
-                    checked_by_default=False,
-                )
-            )
-            continue
-        # 与用户确认数据的冲突：AI 别名指向的规范词与已确认纠错矛盾
-        conflict_with = ""
-        for alias in (candidate.term, *candidate.aliases):
-            alias_norm = quote_normalize_term(alias)
-            for source, target in confirmed_pairs:
-                if (
-                    quote_normalize_term(source) == alias_norm
-                    and quote_normalize_term(target) != norm
-                ):
-                    conflict_with = f"与已确认纠错 {source}→{target} 冲突"
-                    break
-            if conflict_with:
-                break
-        if conflict_with:
-            diffs.append(
-                TermDiff(
-                    change_type="conflict",
-                    term=candidate,
-                    detail=conflict_with,
                     suggested_aliases=new_aliases,
                     checked_by_default=False,
                 )
@@ -660,6 +665,13 @@ def run_term_search(
     transport = str(capability.get("transport") or "")
     provider = provider_for_stage(settings_dict, "polish")
     started = time.perf_counter()
+    def stream_event(kind, detail):
+        if kind == 'search_receipt':
+            try:
+                receipt = json.loads(detail)
+            except (TypeError, ValueError):
+                return
+            report('检索回执', f"{receipt.get('tool','search')}：{len(receipt.get('urls',[]))} 个真实来源")
     try:
         payload = provider.structured_complete(
             messages,
@@ -670,12 +682,13 @@ def run_term_search(
             enable_search=capability["provider_search"] and transport.endswith("_cli"),
             request_diagnostics=diag,
             cancel_check=cancel_check,
+            on_stream_event=stream_event,
             max_tokens=12000,
             temperature=0.0,
             # Multi-turn CLI web search on a full term contract routinely
             # exceeds 300s (production domain-term runs have taken ~680s).
             # Hard single-attempt cap; no automatic retry escalation.
-            timeout=(10, 600),
+            timeout=(8, max(15, min(600, float(settings_dict.get('models',{}).get('glossary_model_timeout_seconds',180))))),
             extra_body=(
                 {
                     "enable_search": True,
@@ -708,7 +721,7 @@ def run_term_search(
 
     report("提取候选", "校验与规范化 AI 返回的结构化术语…")
     try:
-        candidates = normalize_searched_terms(payload)
+        candidates = bind_search_sources(normalize_searched_terms(payload), diag.get('search_evidence'))
     except (ValueError, TypeError) as exc:
         raise GlossarySearchError(
             "unavailable", f"AI 返回不符合术语契约：{' '.join(str(exc).split())[:200]}"
@@ -725,7 +738,7 @@ def run_term_search(
         "candidate_count": len(candidates),
         "elapsed_seconds": round(elapsed, 1),
         "searched": search_evidence or not capability["provider_search"],
-        "search_evidence": search_evidence,
+        "search_evidence": diag.get('search_evidence', []),
         "model": capability.get("model") or "",
         "service": capability.get("service") or "",
         "capability": capability,

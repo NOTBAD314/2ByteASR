@@ -644,3 +644,7 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 `caption_material_direction`与打包design-skills 20260921.2将文字表面材质、主体完整进出、板内留白和低频持续细节列为独立创作/审查目标。材质增强继续冻结HTML/动作/几何，允许text-clipped背景（含-webkit-background-clip）；明确动作问题走已有“修复动画”或声明保护项的重做范围，不将旧缺陷当成认可动作冻结。旧版本/用户锁机制不变。
 
 `authored_motion_review.capture_motion_review`通过生产HTML和唯一GSAP时钟，采集6秒及1.5秒各15帧，生成统一裁切尺度的entry/hold/exit三表。`review_frame_paths`同供应商及agy共用，最多三表+game/detail，旧proof至少含exit/end；不再遗漏退场。预览v4及依赖哈希使旧缓存失效。离散帧只提供对象/边界/材质线索，完整正常速度动画和真实成片仍是节奏验收依据；图审为非阻塞意见，不能替代用户认可。
+
+## 2026-09-23 工作流修复
+
+媒体加载以真实 file-loaded/path 屏障绑定当前工程最新 ASS，同工程代理换绑保留字幕意图。V2 晋升原生播放层后，compositor 按实际 track/clip/source 三元组去掉重复 secondary 解码。工程库后台 QImage 有界缓存按文件版本失效；旧解码不能覆盖新自定义封面。DesignTarget 冻结投影 cue 与会话，渲染副本使用 timeline 域，原工程仍保存 canonical 数据；成功应用后的重试接受自身样式后状态。具体约定见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。

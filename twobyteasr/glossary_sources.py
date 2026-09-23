@@ -75,6 +75,18 @@ class HealthBoard:
 
     def __init__(self):
         self._hosts: dict[str, SourceHealth] = {}
+        self.deadline = None
+        self.cancel_check = None
+        self.receipts = []
+
+    def request_timeout(self):
+        if self.cancel_check is not None:
+            self.cancel_check()
+        if self.deadline is None:
+            return _REQUESTS_TIMEOUT
+        from urllib3.util import Timeout
+        left = max(.01, self.deadline-time.monotonic())
+        return Timeout(total=left, connect=min(6,left), read=min(20,left))
 
     def for_host(self, host: str) -> SourceHealth:
         host = (host or "").lower()
@@ -150,7 +162,13 @@ def mediawiki_api_url(page_url: str) -> str:
     parsed = urlparse(str(page_url))
     if not parsed.netloc:
         return ""
-    return f"{parsed.scheme}://{parsed.netloc}/api.php"
+    # BWIKI hosts many independent wikis below /<game>/. Their API is not
+    # the domain root. Preserve explicit api.php / index.php installations.
+    parts = parsed.path.strip('/').split('/')
+    prefix = '/' + parts[0] if parsed.hostname == 'wiki.biligame.com' and parts[0] else ''
+    if parts[-1] in {'api.php', 'index.php'}:
+        prefix = parsed.path.rsplit('/', 1)[0]
+    return f"{parsed.scheme}://{parsed.netloc}{prefix}/api.php"
 
 
 _HOST_LAST_REQUEST: dict[str, float] = {}
@@ -170,13 +188,13 @@ def _api_get(site: WikiSite, params: dict, board: HealthBoard,
         return None
     gap = time.time() - _HOST_LAST_REQUEST.get(host, 0.0)
     if gap < _HOST_MIN_GAP:
-        time.sleep(_HOST_MIN_GAP - gap)
+        cancellable_sleep(_HOST_MIN_GAP - gap, board.cancel_check)
     _HOST_LAST_REQUEST[host] = time.time()
     health.total_requests += 1
     try:
         response = requests.get(
             site.api_url, params=params, headers={"User-Agent": _UA},
-            timeout=_REQUESTS_TIMEOUT,
+            timeout=board.request_timeout(), allow_redirects=False,
         )
     except requests.RequestException as exc:
         seconds = health.record_failure("network:" + type(exc).__name__)
@@ -184,6 +202,13 @@ def _api_get(site: WikiSite, params: dict, board: HealthBoard,
             emit("资料抓取", f"{site.site_label or host} 网络失败进入冷却 {seconds}s")
         return None
     body_head = response.text[:400] if response.text else ""
+    def record_response(response):
+        import hashlib
+        board.receipts.append({'url':site.api_url, 'params':dict(params),
+            'status':response.status_code, 'content_type':response.headers.get('content-type',''),
+            'body_chars':len(response.text), 'fetched_at':time.time(),
+            'body_sha256':hashlib.sha256(response.text.encode('utf8')).hexdigest()})
+    record_response(response)
     kind = classify_response(response.status_code, response.headers.get("content-type", ""), body_head)
     retry_after = None
     if response.headers.get("Retry-After"):
@@ -204,17 +229,18 @@ def _api_get(site: WikiSite, params: dict, board: HealthBoard,
             emit("资料抓取", f"{site.site_label or host} 被限（{kind}），冷却 {seconds}s 并切换其他来源")
         return None
     # 可重试类（api_not_json/bad_format/ok_html）：滑动窗口随机降级，3s 后受控重试一次
-    for _attempt in range(2):
-        time.sleep(3.0)
+    for _attempt in range(1):
+        cancellable_sleep(3.0, board.cancel_check)
         health.total_requests += 1
         _HOST_LAST_REQUEST[host] = time.time()
         try:
             response = requests.get(
                 site.api_url, params=params, headers={"User-Agent": _UA},
-                timeout=_REQUESTS_TIMEOUT,
+                timeout=board.request_timeout(), allow_redirects=False,
             )
         except requests.RequestException:
             break
+        record_response(response)
         body_head = response.text[:400] if response.text else ""
         kind = classify_response(response.status_code, response.headers.get("content-type", ""), body_head)
         if kind == "ok":
@@ -231,15 +257,19 @@ def _api_get(site: WikiSite, params: dict, board: HealthBoard,
     return None
 
 
+class CategoryMembers(list):
+    complete = False
+
+
 def category_members(site: WikiSite, category_title: str, *, board: HealthBoard,
                      emit=None, max_pages: int = 3, cancel_check: Callable[[], bool] | None = None,
-                     per_request: int = 500) -> list[str]:
+                     per_request: int = 500, on_page=None) -> list[str]:
     """枚举一个分类下的全部页面名（categorymembers + continue 分页）。
 
     返回按出现序去重的页面标题；被拦/冷却返回已拿到的部分（可为空）。
     参考 https://www.mediawiki.org/wiki/API:Categorymembers / API:Continue。
     """
-    names: list[str] = []
+    names = CategoryMembers()
     seen: set[str] = set()
     continue_token = ""
     for _page in range(max(1, max_pages)):
@@ -248,7 +278,7 @@ def category_members(site: WikiSite, category_title: str, *, board: HealthBoard,
         params = {
             "action": "query", "list": "categorymembers", "format": "json",
             "cmtitle": category_title, "cmlimit": str(per_request),
-            "cmtype": "page|subcat",
+            "cmtype": "page", "cmnamespace": "0",
         }
         if continue_token:
             params["cmcontinue"] = continue_token
@@ -258,12 +288,15 @@ def category_members(site: WikiSite, category_title: str, *, board: HealthBoard,
         query = data.get("query") or {}
         for member in query.get("categorymembers") or ():
             title = str(member.get("title") or "").strip()
-            if not title or title.startswith(("分类:", "Category:", "模板:", "Template:", "文件:", "File:", "帮助:", "Help:")):
+            if member.get('ns',0) != 0 or not title or title.startswith(("分类:", "Category:", "模板:", "Template:", "文件:", "File:", "帮助:", "Help:", "预设:")):
                 continue
             if title not in seen:
                 seen.add(title)
                 names.append(title)
         continue_token = str((data.get("continue") or {}).get("cmcontinue") or "")
+        names.complete = not bool(continue_token)
+        if on_page is not None:
+            on_page(list(names), dict(params), names.complete)
         if not continue_token:
             break
     return names

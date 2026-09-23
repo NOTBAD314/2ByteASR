@@ -79,6 +79,8 @@ class GlossaryTaskState:
             new = sum(1 for d in diffs if getattr(d, "change_type", "") == "new")
             alias = sum(1 for d in diffs if getattr(d, "change_type", "") == "alias_supplement")
             return f"完成：候选 {self.candidates} · 新增 {new} · 别名补充 {alias}"
+        if self.status == 'partial':
+            return f"部分完成：候选 {self.candidates} · {(self.result or {}).get('quality_status', '可继续补齐')}"
         if self.status == "cancelled":
             if not self.started:
                 return "已取消排队（未开始执行）"
@@ -100,7 +102,7 @@ class GlossaryTaskState:
             label = f"{label}（已得 {self.candidates} 候选）"
         if self.cancel_requested:
             label = f"正在取消…{label}"
-        return label
+        return label + note
 
 
 class GlossaryTaskRunner(QThread):
@@ -225,7 +227,7 @@ class GlossaryUpdateManager(QObject):
         game_name = str(game_name or "").strip()
         mode = "full" if mode == "full" else "incremental"
         for task in self._tasks.values():
-            if task.game == game_name and task.mode == mode and task.status in {"queued", "running"}:
+            if task.game.strip().casefold() == game_name.strip().casefold() and task.status in {"queued", "running"}:
                 return task.task_id, False
         sequence = next(self._serial)
         task_id = f"gt{int(time.time() * 1000):x}-{sequence:03d}-{uuid.uuid4().hex[:6]}"
@@ -298,7 +300,7 @@ class GlossaryUpdateManager(QObject):
             task
             for task in self._tasks.values()
             if task.mode == "full"
-            and task.status in {"cancelled", "failed"}
+            and task.status in {"cancelled", "failed", "partial"}
             and task.started
             and (not game_name or task.game == game_name)
         ]
@@ -370,6 +372,8 @@ class GlossaryUpdateManager(QObject):
         if task is None or task.status != "running":
             return
         task.partial_candidates = list(snapshot or [])
+        task.candidates = len(task.partial_candidates)
+        task.last_event_at = time.time()
         self.task_progress.emit(task_id)
 
     def _on_finished_ok(self, task_id: str, game: str, result):
@@ -378,7 +382,7 @@ class GlossaryUpdateManager(QObject):
             return
         if task.status not in {"running"}:
             return  # 迟到回调防护：取消后到达的结果丢弃
-        task.status = "finished"
+        task.status = "partial" if (result or {}).get('partial') else "finished"
         task.finished_at = time.time()
         task.candidates = int((result or {}).get("candidate_count", 0) or 0)
         task.result = result

@@ -2723,9 +2723,9 @@ class TermLibraryDialog(QWidget):
         task = manager.get(task_id)
         if task is None:
             return
-        if task.status == "finished" and task.result:
+        if task.status in {"finished", "partial"} and task.result:
             self._open_update_review(task.game, task.result)
-        elif task.status in {"running", "queued"}:
+        elif task.status in {"running", "queued", "cancelled", "failed"}:
             self._open_task_candidates(task)
 
     def _open_task_candidates(self, task):
@@ -2749,6 +2749,8 @@ class TermLibraryDialog(QWidget):
         new = sum(1 for d in diffs if getattr(d, "change_type", "") == "new")
         alias = sum(1 for d in diffs if getattr(d, "change_type", "") == "alias_supplement")
         mode_label = "完整建库" if (result or {}).get("mode") == "full" else "更新"
+        if (result or {}).get('partial'):
+            mode_label += '部分'
         if game == self.state.get("game"):
             self._open_update_review(game, result)
             self._show_toast(f"「{game}」{mode_label}完成：新增候选 {new} · 别名补充 {alias}。")
@@ -2820,7 +2822,7 @@ class TermLibraryDialog(QWidget):
         if not created:
             # 同游戏+同模式去重：点击直接带用户去看任务，而不是抛一句"已有任务"。
             task = manager.get(task_id)
-            if task is not None and task.status == "finished" and task.result:
+            if task is not None and task.status in {"finished", "partial"} and task.result:
                 self._open_update_review(task.game, task.result)
             elif task is not None:
                 self._open_task_candidates(task)

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
@@ -193,6 +194,7 @@ _PRIORITY_SORT = {"core": 0, "recommended": 1, "optional": 2}
 
 _VERIFICATION_LABELS = {
     "page_verified": "✓ 页面核对",
+    "catalog_verified": "✓ 目录核对",
     "sourced": "URL 来源",
     "community": "社区来源",
     "none": "—",
@@ -389,7 +391,7 @@ class DiffTableModel(QAbstractTableModel):
             keep = (
                 change in {"new", "alias_supplement"}
                 and getattr(diff.term, "priority", "") in {"core", "recommended"}
-                and getattr(diff.term, "verification", "none") in {"page_verified", "sourced", "community"}
+                and getattr(diff.term, "verification", "none") in {"page_verified", "catalog_verified", "sourced", "community"}
                 and not getattr(diff, "cross_game", False)
             )
             if keep:
@@ -456,7 +458,9 @@ class GlossaryUpdateReviewDialog(QWidget):
         if result.get("model"):
             meta_bits.append(str(result["model"]))
         if result.get("search_evidence"):
-            meta_bits.append("已联网核实")
+            meta_bits.append('收到真实检索回执')
+        if result.get('quality_status'):
+            meta_bits.append(str(result['quality_status']))
         if result.get("elapsed_seconds") is not None:
             meta_bits.append(f"耗时 {result['elapsed_seconds']}s")
         meta = QLabel(" · ".join(part for part in meta_bits if part))
@@ -467,15 +471,31 @@ class GlossaryUpdateReviewDialog(QWidget):
         stats = self.result.get("build_stats") or {}
         if stats:
             stats_line = (
-                f"版本 {stats.get('current_version') or '未知'} · 目录页 {len(stats.get('catalogs', ()) or ())}"
-                f" · 提取 {stats.get('names_extracted', 0)} 名称 / 已处理 {stats.get('names_processed', 0)}"
+                f"版本 {stats.get('current_version') or '未知'}（{stats.get('game_version_status') or '未独立核对'}） · 目录页 {len(stats.get('catalogs', ()) or ())}"
+                f" · 候选 {stats.get('names_kept', 0)} / 确定性采集 {stats.get('deterministic_count', 0)}"
                 f" · 页面核对 {stats.get('page_verified', 0)}"
+                f" · 目录核对 {stats.get('catalog_verified', 0)}"
                 + (f" · 截断 {stats.get('names_truncated')}（名称超预算，按类别优先级保留）" if stats.get("names_truncated") else "")
             )
             stats_label = QLabel(stats_line)
             stats_label.setObjectName("muted")
             stats_label.setWordWrap(True)
             layout.addWidget(stats_label)
+            detail_button = QPushButton('来源回执与未完成项')
+            detail_button.setCheckable(True)
+            evidence_view = QPlainTextEdit()
+            evidence_view.setReadOnly(True)
+            evidence_view.setMaximumHeight(160)
+            evidence_view.hide()
+            lines = ['待补齐分类：' + '、'.join(stats.get('missing_categories', []))]
+            for row in stats.get('source_results', []):
+                lines.append(f"{row.get('url','')} · {'已读取' if row.get('read') else '未读取'} · {row.get('error','')}")
+            for row in stats.get('http_receipts', []):
+                lines.append(f"HTTP {row.get('status','?')} · {row.get('url','')} · 正文 {row.get('body_chars',0)} 字符 · SHA256 {row.get('body_sha256','')}")
+            evidence_view.setPlainText('\n'.join(lines))
+            detail_button.toggled.connect(evidence_view.setVisible)
+            layout.addWidget(detail_button)
+            layout.addWidget(evidence_view)
 
         # ---- 筛选行
         filters = QHBoxLayout()
@@ -1188,14 +1208,14 @@ class GlossaryTaskStrip(QWidget):
             else (f"· {idle}s 无事件" if idle > 20 and task.status == "running" else "")
         )
         active = task.status in {"queued", "running"}
-        terminal = task.status in {"finished", "failed", "cancelled"}
+        terminal = task.status in {"finished", "failed", "cancelled", "partial"}
         row["review"].setVisible(not no_runtime)   # 排队/未开始：无数据可看
         row["review"].setEnabled(not no_runtime)
         row["cancel"].setVisible(active and not task.cancel_requested)
         row["remove"].setVisible(terminal)
         can_resume = (
             task.mode == "full"
-            and task.status in {"cancelled", "failed"}
-            and bool(getattr(task, "partial_candidates", None))
+            and task.status in {"cancelled", "failed", "partial"}
+            and bool(getattr(task, "started", False))
         )
         row["resume"].setVisible(can_resume)

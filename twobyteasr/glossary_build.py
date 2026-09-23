@@ -20,6 +20,7 @@ import json
 import os
 import re
 import time
+from html import unescape
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
@@ -67,7 +68,7 @@ MAX_ENRICH_NAME_BATCHES = 4
 # 确定性候选达到该数后跳过模型整理批（类别已由来源推导）。
 DETERMINISTIC_SKIP_THRESHOLD = 180
 # 检查点/缓存配置版本（v2 检查点按不兼容处理：重采集但不重复模型整理）。
-BUILD_CONFIG_VERSION = 3
+BUILD_CONFIG_VERSION = 4
 # 单页提取名称上限（防导航页灌满清单）。
 MAX_NAMES_PER_PAGE = 400
 # 名称上下文节选长度（字符）。
@@ -208,11 +209,13 @@ def _context_around(text: str, name: str, width: int = CONTEXT_CHARS) -> str:
     return text[start : start + width].strip()
 
 
-def _clean_extracted_name(raw: str) -> str:
+def _clean_extracted_name(raw: str, *, allow_single: bool = False) -> str:
     name = quote_normalize_term("".join(str(raw or "").split()))
     name = name.strip("·-—－")
-    if not (2 <= len(name) <= 12):
+    if not ((1 if allow_single else 2) <= len(name) <= 12):
         return ""
+    if name.startswith(('创建', '预设:', '预设：')) or name.endswith(('图鉴', '列表', '筛选')):
+        return ''
     lowered = name.casefold()
     if name in _NAME_STOPWORDS or lowered in _NAME_STOPWORDS:
         return ""
@@ -303,9 +306,13 @@ def fetch_mediawiki_parse(page_url: str, *, requests_module=None) -> str:
     return html
 
 
-def _try_fetch(url: str) -> str | None:
+def _try_fetch(url: str, *, board=None) -> str | None:
     try:
-        return fetch_web_text(url, timeout=(8, 25))
+        return fetch_web_text(url, timeout=board.request_timeout() if board else (8,25),
+            receipt=board.receipts.append if board else None,
+            before_request=board.cancel_check if board else None)
+    except GlossarySearchError:
+        raise
     except Exception:  # noqa: BLE001 - 重抓失败试下一条路
         return None
 
@@ -339,6 +346,7 @@ def _structured_call(
     cancel_check: Callable[[], bool] | None,
     max_tokens: int,
     timeout: tuple[int, int],
+    on_stream_event=None,
 ) -> tuple[Any, dict[str, Any]]:
     """Run one structured completion; returns (payload, diagnostics)."""
     from .ai_providers import AIProviderError, provider_for_stage
@@ -364,6 +372,7 @@ def _structured_call(
             operation_kind="glossary_update",
             enable_search=enable_search,
             request_diagnostics=diag,
+            on_stream_event=on_stream_event,
             cancel_check=cancel_check,
             max_tokens=max_tokens,
             temperature=0.0,
@@ -414,7 +423,7 @@ def build_catalog_messages(game_name: str, *, content_type: str = "game", today:
 def normalize_catalogs(payload: Mapping[str, Any]) -> dict[str, Any]:
     if not isinstance(payload, dict):
         raise ValueError("目录发现结果不是 JSON 对象。")
-    raw = payload.get("catalogs")
+    raw = payload.get("catalogs", payload.get('pages'))
     if not isinstance(raw, list) or not raw:
         raise ValueError("目录发现结果缺少 catalogs 数组。")
     catalogs: list[dict[str, str]] = []
@@ -506,6 +515,7 @@ def extract_catalog_names(
     catalogs: list[dict[str, str]],
     *,
     existing_terms: list[str],
+    structured_only: bool = False,
 ) -> list[_NameEntry]:
     """Program-side name extraction: 表格首列优先 → 清洗 → 缺口过滤 → 优先级排序。
 
@@ -527,7 +537,24 @@ def extract_catalog_names(
         plain = _plain_text(html)
         # 首列单元格 = 名单主体；章节/列表/链接文字 = 兜底（导航噪音多发地）。
         raw_cells = list(extractor._first_column)
-        raw_fallback = [text for _section, text in extractor.sections]
+        if structured_only:
+            # Only named roster columns qualify. Page headers, navigation
+            # tables and image columns are not evidence of a game term.
+            raw_cells = []
+            for table in re.findall(r'<table\b[^>]*>(.*?)</table>', str(html), re.I | re.S):
+                column = None
+                for row in re.findall(r'<tr\b[^>]*>(.*?)</tr>', table, re.I | re.S):
+                    cells = re.findall(r'<(th|td)\b[^>]*>(.*?)</\1>', row, re.I | re.S)
+                    texts = [unescape(_plain_text(body)).strip() for _, body in cells]
+                    header = next((i for i, text in enumerate(texts)
+                        if text in {'名称', '名字', '角色', '角色名称', '角色名', '武器', '武器名称',
+                                    '技能', '技能名称', '物品', '物品名称', '姓名', '干员', '代理人'}), None)
+                    if header is not None:
+                        column = header
+                        continue
+                    if column is not None and column < len(texts) and cells[column][0].lower() != 'th':
+                        raw_cells.append(texts[column])
+        raw_fallback = [] if structured_only else [text for _section, text in extractor.sections]
         count = 0
         for source_rank, raw_names in ((0, raw_cells), (1, raw_fallback)):
             if count >= MAX_NAMES_PER_PAGE:
@@ -917,7 +944,64 @@ def normalize_enriched_names(
     return result, dropped
 
 
-def run_full_library_update(
+def run_full_library_update(legacy, game_name, settings, *, report=None,
+                            cancel_check=None, resume=None, checkpoint_writer=None,
+                            on_candidates=None):
+    """Preserve sourced work on a bounded failure; cancellation stays cancellation."""
+    latest = {}
+    started = time.perf_counter()
+
+    def checkpoint(payload):
+        latest.clear()
+        latest.update(payload)
+        if checkpoint_writer is not None:
+            checkpoint_writer(payload)
+
+    try:
+        return _run_full_library_update(
+            legacy, game_name, settings, report=report, cancel_check=cancel_check,
+            resume=resume, checkpoint_writer=checkpoint, on_candidates=on_candidates)
+    except GlossarySearchError as exc:
+        if (cancel_check is not None and cancel_check()) or exc.code == 'cancelled':
+            raise
+        terms = [_deserialize_term(item) for item in latest.get('candidates', [])]
+        if not terms:
+            raise
+        capability = detect_search_capability(dict(settings))
+        saved_game = legacy.RUNTIME_GAME_NAME
+        legacy.RUNTIME_GAME_NAME = game_name
+        try:
+            baseline = list(dict.fromkeys([*legacy.load_active_game_lexicon_names(include_hidden=True)[0],
+                *legacy.builtin_reference_terms_for_game(game_name, include_hidden=True),
+                *legacy.learned_canonical_terms(game_name)]))
+        finally:
+            legacy.RUNTIME_GAME_NAME = saved_game
+        # Partial candidates remain reviewable and are never auto-applied.
+        return {
+            'diffs': diff_term_updates(terms, existing_terms=baseline,
+                confirmed_pairs=[(str(p.get('from','')), str(p.get('to','')))
+                                 for p in legacy.user_confirmed_mappings_for_game(game_name)],
+                excluded_terms=legacy.hidden_reference_terms_for_game(game_name),
+                cross_game_terms=other_game_canonical_terms(legacy, game_name)),
+            'candidate_count': len(terms), 'elapsed_seconds': round(time.perf_counter()-started, 1),
+            'searched': bool(latest.get('search_receipts')),
+            'search_evidence': latest.get('search_receipts', []),
+            'quality_status': f'部分完成 · {exc.detail}', 'partial': True,
+            'model': capability.get('model',''), 'service': capability.get('service',''),
+            'capability': capability, 'mode': 'full', 'checkpoint': dict(latest),
+            'build_stats': {'names_kept': len(terms),
+                'deterministic_count': latest.get('deterministic_count',0),
+                'page_verified': sum(t.verification == 'page_verified' for t in terms),
+                'catalog_verified': sum(t.verification == 'catalog_verified' for t in terms),
+                'http_receipts': latest.get('http_receipts',[]),
+                'missing_categories': [label for key,label in [('character','角色'),('skill','技能'),('equipment','装备'),('item','物品'),('boss','Boss')]
+                    if not any(t.category_key==key for t in terms)],
+                'catalogs': latest.get('catalogs',[]), 'source_results': latest.get('source_results',[]),
+                'failure': exc.code}, 'notes': exc.detail,
+        }
+
+
+def _run_full_library_update(
     legacy,
     game_name: str,
     settings: Mapping[str, Any],
@@ -961,17 +1045,67 @@ def run_full_library_update(
         )
     provider = provider_for_stage(settings_dict, "polish")
     board = HealthBoard()
+    if isinstance(resume, Mapping) and resume.get('config_version') == BUILD_CONFIG_VERSION:
+        board.receipts = list(resume.get('http_receipts', []))
     model_cache = load_model_cache()
     cache_hits = 0
+    receipts = list(resume.get('search_receipts', [])) if isinstance(resume, Mapping) else []
+    source_results = list(resume.get('source_results', [])) if isinstance(resume, Mapping) else []
+    models = settings_dict.get('models', {})
+    deadline = time.monotonic() + max(30, min(1800, float(models.get('glossary_task_budget_seconds', 360))))
+
+    def stream_event(kind, detail):
+        if kind == 'search_receipt':
+            try:
+                receipt = json.loads(detail)
+            except (ValueError, TypeError):
+                return
+            if receipt not in receipts:
+                receipts.append(receipt)
+                emit('检索回执', f"{receipt.get('tool','search')}：{len(receipt.get('urls',[]))} 个真实来源", candidates=len(candidates))
+                publish()
+
+    def call(*args, **kwargs):
+        remaining = deadline-time.monotonic()
+        if remaining <= 0:
+            raise GlossarySearchError('budget_exhausted', '已到本次建库总预算；已取得的候选保留。')
+        kwargs['timeout'] = (min(8, remaining), min(remaining, max(15, float(models.get('glossary_model_timeout_seconds',180)))))
+        kwargs['on_stream_event'] = stream_event
+        kwargs['cancel_check'] = lambda: time.monotonic() >= deadline or bool(cancel_check and cancel_check())
+        try:
+            payload, diag = _structured_call(*args, **kwargs)
+        except GlossarySearchError as exc:
+            if time.monotonic() >= deadline and not (cancel_check and cancel_check()):
+                raise GlossarySearchError('budget_exhausted', '已到本次建库总预算；已取得的候选保留。') from exc
+            raise
+        for receipt in diag.get('search_evidence', []) if isinstance(diag.get('search_evidence'), list) else []:
+            if receipt not in receipts:
+                receipts.append(receipt)
+        return payload, diag
 
     def emit(stage: str, note: str = "", **counters) -> None:
         if report is not None:
             report(stage, note, counters)
 
     def cancelled() -> bool:
+        if time.monotonic() >= deadline:
+            raise GlossarySearchError('budget_exhausted', '已到本次建库总预算；已取得的候选保留。')
         return bool(cancel_check is not None and cancel_check())
 
+    def require_active():
+        if cancelled():
+            raise GlossarySearchError('cancelled', '已取消。')
+        return False
+
+    board.deadline = deadline
+    board.cancel_check = require_active
+
     def publish() -> None:
+        if checkpoint_writer is not None:
+            checkpoint_writer(_checkpoint_payload(game_name, catalogs, candidates, done_urls,
+                community_done, current_version, version_note, deterministic_count=deterministic_count,
+                search_receipts=receipts, source_results=source_results,
+                http_receipts=board.receipts))
         if on_candidates is not None:
             on_candidates(list(candidates))
 
@@ -1029,10 +1163,10 @@ def run_full_library_update(
     seen_terms = {quote_normalize_term(term.term) for term in candidates}
     sogou_added = 0
     if not cancelled():
-        sogou_terms = sogou_game_dict_terms(game_name, board=board, emit=emit)
+        sogou_terms = sogou_game_dict_terms(game_name, board=board, emit=emit) if models.get('glossary_include_wordlists',False) else []
 
         def plant(name: str, category_key: str, category_label: str, source_url: str,
-                  source_title: str, evidence: str) -> bool:
+                  source_title: str, evidence: str, verification='page_verified') -> bool:
             norm = quote_normalize_term(name)
             if norm in existing_norm or norm in seen_terms:
                 return False
@@ -1045,7 +1179,8 @@ def run_full_library_update(
                     priority="recommended",
                     sources=({"url": source_url, "title": str(source_title or "")[:80]},),
                     evidence=evidence,
-                    verification="page_verified",
+                    formality='community',
+                    verification=verification,
                 )
             )
             return True
@@ -1078,7 +1213,7 @@ def run_full_library_update(
                     ),
                 }]
                 emit("目录检索", "返回契约不符，重试一次…")
-            payload, diag = _structured_call(
+            payload, diag = call(
                 provider,
                 settings_dict,
                 attempt_messages,
@@ -1109,9 +1244,25 @@ def run_full_library_update(
         version_note = catalog_result["version_note"]
         emit("目录检索", f"发现 {len(catalogs)} 个来源（版本 {current_version or '未知'}）")
         mark_phase("discover")
+        catalogs.sort(key=lambda c: _CATEGORY_PRIORITY.get(_covers_seed_category(c.get('covers',''))[0], 9))
+        publish()
 
     # ---- 阶段 2：程序确定性采集（秒级；来源健康看板调度）
     from urllib.parse import urlparse as _urlparse
+    from urllib.parse import unquote
+    # Keep a receipt-backed roster on another host when discovery returns
+    # only one wiki. A blocked domain must not erase the entire search.
+    hosts = {_urlparse(c['url']).netloc for c in catalogs}
+    if len(hosts) == 1:
+        for receipt in receipts:
+            for url in receipt.get('urls', []):
+                parsed = _urlparse(url)
+                if (parsed.netloc not in hosts and
+                    any(word in unquote(parsed.path).lower() for word in ('characters', '角色列表', '角色一览')) and
+                    is_safe_web_url(url)[0] and len(catalogs) < MAX_CATALOG_PAGES):
+                    catalogs.append(dict(url=url,title='角色目录（真实检索回执）',covers='characters'))
+                    hosts.add(parsed.netloc)
+        catalogs.sort(key=lambda c: _CATEGORY_PRIORITY.get(_covers_seed_category(c.get('covers',''))[0],9))
 
     last_host_request: dict[str, float] = {}
     site_category_cache: dict[str, list[str]] = {}
@@ -1128,6 +1279,9 @@ def run_full_library_update(
             emit("资料抓取", f"{health.host} 冷却中（{health.last_error}），跳过该来源")
             if catalog not in skipped_by_cooldown:
                 skipped_by_cooldown.append(catalog)
+            source_results.append(dict(url=url,category=_covers_seed_category(catalog.get('covers',''))[0],
+                read=False,error=health.last_error, skipped='source_cooldown'))
+            publish()
             return
         # 同 host 最小间隔 2s（跨 host 无人为延迟）；等待可取消
         gap = time.time() - last_host_request.get(host, 0.0)
@@ -1147,7 +1301,8 @@ def run_full_library_update(
                     ):
                         added += 1
             emit("名称提取", f"词表直导 {_site_label(url)}：新增 {added} 名")
-            done_urls.add(url)
+            if text:
+                done_urls.add(url)
             if added:
                 deterministic_count += added
                 publish()
@@ -1158,47 +1313,72 @@ def run_full_library_update(
         covers = str(catalog.get("covers") or "")
         key, label = _covers_seed_category(covers)
         site = guess_site_from_catalog(url, str(catalog.get("title") or ""), covers)
-        if host not in site_category_cache:
-            hints = [covers] if covers and covers not in {"misc", "wordlist"} else []
-            hints.append(game_name)
+        site_key = (site.api_url, key)
+        if site_key not in site_category_cache:
+            from urllib.parse import unquote
+            native = unquote(str(catalog.get('title') or '')).removeprefix('分类:').removeprefix('Category:')
+            native = re.sub(r'(图鉴|列表|一览|筛选)$', '', native).strip()
+            hints = [native] if native and len(native) <= 8 else []
+            if covers and covers not in {"misc", "wordlist"}:hints.append(covers)
             discovered = discover_category_names(
                 site, key, board=board, emit=emit,
                 cancel_check=cancel_check, extra_hints=hints,
-            ) if key != "other" else []
-            site_category_cache[host] = discovered
-        cat_titles = [f"Category:{name}" for name in site_category_cache[host]]
-        if site_category_cache[host]:
-            emit("名称提取", f"{_site_label(url)} 分类发现：{('、'.join(site_category_cache[host]))}")
+            ) if key != "other" and ('wiki' in host or '/wiki/' in url) else []
+            site_category_cache[site_key] = discovered
+        cat_titles = [f"Category:{name}" for name in site_category_cache[site_key]]
+        if site_category_cache[site_key]:
+            emit("名称提取", f"{_site_label(url)} 分类发现：{('、'.join(site_category_cache[site_key]))}")
         member_names: list[str] = []
         used_category = ""
+        enumeration_complete = bool(cat_titles)
+        added = 0
+        def keep_page(names, params, complete):
+            nonlocal deterministic_count, category_member_count, added
+            from urllib.parse import urlencode
+            evidence_url = site.api_url + '?' + urlencode(params)
+            newly_added = 0
+            for name in names:
+                cleaned = _clean_extracted_name(name, allow_single=True)
+                if cleaned and plant(cleaned, key, label, evidence_url, catalog.get('title'),
+                        f"分类 {params['cmtitle']} 返回名称：{name}", verification='catalog_verified'):
+                    newly_added += 1
+            added += newly_added
+            deterministic_count += newly_added
+            category_member_count += newly_added
+            # Persist every page before any subsequent request/cancellation.
+            publish()
         for cat_title in cat_titles[:3]:
             if cancelled():
                 raise GlossarySearchError("cancelled", "已取消。")
             got = category_members(site, cat_title, board=board, emit=emit,
-                                   max_pages=4, cancel_check=cancel_check)
-            if len(got) >= len(member_names):
-                member_names = got
-                used_category = cat_title
+                                   max_pages=4, cancel_check=cancel_check, on_page=keep_page)
+            enumeration_complete = enumeration_complete and getattr(got, 'complete', True)
+            member_names = list(dict.fromkeys([*member_names, *got]))
+            used_category = cat_title
+            keep_page(got,dict(action='query',list='categorymembers',format='json',
+                cmtitle=cat_title,cmlimit='500',cmnamespace='0',cmtype='page'),getattr(got,'complete',True))
+            require_active()
             if len(member_names) >= 30:
                 break
-        if not member_names and site_category_cache[host]:
-            emit("资料抓取", f"{_site_label(url)} 分类「{('、'.join(site_category_cache[host]))}」成员为空或被限")
-        added = 0
-        for name in member_names:
-            cleaned = _clean_extracted_name(name)
-            if cleaned and plant(cleaned, key, label, url, catalog.get("title"),
-                                 f"Wiki 分类成员：{used_category}（程序枚举）"):
-                added += 1
-        category_member_count += added
+        if not member_names and site_category_cache[site_key]:
+            emit("资料抓取", f"{_site_label(url)} 分类「{('、'.join(site_category_cache[site_key]))}」成员为空或被限")
         emit("名称提取", f"{_site_label(url)} 分类枚举：{len(member_names)} 名，新增 {added}（{label}）")
-        if added:
-            deterministic_count += added
-            publish()
 
         # 2c 页面抓取 + title 收割（biligame 图鉴卡片；空变体=登记一次冷却即跳过）
-        html = _try_fetch(url)
-        if html and len(html) > 500:
+        html = None if member_names or health.in_cooldown() else _try_fetch(url, board=board)
+        page_names = 0
+        if html:
             pages_chars += len(html)
+            before = len(candidates)
+            for entry in extract_catalog_names({url:html}, [catalog], existing_terms=[], structured_only=True):
+                if entry.name in _plain_text(html):
+                    plant(entry.name, key, label, url, catalog.get('title'), entry.context)
+            new_names = len(candidates)-before
+            page_names = len(extract_catalog_names({url:html}, [catalog], existing_terms=[], structured_only=True))
+            deterministic_count += new_names
+            if new_names:
+                emit('名称提取', f"{url}：目录正文新增 {new_names} 名", candidates=len(candidates))
+                publish()
             if "biligame.com" in host:
                 plain = _plain_text(html)
                 seeds = harvest_title_names(html)
@@ -1219,41 +1399,26 @@ def run_full_library_update(
                     # 空卡片变体：一次冷却即走，绝不同域反复试错
                     seconds = health.record_failure("empty_shell")
                     emit("资料抓取", f"{_site_label(url)} 疑似空壳页，冷却 {seconds}s 并继续其他来源")
-        else:
+        elif not member_names and not health.in_cooldown():
             seconds = health.record_failure("fetch_failed")
             emit("资料抓取", f"{_site_label(url)} 抓取失败，冷却 {seconds}s")
-        done_urls.add(url)
-        if checkpoint_writer is not None:
-            checkpoint_writer(_checkpoint_payload(
-                game_name, catalogs, candidates, done_urls, community_done,
-                current_version, version_note,
-                deterministic_count=deterministic_count,
-            ))
+        source_results.append({'url':url, 'title':catalog.get('title',''), 'category':key,
+            'read':bool(html or member_names), 'member_names':list(member_names),
+            'html_chars':len(html or ''), 'error':health.last_error,
+            'fetched_at':datetime.now().isoformat(timespec='seconds')})
+        if (member_names and enumeration_complete) or page_names:
+            done_urls.add(url)
+        elif html:
+            source_results[-1]['error'] = '正文已读取，未识别有效目录名单'
+        publish()
 
     for catalog in catalogs:
         if cancelled():
             raise GlossarySearchError("cancelled", "已取消。")
         process_catalog(catalog)
 
-    # 复活轮：因冷却被跳过的来源，冷却剩余 ≤90s 时有界等待后自动重试一轮
-    #（其他正常来源已继续；不要求用户反复点「继续」）。
-    if skipped_by_cooldown and not cancelled():
-        pending_hosts = {_urlparse(str(c.get("url") or "")).netloc.lower()
-                         for c in skipped_by_cooldown if str(c.get("url") or "") not in done_urls}
-        max_left = 0.0
-        for host in pending_hosts:
-            max_left = max(max_left, board.for_host(host).cooldown_until - time.time())
-        if 0 < max_left <= 90.0:
-            emit("资料抓取", f"等待 {max_left:.0f}s 后自动重试被限来源（{len(skipped_by_cooldown)} 个）…")
-            if cancellable_sleep(max_left, cancel_check):
-                raise GlossarySearchError("cancelled", "已取消。")
-            for catalog in list(skipped_by_cooldown):
-                if not cancelled():
-                    process_catalog(catalog)
-        elif skipped_by_cooldown:
-            remaining = [c for c in skipped_by_cooldown if str(c.get("url") or "") not in done_urls]
-            if remaining:
-                emit("资料抓取", f"{len(remaining)} 个来源本轮被限未完成（可稍后在任务栏点「继续」补齐）")
+    if skipped_by_cooldown:
+        emit("资料抓取", f"{len(skipped_by_cooldown)} 个来源本轮被限未完成，可继续补齐")
 
     emit("名称提取", f"程序采集完成：确定性候选 {deterministic_count}，共 {len(candidates)}")
     mark_phase("collect")
@@ -1265,8 +1430,8 @@ def run_full_library_update(
         for term in candidates
         if term.priority == "recommended" and term.verification == "page_verified"
     ]
-    if deterministic_count >= DETERMINISTIC_SKIP_THRESHOLD:
-        emit("模型整理", f"确定性候选 {deterministic_count} 已含主要类别，跳过逐名整理批（社区用语仍会检索）")
+    if not models.get('glossary_enrich_names', False) or deterministic_count >= DETERMINISTIC_SKIP_THRESHOLD:
+        emit("模型整理", f"保留 {deterministic_count} 个带目录证据的候选；未执行可选模型分类整理")
     else:
         batches = [
             upgrade_pool[i : i + ENRICH_NAMES_PER_BATCH]
@@ -1288,7 +1453,7 @@ def run_full_library_update(
                 payload = cached
             else:
                 try:
-                    payload, _diag = _structured_call(
+                    payload, _diag = call(
                         provider, settings_dict, messages, ENRICH_NAMES_SCHEMA,
                         enable_search=False, cancel_check=cancel_check,
                         max_tokens=5000, timeout=(10, 300),
@@ -1320,21 +1485,15 @@ def run_full_library_update(
             emit("模型整理", f"批次 {index}/{batch_total} 完成：整理 {len(terms)} 名（拒绝清单外 {dropped}）",
                  batch_done=index, batch_total=batch_total, candidates=len(candidates))
             publish()
-            if checkpoint_writer is not None:
-                checkpoint_writer(_checkpoint_payload(
-                    game_name, catalogs, candidates, done_urls, community_done,
-                    current_version, version_note,
-                    deterministic_count=deterministic_count,
-                ))
 
     # ---- 阶段 3b：社区用语补搜（带搜索）
     community_count = 0
-    if not community_done:
+    if not community_done and deterministic_count > 0 and models.get('glossary_include_community', False):
         if cancelled():
             raise GlossarySearchError("cancelled", "已取消。")
         emit("社区用语", "请求已发出，等待返回：联网检索玩家社区用语…")
         community_names = [term.term for term in candidates]
-        payload, diag = _structured_call(
+        payload, diag = call(
             provider,
             settings_dict,
             build_community_messages(
@@ -1350,7 +1509,8 @@ def run_full_library_update(
         )
         if diag.get("search_evidence"):
             try:
-                community_terms = normalize_searched_terms(payload, verification="community")
+                from .glossary_skill import bind_search_sources
+                community_terms = bind_search_sources(normalize_searched_terms(payload, verification="community", limit=None), diag.get('search_evidence'))
             except (ValueError, TypeError) as exc:
                 raise GlossarySearchError(
                     "unavailable", f"社区用语结果不符合契约：{' '.join(str(exc).split())[:200]}"
@@ -1367,14 +1527,10 @@ def run_full_library_update(
     mark_phase("model")
     phase_started = time.perf_counter()
 
-    if checkpoint_writer is not None:
-        checkpoint_writer(_checkpoint_payload(
-            game_name, catalogs, candidates, done_urls, community_done,
-            current_version, version_note,
-            deterministic_count=deterministic_count,
-        ))
+    publish()
 
     # ---- 阶段 4：汇总比对
+    require_active()
     emit("汇总比对", f"{len(candidates)} 个候选与现有词库比较…")
     diffs = diff_term_updates(
         candidates,
@@ -1406,17 +1562,27 @@ def run_full_library_update(
         "cache_hits": cache_hits,
         "community_terms": community_count,
         "page_verified": verified_count,
+        "catalog_verified": sum(t.verification == 'catalog_verified' for t in candidates),
         "category_counts": category_counts,
         "sources_health": board.snapshot(),
         "phase_seconds": {k: round(v, 1) for k, v in phase_times.items()},
         "config_version": BUILD_CONFIG_VERSION,
+        "source_results": source_results,
+        "http_receipts": list(board.receipts),
+        "sources_read": len(done_urls),
+        "sources_failed": len([r for r in source_results if not r['read']]),
+        "game_version_status": '模型报告，尚未独立核对' if current_version else '未知',
+        "missing_categories": [label for key,label in [('character','角色'),('skill','技能'),('equipment','装备'),('item','物品'),('boss','Boss')]
+            if not any(term.category_key == key for term in candidates)],
     }
     return {
         "diffs": diffs,
         "candidate_count": len(candidates),
         "elapsed_seconds": round(elapsed, 1),
-        "searched": True,
-        "search_evidence": True,
+        "searched": bool(receipts),
+        "partial": True,
+        "search_evidence": receipts,
+        "quality_status": '部分完成 · 按来源核对候选；分类覆盖待补齐' if deterministic_count else '未获得可核对的目录候选',
         "model": capability.get("model") or "",
         "service": capability.get("service") or "",
         "capability": capability,
@@ -1426,6 +1592,8 @@ def run_full_library_update(
             game_name, catalogs, candidates, done_urls, community_done,
             current_version, version_note,
             deterministic_count=deterministic_count,
+            search_receipts=receipts, source_results=source_results,
+            http_receipts=board.receipts,
         ),
         "notes": version_note,
     }
@@ -1449,6 +1617,7 @@ def _checkpoint_payload(
     version_note: str,
     *,
     deterministic_count: int = 0,
+    search_receipts=(), source_results=(), http_receipts=(),
 ) -> dict:
     """v3 检查点：抓取游标=done_urls（已完成来源），候选=全量序列化。
 
@@ -1467,6 +1636,9 @@ def _checkpoint_payload(
         "candidates": [serialize_term(term) for term in candidates],
         "community_done": bool(community_done),
         "deterministic_count": int(deterministic_count),
+        "search_receipts": list(search_receipts),
+        "source_results": list(source_results),
+        "http_receipts": list(http_receipts),
     }
 
 

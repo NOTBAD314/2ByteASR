@@ -217,7 +217,7 @@ class _FakeProvider:
             pass
         else:
             kwargs["request_diagnostics"]["search_evidence"] = [
-                {"url": "https://a.example/x"}
+                {"tool": "web_search", "urls": ["https://a.example/new"]}
             ]
         return self.payload
 
@@ -236,7 +236,8 @@ def test_run_term_search_happy_path(monkeypatch):
         "terms": [
             {"term": "全新角色", "category": "角色", "priority": "core",
              "sources": [{"url": "https://a.example/new"}]},
-            {"term": "艾莲", "category": "角色", "aliases": ["新别名"]},
+            {"term": "艾莲", "category": "角色", "aliases": ["新别名"],
+             "sources": [{"url": "https://a.example/new"}]},
         ],
         "notes": "检索完成",
     }
@@ -248,7 +249,7 @@ def test_run_term_search_happy_path(monkeypatch):
         progress=lambda stage, note: stages.append(stage),
     )
     assert stages == ["检索来源", "提取候选", "去重/比较"]
-    assert result["searched"] is True and result["search_evidence"] is True
+    assert result["searched"] is True and result["search_evidence"][0]['tool'] == 'web_search'
     by_term = {diff.term.term: diff.change_type for diff in result["diffs"]}
     assert by_term == {"全新角色": "new", "艾莲": "alias_supplement"}
 

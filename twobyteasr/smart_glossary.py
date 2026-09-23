@@ -770,11 +770,15 @@ def fetch_web_text(
     requests_module=requests,
     timeout=(8, 30),
     max_redirects: int = 5,
+    receipt=None,
+    before_request=None,
 ) -> str:
     from urllib.parse import urljoin
 
     current = str(url or "").strip()
     for hop in range(max(0, int(max_redirects)) + 1):
+        if before_request is not None:
+            before_request()
         ok, reason = is_safe_web_url(current)
         if not ok:
             raise ValueError(reason)
@@ -786,6 +790,12 @@ def fetch_web_text(
             allow_redirects=False,
         )
         status = int(getattr(response, "status_code", 0) or 0)
+        if receipt is not None:
+            import hashlib
+            body = response.text
+            receipt({'url':current, 'status':status,
+                     'content_type':str(getattr(response, 'headers', {}).get('content-type','')),
+                     'body_chars':len(body), 'body_sha256':hashlib.sha256(body.encode('utf8')).hexdigest()})
         if status in {301, 302, 303, 307, 308}:
             location = str(getattr(response, "headers", {}).get("Location", "") or "").strip()
             if not location:

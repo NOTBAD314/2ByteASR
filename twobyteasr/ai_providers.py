@@ -741,7 +741,10 @@ class CLIProvider(AIProvider):
             if name == "stdout":
                 from .provider_diagnostics import collect_search_evidence
                 try:
+                    previous_receipts = len(search_evidence)
                     collect_search_evidence(json.loads(line),search_evidence)
+                    for receipt in search_evidence[previous_receipts:]:
+                        emit('search_receipt', json.dumps(receipt, ensure_ascii=False))
                 except ValueError:
                     pass
                 self._consume_cli_stream_line(line, state, emit)

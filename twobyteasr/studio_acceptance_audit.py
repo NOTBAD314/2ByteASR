@@ -41,13 +41,13 @@ def isolate_acceptance_settings() -> None:
     phase=os.environ.get('TWOBYTEASR_NORMAL_AI_PHASE','audit')
     _audit_fault_stream=(output/(phase+'-native-fault.log')).open('w',encoding='utf8')
     faulthandler.enable(file=_audit_fault_stream,all_threads=True)
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'release-blockers':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'release-blockers','workflow-fixes'}:
         from .ui import EndpointEditor
         EndpointEditor._queue_model_discovery = lambda *a: None
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'workflow-fixes','release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -107,7 +107,9 @@ def isolate_acceptance_settings() -> None:
     from . import studio_project
     preferences=output/'studio-settings.json'
     preferences.write_text(json.dumps({'recent_projects': [], 'project_root': str(output/'projects'),
-        'studio_preferences': {'autosave_enabled': False, 'auto_cover': False, 'recovery_policy': 'official'}}))
+        'studio_preferences': {'autosave_enabled': False,
+            'auto_cover': os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes',
+            'recovery_policy': 'official'}}))
     studio_project.studio_settings_path=lambda *a:preferences
     studio_project.project_library_root=lambda *a:output/'projects'
     if os.environ.get('TWOBYTEASR_READINESS_VISUAL')=='1':
@@ -131,6 +133,10 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes':
+        from .workflow_acceptance_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'release-blockers':
         from .release_blocker_audit import start
         start(window, output)
