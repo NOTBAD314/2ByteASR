@@ -39,6 +39,15 @@ class SubtitleExportArtifact:
     cue_count: int
 
 
+class SubtitlePublicationError(OSError):
+    """A filesystem failure after validation, with an exact partial receipt."""
+    def __init__(self, target, published, cause):
+        self.published = tuple(published)
+        self.failed_path = target
+        names = "、".join(a.path.name for a in published) or "无"
+        super().__init__(f"发布失败：{target.name}；已发布 {len(published)} 个文件（{names}）。未发布目标保留原文件。{cause}")
+
+
 @dataclass(frozen=True)
 class ArtifactVerification:
     path: Path
@@ -185,21 +194,34 @@ def export_subtitle_artifacts(
             used_names.add(label.casefold())
             cues = [cue for cue in project.cues if cue.speaker_id == speaker_id]
             scopes.append((speaker_id, _project_for_cues(project, cues), f"{stem}_{label}"))
-    for speaker_id, scoped_project, scoped_stem in scopes:
-        for format_name in sorted(options.formats):
-            target = target_dir / f"{scoped_stem}.{format_name}"
-            _atomic_text_write(target, _compile_format(scoped_project, format_name))
-            expected = copy.copy(scoped_project)
-            expected.cues = _export_view_cues(scoped_project)
-            artifact = SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues))
-            verification = verify_subtitle_artifact(artifact, expected)
-            count_invalid = (
-                verification.cue_count < artifact.cue_count
-                if format_name == "ass"
-                else verification.cue_count != artifact.cue_count
-            )
-            if not verification.valid or count_invalid:
-                raise RuntimeError(f"subtitle artifact verification failed: {target}")
+    target_dir.mkdir(parents=True, exist_ok=True)
+    # All candidates use the destination filesystem and pass read-back before
+    # any existing user file is replaced. Multi-file rename is not atomic:
+    # a later locked target produces an explicit partial-publication receipt.
+    with tempfile.TemporaryDirectory(prefix=".subtitle-export-", dir=target_dir) as stage:
+        pending = []
+        for speaker_id, scoped_project, scoped_stem in scopes:
+            for format_name in sorted(options.formats):
+                target = target_dir / f"{scoped_stem}.{format_name}"
+                candidate = Path(stage) / target.name
+                _atomic_text_write(candidate, _compile_format(scoped_project, format_name))
+                expected = copy.copy(scoped_project)
+                expected.cues = _export_view_cues(scoped_project)
+                artifact = SubtitleExportArtifact(candidate, format_name, speaker_id, len(expected.cues))
+                verification = verify_subtitle_artifact(artifact, expected)
+                count_invalid = (
+                    verification.cue_count < artifact.cue_count
+                    if format_name == "ass"
+                    else verification.cue_count != artifact.cue_count
+                )
+                if not verification.valid or count_invalid:
+                    raise RuntimeError(f"subtitle artifact verification failed: {target}")
+                pending.append((candidate, SubtitleExportArtifact(target, format_name, speaker_id, len(expected.cues))))
+        for candidate, artifact in pending:
+            try:
+                os.replace(candidate, artifact.path)
+            except OSError as exc:
+                raise SubtitlePublicationError(artifact.path, artifacts, exc) from exc
             artifacts.append(artifact)
     return tuple(artifacts)
 
@@ -235,7 +257,8 @@ def verify_subtitle_artifact(
             and _parse_srt_time(row.group(2)) == cue.end_ms
             for row, cue in zip(rows, expected)
         )
-        unicode_valid = all(cue.text in row.group(3) for row, cue in zip(rows, expected))
+        unicode_valid = all(cue.text.replace("\r\n", "\n").replace("\r", "\n") in row.group(3)
+                            for row, cue in zip(rows, expected))
         speaker_mapping_valid = all(
             not artifact.speaker_id or cue.speaker_id == artifact.speaker_id for cue in expected
         )
@@ -248,7 +271,8 @@ def verify_subtitle_artifact(
         )
         unicode_valid = all(cue.text.replace("\n", r"\N") in content for cue in expected)
     elif artifact.format == "txt":
-        rows = content.splitlines()
+        # TXT stores one LF-delimited row per cue; U+2028/U+2029 are text.
+        rows = content.removesuffix("\n").split("\n") if expected else []
         cue_count = len(rows)
         timestamps_valid = cue_count == len(expected)
         speaker_mapping_valid = all(

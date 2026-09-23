@@ -232,8 +232,9 @@ def ripple_trim_command(
     if left is None or right is None or right - left < 1:
         return EditSequenceCommand(project, sequence, project.cues, label, changed)
     after_sequence = delete_timeline_range(sequence, left, right)
-    after_cues = ripple_cues(project.cues, left, right)
-    return EditSequenceCommand(project, after_sequence, after_cues, label, changed)
+    # Both source cues and recognition-result cues retain their authored clock.
+    # projected_cues owns the conversion through the edited sequence.
+    return EditSequenceCommand(project, after_sequence, None, label, changed)
 
 
 def set_video_lock_command(

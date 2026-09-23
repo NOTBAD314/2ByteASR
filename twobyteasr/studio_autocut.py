@@ -4,7 +4,7 @@
 自适应阈值得到语音掩码，互补区间里 ≥ 阈值的静音段（两侧各留缓冲）即气口。
 静音区间在**源时间域**计算，经 EditSequence 映射到当前时间轴后再删——
 已经剪掉的区域不会被重复处理。应用走 EditSequenceCommand（可撤销，
-字幕同步波纹位移）。
+字幕通过现有投影同步，原始字幕不变）。
 """
 
 from __future__ import annotations
@@ -95,8 +95,9 @@ def source_ranges_to_timeline(sequence, ranges_ms: Sequence[tuple[int, int]]) ->
             clip_hi = min(int(hi), source_hi)
             if clip_hi - clip_lo <= 0:
                 continue
-            offset = int(segment.timeline_in_ms) - source_lo
-            out.append((clip_lo + offset, clip_hi + offset))
+            rate = segment.source_duration_ms / max(1, segment.duration_ms)
+            out.append((round(segment.timeline_in_ms + (clip_lo - source_lo) / rate),
+                        round(segment.timeline_in_ms + (clip_hi - source_lo) / rate)))
     return sorted(out)
 
 
@@ -107,10 +108,9 @@ def auto_cut_silence_command(project, timeline_ranges: Iterable[tuple[int, int]]
     每删一段，后续区间按已删除总量左移——与用户手动 Q/W 波纹修剪同构。
     """
     from .studio_edit_commands import EditSequenceCommand
-    from .studio_edit_sequence import delete_timeline_range, ripple_cues, sequence_of
+    from .studio_edit_sequence import delete_timeline_range, sequence_of
 
     sequence = sequence_of(project)
-    cues = list(project.cues)
     applied = 0
     removed_total = 0
     shift = 0
@@ -124,9 +124,8 @@ def auto_cut_silence_command(project, timeline_ranges: Iterable[tuple[int, int]]
         if removed <= 0:
             continue
         sequence = candidate
-        cues = ripple_cues(cues, start, end)
         shift += removed
         removed_total += removed
         applied += 1
     label = f"自动剪口播气口（{applied} 段，共 {removed_total / 1000:.1f} 秒）"
-    return EditSequenceCommand(project, sequence, cues, label, changed)
+    return EditSequenceCommand(project, sequence, None, label, changed)

@@ -66,6 +66,8 @@ class StudioProjectFlowMixin:
 
         close_t0 = perf_counter()
         previous_path = str(self.project_path or "")
+        from .studio_analysis_request import cancel_analysis
+        cancel_analysis(self)
         self._composition_keep_resynced = False
         self._cancel_media_ingest()
         self._resource_governor.set_dragging(False)

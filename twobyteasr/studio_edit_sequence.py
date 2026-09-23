@@ -370,7 +370,8 @@ class EditSequence:
         cursor = 0
         kept: list[VideoSegment] = []
         for segment in self.segments:
-            duration = segment.source_out_ms - segment.source_in_ms
+            # Ripple closes gaps; it must not turn an authored 2x clip into 1x.
+            duration = segment.duration_ms
             if duration < MIN_SEGMENT_MS and not (duration == 0 and not kept):
                 continue
             segment.timeline_in_ms = cursor

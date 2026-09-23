@@ -167,7 +167,10 @@ def test_auto_cut_command_ripples_sequence_and_cues():
     after = sequence_of(project)
     assert after.timeline_duration_ms == 14_000, after.timeline_duration_ms
     cue2 = next(cue for cue in project.cues if cue.id == "c2")
-    assert (cue2.start_ms, cue2.end_ms) == (6_000, 8_000), (cue2.start_ms, cue2.end_ms)
+    assert (cue2.start_ms, cue2.end_ms) == (12_000, 14_000)
+    from twobyteasr.studio_edit_sequence import projected_cues, source_cue_id_of
+    projected = next(cue for cue in projected_cues(project) if source_cue_id_of(cue.id) == "c2")
+    assert (projected.start_ms, projected.end_ms) == (6_000, 8_000)
     command.undo()
     restored = sequence_of(project)
     assert restored.timeline_duration_ms == 20_000

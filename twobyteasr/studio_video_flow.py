@@ -17,6 +17,7 @@ from .studio_sequence_mapper import timeline_to_source
 from .studio_theme import create_studio_menu
 from .studio_widgets import _icon
 from .visual_runtime import VisualOwner
+from .studio_analysis_request import begin_request, current_request, retain_worker
 
 class StudioVideoFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -71,10 +72,10 @@ class StudioVideoFlowMixin:
             panel.show_autocut_result("当前工程没有可用的媒体文件。")
             return
         sequence = sequence_of(project)
-        segments = [
-            (int(seg.source_in_ms), int(seg.source_out_ms), int(seg.timeline_in_ms))
-            for seg in sequence.segments
-        ]
+        request = begin_request(self, "autocut")
+        self._autocut_preview_request = None
+        self._autocut_preview_ranges = ()
+        panel.show_autocut_result("正在检测…")
         panel.set_autocut_busy(True, "正在解码音频并检测静音…")
 
         class _AutocutWorker(QThread):
@@ -86,7 +87,9 @@ class StudioVideoFlowMixin:
                     from .cache import decode_audio_to_array
                     from .studio_autocut import compute_silence_ranges_ms
 
-                    audio = decode_audio_to_array(media_path)
+                    if request.is_cancelled:
+                        return
+                    audio = decode_audio_to_array(media_path, cancellation_token=request)
                     import subtitle_core as _legacy
 
                     AUDIO_SAMPLE_RATE = int(_legacy.AUDIO_SAMPLE_RATE)
@@ -97,28 +100,47 @@ class StudioVideoFlowMixin:
                         min_silence_s=min_silence_s,
                         padding_s=padding_s,
                     )
-                    self.finished_ok.emit(ranges)
+                    if not request.is_cancelled:
+                        self.finished_ok.emit(ranges)
                 except Exception as exc:  # noqa: BLE001 - 线程必须回报可读错误
                     self.failed.emit(" ".join(str(exc).split())[:200])
 
-        worker = _AutocutWorker(self)
+        worker = _AutocutWorker()
+
+        def _accepted():
+            if current_request(self, "autocut", request):
+                return True
+            if getattr(self, "_autocut_request", None) is request:
+                self._autocut_request = None
+                if self.project is request.project and not getattr(self, "_close_requested", False):
+                    panel.set_autocut_busy(False)
+                    panel.show_autocut_result("工程已修改，已丢弃过期检测，请重新检测。")
+            return False
 
         def _ok(source_ranges):
-            sequence_now = sequence_of(self.project) if self.project else sequence
+            if not _accepted():
+                return
+            sequence_now = sequence_of(request.project)
             from .studio_autocut import source_ranges_to_timeline
 
             timeline_ranges = source_ranges_to_timeline(sequence_now, source_ranges)
+            self._autocut_preview_request = request
+            self._autocut_preview_ranges = tuple(timeline_ranges)
             total = sum(b - a for a, b in timeline_ranges)
             panel.show_autocut_preview(timeline_ranges, total, sequence_now.timeline_duration_ms)
             panel.set_autocut_busy(False)
 
         def _fail(message):
+            if not _accepted():
+                return
+            self._autocut_request = None
             panel.show_autocut_result(f"检测失败：{message}")
             panel.set_autocut_busy(False)
 
         worker.finished_ok.connect(_ok)
         worker.failed.connect(_fail)
         self._autocut_worker = worker
+        retain_worker(self, worker)
         worker.start()
 
     def _apply_autocut(self, timeline_ranges) -> None:
@@ -127,16 +149,22 @@ class StudioVideoFlowMixin:
         panel = getattr(self, "highlight_panel", None)
         if project is None or panel is None:
             return
+        request = getattr(self, "_autocut_preview_request", None)
+        if not current_request(self, "autocut", request):
+            panel.show_autocut_result("检测已过期，请在当前工程重新检测。")
+            return
         sequence = sequence_of(project)
         if sequence.video_track_locked:
             panel.show_autocut_result("视频轨已锁定：请先解锁（时间轴锁定开关）再剪切。")
             return
         ranges = [(int(a), int(b)) for a, b in (timeline_ranges or []) if int(b) > int(a)]
-        if not ranges:
+        if not ranges or tuple(ranges) != getattr(self, "_autocut_preview_ranges", ()):
             return
         from .studio_autocut import auto_cut_silence_command
 
         count = len(ranges)
+        self._autocut_preview_request = None
+        self._autocut_request = None
         command = auto_cut_silence_command(project, ranges, self._sequence_changed)
         self.undo_stack.push(command)
         removed = sequence_of(project).timeline_duration_ms

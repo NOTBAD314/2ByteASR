@@ -11,6 +11,7 @@ from .studio_edit_sequence import (HighlightCandidate, TimelineMarker, sequence_
 from .studio_highlight_ui import HighlightAnalyzeWorker
 from .studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_theme import studio_message_box
+from .studio_analysis_request import begin_request, current_request, cancel_request, retain_worker
 
 class StudioEditAssemblyMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -225,19 +226,23 @@ class StudioEditAssemblyMixin:
             "model": str(options.get("model") or ""),
             "runtime_settings": self.runtime_settings,
         }
-        self._highlight_worker = HighlightAnalyzeWorker(project, payload, self)
-        self._highlight_worker.finished_ok.connect(self._highlights_ready)
-        self._highlight_worker.failed.connect(self._highlights_failed)
+        request = begin_request(self, "highlight")
+        self._highlight_worker = HighlightAnalyzeWorker(copy.deepcopy(project), copy.deepcopy(payload))
+        self._highlight_worker.finished_ok.connect(lambda result: self._highlights_ready(result, request))
+        self._highlight_worker.failed.connect(lambda message: self._highlights_failed(message, request))
+        retain_worker(self, self._highlight_worker)
         self._highlight_worker.start()
 
     def _cancel_highlight_analysis(self) -> None:
-        worker = getattr(self, "_highlight_worker", None)
-        if worker is not None and worker.isRunning():
-            worker.requestInterruption()
-            self.highlight_panel.cancel_button.setEnabled(False)
-            self.highlight_panel.status.setText("正在取消分析…")
+        cancel_request(self, "highlight")
+        self.highlight_panel.analysis_finished()
+        self.highlight_panel.status.setText("分析已取消")
 
-    def _highlights_ready(self, result: dict) -> None:
+    def _highlights_ready(self, result: dict, request=None) -> None:
+        if not current_request(self, "highlight", request):
+            self._finish_stale_highlights(request)
+            return
+        self._highlight_request = None
         self.highlight_panel.analysis_finished()
         project = self.project
         if project is None:
@@ -252,6 +257,17 @@ class StudioEditAssemblyMixin:
         self.highlight_panel.set_project_status(project, sequence.danmaku_path)
         self.timeline.update()
 
-    def _highlights_failed(self, message: str) -> None:
+    def _highlights_failed(self, message: str, request=None) -> None:
+        if not current_request(self, "highlight", request):
+            self._finish_stale_highlights(request)
+            return
+        self._highlight_request = None
         self.highlight_panel.analysis_finished()
         studio_message_box(self, QMessageBox.Icon.Warning, "剪辑助手", str(message))
+
+    def _finish_stale_highlights(self, request) -> None:
+        if request is not None and getattr(self, "_highlight_request", None) is request:
+            self._highlight_request = None
+            if self.project is request.project and not getattr(self, "_close_requested", False):
+                self.highlight_panel.analysis_finished()
+                self.highlight_panel.status.setText("工程已修改，已丢弃过期分析，请重新分析。")

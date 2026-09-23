@@ -2731,6 +2731,9 @@ class SubtitleStudioPage(
         if self._close_requested:
             return float(self.last_close_profile.get("visible_response_ms", 0.0))
         self._close_requested = True
+        from .studio_analysis_request import cancel_analysis
+        cancel_analysis(self)
+        analysis_workers = tuple(getattr(self, "_analysis_workers", ()))
         scene = getattr(self, '_caption_scene', None)
         if scene is not None: scene.close()
         self.video.clear_caption_boundaries()
@@ -2756,6 +2759,13 @@ class SubtitleStudioPage(
 
         def cleanup() -> None:
             handover.wait()
+            # Decode/provider cancellation is cooperative. Join only on this
+            # cleanup thread; parentless retained workers cannot die with UI.
+            for analysis_worker in analysis_workers:
+                try:
+                    analysis_worker.wait(3000)
+                except RuntimeError:  # already finished and deleted on GUI
+                    pass
             autosave_revision = handover_state.get("autosave_revision")
             autosave_path = handover_state.get("autosave_path")
             detached_player = handover_state.get("detached_player")

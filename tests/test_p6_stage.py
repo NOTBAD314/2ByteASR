@@ -122,7 +122,9 @@ def test_qw_ripple_shifts_and_deletes_cues_as_one_undo():
     assert sequence.timeline_duration_ms == 40_000
     # cue 8–12 overlaps 10–20: clamp start to 10 then shift? start in range, end in range for 8-12:
     # start 8 < 10, end 12 in [10,20) → end becomes 10. Kept at 8–10.
-    texts = {cue.id: (cue.start_ms, cue.end_ms) for cue in project.cues}
+    from twobyteasr.studio_edit_sequence import projected_cues, source_cue_id_of
+    assert [(c.start_ms, c.end_ms) for c in project.cues] == [(c.start_ms, c.end_ms) for c in _project().cues]
+    texts = {source_cue_id_of(cue.id): (cue.start_ms, cue.end_ms) for cue in projected_cues(project)}
     assert "c1" in texts
     assert texts["c1"] == (1000, 4000)
     assert "c2" in texts
