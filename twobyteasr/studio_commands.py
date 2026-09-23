@@ -118,6 +118,10 @@ def cue_by_id(project: SubtitleProject, cue_id: str) -> StudioCue:
     """
     from .studio_edit_sequence import source_cue_id_of
 
+    if project.render_settings.get('_cue_domain') == 'timeline':
+        for cue in project.cues:
+            if cue.id == cue_id:
+                return cue
     resolved = source_cue_id_of(str(cue_id))
     for cue in project.cues:
         if cue.id == resolved:

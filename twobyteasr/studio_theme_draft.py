@@ -58,13 +58,20 @@ class StudioThemeDraftController(QObject):
         page.destroyed.connect(lambda: self.cancel_event.set())
 
     def begin(self, generation, cue_id, scope='subtitle', provider='', model='', *, request_id=None):
-        from .studio_commands import cue_by_id
+        from .studio_design_target import DesignTarget
         from .studio_project import studio_data_root
         self.cancel_event.set()
         self.page._stop_storyboard_animation()
         self.cancel_event = threading.Event()
         self.user_cancelled = False
-        cue = cue_by_id(self.page.project, cue_id)
+        target = getattr(self.page, '_ai_click_target', None) if request_id else None
+        if target is None:
+            target = DesignTarget.capture(self.page, cue_id)
+        if target is None or target.cue.id != cue_id or not target.matches(self.page):
+            raise ValueError('设计对象已改变或删除，请重新选择字幕')
+        self.target = target
+        self.applied_target = None
+        cue = target.cue
         speaker = next((s.name for s in self.page.project.speakers if s.id==cue.speaker_id), '')
         self.current = ThemeDraft(request_id or uuid.uuid4().hex, generation, cue_id, cue.text, speaker,
                                   scope, provider, model)
@@ -86,7 +93,7 @@ class StudioThemeDraftController(QObject):
         self.compiler_phases = {}
         self.active_stage = None
         self.instruction = str(getattr(self.page, '_ai_last_instruction', ''))
-        self.request_project = copy.deepcopy(self.page.project)
+        self.request_project = copy.deepcopy(target.project_snapshot)
         from .provider_registry import GLOBAL_PROVIDER_REGISTRY
         self.settings = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
         models=self.settings.get('models',{})
@@ -103,6 +110,7 @@ class StudioThemeDraftController(QObject):
     def _compiler_event(self, operation, event):
         if (operation != self.provider_operation or self.cancel_event.is_set()
                 or not self.generation_running or self.page.project is not self.project):return
+        if not self._accept_target():return
         event = copy.deepcopy(event)
         self.compiler_phases[event['request_id']] = event
         self.active_stage = event
@@ -207,6 +215,7 @@ class StudioThemeDraftController(QObject):
 
     def _concepts_ready(self,operation,previews):
         if operation!=self.operation or self.cancel_event.is_set() or self.page.project is not self.project:return
+        if not self._accept_target():return
         previews=dict(previews)
         motions=previews.pop('_motion',{})
         failures=previews.pop('_failures',{})
@@ -511,6 +520,7 @@ class StudioThemeDraftController(QObject):
                 or cue_id!=self.current.cue_id or (self.phase!='PROVIDER' and not self.generation_running)
                 or self.page.project is not self.project or self.cancel_event.is_set()):
             return
+        if not self._accept_target():return
         if suggestion.source=='concepts':
             self.generation_running=False
             self.design=dict(schema_version=suggestion.quality.get('design_version',2),brief=suggestion.brief,concepts=suggestion.concepts,
@@ -662,6 +672,7 @@ class StudioThemeDraftController(QObject):
     def _ready(self, operation, evidence):
         if (self.phase not in {'PROVIDER','RENDERING'} or operation!=self.operation or self.cancel_event.is_set() or getattr(self.page,'_close_requested',False) or self.page.project is not self.project
                 or evidence['content_hash']!=self.current.content_hash): return
+        if not self._accept_target():return
         from .style_recipe import StyleRecipe
         if not getattr(self,'staged_generation',False):self.generation_running=False
         draft = self.current
@@ -716,6 +727,7 @@ class StudioThemeDraftController(QObject):
             return
         self.page._pending_web_theme = frozen_pending
         if applied:
+            self.record_application()
             self.bind_pending()
             self._set_phase('APPLIED','当前主题已验证并应用 · '+evidence.get('visual_review','未进行视觉模型复核'))
         else:
@@ -730,7 +742,30 @@ class StudioThemeDraftController(QObject):
     def is_valid(self):
         return bool(self.current and self.evidence and self.evidence.get('passed')
                     and self.evidence['content_hash']==self.current.content_hash
-                    and self.page.project is self.project)
+                    and self.page.project is self.project
+                    and self._target_current())
+
+    def _target_current(self):
+        target = getattr(self, 'target', None)
+        if target is None:
+            return False
+        if target.matches(self.page):
+            return True
+        applied = getattr(self, 'applied_target', None)
+        return bool(applied and applied.matches(self.page))
+
+    def record_application(self):
+        # Own style changes form an accepted post-state, independent of a
+        # transient render/export phase. Later unrelated edits still invalidate.
+        from .studio_design_target import DesignTarget
+        self.applied_target = DesignTarget.capture(self.page, self.current.cue_id)
+
+    def _accept_target(self):
+        if self._target_current():
+            return True
+        self._failed(self.operation, '设计对象已改变或删除，请重新选择字幕', 'stale_target')
+        self.cancel_event.set()
+        return False
 
     def allow_pending(self):
         pending = getattr(self.page,'_pending_web_theme',None)
@@ -872,7 +907,7 @@ class StudioThemeDraftController(QObject):
         operation = self.operation
         output = self.root/('export-'+uuid.uuid4().hex)
         from .web_placement import cue_placement
-        cue = next((c for c in self.page.project.cues if c.id == draft.cue_id), None)
+        cue = next((c for c in self.request_project.cues if c.id == draft.cue_id), None)
         placement = cue_placement(self.page.project, cue) if cue is not None else {}
         self._set_phase('EXPORTING','写入并重新渲染导出档案')
         def work():

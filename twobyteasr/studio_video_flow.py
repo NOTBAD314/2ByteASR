@@ -1525,6 +1525,12 @@ class StudioVideoFlowMixin:
         paused = bool(snapshot.paused)
         rate = float(getattr(self, "_shuttle_speed", 1.0) or 1.0)
         scene.set_selected_clip(self.timeline.selected_video_clip_id)
+        controller = getattr(self.video, 'controller', None)
+        binding = ('', '', '')
+        if controller is not None and getattr(controller, '_subtitle_media_ready', False):
+            binding = (str(self._active_video_preview_track_id or ''),
+                       str(self._active_video_preview_clip_id or ''),
+                       str(self._active_video_preview_source_path or ''))
         scene.set_composition(
             layers,
             paused=paused,
@@ -1539,6 +1545,7 @@ class StudioVideoFlowMixin:
             seek_generation=snapshot.playback_generation,
             project_ms=int(timeline_ms),
             mpv_path=str(getattr(self.video, "_media_path", "") or ""),
+            mpv_binding=binding,
         )
         self._multitrack_composition_active = scene.has_video_overlays
         master_layer = next(

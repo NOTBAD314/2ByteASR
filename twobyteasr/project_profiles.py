@@ -169,6 +169,7 @@ class ProjectProfileStore:
             "schema_version": SCHEMA_VERSION,
             "profiles": [asdict(ProjectProfile.from_dict(item)) for item in profiles if isinstance(item, dict)],
             "last_selected_profile_id": str(payload.get("last_selected_profile_id", "")) if isinstance(payload, dict) else "",
+            "last_started_profile": copy.deepcopy(payload.get("last_started_profile", {})) if isinstance(payload, dict) else {},
         }
 
     def _backup_v1_once(self, raw: str) -> None:
@@ -204,6 +205,41 @@ class ProjectProfileStore:
 
     def last_selected_id(self) -> str:
         return self._load_payload()["last_selected_profile_id"]
+
+    def startup_profile(self) -> ProjectProfile | None:
+        payload = self._load_payload()
+        started = payload.get('last_started_profile')
+        if isinstance(started, dict) and started.get('snapshot'):
+            profile = ProjectProfile.from_dict(started['snapshot'])
+            profile.id = str(started['snapshot'].get('id') or '')
+            saved = self.get(profile.id)
+            if saved is not None:
+                profile.name = saved.name  # Stable ID survives a rename.
+            elif profile.id:
+                profile.name += '（已删除方案的上次运行配置）'
+                profile.id = ''
+            return profile
+        return self.get(payload['last_selected_profile_id'])
+
+    def record_started(self, profile_id: str, configuration: dict, media_paths=()) -> None:
+        """Called only after worker.start succeeds; never save credentials."""
+        payload = self._load_payload()
+        saved = next((p for p in payload['profiles'] if p['id'] == profile_id), None)
+        snapshot = dict(saved or {'id':'', 'name':'上次运行的自定义配置'})
+        allowed = {f.name for f in fields(ProjectProfile)} - {'id','name','use_count','last_used_at','created_at','updated_at'}
+        snapshot.update({k: copy.deepcopy(v) for k,v in configuration.items() if k in allowed})
+        snapshot = asdict(ProjectProfile.from_dict(snapshot))
+        if saved is None:
+            snapshot['id'] = ''
+        now = _utc_now()
+        payload['last_started_profile'] = {'started_at':now, 'snapshot':snapshot}
+        if saved is not None:
+            saved['last_used_at'] = now
+            saved['use_count'] = int(saved.get('use_count',0))+1
+            directories = list(saved.get('project_directories',[]))
+            directories.extend(str(Path(str(p)).resolve().parent) for p in media_paths)
+            saved['project_directories'] = list(dict.fromkeys(directories))[-20:]
+        self._save_payload(payload)
 
     def set_last_selected(self, profile_id: str) -> None:
         payload = self._load_payload()

@@ -1868,6 +1868,10 @@ class StudioStyleController:
                 if self._apply_web_theme(cue_id, copy.deepcopy(theme)):
                     applied += 1
             if applied:
+                drafts = getattr(page, '_theme_draft_coordinator', None)
+                if drafts is not None and drafts.current is not None:
+                    drafts.record_application()
+                    drafts._set_phase('APPLIED', '已应用当前草稿')
                 # 二十四轮：范围套用后排队条带预热（每条 cue 先后有帧）。
                 warm = getattr(page, "_queue_web_strip_warm", None)
                 if callable(warm):
@@ -1902,9 +1906,8 @@ class StudioStyleController:
         if scope == "all":
             return [cue.id for cue in project.cues]
         if scope == "speaker":
-            current = next(
-                (cue for cue in project.cues if cue.id == selected_id), None
-            )
+            from .studio_design_target import design_cue
+            current = design_cue(project, selected_id)
             if current is None:
                 return [selected_id] if selected_id else []
             return [

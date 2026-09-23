@@ -4196,6 +4196,11 @@ class MainWindow(QWidget):
 
     def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False, on_ready=None):
         transition_started = time.perf_counter()
+        if self.pages.currentWidget() is not self.studio_page:
+            current = self.current_project_profile
+            self._home_profile_snapshot = ProjectProfile.from_dict(dict(
+                self._profile_configuration(), id=current.id if current else '',
+                name=current.name if current else '自定义方案'))
         # Resolve the Studio shell before changing the stack so the first
         # Studio paint already owns the final geometry.
         self.app_header.hide()
@@ -4271,18 +4276,12 @@ class MainWindow(QWidget):
         """
         try:
             current = getattr(self, "current_project_profile", None)
-            last_id = str(self.profile_store.last_selected_id() or "")
-            if not last_id or (current is not None and current.id == last_id):
-                return
-            profile = self.profile_store.get(last_id)
+            explicit = getattr(self, '_home_profile_selection', None)
+            profile = (getattr(self, '_home_profile_snapshot', None) or self.profile_store.get(explicit)) if explicit is not None else self.profile_store.startup_profile()
             if profile is None:
                 return
-            self.current_project_profile = profile
-            self._applying_profile = True
-            try:
-                self._apply_profile_controls(profile)
-            finally:
-                self._applying_profile = False
+            if not self._apply_project_profile(profile, mark_used=False, bind_project=False):
+                return
             self._asr_config_dirty = False
             self._refresh_project_profile_combo(profile.id)
             self._refresh_glossary_chips()
@@ -6599,7 +6598,7 @@ class MainWindow(QWidget):
             self.ai_grouping.setChecked(bool(profile.llm_enabled))
         self._apply_profile_llm_config(getattr(profile, "llm_config", {}), persist=persist)
 
-    def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True) -> bool:
+    def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True, bind_project: bool = True) -> bool:
         previous = self.current_project_profile
         self._applying_profile = True
         try:
@@ -6657,11 +6656,10 @@ class MainWindow(QWidget):
         usage_warning = ''
         if mark_used:
             try:
-                profile = self.profile_store.mark_used(profile.id, self.media_paths)
-                self.current_project_profile = profile
+                self.profile_store.set_last_selected(profile.id)
             except (OSError, ValueError) as exc:
                 usage_warning = f'；最近使用记录未保存：{exc}'
-        if self.studio_page.project:
+        if bind_project and self.studio_page.project:
             self.studio_page.project.studio_state["profile_id"] = profile.id
         self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
@@ -6699,10 +6697,14 @@ class MainWindow(QWidget):
                     return
         profile = self.profile_store.get(new_id)
         if profile is not None:
-            self._apply_project_profile(profile)
+            if self._apply_project_profile(profile):
+                self._profile_explicitly_selected = True
+                self._home_profile_selection = profile.id
             return
         # 切到"自定义方案"（无快照）：保留当前全局值，仅解除方案绑定。
         self.current_project_profile = None
+        self._profile_explicitly_selected = True
+        self._home_profile_selection = ''
         self._asr_config_dirty = False
         try:
             self.profile_store.set_last_selected("")
@@ -6741,7 +6743,9 @@ class MainWindow(QWidget):
         return "cancel"
 
     def _restore_last_project_profile(self) -> None:
-        profile = self.profile_store.get(self.profile_store.last_selected_id())
+        if getattr(self, '_profile_explicitly_selected', False):
+            return
+        profile = self.profile_store.startup_profile()
         if profile is not None:
             self._apply_project_profile(profile, mark_used=False)
         else:
@@ -8503,14 +8507,6 @@ class MainWindow(QWidget):
         if self._run_in_progress:
             self._run_block_reason = "已有识别任务在进行中，请等待完成或先取消。"
             return
-        # 用户点「开始生成字幕」= 对当前识别方案的确认使用：固化全局
-        # last_selected（2026-09-20 方案记忆规则）。
-        try:
-            profile = getattr(self, "current_project_profile", None)
-            if profile is not None:
-                self.profile_store.set_last_selected(profile.id)
-        except Exception:
-            pass
         # 四十二轮：早退分支的原因都记录在 _run_block_reason，供 Studio 后台
         # 识别把失败原因显示到字幕列表芯片（弹窗已关，看不到对话框的场景）。
         self._run_block_reason = ""
@@ -8714,9 +8710,16 @@ class MainWindow(QWidget):
                 self._switch_page(1)
                 from .ui_motion import recognition_launch_cue
                 recognition_launch_cue(self.pages.currentWidget())
+            started_profile = getattr(self, 'current_project_profile', None)
+            started_configuration = self._profile_configuration()
             self.worker.start()
             self._retry_cached_failed=False
             launched = True
+            try:
+                self.profile_store.record_started(started_profile.id if started_profile else '',
+                    started_configuration, self.media_paths)
+            except (OSError, ValueError) as exc:
+                self.profile_recommendation.setText(f'识别已启动；上次运行配置保存失败：{exc}')
         finally:
             if not launched:
                 # 准备阶段（worker.start 前）的任何提前返回 / 异常都必须

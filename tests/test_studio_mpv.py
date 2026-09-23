@@ -154,6 +154,7 @@ def test_subtitle_load_does_not_remove_missing_track(tmp_path):
         return {"data": "no"} if command == ["get_property", "sid"] else {}
 
     controller._send = send
+    controller._subtitle_media_ready = True  # fixture has completed file-loaded
     controller.set_subtitle_file(subtitle)
     assert commands == [
         ["get_property", "track-list"],
@@ -176,6 +177,7 @@ def test_subtitle_reload_removes_previous_studio_track(tmp_path):
         return {"data": 3} if command == ["get_property", "sid"] else {}
 
     controller._send = send
+    controller._subtitle_media_ready = True  # fixture has completed file-loaded
     controller.set_subtitle_file(subtitle)
     assert commands == [
         ["get_property", "track-list"],
@@ -200,6 +202,7 @@ def test_subtitle_load_treats_temporarily_unavailable_sid_as_empty(tmp_path):
         return {}
 
     controller._send = send
+    controller._subtitle_media_ready = True  # fixture has completed file-loaded
     controller.set_subtitle_file(subtitle)
     assert commands == [
         ["get_property", "track-list"],
@@ -229,6 +232,7 @@ def test_subtitle_load_removes_all_external_tracks_and_selects_authoritative_ass
         return {}
 
     controller._send = send
+    controller._subtitle_media_ready = True  # fixture has completed file-loaded
     controller.set_subtitle_file(subtitle)
     assert ["sub-remove", 1] in commands
     assert ["sub-remove", 2] not in commands

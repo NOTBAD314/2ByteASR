@@ -390,6 +390,8 @@ class _MpvCommandActor:
         self._seek_poll_until = time.monotonic()+.35
 
     def _handle_event(self, payload: dict[str, Any]) -> None:
+        if payload.get('event') == 'file-loaded':
+            self.controller._subtitle_file_loaded()
         if payload.get("event") == "property-change" and payload.get("name"):
             self._remember_property(
                 str(payload["name"]), payload.get("data"), source="property_change"
@@ -672,6 +674,10 @@ class MpvController:
         self._actor: _MpvCommandActor | None = None
         self._studio_subtitle_sid: int | str | None = None
         self._studio_subtitle_path = ""
+        self._subtitle_binding_epoch = 0
+        self._subtitle_media_path = ''
+        self._subtitle_media_ready = False
+        self._desired_subtitle_path = ''
         self._subtitle_visible = True
         self._desired_commands: dict[str, list[Any]] = {}
         # Seek-observation epoch owned by the controller; it survives actor
@@ -902,8 +908,10 @@ class MpvController:
 
     def post_load(self, media_path: str | os.PathLike[str]) -> bool:
         target = str(Path(media_path).resolve())
+        self._begin_subtitle_media(target)
+        epoch = self._subtitle_binding_epoch
         return self._post(
-            lambda: self.load(target),
+            lambda: self._send(['loadfile', target, 'replace']) if epoch == self._subtitle_binding_epoch else None,
             coalesce_key="loadfile",
             foreground=True,
         )
@@ -923,6 +931,8 @@ class MpvController:
         """
 
         source = str(Path(media_path).resolve())
+        self._begin_subtitle_media(source)
+        epoch = self._subtitle_binding_epoch
         target = max(0.0, float(seconds))
         command = [
             "loadfile",
@@ -933,11 +943,11 @@ class MpvController:
         ]
 
         def perform_load_at() -> dict[str, Any]:
+            if epoch != self._subtitle_binding_epoch:
+                return {}
             actor = self._actor
             if actor is not None:
                 actor.begin_seek(generation, target)
-            self._studio_subtitle_sid = None
-            self._studio_subtitle_path = ""
             result = self._send(command)
             with self._seek_apply_lock:
                 self._seek_applied = {
@@ -955,8 +965,11 @@ class MpvController:
         )
 
     def post_clear_media(self) -> bool:
+        self._begin_subtitle_media('')
+        self._desired_subtitle_path = ''
+        epoch = self._subtitle_binding_epoch
         return self._post(
-            self.clear_media,
+            lambda: self._send(['stop']) if epoch == self._subtitle_binding_epoch else None,
             coalesce_key="loadfile",
             foreground=True,
         )
@@ -1031,8 +1044,12 @@ class MpvController:
 
     def post_subtitle_file(self, ass_path: str | os.PathLike[str]) -> bool:
         path = str(Path(ass_path).resolve())
+        # Store this session's intent before a same-project proxy rebind can
+        # advance the media epoch. Only clear_media clears subtitle ownership.
+        self._desired_subtitle_path = path
+        epoch = self._subtitle_binding_epoch
         return self._post(
-            lambda: self.set_subtitle_file(path),
+            lambda: self.set_subtitle_file(path) if epoch == self._subtitle_binding_epoch else None,
             coalesce_key="subtitle-file",
         )
 
@@ -1107,12 +1124,37 @@ class MpvController:
         )
 
     def load(self, media_path: str | os.PathLike[str]) -> None:
+        self._begin_subtitle_media(str(Path(media_path).resolve()))
+        self._send(["loadfile", str(Path(media_path).resolve()), "replace"])
+
+    def _begin_subtitle_media(self, source):
+        self._subtitle_binding_epoch += 1
+        self._subtitle_media_path = source
+        self._subtitle_media_ready = False
         self._studio_subtitle_sid = None
         self._studio_subtitle_path = ""
-        self._send(["loadfile", str(Path(media_path).resolve()), "replace"])
+
+    def _subtitle_file_loaded(self):
+        # Events are read during IPC exchanges. Queue work instead of nesting
+        # another synchronous exchange inside the pipe reader.
+        epoch = self._subtitle_binding_epoch
+        source = self._subtitle_media_path
+        def bind():
+            if epoch != self._subtitle_binding_epoch or not source:
+                return
+            actual = str(self.get_property('path', '') or '')
+            if not actual or Path(actual).resolve() != Path(source).resolve():
+                return
+            self._subtitle_media_ready = True
+            if self._desired_subtitle_path:
+                self.set_subtitle_file(self._desired_subtitle_path)
+        self._post(bind, coalesce_key='subtitle-media-ready')
 
     def set_subtitle_file(self, ass_path: str | os.PathLike[str]) -> None:
         path = str(Path(ass_path).resolve())
+        self._desired_subtitle_path = path
+        if not self._subtitle_media_ready:
+            return
         # mpv can discover sidecar subtitle files after loadfile even when an
         # earlier build omitted --sub-auto=no. Remove every external subtitle
         # track before attaching Studio's generated ASS; embedded tracks may
@@ -1159,6 +1201,10 @@ class MpvController:
         # With --idle=yes the same process remains ready for Undo/restoration.
         # Extra pause/playlist-clear round trips made last-segment Delete wait
         # for three named-pipe responses with no additional state guarantee.
+        self._subtitle_binding_epoch += 1
+        self._subtitle_media_path = ''
+        self._subtitle_media_ready = False
+        self._desired_subtitle_path = ''
         self._send(["stop"])
         self._studio_subtitle_sid = None
         self._studio_subtitle_path = ""

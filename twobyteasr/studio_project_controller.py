@@ -690,11 +690,13 @@ class StudioProjectController:
         yield '恢复界面布局'
         yield '准备字幕'
         saved_cue_id = str(studio_state.get("last_selected_cue") or "")
-        valid_cue_ids = {cue.id for cue in project.cues}
+        from .studio_edit_sequence import projected_cues
+        view_cues = projected_cues(project)
+        valid_cue_ids = {cue.id for cue in view_cues}
         page.select_cue(
             saved_cue_id
             if saved_cue_id in valid_cue_ids
-                else (project.cues[0].id if project.cues else "")
+                else (view_cues[0].id if view_cues else "")
         )
         mark_hydration("cue_selection")
         # 选中/可见窗/播放头恢复是第二大的单块主线程阶段（实测 ~450ms），同样切块。

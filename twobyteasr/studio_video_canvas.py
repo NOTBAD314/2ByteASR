@@ -909,7 +909,7 @@ class MpvCanvas(QFrame):
                 self.controller.set_speed(transport_rate)
             if ass_path and Path(ass_path).is_file():
                 self._subtitle_load_attempts = 0
-                QTimer.singleShot(100, self._load_subtitle_when_ready)
+                self._load_subtitle_when_ready()
             self._timer.start()
             self._sync_timer.start()
             # Immediately attempt to publish real video display size (dw/dh) so the overlay
@@ -935,7 +935,7 @@ class MpvCanvas(QFrame):
         self._media_attached = True
         self._subtitle_load_attempts = 0
         if self._ass_path and Path(self._ass_path).is_file():
-            QTimer.singleShot(100, self._load_subtitle_when_ready)
+            self._load_subtitle_when_ready()
         self._timer.start()
         self._sync_timer.start()
         return True
@@ -996,7 +996,7 @@ class MpvCanvas(QFrame):
         self._media_attached = True
         self._subtitle_load_attempts = 0
         if self._ass_path and Path(self._ass_path).is_file():
-            QTimer.singleShot(100, self._load_subtitle_when_ready)
+            self._load_subtitle_when_ready()
         self._timer.start()
         self._sync_timer.start()
         return True
@@ -1313,11 +1313,7 @@ class MpvCanvas(QFrame):
             if not callable(post) or not post(self._ass_path):
                 self.controller.set_subtitle_file(self._ass_path)
         except RuntimeError as exc:
-            self._subtitle_load_attempts += 1
-            if self._subtitle_load_attempts < 20:
-                QTimer.singleShot(100, self._load_subtitle_when_ready)
-            else:
-                self.error.emit(str(exc))
+            self.error.emit(str(exc))
 
     def _set_interpolation_base(
         self,

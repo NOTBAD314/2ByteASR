@@ -59,10 +59,11 @@ class SelectionScope:
         cue_ids: Iterable[str],
         active_id: str = "",
     ) -> "SelectionScope":
-        values = frozenset(str(item) for item in cue_ids if str(item))
+        ordered = list(dict.fromkeys(str(item) for item in cue_ids if str(item)))
+        values = frozenset(ordered)
         return cls(
             mode=SelectionMode.EXPLICIT_IDS if values else SelectionMode.EMPTY,
-            active_id=str(active_id or next(iter(values), "")),
+            active_id=str(active_id if active_id in values else next(iter(ordered), "")),
             total_count=len(values),
             explicit_ids=values,
         )

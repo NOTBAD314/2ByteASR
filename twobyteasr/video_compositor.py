@@ -429,6 +429,7 @@ class VideoCompositionScene(QWidget):
         project_ms: int = 0,
         mpv_path: str = "",
         seek_generation: int | None = None,
+        mpv_binding: tuple[str, str, str] | None = None,
     ) -> None:
         all_layers = [dict(layer) for layer in layers]
         self._project_ms = int(project_ms)
@@ -458,7 +459,13 @@ class VideoCompositionScene(QWidget):
             # 叠加层顶替成为 base，被误判"mpv 正在承载它"而直接跳过，叠加轨
             # 永不渲染。改为只认显式 primary_media 标记或源路径与 mpv 相等。
             served_by_mpv = bool(layer.get("primary_media"))
-            if "primary_media" not in layer and not served_by_mpv and mpv_source and source:
+            if mpv_binding is not None:
+                track_id, clip_id, bound_path = mpv_binding
+                served_by_mpv = bool(bound_path and source and
+                    str(layer.get('track_id') or '') == track_id and
+                    str(layer.get('clip_id') or '') == clip_id and
+                    Path(source).resolve() == Path(bound_path).resolve() == Path(mpv_source).resolve())
+            elif "primary_media" not in layer and not served_by_mpv and mpv_source and source:
                 try:
                     served_by_mpv = Path(source).resolve() == Path(mpv_source).resolve()
                 except (OSError, ValueError):

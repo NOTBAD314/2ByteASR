@@ -79,6 +79,16 @@ def test_failed_profile_switch_preserves_active_identity_and_controls(host, monk
     assert legacy.RUNTIME_SETTINGS == before
     assert host._llm_profile_configuration() == values
 
+def test_failed_home_restore_does_not_publish_another_identity(host):
+    host.profile_store.create('A')
+    host._home_profile_selection=None
+    host._asr_config_dirty=True
+    host._apply_project_profile=lambda *a,**kw:False
+    updates=[]
+    host._refresh_project_profile_combo=lambda value:updates.append(value)
+    host._restore_global_recognition_plan_for_home()
+    assert updates==[] and host._asr_config_dirty
+
 @pytest.mark.parametrize('kind', ['detect', 'login', 'connection'])
 def test_old_cli_callbacks_cannot_touch_restored_profile(host, monkeypatch, kind):
     from PySide6.QtCore import QObject, Signal

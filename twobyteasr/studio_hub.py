@@ -323,7 +323,7 @@ class StudioHubMixin:
                 pending_cards.append(card)
                 path = Path(str(record.get("path", "")))
                 source_path = Path(str(record.get("source_media") or ""))
-                cover = Path(str(record.get("cover_path") or ""))
+                cover = self._library_cover_path(record)
                 if bool(record.get("_needs_metadata_repair")):
                     self._queue_project_metadata_repair(record)
                 elif not cover.is_file() and source_path.is_file() and path.is_file() and self._studio_preferences().get("auto_cover", True) is not False:
@@ -391,21 +391,35 @@ class StudioHubMixin:
 
     @staticmethod
     def _cover_source_pixmap(record: dict[str, object]) -> QPixmap:
-        cover = Path(str(record.get("cover_path") or ""))
+        cover = StudioHubMixin._library_cover_path(record)
         pixmap = QPixmap(str(cover)) if cover.is_file() else QPixmap()
         return pixmap if not pixmap.isNull() else QPixmap()
 
     # 2026-09-18 III：工程库封面解码/缩放移出 GUI 线程。worker 产出目标
     # 尺寸 QImage（文件 IO+平滑缩放都在后台），GUI 侧只 fromImage 贴 label。
+    @staticmethod
+    def _library_cover_path(record):
+        value = str(record.get('cover_path') or '')
+        cover = Path(value)
+        if value and not cover.is_absolute() and record.get('path'):
+            cover = Path(str(record['path'])).resolve().parent / cover
+        return cover
+
     def _enqueue_library_cover(self, record: dict[str, object], width: int, height: int, label) -> None:
         try:
             from PySide6.QtGui import QImage
         except ImportError:
             return
-        cover = Path(str(record.get("cover_path") or ""))
+        cover = self._library_cover_path(record)
         if not cover.is_file():
             return
         key = (str(cover), int(width), int(height))
+        stat = cover.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+        cached = getattr(self, '_library_cover_images', {}).get(key)
+        if cached is not None and cached[0] == stamp:
+            label.setPixmap(QPixmap.fromImage(cached[1]))
+            return
         self._library_cover_labels.setdefault(key, []).append(label)
         queue = getattr(self, "_library_cover_queue", None)
         if queue is None:
@@ -436,6 +450,8 @@ class StudioHubMixin:
                     return
                 path, width, height = key
                 try:
+                    stat = Path(path).stat()
+                    stamp = f'{stat.st_mtime_ns}:{stat.st_size}'
                     image = QImage(path)
                     if not image.isNull():
                         image = image.scaled(
@@ -443,7 +459,10 @@ class StudioHubMixin:
                             _Qt.AspectRatioMode.KeepAspectRatioByExpanding,
                             _Qt.TransformationMode.SmoothTransformation,
                         )
-                        self.library_cover_ready_signal.emit(path, width, height, image)
+                        image.setText('source_stamp', stamp)
+                    self.library_cover_ready_signal.emit(path, width, height, image)
+                except OSError:
+                    self.library_cover_ready_signal.emit(path, width, height, QImage())
                 except RuntimeError:
                     pass  # 页面关闭后信号对象可能已析构
 
@@ -454,9 +473,34 @@ class StudioHubMixin:
 
     def _on_library_cover_ready(self, path: str, width: int, height: int, image) -> None:
         from PySide6.QtGui import QImage, QPixmap
-        if not isinstance(image, QImage) or image.isNull():
-            return
         key = (str(path), int(width), int(height))
+        getattr(self, '_library_cover_queued', set()).discard(key)
+        if not isinstance(image, QImage) or image.isNull():
+            getattr(self, '_library_cover_labels', {}).pop(key, None)
+            return
+        from collections import OrderedDict
+        try:
+            stat = Path(path).stat()
+        except OSError:
+            getattr(self, '_library_cover_labels', {}).pop(key, None)
+            return
+        stamp = image.text('source_stamp')
+        if stamp and stamp != f'{stat.st_mtime_ns}:{stat.st_size}':
+            # The custom cover changed while this decode was in flight.
+            self._library_cover_queued.add(key)
+            self._library_cover_queue.put(key)
+            return
+        cache = getattr(self, '_library_cover_images', None)
+        if cache is None:
+            cache = self._library_cover_images = OrderedDict()
+        try:
+            stat = Path(path).stat()
+            cache[key] = ((stat.st_mtime_ns, stat.st_size), image)
+            cache.move_to_end(key)
+            while len(cache) > 128:
+                cache.popitem(last=False)
+        except OSError:
+            pass
         labels = getattr(self, "_library_cover_labels", {}).pop(key, None) or []
         pixmap = QPixmap.fromImage(image)
         from shiboken6 import isValid

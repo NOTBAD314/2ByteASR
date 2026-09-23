@@ -193,7 +193,7 @@ class StudioAssFlowMixin:
         self._ass_actor.submit(generation, revision)
 
     def _ass_actor_ready(self, result: AssCompileResult) -> None:
-        if self._close_requested:
+        if self._close_requested or self.project is None or result.generation != self._ass_generation:
             return
         try:
             target = self._preview_target(result.revision, self.project_path, result.generation)
@@ -229,7 +229,6 @@ class StudioAssFlowMixin:
         if self._close_requested:
             return
         if generation != self._ass_generation:
-            self._preview_timer.start()
             return
         previous = self._preview_path
         self._preview_path = Path(path)

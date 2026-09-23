@@ -69,10 +69,13 @@ class StudioCueController:
         return [item for item in selected if item] or ([selected_id] if selected_id else [])
 
     def timeline_selection_changed(self, cue_ids) -> None:
-        selected = {str(item) for item in cue_ids if str(item)}
+        selected_set = {str(item) for item in cue_ids if str(item)}
+        from .studio_edit_sequence import projected_cues
+        selected = [cue.id for cue in projected_cues(self.session.project) if cue.id in selected_set] if self.session.project else []
+        active = self.page.timeline.selected_id
         scope = SelectionScope.explicit(
             selected,
-            self.page.timeline.selected_id or self.session.selected_cue_id,
+            active if active in selected else next(iter(selected), ''),
         )
         self.apply_selection_scope(scope, sync_timeline=False)
 
@@ -84,8 +87,10 @@ class StudioCueController:
     ) -> None:
         page = self.page
         page.selection_model.set_scope(scope)
-        if scope.active_id:
-            self.session.selected_cue_id = scope.active_id
+        self.session.selected_cue_id = scope.active_id or ''
+        refresh_target = getattr(page, '_refresh_ai_design_target', None)
+        if callable(refresh_target):
+            refresh_target()
         if sync_timeline:
             page.timeline.set_selection_scope(scope)
             page._selection_latency.increment("timeline_selection_mirror")
@@ -158,10 +163,15 @@ class StudioCueController:
             ) or "")
             for index in rows
         ]
-        active = self.session.selected_cue_id or next(
-            (item for item in selected if item), ""
-        )
+        index = page.cue_table.currentIndex()
+        active = str(page.cue_model.data(page.cue_model.index(index.row(), 0), Qt.ItemDataRole.UserRole) or '') if index.isValid() else ''
+        if active not in selected:
+            active = next((item for item in selected if item), '')
         scope = SelectionScope.explicit(selected, active)
+        self.session.selected_cue_id = scope.active_id or ''
+        refresh_target = getattr(page, '_refresh_ai_design_target', None)
+        if callable(refresh_target):
+            refresh_target()
         page.selection_model.set_scope(scope)
         page.timeline.set_selection_scope(scope)
         page._load_style_inspector(selection_scope=scope)
@@ -292,6 +302,9 @@ class StudioCueController:
             # here would attribute one cue's text to another.
             self.commit_manual_term_learning(previous_id)
         self.session.selected_cue_id = cue_id
+        refresh_target = getattr(page, '_refresh_ai_design_target', None)
+        if callable(refresh_target):
+            refresh_target()
         timing=getattr(page,"_cue_timing_preview",None)
         if timing is not None and not getattr(page,'_review_fast_select',False):timing.request_warm()
         if cue_id:

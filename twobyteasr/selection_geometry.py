@@ -142,7 +142,11 @@ class SelectionGeometryController(QObject):
             project_resolution=[p.project.media.width,p.project.media.height],dpr=p.video.devicePixelRatioF(),
             preview_scale=[content.width()/max(1,p.project.media.width),content.height()/max(1,p.project.media.height)],
             overlay_rect=list(self.overlay._subtitle_rect().getRect()),measurement_count=self.measurements)
-        diagnostic['theme_id']=str((p.project.style_recipes.get(next(c for c in p.project.cues if c.id==key[1]).style_id,{})
+        from .studio_design_target import design_cue
+        cue = design_cue(p.project, key[1])
+        if cue is None:
+            return
+        diagnostic['theme_id']=str((p.project.style_recipes.get(cue.style_id,{})
                                     .get('webTheme') or {}).get('id',''))
         self.overlay.geometry_diagnostics=diagnostic
         if os.environ.get('TWOBYTEASR_SELECTION_DIAGNOSTICS')=='1':

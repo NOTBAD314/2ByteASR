@@ -2085,6 +2085,9 @@ class StudioWorkspaceBuilder:
 
         actions = QVBoxLayout()
         actions.setSpacing(7)
+        page.ai_design_target_label = QLabel('当前设计对象：未选择字幕')
+        page.ai_design_target_label.setWordWrap(True)
+        actions.addWidget(page.ai_design_target_label)
         page.ai_generate = QPushButton("生成字幕设计")
         page.ai_generate.setObjectName("studioPrimary")
         page.ai_generate.clicked.connect(page._request_ai_suggestion)

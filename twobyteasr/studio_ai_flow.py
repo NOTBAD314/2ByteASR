@@ -73,6 +73,18 @@ def _revision_feedback_dialog(parent, index: int) -> tuple[str, bool]:
 class StudioAIFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _refresh_ai_design_target(self):
+        label = getattr(self, 'ai_design_target_label', None)
+        if label is None:
+            return
+        from .studio_design_target import design_cue
+        cue = design_cue(self.project, self.selected_cue_id)
+        if cue is None:
+            label.setText('当前设计对象：未选择字幕（视频片段不能生成字幕设计）')
+        else:
+            label.setText(f'当前设计对象：{cue.text[:48]} · {cue.start_ms/1000:.3f}–{cue.end_ms/1000:.3f} 秒')
+            label.setToolTip('多选时为当前活动字幕；应用范围由下方选项决定。')
+
     def _theme_drafts(self):
         value = getattr(self, '_theme_draft_coordinator', None)
         if value is None:
@@ -81,6 +93,7 @@ class StudioAIFlowMixin:
         return value
 
     def _request_ai_suggestion(self) -> None:
+        self._refresh_ai_design_target()
         # Cancellation must work even if selection changed during generation.
         if self._ai_request_active:
             self._launch_ai_suggestion()
@@ -92,6 +105,16 @@ class StudioAIFlowMixin:
             return
         context = dict(request_id=uuid.uuid4().hex, cue_id=str(self.selected_cue_id or ''),
                        started=time.monotonic(), worker_started=False, cache_used=False)
+        from .studio_design_target import DesignTarget
+        target = DesignTarget.capture(self)
+        self._ai_click_target = target
+        if hasattr(self, 'ai_prompt'):
+            self._commit_ai_design_provider_selection(persist=True)
+            self._ai_click_options = dict(request_id=context['request_id'],
+                prompt=self.ai_prompt.toPlainText(),
+                scope=self.ai_effect_scope.currentData() if hasattr(self, 'ai_effect_scope') else 'fullscreen',
+                wait=self.ai_wait_mode.currentData(),
+                settings=copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings()))
         self._ai_preparing_request = context
         self._ai_start_feedback(context, 'preparing', '正在准备设计…')
         project = self.project
@@ -104,11 +127,13 @@ class StudioAIFlowMixin:
                     raise ValueError('请先打开字幕工程，再生成设计。')
                 if not project.cues:
                     raise ValueError('工程中没有字幕。请先生成、导入或添加一条字幕。')
-                cue = next((c for c in project.cues if c.id == context['cue_id']), None)
+                cue = target.cue if target is not None else None
                 if cue is None:
                     raise ValueError('请先在时间轴或字幕列表中选中一条字幕，再点击“生成字幕设计”。')
                 if not cue.text.strip():
                     raise ValueError('所选字幕没有文字。请先输入字幕正文，再生成设计。')
+                if not target.matches(self):
+                    raise ValueError('设计对象已改变或删除，请确认目标后重新生成。')
                 if self.selected_cue_id != cue.id:
                     raise ValueError('字幕选择已改变，请确认目标后重新生成。')
                 self._launch_ai_suggestion(request_id=context['request_id'])
@@ -174,14 +199,18 @@ class StudioAIFlowMixin:
                 generation=self._ai_request_generation,
             )
             return
-        self._commit_ai_design_provider_selection(persist=True)
+        options = getattr(self, '_ai_click_options', {})
+        options = options if request_id and options.get('request_id') == request_id else {}
+        if not options:
+            self._commit_ai_design_provider_selection(persist=True)
         cue_id = self.selected_cue_id
-        instruction = self.ai_prompt.toPlainText().strip() or "柔和清晰的对白字幕"
-        raw_user_prompt = self.ai_prompt.toPlainText()
+        raw_user_prompt = options.get('prompt', self.ai_prompt.toPlainText())
+        instruction = raw_user_prompt.strip() or "柔和清晰的对白字幕"
         scope = "fullscreen"
         combo = getattr(self, "ai_effect_scope", None)
         if combo is not None:
             scope = str(combo.currentData() or "subtitle")
+        scope = str(options.get('scope', scope))
         if scope == "fullscreen":
             instruction += ("；【效果范围：动效丰富视频画面】场景元素可分布整个画面，"
             "入场出场可以做全屏级的大动效（全屏扫过/物件飞越/装置占满一侧），"
@@ -234,8 +263,8 @@ class StudioAIFlowMixin:
         # 缺失时缺省必须是 "web"——回落 "graph" 会走回旧原语图路线。
         route = str(route_combo.currentData() or "web") if route_combo is not None else "web"
         if route == "web":
-            settings_snapshot = copy.deepcopy(GLOBAL_PROVIDER_REGISTRY.settings())
-            settings_snapshot.setdefault('models',{})['ai_design_wait_mode'] = self.ai_wait_mode.currentData()
+            settings_snapshot = copy.deepcopy(options.get('settings', GLOBAL_PROVIDER_REGISTRY.settings()))
+            settings_snapshot.setdefault('models',{})['ai_design_wait_mode'] = options.get('wait', self.ai_wait_mode.currentData())
             selection = GLOBAL_PROVIDER_REGISTRY.selection(settings_snapshot, stage='polish')
             drafts = self._theme_drafts()
             if not selection.model:
@@ -245,7 +274,8 @@ class StudioAIFlowMixin:
             from .theme_generation_policy import ThemeGenerationLimits
             drafts.provider_budget = ThemeGenerationLimits.from_settings(settings_snapshot['models']).concepts
             provider_operation = drafts.operation
-            request_project = copy.deepcopy(project)
+            target = getattr(self, '_ai_click_target', None)
+            request_project = copy.deepcopy(drafts.request_project)
             render_root = drafts.root/'compiler'
             cancel_event = drafts.cancel_event
             self._ai_cancel_event = cancel_event
