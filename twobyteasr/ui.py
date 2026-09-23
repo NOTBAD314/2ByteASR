@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from .glossary_write_feedback import glossary_write_errors
 import sys
 import time
 import html
@@ -8195,6 +8196,7 @@ class MainWindow(QWidget):
         if hasattr(self, "refresh_group"):
             self.refresh_group.setEnabled(enabled)
 
+    @glossary_write_errors
     def _add_custom_term(self):
         game_name = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
         if not game_name:

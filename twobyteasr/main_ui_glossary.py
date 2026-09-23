@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from .glossary_write_feedback import glossary_write_errors
 from pathlib import Path
 
 import qtawesome as qta
@@ -1555,6 +1556,7 @@ class TermLibraryDialog(QWidget):
             result.setdefault(status, []).append(row)
         return result
 
+    @glossary_write_errors
     def confirm_selected_references(self):
         """把所选内置参考加入已确认（from==to 的用户确认映射）。"""
         game_name = self.state.get("game", "")
@@ -2013,6 +2015,7 @@ class TermLibraryDialog(QWidget):
         sheet.installEventFilter(self)
         self._del_game_cleanup = _cleanup
 
+    @glossary_write_errors
     def add_single_term(self):
         # 2026-09-02：未选择游戏/内容时不再静默返回（表现为"没办法添加词语"）——
         # 落到「通用词库」并提示；输入为空也给 toast 反馈。
@@ -2164,6 +2167,7 @@ class TermLibraryDialog(QWidget):
         self._edit_sheet = sheet
         self._edit_dim = dim
 
+        @glossary_write_errors(owner=self)
         def _save():
             val = term_edit.text().strip()
             if not val:
@@ -2317,6 +2321,7 @@ class TermLibraryDialog(QWidget):
         if rd and rd.get("raw"):
             self.edit_mapping(rd["raw"])
 
+    @glossary_write_errors
     def _on_table_clicked(self, idx: QModelIndex):
         if not idx.isValid():
             return
@@ -2435,6 +2440,7 @@ class TermLibraryDialog(QWidget):
         self._import_sheet = sheet
         self._import_dim = dim
 
+        @glossary_write_errors(owner=self)
         def _save():
             added = 0
             for raw in editor.toPlainText().splitlines():
@@ -2825,15 +2831,18 @@ class TermLibraryDialog(QWidget):
             self.owner, game_name, result, mw._modal_host.body if hasattr(mw, "_modal_host") else self
         )
 
-        def on_applied(_game, added, duplicates):
+        def on_applied(_game, session):
+            added, duplicates = session.get("added", 0), session.get("duplicates", 0)
             self._mappings_cache.pop(game_name, None)
             self._builtin_entry_cache.pop(game_name, None)
             self.refresh_current_game()
             self._refresh_game_item_counts()
             extra = f"（{duplicates} 条已存在，未重复入库）" if duplicates else ""
-            self._show_toast(f"已应用 {added} 条更新{extra}。")
+            failure = f"；{session['failed']} 条保存失败，请在预览中重试" if session.get("failed") else ""
+            history = "；撤销记录未保存" if session.get("history_saved") is False else ""
+            self._show_toast(f"已应用 {added} 条更新{extra}{failure}{history}。")
 
-        content.applied.connect(on_applied)
+        content.application_result.connect(on_applied)
         if hasattr(mw, "_modal_host"):
             mw._modal_host.show_content(
                 content,

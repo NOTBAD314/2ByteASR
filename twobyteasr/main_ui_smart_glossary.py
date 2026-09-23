@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from .glossary_write_feedback import glossary_write_errors
 from pathlib import Path
 
 from PySide6.QtCore import QSize, Qt, QThread, QTimer, Signal
@@ -778,6 +779,7 @@ class SmartGlossaryDialog(QWidget):
         self.extract_button.show()
         self.add_button.hide()
 
+    @glossary_write_errors
     def add_selected(self):
         added_terms = 0
         added_aliases = 0

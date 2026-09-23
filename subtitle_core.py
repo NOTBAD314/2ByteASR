@@ -908,12 +908,18 @@ def enabled_game_lexicon_signature():
     }
 
 
-def load_learned_term_payload():
+def load_learned_term_payload(*, strict=False):
     try:
         with open(LEARNED_TERMS_PATH, "r", encoding="utf-8-sig") as file:
             payload = json.load(file)
+        if strict and not isinstance(payload, dict):
+            raise ValueError("词库文件格式无效，未写入")
         return payload if isinstance(payload, dict) else {"schema": 1, "games": {}}
+    except FileNotFoundError:
+        return {"schema": 1, "games": {}}
     except (OSError, ValueError, TypeError):
+        if strict:
+            raise
         return {"schema": 1, "games": {}}
 
 
@@ -1294,7 +1300,7 @@ def add_learned_mapping(game_name, source, target, *, category="其他", origin=
     target = content_only(target)
     if not source or not target:
         return False
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     payload["hidden_profile_ids"] = [
         str(item)
@@ -1322,11 +1328,8 @@ def add_learned_mapping(game_name, source, target, *, category="其他", origin=
             "updated": time.strftime("%Y-%m-%d"),
         }
     )
-    try:
-        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
-        atomic_write_json(LEARNED_TERMS_PATH, payload)
-    except OSError:
-        return False
+    os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+    atomic_write_json(LEARNED_TERMS_PATH, payload)
     return True
 
 

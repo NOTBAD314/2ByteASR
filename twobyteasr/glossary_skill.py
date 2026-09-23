@@ -486,6 +486,7 @@ def apply_term_updates(
     added = 0
     duplicates = 0
     failed = 0
+    failed_keys = []
     applied_keys: list[list[str]] = []
     for diff in diffs:
         entries = [(diff.term.term, diff.term.term)]
@@ -503,6 +504,7 @@ def apply_term_updates(
                 # One failing row (disk error, locked store) must not discard
                 # the rest of the batch or corrupt the existing library.
                 failed += 1
+                failed_keys.append([source, target])
                 continue
             if ok:
                 added += 1
@@ -518,10 +520,16 @@ def apply_term_updates(
         "added": added,
         "duplicates": duplicates,
         "failed": failed,
+        "failed_keys": failed_keys,
         "applied_keys": applied_keys,
     }
     if applied_keys:
-        _record_update_session(session)
+        try:
+            _record_update_session(session)
+            session["history_saved"] = True
+        except (OSError, ValueError, TypeError) as exc:
+            session["history_saved"] = False
+            session["history_error"] = " ".join(str(exc).split())[:200]
     return session
 
 
@@ -529,22 +537,18 @@ def _record_update_session(session: Mapping[str, Any]) -> None:
     path = update_history_path()
     try:
         payload = json.loads(path.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError, TypeError):
+    except FileNotFoundError:
         payload = {"schema_version": SCHEMA_VERSION, "sessions": []}
     if not isinstance(payload, dict):
-        payload = {"schema_version": SCHEMA_VERSION, "sessions": []}
+        raise ValueError("词库更新历史格式无效，未覆盖")
     sessions = payload.setdefault("sessions", [])
     if isinstance(sessions, list):
         sessions.append(dict(session))
         sessions[:] = sessions[-100:]
     payload["schema_version"] = SCHEMA_VERSION
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(
-            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-    except OSError:
-        pass
+    from .cache import atomic_write_json
+    path.parent.mkdir(parents=True, exist_ok=True)
+    atomic_write_json(str(path), payload)
 
 
 def load_update_sessions(game_name: str = "") -> list[dict]:

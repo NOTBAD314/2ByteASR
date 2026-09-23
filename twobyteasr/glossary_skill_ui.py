@@ -159,7 +159,7 @@ class BatchGlossaryUpdateWorker(QThread):
                         service_label=result.get("service", ""),
                     )
                     result["auto_session"] = session
-                result["auto_applied"] = len(safe)
+                result["auto_applied"] = result.get("auto_session", {}).get("added", 0)
                 self.game_diff.emit(game, result)
                 done += 1
             except GlossarySearchError as exc:
@@ -424,7 +424,8 @@ class GlossaryUpdateReviewDialog(QWidget):
     勾选计数实时更新；支持任务进行中的实时候选视图（apply_locked=True）。
     """
 
-    applied = Signal(str, int, int)  # game, added, duplicates
+    applied = Signal(str, int, int)  # legacy observers
+    application_result = Signal(str, object)  # complete partial-failure receipt
 
     def __init__(self, owner, game_name: str, result: Mapping[str, Any], parent=None, *, apply_locked: bool = False):
         super().__init__(parent or owner)
@@ -662,6 +663,20 @@ class GlossaryUpdateReviewDialog(QWidget):
             session.get("added", 0),
             session.get("duplicates", 0),
         )
+        self.application_result.emit(self.game_name, session)
+        if session.get("failed"):
+            failed_targets = {key[1] for key in session.get("failed_keys", [])}
+            # Retain failed rows (including partial alias failures). Retrying is
+            # idempotent at the real store, so successful mappings stay intact.
+            self.diffs = [d for d in self.diffs if d not in selected or d.term.term in failed_targets]
+            self.model.set_diffs(self.diffs)
+            self._refresh_checked_label()
+            self.detail.setText(f"已保存 {session['added']} 条，已存在 {session['duplicates']} 条，失败 {session['failed']} 条。失败候选已保留，请重试。")
+            return
+        if session.get("history_saved") is False:
+            self.detail.setText(f"已保存 {session['added']} 条；撤销记录保存失败，不能通过更新历史撤销此次入库。请保留当前结果。")
+            self.apply_button.setEnabled(False)
+            return
         self._close()
 
     def _close(self):

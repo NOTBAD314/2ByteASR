@@ -43,6 +43,8 @@ A02 当前仍调用 ripple_cues 改 canonical；projected_cues 已有 source 和
 - A01：原函数实际 mixin + 延迟信号 10 败→10 过；冻结 worker 输入，工程对象/session generation/runtime revision/序列与请求身份共同校验；预览再次应用校验；取消立即失效，parentless QThread 持有到 finished，关闭后台有界等待。
 - G02：6 败/1 过→7 过。全格式先 staging/回读再逐文件原子 replace；Windows 锁导致部分发布会抛带精确 published 回执的错误，不声称多文件原子；CRLF/U+2028/U+2029 正常回读。校验/磁盘写失败旧目标逐字节不变。
 - 证据：tmp/release-blockers-20260923 下各 before/after/final 日志与独立 JUnit；尚未冻结或真实桌面验收。
+- A01 最终 11 项通过，新增真实 QThread 取消→排队成功丢弃→finished 释放验证。第一个 11 项测试草稿误把重复 apply 断言放入新测试，修正测试位置后通过（不计产品失败）。A02/A01/G02 里程碑提交 e26a369。
+- D01：真实 atomic_write_json 故障注入 7 败→7 过；既有失败测试 7 过、词库 UI 6 过。存储 I/O/损坏文件不再返回重复，候选部分成功/失败可重试；历史采用原子写并独立报告失败；所有手工 add_learned_mapping 调用方加错误边界保留输入。首次 history 改动 Path 未转 str 被测试发现并修正，保留日志。
 
 ## Blockers
 尚无实施阻塞。真实桌面/冻结是否可完成按实际环境记录。
