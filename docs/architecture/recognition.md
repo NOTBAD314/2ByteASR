@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-23 工坊说明层：安装健康仍由 `ModelRegistry/ModelRecord` 管理；`WorkshopModel` 保留能力与 adapter 绑定并增可选 `model_type`。纯数据 `model_task_metadata` 的 `ModelTask` 定义任务、指标、输入/处理/输出、已有文本要求、独立转写能力、对齐场景；`ModelCopy` 定义定位、适用、限制、流程说明与优势。pipeline review 角色不会把 Qwen3-ASR 变成纯文本模型。卡片和详情共同消费任务语义；纯英语模型显示有来源的英语指标，对齐固定对齐场景，缺数据隐藏空条。旧 `model_benchmarks` 数字/来源/估算及 `model_evaluation_metadata` 官方数据继续独立，不改识别管线、下载或用户 schema。
+
 2026-09-21 日志语义：配置/环境检查不代表模型执行。通用审计阶段使用 `MODEL_STAGE_ENTERED`；非MOSS主稿使用实际backend的 `MODEL_PLANNED` 和 `MODEL_RESULT_AVAILABLE`。`asr._run_isolated_asr_worker` 仅在真实Popen成功后记录 `MODEL_STARTED`，附真实runtime、entrypoint、PID、model/backend和role；未确认加载时 `loaded=null`。缓存命中不伪报worker启动，汇总同时区分entered/started/completed。封面模块仅使用冻结帧和本地图片，不调用该管线；本轮日志回归均离线。
 
 2026-09-20 本轮默认策略：非 MOSS 主识别统一为 `single` 编辑轨，原生接口标签只保留为证据；不隐式启动 MOSS/ECAPA。原生标签分离、ECAPA、MOSS、Filetrans 均为显式高级选项，新偏好键不恢复旧 auto 分离设置。显式分离时以完整原始任务去重发言数严格 >10 为主要候选，其余保留字幕并归一个游戏背景声组；短样本统一轨。人工主要/主播优先。整理、合并、身份删除及恢复复用最新人工文字/样式，可一步撤销。详见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。先前默认 auto/ECAPA/MOSS 策略已被本轮替代；原生标签仍不是真人身份结论。

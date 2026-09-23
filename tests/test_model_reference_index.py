@@ -216,9 +216,10 @@ def test_english_only_model_no_fake_chinese_score():
     canary = _metric_evidence(
         next(m for m in MODELS if m.key == "canary_qwen"), "accuracy", None, "zh"
     )
-    assert canary["score"] is None
-    assert "不支持" in canary["note"]
-    assert "English" in canary["note"]
+    assert canary["score"] == reference_entry("canary_qwen", "accuracy", "en")["score"]
+    assert canary["caption"] == "英语转写准确度"
+    assert "英语" in canary["tooltip"]
+    assert "OpenASR" in canary["note"]
 
 
 def test_limited_chinese_evidence_flagged():

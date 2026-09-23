@@ -267,8 +267,8 @@ def test_workshop_metrics_use_verified_group_scores_with_official_evidence():
     # 英语专用模型在中文场景明确“不支持”，不硬给中文分。
     canary = next(item for item in MODELS if item.key == "canary_qwen")
     canary_evidence = _metric_evidence(canary, "accuracy")
-    assert canary_evidence["score"] is None
-    assert "不支持" in str(canary_evidence["note"])
+    assert canary_evidence["score"] == 78
+    assert canary_evidence["caption"] == "英语转写准确度"
     # 真未知：不自动给 50/80/90 默认分。
     omni = next(item for item in MODELS if item.key == "omni_asr_llm_7b")
     omni_evidence = _metric_evidence(omni, "accuracy")

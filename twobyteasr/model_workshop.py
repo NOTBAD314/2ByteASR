@@ -57,6 +57,9 @@ from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
 from twobyteasr.ui_theme import WORKSHOP_TOKENS
 from twobyteasr.themed_icons import install_themed_icon
 from twobyteasr.ui_widgets import CategoryChip, PillLabel, StatusBadge
+from twobyteasr.model_task_metadata import (
+    ModelCopy, MODEL_COPY, COMPARISON_NOTE, SPEED_NOTE, SIZE_NOTE, task_for,
+)
 
 
 GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
@@ -254,6 +257,9 @@ class WorkshopModel:
     # actually verified and wired into each pipeline role.
     asr_capabilities: tuple[str, ...] = ()
     adapter_bindings: tuple[tuple[str, str], ...] = ()
+    # Optional override for future pure diarization / review / translation models.
+    # Existing models derive their task from actual checkpoint capabilities.
+    model_type: str = ""
 
 
 MODELS = (
@@ -313,7 +319,7 @@ MODELS = (
         "本地 · NVIDIA CUDA",
         "约 4.7 GB",
         "相对参考（官方未提供统一跨模型基准）：文字精度高",
-        "本地版通常比在线版更准确，会给每个时间片段增加独立文字与词汇证据，但需要下载并占用显存。",
+        "多语言语音转写模型，可独立识别字幕；在组合流程中重新听音频，为每个片段提供独立文字与词汇证据。",
         (("文字精度", 92), ("多语言", 82), ("运行速度", 58)),
         (),
         ("qwen_asr",),
@@ -781,26 +787,7 @@ CANONICAL_MODEL_ORDER = (
     "custom_asr_api",
 )
 
-_SCENE_COPY = {
-    "moss": "多人视频优先，兼顾说话人区分。",
-    "firered": "时间轴精细，适合搭配 MOSS。",
-    "qwen_local": "文字准确度优先。",
-    "firered_llm": "高精度中文与方言，需要独立 Runtime。",
-    "glm_asr_nano": "中文、粤语与低音量语音，需要独立 Runtime。",
-    "canary_qwen": "English 专用高吞吐 ASR，需要独立 NeMo Runtime。",
-    "omni_asr_llm_7b": "1600+ 语言，高显存，需要独立 Runtime。",
-    "sensevoice": "轻量本地，CPU 也能跑。",
-    "paraformer": "中文时间轴，适合轻量机器。",
-    "whisper": "多语言通用。",
-    "funasr_nano": "中文方言与多语种复核。",
-    "qwen_aligner": "按已有文字对齐时间轴。",
-    "qwen_api": "免下载，需联网和 Key。",
-    "groq_api": "云端加速，需 Groq Key。",
-    "openai_api": "通用云转写，需 OpenAI Key。",
-    "mai_transcribe_2_word": "字级时间戳版，需手动选用。",
-    "qwen_audio_filetrans": "录音文件识别（OSS 中转），词级时间戳+说话人。",
-    "custom_asr_api": "连接自备的兼容转写服务。",
-}
+_SCENE_COPY = {key: copy.summary for key, copy in MODEL_COPY.items()}
 
 _RATING_WORDS = {1: "低", 2: "偏低", 3: "中", 4: "高", 5: "很高"}
 _RATING_WORDS_EN = {1: "low", 2: "below average", 3: "medium", 4: "high", 5: "very high"}
@@ -1086,6 +1073,57 @@ def model_scene(model: WorkshopModel) -> str:
     return translate(source, current_language())
 
 
+def model_metric_scene(model: WorkshopModel, scene: str) -> str:
+    task = task_for(model.asr_capabilities, model.model_type)
+    if task.metric_scope:
+        return task.metric_scope
+    # An English-only checkpoint's published English evidence is useful even
+    # when the surrounding catalog is set to Chinese; never relabel it Chinese.
+    if model.languages == ("English",) and scene.startswith("zh"):
+        return "en"
+    return scene
+
+
+def model_task_badges(model: WorkshopModel) -> tuple[str, ...]:
+    task = task_for(model.asr_capabilities, model.model_type)
+    copy = MODEL_COPY.get(model.key, ModelCopy(model.summary))
+    badges = [task.label]
+    if task.requires_text:
+        badges.append("需要已有文本")
+    if task.standalone_asr and "DIARIZATION" in model.asr_capabilities:
+        badges.append("说话人")
+    badges.extend(copy.advantages)
+    official = _technical_profile(model).get("official", {})
+    languages = official.get("language_summary") or " / ".join(model.languages)
+    if languages:
+        badges.append(str(languages))
+    badges.append("在线 API" if model.api_preset else "本地")
+    return tuple(dict.fromkeys(badges))[:5]
+
+
+def model_workflow(model: WorkshopModel) -> str:
+    task = task_for(model.asr_capabilities, model.model_type)
+    copy = MODEL_COPY.get(model.key, ModelCopy(model.summary))
+    operation, output = task.operation, task.output
+    if task.standalone_asr:
+        if "TIMESTAMP" in model.asr_capabilities:
+            output += " + 时间轴"
+        if "DIARIZATION" in model.asr_capabilities:
+            operation = "转写 + 说话人分析"
+            output += " + 说话人标签"
+    lines = [f"{task.input} → {operation} → {output}"]
+    lines.append("可独立转写" if task.standalone_asr else "不能独立转写")
+    if copy.best_for:
+        lines.append(f"适合：{copy.best_for}")
+    if copy.workflow_note:
+        lines.append(copy.workflow_note)
+    if copy.limitations:
+        lines.append(copy.limitations)
+    if not model.runtime_available:
+        lines.append("本软件当前适配尚未完成，暂不能用于识别。")
+    return "\n".join(lines)
+
+
 def _technical_profile(model: WorkshopModel) -> dict[str, str]:
     if _get_eval_profile is not None:
         try:
@@ -1200,11 +1238,11 @@ def _metric_evidence(
     对齐类模型（ALIGNMENT）的 accuracy 走对齐场景（AAS），不与 CER/WER 混算。
     """
     language = current_language()
-    scene_key = str(scene or _DEFAULT_BENCHMARK_SCENE)
-    caption = "准确度" if kind == "accuracy" else "速度"
-    if kind == "accuracy" and "ALIGNMENT" in (model.asr_capabilities or ()):
-        scene_key = "align"
-        caption = "对齐精度"
+    scene_key = model_metric_scene(model, str(scene or _DEFAULT_BENCHMARK_SCENE))
+    task = task_for(model.asr_capabilities, model.model_type)
+    caption = task.primary_metric if kind == "accuracy" else "速度指数"
+    if kind == "accuracy" and task.standalone_asr and scene_key == "en":
+        caption = "英语转写准确度"
     scene_name = _benchmark_scene_label(scene_key, language)
 
     # 自定义入口：按用户配置的 model id 匹配已知模型。
@@ -1220,7 +1258,7 @@ def _metric_evidence(
     if entry is not None and entry.get("unsupported"):
         return {
             "available": False,
-            "value": "—",
+            "value": "不支持该语言",
             "note": f"{scene_name} · " + translate("不支持该场景语言", language)
             + f"（{entry['reason']}）",
             "score": None,
@@ -1275,7 +1313,7 @@ def _metric_evidence(
         if rtf_note:
             parts.append(rtf_note)
         note = " · ".join(parts)
-        value = translate("待测", language)
+        value = translate("暂无速度数据", language)
     else:
         secondary = _benchmark_secondary_record(model.key, kind, scene_key)
         note = gap or (scene_name + " · " + translate("暂无同组可比数据", language))
@@ -1285,7 +1323,7 @@ def _metric_evidence(
                 + f" {secondary.metric} {secondary.entries[model.key]:g}{secondary.unit}"
                 + f"（{secondary.label}，{translate('见技术说明', language)}）"
             )
-        value = "—"
+        value = translate("暂无可比数据", language)
     return {
         "available": False,
         "value": value,
@@ -1430,6 +1468,7 @@ class RatingBar(QWidget):
         value = str(evidence.get("value") or "—")
         note = str(evidence.get("note") or "")
         self._track.set_score(evidence.get("score"))
+        self._track.setVisible(bool(evidence.get("available")) and evidence.get("score") is not None)
         caption = str(evidence.get("caption") or self._label)
         self._current_caption = caption
         self._caption.setText(translate(caption, current_language()))
@@ -1440,7 +1479,8 @@ class RatingBar(QWidget):
         self.setToolTip(str(evidence.get("tooltip") or translate(
             "仅展示可追溯官方证据；不同数据集、指标和硬件不换算成统一分数。",
             current_language(),
-        )))
+        )) + "\n" + translate(COMPARISON_NOTE, current_language())
+            + ("\n" + translate(SPEED_NOTE, current_language()) if caption == "速度指数" else ""))
 
     def apply_compact(self, compact: bool):
         self._caption.setMinimumWidth(42 if compact else 48)
@@ -2410,7 +2450,10 @@ class ModelCard(QFrame):
         summary_row = QHBoxLayout()
         summary_row.setContentsMargins(0, 0, 0, 0)
         summary_row.setSpacing(7)
-        self.summary_label = ElideLabel(model_scene(model))
+        self.summary_label = QLabel(model_scene(model))
+        self.summary_label.setWordWrap(True)
+        self.summary_label.setMinimumWidth(0)
+        self.summary_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.summary_label.setObjectName("workshopMuted")
         summary_row.addWidget(self.summary_label, 1)
         text.addLayout(summary_row)
@@ -2423,13 +2466,12 @@ class ModelCard(QFrame):
         size_text = _install_size_label(model.size)
         self.size_label = PillLabel(size_text, "workshopSizeBadge")
         self.size_label.setAccessibleName(f"体积 {size_text}")
+        self.size_label.setToolTip(SIZE_NOTE)
         size_row.addWidget(self.size_label, 0, Qt.AlignmentFlag.AlignLeft)
         size_row.addStretch(1)
         meta_stack.addLayout(size_row)
         self.language_pills = []
-        language_profile = _technical_profile(model).get("official", {})
-        language_summary = str(language_profile.get("language_summary") or "").strip()
-        languages = (language_summary,) if language_summary else tuple(getattr(model, "languages", ()))
+        languages = model_task_badges(model)
         for start in range(0, len(languages), 3):
             language_row = QHBoxLayout()
             language_row.setContentsMargins(0, 0, 0, 0)
@@ -2453,15 +2495,16 @@ class ModelCard(QFrame):
         metrics.setSpacing(4)
         self.reference_index_label = QLabel("2ByteASR 参考指数")
         self.reference_index_label.setObjectName("workshopReferenceIndex")
+        self.reference_index_label.setToolTip(COMPARISON_NOTE)
         metrics.addWidget(self.reference_index_label)
         metric_row = QHBoxLayout()
         metric_row.setContentsMargins(0, 0, 0, 0)
         metric_row.setSpacing(18)
         self.accuracy_bar = RatingBar(
-            "准确度", _metric_evidence(model, "accuracy"), label_width=48
+            "转写准确度", _metric_evidence(model, "accuracy"), label_width=72
         )
         self.speed_bar = RatingBar(
-            "速度", _metric_evidence(model, "speed"), label_width=48
+            "速度指数", _metric_evidence(model, "speed"), label_width=64
         )
         metric_row.addWidget(self.accuracy_bar, 1)
         metric_row.addWidget(self.speed_bar, 1)
@@ -2596,6 +2639,8 @@ class ModelCard(QFrame):
         self, role: str, scene: str | None = None, api_model: str | None = None
     ):
         # role 保留给卡片其它语义；评分随「比较场景 + 实际解析型号」变化。
+        scope = model_metric_scene(self.model, scene or _DEFAULT_BENCHMARK_SCENE)
+        self.reference_index_label.setText("2ByteASR 参考指数 · " + _benchmark_scene_label(scope, current_language()))
         self.accuracy_bar.set_evidence(
             _metric_evidence(self.model, "accuracy", role, scene, api_model)
         )
@@ -4045,7 +4090,14 @@ class ModelWorkshopPage(QWidget):
         split = QSplitter(Qt.Orientation.Horizontal)
         split.setChildrenCollapsible(False)
         split.addWidget(self._build_content())
-        split.addWidget(self._build_detail())
+        detail_scroll = QScrollArea()
+        detail_scroll.setWidgetResizable(True)
+        detail_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        detail_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        detail_scroll.setMinimumWidth(360)
+        detail_scroll.setMaximumWidth(400)
+        detail_scroll.setWidget(self._build_detail())
+        split.addWidget(detail_scroll)
         split.setStretchFactor(0, 1)
         split.setStretchFactor(1, 0)
         # Initial sizes give list room and lock detail ~360px; user resize of splitter is allowed but model switch won't push.
@@ -4404,9 +4456,23 @@ class ModelWorkshopPage(QWidget):
         self.detail_description.setWordWrap(True)
         self.detail_description.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.detail_description)
+        self.detail_task = QLabel()
+        self.detail_task.setObjectName("workshopMuted")
+        self.detail_task.setWordWrap(True)
+        self.detail_task.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.detail_task)
+        workflow_title = QLabel("工作方式")
+        workflow_title.setObjectName("workshopSection")
+        layout.addWidget(workflow_title)
+        self.detail_workflow = QLabel()
+        self.detail_workflow.setObjectName("workshopMuted")
+        self.detail_workflow.setWordWrap(True)
+        self.detail_workflow.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        layout.addWidget(self.detail_workflow)
         layout.addSpacing(2)
         self.install_size_card = QLabel()
         self.install_size_card.setObjectName("workshopInstallSizeCard")
+        self.install_size_card.setToolTip(SIZE_NOTE)
         self.install_size_card.setWordWrap(True)
         self.install_size_card.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         layout.addWidget(self.install_size_card)
@@ -4423,9 +4489,10 @@ class ModelWorkshopPage(QWidget):
         layout.addSpacing(6)
         self.detail_metric_section = QLabel("2ByteASR 参考指数")
         self.detail_metric_section.setObjectName("workshopSection")
+        self.detail_metric_section.setToolTip(COMPARISON_NOTE)
         layout.addWidget(self.detail_metric_section)
         self.capability_rows: list[RatingBar] = []
-        for label in ("准确度", "速度"):
+        for label in ("转写准确度", "速度指数"):
             bar = RatingBar(
                 label,
                 {"available": False, "value": "—", "note": "读取官方资料"},
@@ -5016,7 +5083,8 @@ class ModelWorkshopPage(QWidget):
                 self.browser_role, self._benchmark_scene, self._api_model_for(model)
             )
             haystack = " ".join(
-                (model.name, model_scene(model), model.mode, model.proof, model.description)
+                (model.name, model_scene(model), model.mode, model.proof, model.description,
+                 " ".join(model_task_badges(model)))
             ).casefold()
             show = (
                 self.browser_role in _browser_groups(model)
@@ -5084,9 +5152,9 @@ class ModelWorkshopPage(QWidget):
             f"{translate(size_heading, language)}\n"
             f"{translate(size_value, language)}"
         )
-        profile = _technical_profile(model)
-        description = str(profile.get("purpose") or model.summary)
-        self.detail_description.setText(translate(description, language))
+        self.detail_description.setText(model_scene(model))
+        self.detail_task.setText(" · ".join(model_task_badges(model)))
+        self.detail_workflow.setText(model_workflow(model))
         is_rec = bool(getattr(model, "recommended", False))
         self.detail_rec_note.setVisible(is_rec)
         self.detail_rec_reason.setVisible(is_rec)
@@ -5110,7 +5178,7 @@ class ModelWorkshopPage(QWidget):
         self.detail_metric_section.setText(
             translate("2ByteASR 参考指数", language)
             + " · "
-            + _benchmark_scene_label(self._benchmark_scene, language)
+            + _benchmark_scene_label(model_metric_scene(model, self._benchmark_scene), language)
         )
         for bar, evidence in zip(self.capability_rows, detail_evidence):
             bar.set_evidence(evidence)

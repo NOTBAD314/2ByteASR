@@ -139,6 +139,42 @@ class StudioCanvasEditMixin:
             return
         layout.addWidget(video, 0, 0)
 
+    def _edit_subtitle_at_playhead(self) -> None:
+        """Resolve E against the project clock, never a stale list selection."""
+        if not self.project:
+            return
+        if self._review_mode or getattr(self, "_canvas_editor", None) is not None:
+            self._begin_canvas_inline_edit()
+            return
+        snapshot = self.video.playback_position_snapshot()
+        position = round(snapshot.presentation_media_ms)
+        if not snapshot.paused:
+            self.video.set_paused(True)
+            self._sync_play_button(True)
+        from .studio_runtime_state import state_for
+
+        timeline = self.timeline
+        hidden = getattr(timeline, "hidden_speakers", set())
+        locked = getattr(timeline, "locked_speakers", set())
+        candidates = [cue for cue in state_for(self.project).cues_at(position)
+                      if cue.speaker_id not in hidden
+                      and getattr(self, "_subtitle_track_visibility", {}).get(cue.speaker_id, True)]
+        if not candidates:
+            self.save_state.setText("当前播放头没有字幕")
+            return
+        header = getattr(timeline, "selected_track_header", None)
+        speaker = header[1] if header and header[0] == "subtitle" else ""
+        selected = next((cue for cue in candidates if cue.id == self.selected_cue_id), None)
+        # At overlaps prefer the explicitly selected subtitle track, then an
+        # already active selection, then the stable sequence index order.
+        cue = next((cue for cue in candidates if cue.speaker_id == speaker), None)
+        cue = cue or selected or candidates[0]
+        if cue.speaker_id in locked:
+            self.save_state.setText("轨道已锁定，请先解锁")
+            return
+        self.select_cue(cue.id)
+        self._begin_canvas_inline_edit()
+
     def _begin_canvas_inline_edit(self) -> None:
         started = perf_counter()
         if not self.project or not self.selected_cue_id:

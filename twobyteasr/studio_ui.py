@@ -1234,7 +1234,7 @@ class SubtitleStudioPage(
         ):
             self._select_all_timeline_cues()
             return True
-        if sequence in {"E", "e"} and self.project and self.selected_cue_id:
+        if sequence in {"E", "e"} and self.project:
             self._studio_trace(
                 "KEY_E",
                 key="E",
@@ -1243,7 +1243,7 @@ class SubtitleStudioPage(
                 selected_cue=self.selected_cue_id,
                 review_mode=self._review_mode,
             )
-            self._begin_canvas_inline_edit()
+            self._edit_subtitle_at_playhead()
             return True
         command_id = self._shortcut_lookup.get(sequence)
         in_review = bool(self._review_mode)

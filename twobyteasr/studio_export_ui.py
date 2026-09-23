@@ -1758,6 +1758,7 @@ class StudioExportWorkspace(QWidget):
             range_end=(start or 0.0) + effective_duration, codec=settings.codec, encoder=settings.encoder,
         )
         self._last_job, self._running, self._started_at = job, True, time.monotonic()
+        self._completion_notified = False
         job.completion_metadata.clear()
         job.completion_metadata['requested_started_monotonic'] = self._started_at
         self._has_composition_stage = False
@@ -2008,6 +2009,15 @@ class StudioExportWorkspace(QWidget):
         self.pages.setCurrentWidget(self.success_page)
         panel.play.setFocus()
         self._export_trace("success_page_shown", {"output": str(output)})
+        if not getattr(self, "_completion_notified", False):
+            self._completion_notified = True
+            from .export_notification import notify_export_completed
+            try:
+                notify_export_completed(self, output)
+            except Exception as exc:
+                # OS notification failure must not turn a published video into
+                # an export failure or hide its completion receipt.
+                self._export_trace("completion_notification_failed", {"error": str(exc)})
 
     def _open_success_video(self) -> None:
         output = getattr(self, "_success_output", None)
