@@ -1200,29 +1200,8 @@ class StudioAdvancedFlowMixin:
                     cue_id=cue.id,
                     html_key=getattr(self._web_live_worker, "html_key", ""),
                 )
-                # 二十四轮：冷 cue 预热期（live_set 重载 1-2s + 条带录制）先发
-                # LIVE 镜像垫底——原生 ASS 已被压制，什么都不发就是"应用/seek 后
-                # 字幕消失"的空白窗口；条带种子帧一到 web_live 自然接管。
-                # 每个条带键只垫一次（逐 tick 重发会与 ownership 重判互相触发）。
-                worker = getattr(self, "_web_live_worker", None)
-                if worker is not None:
-                    from .live_web_preview import GLOBAL_WEB_STRIP_STORE as _strip_store
-
-                    if (
-                        not _strip_store.is_complete(worker.strip_key)
-                        and not self._web_live_is_fresh()
-                        and getattr(self, "_web_live_mirror_key", "") != worker.strip_key
-                    ):
-                        self._web_live_mirror_key = worker.strip_key
-                        try:
-                            mirror_identity = self._advanced_preview_cache.identity(
-                                snapshot, relative_ms=relative_ms,
-                                width=preview_width, height=preview_height,
-                                job_kind="production",
-                            )
-                            self._publish_advanced_live(snapshot, mirror_identity)
-                        except Exception:
-                            pass
+                # Keep preloading, but wait hidden for actual authored pixels.
+                # A Qt text mirror here would flash the ordinary caption first.
                 return
             self._stop_web_live_preview("breaker_open")
         diagnostic_mode = os.environ.get("TWOBYTEASR_R31_STROKE_PROBE", "") == "1"
