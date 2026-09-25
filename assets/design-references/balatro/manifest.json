@@ -1,0 +1,128 @@
+{
+  "version": "balatro-reference-1",
+  "sampled_at": "2026-09-25",
+  "reviewer": "Astra / actual pixels inspected",
+  "primary_source": "https://www.playbalatro.com/press-kit/",
+  "categories": [
+    "joker",
+    "legendary",
+    "card_detail",
+    "chips_mult",
+    "rarity_sticker",
+    "foil",
+    "panels_buttons"
+  ],
+  "sources": [
+    {
+      "file": "Jokers.png",
+      "url": "https://www.playbalatro.com/press-kit/Screenshots/Jokers.png",
+      "sha256": "619e3ac06e09413020688f77b022f46b9953b87ac1f7e02f6ce5d666cf3d2bb6",
+      "bytes": 867507
+    },
+    {
+      "file": "Balatro_ui_3840x2160_1.png",
+      "url": "https://www.playbalatro.com/press-kit/Screenshots/Balatro_ui_3840x2160_1.png",
+      "sha256": "0de004348d4ef5e35d2ab1c9751e3896f4bf3f2af67e141a68b8211970318a06",
+      "bytes": 2039113
+    },
+    {
+      "file": "Balatro_ui_3840x2160_2.png",
+      "url": "https://www.playbalatro.com/press-kit/Screenshots/Balatro_ui_3840x2160_2.png",
+      "sha256": "e53d61f9c36c44ab5009b41c6e4f3a6477a9d7da5fb3c46d803fbc434676b2ae",
+      "bytes": 1431759
+    },
+    {
+      "file": "Balatro_ui_3840x2160_3.png",
+      "url": "https://www.playbalatro.com/press-kit/Screenshots/Balatro_ui_3840x2160_3.png",
+      "sha256": "7709c53742fb658df6d10d5cf9c7b619fa5976accc715f314f8ff18f699aa674",
+      "bytes": 907185
+    },
+    {
+      "file": "Hand Levels.png",
+      "url": "https://www.playbalatro.com/press-kit/Screenshots/Hand%20Levels.png",
+      "sha256": "35c67c4d77762e644d88352e1039d6c322250a17bca62dcc131d018626cfa453",
+      "bytes": 215930
+    },
+    {
+      "file": "legendary-canio.jpg",
+      "url": "https://static0.cbrimages.com/wordpress/wp-content/uploads/2024/11/balatro-canio-joker.jpg?q=49&fit=contain&w=1200&h=600&dpr=2",
+      "sha256": "38946a035f404feff1e25c90761faba0676eef73d0d7f0c127901e7caa1ab032"
+    }
+  ],
+  "atlas": {
+    "file": "reference-atlas.jpg",
+    "sha256": "ccb65f5385dae5fd4032a716d16bea695eb9bdb55dcc6dbaacef651c8567f601",
+    "tiles": [
+      {
+        "label": "01 EFFECT / RARITY",
+        "source": "legendary-canio.jpg",
+        "crop_normalized": [
+          0,
+          0,
+          0.6,
+          1
+        ]
+      },
+      {
+        "label": "02 CHIPS / MULT",
+        "source": "Balatro_ui_3840x2160_3.png",
+        "crop_normalized": [
+          0,
+          0.34,
+          0.25,
+          0.67
+        ]
+      },
+      {
+        "label": "03 FOIL / SEALS",
+        "source": "Balatro_ui_3840x2160_1.png",
+        "crop_normalized": [
+          0.65,
+          0.16,
+          0.94,
+          0.83
+        ]
+      },
+      {
+        "label": "04 JOKER CARD EDGES",
+        "source": "Jokers.png",
+        "crop_normalized": [
+          0.14,
+          0.02,
+          0.58,
+          0.67
+        ]
+      },
+      {
+        "label": "05 PANEL / BUTTONS",
+        "source": "Balatro_ui_3840x2160_2.png",
+        "crop_normalized": [
+          0.255,
+          0.3,
+          0.53,
+          0.65
+        ]
+      },
+      {
+        "label": "06 EFFECT ROWS",
+        "source": "Hand Levels.png",
+        "crop_normalized": [
+          0.18,
+          0.23,
+          0.82,
+          0.58
+        ]
+      }
+    ]
+  },
+  "observations": [
+    "01 Canio详情：厚灰顶栏、奶白正文窗、红X1效果块、紫Legendary脚签；卡面和效果说明分层。",
+    "02 蓝chips与红mult在近黑凹槽中并置，深青灰外壳、粗短阴影、切角边界；颜色承担语义。",
+    "03 卡面可有同心刻纹foil/局部虹彩，红蓝蜡封贴附其表面；反光服从卡面边界，不能全屏霓虹。",
+    "04 Joker卡有白卡边、偏移纸层与印刷大色域；角色只是源图内容，本次字幕仅提取卡边和材料，不复制人物或小卡插图。",
+    "05 商店按钮为红/绿实体块、白字、厚底边，外围双层面板构成清楚框内关系。",
+    "06 效果列表浅灰条目嵌在深底，标题/红蓝效果数值有层次；转译为正文与关键词，而非复制整套游戏UI。"
+  ],
+  "transfer": "概念化UI字幕：卡牌效果框/筹码边纹/封签/字面加工为主角；有意避开角色插图、抽象画和孤立像素小卡。",
+  "rights": "Reference samples only. Balatro screenshots © LocalThunk / Playstack. No official artwork is embedded in generated subtitle themes."
+}
