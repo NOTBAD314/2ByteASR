@@ -102,3 +102,29 @@ def test_legacy_component_source_still_supported():
     assert '.cap-registration' in compose({'version':2})['cueCss']
     with pytest.raises(ValueError,match='不支持'):
         compose({'version':3,'surface':'pixel-joker'})
+
+
+def test_saved_three_directions_survive_current_single_default(tmp_path):
+    from types import SimpleNamespace
+    from twobyteasr.authored_generation import generate_staged,normalize_directions
+    from twobyteasr.caption_creative_pipeline import ThemeLedger
+    from twobyteasr.web_theme import WebThemeDocument
+    directions={'candidates':[]};saved={}
+    for ident,definition in zip('ABC',examples()):
+        directions['candidates'].append(dict(name=ident,design='完整卡牌字幕与边框字面进出场设计',components=definition))
+        theme=WebThemeDocument.from_dict(dict(name=ident,**compose(definition))).to_dict()
+        # This valid saved source must survive even if its component definition
+        # would expand differently under a later version of the vocabulary.
+        theme['cueCss']+='\n.bui-copy{letter-spacing:.025em}'
+        saved[ident]=dict(generated_source=theme)
+    class Client:
+        def complete(self,*a,**kw):raise AssertionError('No provider call on complete saved designs')
+    ledger=ThemeLedger(tmp_path,'Balatro')
+    directions=normalize_directions(directions)
+    result=generate_staged(ledger,Client(),SimpleNamespace(provider='test',model='test'),'saved',
+        {'models':{'ai_design_candidate_count':1,'ai_design_mode':'full','ai_design_max_repair_calls':0}},
+        request_id='restore',retained={'directions':directions,'candidates':saved})
+    assert [c['id'] for c in result.concepts]==list('ABC')
+    for c in result.concepts:
+        assert c.get('technical_status')!='failed'
+        assert c['authored_theme']['cueCss']==saved[c['id']]['generated_source']['cueCss']
