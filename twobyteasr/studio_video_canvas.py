@@ -773,15 +773,22 @@ class MpvCanvas(QFrame):
             details["call_stack"] = "".join(traceback.format_stack(limit=12))
             self._trace_compositor_event("REMOVE_REJECTED", overlay_id, details)
             return False
+        boundary=getattr(self.controller,'_caption_boundary_publisher',None)
+        retired_by_boundary=bool(boundary is not None and details.get('cue_id')
+                                 and not boundary.allows(details['cue_id']))
+        if (retired_by_boundary and self._compositor_overlay_contexts.get(overlay_id,{}).get('cue_id')
+                != details.get('cue_id')):
+            # A late hide for the old cue cannot retire a newer overlay owner.
+            return False
         if self._subtitle_raster_publisher is not None:
             self._subtitle_raster_publisher.revoke(overlay_id)
         if overlay_id not in self._active_compositor_overlays:
             return False
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
         # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
-        boundary=getattr(self.controller,'_caption_boundary_publisher',None)
-        if boundary is not None and details.get('cue_id') and not boundary.allows(details['cue_id']):
-            return False
+        # The boundary thread already owns removal of an expired cue's native
+        # pixels. Still retire its matching GUI bookkeeping, or the native
+        # subtitle debounce believes the old layer exists forever.
         if overlay_id == int(self.ADVANCED_OVERLAY_ID):
             self._web_live_epoch += 1
             # 二十八轮：会话门——清场即关会话；迟到帧在 publish 入口被拒，
@@ -790,7 +797,7 @@ class MpvCanvas(QFrame):
         if overlay_id in (int(self.VIDEO_OVERLAY_ID), int(self.VIDEO_TRANSFORM_OVERLAY_ID)):
             # 双轨轮：作废视频异步通道的在途帧（同 web-live 语义）。
             self._video_overlay_epoch += 1
-        if self.controller and self.controller.running:
+        if self.controller and self.controller.running and not retired_by_boundary:
             try:
                 post = getattr(self.controller, "post_remove_overlay", None)
                 extra={'cue_id':details.get('cue_id')} if boundary is not None else {}

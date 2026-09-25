@@ -128,3 +128,28 @@ def test_subject_zoom_can_inspect_native_pixels(app,tmp_path):
     slider.setValue(50)
     assert dialog.findChild(QScrollArea).widget().pixmap().width()==200
     dialog.close()
+
+
+def test_boundary_retirement_releases_native_debounce_without_removing_next_overlay(app):
+    from twobyteasr.studio_video_canvas import MpvCanvas
+    calls=[]
+    controller=SimpleNamespace(running=True,_caption_boundary_publisher=SimpleNamespace(allows=lambda cue:cue=='next'),
+        post_set_subtitle_visible=lambda visible:calls.append(('native',visible)) or True,
+        post_remove_overlay=lambda *a,**k:calls.append(('remove',a)) or True)
+    canvas=MpvCanvas();canvas.controller=controller
+    slot=canvas.ADVANCED_OVERLAY_ID
+    canvas._active_compositor_overlays.add(slot)
+    canvas._compositor_overlay_contexts[slot]={'cue_id':'old','cue_active':False}
+    canvas._web_live_overlay_active=True
+    try:
+        assert canvas.remove_compositor_overlay(slot,context={'cue_id':'old','cue_active':False})
+        canvas.set_native_subtitle_visible(True)
+        assert calls==[('native',True)]
+        assert slot not in canvas._active_compositor_overlays
+        assert not canvas._web_live_overlay_active
+        # A late hide from the old cue must not erase the new cue's local state.
+        canvas._active_compositor_overlays.add(slot)
+        canvas._compositor_overlay_contexts[slot]={'cue_id':'next','cue_active':False}
+        assert not canvas.remove_compositor_overlay(slot,context={'cue_id':'old','cue_active':False})
+        assert canvas._compositor_overlay_contexts[slot]['cue_id']=='next'
+    finally:canvas.controller=None;canvas.close()
