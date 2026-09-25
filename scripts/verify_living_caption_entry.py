@@ -15,7 +15,7 @@ ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT))
 
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--exe',type=Path);parser.add_argument('--fault',choices=('zero','half','motion'),default='zero')
+    parser.add_argument('--exe',type=Path);parser.add_argument('--fault',choices=('zero','half','motion','twice'),default='zero')
     parser.add_argument('--game-frame',type=Path)
     args=parser.parse_args();out=args.output.resolve()
     if not out.is_relative_to(ROOT/'tmp') or out.exists():raise ValueError('Use fresh tmp output')
@@ -42,10 +42,10 @@ def main():
                 text=json.dumps({'candidates':[{'name':'CRT · 通电提示','design':'青绿电子屏，紫稀有封签，扫描持续贯穿阅读期，字框轻微浮动；扫描线展开通电，标签后锁，文字失活后屏幕收线熄灭。'}]},ensure_ascii=False);kind='direction'
             else:
                 protocol,marker=matches[-1];implementations[0]+=1
-                if implementations[0]==1:
+                if implementations[0]==1 or args.fault=='twice' and implementations[0]==2:
                     original[0]=from_theme(theme,'fixture').replace(token('fixture'),marker)
                     cut[0]=original[0].index('bui-stock')+5
-                    if args.fault=='zero':text='';finish='length'
+                    if args.fault in {'zero','twice'}:text='';finish='length'
                     elif args.fault=='half':text=original[0][:cut[0]];finish='length'
                     else:
                         parts,_=unframe(from_theme(theme,'fixture'),'fixture')
@@ -80,11 +80,14 @@ def main():
         '--cue-text','这种就属于是点了自动战斗','--prompt','CRT游戏提示框：持续扫描、颗粒、局部wiggle。通电、锁定、收线熄灭。',
         '--cue-seconds','3','--timeout','900']
     if args.exe:sys.argv+=['--exe',str(args.exe)]
+    if args.fault=='twice':sys.argv+=['--recover-candidate','A']
+    if args.fault=='motion':sys.argv+=['--rebuild-preview']
     sys.argv+=['--game-frame',str(args.game_frame)] if args.game_frame else ['--game-scene']
     try:
         from verify_normal_ai_entry import main as verify
         result=verify()
-        if len(calls)!=3 or [c['kind'] for c in calls]!=['direction','injected_'+args.fault,'recovered_implementation']:
+        expected=['direction']+['injected_'+args.fault]*(2 if args.fault=='twice' else 1)+['recovered_implementation']
+        if [c['kind'] for c in calls]!=expected:
             raise AssertionError('Expected exactly direction + fault + one recovery')
         return result
     finally:server.shutdown()
