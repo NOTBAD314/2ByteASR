@@ -143,12 +143,14 @@ class StudioAssFlowMixin:
             self._revision_store = StudioRevisionStore(self.project)
         revision = self._revision_store.render
         hidden: set[str] = set()
-        # 2026-09-18（P0 回归修复）：advanced(remotion) 路由的 cue 不再从
-        # live ASS 编译中剔除。它们常驻 native 轨作为 LIVE 近似兜底——
-        # web/advanced 帧未就绪或 worker 失败时由 libass 立即显示，帧就绪
-        # 后所有权层按既有换轨安全隐藏 native。此前剔除使 ass_event_count
-        # 恒为 0，预设全项目应用后每条 cue 只能等逐条 web 发布，迟到/失败
-        # 即"其它字幕消失、只有当前 cue 可见"（真机 3839 cue 工程实录）。
+        # Authored cues have no ordinary ASS stand-in. Filtering the timed
+        # events also closes the PTS/GUI-tick race at adjacent cue boundaries.
+        # Preparation still warms the actual theme before its first frame.
+        recipes=thaw_json(revision.style_recipes)
+        for cue in revision.cues:
+            payload=recipe_payload_for_style(recipes,cue.style_id)
+            if payload and (payload.get('webTheme') or payload.get('engine')=='remotion' or route_recipe(payload).engine=='remotion'):
+                hidden.add(cue.id)
         # A subtitle-track eye action is a render-state change, not merely a
         # timeline decoration. Remove cues from the generated ASS revision so
         # native libass cannot keep painting a hidden speaker while the global
@@ -168,7 +170,7 @@ class StudioAssFlowMixin:
                 if cue.speaker_id in hidden_speakers
             )
         for cue_id in sorted(hidden - self._advanced_ass_hidden):
-            self._studio_trace("ASS_ADVANCED_SUPPRESS", cue_id=cue_id, reason="speaker_hidden")
+            self._studio_trace("ASS_ADVANCED_SUPPRESS", cue_id=cue_id, reason="authored_or_speaker_hidden")
         for cue_id in sorted(self._advanced_ass_hidden - hidden):
             self._studio_trace("ASS_NATIVE_RESTORE", cue_id=cue_id, reason="speaker_restored")
         self._advanced_ass_hidden = set(hidden)

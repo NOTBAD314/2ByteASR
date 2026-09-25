@@ -169,6 +169,9 @@ class SceneRasterizer:
                 if prepared.preview_error:
                     row.update(status='fallback', error=prepared.preview_error)
             except Exception as exc:
+                if prepared.web or prepared.route.engine=='remotion':
+                    row.update(status='failed',error=f'{type(exc).__name__}: {exc}',hidden_until_ready=True)
+                    continue
                 row.update(status='fallback', error=f'{type(exc).__name__}: {exc}')
                 try:
                     basic = replace(snapshot, style_recipe={}, motion_recipe={'mode':'none'},
@@ -424,7 +427,7 @@ class CaptionScene(QObject):
             else:
                 page.video.remove_compositor_overlay(page.video.ADVANCED_OVERLAY_ID, force=True)
                 page.video.set_native_subtitle_visible(True)
-                page.save_state.setText('字幕合成暂不可用 · 使用基础预览')
+                page.save_state.setText('字幕合成暂不可用 · 特效字幕等待恢复')
             return
         cues = active_cues(page, page._caption_sample_ms())
         if tuple(c.id for c in cues) != token[4]:

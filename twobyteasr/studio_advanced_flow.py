@@ -908,7 +908,9 @@ class StudioAdvancedFlowMixin:
         snapshot,
         identity: AdvancedPreviewIdentity,
     ) -> float:
-        """Publish canonical Qt LIVE pixels before fidelity work can start."""
+        """Publish Qt-capable recipes; HTML must wait for its actual pixels."""
+        if snapshot.style_recipe.get('webTheme'):
+            return 0.0
         started = perf_counter()
         dpr = float(self.advanced_cue_overlay.devicePixelRatioF() or 1.0)
         overlay_rect = QRect()
@@ -1030,6 +1032,9 @@ class StudioAdvancedFlowMixin:
         self, pixmap: QPixmap, snapshot, identity, live_key: str,
         memory_hit: bool, elapsed_ms: float,
     ) -> float:
+        # Reject already queued Qt mirrors too (cold load/seek/style edits).
+        if snapshot.style_recipe.get('webTheme'):
+            return elapsed_ms
         if getattr(getattr(self, '_caption_scene', None), 'active', False):
             return elapsed_ms
         active_snapshot = (getattr(self, "_web_live_snapshot", None)
@@ -2319,6 +2324,9 @@ class StudioAdvancedFlowMixin:
             and current_snapshot
             and not source.isNull()
             and not canvas._base_rect.isEmpty()
+            and (not payload.get('webTheme') or (
+                getattr(self,'_advanced_canvas_source_kind','') in {'web_live','fidelity'}
+                and live_snapshot.style_recipe.get('webTheme')))
         )
         canvas_should_show = bool(
             (advanced or compositor_promotion or audio_only_promotion)
@@ -2347,14 +2355,9 @@ class StudioAdvancedFlowMixin:
             # （用户实测"特效字幕结束后下一条普通字幕直接消失"）。
             and (audio_cue_inside or audio_only_promotion)
             and page_ready
-            # 2026-09-18（P0 回归修复）：advanced cue 的 web 帧未就绪/失败时
-            # 兜底到 NATIVE——live ASS 轨现在常驻全部 cue（LIVE 近似），不再
-            # 让播头字幕整段空白；帧就绪后上方 canvas_should_show 分支接管，
-            # 并按既有换轨安全（overlay 先撤、native 再恢复）隐藏 native。
-            and (
-                not advanced
-                or (advanced and not canvas_should_show and not compositor_promotion)
-            )
+            # Until authored pixels are ready, leave this cue hidden. A native
+            # stand-in is visibly a different subtitle even for a single frame.
+            and not advanced
             and not audio_only_promotion
         ):
             desired_owner = VisualOwner.NATIVE

@@ -49,8 +49,10 @@ def basic_caption(project, cue_id, width, height, error):
     """Readable, ephemeral fallback; never rewrites the authored project."""
     from .studio_project import SubtitleProject, StudioCue, SubtitleStyle
     from .visual_snapshot import build_visual_cue_snapshot
-    from .style_recipe import RecipeRoute
+    from .style_recipe import RecipeRoute, recipe_payload_for_style, route_recipe
     cue = next(c for c in project.cues if c.id == cue_id)
+    payload=recipe_payload_for_style(project.style_recipes,cue.style_id)
+    if payload and (payload.get('webTheme') or payload.get('engine')=='remotion' or route_recipe(payload).engine=='remotion'):return None
     basic = SubtitleProject(media=project.media, render_settings=dict(project.render_settings),
         styles=[SubtitleStyle('preview-fallback', '基础预览')],
         cues=[StudioCue(cue.id, cue.start_ms, cue.end_ms, cue.text, cue.speaker_id, 'preview-fallback')])
