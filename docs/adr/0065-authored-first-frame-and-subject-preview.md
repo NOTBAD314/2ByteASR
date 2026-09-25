@@ -20,4 +20,4 @@ Web 特效 cue 只能发布该作品的真实 HTML 像素。等待、预热、�
 
 ## 验证
 
-见 [执行计划](../exec-plans/active/2026-09-25-subject-preview-ice-material.md)。检验 ASS 事件、每次原生可见性请求、Qt镜像拒绝、实际主题像素、相邻普通句，以及候选/保存重开/导出；不以少量静帧代替完整动画或用户审美认可。
+见 [完成计划](../exec-plans/completed/2026-09-25-subject-preview-ice-material.md)。检验 ASS 事件、每次原生可见性请求、Qt镜像拒绝、实际主题像素、相邻普通句，以及候选/保存重开/导出；不以少量静帧代替完整动画或用户审美认可。
