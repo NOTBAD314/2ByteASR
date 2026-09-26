@@ -282,3 +282,10 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 - `scripts/verify_release_blocker_candidate.py --exe <独立候选EXE> --output tmp/<新目录>`：正常冻结入口、固定15门、正常close_ready退出。源码模式省略exe。此路径强制offscreen，不是桌面验收。
 
 准确身份、原始失败、基线失败与开放门见 [本轮计划](exec-plans/active/2026-09-23-release-blocker-fixes.md)。脚本会覆盖其隔离输出，务必选择新的tmp目录；不对真实工程/配置运行。
+
+## 2026-09-26 日常Noita与归档清理验收
+
+`verify_normal_ai_entry.py --workbench-ledger <候选记录.json> --import-theme <theme.html>` 可将本地已保存三候选复制到隔离验收目录，通过真实工作台选择/采用，再沿普通编辑、保存重开和导出流程检查；模型调用为0，不冒充远端供应商测试。用 `--isolated-desktop` 和新空的 `--output tmp/...`，保留settings/call-budget隔离边界。
+
+本轮候选与日常根入口各51项、清理后43项通过；实际6秒720p/180帧成片完整解码无错。Build Truth在独立包、提升后、清理后均0差异（863/852/456/7）。证据：`tmp/daily-noita-20260926`，归档/恢复/源校验回执：`archive/2026-09-26-daily-noita-cleanup`。`deletion.json`含首轮锁定失败，需结合`residues.json`和最终`cleanup-summary.json`；不能仅看初轮退出码判断收尾状态。
+

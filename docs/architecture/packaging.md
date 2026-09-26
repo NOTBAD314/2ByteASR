@@ -158,3 +158,12 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 本轮最终换入dist/2ByteASR，生产935b15a，SourceSHA 8248e726…574f35a，EXE SHA e919d107…72f31e80。旧86ada35与中间d83265c整包保存在dist/before-ai-design-20260920-86ada35和dist/before-ai-design-20260920-d83265c。698源码输入、687原文件、370嵌入模块、1spec、4资源零差异；安装后哈希及两次实际进程内身份均通过。新增authored_generation/authored_preview/theme_persistence/saved_theme_tasks随常规模块收集，研究项目代码与资产不入包。
 
 根C#启动器异步启动payload并退出，child工作目录是安装目录；隔离验收通过TWOBYTEASR_INVOKER_CWD找回仓库tmp，仍核验所有写入位于隔离数据根。verify_normal_ai_entry等待实际子进程的completed结果及aboutToQuit标记，不能以启动器exit0或中间结果代替验收。窗口提前关闭视为未完成并保留已有记录。d83265c完成第三轮真实生成，但审查期间选择失败；935b15a从根入口零模型调用恢复第三轮已保存稿，完整动画/采用/保存重开/六秒导出45+7门通过。最终构建没有重新从空需求生成三稿；这一证据边界和原失败保留在活动计划。1bbbf38候选构建期输入变化导致Build Truth失败，未部署。
+
+## 2026-09-26 Noita r3 日常提升
+
+日常根启动器保持原路由，整体运行包为 `dist/2ByteASR`（`noita-focus-daily-20260926`）。从工作区实际源构建，保留 dirty/source SHA 身份，不能只根据提交SHA推断包内容。Build Truth覆盖863输入/852原文件/456编译模块/7主题资源且零差异；候选包及根启动器各两进程51项通过，3候选真实采用、保存重开与生产导出可用。旧运行包完整移至 `archive/2026-09-26-daily-noita-cleanup/daily-before-20260926`；原reports内容复制校验后保留在原日常路径。
+
+历史dist/tmp清理采用内容去重ZIP卷和路径/哈希SQLite清单；独立解压SHA校验后才删除原件。重解析点只记录/解除链接，不进入目标。用户配置实际引用的GIMP工具和当前示例保留；历史文档中旧dist/tmp路径可通过归档README按原前缀恢复。
+
+最终清理：451个计划项移除，dist/tmp保留4.26GiB；归档5卷14.24GiB，137,552份唯一内容，完整CRC/SHA及原件集合核验无差异。首轮因字体锁导致的剩余目录经逐文件继续清理，13个锁定字体残余目录移至归档locked-residue，不改变Windows字体服务。用户配置中的所有现存引用继续可达。清理后原根入口43项UI、生产成片全解码及Build Truth再次通过。回退与历史路径恢复见归档README，原清理失败/续作记录不覆盖。
+
