@@ -266,7 +266,9 @@ class StudioAdvancedFlowMixin:
         # A full-stage animated page needs a bounded LIVE raster even on a
         # high-DPI display. Scale the whole composition, never crop its stage.
         # Exact stills and export keep their requested output resolution.
-        pixel_budget = 960 * 540
+        quality_control = getattr(self,'advanced_preview_quality',None)
+        quality = str(quality_control.currentData() or 'auto') if quality_control is not None else 'auto'
+        pixel_budget = {'draft':640*360,'high':1280*720}.get(quality,960*540)
         if viewport[0] * viewport[1] > pixel_budget:
             scale = (pixel_budget / (viewport[0] * viewport[1])) ** .5
             viewport = (max(1, round(viewport[0]*scale)), max(1, round(viewport[1]*scale)))
@@ -283,7 +285,7 @@ class StudioAdvancedFlowMixin:
         # 内容没变就只保活，不重配。
         config_key = (
             f"{cue.id}:{self._caption_snapshot_hash(snapshot)}"
-            f":{duration_seconds:.3f}:{speaker}:{viewport}"
+            f":{duration_seconds:.3f}:{speaker}:{viewport}:{quality}"
         )
         existing = getattr(self, "_web_live_worker", None)
         if (
@@ -296,7 +298,7 @@ class StudioAdvancedFlowMixin:
             return True
         worker = getattr(self, "_web_live_worker", None)
         bridge = getattr(self, "_web_live_bridge", None)
-        if worker is None or bridge is None or not worker.running or (worker._width,worker._height)!=viewport:
+        if worker is None or bridge is None or not worker.running or (worker._width,worker._height)!=viewport or getattr(worker,'_quality','full')!=quality:
             if worker is not None:
                 worker.stop()
             from .live_web_preview import LiveWebPreviewWorker
@@ -310,6 +312,7 @@ class StudioAdvancedFlowMixin:
                 time_provider=self._web_live_time_provider(),
                 width=viewport[0],height=viewport[1],
                 name="web-live-video-layer",
+                proxy_cache=True,quality=quality,
             )
             worker.frame_ready.connect(bridge.frame.emit)
             worker.failed.connect(bridge.failed.emit)

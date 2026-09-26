@@ -282,13 +282,13 @@ class StudioStyleController:
         page.advanced_preview_quality = StudioComboBox()
         for label, value in (
             ("自动", "auto"),
-            ("草稿 640", "draft"),
-            ("均衡 960", "balanced"),
-            ("高质量 1280", "high"),
+            ("草稿 · 主体 640", "draft"),
+            ("标准 · 核心效果 960", "balanced"),
+            ("完整 · 全效果 1280", "high"),
         ):
             page.advanced_preview_quality.addItem(label, value)
         page.advanced_preview_quality.setToolTip(
-            "仅影响 Studio 实时代理预览：草稿最快、高质量最清晰（渲染更慢），自动按预览面板大小与 DPR 选择。最终导出始终使用正式渲染器。"
+            "仅影响预览。Noita 草稿关闭火星和细纹，标准保留核心炼金层，完整显示全部；采用后后台生成透明缓存，准备好后播放自动使用。文字/样式/时间/位置变化会重新生成，原 HTML 和最终导出保留完整效果。"
         )
         page.advanced_preview_quality.currentIndexChanged.connect(page._advanced_preview_quality_changed)
         preview_controls.addWidget(page.advanced_preview_quality, 1)

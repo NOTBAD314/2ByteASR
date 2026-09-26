@@ -39,6 +39,7 @@ class WebPreviewConfiguration:
     duration: float
     placement: dict
     explicit_motion: bool
+    proxy_safe: bool = False
 
 
 @lru_cache(maxsize=8)
@@ -59,7 +60,7 @@ def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., plac
     theme_key = hashlib.sha1(serialized.encode('utf8')).hexdigest()[:16]
     strip_key = _strip_key_for(theme_key, json.dumps([text,speaker,round(duration,3),placement], ensure_ascii=False, sort_keys=True))
     return WebPreviewConfiguration(_compiled_theme_page(serialized),theme_key,strip_key,text,speaker,duration,
-        placement,bool(theme.get('motionSpec')))
+        placement,bool(theme.get('motionSpec')),not bool(str(theme.get('stageHtml','')).strip() or str(theme.get('stageCss','')).strip()))
 
 
 def document_theme_digest(theme: Mapping[str, Any]) -> dict[str, Any]:
@@ -308,6 +309,8 @@ class LiveWebPreviewWorker(QObject):
         width: int = 1280,
         height: int = 720,
         name: str = "live-web-preview",
+        proxy_cache: bool = False,
+        quality: str = "full",
         parent: QObject | None = None,
     ) -> None:
         super().__init__(parent)
@@ -316,6 +319,10 @@ class LiveWebPreviewWorker(QObject):
         self._width = int(width)
         self._height = int(height)
         self._name = str(name)
+        self._proxy_cache = bool(proxy_cache)
+        self._quality = quality
+        self._proxy_key = None
+        self._proxy_prepared = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._recorder: threading.Thread | None = None
@@ -361,9 +368,17 @@ class LiveWebPreviewWorker(QObject):
             duration_seconds if duration_seconds is not None else (self._loop_seconds or 2.4),placement))
 
     def configure_prepared(self, prepared: WebPreviewConfiguration) -> str:
+        from .caption_proxy import with_quality
+        prepared = with_quality(prepared,self._quality)
+        proxy_key = None
+        if self._proxy_cache:
+            from .caption_proxy import proxy_store
+            proxy_key = proxy_store().ensure(prepared,self._width,self._height,cancel_check=self._stop.is_set)
         html,theme_key,strip_key = prepared.html,prepared.theme_key,prepared.strip_key
         text,speaker,duration,placement = prepared.text,prepared.speaker,prepared.duration,prepared.placement
         with self._html_lock:
+            self._proxy_key = proxy_key
+            self._proxy_prepared = prepared if proxy_key else None
             self._explicit_motion_clock = prepared.explicit_motion
             if self._strip_key != strip_key:
                 self._configuration_generation += 1
@@ -390,6 +405,9 @@ class LiveWebPreviewWorker(QObject):
         return
 
     def warm_prepared(self, prepared) -> None:
+        if self._proxy_cache:
+            from .caption_proxy import proxy_store,with_quality
+            proxy_store().ensure(with_quality(prepared,self._quality),self._width,self._height,cancel_check=self._stop.is_set)
         with self._html_lock:
             if prepared.theme_key != self._theme_key: return
             self._warm_queue = [item for item in self._warm_queue if item['text'] != prepared.text]
@@ -471,10 +489,36 @@ class LiveWebPreviewWorker(QObject):
                     span, dirty = self._strip_span_ms, self._html_dirty
                     placement = dict(self._strip_placement)
                     explicit_motion = self._explicit_motion_clock
+                    proxy_key = self._proxy_key
+                    proxy_prepared = self._proxy_prepared
                 if not content_key:
                     self._stop.wait(.01)
                     continue
                 try:
+                    cue, stage, playing, rate = info
+                    # Ready alpha sequences use the same publication identity/clock guards.
+                    # Exact paused frames and selection geometry continue through HTML.
+                    if playing and proxy_key:
+                        from .caption_proxy import proxy_store
+                        t0 = time.perf_counter()
+                        if t0-getattr(self,'_proxy_retry_at',0)>1:
+                            self._proxy_retry_at=t0
+                            if proxy_store().status(proxy_key)=='missing' and proxy_prepared is not None:
+                                proxy_store().ensure(proxy_prepared,self._width,self._height,cancel_check=self._stop.is_set)
+                        cached = proxy_store().frame_at(proxy_key,cue)
+                        if cached is not None:
+                            png, sampled_ms = cached
+                            if (not self._stop.is_set() and generation == self._configuration_generation
+                                    and info_clock_generation == generation_of_clock()):
+                                token=(content_key,sampled_ms,info_clock_generation)
+                                if token != getattr(self,'_last_proxy_token',None):
+                                    self.frame_ready.emit(WebFrame(png,id(self),content_key,generation,info_clock_generation),sampled_ms,stage-cue+sampled_ms)
+                                    self._last_proxy_token=token
+                                    self._metric('proxy_frame',t0)
+                            applied=None
+                            self._stop.wait(.004)
+                            continue
+                    self._last_proxy_token=None
                     if loaded_content != content_key or dirty:
                         t0 = time.perf_counter()
                         with self._html_lock:
