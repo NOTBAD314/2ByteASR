@@ -25,7 +25,7 @@ def main():
             theme=WebThemeDocument.from_dict(dict(name='Noita · '+title,**compose(dict(version=10,entryEffect=mode,exitEffect=mode)))).to_dict()
             ledger=ThemeLedger(folder/'source','Noita静态保护与像素动作本地验收')
             ledger.value['candidates']=[dict(id=mode,generated_source=theme,generated_source_hash=digest(canonical(theme)))];ledger.save()
-            concept=dict(id=mode,name=theme['name'],composition=title,authored_theme=theme,ledger_path=str(ledger.root/'ledger.json'),creative_version='fixture',provider='local_fixture')
+            concept=dict(id=mode,name=theme['name'],composition=title,authored_theme=theme,ledger_path=str(ledger.root/'ledger.json'),creative_version='fixture',provider='local_fixture',raw_prompt_hash=ledger.value['raw_prompt_hash'],technical_status='passed')
             receipt=render_candidate_preview(concept,folder/'preview',text,progress=lambda msg:print(mode,msg,flush=True))
             # Inspect actual encoded preview PNGs as well as the 30fps proxy.
             # A 24fps short movie ends earlier and previously retained pixels.

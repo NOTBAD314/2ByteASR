@@ -23,6 +23,7 @@ class CandidatePreviewPlayer(QObject):
     def frameCount(self):return self.count
     def currentFrameNumber(self):return self._frame
     def state(self):return self._state
+    def speed(self):return self._speed
     def setCacheMode(self,*unused):pass
     def currentPixmap(self):
         if self._frame not in self.cache:
