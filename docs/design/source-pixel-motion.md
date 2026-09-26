@@ -39,3 +39,5 @@ MotionSpec 2 扩展 `pixels`，其进度轨必须为 `--pixel-progress:0→1`、
 运行 `scripts/verify_pixel_caption.py --output tmp/<新目录>`：生产浏览器验证文字、长短句和1.5/6秒完整片段；检查反向 seek、读态与v8像素相等、最后编码帧 alpha、HTML档案重读、生产PNG代理一致性。
 
 实际 UI 与压制导出另经普通 Studio 入口验证。渲染耗时不是实际呈现帧率；代理调用耗时不是显示器丢帧证据。本地程序产物明确标记 `local_fixture`，不能用来宣称新供应商请求成功。
+
+额外交付启动器检查：示例窗口与4cue/4recipe加载成功；自动退出75秒未结束，测试进程已回收，原因待查。该退出检查未通过，不能用普通UI审计的通过结果替代。

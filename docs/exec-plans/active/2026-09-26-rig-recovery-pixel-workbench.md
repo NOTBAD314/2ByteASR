@@ -60,7 +60,7 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 |最终工作台 headed|`workbench-final/result.json` passed；Windows隔离桌面175%缩放、1120×760/900×640/720×540逻辑尺寸，底部按钮可见、文案不裁、主预览完整、选择/更新/关闭重开保持。最后列表紧凑化与GIF时长修正后再跑通过，截图已直接检查。|
 |完整视频解码|`decode-validation.json`：14段，包括RIG/Noita生产导出及三组主/上下文长短片，ffmpeg全程解码0错误。|
 |性能口径|Noita代理worker更新中位31ms，初次p95 47/max78ms，重开p95 63/max188ms；代理帧工作中位5.73/5.20ms。并非显示器呈现帧率，不声称物理屏幕零掉帧。|
-|交付|`dist/2ByteASR-RIG-Pixel-20260926/index.html`；4组可编辑HTML/JSON、4cue示例工程、独立源码Studio启动器、只播动画，不自动调用AI。项目加载与源档案往返已验证；`launcher-smoke/result.json` 通过，实际交付启动器在隔离桌面打开1个Studio窗口、4cue/4recipe，截图后关闭本次进程；未重新冻结EXE。|
+|交付|`dist/2ByteASR-RIG-Pixel-20260926/index.html`；4组可编辑HTML/JSON、4cue示例工程、独立源码Studio启动器、只播动画，不自动调用AI。项目加载与源档案往返已验证；`launcher-smoke/result.json` 的 startup_passed=true：交付启动器实际打开1个Studio窗口、4cue/4recipe；附加自动退出在75秒内未结束（shutdown_passed=false），测试树已回收，原因未确定，不宣称该启动器退出通过；未重新冻结EXE。|
 |待授权真实请求|`provider-approval/receipt.json`：sent=false、remote_calls=0；完整消息与正文保存，预备脚本强校验消息一致且最多1次。|
 
 扩展回归有3项既有失败：`test_short_theme_loads_distinct_packaged_reference_and_hashes`（已有共享参考哈希）、`test_failed_provider_raw_saved_and_never_local_fallback`（已有Balatro组件schema）、`test_direction_failure_and_overall_budget_never_start_source_requests[292]`（已有自动补全策略）。`check_preexisting.py` 使用本轮修改前 caption_creative_pipeline/authored_generation 再跑，`preexisting-tests.log` 同3项失败，不冒称全套测试通过或顺手改变这些范围。
@@ -71,3 +71,5 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 - 2026-09-26 开始：读取规则、附件与当前链路，定位真实 RIG 目录。
 - 2026-09-26 取证里程碑：实际原始响应、两次恢复和源码入口确认；新证据在 tmp/rig-pixel-20260926。原 RIG 全程预览通过，三种像素关键帧已生成；这不是新的供应商调用或美术认可。
 - 2026-09-26 本地闭环里程碑：103项回归、RIG59/Noita43项实际UI、14段全解码、三组静态一致/时钟/代理验证通过，交付源码候选。ADR0068与架构/项目状态已同步；实际Grok新请求待具体授权，未宣称整轮完成。
+
+- 2026-09-26 检查点：`eba786f`、`21651d2`仅收录可分离差异与新增文件；其余本轮与既存工作的重叠文件仍完整保留工作区，`dist/2ByteASR-RIG-Pixel-20260926/本轮源码检查点.zip`附当前源/基线/独立补丁。附加启动器检查打开4组示例成功，但自动退出超时，已停止重复尝试并明确记为未通过；原RIG与Noita普通两进程审计通过不被用来覆盖此项。
