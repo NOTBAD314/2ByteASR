@@ -15,7 +15,7 @@
 - 共用时钟、可编辑源、PNG 代理和导出；真实渲染/长短句/恢复采用保存重开验证。fixture 与真实供应商分列。
 
 ## Current state
-本地实施及真实窗口/导出闭环已完成，源码候选可运行。用户已明确授权并完成一次真实 grok-4.7 请求尝试：CLI取得模型清单时TLS握手EOF，随后报告回落4.6，应用终止请求；正文0、重试/修复/重做0、费用未知，真实供应商验收未通过。计划保留 active；额外启动器退出超时仍待查。已有大量脏工作，按本轮基线保护；未改用户原记录或日常 EXE。
+源码候选闭环已完成。用户新授权后，DeepSeek deepseek-v4-pro、agy gemini-3.8-flash-high、Grok grok-4.7 各一次真实生成成功，无远端修复/重做/重试。三家返回组件定义，本地展开；24fps短片尾帧缺陷在额外验证中发现并零调用修订，原响应/原展开/本地衍生源分别保留。三组本地动作与三家衍生源实际预览通过；实际来源候选1.5秒普通Studio采用/编辑/保存重开/45帧生产导出43项通过。启动器退出超时已确认是测试脚本向静态QApplication.exec多传self，修正脚本后exit0；产品关闭代码未改。交付r2，保留旧包和用户原记录，未替换日常EXE。既有3项基线失败与物理屏幕帧率边界仍明确列出。
 
 ## Tasks
 - [x] 真实取证、运行身份、基线与回归复现
@@ -24,7 +24,9 @@
 - [x] 参考研究与三种像素能力/契约/代理
 - [x] 本地真实渲染、采用/保存重开/导出、源码候选与交付文档
 - [x] 获得具体外发授权后，执行最多一次真实 Grok 请求并单独记录结果（失败：TLS/模型清单错误，无正文）
-- [ ] 真实供应商成功验收：本次尝试未通过，不能用本地fixture替代
+- [x] 新授权轮三供应商成功验收：各一次真实请求；原始参数输出与本地末帧修订、fixture分别记录
+- [x] 24fps短句末帧/30fps代理与真实来源1.5秒普通UI/生产导出
+- [x] 启动器退出失败取得线程栈，修正验收脚本后正常退出
 
 ## Verification strategy
 所有新验收隔离在 tmp/rig-pixel-20260926，Qt 测试逐文件 offscreen；实际 headed 窗口与渲染另列，不修改系统显示设置。先本地复现，再最少供应商请求；保留原始证据与每轮失败。无凭据/授权则明确阻塞，不拿 fixture 替代。
@@ -40,7 +42,7 @@
 保留现有 source artifact、ledger、MotionSpec、统一 seek 和 PNG 代理；只扩展所需字段/能力。不会依据附件提示词自动外发或改用其他模型。
 
 ## Blockers
-历史：一次真实 Grok 账号验收调用在执行前被自动审批拒绝：尚未明确批准具体外发内容/供应商；可能消耗账号额度。没有调用成功，也没有改用其他通路绕过。现已本地截获完整9449字符正文、0图片附件，交付包的“待授权供应商测试.md/待授权请求正文.txt”可审阅。目标 grok_oauth/grok-4.7，generation=1/repair=0/redo=0；请求内容若不同于本地截获则停止。用户随后明确授权“授权使用grok帐号发送”，审批阻塞已解除。首次正文一致性检查发现临时新增的公开参考段落，零模型调用即停止；复用已批准参考后组装正文逐字相同，派发一次。当前阻塞为实际TLS/模型清单失败；单次尝试预算已使用，不自动再发或改模型。
+本轮范围无未解决阻塞。历史：一次真实Grok调用在具体外发授权前被自动审批拒绝，用户随后明确授权，审批阻塞解除。正文变化保护曾零调用停止，固定已批准参考后派发一次但模型清单TLS失败。该轮预算未自动重试。用户另行授权DeepSeek Pro/Gemini3.8/Grok4.7后新建三份独立记录并成功，不能把两轮合并成自动重试或删除原失败。每家新请求generation=1/repair=0/redo=0，组装请求固定9449字符、无图片附件。
 
 agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见；已停止该次进程，改为直接查看本地真实图像及完整动画。没有声称 agy 审核通过。
 
@@ -52,6 +54,12 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 
 |证据类别|结果与位置|
 |---|---|
+|新授权三家真实生成|`provider-comparison/{deepseek,gemini,grok}`：各dispatch=1、ready=1、原校验错误为空。请求耗时15.125/72.641/49.390s；含原渲染44.109/101.812/79.125s；DeepSeek6440 tokens、agy报告输入18790/输出822（含自身上下文口径）、Grok输入12169/输出3429。Grok报告$0.01546592，其余费用null。agy名称是本机映射，不证明上游Google身份。|
+|本地尾帧修订|三家原展开均在1.5秒24fps第35帧残留；原v9 resolve结束1465ms，末帧1458.33ms。只改resolve start/end，最晚1455ms结束；每家`local-tail-fix/provenance.json`保留原哈希、逐字段差异，新源实际重渲染通过，原文件哈希复核相同。模型文字“法印先熄”与实际法印最后熄有差异，原文保留并向用户说明。|
+|补充本地回归|`full-pixel-24fps-tail/result.json` passed：三组24fps长短片末帧均透明，30fps代理/source相同，v8读态像素相同，正反seek相同；17项pixel/workbench测试通过，包括新增24/30fps结束边界两例。|
+|真实来源短句普通UI|`provider-comparison/short-ui/result.json` passed；来源为实际DeepSeek参数的本地时序衍生源，两进程28+15项，采用/改字/撤销/恢复/保存重开/1.5秒720p30fps45帧生产导出，预算calls=[]、源设置未变。r2交付视频与该导出14段全程解码无错。|
+|启动器退出根因与复验|`launcher-close-diagnostic/thread-stack.txt`定位测试脚本`original_exec(*args)`把绑定self传给静态方法，启动异常进入原生MessageBox，不是产品关闭死锁。仅改脚本为`original_exec()`，`launcher-close-diagnostic-r2`四cue/四recipe打开、清理信号、aboutToQuit、exec0与进程exit0均记录；`ui.py`与此次诊断前文本逐行相同。先前失败记录保留。|
+|r2交付|`dist/2ByteASR-RIG-Pixel-20260926-r2/index.html`，`providers/index.html`为三家选择器/唯一主预览与证据；独立源码Studio、四cue工程、三组动作与RIG编辑源、三家原始请求响应及本地修订源、追加源检查点。HTML链接和工程重开检查通过，旧r1未覆盖。|
 |真实历史供应商 RIG|原任务 `tmp/noita-20260926/user-candidate/local/2ByteASR/SubtitleStudioPreview/logs/theme-drafts/d016c1a55f704497ae4a74e62d31bfda`；`creative/candidates/A/v1` 保留 provider-prompt、provider-original、provider-assembled、timing 与 ledger；`candidate-retries/c599ede57ed741dfaff0f1bd9b15df26`、`5b0783a68050421b90f47ebff9aadc91` 是实际点击后的两次本地失败记录。不是新供应商测试。|
 |精确错误与本地修复|track 0/3/5/24/28 的轨级 transformOrigin；完整 validator 路径和原错误保留在隔离 `rig-local-repair`；本地0次模型归位后严格验证、RIG真实动画及双行文本通过。原 raw SHA 如上，assembled SHA `07aa98322b3140fc38837d5c49ae554dfbf945dd6554ecbea3b7e8faf2d7061e`。|
 |定向回归|`scripts/run_isolated_tests.py`：test_pixel_recovery、test_candidate_workbench、test_authored_generation、test_authored_repair、test_provider_response_framing、test_cli_text_transport、test_motion_wiggle、test_workflow_design_recovery，共103 passed。涵盖乱序/取消、显式恢复不永久锁、未知进度、无效源码立即拒绝、可变GIF帧时长。|
@@ -69,6 +77,9 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 验证过程中两次局部尝试失败均保留：pixel r1缺轨结束映射、r2阅读态原裁剪边界丢失，分别修复后 final通过；RIG UI r1审计复制器重写已哈希的assembled JSON，改为只迁移ledger路径后r2通过，原用户证据未动。
 
 ## Progress
+- 2026-09-26 收口：三家新调用与末帧修订、本地三组动作、真实来源短句普通UI43项、14段交付视频解码通过。启动器问题依据线程栈修正验收脚本，产品关闭代码未改。验收标准逐项核对，源码r2交付；不把模型组件定义描述为新HTML，不代签用户美术，不宣称冻结EXE已升级。
+- 2026-09-26 三供应商新调用均返回且标准渲染成功，每家generation=1/repair=0/redo=0。额外逐帧验收发现共同的本地v9时序缺口：1.5秒/24fps末帧1458.33ms早于原退场终点1465ms，之前30fps末帧检查未覆盖。保留三份原响应和原展开/电影，修订本地v9退场上限至1455ms并新建衍生记录，重新验24fps电影与30fps代理，不再调用模型。
+- 2026-09-26 新授权对比：用户允许 DeepSeek API Pro、Gemini3.8、Grok4.7 测试。冻结同份Noita正文与参考，三个服务分别最多1次生成、repair/redo=0；只读清单确认Grok4.7/Gemini3.8。DeepSeek首次隔离库无凭据的401不算服务不可用，改用应用只读凭据接口再核验。结果保存在 `tmp/rig-pixel-20260926/provider-comparison`，不覆盖前次Grok失败或本地fixture。
 - 2026-09-26 开始：读取规则、附件与当前链路，定位真实 RIG 目录。
 - 2026-09-26 取证里程碑：实际原始响应、两次恢复和源码入口确认；新证据在 tmp/rig-pixel-20260926。原 RIG 全程预览通过，三种像素关键帧已生成；这不是新的供应商调用或美术认可。
 - 2026-09-26 本地闭环里程碑：103项回归、RIG59/Noita43项实际UI、14段全解码、三组静态一致/时钟/代理验证通过，交付源码候选。ADR0068与架构/项目状态已同步；实际Grok新请求待具体授权，未宣称整轮完成。

@@ -35,13 +35,16 @@ def noita_motion(value):
         t['selector'] in {'.nt-read','.nt-copy'} and t['phase'] in {'build','resolve'})]
     for phase,mode in [('build',entry),('resolve',exit)]:
         pixels=validate_pixels(dict(mode=mode,seed=seed,blockSize=block,intensity=strength,quality=quality,direction=1,clipToBounds=True))
-        theme['motionSpec']['tracks'].append(dict(selector='.nt-read',phase=phase,start=0,end=.9 if phase=='build' else .62,
+        theme['motionSpec']['tracks'].append(dict(selector='.nt-read',phase=phase,start=0,end=.9 if phase=='build' else .52,
             ease='none',**{'from':{'--pixel-progress':0},'to':{'--pixel-progress':1}},pixels=pixels))
+    # Leave 45ms clear in the shared clock's 100ms short-cue resolve window.
+    # The last encoded 24fps frame precedes the cue end by 41.67ms; checking
+    # only the 30fps proxy (33.33ms) would miss residual source/seal pixels.
     # The existing seal triggers/reclaims the surface and goes out last.
     for t in theme['motionSpec']['tracks']:
         if t['phase']=='resolve':
-            t['end']=min(t['end'],.65)
-            if t['selector']=='.nt-seal':t.update(start=.55,end=.65)
+            t['end']=min(t['end'],.55)
+            if t['selector']=='.nt-seal':t.update(start=.52,end=.55)
     return theme
 
 

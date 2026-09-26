@@ -25,6 +25,17 @@ def test_invalid_pixel_parameters_fail_closed(key,value):
     with pytest.raises(Exception):compose({'version':9,key:value})
 
 
+@pytest.mark.parametrize('fps',[24,30])
+def test_short_noita_finishes_before_last_encoded_frame(fps):
+    # Production MotionSpec2 compresses a 1.5s cue's resolve window to 100ms.
+    source=compose(dict(version=9,entryEffect='alchemy',exitEffect='sigil'))
+    last_frame_ms=(int(1.5*fps)-1)*1000/fps
+    for track in source['motionSpec']['tracks']:
+        if track['phase']=='resolve':
+            assert 1400+100*track['end']<last_frame_ms
+            assert track.get('start',0)<=track['end']
+
+
 def test_local_liveness_transport_and_body_are_distinct_and_saved(tmp_path):
     progress=PublicProgress('one','实现',300,path=tmp_path/'partial.txt')
     progress.stream('process_alive','');progress.emit()

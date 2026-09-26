@@ -27,6 +27,14 @@ def main():
             ledger.value['candidates']=[dict(id=mode,generated_source=theme,generated_source_hash=digest(canonical(theme)))];ledger.save()
             concept=dict(id=mode,name=theme['name'],composition=title,authored_theme=theme,ledger_path=str(ledger.root/'ledger.json'),creative_version='fixture',provider='local_fixture')
             receipt=render_candidate_preview(concept,folder/'preview',text,progress=lambda msg:print(mode,msg,flush=True))
+            # Inspect actual encoded preview PNGs as well as the 30fps proxy.
+            # A 24fps short movie ends earlier and previously retained pixels.
+            movie_tails={}
+            for prefix in (mode,mode+'-short'):
+                encoded=sorted((folder/'preview'/(prefix+'-transparent')).glob('*.png'))
+                assert encoded,(mode,prefix,'missing transparent movie frames')
+                assert not Image.open(encoded[-1]).convert('RGBA').getchannel('A').getbbox(),(mode,prefix,'24fps tail')
+                movie_tails[prefix]=dict(frames=len(encoded),fps=24,last_alpha_clear=True)
             concept.update(motion_preview=receipt['motion'],preview_picture=receipt['picture'],preview_integrity_verified=True,preview_receipt=receipt)
             concepts.append(concept)
             exported=export_theme_archive(theme,folder/'editable',sample_text=text)
@@ -68,7 +76,7 @@ def main():
                 saved=Image.open(folder/'proxy'/key/f'{index:04}.png').convert('RGBA')
                 assert ImageChops.difference(saved,actual).getbbox(alpha_only=False) is None,('proxy differs',mode,ms)
                 if index==44:assert not saved.getchannel('A').getbbox(),('short last frame',mode)
-            report['modes'][mode]=dict(validation=receipt['validation'],editable=str(exported),motion=receipt['motion'],short_motion=receipt.get('short_motion'),seek_exact=True,static_hold_exact=True,proxy_exact=True,live_render_ms=timings,proxy_metrics=store.metrics)
+            report['modes'][mode]=dict(validation=receipt['validation'],editable=str(exported),motion=receipt['motion'],short_motion=receipt.get('short_motion'),movie_tails=movie_tails,seek_exact=True,static_hold_exact=True,proxy_exact=True,live_render_ms=timings,proxy_metrics=store.metrics)
             (out/'result.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),'utf8')
         report['passed']=True
         (out/'concepts.json').write_text(json.dumps(concepts,ensure_ascii=False,indent=2),'utf8')
