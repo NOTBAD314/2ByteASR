@@ -229,7 +229,7 @@ def responses_body(chunks, diagnostics, emit=lambda *_: None, cancel_check=None)
         else:
             # Only actual provider packets report activity; never manufacture
             # keep-alives or expose private reasoning content in the UI.
-            emit('stage', '模型正在生成' if kind != 'response.created' else '请求已接收')
+            emit('provider_event', str(kind))
     raise StreamProtocolError('Responses连接结束但未收到完整终态', 'structured_output_truncated')
 
 
@@ -279,6 +279,11 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
             holder['response'] = response
             diagnostics['http_status'] = response.status_code
             diagnostics['content_type'] = str(response.headers.get('Content-Type', ''))
+            send('transport', {'connected': True, 'bytes': 0})
+            def chunks(size):
+                for chunk in response.iter_content(chunk_size=size):
+                    if chunk:send('transport', {'bytes': len(chunk)})
+                    yield chunk
             if stop.is_set():
                 return
             if response.status_code != 200:
@@ -308,7 +313,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                 if 'json' not in diagnostics['content_type'].lower():
                     raise StreamProtocolError('Provider没有返回JSON或SSE', 'configuration_error')
                 raw = bytearray()
-                for chunk in response.iter_content(chunk_size=4096):
+                for chunk in chunks(4096):
                     if stop.is_set():
                         return
                     raw.extend(chunk)
@@ -344,7 +349,7 @@ def request_chat(url, headers, body, timeout, diagnostics, emit, cancel_check=No
                 send('delta', content)
             else:
                 parser = responses_body if protocol == 'responses' else chat_body
-                content = parser(response.iter_content(chunk_size=1024), diagnostics, send, stop.is_set)
+                content = parser(chunks(1024), diagnostics, send, stop.is_set)
             send('complete', content)
         except BaseException as exc:
             send('error', exc)

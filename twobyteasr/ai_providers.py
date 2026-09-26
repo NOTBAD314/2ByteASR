@@ -739,6 +739,9 @@ class CLIProvider(AIProvider):
                     stream.write(json.dumps({'elapsed_seconds':time.monotonic()-stream_started,
                         'stream':name,'line':safe_line},ensure_ascii=False)+'\n')
             if name == "stdout":
+                # These are UTF-8 stdout protocol bytes, not artwork bytes or
+                # evidence of remote reasoning. Partial lines stay unknown.
+                emit('transport', json.dumps({'bytes':len(line.encode('utf8')), 'channel':'cli_stdout'}))
                 from .provider_diagnostics import collect_search_evidence
                 try:
                     previous_receipts = len(search_evidence)

@@ -33,7 +33,8 @@ def test_heartbeat_never_claims_artwork_progress():
     update_phase(phase,'heartbeat','',140)
     assert phase['last_output_monotonic'] is None and phase['output_chars']==0
     message=status_text(phase,145)
-    assert '尚未收到作品正文' in message and '暂无作品进展' in message
+    assert '尚未收到作品正文' in message and '远端进度未知' in message
+    assert '长时间未收到新内容' in message
     assert 'PRIVATE' not in message
     update_phase(phase,'delta','{"candidate":',150)
     assert phase['last_output_monotonic']==150 and phase['output_chars']>0

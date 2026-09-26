@@ -110,6 +110,16 @@
         return {node,family,size,authoredSize:size,spacing,measured,usable,height,
           lineRatio:(parseFloat(css.lineHeight)||size*1.2)/size,stroke:parseFloat(css.webkitTextStrokeWidth)||0};
       });
+      // A decorative copy of the same caption is a painted surface, not an
+      // independent text layout. An absolute 1px shadow offset used to reduce
+      // shrink-to-fit width, wrap the ghost twice, and shrink it separately.
+      for(const row of records){
+        if(!row.node.closest('[aria-hidden="true"]'))continue;
+        row.replicaOf=records.find(main=>!main.node.closest('[aria-hidden="true"]') &&
+          main.node.textContent===row.node.textContent && main.family===row.family &&
+          main.authoredSize===row.authoredSize && main.spacing===row.spacing &&
+          main.node.parentElement?.parentElement===row.node.parentElement?.parentElement);
+      }
       for(const row of records){
         for(const [key,value] of Object.entries({whiteSpace:'pre-wrap',wordBreak:'normal',overflowWrap:'anywhere',
           display:'inline-block',maxWidth:`${row.usable}px`,boxSizing:'border-box',
@@ -126,6 +136,7 @@
       // layout dimensions (not animated/transformed screen bounds), once per
       // text replacement, with no mutation of source, layout or motion tracks.
       for(const row of records){
+        if(row.replicaOf)continue;
         if(!Number.isFinite(row.height) || row.node.offsetHeight<=row.height+.5)continue;
         const setSize=size=>{
           const ratio=size/row.authoredSize;
@@ -144,6 +155,13 @@
           }
         }
         row.size=low;setSize(low);
+      }
+      for(const row of records){
+        const main=row.replicaOf;if(!main)continue;
+        const css=getComputedStyle(main.node);
+        for(const property of ['fontSize','lineHeight','letterSpacing','whiteSpace','wordBreak','overflowWrap'])row.node.style[property]=css[property];
+        row.node.style.width=css.width;row.node.style.maxWidth=css.width;
+        row.size=main.size;row.height=main.height;
       }
       // Resolve once behind the font barrier, never during playback ticks.
       // A Range reports actual rendered line boxes, including per-word spans.

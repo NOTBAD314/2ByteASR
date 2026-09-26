@@ -399,6 +399,7 @@ def collect_issues(payload,ledger):
         if not isinstance(source,dict):continue
         prefix=f'candidates[{index}].generated_source'
         from .motion_ownership import MotionOwnershipError
+        spec=source.get('motionSpec',{})
         try:validate_motion_spec(source.get('motionSpec'),cue_html=source.get('cueHtml',''))
         except MotionOwnershipError as exc:
             for conflict in exc.issues:
@@ -416,7 +417,14 @@ def collect_issues(payload,ledger):
                                 exists=field in track,context={'diagnostic':conflict,'tracks':[
                                     {'index':n,**source['motionSpec']['tracks'][n]} for n in conflict['track_indices']],
                                     'rule':'只调整这些动作的相位内窗口；保留from/to、阶段、目标与全部动作。start<end，使用共享边界；不得删除或关闭动画。'})
-        except (ValueError,KeyError,TypeError):pass
+        except (ValueError,KeyError,TypeError) as exc:
+            # Preserve the failing subsystem, instead of turning a motion
+            # diagnostic into an unrepairable candidate-wide replacement.
+            if not any(i['candidate_index']==index and '.motionSpec' in i['path'] for i in issues):
+                add(index,prefix+'.motionSpec','motion_structure',
+                    schema=copy.deepcopy(MOTION_OUTPUT_SCHEMA),value=spec,
+                    constraint=str(exc),context={'motionSpec':spec,
+                        'rule':'只修复明确不兼容的动作字段；保留全部目标、动作、阶段及合法值。'})
         for section in ('cue','stage'):
             markup=source.get(section+'Html','')
             if not isinstance(markup,str):continue
@@ -520,6 +528,28 @@ def repair_authored(payload,*,ledger,provider,model,parent_request_id,validate,p
     ledger.value['aggregate_technical_errors']=initial;ledger.save()
     if not initial:return working
     receipts=ledger.value.setdefault('technical_repairs',[])
+    # A constant GSAP origin at track level has one exact representation in
+    # our vocabulary. This is an explicit local revision, not a permissive
+    # validator or deletion of an unknown field. Conflicts remain errors.
+    from .theme_motion import ORIGIN_PATTERN
+    for index,row in enumerate(working['candidates']):
+        if candidate_indices is not None and index not in candidate_indices:continue
+        before=copy.deepcopy(working)
+        for track in row.get('generated_source',{}).get('motionSpec',{}).get('tracks',[]):
+            origin=track.get('transformOrigin')
+            if (not isinstance(origin,str) or not re.fullmatch(ORIGIN_PATTERN,origin)
+                    or not all(isinstance(track.get(k),dict) and track[k].get('transformOrigin',origin)==origin
+                               for k in ('from','to'))):continue
+            for k in ('from','to'):track[k]['transformOrigin']=origin
+            del track['transformOrigin']
+        changes=changed_paths(before,working)
+        if changes:
+            check()
+            receipts.append(dict(parent_request_id=parent_request_id,repair_request_id=uuid.uuid4().hex,
+                operation='local_constant_motion_origin',model_calls=0,actual_cost_usd=0,
+                changed_paths=changes,before_hash=digest(before),after_hash=digest(working),
+                validation=verify(working),status='applied'))
+            ledger.save()
     # Exact relocation is a local transaction, with all authored bytes kept.
     for index,row in enumerate(working['candidates']):
         if candidate_indices is not None and index not in candidate_indices:continue
