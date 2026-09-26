@@ -15,7 +15,7 @@
 - 共用时钟、可编辑源、PNG 代理和导出；真实渲染/长短句/恢复采用保存重开验证。fixture 与真实供应商分列。
 
 ## Current state
-本地实施及真实窗口/导出闭环已完成，源码候选可运行。新的真实 Grok 请求尚未发送，自动审批要求明确外发正文与目标账号授权，因此计划保留 active。已有大量脏工作，按本轮基线保护；未改用户原记录或日常 EXE。
+本地实施及真实窗口/导出闭环已完成，源码候选可运行。用户已明确授权并完成一次真实 grok-4.7 请求尝试：CLI取得模型清单时TLS握手EOF，随后报告回落4.6，应用终止请求；正文0、重试/修复/重做0、费用未知，真实供应商验收未通过。计划保留 active；额外启动器退出超时仍待查。已有大量脏工作，按本轮基线保护；未改用户原记录或日常 EXE。
 
 ## Tasks
 - [x] 真实取证、运行身份、基线与回归复现
@@ -23,7 +23,8 @@
 - [x] 候选工作台与实际窗口验证
 - [x] 参考研究与三种像素能力/契约/代理
 - [x] 本地真实渲染、采用/保存重开/导出、源码候选与交付文档
-- [ ] 获得具体外发授权后，执行最多一次真实 Grok 请求并单独记录结果
+- [x] 获得具体外发授权后，执行最多一次真实 Grok 请求并单独记录结果（失败：TLS/模型清单错误，无正文）
+- [ ] 真实供应商成功验收：本次尝试未通过，不能用本地fixture替代
 
 ## Verification strategy
 所有新验收隔离在 tmp/rig-pixel-20260926，Qt 测试逐文件 offscreen；实际 headed 窗口与渲染另列，不修改系统显示设置。先本地复现，再最少供应商请求；保留原始证据与每轮失败。无凭据/授权则明确阻塞，不拿 fixture 替代。
@@ -39,7 +40,7 @@
 保留现有 source artifact、ledger、MotionSpec、统一 seek 和 PNG 代理；只扩展所需字段/能力。不会依据附件提示词自动外发或改用其他模型。
 
 ## Blockers
-一次真实 Grok 账号验收调用在执行前被自动审批拒绝：尚未明确批准具体外发内容/供应商；可能消耗账号额度。没有调用成功，也没有改用其他通路绕过。现已本地截获完整9449字符正文、0图片附件，交付包的“待授权供应商测试.md/待授权请求正文.txt”可审阅。目标 grok_oauth/grok-4.7，generation=1/repair=0/redo=0；请求内容若不同于本地截获则停止。该项需要用户授权。
+历史：一次真实 Grok 账号验收调用在执行前被自动审批拒绝：尚未明确批准具体外发内容/供应商；可能消耗账号额度。没有调用成功，也没有改用其他通路绕过。现已本地截获完整9449字符正文、0图片附件，交付包的“待授权供应商测试.md/待授权请求正文.txt”可审阅。目标 grok_oauth/grok-4.7，generation=1/repair=0/redo=0；请求内容若不同于本地截获则停止。用户随后明确授权“授权使用grok帐号发送”，审批阻塞已解除。首次正文一致性检查发现临时新增的公开参考段落，零模型调用即停止；复用已批准参考后组装正文逐字相同，派发一次。当前阻塞为实际TLS/模型清单失败；单次尝试预算已使用，不自动再发或改模型。
 
 agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见；已停止该次进程，改为直接查看本地真实图像及完整动画。没有声称 agy 审核通过。
 
@@ -61,7 +62,7 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 |完整视频解码|`decode-validation.json`：14段，包括RIG/Noita生产导出及三组主/上下文长短片，ffmpeg全程解码0错误。|
 |性能口径|Noita代理worker更新中位31ms，初次p95 47/max78ms，重开p95 63/max188ms；代理帧工作中位5.73/5.20ms。并非显示器呈现帧率，不声称物理屏幕零掉帧。|
 |交付|`dist/2ByteASR-RIG-Pixel-20260926/index.html`；4组可编辑HTML/JSON、4cue示例工程、独立源码Studio启动器、只播动画，不自动调用AI。项目加载与源档案往返已验证；`launcher-smoke/result.json` 的 startup_passed=true：交付启动器实际打开1个Studio窗口、4cue/4recipe；附加自动退出在75秒内未结束（shutdown_passed=false），测试树已回收，原因未确定，不宣称该启动器退出通过；未重新冻结EXE。|
-|待授权真实请求|`provider-approval/receipt.json`：sent=false、remote_calls=0；完整消息与正文保存，预备脚本强校验消息一致且最多1次。|
+|真实供应商尝试|`real-grok-v9-authorized/acceptance-receipt.json`：kind=actual_provider_attempt，1次CLI派发、0次retry/repair/redo、约6.985s结束；model-list TLS handshake EOF→fallback警告→应用终态unsupported_capability，stdout0字、usage/cost null，清理完成。`provider-approval`仍是原始未发送预审记录，`real-grok-v9`是正文变化保护拦截（dispatches=0），三者不混同。|
 
 扩展回归有3项既有失败：`test_short_theme_loads_distinct_packaged_reference_and_hashes`（已有共享参考哈希）、`test_failed_provider_raw_saved_and_never_local_fallback`（已有Balatro组件schema）、`test_direction_failure_and_overall_budget_never_start_source_requests[292]`（已有自动补全策略）。`check_preexisting.py` 使用本轮修改前 caption_creative_pipeline/authored_generation 再跑，`preexisting-tests.log` 同3项失败，不冒称全套测试通过或顺手改变这些范围。
 
@@ -73,3 +74,5 @@ agy 读图在沙箱内遇到本地日志权限与网络拒绝，未取得意见�
 - 2026-09-26 本地闭环里程碑：103项回归、RIG59/Noita43项实际UI、14段全解码、三组静态一致/时钟/代理验证通过，交付源码候选。ADR0068与架构/项目状态已同步；实际Grok新请求待具体授权，未宣称整轮完成。
 
 - 2026-09-26 检查点：`eba786f`、`21651d2`仅收录可分离差异与新增文件；其余本轮与既存工作的重叠文件仍完整保留工作区，`dist/2ByteASR-RIG-Pixel-20260926/本轮源码检查点.zip`附当前源/基线/独立补丁。附加启动器检查打开4组示例成功，但自动退出超时，已停止重复尝试并明确记为未通过；原RIG与Noita普通两进程审计通过不被用来覆盖此项。
+
+- 2026-09-26 授权后真实尝试：派发1次/无正文/无重试，保留原请求、schema、CLI流、timing、预算与失败回执。交付页新增“真实Grok测试.md/json”，不把费用未知写成免费，不把清单TLS失败写成4.7下架。没有新增模型成功候选，也没有改用4.6。
