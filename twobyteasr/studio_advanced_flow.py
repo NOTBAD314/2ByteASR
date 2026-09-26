@@ -2226,7 +2226,7 @@ class StudioAdvancedFlowMixin:
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
             if self.project and cue else {}
-        )
+        ) or {}
         advanced = bool(
             isinstance(payload, Mapping)
             and payload

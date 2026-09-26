@@ -1802,6 +1802,9 @@ class SubtitleStudioPage(
         running Fidelity request.  The worker may still finish, but its
         generation/identity contract can no longer match the revoked state.
         """
+        # Web-live has its own worker/session, independent of Fidelity state.
+        # Retire it first so queued frames cannot re-publish after this revoke.
+        self._stop_web_live_preview(reason)
         state = self._advanced_preview_state
         already_revoked = bool(
             state.identity is None
@@ -1810,6 +1813,8 @@ class SubtitleStudioPage(
             and getattr(self, "_advanced_preview_pending_payload", None) is None
             and getattr(self, "_advanced_canvas_source_kind", "none") == "none"
             and not bool(getattr(self, "advanced_cue_overlay", None) and self.advanced_cue_overlay.isVisible())
+            and not bool(getattr(self, "video", None) and self.video.ADVANCED_OVERLAY_ID
+                         in self.video.active_compositor_overlay_ids())
         )
         if already_revoked:
             return int(state.generation)
@@ -1836,6 +1841,11 @@ class SubtitleStudioPage(
         self._advanced_active_cue_id = ""
         canvas = getattr(self, "advanced_cue_overlay", None)
         if canvas is not None:
+            # This is an explicit route revocation while the cue may still be
+            # inside its time range. Retire its lifecycle before hideEvent, or
+            # the active-cue guard rejects removal and native ASS stays muted.
+            canvas.set_overlay_lifecycle_context(reason=reason, cue_active=False)
+            canvas.revoke_publication()
             canvas.hide()
         self._studio_trace(
             "ADVANCED_REVOKE",

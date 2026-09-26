@@ -221,6 +221,43 @@ def test_advanced_failure_never_reintroduces_native_foreground(monkeypatch, tmp_
     page.close_page()
 
 
+def test_restore_plain_retires_live_canvas_before_native_handoff(monkeypatch, tmp_path):
+    page, _snapshot, _pixmap = _advanced_page(monkeypatch, tmp_path)
+    monkeypatch.setattr(page,'_caption_sample_ms',lambda:500)
+    monkeypatch.setattr(page,'_renderer_cue_at_playhead',lambda:page.project.cues[0])
+    page.ensure_active_subtitle_renderer(reason='fixture_advanced')
+    canvas=page.advanced_cue_overlay
+    assert canvas.isVisible()
+    canvas.set_overlay_lifecycle_context(reason='fixture_active',cue_active=True)
+    slot=page.video.ADVANCED_OVERLAY_ID
+    page.video._active_compositor_overlays.add(slot)
+    page.video._compositor_overlay_contexts[slot]=canvas._overlay_context('fixture_active')
+    # A same-cue text refresh may already hide the Qt widget while the active
+    # cue guard keeps its mpv slot alive. A second hide emits no hideEvent.
+    canvas.hide()
+    assert slot in page.video.active_compositor_overlay_ids()
+    stopped=[]
+    worker=types.SimpleNamespace(stop=lambda:stopped.append(True),strip_key='old',_configuration_generation=1)
+    page._web_live_worker=worker
+    page._web_live_snapshot=_snapshot
+    page._web_live_pending_frame=('old',500,500,_snapshot,canvas)
+    late_frame=types.SimpleNamespace(worker_id=id(worker),content_key='old',generation=1)
+    assert page._web_frame_is_current(late_frame)
+    errors=list(page.session.runtime.subscriber_errors)
+    try:
+        page._clear_advanced_style()
+        assert page.session.runtime.subscriber_errors==errors
+        trace=page.ensure_active_subtitle_renderer(reason='restored_plain')
+        assert trace['foreground_owner']=='native',trace
+        assert not canvas.isVisible()
+        assert slot not in page.video.active_compositor_overlay_ids()
+        assert page.video._native_subtitle_visible
+        assert stopped and page._web_live_pending_frame is None
+        assert not page._web_frame_is_current(late_frame)
+    finally:
+        page.close_page()
+
+
 def test_transform_visible_when_paused_selected(monkeypatch, tmp_path):
     page = _page(monkeypatch, tmp_path, show=True)
     page.position_edit_button.setChecked(True)

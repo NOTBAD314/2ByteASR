@@ -451,13 +451,17 @@ class AdvancedLiveCanvas(QLabel):
         self._last_mpv_publish_signature = None
         QTimer.singleShot(0, self._publish_to_mpv)
 
-    def hideEvent(self, event) -> None:
+    def revoke_publication(self) -> None:
+        """Retire published pixels even when the Qt widget is already hidden."""
         self._publication_revoked = True
         remover = getattr(self._owner, "remove_compositor_overlay", None)
         if callable(remover):
             remover(self._owner.ADVANCED_OVERLAY_ID,
-                    context=self._overlay_context("AdvancedLiveCanvas.hideEvent"))
+                    context=self._overlay_context("AdvancedLiveCanvas.revoke_publication"))
         self._last_mpv_publish_signature = None
+
+    def hideEvent(self, event) -> None:
+        self.revoke_publication()
         super().hideEvent(event)
 
     def set_base_geometry(self, rect: QRect) -> None:
