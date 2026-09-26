@@ -72,6 +72,14 @@ def main():
         result['checks']['worker_uses_proxy']=len([r for r in worker.metrics if r['phase']=='proxy_frame'])>=140
         result['checks']['ready_playback_does_not_request_browser_frames']=not any(r['phase']=='motion_clock_frame' for r in worker.metrics)
         result['checks']['ordered_cue_frames']=cue_times==sorted(set(cue_times))
+        result['quality_tiers']={}
+        for quality,width,height in [('draft',640,360),('standard',960,540),('full',1280,720)]:
+            derived=with_quality(prepared,quality)
+            service.live_set(derived.html,width=width,height=height)
+            service.live_text(text=prepared.text,speaker='',duration_ms=6000,placement=prepared.placement)
+            png=service.live_frame(cue_ms=900,stage_ms=900)
+            (out/f'quality-{quality}.png').write_bytes(png)
+            result['quality_tiers'][quality]=dict(width=width,height=height,source_unchanged=prepared.html==with_quality(prepared,'full').html)
         samples=['药！','这瓶药剂，真的能喝吗？','法杖还剩 100 Mana，别乱喝！','先把不稳定药剂倒进去，再换一把法杖，试试看这次炼金反应会不会把整个洞穴炸掉。','没有重点词也要完整保留框和字\n第二行测试中文 ABC 123']
         for index,text in enumerate(samples):
             service.live_set(theme_archive_html(theme,sample_text=text,duration_seconds=1.5,auto_replay=False),width=1920,height=1080)
@@ -93,6 +101,10 @@ def main():
                 started=time.perf_counter();service.live_frame(cue_ms=800+i*100,stage_ms=800+i*100)
                 if i>=2:durations.append((time.perf_counter()-started)*1000)
             result['comparison'][name]=stats(durations)
+            service.live_set(theme_archive_html(t,sample_text=prepared.text,duration_seconds=6,auto_replay=False),width=1920,height=1080)
+            rgba=Image.open(BytesIO(service.live_frame(cue_ms=900,stage_ms=900))).convert('RGBA')
+            background=Image.open(ROOT/'tmp/noita-20260926/noita-reference-010.jpg').convert('RGBA').resize((1920,1080))
+            Image.alpha_composite(background,rgba).convert('RGB').save(out/f'comparison-{name}.jpg')
         result['passed']=all(result['checks'].values())
         (out/'result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8')
         print(json.dumps({k:v for k,v in result.items() if k not in ('worker_metrics','build')},ensure_ascii=True),flush=True)
