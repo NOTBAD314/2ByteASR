@@ -315,6 +315,11 @@ def start(window,out):
                 check('real screenshot V2 split',len(page.project.video_tracks[1].clips)==2)
                 page._seek(410);pump(1);capture('real-FLV-edited')
                 links('real FLV')
+                committed=copy.deepcopy(page.project.video_tracks)
+                page.save();pump(.2)
+                opened('user-copy')
+                check('real FLV V2 save and hub reopen',page.project.video_tracks==committed)
+                page._seek(410);pump(.5)
                 if not config['skip_export']:export('real-FLV-edited',short=True)
             report['passed']=True
         except Exception:
