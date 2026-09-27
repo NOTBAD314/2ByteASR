@@ -1,0 +1,705 @@
+{
+  "generated": 1790524963.0587378,
+  "build": {
+    "app_version": "0.2.6-test.1",
+    "git_sha": "d0e013ae9388827318ab15ed8cb7665076ac1349",
+    "git_dirty": true,
+    "build_time": "2026-09-27T14:49:05Z",
+    "build_channel": "testing",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\r9-installed\\2ByteASR.exe",
+    "source_sha256": "d419dbb89ea7b9fd7fb4a53bd2f42182e815c5009198cfd772ecf92f9692ccf8",
+    "source_file_count": 890
+  },
+  "models": [
+    {
+      "key": "nemotron",
+      "name": "Nemotron 3 Diarization",
+      "download_key": "nemotron",
+      "resources": [
+        "nemotron"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 16.062,
+      "first_successful_prepare_s": 206.515,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 92.375,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "nemotron": "f667ed73aee57d40cc39428eb768b4fd87a0a29e"
+      },
+      "sources": [
+        "HF_MIRROR"
+      ],
+      "actual_hosts": [
+        "huggingface.co",
+        "us.aws.cdn.hf.co"
+      ],
+      "observed_network_payload_bytes": 396956673,
+      "observed_network_phase_s": 16.017,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\runtimes\\nemotron\\py31213-torch211-cu128-tf4b28d51-v6\\nemotron-readiness.json",
+      "limitation": null,
+      "observed_mib_per_s": 23.635348927150797,
+      "status": "PASS"
+    },
+    {
+      "key": "spark_asr_v2",
+      "name": "Spark-ASR-2.0",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "qwen31_flash",
+      "name": "Qwen Audio 3.1 ASR Flash",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "qwen31_filetrans",
+      "name": "Qwen Audio 3.1 ASR Filetrans",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "moss",
+      "name": "MOSS-Transcribe-Diarize",
+      "download_key": "moss",
+      "resources": [
+        "moss",
+        "firered_vad",
+        "speaker_embedding"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 57.063,
+      "first_successful_prepare_s": 111.204,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 1.0000000000000002,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "moss": "e6d68cdfcddbdad1a7e8454f0cb859cad76e2502",
+        "firered_vad": "7990aaccc6b7aec1e527743bd30201f2c4a03b8c",
+        "speaker_embedding": "0f99f2d0ebe89ac095bcc5903c4dd8f72b367286"
+      },
+      "sources": [
+        "HF_MIRROR",
+        "HF_OFFICIAL",
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "huggingface.co",
+        "modelscope.cn",
+        "us.aws.cdn.hf.co"
+      ],
+      "observed_network_payload_bytes": 1924501919,
+      "observed_network_phase_s": 79.43799999999999,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r4-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\moss.json",
+      "limitation": null,
+      "observed_mib_per_s": 23.104157355734554,
+      "status": "PASS"
+    },
+    {
+      "key": "firered",
+      "name": "FireRedASR2-AED",
+      "download_key": "firered_aed",
+      "resources": [
+        "firered_aed"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 41.125,
+      "first_successful_prepare_s": 88.312,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 16.188000000000002,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "firered_aed": "2304afed56eacfee6256dee5937ed22ffa0b64ec"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 4731890696,
+      "observed_network_phase_s": 43.312,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\firered_aed.json",
+      "limitation": null,
+      "observed_mib_per_s": 104.19012340268043,
+      "status": "PASS"
+    },
+    {
+      "key": "qwen_local",
+      "name": "Qwen3-ASR 1.7B",
+      "download_key": "qwen_asr",
+      "resources": [
+        "qwen_asr"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 39.016,
+      "first_successful_prepare_s": 50.157,
+      "metered_cold_retest_s": 81.109,
+      "metered_cold_retest_evidence": "cold-meter-r9-result.json",
+      "dependency_phase_s_sampled": null,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "qwen_asr": "7278e1e70fe206f11671096ffdd38061171dd6e5"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 4703055333,
+      "observed_network_phase_s": 52.439,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\qwen_asr.json",
+      "limitation": null,
+      "observed_mib_per_s": 85.5314380464834,
+      "status": "PASS"
+    },
+    {
+      "key": "firered_llm",
+      "name": "FireRedASR2-LLM",
+      "download_key": "firered_llm",
+      "resources": [
+        "firered_llm"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 119.438,
+      "first_successful_prepare_s": 294.422,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 11.109,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "firered_llm": "2c5e0f415b9afb8f67cb8b00ea4c54959f70e824"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 18870832417,
+      "observed_network_phase_s": 199.702,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\firered_llm.json",
+      "limitation": null,
+      "observed_mib_per_s": 90.11741597630157,
+      "status": "PASS"
+    },
+    {
+      "key": "glm_asr_nano",
+      "name": "GLM-ASR-Nano-2512",
+      "download_key": "glm_asr_nano",
+      "resources": [
+        "glm_asr_nano"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 37.14,
+      "first_successful_prepare_s": 78.922,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": null,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "glm_asr_nano": "61ba4e0b3309b6656edea3e93e419f7bd5c61957"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 4522615511,
+      "observed_network_phase_s": 47.187999999999995,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\glm_asr_nano.json",
+      "limitation": null,
+      "observed_mib_per_s": 91.40252301053718,
+      "status": "PASS"
+    },
+    {
+      "key": "canary_qwen",
+      "name": "Canary-Qwen-2.5B",
+      "download_key": "canary_qwen",
+      "resources": [
+        "canary_qwen",
+        "canary_qwen_tokenizer"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 69.156,
+      "first_successful_prepare_s": 91.203,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 0.9999999999999998,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "canary_qwen": "b1469e1bba1cfe140205529c79c434ca47180960",
+        "canary_qwen_tokenizer": "70d244cc86ccca08cf5af4e1e306ecf908b1ad5e"
+      },
+      "sources": [
+        "HF_MIRROR",
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "huggingface.co",
+        "modelscope.cn",
+        "us.aws.cdn.hf.co"
+      ],
+      "observed_network_payload_bytes": 5135005043,
+      "observed_network_phase_s": 69.953,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r3-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\canary_qwen.json",
+      "limitation": null,
+      "observed_mib_per_s": 70.00589573178665,
+      "status": "PASS"
+    },
+    {
+      "key": "omni_asr_llm_7b",
+      "name": "Omnilingual ASR LLM 7B",
+      "download_key": "omni_asr_llm_7b",
+      "resources": [
+        "omni_asr_llm_7b"
+      ],
+      "runtime_available": false,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "BLOCKED",
+      "load": "BLOCKED",
+      "inference": "BLOCKED",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 28.031,
+      "first_successful_prepare_s": 364.453,
+      "metered_cold_retest_s": 582.765,
+      "metered_cold_retest_evidence": "cold-meter-r9-result.json",
+      "dependency_phase_s_sampled": 1.0000000000000002,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "omni_asr_llm_7b": "4b0bada258b398cb7e6c5b3a6ed5448fb914385b"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 31205174710,
+      "observed_network_phase_s": 386.421,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r4-result.json",
+      "readiness": null,
+      "readiness_receipt": null,
+      "limitation": "Windows inference adapter unavailable; validated weights only",
+      "observed_mib_per_s": 77.0133446678541,
+      "status": "BLOCKED"
+    },
+    {
+      "key": "qwen_api",
+      "name": "Qwen ASR API",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "qwen_audio_asr_flash",
+      "name": "Qwen-Audio-3.0-ASR-Flash",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "groq_api",
+      "name": "Groq Whisper API",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "openai_api",
+      "name": "OpenAI Transcribe API",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "mai_transcribe_2_word",
+      "name": "MAI-Transcribe-2",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "qwen_audio_filetrans",
+      "name": "Qwen-Audio 3.0 Filetrans",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "custom_asr_api",
+      "name": "OpenAI 兼容 ASR",
+      "download_key": null,
+      "resources": [],
+      "runtime_available": true,
+      "category": "cloud",
+      "status": "NOT VERIFIED",
+      "reason": "Not applicable to local download; no paid API calls"
+    },
+    {
+      "key": "sensevoice",
+      "name": "SenseVoice Small",
+      "download_key": "sensevoice",
+      "resources": [
+        "sensevoice"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 42.062,
+      "first_successful_prepare_s": 113.235,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 82.187,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "sensevoice": "3847d57b6bdf2dd8875cb1508d2af43d80a16bf7"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 936682164,
+      "observed_network_phase_s": 18.03,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\sensevoice-cold-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\sensevoice.json",
+      "limitation": null,
+      "observed_mib_per_s": 49.54463241500981,
+      "status": "PASS"
+    },
+    {
+      "key": "paraformer",
+      "name": "Paraformer Large",
+      "download_key": "paraformer",
+      "resources": [
+        "paraformer"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 17.031,
+      "first_successful_prepare_s": 37.016,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 15.0,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "paraformer": "d7811ee3ac581fbcfdeb37c98c6ba674028433dc"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 888897706,
+      "observed_network_phase_s": 14.029999999999998,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r2-interrupted.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\paraformer.json",
+      "limitation": null,
+      "observed_mib_per_s": 60.42187541871945,
+      "status": "PASS"
+    },
+    {
+      "key": "whisper",
+      "name": "Whisper large-v3-turbo",
+      "download_key": "whisper_turbo",
+      "resources": [
+        "whisper_turbo"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 29.063,
+      "first_successful_prepare_s": 55.234,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 17.108999999999998,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "whisper_turbo": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 1622443339,
+      "observed_network_phase_s": 24.186999999999998,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r2-interrupted.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\whisper_turbo.json",
+      "limitation": null,
+      "observed_mib_per_s": 63.97166007477979,
+      "status": "PASS"
+    },
+    {
+      "key": "qwen_aligner",
+      "name": "Qwen3-ForcedAligner 0.6B",
+      "download_key": "qwen_aligner",
+      "resources": [
+        "qwen_aligner"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 33.047,
+      "first_successful_prepare_s": 88.11,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 28.063,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "qwen_aligner": "c7cbfc2048c462b0d63a45797104fc9db3ad62b7"
+      },
+      "sources": [
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "cdn-lfs-cn-1.modelscope.cn",
+        "modelscope.cn"
+      ],
+      "observed_network_payload_bytes": 1840013484,
+      "observed_network_phase_s": 44.766,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r2-interrupted.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\qwen_aligner.json",
+      "limitation": null,
+      "observed_mib_per_s": 39.198802696957124,
+      "status": "PASS"
+    },
+    {
+      "key": "funasr_nano",
+      "name": "Fun-ASR Nano 2512",
+      "download_key": "funasr_nano",
+      "resources": [
+        "funasr_nano"
+      ],
+      "runtime_available": true,
+      "category": "local",
+      "download": "PASS",
+      "dependencies": "PASS",
+      "load": "PASS",
+      "inference": "PASS",
+      "restart_reuse": "PASS",
+      "final_prepare_s": 70.172,
+      "first_successful_prepare_s": 151.266,
+      "metered_cold_retest_s": null,
+      "metered_cold_retest_evidence": null,
+      "dependency_phase_s_sampled": 2.0,
+      "measurement_precision": "GUI phase transitions sampled about once per second; null means not recorded",
+      "revision": {
+        "funasr_nano": "272c57b82523ada6fd87095e955f8e29100979ab"
+      },
+      "sources": [
+        "HF_MIRROR",
+        "MODELSCOPE"
+      ],
+      "actual_hosts": [
+        "huggingface.co",
+        "modelscope.cn",
+        "us.aws.cdn.hf.co"
+      ],
+      "observed_network_payload_bytes": 1987942401,
+      "observed_network_phase_s": 70.672,
+      "observed_reused_bytes": 0,
+      "complete_cold_measurement": true,
+      "observed_retry_count": 0,
+      "final_evidence": "installed-r2-cold/batch-r9-result.json",
+      "restart_evidence": "installed-r2-cold/restart-r9-result.json",
+      "initial_evidence": "installed-r2-cold\\batch-r4-result.json",
+      "readiness": null,
+      "readiness_receipt": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\installed-r2-cold\\local\\2ByteASR\\model-readiness\\funasr_nano.json",
+      "limitation": null,
+      "observed_mib_per_s": 26.826035917034673,
+      "status": "PASS"
+    }
+  ],
+  "measurement": "MiB/s = consumed HTTP response payload bytes / 1048576 / first-request-to-last-body-byte time, summed across sequential required files. Excludes hashing, copying, extraction, installation and TLS/HTTP framing. Incomplete observations are explicitly marked and are not full cold speed.",
+  "cold_scope": "All 16 required resources cold downloaded into this QA profile during this session across r2-r9. Final r9 revalidates all reused resources. Qwen and Omni have additional complete r9 cold re-downloads because their interrupted original network measurements were incomplete. Nemotron r7 and clean-VM SenseVoice r9 are cold. Initial cold and final reusable preparation are kept separate.",
+  "environment": "Windows host / RTX 5070 Ti 16GB; clean VM results kept separately"
+}

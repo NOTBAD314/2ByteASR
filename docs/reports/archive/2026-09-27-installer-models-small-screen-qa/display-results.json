@@ -1,0 +1,5618 @@
+{
+  "matrix": [
+    {
+      "tag": "ui-r9-matrix-final-1920x1080-100",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1920,
+          1032
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1920,
+          1080
+        ],
+        "physical_size": [
+          1920,
+          1080
+        ]
+      },
+      "expected_dpr": 1,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1920x1080-125",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1536,
+          816
+        ],
+        "qt_dpr": 1.25,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1536,
+          864
+        ],
+        "physical_size": [
+          1920,
+          1080
+        ]
+      },
+      "expected_dpr": 1.25,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1920x1080-150",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.5,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1920,
+          1080
+        ]
+      },
+      "expected_dpr": 1.5,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1366x768-100",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1366,
+          720
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1366,
+          768
+        ],
+        "physical_size": [
+          1366,
+          768
+        ]
+      },
+      "expected_dpr": 1,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1366x768-125",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1093,
+          566
+        ],
+        "qt_dpr": 1.25,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1093,
+          614
+        ],
+        "physical_size": [
+          1366,
+          768
+        ]
+      },
+      "expected_dpr": 1.25,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1366x768-150",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1093,
+          566
+        ],
+        "qt_dpr": 1.25,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1093,
+          614
+        ],
+        "physical_size": [
+          1366,
+          768
+        ]
+      },
+      "expected_dpr": 1.5,
+      "error": null,
+      "status": "NOT VERIFIED"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1280x720-100",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1280,
+          720
+        ]
+      },
+      "expected_dpr": 1,
+      "error": null,
+      "status": "PASS"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1280x720-125",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1280,
+          720
+        ]
+      },
+      "expected_dpr": 1.25,
+      "error": null,
+      "status": "NOT VERIFIED"
+    },
+    {
+      "tag": "ui-r9-matrix-final-1280x720-150",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1280,
+          720
+        ]
+      },
+      "expected_dpr": 1.5,
+      "error": null,
+      "status": "NOT VERIFIED"
+    }
+  ],
+  "retests": [
+    {
+      "tag": "ui-r9-retest-1366x768-150",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1093,
+          566
+        ],
+        "qt_dpr": 1.25,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1093,
+          614
+        ],
+        "physical_size": [
+          1366,
+          768
+        ]
+      },
+      "expected_dpr": 1.5,
+      "error": null,
+      "status": "NOT VERIFIED"
+    },
+    {
+      "tag": "ui-r9-retest-1280x720-125",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1280,
+          720
+        ]
+      },
+      "expected_dpr": 1.25,
+      "error": null,
+      "status": "NOT VERIFIED"
+    },
+    {
+      "tag": "ui-r9-retest-1280x720-150",
+      "ui_status": "PASS",
+      "display": {
+        "qt_available": [
+          0,
+          0,
+          1280,
+          672
+        ],
+        "qt_dpr": 1.0,
+        "logical_dpi": 96.0,
+        "simulation": "",
+        "qt_geometry": [
+          0,
+          0,
+          1280,
+          720
+        ],
+        "physical_size": [
+          1280,
+          720
+        ]
+      },
+      "expected_dpr": 1.5,
+      "error": null,
+      "status": "NOT VERIFIED"
+    }
+  ],
+  "original_native": {
+    "executable": "C:\\2ByteASR-QA-20260927\\installed-r9\\2ByteASR.exe",
+    "build": {
+      "app_version": "0.2.6-test.1",
+      "git_sha": "d0e013ae9388827318ab15ed8cb7665076ac1349",
+      "git_dirty": true,
+      "build_time": "2026-09-27T14:49:05Z",
+      "build_channel": "testing",
+      "packaged": true,
+      "executable_path": "C:\\2ByteASR-QA-20260927\\installed-r9\\2ByteASR.exe",
+      "source_sha256": "d419dbb89ea7b9fd7fb4a53bd2f42182e815c5009198cfd772ecf92f9692ccf8",
+      "source_file_count": 890
+    },
+    "started": 1790523013.2000682,
+    "checks": [
+      {
+        "name": "isolated QSettings",
+        "passed": true
+      },
+      {
+        "name": "native real application settings entry",
+        "passed": true
+      },
+      {
+        "name": "native title drag moved dialog",
+        "passed": true
+      },
+      {
+        "name": "native corner resize changed layout",
+        "passed": true
+      },
+      {
+        "name": "native resized footer reachable",
+        "passed": true
+      },
+      {
+        "name": "native pointer save closed settings",
+        "passed": true
+      },
+      {
+        "name": "native settings reopened",
+        "passed": true
+      },
+      {
+        "name": "Tab moves focus",
+        "passed": true
+      },
+      {
+        "name": "Shift Tab restores focus",
+        "passed": true
+      },
+      {
+        "name": "production modal Esc closes",
+        "passed": true
+      },
+      {
+        "name": "native outside target is settings",
+        "passed": true
+      },
+      {
+        "name": "native backdrop click closes production modal",
+        "passed": true
+      }
+    ],
+    "models": [],
+    "status": "PASS",
+    "paid_calls": 0,
+    "status_scope": "GUI preparation; consult separate download/dependencies/load/inference fields",
+    "display": {
+      "qt_available": [
+        0,
+        0,
+        1213,
+        583
+      ],
+      "qt_dpr": 3.0,
+      "logical_dpi": 96.0,
+      "simulation": "",
+      "qt_geometry": [
+        0,
+        0,
+        1213,
+        631
+      ],
+      "physical_size": [
+        3639,
+        1893
+      ]
+    },
+    "native_activation": [
+      {
+        "target": 7013478,
+        "foreground": 7013478,
+        "foreground_pid": 2864,
+        "qa_pid": 2864
+      },
+      {
+        "target": 7144550,
+        "foreground": 7144550,
+        "foreground_pid": 2864,
+        "qa_pid": 2864
+      }
+    ],
+    "native_desktop_guard": {
+      "input": "Default",
+      "qa": "Default"
+    },
+    "native_pointer": [
+      {
+        "hwnd": 7013478,
+        "start": [
+          609,
+          174
+        ],
+        "end": [
+          693,
+          228
+        ],
+        "dpr": 3.0
+      },
+      {
+        "hwnd": 7013478,
+        "start": [
+          2079,
+          1224
+        ],
+        "end": [
+          2223,
+          1314
+        ],
+        "dpr": 3.0
+      },
+      {
+        "hwnd": 7013478,
+        "start": [
+          1836,
+          1230
+        ],
+        "end": [
+          1836,
+          1230
+        ],
+        "dpr": 3.0
+      },
+      {
+        "hwnd": 7144550,
+        "start": [
+          54,
+          54
+        ],
+        "end": [
+          54,
+          54
+        ],
+        "dpr": 3.0
+      }
+    ],
+    "native_ui": "PASS",
+    "finished": 1790523022.0563617
+  },
+  "original_ui": {
+    "executable": "C:\\2ByteASR-QA-20260927\\installed-r9\\2ByteASR.exe",
+    "build": {
+      "app_version": "0.2.6-test.1",
+      "git_sha": "d0e013ae9388827318ab15ed8cb7665076ac1349",
+      "git_dirty": true,
+      "build_time": "2026-09-27T14:49:05Z",
+      "build_channel": "testing",
+      "packaged": true,
+      "executable_path": "C:\\2ByteASR-QA-20260927\\installed-r9\\2ByteASR.exe",
+      "source_sha256": "d419dbb89ea7b9fd7fb4a53bd2f42182e815c5009198cfd772ecf92f9692ccf8",
+      "source_file_count": 890
+    },
+    "started": 1790523031.493461,
+    "checks": [
+      {
+        "name": "isolated QSettings",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/9",
+        "passed": true
+      },
+      {
+        "name": "unsaved cancel keeps editing",
+        "passed": true
+      },
+      {
+        "name": "backdrop closes after continuing edit",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Cancel",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Discard",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Save",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 0",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 0",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 0",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 0",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 0",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 1",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 1",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 1",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 1",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 1",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 2",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 2",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 2",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 2",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 2",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 3",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 3",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 3",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 3",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 3",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 4",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 4",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 4",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 4",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 4",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 5",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 5",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 5",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 5",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 5",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 6",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 6",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 6",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 6",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 6",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 7",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 7",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 7",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 7",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 7",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 8",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 8",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 8",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 8",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 8",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 9",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 9",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 9",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 9",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 9",
+        "passed": true
+      },
+      {
+        "name": "no visible residual backdrop",
+        "passed": true
+      }
+    ],
+    "models": [],
+    "status": "PASS",
+    "paid_calls": 0,
+    "status_scope": "GUI preparation; consult separate download/dependencies/load/inference fields",
+    "display": {
+      "qt_available": [
+        0,
+        0,
+        1213,
+        583
+      ],
+      "qt_dpr": 3.0,
+      "logical_dpi": 96.0,
+      "simulation": "",
+      "qt_geometry": [
+        0,
+        0,
+        1213,
+        631
+      ],
+      "physical_size": [
+        3639,
+        1893
+      ]
+    },
+    "window_samples": [
+      {
+        "width": 1200,
+        "iteration": 0,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 1,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 2,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 3,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 4,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 5,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 6,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 7,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 8,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 9,
+        "parent": [
+          8,
+          8,
+          1197,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 0,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 1,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 2,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 3,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 4,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 5,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 6,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 7,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 8,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 9,
+        "parent": [
+          8,
+          8,
+          900,
+          567
+        ],
+        "dialog": [
+          16,
+          16,
+          860,
+          551
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          739,
+          531
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 0,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 1,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 2,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 3,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 4,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 5,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 6,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 7,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 8,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 9,
+        "parent": [
+          8,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          16,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          583,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 0,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 1,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 2,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 3,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 4,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 5,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 6,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 7,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 8,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 9,
+        "parent": [
+          8,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          16,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          503,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      }
+    ],
+    "finished": 1790523093.6233172
+  },
+  "physical_restored": {
+    "Name": "VMware SVGA 3D",
+    "CurrentHorizontalResolution": 3638,
+    "CurrentVerticalResolution": 1893
+  },
+  "host_ui": {
+    "executable": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\r9-installed\\2ByteASR.exe",
+    "build": {
+      "app_version": "0.2.6-test.1",
+      "git_sha": "d0e013ae9388827318ab15ed8cb7665076ac1349",
+      "git_dirty": true,
+      "build_time": "2026-09-27T14:49:05Z",
+      "build_channel": "testing",
+      "packaged": true,
+      "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\r9-installed\\2ByteASR.exe",
+      "source_sha256": "d419dbb89ea7b9fd7fb4a53bd2f42182e815c5009198cfd772ecf92f9692ccf8",
+      "source_file_count": 890
+    },
+    "started": 1790522155.2411332,
+    "checks": [
+      {
+        "name": "isolated QSettings",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 1200/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 1200/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 1200/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 900/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 900/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 900/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 720/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 720/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 720/9",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/0",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/0",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/0",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/1",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/1",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/1",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/2",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/2",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/2",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/3",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/3",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/3",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/4",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/4",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/4",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/5",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/5",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/5",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/6",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/6",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/6",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/7",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/7",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/7",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/8",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/8",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/8",
+        "passed": true
+      },
+      {
+        "name": "settings footer hit 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings correct title 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings X reachable 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings parent containment 640/9",
+        "passed": true
+      },
+      {
+        "name": "settings save click closed 640/9",
+        "passed": true
+      },
+      {
+        "name": "download footer hit 640/9",
+        "passed": true
+      },
+      {
+        "name": "download Esc closed 640/9",
+        "passed": true
+      },
+      {
+        "name": "unsaved cancel keeps editing",
+        "passed": true
+      },
+      {
+        "name": "backdrop closes after continuing edit",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Cancel",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Discard",
+        "passed": true
+      },
+      {
+        "name": "unsaved choice result StandardButton.Save",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 0",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 0",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 0",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 0",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 0",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 1",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 1",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 1",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 1",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 1",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 2",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 2",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 2",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 2",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 2",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 3",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 3",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 3",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 3",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 3",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 4",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 4",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 4",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 4",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 4",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 5",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 5",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 5",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 5",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 5",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 6",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 6",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 6",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 6",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 6",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 7",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 7",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 7",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 7",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 7",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 8",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 8",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 8",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 8",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 8",
+        "passed": true
+      },
+      {
+        "name": "embedded header keeps main position 9",
+        "passed": true
+      },
+      {
+        "name": "embedded header moves card 9",
+        "passed": true
+      },
+      {
+        "name": "embedded card stays in parent 9",
+        "passed": true
+      },
+      {
+        "name": "embedded X reachable 9",
+        "passed": true
+      },
+      {
+        "name": "embedded cross-open closes 9",
+        "passed": true
+      },
+      {
+        "name": "no visible residual backdrop",
+        "passed": true
+      }
+    ],
+    "models": [],
+    "status": "PASS",
+    "paid_calls": 0,
+    "status_scope": "GUI preparation; consult separate download/dependencies/load/inference fields",
+    "display": {
+      "qt_available": [
+        0,
+        0,
+        2194,
+        1194
+      ],
+      "qt_dpr": 1.75,
+      "logical_dpi": 96.0,
+      "simulation": "",
+      "qt_geometry": [
+        0,
+        0,
+        2194,
+        1234
+      ],
+      "physical_size": [
+        3840,
+        2160
+      ]
+    },
+    "window_samples": [
+      {
+        "width": 1200,
+        "iteration": 0,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 1,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 2,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 3,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 4,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 5,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 6,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 7,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 8,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 1200,
+        "iteration": 9,
+        "parent": [
+          437,
+          8,
+          1200,
+          847
+        ],
+        "dialog": [
+          607,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1330,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 0,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 1,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 2,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 3,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 4,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 5,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 6,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 7,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 8,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 900,
+        "iteration": 9,
+        "parent": [
+          437,
+          8,
+          900,
+          847
+        ],
+        "dialog": [
+          457,
+          107,
+          860,
+          650
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1180,
+          721
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 0,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 1,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 2,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 3,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 4,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 5,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 6,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 7,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 8,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 720,
+        "iteration": 9,
+        "parent": [
+          437,
+          8,
+          720,
+          460
+        ],
+        "dialog": [
+          445,
+          16,
+          704,
+          444
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          1012,
+          424
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 0,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 1,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 2,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 3,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 4,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 5,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 6,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 7,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 8,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      },
+      {
+        "width": 640,
+        "iteration": 9,
+        "parent": [
+          437,
+          8,
+          640,
+          400
+        ],
+        "dialog": [
+          445,
+          16,
+          624,
+          384
+        ],
+        "save_rect": [
+          0,
+          0,
+          92,
+          38
+        ],
+        "save_global": [
+          932,
+          364
+        ],
+        "hit_type": "QPushButton",
+        "hit_name": "",
+        "active": "ApplicationSettingsDialog"
+      }
+    ],
+    "finished": 1790522213.381003
+  },
+  "host_native_failed_attempts": [
+    "installed-native-r8/result.json",
+    "installed-native-r8-serial/result.json"
+  ],
+  "limitation": "1366x768/150% and 1280x720/125%,150% not applied by this guest Windows settings: missing option/disabled scaling control; actual DPR retained. Never counted as requested-combination PASS."
+}

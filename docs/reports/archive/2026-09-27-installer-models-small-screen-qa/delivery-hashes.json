@@ -1,0 +1,22 @@
+{
+  "2ByteASR-QA-Setup-0.2.6-test.1.exe": {
+    "bytes": 992719540,
+    "sha256": "f9e4a73038d49da01c141f8bdaffd46ff3215e597fff2fc6a49032db0b311728"
+  },
+  "evidence.zip": {
+    "bytes": 84714831,
+    "sha256": "08037abd5b4452d17e4781e0723555364a7c0e6f69b9813eee2768fd2b0d0ca3"
+  },
+  "model-results.json": {
+    "bytes": 26514,
+    "sha256": "9aa38902917ecd4f36ba17a448fb95357efb429dd5f11316432defd9d9d20603"
+  },
+  "model-results.csv": {
+    "bytes": 2418,
+    "sha256": "742bb83e33299155c51132a0c788168bc15c8d824db0970123cbe81c7a2c8361"
+  },
+  "acceptance-summary.json": {
+    "bytes": 81598,
+    "sha256": "4f7fffec1daf2d993d00419d303930433a703477e7cfca46e1dd803c853ab63e"
+  }
+}

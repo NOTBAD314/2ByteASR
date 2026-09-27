@@ -1,0 +1,24 @@
+{
+  "status": "PASS",
+  "checks": {
+    "13 local; 10 cloud": true,
+    "12 fully functional; Omni explicitly blocked": true,
+    "16 complete cold network measurements": true,
+    "15 resource loads; Omni blocked": true,
+    "all included model files exist": true,
+    "all readiness receipts point to r9": true,
+    "cold VM and restart": true,
+    "original VM native mouse": true,
+    "six actual requested display modes; three not verified": true,
+    "baseline downloader identical in final build": true,
+    "build truth has no errors": true,
+    "evidence zip CRC": true,
+    "final raw host and VM results included": true,
+    "final screenshots": true,
+    "hash 2ByteASR-QA-Setup-0.2.6-test.1.exe": true,
+    "hash evidence.zip": true,
+    "hash model-results.json": true,
+    "hash model-results.csv": true,
+    "hash acceptance-summary.json": true
+  }
+}

@@ -14,14 +14,16 @@
 - 独立重打包、安装后复测，记录构建/哈希/路径；宿主与干净 VM 分列 PASS/FAIL/BLOCKED/NOT VERIFIED。
 
 ## Current state
-2026-09-27 22:10：r2–r5 安装版累计完成全部 16 本地资源冷下载（13 个 UI 本地条目，新增 Canary 本地 tokenizer）。r5 宿主 11 个 UI 条目完成真实加载与样本任务，Omni 权重通过但原生 Windows 推理 BLOCKED，Nemotron 因 PS5.1 UTF-8 JSON 解码失败；修复后源码 Nemotron 真正推理 PASS。r5 干净 VM SenseVoice 冷准备 186.109s、真实文本 PASS。r6 正在构建，最终结论必须绑定 r6 安装版。原工作区修改保留。
+2026-09-28 00:05：最终 r9 安装版宿主13本地入口全覆盖，12项真实加载/样本输出/重启复用PASS，Omni权重PASS、原生Windows推理BLOCKED。16资源本轮冷下载78,766,011,396 bytes，完整网络度量16/16。无开发工具VM的r9安装、SenseVoice冷准备183.453秒/真实文本/重启复用PASS；原VM3638×1893/300%恢复后真实保存、拖动、缩放、关闭PASS，337项UI检查PASS。指定矩阵6/9 PASS、3种系统未应用NOT VERIFIED。独立安装包、逐项JSON/CSV、84.6MB原始证据包与截图已交付dist/installer-models-qa-20260927-r9。因Omni平台和3种物理DPI条件未关闭，计划保留active，不宣称全验收通过。
 
 ## Tasks
 - [x] 宿主隔离核对、旧安装版 SenseVoice 缺 uv/git 复现及机器记录；VM 另列阻塞。
-- [ ] 复用现有私有自举，修复生产调用链及阶段/错误显示，SenseVoice 冷准备。
-- [ ] 全模型生产入口闭环与恢复/速度记录。
-- [ ] 共用窗口约束与响应式修复、实机点击验收。
-- [ ] 重建独立 QA Setup、安装版全链复测、文档与分块提交。
+- [x] 复用现有私有自举，修复生产调用链及阶段/错误显示，宿主及干净VM SenseVoice冷准备。
+- [x] 全模型生产入口覆盖、16资源冷下载、12项真实任务/重启与恢复/速度记录。
+- [x] 共用窗口约束与响应式修复、原VM300%真实保存/拖动/缩放/关闭、6种物理显示组合。
+- [x] 重建独立QA Setup、最终r9安装版全链复测、文档及本轮独立文件分块提交。
+- [ ] Omni原生Windows推理：上游fairseq2没有Windows支持，需上游兼容发行版或单独设计并验收Linux/WSL后端。
+- [ ] 1366×768/150%、1280×720/125%、150%的实际显示条件：来宾系统未应用，需支持这些模式的环境。
 
 ## Verification strategy
 生产工坊按钮和正式下载器/worker；独立 profile 的真实桌面与 frozen 审计；缺工具 PATH 仅为宿主隔离测试，不等同干净 VM。原始日志/机器可读结果放 tmp/installer-models-qa-20260927；交付汇总与构建证据另保留。
@@ -35,9 +37,14 @@
 - 设置等窗口原最小尺寸大于小视口，共用容器未限制父窗口可见区。已添加逻辑坐标约束/角落缩放控件/中间滚动。连续开关发现 i18n 使用 id(widget) 导致 Python 地址复用串文案，改为唯一 token 并销毁清理。
 
 ## Decisions
-先以 SenseVoice 顺序冷准备作样本。日志区分真实网络与故障注入，速度统一 MiB/s（网络字节/下载阶段墙钟）。只修改 QA 文件。
+先以 SenseVoice 顺序冷准备作样本。日志区分真实网络与故障注入，速度统一 MiB/s（网络字节/下载阶段墙钟）。故障破坏仅针对 QA 副本；生产修复保留用户既有修改，不碰正式模型/工程/配置。
 
 ## Progress
+- 00:05：r9 Build Truth890输入/879原文件/464编译模块零差异；全13入口复测及重启有独立结果，Nemotron父子UTF8真实任务通过。SenseVoice真实GUI暂停→退出→重启重试复用427,819,008bytes；r9共享下载器7项进程范围故障注入通过。Qwen/Omni先检查172.2GB可用与两份权重+30GiB预留后补完整冷计量，分别4,703,055,333bytes/52.439s网络、31,205,174,710bytes/386.421s网络，16资源冷观测全部完整。归档取回时VM停运导致Tools断开，恢复专用VM后成功复制最终截图与日志；原显示已恢复，临时防休眠结束，无QA下载/助手进程残留。宿主原生失败与旧构建模型失败不计入最终PASS；所有仍不可验证项详列交付说明。
+- 23:00：r9 Setup SHA256 f9e4a73038d49da01c141f8bdaffd46ff3215e597fff2fc6a49032db0b311728，992719540 bytes；SourceSHA d419dbb89ea7b9fd7fb4a53bd2f42182e815c5009198cfd772ecf92f9692ccf8，Git d0e013a dirty。新增原生验收保护：输入桌面必须与 QA 线程桌面相同，鼠标坐标的窗口必须属于该 QA PID，拖动期间持续核对前台归属。宿主 r8 两次原生拖动失败和其他应用占画面证据保留，不认作按钮修复 PASS；后续原生输入以专用 VM 为准。
+- r8 VM 冷 SenseVoice 120.984s、真实文本 PASS，重启复用及原生鼠标拖动/缩放/保存/遮罩 PASS。实际显示矩阵已核对 1920x1080 全三档、1366x768 100/125%；剩余组合运行中。设置在 640x400 逻辑父窗口的实机截图显示 X/固定保存取消完整、中间滚动。原 VM 3638x1893 是驱动保留模式（index 29），结束须恢复 300% 并再测原视口。
+- r8 正式下载器同一固定 SenseVoice model.pt 的冷公网对比：单连接 936291369 bytes / 102.937s = 8.674403 MiB/s；四连接相同字节 / 28.766s = 31.040709 MiB/s；实际域名 us.aws.cdn.hf.co，均 0 复用/0 重试。network-baseline-r8/result.json。r9 下载器文件未变，交付须核对哈希而非将总准备耗时当下载速度。
+- r7 缺损恢复：备份并移走 SenseVoice staging，破坏/移走两个小配置；安装版从完整目录 SHA 认证复用 936291369-byte 健康权重，只下载小配置。Nemotron 接入共享下载器后做新冷下载与真实分段 PASS（36.047s）；历史独立 downloader 不足以精确计量，保留原证据并以该次新测补充。r7 全条目重启复用 PASS。r8 7 个下载故障注入、337 项实机 Qt 窗口、工程保存重开 PASS；原始 Build Truth 工具对 wheels 清单重定位误报，已修正映射，879 raw/464 compiled/890 inputs 无差异。
 - 22:10：r5 Setup SHA256 ca7699344fb8561e4877cc7607b9ec767d86e9e1d21a0e7c397a7d1ece969f5f，源码指纹 5bb8f4cd779d97476b4420f74a9482f6eee01e6557c3553488eaad772c77b891。11 个本地 UI 条目的正式加载/真实输出 PASS；Nemotron 原始失败保留，修复 PS5.1 Get-Content UTF8 后生产入口 22.062s PASS，不能用它替换 r5 失败。Canary 独立 NeMo 3.0/Transformers 4.57.1 worker 已实测英文输出，辅助 tokenizer 在 r5 安装版再次冷下载。Omni 原生 Windows 官方依赖不支持，明确文件就绪与推理不可用。
 - r5 真正 VM 冷准备 186.109s，未手装 uv/Git/Python。发现诊断线程从冻结资源导入空 psutil namespace，主运行库补明确 psutil 7.2.2，可选 observer 缺模块时记录 diagnostics_unavailable；r6 冷 VM 复测待执行。r5 健康权重因小配置缺损被无谓重下，已修复为逐文件 SHA 认证后从完整目录复用到 staging，37 项下载/恢复回归 PASS；r6 安装版零大权重网络复测待执行。
 - r5 宿主窗口 337 项 PASS；VM 原生输入因前台保护 BLOCKED，保留证据。r6 QA 前台激活只针对自己 PID，临时关联输入线程后解绑，仍逐次核对 HWND；源码原生鼠标移动、缩放、保存、遮罩与键盘 PASS。VM 9 种实际显示组合待 r6，必须核对真实 DPR/物理尺寸。r5 下载器 7 个真实回环 HTTP 故障注入用例 PASS，与真实公网性能分账。
@@ -59,4 +66,4 @@
 - r1 Setup SHA256 452a1790ec0667ff52d24e14c7960db8ef5701b95b86d76a33fbbc25dbbe9c20 为诊断构建，不是最终交付身份。
 
 ## Blockers
-来宾通道凭用户授权现已可用，干净 VM 安装及 SenseVoice 冷闭环 PASS。Computer Use 原生截图 E_NOINTERFACE / 输入几何不可用，改用来宾执行和应用内实机截图；桌面截图曾因锁屏全黑，现解锁复测。用户指定物理分辨率/DPI 组合仍 NOT VERIFIED，不能用主机 Qt 尺寸测试替代。
+来宾授权通道已完成最终r9安装、模型与原生交互验证，截图/日志已取回。原生Computer Use不可用改走vmrun+来宾受PID/输入桌面保护的Windows鼠标，未冒用源/offscreen替代。仍开放：Omni原生Windows依赖上游不支持；指定3种物理显示组合在当前来宾没有选项/缩放控件禁用，实际DPR不符，NOT VERIFIED；部分早期依赖安装阶段缺独立计时（JSON为null），不能把准备总时长当依赖耗时。额外未抽测镜像、无CUDA来宾GPU推理、复杂语音质量/长时压力不在本轮PASS范围。

@@ -1,0 +1,242 @@
+{
+  "cancel": {
+    "status": "PASS",
+    "raw_result": "recovery-r9-cancel-result.json",
+    "expected_terminal": "user cancelled; never marked ready"
+  },
+  "retry": {
+    "status": "PASS",
+    "reused_bytes": 427819008,
+    "network_payload_bytes": 508472361,
+    "metadata": "installed-r2-cold\\models\\.downloads\\sensevoice\\modelscope\\16e329ac86e8f677\\model.pt.download.json"
+  },
+  "corruption_repair": {
+    "status": "PASS",
+    "build": "r7",
+    "healthy_weight_bytes_reused_without_network": 936291369,
+    "evidence": "installed-r7-first-run/sensevoice-prepare.log",
+    "same_production_recovery_code_in_r9": true
+  },
+  "process_interruption": {
+    "status": "PASS",
+    "build": "r2/r3",
+    "evidence": "qwen-interruption.json",
+    "reused_bytes": 4140416298
+  },
+  "background_close_reopen": {
+    "status": "PASS",
+    "build": "r3/r4",
+    "evidence": [
+      "omni-after-background-close.log",
+      "omni-reopen-controls.json",
+      "omni-r3-paused.log"
+    ]
+  },
+  "scoped_faults": {
+    "install": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\r9-installed",
+    "tests": [
+      {
+        "case": "source-failover",
+        "status": "PASS",
+        "elapsed_s": 0.37976646423339844,
+        "exit": 0,
+        "attempts": [
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 0,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/failed",
+            "network_payload_bytes": 0,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.031,
+            "network_phase_s": 0,
+            "network_mib_per_s": 0.0,
+            "http_requests": 1,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "FAIL",
+            "detail": "503 Server Error: Injected temporary failure for url: http://127.0.0.1:57784/failed",
+            "recorded_at": 1790522147.7177207,
+            "complete_measurement": true
+          },
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 4194304,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/good",
+            "network_payload_bytes": 4194304,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.047,
+            "network_phase_s": 0.031,
+            "network_mib_per_s": 129.032258,
+            "http_requests": 2,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "PASS",
+            "detail": "",
+            "recorded_at": 1790522147.7627528,
+            "complete_measurement": true
+          }
+        ],
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\source-failover"
+      },
+      {
+        "case": "corrupt-file",
+        "status": "PASS",
+        "elapsed_s": 0.29462099075317383,
+        "exit": 0,
+        "attempts": [
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 4194304,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/good",
+            "network_payload_bytes": 4194304,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.047,
+            "network_phase_s": 0.031,
+            "network_mib_per_s": 129.032258,
+            "http_requests": 2,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "PASS",
+            "detail": "",
+            "recorded_at": 1790522148.05565,
+            "complete_measurement": true
+          }
+        ],
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\corrupt-file"
+      },
+      {
+        "case": "unsigned-partial",
+        "status": "PASS",
+        "elapsed_s": 0.34957456588745117,
+        "exit": 0,
+        "attempts": [
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 4194304,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/good",
+            "network_payload_bytes": 4194304,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.078,
+            "network_phase_s": 0.031,
+            "network_mib_per_s": 129.032258,
+            "http_requests": 2,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "PASS",
+            "detail": "",
+            "recorded_at": 1790522148.3986897,
+            "complete_measurement": true
+          }
+        ],
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\unsigned-partial"
+      },
+      {
+        "case": "range-four-connections",
+        "status": "PASS",
+        "elapsed_s": 0.2930617332458496,
+        "exit": 0,
+        "attempts": [
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 4194304,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/good",
+            "network_payload_bytes": 4194304,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.063,
+            "network_phase_s": 0.031,
+            "network_mib_per_s": 129.032258,
+            "http_requests": 2,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "PASS",
+            "detail": "",
+            "recorded_at": 1790522148.695186,
+            "complete_measurement": true
+          }
+        ],
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\range-four-connections"
+      },
+      {
+        "case": "server-no-range",
+        "status": "PASS",
+        "elapsed_s": 0.2995154857635498,
+        "exit": 0,
+        "attempts": [
+          {
+            "schema_version": 1,
+            "source_mode": "AUTO",
+            "host": "127.0.0.1",
+            "size": 4194304,
+            "sha256": "2b07811057df887086f06a67edc6ebf911de8b6741156e7a2eb1416a4b8b1b2e",
+            "url": "http://127.0.0.1:57784/no-range",
+            "network_payload_bytes": 4194304,
+            "reused_bytes": 0,
+            "retry_count": 0,
+            "elapsed_s": 0.063,
+            "network_phase_s": 0.016,
+            "network_mib_per_s": 250.0,
+            "http_requests": 2,
+            "actual_hosts": [
+              "127.0.0.1"
+            ],
+            "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
+            "status": "PASS",
+            "detail": "",
+            "recorded_at": 1790522148.9900937,
+            "complete_measurement": true
+          }
+        ],
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\server-no-range"
+      },
+      {
+        "case": "disk-space",
+        "status": "PASS",
+        "exit": 1,
+        "kind": "simulated in QA process; not a measurement of actual network/storage",
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\disk-space"
+      },
+      {
+        "case": "permission",
+        "status": "PASS",
+        "exit": 1,
+        "kind": "simulated in QA process; not a measurement of actual network/storage",
+        "evidence": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\installer-models-qa-20260927\\faults-installed-r9\\permission"
+      }
+    ],
+    "status": "PASS"
+  },
+  "restart_reuse": {
+    "host": "PASS",
+    "vm": "PASS"
+  }
+}
