@@ -22,8 +22,8 @@
 - [x] 采用/应用状态与可撤销绑定。
 - [x] 原因复现、缩放交互与透明代理预览。
 - [x] 明确可追溯的本地文字精修入口与本次作品。
-- [ ] 源码/EXE真实流程及性能、MOV对照、视觉检查。
-- [ ] 文档、增量提交与交付。
+- [x] 源码/EXE真实流程及性能、MOV对照、视觉检查。
+- [x] 文档、增量提交与交付。
 
 ## Verification strategy
 分文件隔离 offscreen 单测；生产 renderer 连续正常速度帧、正反 seek、1.5/6秒；正常 Studio 窗口 Qt 交互与视频层证据，独立配置/工程写 tmp；EXE 独立构建、不替换日常旧入口。本轮采用回放明确标识保存真实候选，不冒称新增远端生成。
@@ -45,3 +45,17 @@
 
 ## Blockers
 无实施阻塞；外部 agy 同日记录为认证失效，使用当前助手直接读图，不冒称外部审美签收。
+
+## Final verification and delivery
+
+2026-09-27 里程碑二：最终源码`source-final`与独立EXE`exe-final`各67项通过（49采用/编辑、18新进程重开/导出），两进程自然exit0，原设置未变。覆盖普通本地精修对话框、保留原稿/回执、真实角点拖动与移动、撤销/重做、每进程11次前后早期seek及重开后再播放；Qt原生视频层另有native截图。再次检查水平正文、缩放包围盒及长句/ABC导出，底板结构保留。源码/EXE均使用真实保存候选回放，新增远端调用0。
+
+最终性能：同稿HTML83次/6秒，中位74.30/p95 97.11/max116.55ms；代理171次，中位31.43/p95 53.32/max81.19ms。180帧首次准备12.5195秒；PNG9,476,949B，MOV11,726,571B、额外编码0.468秒、全解码0.153秒。严格像素相等False如实保留；姿态/覆盖范围和alpha工程门通过。正常速度影片保留真实更新停顿，浏览器同步1×播放无媒体错误；它不等同显示器物理帧率或人工主观签收。
+
+最终单测两隔离进程13项通过（几何/缓存/精修11，应用状态2），日志`tests-geometry.txt`、`tests-application-ui.txt`；此前相关主题/预览定向回归通过。`test_studio_style_controller`另两条默认范围断言失败，入口基线两个模块回放同样失败，证据`baseline-test-results-r3.txt`；没有声称全仓库suite通过。
+
+Build Truth无差异：873输入、862原文件、461编译模块、1spec、7主题资源。EXE SHA `4961d17987175946a13cac697985bda14459cfcee09b5e699570e40acb432eb5`；SourceSHA `e457fdbb4f38891750b83a1e29b110b257bb875a983779eb79e63ca063f13fa0`。最终包`dist/candidate-theme-usability-20260927/2ByteASR/2ByteASR.exe`；同级`preview/index.html`、`使用与验收.md`、`evidence/summary.json`及`五灯释放端板-水平金属字.2byte-theme`。8段交付影片全解码无错。桌面原主题三文件逐字节核对未变，日常根入口未替换。
+
+验收A/B/D/F/G工程门通过；C的起止/时间帧/正反跳转通过，但裁切抗锯齿不是bit-exact；E正常速度更新密度/间隔改善并提供可同时播放的影片，用户主观流畅度与审美签收开放。缓存仅纯cue/最长15秒/30fps，首次和内容变化需等待，stage与CSS自驱动画回退HTML。没有自动烘焙MOV/视频往返UI，最终采用编辑态整体transform+透明缓存。设计与证据边界见ADR0071。
+
+里程碑一提交`668b19f`只包含本轮新文件及入口干净文件；共享已有脏文件保留，在`tmp/theme-usability-20260927/incremental.patch`另存相对于入口副本的本轮增量，避免混提交既有工作。里程碑二提交后计划移至completed，PROJECT_STATE、studio/packaging/VERIFICATION和ADR索引同步。

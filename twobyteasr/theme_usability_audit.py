@@ -1,7 +1,8 @@
 """Opt-in normal Studio gestures; shared by source and frozen acceptance."""
 import copy,json
-from PySide6.QtCore import Qt,QPoint
+from PySide6.QtCore import Qt,QPoint,QTimer
 from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication,QDialog,QDialogButtonBox
 
 
 def verify(page,out,phase,check,wait,pump):
@@ -24,6 +25,19 @@ def verify(page,out,phase,check,wait,pump):
     check('auto apply can undo and status follows','尚未应用' in page.ai_application_status.text())
     page.undo_stack.redo();pump(.3);refresh_application_ui(page)
     check('redo restores applied status','已应用到当前字幕' in page.ai_application_status.text())
+    page._scroll_ai_panel_into_view(page.ai_local_polish_button);pump(.2)
+    old=page._ai_request_generation
+    def accept_polish():
+        dialog=next(w for w in QApplication.topLevelWidgets() if isinstance(w,QDialog)
+                    and w.isVisible() and w.windowTitle()=='本地精修文字')
+        button=dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.Ok)
+        QTest.mouseClick(button,Qt.LeftButton)
+    QTimer.singleShot(250,accept_polish)
+    QTest.mouseClick(page.ai_local_polish_button,Qt.LeftButton)
+    wait(lambda:page._ai_request_generation>old and page._theme_drafts().phase in {'APPLIED','FAILED'},90,'ordinary local text finishing dialog')
+    check('local finishing validates and applies',page._theme_drafts().phase=='APPLIED')
+    check('local revision preserves original and receipt',(page._theme_drafts().root/'local-revision/original.json').is_file()
+          and (page._theme_drafts().root/'local-revision/receipt.json').is_file())
     page.video.set_paused(True);page._seek(1.0);pump(.6)
     page.ensure_active_subtitle_renderer(reason='usability-audit')
     overlay=page.position_overlay
