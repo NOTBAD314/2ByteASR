@@ -188,11 +188,13 @@ def project_recognized_cues(project, *, domain):
     owners = {}
     for cue in project.cues:
         # Cues authored in the result project share its captured timeline.
-        hit = False
+        uncovered = [(cue.start_ms, cue.end_ms)]
         for old in previous:
             a, b = max(cue.start_ms, old["timeline_in_ms"]), min(cue.end_ms, old["timeline_out_ms"])
             if b <= a:
                 continue
+            uncovered = [(left, right) for x, y in uncovered
+                         for left, right in ((x, min(y, a)), (max(x, b), y)) if right > left]
             old_rate = (old["source_out_ms"]-old["source_in_ms"])/max(1,old["timeline_out_ms"]-old["timeline_in_ms"])
             sa = old["source_in_ms"]+(a-old["timeline_in_ms"])*old_rate
             sb = old["source_in_ms"]+(b-old["timeline_in_ms"])*old_rate
@@ -210,10 +212,13 @@ def project_recognized_cues(project, *, domain):
                     item.end_ms = round(seg.timeline_in_ms+(right-seg.source_in_ms)/rate)
                 output.append(item)
                 owners[id(item)] = cue.id
-                hit = True
-        # Audio-only / gaps in V1: authored cue remains in timeline time.
-        if not hit and (not previous or same_mapping):
+        # Preserve every part outside the captured V1 coverage, including the
+        # independent tail of a cue crossing a V1 boundary. No ownership can
+        # be inferred for these pieces from a primary-video-only snapshot.
+        for index, (a, b) in enumerate(uncovered):
             item = copy.deepcopy(cue)
+            item.start_ms, item.end_ms = a, b
+            item.id = cue.id if (a, b) == (cue.start_ms, cue.end_ms) else f'{cue.id}#gap-{index}'
             output.append(item)
             owners[id(item)] = cue.id
     # A pure cut must not restart a crossing sentence at the cut. Join only
@@ -226,8 +231,8 @@ def project_recognized_cues(project, *, domain):
     for canonical_id, pieces in grouped.items():
         merged = []
         for item in sorted(pieces, key=lambda c:(c.start_ms,c.end_ms,c.id)):
-            if merged and abs(merged[-1].end_ms-item.start_ms) <= 1:
-                merged[-1].end_ms = item.end_ms
+            if merged and item.start_ms <= merged[-1].end_ms + 1:
+                merged[-1].end_ms = max(merged[-1].end_ms, item.end_ms)
             elif not any(p.start_ms == item.start_ms and p.end_ms == item.end_ms for p in merged):
                 merged.append(item)
         original = originals[canonical_id]

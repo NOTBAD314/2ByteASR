@@ -58,6 +58,7 @@ class DeleteTrackCommand(QUndoCommand):
         self.before_sequence = copy.deepcopy(sequence_of(project))
         self.after_sequence = copy.deepcopy(self.before_sequence)
         self.sequence_changed = False
+        self.playhead_before = int(page.timeline.playhead_ms) if page else None
         self.selected_before = state_for(project).selected_cue_id
         self.selected_after = self.selected_before
         self.ui_before = {}
@@ -133,6 +134,26 @@ class DeleteTrackCommand(QUndoCommand):
             if not self.after['video_tracks'] and not self.after['audio_tracks']:
                 self.after_sequence.segments=[];self.after_sequence.empty_timeline=True;self.sequence_changed=True
             self.dirty = D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION | D.TIMELINE_INDEX
+            # Preflight projected captions and range markers on a detached
+            # graph. Ordinary Delete leaves all remaining timeline gaps intact.
+            from .studio_clip_edit import _locked_caption_ranges
+            from .studio_edit_sequence import EditSequenceRuntime, timeline_duration_ms
+            working = copy.copy(project)
+            for key, value in self.after.items():setattr(working, key, copy.deepcopy(value))
+            working.studio_state = self.after_state
+            working._edit_sequence_runtime = EditSequenceRuntime(self.after_sequence)
+            locked = set(page.timeline.locked_speakers) if page else set()
+            if locked and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
+                raise ValueError('关联字幕轨道已锁定，请先解锁；此次删除未提交')
+            duration = timeline_duration_ms(working)
+            for name in ('in_point_ms', 'out_point_ms'):
+                value = getattr(self.after_sequence, name)
+                if value is not None:setattr(self.after_sequence, name, min(max(0, value), duration))
+            if (self.after_sequence.in_point_ms is not None and self.after_sequence.out_point_ms is not None
+                    and self.after_sequence.out_point_ms <= self.after_sequence.in_point_ms):
+                self.after_sequence.in_point_ms = self.after_sequence.out_point_ms = None
+            self.sequence_changed |= self.before_sequence != self.after_sequence
+            self.dirty |= D.SEQUENCE_STRUCTURE | D.CUE_TIMING | D.NATIVE_SUBTITLE | D.ADVANCED_PREVIEW
         self.dirty |= D.AUTOSAVE | D.TIMELINE_PIXELS
         self.state_keys = {key for key in self.before_state.keys() | self.after_state.keys()
                            if self.before_state.get(key) != self.after_state.get(key)}
@@ -142,14 +163,18 @@ class DeleteTrackCommand(QUndoCommand):
         fields = self.before if undo else self.after
         state = self.before_state if undo else self.after_state
         selected = self.selected_before if undo else self.selected_after
-        with state_for(project).transaction(project, action_id=self.text(), dirty=self.dirty,
-                                            selection_after=selected):
-            for key,value in fields.items():setattr(project,key,copy.deepcopy(value))
-            for key in self.state_keys:
-                if key in state:project.studio_state[key]=copy.deepcopy(state[key])
-                else:project.studio_state.pop(key,None)
-            if self.sequence_changed:
-                replace_runtime_sequence(project,copy.deepcopy(self.before_sequence if undo else self.after_sequence))
+        if self.page and self.kind != 'subtitle':self.page._defer_clip_edit_seek = True
+        try:
+            with state_for(project).transaction(project, action_id=self.text(), dirty=self.dirty,
+                                                selection_after=selected):
+                for key,value in fields.items():setattr(project,key,copy.deepcopy(value))
+                for key in self.state_keys:
+                    if key in state:project.studio_state[key]=copy.deepcopy(state[key])
+                    else:project.studio_state.pop(key,None)
+                if self.sequence_changed:
+                    replace_runtime_sequence(project,copy.deepcopy(self.before_sequence if undo else self.after_sequence))
+        finally:
+            if self.page and self.kind != 'subtitle':self.page._defer_clip_edit_seek = False
         page = self.page
         if page is not None and page.project is project:
             if not undo:
@@ -165,6 +190,11 @@ class DeleteTrackCommand(QUndoCommand):
                 for key,value in self.ui_before.items():setattr(page.timeline,key,copy.deepcopy(value))
                 page.timeline.update()
             page.ensure_active_subtitle_renderer(reason='delete_track_undo' if undo else 'delete_track')
+            if self.kind != 'subtitle':
+                from .studio_edit_sequence import timeline_duration_ms
+                target = min(self.playhead_before, timeline_duration_ms(project))
+                page.timeline.set_playhead(target)
+                page._seek(target / 1000.0)
 
     def redo(self):self._apply(False)
     def undo(self):self._apply(True)
@@ -196,6 +226,9 @@ def delete_clips(page, track_id, clip_ids):
 def delete_current(page):
     if page._editing_has_focus():return
     timeline = page.timeline
+    if timeline.hasFocus() and getattr(timeline, 'selected_gap', None):
+        page._delete_timeline_gap()
+        return
     header = getattr(timeline,'selected_track_header',None)
     if timeline.hasFocus() and header:
         delete_track(page,*header)

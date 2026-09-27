@@ -1017,16 +1017,13 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return
+        if (getattr(self.page.timeline, 'selected_video_clip_id', '')
+                or not self.session.selected_cue_id):
+            self.page._ripple_video_to_playhead(edge)
+            return
         sequence = sequence_of(project)
         if not sequence.video_track_locked:
-            self.session.undo_stack.push(
-                ripple_trim_command(
-                    project,
-                    edge,
-                    self.page.timeline.playhead_ms,
-                    self.page._sequence_changed,
-                )
-            )
+            self.page._ripple_video_to_playhead(edge)
             return
         cue_id = self.session.selected_cue_id
         if not cue_id:

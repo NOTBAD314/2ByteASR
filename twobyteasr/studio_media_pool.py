@@ -129,6 +129,7 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
             key = str(asset.canonical_source)
         assets_by_source[key] = asset
 
+    originals = {clip.id: clip for clip in track.clips}
     projected: list[VideoClip] = []
     for segment in sequence.segments:
         source = str(segment.source_path or project.media.path or "")
@@ -147,17 +148,16 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
                 ),
             )
             assets_by_source[source_key] = asset
-        projected.append(
-            VideoClip(
-                id=str(segment.id),
-                asset_id=asset.asset_id,
-                source_in_ms=int(segment.source_in_ms),
-                source_out_ms=int(segment.source_out_ms),
-                timeline_in_ms=int(segment.timeline_in_ms),
-                timeline_out_ms=int(segment.timeline_out_ms),
-                playback_rate=segment.source_duration_ms / max(1, segment.duration_ms),
-            )
-        )
+        import copy
+        original = originals.get(segment.id)
+        if original is None:
+            original = next((originals[key] for key in sequence.segment_lineage.get(segment.id, []) if key in originals), None)
+        clip = copy.deepcopy(original) if original else VideoClip(id=str(segment.id), asset_id=asset.asset_id)
+        clip.id, clip.asset_id = str(segment.id), asset.asset_id
+        clip.source_in_ms, clip.source_out_ms = int(segment.source_in_ms), int(segment.source_out_ms)
+        clip.timeline_in_ms, clip.timeline_out_ms = int(segment.timeline_in_ms), int(segment.timeline_out_ms)
+        clip.playback_rate = segment.source_duration_ms / max(1, segment.duration_ms)
+        projected.append(clip)
     track.clips = projected
     track.locked = bool(sequence.video_track_locked)
     sync_linked_av_contract(project)

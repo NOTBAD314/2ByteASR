@@ -98,6 +98,11 @@ class SequenceState:
     empty_timeline: bool
     video_track_locked: bool
     segments: tuple[SegmentState, ...]
+    lineage: tuple[tuple[str, tuple[str, ...]], ...] = ()
+
+    @property
+    def segment_lineage(self):
+        return dict(self.lineage)
 
     @property
     def timeline_duration_ms(self) -> int:
@@ -112,6 +117,7 @@ class SequenceState:
             source_duration_ms=int(sequence.source_duration_ms),
             empty_timeline=bool(sequence.empty_timeline),
             video_track_locked=bool(sequence.video_track_locked),
+            lineage=tuple((key, tuple(value)) for key, value in sequence.segment_lineage.items()),
             segments=tuple(
                 SegmentState(
                     id=str(item.id),

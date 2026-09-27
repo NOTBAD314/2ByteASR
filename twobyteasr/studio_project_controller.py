@@ -701,9 +701,8 @@ class StudioProjectController:
         mark_hydration("cue_selection")
         # 选中/可见窗/播放头恢复是第二大的单块主线程阶段（实测 ~450ms），同样切块。
         yield '恢复播放位置'
-        duration = project.media.duration_ms or max(
-            (cue.end_ms for cue in project.cues), default=60_000
-        )
+        from .studio_edit_sequence import timeline_duration_ms
+        duration = timeline_duration_ms(project)
         saved_zoom = studio_state.get("zoom")
         if saved_zoom is None:
             visible_duration = min(60_000, max(1000, duration))

@@ -212,7 +212,9 @@ class VideoClip:
             round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         )
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
-        if abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate - (self.source_out_ms - self.source_in_ms)) > 1:
+        # Integer source/project endpoints each quantize to milliseconds. A
+        # split at a fractional rate must not move its shared project edge.
+        if abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate):
             self.timeline_out_ms = expected_out
         self.enabled = bool(self.enabled)
         self.audio_enabled = bool(self.audio_enabled)

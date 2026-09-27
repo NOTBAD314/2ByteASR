@@ -1683,7 +1683,7 @@ class SubtitleStudioPage(
             if mapped is not None:
                 mapped_ms = mapped.timeline_ms
                 mapped_segment_id = mapped.segment_id
-            mapped_ms = min(max(0, mapped_ms), max(0, int(after.timeline_duration_ms)))
+            mapped_ms = min(max(0, mapped_ms), timeline_duration_ms(self.project))
             source_after = timeline_to_source(after, mapped_ms)
         component_started = perf_counter()
         previous_cues = list(self._cue_lookup.values())
@@ -1721,7 +1721,7 @@ class SubtitleStudioPage(
         self._interaction_runtime_audit.add_component(
             "timeline_update_ms", (perf_counter() - component_started) * 1000.0
         )
-        if (
+        if not getattr(self, '_defer_clip_edit_seek', False) and (
             source_before is None
             or source_after is None
             or source_before.source_ms != source_after.source_ms

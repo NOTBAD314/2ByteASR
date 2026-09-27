@@ -44,8 +44,11 @@ def _page(monkeypatch, tmp_path, *, duration_ms: int = 60_000) -> SubtitleStudio
     page.project.media = StudioMedia(path="D:/fixture.mp4", duration_ms=duration_ms, width=1280, height=720)
     page.project.edit_sequence = {}
     page.project.validate()
-    ensure_edit_sequence(page.project)
+    sequence = ensure_edit_sequence(page.project)
+    from twobyteasr.studio_media_pool import sync_primary_video_track_from_sequence
+    sync_primary_video_track_from_sequence(page.project, sequence)
     page.timeline.set_project(page.project)
+    _app().processEvents()  # settle blank-project startup before measuring edits
     return page
 
 
@@ -92,7 +95,26 @@ def test_qw_trim_preserves_playhead(monkeypatch, tmp_path):
     page._trim_to_playhead("start")
     mapped = timeline_to_source(sequence_of(page.project), page.timeline.playhead_ms)
     assert mapped is not None and mapped.source_ms == 15_000
-    assert seek_calls == []
+    assert page.timeline.playhead_ms == 10_000
+    assert seek_calls == [10.0]
+    seek_calls.clear()
+    page.undo_stack.undo()
+    assert page.timeline.playhead_ms == 15_000 and seek_calls == [15.0]
+    seek_calls.clear()
+    page.undo_stack.redo()
+    assert page.timeline.playhead_ms == 10_000 and seek_calls == [10.0]
+    page.close_page()
+
+
+def test_w_commits_player_clock_once(monkeypatch, tmp_path):
+    page = _page(monkeypatch, tmp_path)
+    _editable_three_segment_sequence(page)
+    page.timeline.set_playhead(15_000)
+    seeks = []
+    monkeypatch.setattr(page, '_seek', seeks.append)
+    page._trim_to_playhead('end')
+    assert seeks == [15.0]
+    assert sequence_of(page.project).segments[2].timeline_in_ms == 15_000
     page.close_page()
 
 

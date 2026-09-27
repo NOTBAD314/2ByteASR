@@ -719,7 +719,10 @@ class MpvCanvas(QFrame):
             self._compositor_directory_ready = True
         with self._overlay_file_lock:
             slot = 1 - self._compositor_overlay_slots.get(int(overlay_id), 1)
-            path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-{slot}.rgba"
+            # The video publisher retains mmap-backed overlay-N-S files.
+            # A gap/offline synchronous frame must not truncate those files:
+            # Windows rejects it with EINVAL while the mapping is alive.
+            path = self._compositor_overlay_dir / f"overlay-{int(overlay_id)}-sync-{slot}.rgba"
             path.write_bytes(cropped.constBits())
             try:
                 geometry = {

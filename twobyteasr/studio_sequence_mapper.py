@@ -72,10 +72,16 @@ def map_playhead_between_sequences(
     source = timeline_to_source(before, timeline_ms)
     if source is None:
         return None
-    mapped = source_to_timeline(after, source.source_ms)
-    if mapped is not None:
-        return mapped
-    following = next_segment_after_source(after, source.source_ms)
+    candidates = [s for s in after.segments
+                  if (s.source_path or after.source_path) == source.source_path
+                  and (s.id == source.segment_id
+                       or source.segment_id in after.segment_lineage.get(s.id, [])
+                       or s.id in before.segment_lineage.get(source.segment_id, []))]
+    for segment in candidates:
+        mapped = source_to_timeline(after, source.source_ms, segment=segment)
+        if mapped is not None:
+            return mapped
+    following = next((s for s in candidates if s.source_in_ms >= source.source_ms), None)
     if following is not None:
         return MappedTime(
             timeline_ms=following.timeline_in_ms,

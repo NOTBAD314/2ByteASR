@@ -22,42 +22,59 @@ from .studio_analysis_request import begin_request, current_request, retain_work
 class StudioVideoFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _commit_clip_edit(self, track_id, action, **values):
+        from .studio_clip_edit import clip_edit_command
+        if self.project is None:
+            return False
+        try:
+            command = clip_edit_command(self.project, track_id, action, page=self, **values)
+        except (ValueError, KeyError) as exc:
+            self.save_state.setText(str(exc))
+            self.save_state.setToolTip(str(exc))
+            return False
+        self.undo_stack.push(command)
+        return True
+
     def _razor_video_at(self, milliseconds: int) -> None:
-        project = self.project
-        if project is None:
+        """Legacy callers use the active video lane; mouse supplies exact hit."""
+        if self.project is None:
             return
-        sequence = sequence_of(project)
-        if sequence.video_track_locked:
+        from .studio_media_pool import primary_video_track_id
+        track_id = self.timeline.selected_video_track_id or primary_video_track_id(self.project)
+        track = next((t for t in self.project.video_tracks if t.id == track_id), None)
+        clip = next((c for c in track.clips if c.timeline_in_ms < milliseconds < c.timeline_out_ms), None) if track else None
+        if clip is None:
+            self.save_state.setText('播放头不在视频片段内部，未分割')
             return
-        with self._interaction_runtime_audit.measure("Razor"):
-            self.undo_stack.push(razor_video_command(project, milliseconds, self._sequence_changed))
+        self._razor_video_clip_at(track_id, clip.id, milliseconds)
+
+    def _razor_video_clip_at(self, track_id, clip_id, milliseconds):
+        self._commit_clip_edit(track_id, 'split', clip_id=clip_id, time_ms=milliseconds)
 
     def _split_video_at_playhead(self) -> None:
-        """Ctrl+K：与剃刀工具共用同一条分割命令链（时间映射/撤销/刷新）。
+        """Ctrl+K cuts the active video lane at the playhead."""
+        self._razor_video_at(int(self.timeline.playhead_ms))
 
-        目标规则：主视频轨（mpv 时钟宿主）上覆盖播放头的片段；选中态与
-        播放头无关——切点由播放头唯一决定，与剃刀点击行为完全一致。
-        锁轨/空白/贴近既有边界时安全空转并给出轻量提示。
-        """
-        project = self.project
-        if project is None:
+    def _ripple_video_to_playhead(self, edge):
+        if self.project is None:
             return
-        from .studio_edit_sequence import sequence_of as _sequence_of
-        from .studio_edit_sequence import segment_at
+        from .studio_media_pool import primary_video_track_id
+        track_id = self.timeline.selected_video_track_id or primary_video_track_id(self.project)
+        track = next((t for t in self.project.video_tracks if t.id == track_id), None)
+        point = int(self.timeline.playhead_ms)
+        selected = self.timeline.selected_video_clip_id
+        clip = next((c for c in track.clips if c.id == selected), None) if track else None
+        if clip is None and track:
+            clip = next((c for c in track.clips if c.timeline_in_ms <= point < c.timeline_out_ms), None)
+        if clip is None:
+            self.save_state.setText('播放头不在目标视频片段上，未波纹裁切')
+            return
+        self._commit_clip_edit(track_id, 'ripple_start' if edge == 'start' else 'ripple_end', clip_id=clip.id, time_ms=point)
 
-        sequence = _sequence_of(project)
-        if sequence.video_track_locked:
-            self.save_state.setText("视频轨已锁定，未分割")
-            return
-        playhead_ms = int(self.timeline.playhead_ms)
-        segment = segment_at(sequence, min(playhead_ms, max(0, sequence.timeline_duration_ms - 1)))
-        if segment is None:
-            self.save_state.setText("播放头不在视频片段上，未分割")
-            return
-        before_count = len(sequence.segments)
-        self._razor_video_at(playhead_ms)
-        if len(_sequence_of(project).segments) == before_count:
-            self.save_state.setText("切点过于贴近片段边界，未分割")
+    def _delete_timeline_gap(self):
+        gap = self.timeline.selected_gap
+        if gap and self._commit_clip_edit(gap[0], 'gap', start=gap[1], end=gap[2]):
+            self.save_state.setText(f'已闭合 {gap[0]} 空白及关联音频（其他轨道保持原位）')
 
     # -------------------------------------------- 自动剪口播气口（四十四轮）
 
@@ -197,22 +214,8 @@ class StudioVideoFlowMixin:
         return track, clip
 
     def _video_clip_move_committed(self, track_id: str, clip_id: str, timeline_in_ms: int) -> None:
-        project = self.project
-        if project is None:
-            return
-        from .studio_media_commands import media_graph_command
-        from .studio_media_pool import move_video_clip
-
-        self.undo_stack.push(
-            media_graph_command(
-                project,
-                "移动视频片段",
-                lambda working: move_video_clip(working, track_id, clip_id, int(timeline_in_ms)),
-            )
-        )
-        if hasattr(self, "timeline") and self.timeline is not None:
-            self.timeline.refresh_media_graph()
-            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+        self._commit_clip_edit(track_id, 'move', clip_id=clip_id, start=int(timeline_in_ms),
+                               clip_ids=self.timeline.selected_segment_ids)
 
     def _video_clip_reassign_committed(
         self, source_track_id: str, target_track_id: str, clip_id: str, timeline_in_ms: int
@@ -355,30 +358,11 @@ class StudioVideoFlowMixin:
         timeline_in_ms: int,
         timeline_out_ms: int,
     ) -> None:
-        project = self.project
-        if project is None:
-            return
-        from .studio_media_commands import media_graph_command
-        from .studio_media_pool import trim_video_clip_edges
-
-        self.undo_stack.push(
-            media_graph_command(
-                project,
-                "修剪视频片段",
-                lambda working: trim_video_clip_edges(
-                    working,
-                    track_id,
-                    clip_id,
-                    timeline_in_ms=int(timeline_in_ms),
-                    timeline_out_ms=int(timeline_out_ms),
-                ),
-            )
-        )
-        if hasattr(self, "timeline") and self.timeline is not None:
-            self.timeline.refresh_media_graph()
-            self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+        self._commit_clip_edit(track_id, 'trim', clip_id=clip_id,
+                               start=int(timeline_in_ms), end=int(timeline_out_ms))
 
     def _video_clip_selected(self, track_id: str, clip_id: str) -> None:
+        self.timeline.selected_gap = None
         self.timeline.selected_video_track_id = str(track_id)
         self.timeline.selected_video_clip_id = str(clip_id)
         if self.project:

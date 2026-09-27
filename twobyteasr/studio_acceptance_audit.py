@@ -131,6 +131,12 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'timeline-edit':
+        from .timeline_edit_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
     output = audit_directory()
     if output is None: return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes':

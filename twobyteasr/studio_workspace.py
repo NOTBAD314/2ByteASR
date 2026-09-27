@@ -1009,6 +1009,8 @@ class StudioWorkspaceBuilder:
         page.timeline.razor_split_requested.connect(page._split_at)
         page.timeline.merge_pair_requested.connect(page._merge_pair_clicked)
         page.timeline.video_razor_requested.connect(page._razor_video_at)
+        page.timeline.video_clip_razor_requested.connect(page._razor_video_clip_at)
+        page.timeline.edit_blocked.connect(page.save_state.setText)
         page.timeline.video_lock_toggled.connect(page._toggle_video_lock)
         page.timeline.video_track_action_requested.connect(page._video_track_action)
         page.timeline.audio_track_action_requested.connect(page._audio_track_action)

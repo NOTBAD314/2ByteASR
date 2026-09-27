@@ -762,13 +762,21 @@ def projected_cues(
     if recognized is not None:
         return recognized
     sequence = sequence_of(project)
-    if sequence.is_identity() or not sequence.segments:
+    from .studio_project import _normalized_media_source
+    cue_source = _normalized_media_source(project.media.path)
+    if sequence.empty_timeline:
+        return []
+    same_source = all(_normalized_media_source(s.source_path or sequence.source_path) == cue_source
+                      for s in sequence.segments)
+    if (sequence.is_identity() and same_source) or not sequence.segments:
         return project.cues
     cues = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
     output: list[StudioCue] = []
     seen_source: set[str] = set() if domain == "source" else None
     for cue in cues:
         for segment in sequence.segments:
+            if _normalized_media_source(segment.source_path or sequence.source_path) != cue_source:
+                continue
             overlap_in = max(int(cue.start_ms), int(segment.source_in_ms))
             overlap_out = min(int(cue.end_ms), int(segment.source_out_ms))
             if overlap_out - overlap_in < max(1, int(min_visible_ms)):
@@ -919,7 +927,16 @@ def delete_timeline_range(sequence: EditSequence, start_ms: int, end_ms: int) ->
         if not (item.timeline_in_ms >= start and item.timeline_out_ms <= end)
     ]
     result.empty_timeline = not result.segments
-    result.normalize_timeline()
+    # Close only the removed interval, preserving all unrelated authored gaps.
+    for item in result.segments:
+        if item.timeline_in_ms >= end:
+            item.timeline_in_ms -= end - start
+            item.timeline_out_ms -= end - start
+    for name in ('in_point_ms', 'out_point_ms'):
+        value = getattr(result, name)
+        if value is not None and value >= start:
+            setattr(result, name, max(start, value - (end - start)))
+    result.validate()
     return result
 
 
