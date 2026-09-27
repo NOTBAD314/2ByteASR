@@ -24,8 +24,8 @@ V1/V2 可移动、切割和边缘裁切；Q/W 按目标片段波纹闭合；点�
 - [x] 统一片段事务/锁定/链接/时间映射、底层测试
 - [x] 鼠标与快捷键、间隙选择、吸附与GUI事件测试
 - [x] 真实媒体隔离GUI及生产导出
-- [ ] 独立候选构建/身份/冻结GUI验证
-- [ ] 文档、分块提交、验收逐项交付
+- [x] 独立候选构建/身份/冻结GUI验证
+- [x] 文档、分块提交、验收逐项交付
 
 ## Verification strategy
 Python现有.venv-main；逐文件隔离pytest，所有测试先设置TWOBYTEASR_TEST_ROOT。GUI及构建串行，私有Windows桌面，不动显示设置；Qt事件+真实mpv帧/PCM与导出解码，数据断言与截图分列。原始媒体只读。候选使用独立PyInstaller dist/work目录，不调用覆盖日常的默认构建脚本。
@@ -51,3 +51,31 @@ Python现有.venv-main；逐文件隔离pytest，所有测试先设置TWOBYTEASR
 暂无。正式用户工程只读；本轮所有验证产物写tmp。
 
 源码最终GUI：`tmp/timeline-edit-20260928/source-gui-final/result.json` 73门全过，正常入口、真实mpv、QTest窗口事件、原DPI 1.75，93.203秒。两刀+普通Delete+前空白Delete保留source 1800000..3000000、timeline 0..1200000；自动保存、Hub退出重开、预览PCM、完整1200秒生产MP4、真实FLV副本410..412秒导出均完成。`regression-ui-final` 再138项通过，两组共234项；两组总状态仍因同一既有发布卫生失败为false。里程碑提交7528f84，使用入口快照差异暂存，既有用户修改未纳入。
+
+## Final acceptance（2026-09-28）
+
+独立候选：`dist/candidate-timeline-edit-20260928/2ByteASR/2ByteASR.exe`，0.2.6-test.1 / timeline-edit-candidate，Git379dccf（dirty=true，用户已有工作保留），SourceSHA `1182a69b0d1adc552009c73edff91bbd0698d379d201ea0ea92b98200c2b53fa`，EXE SHA `997a8d62f50fb8a594f3aa26d4761c3adfd9024bfe7f6c48240f51723ad8e451`。Build Truth 893输入/882原文件/466编译模块，零差异。源码补验`source-reopen-final`71门通过，新增真实V2保存退出重开；生产代码与73门源码导出验收相同，仅扩充审计步骤。候选`candidate-gui`74门通过、97.438秒；`candidate-high-dpi`71门通过、DPR2.1875、44.468秒（QT_SCALE_FACTOR=1.25，不改系统设置）。
+
+| 场景 | 结论和证据 |
+|---|---|
+| A 移动 | V1/V2鼠标右移/回零；预览边界等于提交；源范围/速率不变。V1长片与真实V2保存重开通过。 |
+| B 波纹 | Q@1800000：source1800000..3600000 → timeline0..1800000；W@1200000后source1800000..3000000 → timeline0..1200000。V2 Q/W单独检查不动V1。 |
+| C 间隙 | V1 30分钟前空白、V2起始/内部间隙，Delete精确闭合；普通Delete留空白；输入框Delete只删文字；Undo/Redo与关联音频通过。 |
+| D 全过程 | Ctrl+K两刀、删头尾、闭合空白、从零播放、自动保存、退出重开、正式压制1200秒；没有中间导出/再导入。 |
+| E V2 | 连切两刀、立刻Delete中段、闭合间隙；V1不被误切或误删。真实FLV移动/切割后保存重开并导出对应源141943..143943ms。字幕保留遵守现有归属，见边界说明。 |
+| F 吸附 | 零点、播放头、同轨及跨轨12347ms精确落点；多缩放/滚动单测及DPR1.75/2.1875正常窗口，开/关和裁边源限制通过。 |
+| G 锁/链接 | 视频/链接音频/关联字幕锁在事务前拒绝；GUI有锁定反馈；AV边界相同；独立音乐/捕获主轨之外的独立字幕保持原位（底层用例）。 |
+| H 恢复/入口 | 234定向用例、源码GUI、最终同一EXE GUI、自动保存/保存/重开/导出通过。日常根入口身份与哈希已核对，但未升级、未声称在旧日常EXE通过本轮功能。 |
+
+候选独立媒体检查18/18通过（`candidate-gui/independent-media-verification.json`）：成片1200.000秒，2400帧全部解码且均为绿色段；5760万音频采样，1200个逐秒窗口全部700Hz；预览216块仅A1贡献，float转s16与提交PCM逐字节一致。真实FLV 2秒/50帧完整解码、非静音，逐帧匹配已保存并重开的V2源映射，音频相关约0.999866、最佳偏移0ms。20分钟输出SHA `b2183ce9df4332e5344d3161d0578e01c784d40c730b46e1fe245cd02a212236`。
+
+## Scope and remaining limits
+
+- 截图自动保存工程V1/V2实际均解锁，故不是强制解锁解决。原片段V1 source1536322..1799377/timeline0..263055，V2 source0..1208633/timeline263049..1471682；既有6ms跨轨重叠保持，未据此改动素材或正式工程。
+- 当前源码单轨Q基线本来可闭合，不把用户所述现象泛化为所有Q都坏；已实证多轨目标/局部区间处理缺陷并统一修正。
+- 工程没有每条字幕到V2的显式clip绑定，截图工程0字幕。已有源域字幕、识别快照实例及独立区间的保护通过；**不能据此声称不存在的V2专属绑定已实现/验收**，也不按时间重叠猜测归属。原人工cue未重识别、未重写。
+- 音频证据为设备提交前PCM和成片采样，非扬声器实录；合成60分钟源为320×180/2fps，真实FLV导出仅2秒/320×180/25fps，不外推完整4K长素材性能。
+- 全仓发布卫生仍有既有2项失败：`assets/diagnostics/speech_en.wav`类型、旧`audits/2026-09-23-pre-release-01/evidence/design-export-tests-transcript.md`绝对路径；旧P6默认锁/个人skill路径2项失败已在入口baseline复现。本轮未扩修这些问题，未声称全仓suite或正式发行门通过。
+- 根启动器SHA `e7160c12dd82bf1551f736109d6d1f4904eed06a80b908587b44ac2889708664`、日常EXE SHA `6d94dae4cac0dbc0668a699f00ab15c37d5b1fd8a238edd970196113a16d06a3`前后不变；日常仍旧版本，可直接回用。所有实测只写tmp副本，GUI/build串行。
+
+代码里程碑7528f84；正常窗口/导出验收a2001d5；真实V2重开验收379dccf。架构与验证方法已更新。关键JSON、图片及成片复制到候选旁`evidence/`，操作与已证实根因见`README-时间轴修复.md`。

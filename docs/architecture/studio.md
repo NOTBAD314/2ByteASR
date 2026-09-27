@@ -1,5 +1,17 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-09-28 视频轨编辑事务与作用域
+
+`studio_clip_edit.ClipEditCommand`共用于V1/V2主体移动、两端裁边、剃刀/Ctrl+K、Q/W和间隙闭合。先在分离的graph/sequence上校验视频锁、真实链接音轨锁、受影响字幕锁、源边界与同轨碰撞，再以一次RuntimeState事务发布视频、音频、主序列和投影失效；一次手势只有一次Undo。主轨保留原VideoClip的变换、效果和声音属性。序列lineage进入不可变快照，拆分/撤销用素材身份与实例祖先映射，不在不同素材间套用源毫秒。
+
+Q/W只删除当前片段边界到播放头的区间，并把该视频轨后续片段和已链接音频前移该区间长度；不把其他既有间隙全部归一化。普通Delete保留间隙；点击视频轨起始/内部的有限间隙后Delete仅闭合该间隙。轨头、无轨区域及最后片段之后不构成可删间隙。文本输入焦点、切换选择和Esc会阻止误删旧间隙。独立音频、其他视频轨没有隐含的全局波纹关系。
+
+鼠标视频临时预览与最终提交共享同一组整数毫秒边界；8逻辑像素吸附阈值经当前视口变换，1.5倍退出阈值，支持零点、播放头、同/跨轨边界与标记。排除自身及真实随动组，统一位移保持时长，落点须满足源边界/同轨冲突规则。窄片段选择最近裁边；变速切割和区间内裁边按已提交源/工程端点做有理数插值，避免连续舍入移动尾端。
+
+原始cue保持人工文字、样式、说话人和源时间。旧源域字幕只投影到`project.media`同源片段；空主序列隐藏其绑定字幕，Undo恢复。识别结果使用已捕获的序列及实例关系投影；落在捕获V1覆盖之外的完整或部分cue保留在原工程时间。当前schema没有每条字幕到V2的显式clip绑定，不能由时间重叠推断；本轮不新增归属schema。识别选区、预览、导出继续读取同一已编辑graph/sequence与cue投影。
+
+`DeleteTrackCommand`复用字幕锁预检并同步使投影索引失效；I/O按剩余工程范围裁限，播放头按全工程时长裁限。播放重定位在事务结束统一提交，剃刀保留当前画面而不seek。Windows同步空白覆盖帧使用独立`-sync-`文件名，避免截断后台overlay工作线程持有的mmap文件。
+
 2026-09-25 持续生命与自救：`caption_living_motion` v5把独立transition与字面typeEffect组合；`MotionSpec.sustain`仅限v2带durationMs的breathe，由Python/JS整数微秒窗口推导有限repeat，工程时钟负责暂停/seek/导出，≤700ms稳定阅读不变。`design_recovery`保存分阶段不可变哈希文件及原子索引；`artwork_recovery`新增带身份的半截HTML尾部续写及仅缺参数分节补全。`authored_generation` v3每候选自动补完/技术修复共用一次额度，原总时限内预留最多90秒；方向空缺可单独紧凑补完一次，手动恢复不递归追加请求。取消/认证/限流/输入预算不重试。渲染器已诊断瞬态故障一次本地重建；失败卡片的继续/补实现/重建预览/从说明重建语义独立。`saved_theme_tasks`与继续路径接受v3任务。所有身份、安全、哈希与实际预览门保留。协议理由见[ADR0064](../adr/0064-living-motion-and-bounded-completion.md)。
 
 2026-09-23 发布阻断修复：Q/W/气口仅编辑序列，canonical cue 不移时；保留既有 source/timeline_recognition 投影和段速率。高光/气口请求携带工程、session、revision、序列与冻结输入，取消/切换/关闭使结果失效；线程保留至 finished。字幕全格式先 staging 校验后发布，失败返回精确部分回执。HTML 渲染新增作者资源校验与每页 CDP 边界，单段/分段统一入口；LIVE/档案 CSP 保留嵌入字体/纹理，禁止外链和任意本地文件。见 [ADR0055](../adr/0055-release-blocker-ownership-and-resource-boundaries.md)。

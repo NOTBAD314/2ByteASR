@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-09-28 视频时间轴编辑
+
+`scripts/verify_timeline_edit.py --output <新tmp目录> [--exe <独立候选EXE>] [--user-project <只读原工程>] [--scale 1.25]` 从正常Studio入口在私有Windows桌面执行QWindow鼠标/快捷键事件。输出内复制工程；源素材只读。`--scale`仅改测试进程Qt缩放，不改显示设置。60分钟合成源用红/绿/蓝画面及400/700/1000Hz标识原0–30/30–50/50–60分钟；Q/W与两刀+普通Delete+间隙Delete两条路线分别验证。完整导出是1200秒、320×180、2fps；真实FLV使用编辑后410–412秒I/O短片、320×180、25fps。低分辨率合成基准不等于真实60分钟4K吞吐/听感验证。
+
+截图分为Qt窗口和mpv原生画面；数据断言、生产导出回执、送往设备前PCM分别保留。外部FFmpeg全文件解码、帧颜色、音频FFT核验由`tmp/timeline-edit-20260928/source-gui-r7/independent_media_verification.py`执行，不能以导出按钮成功代替成片检查。`--baseline <入口timeline文件副本目录>`只回放旧鼠标事件处理器，证明V1水平无提交及V2剃刀未接通；不冒称旧EXE整体验收。
+
+定向回归新增`tests/test_studio_clip_edit.py`和`tests/test_video_timeline_gestures.py`，用现有`run_isolated_tests.py`/`run_test_suite.py`逐文件离屏执行。若Qt fixture直接替换media/sequence，须同步primary graph并排空初始化单次回调后才测编辑。禁止通过放宽剃刀零seek/一次命令一次seek/无额外进程的断言掩盖结构刷新问题。GUI和构建必须串行，候选dist与work目录须独立。
+
 ## 2026-09-23 工坊任务语义 / E播放头编辑 / 完成提醒
 
 `scripts/verify_workshop_playhead.py --output tmp/<新目录> [--exe <独立完整包EXE>]` 创建6秒720p静音合成媒体，通过正常quick_start/冻结入口，实际Space→E→编辑/撤销/空白，warm/plum五模型与窗口缩放，然后按钮触发真实生产压制及全解码；42项结果和截图在runtime.json旁。TWOBYTEASR_TEST_ROOT在导入应用前设置，禁止外网；程序化通知仅确认成功调用一次，不代签人工听音或系统气泡呈现。请求760px高度在当前宿主实际为1049px，结果记录实际尺寸。首次窗口截图应在布局稳定后采集；文本是否截断按实际列宽heightForWidth，不能用默认sizeHint误判。13文件161项定向测试见[完成计划](exec-plans/completed/2026-09-23-workshop-playhead-completion.md)。
