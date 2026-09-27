@@ -99,7 +99,7 @@ def start(window, out):
             current['dependencies']='PASS' if 'runtime_ready' in log else 'NOT VERIFIED'
             from .runtime_paths import user_data_root
             receipt=user_data_root()/'model-readiness'/(str(dialog.model.download_key)+'.json')
-            if receipt.is_file():
+            if receipt.is_file() and (dialog._finished_ok or receipt.stat().st_mtime>=current['started']):
                 proof=json.loads(receipt.read_text('utf8'))
                 current.update(download='PASS' if proof.get('files_verified') else current['download'],
                     dependencies='PASS' if proof.get('runtime_ready') else current['dependencies'],
@@ -112,7 +112,7 @@ def start(window, out):
             if current['key']=='nemotron':
                 from .runtime_registry import resolve_runtime_python
                 receipt=Path(resolve_runtime_python('nemotron')).parent.parent/'nemotron-readiness.json'
-                if receipt.is_file():
+                if receipt.is_file() and dialog._finished_ok and receipt.stat().st_mtime>=current['started']:
                     proof=json.loads(receipt.read_text('utf8'))
                     current.update(load='PASS' if proof.get('model_loaded') else 'NOT VERIFIED',
                         inference='PASS' if proof.get('inference_verified') else 'NOT VERIFIED',readiness_receipt=str(receipt))
@@ -134,6 +134,8 @@ def start(window, out):
                                    qt_dpr=screen.devicePixelRatio(),logical_dpi=screen.logicalDotsPerInch(),simulation=os.environ.get('QT_SCALE_FACTOR',''),
                                    qt_geometry=list(screen.geometry().getRect()),
                                    physical_size=[round(screen.geometry().width()*screen.devicePixelRatio()),round(screen.geometry().height()*screen.devicePixelRatio())])
+            if config.get('project_only'):
+                verify_project();finish();return
             window._open_model_workshop()
             QTest.qWait(800)
             window.grab().save(str(out/'workshop.png'))
@@ -150,6 +152,40 @@ def start(window, out):
         except Exception:
             finish(traceback.format_exc())
     QTimer.singleShot(500,run)
+
+    def verify_project():
+        from PySide6.QtWidgets import QApplication
+        from .studio_project import load_project
+        studio=window.studio_page
+        window._switch_page(studio)
+        ready=[]
+        studio.open_project(out/'empty.2byteproj',on_ready=lambda *a:ready.append(True))
+        deadline=time.monotonic()+30
+        while not ready and time.monotonic()<deadline:QTest.qWait(100)
+        check('real project loaded',studio.project is not None and Path(studio.project_path).resolve().is_relative_to(out))
+        marker=out/'project-verified.json'
+        if marker.is_file():
+            check('restart restores saved media',Path(studio.project.media.path).resolve()==(out/'sample.wav').resolve())
+            check('restart restores saved captions',len(studio.project.cues)==2 and studio.project.cues[0].text=='Hello this is a local speech recognition test.')
+        else:
+            studio._begin_media_ingest(out/'sample.wav')
+            deadline=time.monotonic()+30
+            while not studio.project.media.path and time.monotonic()<deadline:QTest.qWait(100)
+            check('media import resolves real WAV',Path(studio.project.media.path).resolve()==(out/'sample.wav').resolve())
+            subtitle=out/'fixture.srt'
+            subtitle.write_text('1\n00:00:00,000 --> 00:00:03,500\nHello this is a local speech recognition test.\n\n2\n00:00:03,600 --> 00:00:05,970\nThe weather is sunny today.\n','utf8')
+            studio._import_subtitle_file(subtitle);QTest.qWait(500)
+            check('subtitle import creates timeline cues',len(studio.project.cues)==2)
+            check('project save button is reachable',QApplication.widgetAt(studio.save_button.mapToGlobal(studio.save_button.rect().center())) is studio.save_button)
+            QTest.mouseClick(studio.save_button,Qt.LeftButton);QTest.qWait(600)
+            stored=load_project(studio.project_path)
+            check('save persists media and captions',len(stored.cues)==2 and stored.media.path==studio.project.media.path)
+            marker.write_text(json.dumps(dict(project=str(studio.project_path),captions=2,media=stored.media.path)),'utf8')
+        window.grab().save(str(out/'project-editor.png'))
+        studio.show_project_hub();QTest.qWait(500)
+        window.resize(900,540);QTest.qWait(300)
+        window.grab().save(str(out/'project-library-small.png'))
+        check('project library stays within available screen',window.screen().availableGeometry().contains(window.frameGeometry()))
 
     def verify_inference():
         import threading
@@ -235,8 +271,33 @@ def start(window, out):
         user32.GetForegroundWindow.restype=wintypes.HWND
         user32.SetForegroundWindow.argtypes=[wintypes.HWND]
         user32.GetWindowRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
+        user32.AttachThreadInput.argtypes=[wintypes.DWORD,wintypes.DWORD,wintypes.BOOL]
         failures=[]
         window.resize(1000,550);window.raise_();window.activateWindow();QTest.qWait(250)
+
+        def activate_qa(dialog):
+            hwnd=int(dialog.winId())
+            owner=wintypes.DWORD()
+            user32.GetWindowThreadProcessId(hwnd,ctypes.byref(owner))
+            if owner.value!=os.getpid():raise RuntimeError('Activation target is not this QA process')
+            dialog.raise_();dialog.activateWindow();user32.SetForegroundWindow(hwnd)
+            QTest.qWait(150)
+            if user32.GetForegroundWindow()!=hwnd:
+                foreground=user32.GetForegroundWindow()
+                foreground_thread=user32.GetWindowThreadProcessId(foreground,None)
+                current_thread=ctypes.windll.kernel32.GetCurrentThreadId()
+                attached=bool(user32.AttachThreadInput(current_thread,foreground_thread,True))
+                try:user32.SetForegroundWindow(hwnd)
+                finally:
+                    if attached:user32.AttachThreadInput(current_thread,foreground_thread,False)
+                QTest.qWait(150)
+            foreground=user32.GetForegroundWindow()
+            foreground_owner=wintypes.DWORD()
+            user32.GetWindowThreadProcessId(foreground,ctypes.byref(foreground_owner))
+            result.setdefault('native_activation',[]).append(dict(target=hwnd,
+                foreground=foreground,foreground_pid=foreground_owner.value,qa_pid=os.getpid()))
+            dialog.screen().grabWindow(0).save(str(out/'native-activation-desktop.png'))
 
         def gesture(dialog, local, delta=QPoint()):
             hwnd=int(dialog.winId())
@@ -270,7 +331,7 @@ def start(window, out):
                 check('native real application settings entry',isinstance(settings,ApplicationSettingsDialog))
                 settings.resize(min(620,window.width()-120),max(300,min(360,window.height()-100)))
                 settings.move(window.pos()+QPoint(45,30));QTest.qWait(200)
-                user32.SetForegroundWindow(int(settings.winId()));QTest.qWait(150)
+                activate_qa(settings)
                 header=settings.findChild(QFrame,'settingsHeader')
                 initial=QPoint(settings.pos())
                 gesture(settings,header.mapTo(settings,QPoint(150,20)),QPoint(28,18))
@@ -314,7 +375,7 @@ def start(window, out):
             try:
                 check('native outside target is settings',isinstance(settings,ApplicationSettingsDialog))
                 settings.resize(500,300);settings.move(window.pos()+QPoint(75,55));QTest.qWait(250)
-                user32.SetForegroundWindow(int(settings.winId()));QTest.qWait(150)
+                activate_qa(settings)
                 # Ten logical pixels inside the parent is outside this dialog.
                 local=settings.mapFromGlobal(window.mapToGlobal(QPoint(10,10)))
                 gesture(settings,local)

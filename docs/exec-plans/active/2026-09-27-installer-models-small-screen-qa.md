@@ -14,7 +14,7 @@
 - 独立重打包、安装后复测，记录构建/哈希/路径；宿主与干净 VM 分列 PASS/FAIL/BLOCKED/NOT VERIFIED。
 
 ## Current state
-2026-09-27 21:20：r2/r3/r4 安装版累计完成全部 15 本地资源冷下载。r4 宿主多数正式 worker 已返回真实输出，干净 VM 的 SenseVoice 冷准备与推理已通过。r5 源码生产 readiness 已完成 12 资源真实加载与样本任务；GLM 已新接正式独立 worker，Canary 正实际排查独立 NeMo 依赖，Omni 官方 fairseq2 不支持原生 Windows。r5 尚未打包，不能用源码结果替代安装版。原工作区修改保留。
+2026-09-27 22:10：r2–r5 安装版累计完成全部 16 本地资源冷下载（13 个 UI 本地条目，新增 Canary 本地 tokenizer）。r5 宿主 11 个 UI 条目完成真实加载与样本任务，Omni 权重通过但原生 Windows 推理 BLOCKED，Nemotron 因 PS5.1 UTF-8 JSON 解码失败；修复后源码 Nemotron 真正推理 PASS。r5 干净 VM SenseVoice 冷准备 186.109s、真实文本 PASS。r6 正在构建，最终结论必须绑定 r6 安装版。原工作区修改保留。
 
 ## Tasks
 - [x] 宿主隔离核对、旧安装版 SenseVoice 缺 uv/git 复现及机器记录；VM 另列阻塞。
@@ -38,6 +38,9 @@
 先以 SenseVoice 顺序冷准备作样本。日志区分真实网络与故障注入，速度统一 MiB/s（网络字节/下载阶段墙钟）。只修改 QA 文件。
 
 ## Progress
+- 22:10：r5 Setup SHA256 ca7699344fb8561e4877cc7607b9ec767d86e9e1d21a0e7c397a7d1ece969f5f，源码指纹 5bb8f4cd779d97476b4420f74a9482f6eee01e6557c3553488eaad772c77b891。11 个本地 UI 条目的正式加载/真实输出 PASS；Nemotron 原始失败保留，修复 PS5.1 Get-Content UTF8 后生产入口 22.062s PASS，不能用它替换 r5 失败。Canary 独立 NeMo 3.0/Transformers 4.57.1 worker 已实测英文输出，辅助 tokenizer 在 r5 安装版再次冷下载。Omni 原生 Windows 官方依赖不支持，明确文件就绪与推理不可用。
+- r5 真正 VM 冷准备 186.109s，未手装 uv/Git/Python。发现诊断线程从冻结资源导入空 psutil namespace，主运行库补明确 psutil 7.2.2，可选 observer 缺模块时记录 diagnostics_unavailable；r6 冷 VM 复测待执行。r5 健康权重因小配置缺损被无谓重下，已修复为逐文件 SHA 认证后从完整目录复用到 staging，37 项下载/恢复回归 PASS；r6 安装版零大权重网络复测待执行。
+- r5 宿主窗口 337 项 PASS；VM 原生输入因前台保护 BLOCKED，保留证据。r6 QA 前台激活只针对自己 PID，临时关联输入线程后解绑，仍逐次核对 HWND；源码原生鼠标移动、缩放、保存、遮罩与键盘 PASS。VM 9 种实际显示组合待 r6，必须核对真实 DPR/物理尺寸。r5 下载器 7 个真实回环 HTTP 故障注入用例 PASS，与真实公网性能分账。
 - 21:20：r4 Setup SHA256 4c1ff692233b172b75d59879658d7c09b48775a72d99f72b87b8a8c8d563e55f，源码指纹 29a523064b3bcaf692fea6a5d6869ed2aa3e5eeaf66b1d43eec64cb3015f5004。VM r4 原生鼠标完成设置移动、角落缩放、底部保存；证据 guest-native-r4-result.json/desktop.png。VM 显示矩阵部分请求的分辨率/缩放没有实际应用，必须按实际 Qt DPR/区域重分类，不能信标签。原 VM 3638x1893/300% 最后须恢复。
 - r4 所有 15 权重资源已完成，MOSS/VAD/ECAPA、FireRed AED/LLM、Whisper、Qwen/Aligner、Nano 均已有安装版真实输出；Nemotron r3 有真实 CUDA 加载/forward/分段回执，r4 batch 因预检尚在 checking 时过早判断按钮禁用而停止，修正 QA 等待后需复测。Omni 真实后台继续、重开、暂停和 r4 续传已完成；不等同原生 Windows 推理通过。
 - r5 源码：12 个资源经生产 download_models → validate_prepared_model → adapter/worker 完成真实样本输出。新增 GLM 独立 Python 3.12/Transformers 5.14.1；修复 runtime registry 对未知 role 错回 main 的问题并只恢复 QA 注册表。readiness 与安装根、代码、模型契约、运行库、设备绑定，避免源码回执冒充安装版验证。

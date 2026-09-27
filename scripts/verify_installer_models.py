@@ -15,6 +15,8 @@ def main():
     parser.add_argument('--cpu',action='store_true')
     parser.add_argument('--scale',default='')
     parser.add_argument('--ui',action='store_true')
+    parser.add_argument('--native-ui',action='store_true')
+    parser.add_argument('--project',action='store_true')
     parser.add_argument('--audio',type=Path)
     args=parser.parse_args()
     root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
@@ -27,7 +29,7 @@ def main():
     from twobyteasr.studio_project import SubtitleProject,StudioMedia,save_project
     project=out/'empty.2byteproj'
     if not project.is_file():save_project(SubtitleProject(media=StudioMedia(path='')),project)
-    (out/'installer-qa.json').write_text(json.dumps(dict(models=args.models.split(','),source='AUTO',timeout_s=7200,ui_only=args.ui)),'utf8')
+    (out/'installer-qa.json').write_text(json.dumps(dict(models=args.models.split(','),source='AUTO',timeout_s=7200,ui_only=args.ui,native_ui=args.native_ui,project_only=args.project)),'utf8')
     if args.audio:
         shutil.copy2(args.audio.resolve(),out/'sample.wav')
     env=os.environ.copy()
@@ -43,8 +45,14 @@ def main():
     if args.cpu:env['2BYTEASR_CPU_ONLY']='1'
     if args.scale:env['QT_SCALE_FACTOR']=args.scale
     cmd=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
-    from isolated_windows_desktop import run_on_desktop
-    exit_code=run_on_desktop(cmd,cwd=root,env=env,output=out/'process',timeout=28800)
+    if args.native_ui:
+        import subprocess
+        with (out/'native-process.log').open('w',encoding='utf8') as log:
+            exit_code=subprocess.run(cmd,cwd=root,env=env,stdout=log,stderr=log,
+                timeout=120,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0)).returncode
+    else:
+        from isolated_windows_desktop import run_on_desktop
+        exit_code=run_on_desktop(cmd,cwd=root,env=env,output=out/'process',timeout=28800)
     print(json.dumps(dict(output=str(out),exit_code=exit_code)))
 
 
