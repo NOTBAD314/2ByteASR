@@ -154,6 +154,10 @@ class StudioProjectFlowMixin:
                 pass
         self._preview_path = None
         self.project = None
+        # Unload can emit synchronous callbacks while the old project is still
+        # assigned. Fence LIVE jobs after those callbacks too.
+        self._advanced_live_render_generation = getattr(self, "_advanced_live_render_generation", 0) + 1
+        self._advanced_live_inflight_key = ""
         # Video unload emits advisory playback-state changes. Fence audio only
         # after those callbacks and after project ownership is cleared, so no
         # late old-project synchronize call can overwrite the SILENT request.

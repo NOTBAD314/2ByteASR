@@ -2,6 +2,8 @@ from types import SimpleNamespace
 from PySide6.QtWidgets import QApplication
 from twobyteasr.studio_video_canvas import MpvCanvas
 from twobyteasr.studio_mpv import ADVANCED_OVERLAY_ID
+from twobyteasr.studio_live_canvas import AdvancedLiveCanvas
+from PySide6.QtGui import QPixmap, QImage
 
 
 def test_unload_removes_boundary_pixels_even_without_gui_registration(monkeypatch):
@@ -36,4 +38,24 @@ def test_force_remove_cleans_native_slot_when_gui_set_is_empty():
         assert removed==[ADVANCED_OVERLAY_ID]
     finally:
         canvas.controller=None;canvas.close();canvas.deleteLater();app.processEvents()
+
+
+def test_clear_discards_retained_canvas_source_and_snapshot():
+    app = QApplication.instance() or QApplication([])
+    owner = MpvCanvas()
+    canvas = AdvancedLiveCanvas(owner)
+    canvas._source = QPixmap(16, 16)
+    canvas._source.fill()
+    canvas._display_source = QPixmap(canvas._source)
+    canvas._source_image = canvas._source.toImage()
+    canvas._snapshot = SimpleNamespace(cue_id='reused-cue', text='PROJECT A')
+    generation = canvas._layer_generation
+    try:
+        canvas.clear()
+        assert canvas._snapshot is None
+        assert canvas._source.isNull() and canvas._display_source.isNull()
+        assert canvas._source_image.isNull()
+        assert canvas._layer_generation > generation
+    finally:
+        owner.close();owner.deleteLater();app.processEvents()
 

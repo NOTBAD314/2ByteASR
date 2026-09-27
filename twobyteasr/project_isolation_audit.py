@@ -5,7 +5,7 @@ from pathlib import Path
 
 def start(window, output):
     from PySide6.QtCore import QObject,QTimer
-    from PySide6.QtGui import QImage,QPainter,QColor,QFont
+    from PySide6.QtGui import QImage,QPainter,QColor,QFont,QPixmap
     from .build_identity import load_build_identity
     from .studio_mpv import ADVANCED_OVERLAY_ID
     from .caption_boundary_publisher import CaptionBoundaryPublisher,BoundaryPixels
@@ -68,6 +68,12 @@ def start(window, output):
             painter=QPainter(image);painter.setPen(QColor('white'));painter.setFont(QFont('Arial',24,QFont.Bold))
             painter.drawText(10,60,'OLD PROJECT A');painter.end()
             raw=output/'old-project-pixels.bgra';raw.write_bytes(bytes(image.constBits()))
+            from .visual_snapshot import build_visual_cue_snapshot
+            snapshot=build_visual_cue_snapshot(p.project,'same-cue',width=640,height=360)
+            # QLabel.clear used to leave this retained source/snapshot alive.
+            # A later compositor promotion could re-publish A for B's same id.
+            p.advanced_cue_overlay.set_visual(QPixmap.fromImage(image),snapshot,
+                animate_graph=False,prepared_scene=None)
             p.video.clear_caption_boundaries()
             boundary=CaptionBoundaryPublisher(c,ADVANCED_OVERLAY_ID)
             c._caption_boundary_publisher=boundary
@@ -81,19 +87,30 @@ def start(window, output):
             c.screenshot_to_file(output/'A-unregistered-native.png')
             self.check('native-only caption exists before close',c.applied_visual_state()['overlays'][ADVANCED_OVERLAY_ID]['visible'])
             p.show_project_hub(skip_dirty_guard=True)
+            yield .2
+            self.check('hub drops retained caption source',p.advanced_cue_overlay._snapshot is None
+                and p.advanced_cue_overlay._source.isNull())
+            self.check('hub retires native-only pixels',not c.applied_visual_state()['overlays'].get(ADVANCED_OVERLAY_ID,{}).get('visible',False))
             self.open('B')
             yield lambda:self.opened and self.ready()
             yield .2
             c=p.video.controller
             c.screenshot_to_file(output/'B-after-native.png')
             self.check('old publisher revoked at project close',boundary.closed)
-            self.check('native-only caption retired after B opens',not c.applied_visual_state()['overlays'].get(ADVANCED_OVERLAY_ID,{}).get('visible',False))
+            from PIL import Image
+            import numpy as np
+            colors=np.asarray(Image.open(output/'B-after-native.png').convert('RGB'))
+            self.check('native-only caption retired after B opens',not ((colors[:,:,0]>245)&(colors[:,:,1]<10)&(colors[:,:,2]>200)).any())
+            retained=p.advanced_cue_overlay._snapshot
+            self.check('B never reuses A canvas',retained is None or retained.text=='PROJECT B OWN')
             for turn,name in enumerate(['empty','A','same-id','B','A','empty','B','same-id','A','B']):
                 p.show_project_hub(skip_dirty_guard=True);self.open(name)
                 yield lambda:self.opened and self.ready()
                 p._seek(.5);yield .15
                 c=p.video.controller;text=Path(c._studio_subtitle_path).read_text('utf8')
                 expected={'A':'PROJECT A OWN','B':'PROJECT B OWN','same-id':'COPIED PROJECT OWN','empty':''}[name]
+                retained=p.advanced_cue_overlay._snapshot
+                self.check(f'{turn}-{name}-canvas-owner',retained is None or retained.text==expected)
                 self.check(f'{turn}-{name}-own-ass',expected in text if expected else 'Dialogue:' not in text)
                 for foreign in {'PROJECT A OWN','PROJECT B OWN','COPIED PROJECT OWN'}-{expected}:
                     self.check(f'{turn}-{name}-reject-{foreign}',foreign not in text)

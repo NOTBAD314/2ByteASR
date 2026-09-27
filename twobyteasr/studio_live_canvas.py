@@ -460,6 +460,23 @@ class AdvancedLiveCanvas(QLabel):
                     context=self._overlay_context("AdvancedLiveCanvas.revoke_publication"))
         self._last_mpv_publish_signature = None
 
+    def clear(self) -> None:
+        """Discard retained render state, not only QLabel's displayed pixmap."""
+        self.revoke_publication()
+        self._layer_generation += 1
+        self._snapshot = None
+        self._compiled_scene = None
+        self._source = QPixmap()
+        self._display_source = QPixmap()
+        self._source_image = QImage()
+        self._layer_images = {}
+        self._visual_binding = None
+        self._last_frame_signature = None
+        self._transform_preview = {}
+        self._timing_preview = None
+        self._mpv_bounds_hint = QRect()
+        super().clear()
+
     def hideEvent(self, event) -> None:
         self.revoke_publication()
         super().hideEvent(event)

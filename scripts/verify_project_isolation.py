@@ -11,6 +11,8 @@ def main():
     args=parser.parse_args();root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
     out=args.output.resolve()
     if not out.is_relative_to(root/'tmp') or out.exists():raise ValueError('New tmp output required')
+    if args.clean_machine and (not args.exe or not out.is_relative_to(args.exe.resolve().parent/'tmp')):
+        parser.error('--clean-machine requires --exe and a new output under the installed directory/tmp')
     out.mkdir(parents=True);os.environ['TWOBYTEASR_TEST_ROOT']=str(out)
     from twobyteasr.test_isolation import install
     install()

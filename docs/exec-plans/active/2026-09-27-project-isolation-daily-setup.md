@@ -46,3 +46,5 @@
 暂无。
 
 2026-09-27 里程碑二：首个完整EXE与源码各48项工程隔离、各67项普通主题UI回归；根日常入口67项、安装目录空profile/仅系统PATH的46项通过，16262载荷文件全哈希一致。进一步审查发现 ASS 已出队但尚未进入 _compile 的旧请求可在关闭后取得新 epoch；新增受控并发测试先复现错误 ORIGINAL ONLY，然后把会话身份绑定到 submit/dequeue 并撤销未执行队列。将重建最终r2载荷与Setup，不以中间包代替最终验收。初次安装审计输出不在工作目录/tmp被探针拒绝，已保留失败并用正确隔离目录重验，非产品启动故障。
+
+最终源码重验捕获第二条真实像素路径：B绿画面出现PROJECT A OWN，直接发布的洋红反例已消失。AdvancedLiveCanvas继承QLabel.clear只清显示pixmap，内部_source/_snapshot仍保留，同cue id在多轨前景提升时重新采用。新增clear回归先失败后通过；clear现清完整视觉状态并作废图层generation，工程关闭尾部作废LIVE异步job。加强审计显式保留A画布源，检查hub物理slot与源清空、B无旧洋红像素/无旧snapshot及每次切换的canvas文本归属；source-final-r3共61项通过。最终定向测试12项（新增画布/ASS/边界）+既有actor2项+mpv20项+绑定5项。中间source-final失败保留，不按单次通过认定隔离完成。
