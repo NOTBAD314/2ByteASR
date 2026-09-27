@@ -14,7 +14,7 @@
 - 独立重打包、安装后复测，记录构建/哈希/路径；宿主与干净 VM 分列 PASS/FAIL/BLOCKED/NOT VERIFIED。
 
 ## Current state
-2026-09-27 18:52：基线安装版在系统目录 PATH 下实录复现缺 uv/git。新生产自举已完成私有 uv 0.11.7 / Python 3.10.19 / main 依赖和 SenseVoice 冷下载，正式 adapter 对合成音频返回真实英文文本；这仍为源码结果。r1 已独立安装，但验收驱动误点禁用修复按钮，未进入准备，保留 FAIL。正构建 r2 从安装版重测。大量既有修改的入场 patch/status 已保存。宿主有开发工具不能充当干净 VM。
+2026-09-27 21:20：r2/r3/r4 安装版累计完成全部 15 本地资源冷下载。r4 宿主多数正式 worker 已返回真实输出，干净 VM 的 SenseVoice 冷准备与推理已通过。r5 源码生产 readiness 已完成 12 资源真实加载与样本任务；GLM 已新接正式独立 worker，Canary 正实际排查独立 NeMo 依赖，Omni 官方 fairseq2 不支持原生 Windows。r5 尚未打包，不能用源码结果替代安装版。原工作区修改保留。
 
 ## Tasks
 - [x] 宿主隔离核对、旧安装版 SenseVoice 缺 uv/git 复现及机器记录；VM 另列阻塞。
@@ -38,6 +38,14 @@
 先以 SenseVoice 顺序冷准备作样本。日志区分真实网络与故障注入，速度统一 MiB/s（网络字节/下载阶段墙钟）。只修改 QA 文件。
 
 ## Progress
+- 21:20：r4 Setup SHA256 4c1ff692233b172b75d59879658d7c09b48775a72d99f72b87b8a8c8d563e55f，源码指纹 29a523064b3bcaf692fea6a5d6869ed2aa3e5eeaf66b1d43eec64cb3015f5004。VM r4 原生鼠标完成设置移动、角落缩放、底部保存；证据 guest-native-r4-result.json/desktop.png。VM 显示矩阵部分请求的分辨率/缩放没有实际应用，必须按实际 Qt DPR/区域重分类，不能信标签。原 VM 3638x1893/300% 最后须恢复。
+- r4 所有 15 权重资源已完成，MOSS/VAD/ECAPA、FireRed AED/LLM、Whisper、Qwen/Aligner、Nano 均已有安装版真实输出；Nemotron r3 有真实 CUDA 加载/forward/分段回执，r4 batch 因预检尚在 checking 时过早判断按钮禁用而停止，修正 QA 等待后需复测。Omni 真实后台继续、重开、暂停和 r4 续传已完成；不等同原生 Windows 推理通过。
+- r5 源码：12 个资源经生产 download_models → validate_prepared_model → adapter/worker 完成真实样本输出。新增 GLM 独立 Python 3.12/Transformers 5.14.1；修复 runtime registry 对未知 role 错回 main 的问题并只恢复 QA 注册表。readiness 与安装根、代码、模型契约、运行库、设备绑定，避免源码回执冒充安装版验证。
+- r5 源码：共用 SpringDialog 使用局部事件循环和输入隔离，使原生遮罩点击可达且不穿透；未保存修改遵守保存/放弃/继续编辑，嵌入弹窗只拖卡片不拖主窗口。337 项 source headed 检查 PASS，原生桌面点击仍待 r5 安装版验证。80 个适配离线 wheels 的 442656087 bytes 已逐个核对官方 PyPI/PyTorch 发布 SHA256，进入下一包。
+- Nano 的 ModelScope master 与锁定 HF revision 权重不同，r4 正确拒绝后 HF_MIRROR 成功；r5 明确排除不兼容源并记录原因。下载失败与运行中也写测量账本；历史中断未记录精确网络字节的条目只列下界，不能事后编造。
+- 19:38：r2 在干净 Windows 11 VM 首次 SenseVoice 准备 148.921s，正式 adapter 加载推理 28.532s，真实合成语音文本正确；guest-cold-r2-result.json。宿主 r2 Paraformer、Whisper、Qwen Aligner 亦已有正式输出；FunASR Nano 原校验清单 5 个错误 SHA 使实际下载失败，依据固定 revision 上游 Git/LFS 元数据修复并标注校验来源。Qwen ASR 缺 6 个 tokenizer/processor 文件、FireRed AED 缺 dict/BPE，已补清单。全部 15 资源需 73.3418 GiB；13 本地 UI 条目，10 云 API 不适用。
+- r2 Qwen 首分片下载中对已确认 QA PID 265392 及其子进程执行中断，保留 qwen-interruption.json 和约 4GB 分片。r3 加模型 OS 锁、同 URL/大小/SHA/线程布局身份的跨清单阶段恢复；8 个生产下载器 HTTP 实测测试 PASS。r3 编译进行中，源码指纹 f3056c4c1c9d512f0ce10374779616aee076e1339413ae4c1bc09c8914061fed。
+- VM 原交互 Qt 可用区 1213×583、DPR 3.0；设置按钮命中 FAIL 与屏幕全黑同时出现，进程表存在登录/锁屏界面。用户现已解除锁屏，重新验收中，尚不把该失败标记为修复。主机原显示 3840×2160 / 175%，未更改。
 - 19:05 r2 安装版 SenseVoice：下载/依赖/正式 adapter 加载/推理全部 PASS；空 QA 根仅系统 PATH，私有 cu128 runtime，准备 113.235s，首次加载+推理 37.687s。证据 installed-r2-cold/sensevoice-cold-result.json（文本完整）。已启动其余 12 UI 本地项顺序冷准备；辅助 VAD/ECAPA 随 MOSS 纳入，共 15 资源。未测项不能汇总通过。
 - r2 新 QA AppId ModelQA20260927，安装位置 tmp/installer-models-qa-20260927/r2-installed；Setup dist/installer-models-qa-20260927-r2/setup/2ByteASR-QA-Setup-0.2.6-test.1.exe，SHA256 a392d589487db6128b2cbe923066d72ed2a8eee1d301554f1c8a2b5fa03e21a5；源码指纹 7b6dfd457a1076cd36bb48acc6c3bee3e90eda3c10b53700cecf0e205943c867，构建前后相同。Setup helper 的单元素参数展开出现 ISCC 多脚本错误，改用完全明确的等价 ISCC 参数成功构建，后续修 helper。
 - source-ui-r4：280 检查 PASS，截图实际显示 X 和固定底部；640x400 工坊改为列表+独立详情入口，主要下载按钮可见。安装版 UI 尚待复测。
@@ -48,4 +56,4 @@
 - r1 Setup SHA256 452a1790ec0667ff52d24e14c7960db8ef5701b95b86d76a33fbbc25dbbe9c20 为诊断构建，不是最终交付身份。
 
 ## Blockers
-vmrun 在提权后能列出测试机，但 getGuestIPAddress/checkToolsState/captureScreen 都要求 VM 密码；用户登录 Windows 后重试仍一样。Computer Use 截图经一次恢复仍报 E_NOINTERFACE。窗口矩形截屏被别的窗口遮挡，未用作 VM 证据。干净 VM 安装及真实显示模式矩阵仍 BLOCKED / NOT VERIFIED。
+来宾通道凭用户授权现已可用，干净 VM 安装及 SenseVoice 冷闭环 PASS。Computer Use 原生截图 E_NOINTERFACE / 输入几何不可用，改用来宾执行和应用内实机截图；桌面截图曾因锁屏全黑，现解锁复测。用户指定物理分辨率/DPI 组合仍 NOT VERIFIED，不能用主机 Qt 尺寸测试替代。

@@ -30,6 +30,8 @@ def start(window, out):
 
     def finish(error=None):
         result['status']='FAIL' if error or any(not m.get('prepare_ok') for m in result['models']) else 'PASS'
+        if error and ('QA dialog is not foreground' in str(error) or 'QA foreground changed' in str(error)):
+            result['status']='BLOCKED'
         if error: result['error']=str(error)
         result['finished']=time.time(); save()
         window.close()
@@ -43,6 +45,13 @@ def start(window, out):
             page=window.workshop_page
             page._view_model(key)
             QTest.qWait(150)
+            # The production Nemotron probe is asynchronous after a restart.
+            # Wait for its real result, never enable a disabled action in QA.
+            if key == 'nemotron':
+                deadline=time.monotonic()+90
+                while page._model_state(page._cards[key].model)=='checking' and time.monotonic()<deadline:
+                    QTest.qWait(250)
+                page._view_model(key)
             current=dict(key=key, started=time.time(),
                          phase_samples=[],
                          download='NOT VERIFIED', dependencies='NOT VERIFIED', load='NOT VERIFIED', inference='NOT VERIFIED')
@@ -61,6 +70,8 @@ def start(window, out):
             candidates=[x for x in page._download_dialogs if x.model.key==key]
             check('real workshop prepares '+key,len(candidates)==1)
             dialog=candidates[0]
+            if key=='nemotron' and (out/'sample.wav').is_file():
+                dialog.nemotron_sample=str(out/'sample.wav')
             dialog.source_combo.setCurrentIndex(max(0,dialog.source_combo.findData(config.get('source','AUTO'))))
             dialog.show()
             dialog.grab().save(str(out/(key+'-before.png')))
@@ -85,7 +96,26 @@ def start(window, out):
                 save();QTimer.singleShot(1000,poll);return
             current['prepare_ok']=dialog._finished_ok
             current['download']='PASS' if dialog._finished_ok else 'FAIL'
-            current['dependencies']='PASS' if 'runtime_ready' in log else 'FAIL'
+            current['dependencies']='PASS' if 'runtime_ready' in log else 'NOT VERIFIED'
+            from .runtime_paths import user_data_root
+            receipt=user_data_root()/'model-readiness'/(str(dialog.model.download_key)+'.json')
+            if receipt.is_file():
+                proof=json.loads(receipt.read_text('utf8'))
+                current.update(download='PASS' if proof.get('files_verified') else current['download'],
+                    dependencies='PASS' if proof.get('runtime_ready') else current['dependencies'],
+                    load='PASS' if proof.get('model_loaded') else proof.get('status','NOT VERIFIED'),
+                    inference='PASS' if proof.get('inference_verified') else proof.get('status','NOT VERIFIED'),
+                    readiness_receipt=str(receipt))
+            elif not dialog.model.runtime_available:
+                current.update(dependencies='BLOCKED',load='BLOCKED',inference='BLOCKED',
+                    limitation='Windows inference adapter unavailable; validated weights only')
+            if current['key']=='nemotron':
+                from .runtime_registry import resolve_runtime_python
+                receipt=Path(resolve_runtime_python('nemotron')).parent.parent/'nemotron-readiness.json'
+                if receipt.is_file():
+                    proof=json.loads(receipt.read_text('utf8'))
+                    current.update(load='PASS' if proof.get('model_loaded') else 'NOT VERIFIED',
+                        inference='PASS' if proof.get('inference_verified') else 'NOT VERIFIED',readiness_receipt=str(receipt))
             current['summary']=dialog.progress_status.text()
             dialog.grab().save(str(out/(current['key']+'-after.png')))
             dialog.hide();save()
@@ -101,12 +131,19 @@ def start(window, out):
             check('isolated QSettings',Path(QSettings('2ByteASR','2ByteASR').fileName()).resolve().is_relative_to(out))
             screen=window.screen(); geometry=screen.availableGeometry()
             result['display']=dict(qt_available=[geometry.x(),geometry.y(),geometry.width(),geometry.height()],
-                                   qt_dpr=screen.devicePixelRatio(),logical_dpi=screen.logicalDotsPerInch(),simulation=os.environ.get('QT_SCALE_FACTOR',''))
+                                   qt_dpr=screen.devicePixelRatio(),logical_dpi=screen.logicalDotsPerInch(),simulation=os.environ.get('QT_SCALE_FACTOR',''),
+                                   qt_geometry=list(screen.geometry().getRect()),
+                                   physical_size=[round(screen.geometry().width()*screen.devicePixelRatio()),round(screen.geometry().height()*screen.devicePixelRatio())])
             window._open_model_workshop()
             QTest.qWait(800)
             window.grab().save(str(out/'workshop.png'))
+            if config.get('native_ui'):
+                verify_native_windows()
+                finish()
+                return
             if config.get('ui_only'):
                 verify_windows()
+                verify_dialog_semantics()
                 finish()
                 return
             next_model()
@@ -156,9 +193,18 @@ def start(window, out):
             for iteration in range(10):
                 settings=ApplicationSettingsDialog(window,{},out/'projects',browse=lambda *a:None,
                     clear_recent=lambda:None,reset_layout=lambda:None)
-                settings.show();QTest.qWait(80)
+                settings.show();settings.raise_();settings.activateWindow();QTest.qWait(350)
                 save_button=settings.buttons.button(QDialogButtonBox.Save)
                 point=save_button.mapToGlobal(save_button.rect().center())
+                hit=QApplication.widgetAt(point)
+                result.setdefault('window_samples',[]).append(dict(width=width,iteration=iteration,
+                    parent=list(window.frameGeometry().getRect()),dialog=list(settings.frameGeometry().getRect()),
+                    save_rect=list(save_button.rect().getRect()),save_global=[point.x(),point.y()],
+                    hit_type=type(hit).__name__,hit_name=hit.objectName() if hit else '',
+                    active=type(QApplication.activeWindow()).__name__))
+                if iteration==0 or hit is not save_button:
+                    settings.grab().save(str(out/f'settings-{width}x{height}.png'))
+                    window.screen().grabWindow(0).save(str(out/f'desktop-settings-{width}x{height}.png'))
                 check(f'settings footer hit {width}/{iteration}',QApplication.widgetAt(point) is save_button)
                 check(f'settings correct title {width}/{iteration}',settings.windowTitle()=='应用设置')
                 close=next(b for b in settings.findChildren(QPushButton) if b.toolTip()=='关闭设置')
@@ -170,9 +216,164 @@ def start(window, out):
                 check(f'settings save click closed {width}/{iteration}',not settings.isVisible())
                 settings.deleteLater()
                 download=ModelDownloadDialog(window.workshop_page.root,next(x for x in MODELS if x.key=='sensevoice'),window)
-                download.show();QTest.qWait(80)
+                download.show();download.raise_();download.activateWindow();QTest.qWait(350)
                 check(f'download footer hit {width}/{iteration}',QApplication.widgetAt(download.close_button.mapToGlobal(download.close_button.rect().center())) is download.close_button)
                 if iteration==0:download.grab().save(str(out/f'download-{width}x{height}.png'))
                 QTest.keyClick(download,Qt.Key_Escape);QTest.qWait(80)
                 check(f'download Esc closed {width}/{iteration}',not download.isVisible())
                 download.deleteLater()
+
+    def verify_native_windows():
+        """Windows pointer input is confined to the verified foreground QA HWND."""
+        import ctypes
+        import threading
+        from ctypes import wintypes
+        from PySide6.QtCore import QPoint
+        from PySide6.QtWidgets import QApplication, QDialogButtonBox, QFrame
+        from .application_settings_ui import ApplicationSettingsDialog
+        user32=ctypes.windll.user32
+        user32.GetForegroundWindow.restype=wintypes.HWND
+        user32.SetForegroundWindow.argtypes=[wintypes.HWND]
+        user32.GetWindowRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
+        failures=[]
+        window.resize(1000,550);window.raise_();window.activateWindow();QTest.qWait(250)
+
+        def gesture(dialog, local, delta=QPoint()):
+            hwnd=int(dialog.winId())
+            if user32.GetForegroundWindow()!=hwnd:
+                raise RuntimeError('Native QA input refused: QA dialog is not foreground')
+            rect=wintypes.RECT();user32.GetWindowRect(hwnd,ctypes.byref(rect))
+            scale=dialog.devicePixelRatioF()
+            start=(rect.left+round(local.x()*scale),rect.top+round(local.y()*scale))
+            end=(start[0]+round(delta.x()*scale),start[1]+round(delta.y()*scale))
+            result.setdefault('native_pointer',[]).append(dict(hwnd=hwnd,start=start,end=end,dpr=scale))
+            errors=[]
+            def input_thread():
+                pressed=False
+                try:
+                    if user32.GetForegroundWindow()!=hwnd:
+                        raise RuntimeError('QA foreground changed before pointer input')
+                    user32.SetCursorPos(*start);user32.mouse_event(2,0,0,0,0);pressed=True
+                    for i in range(1,7):
+                        time.sleep(.04)
+                        user32.SetCursorPos(round(start[0]+(end[0]-start[0])*i/6),round(start[1]+(end[1]-start[1])*i/6))
+                except Exception as exc:errors.append(str(exc))
+                finally:
+                    if pressed:user32.mouse_event(4,0,0,0,0)
+            worker=threading.Thread(target=input_thread,daemon=True);worker.start()
+            QTest.qWait(700);worker.join(1)
+            if errors:raise RuntimeError(errors[0])
+
+        def exercise():
+            settings=next((w for w in QApplication.topLevelWidgets() if isinstance(w,ApplicationSettingsDialog) and w.isVisible()),None)
+            try:
+                check('native real application settings entry',isinstance(settings,ApplicationSettingsDialog))
+                settings.resize(min(620,window.width()-120),max(300,min(360,window.height()-100)))
+                settings.move(window.pos()+QPoint(45,30));QTest.qWait(200)
+                user32.SetForegroundWindow(int(settings.winId()));QTest.qWait(150)
+                header=settings.findChild(QFrame,'settingsHeader')
+                initial=QPoint(settings.pos())
+                gesture(settings,header.mapTo(settings,QPoint(150,20)),QPoint(28,18))
+                check('native title drag moved dialog',(settings.pos()-initial).manhattanLength()>15)
+                before=settings.size()
+                gesture(settings,QPoint(settings.width()-8,settings.height()-8),QPoint(48,30))
+                check('native corner resize changed layout',settings.width()>before.width()+15 and settings.height()>before.height()+10)
+                save_button=settings.buttons.button(QDialogButtonBox.Save)
+                check('native resized footer reachable',QApplication.widgetAt(save_button.mapToGlobal(save_button.rect().center())) is save_button)
+                settings.grab().save(str(out/'native-settings-after-drag-resize.png'))
+                settings.screen().grabWindow(0).save(str(out/'native-desktop-settings.png'))
+                gesture(settings,save_button.mapTo(settings,save_button.rect().center()))
+                check('native pointer save closed settings',not settings.isVisible())
+            except Exception:
+                failures.append(traceback.format_exc())
+                if isinstance(settings,ApplicationSettingsDialog):settings.reject()
+        QTimer.singleShot(400,exercise)
+        window._open_application_settings()
+        if failures:raise RuntimeError(failures[0])
+
+        def keyboard_and_outside():
+            settings=next((w for w in QApplication.topLevelWidgets() if isinstance(w,ApplicationSettingsDialog) and w.isVisible()),None)
+            try:
+                check('native settings reopened',isinstance(settings,ApplicationSettingsDialog))
+                settings.resize(600,380);settings.move(window.pos()+QPoint(150,70));QTest.qWait(250)
+                settings.root_edit.setFocus();QTest.keyClick(settings.root_edit,Qt.Key_Tab)
+                forward=QApplication.focusWidget()
+                check('Tab moves focus',forward is not settings.root_edit)
+                QTest.keyClick(forward,Qt.Key_Tab,Qt.ShiftModifier)
+                check('Shift Tab restores focus',QApplication.focusWidget() is settings.root_edit)
+                QTest.keyClick(settings,Qt.Key_Escape);QTest.qWait(250)
+                check('production modal Esc closes',not settings.isVisible())
+            except Exception:
+                failures.append(traceback.format_exc())
+                if isinstance(settings,ApplicationSettingsDialog):settings.reject()
+        QTimer.singleShot(400,keyboard_and_outside)
+        window._open_application_settings()
+        if failures:raise RuntimeError(failures[0])
+        def outside():
+            settings=next((w for w in QApplication.topLevelWidgets() if isinstance(w,ApplicationSettingsDialog) and w.isVisible()),None)
+            try:
+                check('native outside target is settings',isinstance(settings,ApplicationSettingsDialog))
+                settings.resize(500,300);settings.move(window.pos()+QPoint(75,55));QTest.qWait(250)
+                user32.SetForegroundWindow(int(settings.winId()));QTest.qWait(150)
+                # Ten logical pixels inside the parent is outside this dialog.
+                local=settings.mapFromGlobal(window.mapToGlobal(QPoint(10,10)))
+                gesture(settings,local)
+                check('native backdrop click closes production modal',not settings.isVisible())
+            except Exception:
+                failures.append(traceback.format_exc())
+                if isinstance(settings,ApplicationSettingsDialog):settings.reject()
+        QTimer.singleShot(400,outside)
+        window._open_application_settings()
+        if failures:raise RuntimeError(failures[0])
+        result['native_ui']='PASS'
+
+    def verify_dialog_semantics():
+        from PySide6.QtWidgets import QApplication,QMessageBox,QComboBox,QPushButton,QFrame
+        from PySide6.QtCore import QPoint
+        from .application_settings_ui import ApplicationSettingsDialog
+        window.resize(900,540);QTest.qWait(150)
+        for choice in (QMessageBox.Cancel,QMessageBox.Discard,QMessageBox.Save):
+            settings=ApplicationSettingsDialog(window,{},out/'projects',browse=lambda *a:None,
+                clear_recent=lambda:None,reset_layout=lambda:None)
+            failures=[]
+            def exercise():
+                try:
+                    settings.root_edit.setText(str(out/'changed-projects'))
+                    def answer():
+                        message=QApplication.activeModalWidget()
+                        if not isinstance(message,QMessageBox):
+                            failures.append('Unsaved confirmation was not shown');return
+                        QTest.mouseClick(message.button(choice),Qt.LeftButton)
+                    QTimer.singleShot(120,answer)
+                    QTest.keyClick(settings,Qt.Key_Escape);QTest.qWait(250)
+                    if choice==QMessageBox.Cancel:
+                        check('unsaved cancel keeps editing',settings.isVisible())
+                        settings._saved_values=settings._values()
+                        QTest.mouseClick(settings._modal_backdrop,Qt.LeftButton,pos=QPoint(2,2));QTest.qWait(200)
+                        check('backdrop closes after continuing edit',not settings.isVisible())
+                except Exception:
+                    failures.append(traceback.format_exc())
+                    settings._saved_values=settings._values();settings.reject()
+            QTimer.singleShot(180,exercise)
+            outcome=settings.exec()
+            check('unsaved choice result '+str(choice),outcome==(1 if choice==QMessageBox.Save else 0))
+            if failures:raise RuntimeError('\n'.join(failures))
+            settings.deleteLater();QTest.qWait(100)
+        window.resize(900,540)
+        for iteration in range(10):
+            window._open_model_picker('primary');QTest.qWait(180)
+            host=window._modal_host
+            initial=QPoint(host.card.pos());main_pos=QPoint(window.pos())
+            QTest.mousePress(host.header,Qt.LeftButton,pos=QPoint(100,20))
+            QTest.mouseMove(host.header,QPoint(120,30),delay=30)
+            QTest.mouseRelease(host.header,Qt.LeftButton,pos=QPoint(120,30))
+            check('embedded header keeps main position '+str(iteration),window.pos()==main_pos)
+            check('embedded header moves card '+str(iteration),host.card.pos()!=initial)
+            check('embedded card stays in parent '+str(iteration),host.rect().contains(host.card.geometry()))
+            check('embedded X reachable '+str(iteration),QApplication.widgetAt(host.xbtn.mapToGlobal(host.xbtn.rect().center())) is host.xbtn)
+            if iteration%2:
+                QTest.mouseClick(host.backdrop,Qt.LeftButton,pos=QPoint(2,2))
+            else:QTest.mouseClick(host.xbtn,Qt.LeftButton)
+            QTest.qWait(100)
+            check('embedded cross-open closes '+str(iteration),not host.isVisible())
+        check('no visible residual backdrop',not any(w.isVisible() for w in window.findChildren(QFrame) if w.objectName()=='modalBackdrop'))
