@@ -67,8 +67,9 @@ class AssCompileActor:
         self._stopping = False
         self._process: multiprocessing.Process | None = None
         self._connection: Connection | None = None
-        self._last_key: tuple[str, int, int, str] | None = None
+        self._last_key: tuple | None = None
         self._last_content = ""
+        self._cache_epoch = 0
         self._restart_count = 0
         self._thread = threading.Thread(
             target=self._run, daemon=True, name="studio-ass-actor",
@@ -95,6 +96,13 @@ class AssCompileActor:
                 return
             self._pending = (int(generation), revision)
             self._condition.notify_all()
+
+    def invalidate_cache(self) -> None:
+        """A reopened/copied project can reuse its id and revision counters."""
+        with self._condition:
+            self._cache_epoch += 1
+            self._last_key = None
+            self._last_content = ""
 
     def _start_process(self) -> None:
         if self._process is not None and self._process.is_alive() and self._connection is not None:
@@ -145,11 +153,13 @@ class AssCompileActor:
                     pass
 
     def _compile(self, generation: int, revision: SubtitleRenderRevision) -> AssCompileResult:
-        if revision.compile_key == self._last_key and self._last_content:
-            return AssCompileResult(
-                generation, revision, self._last_content, 0.0,
-                cache_hit=True, process_id=self.process_id,
-            )
+        with self._condition:
+            key = (self._cache_epoch, revision.compile_key)
+            if key == self._last_key and self._last_content:
+                return AssCompileResult(
+                    generation, revision, self._last_content, 0.0,
+                    cache_hit=True, process_id=self.process_id,
+                )
         for attempt in range(2):
             try:
                 self._start_process()
@@ -170,8 +180,10 @@ class AssCompileActor:
                     int(response_generation), revision, str(content), float(compile_ms),
                     process_id=int(process.pid or 0),
                 )
-                self._last_key = revision.compile_key
-                self._last_content = result.content
+                with self._condition:
+                    if key[0] == self._cache_epoch:
+                        self._last_key = key
+                        self._last_content = result.content
                 return result
             except (BrokenPipeError, EOFError, OSError, RuntimeError):
                 self._stop_process(force=True)

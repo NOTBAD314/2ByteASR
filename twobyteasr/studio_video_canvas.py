@@ -774,7 +774,7 @@ class MpvCanvas(QFrame):
             self._trace_compositor_event("REMOVE_REJECTED", overlay_id, details)
             return False
         boundary=getattr(self.controller,'_caption_boundary_publisher',None)
-        retired_by_boundary=bool(boundary is not None and details.get('cue_id')
+        retired_by_boundary=bool(not force and boundary is not None and details.get('cue_id')
                                  and not boundary.allows(details['cue_id']))
         if (retired_by_boundary and self._compositor_overlay_contexts.get(overlay_id,{}).get('cue_id')
                 != details.get('cue_id')):
@@ -782,7 +782,7 @@ class MpvCanvas(QFrame):
             return False
         if self._subtitle_raster_publisher is not None:
             self._subtitle_raster_publisher.revoke(overlay_id)
-        if overlay_id not in self._active_compositor_overlays:
+        if overlay_id not in self._active_compositor_overlays and not force:
             return False
         # 二十七轮：作废 web-live 快速通道的在途帧（否则发布线程可能在 remove
         # 之后把旧帧重新 add 回 mpv——用户看到"已消失的特效字又闪回来"）。
@@ -1047,7 +1047,17 @@ class MpvCanvas(QFrame):
     def enter_empty_playback_state(self) -> None:
         """Clear the current frame/subtitles while preserving the mpv process."""
         self._clock_only = False
-        for overlay_id in tuple(self._active_compositor_overlays):
+        # The observation-thread publisher writes directly to mpv, so its
+        # last bitmap need not appear in the GUI's active-overlay registry.
+        # Revoke producers first, then retire every reserved native slot.
+        self.clear_caption_boundaries()
+        self.stop_web_live_overlays()
+        self._video_overlay_epoch += 1
+        slots = set(self._active_compositor_overlays) | {
+            self.VIDEO_OVERLAY_ID, self.ADVANCED_OVERLAY_ID,
+            self.TRANSFORM_OVERLAY_ID, self.VIDEO_TRANSFORM_OVERLAY_ID,
+        }
+        for overlay_id in sorted(slots):
             self.remove_compositor_overlay(overlay_id, force=True)
         if self.controller and self.controller.running and self._media_attached:
             post = getattr(self.controller, "post_clear_media", None)

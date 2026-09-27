@@ -81,6 +81,20 @@ class StudioProjectFlowMixin:
         self._advanced_preview_generation += 1
         self._ass_generation += 1
         self._autosave_generation += 1
+        # Closing a project revokes all pixel producers, including the ones
+        # that bypass QWidget visibility and the GUI overlay registry.
+        scene = getattr(self, "_caption_scene", None)
+        if scene is not None:
+            scene.close()
+            self._caption_scene = None
+        cache = getattr(self, "_caption_playback_cache", None)
+        if cache is not None:
+            cache.close()
+            self._caption_playback_cache = None
+        self._revoke_advanced_preview(reason="project_close")
+        actor = getattr(self, "_ass_actor", None)
+        if actor is not None:
+            actor.invalidate_cache()
         for timer_name in (
             "_initial_preview_timer", "_preview_timer", "_edit_preview_timer",
             "_transform_preview_timer", "_advanced_preview_timer",
