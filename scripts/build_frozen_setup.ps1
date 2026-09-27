@@ -1,7 +1,8 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory=$true)][string]$PayloadDir,
-    [string]$ReleaseDir = ""
+    [string]$ReleaseDir = "",
+    [switch]$QA
 )
 $ErrorActionPreference = "Stop"
 $projectRoot = Split-Path -Parent $PSScriptRoot
@@ -34,9 +35,14 @@ $compiler = @(
 ) | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 if (-not $compiler) { throw "Inno Setup 6 ISCC.exe not found" }
 New-Item -ItemType Directory -Path $release -Force | Out-Null
-$output = Join-Path $release "2ByteASR-Setup-$version.exe"
+$baseName = if ($QA) { "2ByteASR-QA-Setup-$version" } else { "2ByteASR-Setup-$version" }
+$output = Join-Path $release "$baseName.exe"
+if ($QA -and -not (Test-Path -LiteralPath (Join-Path $payload '2byteasr-qa-profile.marker'))) { throw 'QA payload marker missing; cannot share ordinary user data' }
 if (Test-Path -LiteralPath $output) { throw "Output already exists: $output" }
-& $compiler /Qp "/DPayloadDir=$payload" "/DReleaseDir=$release" "/DMyAppVersion=$version" (Join-Path $projectRoot 'installer\2ByteASR-frozen.iss')
+$compilerArgs = @('/Qp')
+if ($QA) { $compilerArgs += '/DQAInstall=1' }
+$compilerArgs += @("/DPayloadDir=$payload", "/DReleaseDir=$release", "/DMyAppVersion=$version", (Join-Path $projectRoot 'installer\2ByteASR-frozen.iss'))
+& $compiler @compilerArgs
 if ($LASTEXITCODE -ne 0) { throw "ISCC failed: $LASTEXITCODE" }
 $hash = (Get-FileHash -LiteralPath $output -Algorithm SHA256).Hash.ToLowerInvariant()
 "$hash  $([IO.Path]::GetFileName($output))" | Set-Content -LiteralPath "$output.sha256" -Encoding ascii

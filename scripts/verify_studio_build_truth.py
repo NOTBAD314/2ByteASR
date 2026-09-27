@@ -36,7 +36,8 @@ def main():
         result['errors'].append('source fingerprint mismatch')
     for source in files:
         relative=source.relative_to(root)
-        packed=bundle/relative
+        # Wheel metadata is intentionally installed beside the wheel payload.
+        packed=bundle/('wheels/model_wheels.json' if relative.as_posix()=='packaging/model_wheels.json' else relative)
         if packed.is_file():
             if source.read_bytes()!=packed.read_bytes():result['errors'].append(f'raw mismatch: {relative}')
             result['raw'].append(relative.as_posix())

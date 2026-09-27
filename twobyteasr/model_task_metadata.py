@@ -65,7 +65,7 @@ MODEL_COPY = {
     "canary_qwen": ModelCopy("英语高吞吐转写，适合批量处理英语素材。", "英语素材批量转写", "不支持中文",
                              advantages=("高吞吐", "不支持中文")),
     "omni_asr_llm_7b": ModelCopy("超多语言覆盖，适合小语种和跨语言素材。", "小语种及跨语言素材",
-                                 "高显存需求；暂无逐语言可比准确度数据", advantages=("7B",)),
+                                 "上游 fairseq2 不支持原生 Windows；当前仅可下载权重", advantages=("7B", "Windows 仅权重")),
     "sensevoice": ModelCopy("轻量多语言转写，低配置设备也能使用。", "低配置设备上的常见语言转写",
                             advantages=("CPU 可用",)),
     "paraformer": ModelCopy("中文快速转写，并支持时间轴。", "中文快速转写和热词识别"),

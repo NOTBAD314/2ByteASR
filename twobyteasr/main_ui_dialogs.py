@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import (
-    QEasingCurve, QPoint, QParallelAnimationGroup, QPropertyAnimation, Qt,
+    QEasingCurve, QPoint, QParallelAnimationGroup, QPropertyAnimation, Qt, QObject, QEvent, QEventLoop,
 )
 from PySide6.QtGui import QColor, QPainter, QPalette
 from PySide6.QtWidgets import (
@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QVBoxLayout,
     QWidget,
+    QApplication,
 )
 
 from .i18n import apply_ui_language, current_language
@@ -27,6 +28,34 @@ from .ui_motion import MOTION_FAST_MS, MOTION_STANDARD_MS, motion_duration
 
 def _active_theme() -> ThemeDefinition:
     return theme_definition(theme_key())
+
+
+class _DialogInputGuard(QObject):
+    """Keep parent input blocked while allowing its dimmed backdrop to close.
+
+    A native modal QDialog disables the parent HWND, including a backdrop
+    widget inside that HWND. A local event loop plus this input guard keeps
+    exec()'s return contract without making the outside close target inert.
+    """
+    def __init__(self, dialog):
+        super().__init__(dialog)
+        self.dialog = dialog
+
+    def eventFilter(self, obj, event):
+        if event.type() not in (QEvent.MouseButtonPress, QEvent.MouseButtonRelease,
+                QEvent.MouseButtonDblClick, QEvent.Wheel, QEvent.KeyPress,
+                QEvent.KeyRelease, QEvent.Shortcut, QEvent.ShortcutOverride):
+            return False
+        if not isinstance(obj, QWidget):
+            return False
+        current = obj
+        while current is not None:
+            if current is self.dialog:
+                return False
+            current = current.parentWidget()
+        # Popups and child dialogs belong to the dialog's widget ancestry.
+        # Only its own backdrop may accept input outside that ancestry.
+        return obj is not self.dialog._modal_backdrop
 
 
 class DialogSurface(QFrame):
@@ -50,10 +79,12 @@ class DialogSurface(QFrame):
 
         self.header = QFrame(self)
         self.header.setObjectName("dialogSurfaceHeader")
+        self.header.mousePressEvent = self._move_window
+        self.header_title = QLabel(str(title))
+        self.header_title.setAttribute(Qt.WA_TransparentForMouseEvents, True)
         self.header_layout = QHBoxLayout(self.header)
         self.header_layout.setContentsMargins(18, 12, 10, 12)
         self.header_layout.setSpacing(10)
-        self.header_title = QLabel(str(title))
         self.header_title.setObjectName("dialogSurfaceTitle")
         self.header_layout.addWidget(self.header_title, 1)
         self.close_button = QPushButton("×")
@@ -80,6 +111,13 @@ class DialogSurface(QFrame):
         self.footer_layout.setSpacing(10)
         layout.addWidget(self.footer)
         self.refresh_theme_palette()
+
+    def _move_window(self, event):
+        # Embedded modal cards install their own bounded drag handler.
+        if event.button() == Qt.LeftButton and isinstance(self.window(), QDialog):
+            handle = self.window().windowHandle()
+            if handle:
+                handle.startSystemMove()
 
     def set_title(self, title: str) -> None:
         self.header_title.setText(str(title or ""))
@@ -108,6 +146,38 @@ class SpringDialog(QDialog):
         self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent, True)
         self.setAutoFillBackground(True)
         self.refresh_theme_palette()
+        from .window_constraints import install_window_bounds
+        install_window_bounds(self, within_parent=True)
+
+    def exec(self):
+        if not self._use_backdrop or self.parentWidget() is None:
+            return super().exec()
+        app = QApplication.instance()
+        loop = QEventLoop(self)
+        answer = [int(QDialog.Rejected)]
+        def completed(value):
+            answer[0] = value
+            loop.quit()
+        self.finished.connect(completed)
+        self.destroyed.connect(loop.quit)
+        guard = _DialogInputGuard(self)
+        self._input_guard = guard
+        app.installEventFilter(guard)
+        self.setWindowModality(Qt.NonModal)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+        try:
+            loop.exec()
+        finally:
+            from shiboken6 import isValid
+            if isValid(guard):
+                app.removeEventFilter(guard)
+            if isValid(self):
+                self.finished.disconnect(completed)
+                guard.deleteLater()
+                self._input_guard = None
+        return answer[0]
 
     def refresh_theme_palette(self) -> None:
         applied_theme_key = theme_key()
@@ -138,6 +208,8 @@ class SpringDialog(QDialog):
         self._exit_pending = False
         from .design.presentation import prepare_controls
         prepare_controls(self)
+        from .window_constraints import constrain
+        constrain(self, within_parent=True)
         if getattr(self, "_applied_theme_key", None) != theme_key():
             self.refresh_theme_palette()
         apply_ui_language(self, current_language())
@@ -155,12 +227,18 @@ class SpringDialog(QDialog):
                 f"background: rgba({color.red()}, {color.green()}, {color.blue()}, 140); border: 0;"
             )
             backdrop.setGeometry(host.rect())
-            def _close_on_backdrop(_e):
-                try:
+            # Close on release so the complete click is consumed by the
+            # backdrop and cannot activate an underlying destructive button.
+            def _press_backdrop(e):
+                backdrop._close_pressed = e.button() == Qt.LeftButton
+                e.accept()
+            def _release_backdrop(e):
+                e.accept()
+                if getattr(backdrop, '_close_pressed', False) and e.button() == Qt.LeftButton:
+                    backdrop._close_pressed = False
                     self.reject()
-                except Exception:
-                    self.close()
-            backdrop.mousePressEvent = _close_on_backdrop
+            backdrop.mousePressEvent = _press_backdrop
+            backdrop.mouseReleaseEvent = _release_backdrop
             backdrop.show()
             backdrop.raise_()
             self._modal_backdrop = backdrop

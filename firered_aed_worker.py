@@ -56,6 +56,9 @@ def main() -> None:
     parser.add_argument('--batch-size', type=int, default=1)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
+    if root.name == 'workers':
+        root = root.parent
+    sys.path.append(str(root))
     source = root / "third_party" / "FireRedASR2S"
     sys.path.insert(0, str(source))
     import torch

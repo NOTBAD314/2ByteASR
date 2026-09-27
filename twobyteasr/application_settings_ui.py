@@ -24,7 +24,7 @@ class ApplicationSettingsDialog(SpringDialog):
             advanced_owner = parent.window()
         self.setObjectName('applicationSettings')
         self.setWindowTitle('应用设置')
-        self.setMinimumSize(720, 560)
+        self.setMinimumSize(480, 300)
         self.resize(860, 650)
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
         header=QFrame();header.setObjectName('settingsHeader')
@@ -32,6 +32,7 @@ class ApplicationSettingsDialog(SpringDialog):
         title=QLabel('应用设置');title.setProperty('typography','title');h.addWidget(title)
         h.addStretch()
         close=button_role(QPushButton('×'),'ghost');close.setFixedSize(32,32);close.setToolTip('关闭设置')
+        close.setStyleSheet('padding: 0; min-width: 0; min-height: 0; font-size: 22px;')
         close.clicked.connect(self.reject);h.addWidget(close);outer.addWidget(header)
         # Native system move retains Windows snapping without geometry animation.
         header.mousePressEvent=lambda e: self.windowHandle().startSystemMove() if e.button()==Qt.MouseButton.LeftButton and self.windowHandle() else None
@@ -39,7 +40,10 @@ class ApplicationSettingsDialog(SpringDialog):
         self.navigation=QListWidget();self.navigation.setObjectName('settingsNavigation');self.navigation.setFixedWidth(160)
         self.navigation.addItems(['工程与保存','Studio 与维护','外观','关于'])
         body.addWidget(self.navigation)
-        self.pages=QStackedWidget();body.addWidget(self.pages,1);outer.addLayout(body,1)
+        self.pages=QStackedWidget();self.pages.setMinimumSize(0,0)
+        from PySide6.QtWidgets import QSizePolicy
+        self.pages.setSizePolicy(QSizePolicy.Policy.Ignored,QSizePolicy.Policy.Ignored)
+        body.addWidget(self.pages,1);outer.addLayout(body,1)
         self.navigation.currentRowChanged.connect(self.pages.setCurrentIndex)
 
         def page(title, description):
@@ -183,3 +187,22 @@ class ApplicationSettingsDialog(SpringDialog):
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         f.addWidget(self.buttons);outer.addWidget(footer)
         apply_secondary_surface_theme(self)
+        self._saved_values = self._values()
+
+    def _values(self):
+        from PySide6.QtWidgets import QAbstractButton, QComboBox
+        return (tuple((w.objectName(), w.text()) for w in self.findChildren(QLineEdit)),
+                tuple(w.currentIndex() for w in self.findChildren(QComboBox)),
+                tuple(w.isChecked() for w in self.findChildren(QAbstractButton) if w.isCheckable()))
+
+    def reject(self):
+        if hasattr(self, '_saved_values') and self._values() != self._saved_values:
+            from PySide6.QtWidgets import QMessageBox
+            choice = QMessageBox.question(self, '未保存的更改', '保存这些设置更改吗？',
+                QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel)
+            if choice == QMessageBox.Cancel:
+                return
+            if choice == QMessageBox.Save:
+                self.accept()
+                return
+        super().reject()

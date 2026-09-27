@@ -1275,6 +1275,27 @@ _original_items: dict[int, list[str]] = {}
 _original_table_headers: dict[int, list[str]] = {}
 _original_table_cells: dict[tuple[int, int, int], str] = {}
 
+# QObject/Python addresses are recycled when dialogs repeatedly open/close.
+# A lifetime token prevents a new Save/X/label inheriting unrelated old text.
+import itertools
+_widget_tokens = itertools.count(1)
+
+
+def _widget_token(widget):
+    value = getattr(widget, '_translation_lifetime_token', None)
+    if value is None:
+        value = next(_widget_tokens)
+        widget._translation_lifetime_token = value
+        def clear(*args):
+            for mapping in (_originals, _original_tips, _original_placeholders,
+                            _original_items, _original_table_headers):
+                mapping.pop(value, None)
+            for key in tuple(_original_table_cells):
+                if key[0] == value:
+                    _original_table_cells.pop(key, None)
+        widget.destroyed.connect(clear)
+    return value
+
 
 _CURRENT_LANGUAGE_CACHE: str | None = None
 
@@ -1364,7 +1385,7 @@ def apply_ui_language(root, language: str | None = None) -> None:
         if text == "":
             return
         head, body, tail = _split_decor(text)
-        key = id(widget)
+        key = _widget_token(widget)
         if body in _KNOWN_KEYS or key in originals:
             if key not in originals:
                 originals[key] = (head, body, tail)
@@ -1383,7 +1404,7 @@ def apply_ui_language(root, language: str | None = None) -> None:
         if isinstance(widget, QGroupBox):
             apply_text(widget, widget.title(), _originals, widget.setTitle)
         if isinstance(widget, QTabWidget):
-            key = id(widget)
+            key = _widget_token(widget)
             if key not in _original_items:
                 tabs = [widget.tabText(index) for index in range(widget.count())]
                 if any(tab in _KNOWN_KEYS for tab in tabs):
@@ -1410,7 +1431,7 @@ def apply_ui_language(root, language: str | None = None) -> None:
                 apply_text(
                     widget, placeholder, _original_placeholders,
                     widget.setPlaceholderText)
-            key = id(widget)
+            key = _widget_token(widget)
             count = widget.count()
             if count and key not in _original_items:
                 items = [widget.itemText(i) for i in range(count)]
@@ -1421,7 +1442,7 @@ def apply_ui_language(root, language: str | None = None) -> None:
                     if item in _KNOWN_KEYS:
                         widget.setItemText(index, table.get(item, item))
         if isinstance(widget, QTableWidget):
-            key = id(widget)
+            key = _widget_token(widget)
             header = widget.horizontalHeader()
             if widget.columnCount() and key not in _original_table_headers:
                 values = []

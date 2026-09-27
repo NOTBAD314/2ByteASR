@@ -11,20 +11,28 @@
 
 [Setup]
 AppId={code:ApplicationId}
-UsePreviousLanguage=no
+#ifdef QAInstall
+AppName=2ByteASR QA
+DefaultDirName={localappdata}\Programs\2ByteASR-QA-20260927
+OutputBaseFilename=2ByteASR-QA-Setup-{#MyAppVersion}
+CloseApplications=no
+UsePreviousAppDir=no
+#else
 AppName=2ByteASR
+DefaultDirName={localappdata}\Programs\2ByteASR
+OutputBaseFilename=2ByteASR-Setup-{#MyAppVersion}
+CloseApplications=yes
+#endif
+UsePreviousLanguage=no
 AppVersion={#MyAppVersion}
 AppPublisher=2ByteASR contributors
-DefaultDirName={localappdata}\Programs\2ByteASR
 DefaultGroupName=2ByteASR
 DisableProgramGroupPage=yes
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-CloseApplications=yes
 RestartApplications=no
 OutputDir={#ReleaseDir}
-OutputBaseFilename=2ByteASR-Setup-{#MyAppVersion}
 SetupIconFile=..\assets\app_icon.ico
 UninstallDisplayIcon={app}\2ByteASR.exe
 LicenseFile=..\LICENSE
@@ -55,13 +63,21 @@ Filename: "{app}\2ByteASR.exe"; Description: "启动 2ByteASR"; WorkingDir: "{ap
 [Code]
 function NotAudit: Boolean;
 begin
+#ifdef QAInstall
+  Result := False;
+#else
   Result := ExpandConstant('{param:AUDIT|0}') <> '1';
+#endif
 end;
 
 function ApplicationId(Param: String): String;
 begin
+#ifdef QAInstall
+  Result := '{D2CA55A8-6992-4C39-BAF1-2D790E9B5E26}-ModelQA20260927';
+#else
   if NotAudit then
     Result := '{D2CA55A8-6992-4C39-BAF1-2D790E9B5E26}'
   else
     Result := '{D2CA55A8-6992-4C39-BAF1-2D790E9B5E26}-IsolatedAudit';
+#endif
 end;

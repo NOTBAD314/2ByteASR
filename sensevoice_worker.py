@@ -14,6 +14,15 @@ import sys
 import time
 from pathlib import Path
 
+_source_root = Path(__file__).resolve().parent
+if _source_root.name == 'workers':
+    _source_root = _source_root.parent
+if str(_source_root) not in sys.path:
+    sys.path.append(str(_source_root))
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+
 
 def _emit(event: str, **payload: object) -> None:
     print("[2BYTEASR_FUNASR] " + json.dumps({"event": event, **payload}, ensure_ascii=False), flush=True)
@@ -38,7 +47,7 @@ def main() -> None:
     from twobyteasr.model_integrity import verify_model_files
 
     model_dir = Path(args.model_dir)
-    verify_model_files(args.model_key, model_dir, root=Path(__file__).resolve().parent)
+    verify_model_files(args.model_key, model_dir, root=_source_root)
     manifest = json.loads(Path(args.manifest).read_text(encoding="utf-8"))
     jobs = manifest.get("jobs", [])
     if not jobs:

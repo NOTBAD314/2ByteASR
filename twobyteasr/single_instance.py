@@ -53,6 +53,9 @@ class SingleInstanceGuard(QObject):
             identity = str(installation.resolve()).casefold()
         except (OSError, ValueError):
             identity = str(installation).casefold()
+        if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+            from .test_isolation import isolation_root
+            identity += '|profile:' + str(isolation_root()).casefold()
         # Verified isolated acceptance runs own an endpoint. They must never
         # forward a test project to another source or frozen GUI instance.
         if os.environ.get('TWOBYTEASR_ACCEPTANCE_DIR'):

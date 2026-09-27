@@ -1,5 +1,6 @@
 import json
 import os
+import pytest
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -20,6 +21,17 @@ from twobyteasr.ui import FramelessPopupCombo, populate_available_asr_choices
 ROOT = Path(__file__).parents[1]
 
 
+@pytest.fixture(autouse=True)
+def isolated_model_registry(tmp_path, monkeypatch):
+    from twobyteasr.runtime_paths import reset_runtime_paths, MODEL_ROOT_ENV, USER_DATA_ENV
+    monkeypatch.setenv('TWOBYTEASR_TEST_ROOT',str(tmp_path))
+    monkeypatch.setenv(MODEL_ROOT_ENV,str(tmp_path/'models'))
+    monkeypatch.setenv(USER_DATA_ENV,str(tmp_path/'local'))
+    reset_runtime_paths()
+    yield
+    reset_runtime_paths()
+
+
 def test_installed_model_keys_requires_every_locked_file(tmp_path):
     payload = {
         "models": {
@@ -37,7 +49,9 @@ def test_installed_model_keys_requires_every_locked_file(tmp_path):
     assert installed_model_keys(tmp_path) == {"ready"}
 
 
-def test_workshop_filters_roles_and_emits_real_backend_changes():
+def test_workshop_filters_roles_and_emits_real_backend_changes(monkeypatch):
+    from types import SimpleNamespace
+    monkeypatch.setattr('twobyteasr.environment.fast_preflight',lambda role:SimpleNamespace(ok=True))
     app = QApplication.instance() or QApplication([])
     settings = {
         "models": {
@@ -243,7 +257,7 @@ def test_successful_download_keeps_one_completion_button():
     assert dialog.start_button.text() == "完成"
     assert dialog.start_button.isEnabled()
     assert dialog.close_button.text() == "关闭"
-    assert dialog.progress_status.text() == "✓ 已安装 · 可使用"
+    assert dialog.progress_status.text() == "✓ 文件与运行库准备完成 · 使用时验证模型加载"
     assert dialog.progress.value() == 100
     dialog.deleteLater()
     app.processEvents()
@@ -335,14 +349,14 @@ def test_download_failure_is_actionable_and_shown(monkeypatch):
     dialog = ModelDownloadDialog(ROOT, model)
     dialog.log.setPlainText("failed to rename c10.dll: 拒绝访问。 (os error 5)")
     message = dialog._actionable_failure_message(1)
-    assert "PyTorch" in message
+    assert "运行库" in message
     assert "占用" in message
 
     warnings = []
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: warnings.append(args[2]))
     dialog._finished_v2(1, None)
     assert warnings == []
-    assert "PyTorch" in dialog.progress_status.text()
+    assert "运行库" in dialog.progress_status.text()
     assert dialog.start_button.text() == "继续重试"
     dialog.deleteLater()
     app.processEvents()
@@ -367,6 +381,23 @@ def test_combo_estimate_tracks_selected_primary_instead_of_always_moss(monkeypat
     app.processEvents()
 
 
+def test_structured_failure_handles_empty_detail_and_preserves_raw_log():
+    app = QApplication.instance() or QApplication([])
+    model = next(model for model in MODELS if model.key == 'sensevoice')
+    dialog = ModelDownloadDialog(ROOT, model)
+    original = '[2BYTEASR_ERROR] {"category":"disk_space","detail":""}'
+    dialog.log.setPlainText(original)
+    assert '磁盘空间不足' in dialog._actionable_failure_message(1)
+    assert dialog.log.toPlainText() == original
+    dialog.log.setPlainText('[2BYTEASR_INSTALL_ERROR] {"phase":"dependencies_installing","message":"uv failed\\nraw detail"}')
+    message = dialog._actionable_failure_message(3)
+    assert '依赖安装失败' in message and 'uv failed' in message
+    assert 'raw detail' not in message
+    assert 'raw detail' in dialog.log.toPlainText()
+    dialog.deleteLater()
+    app.processEvents()
+
+
 def test_downloader_supports_model_workshop_only_mode():
     source = (ROOT / "scripts" / "download_models.ps1").read_text(encoding="utf-8-sig")
     assert '[string]$Only = ""' in source
@@ -378,5 +409,5 @@ def test_downloader_supports_model_workshop_only_mode():
     assert "HF_MIRROR" in source and "HF_OFFICIAL" in source
     assert "download_sources" in source
     assert '"qwen_aligner", "whisper_turbo", "sensevoice", "paraformer", "funasr_nano"' in source
-    assert "-m twobyteasr.repository_download" in source
+    assert "run_repository_download.py" in source
     assert 'foreach ($url in $urls)' not in source

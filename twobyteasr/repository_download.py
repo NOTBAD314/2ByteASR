@@ -14,6 +14,9 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+from contextlib import contextmanager
+from collections import deque
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
@@ -48,6 +51,40 @@ class SourceAttemptError(RuntimeError):
     pass
 
 
+@contextmanager
+def preparation_lock(path: Path):
+    """OS-owned lock, released on cancellation/crash rather than stale lock files."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a+b') as handle:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b'0'); handle.flush()
+        deadline = time.monotonic() + 1800
+        while True:
+            try:
+                handle.seek(0)
+                if os.name == 'nt':
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('等待同一模型的准备任务释放资源超时')
+                print('[等待] 另一个任务正在准备此模型', flush=True)
+                time.sleep(2)
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if os.name == 'nt':
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle, fcntl.LOCK_UN)
+
+
 def _emit(prefix: str, payload: dict) -> None:
     print(f"{prefix} {json.dumps(payload, ensure_ascii=False)}", flush=True)
 
@@ -74,6 +111,8 @@ def source_manifest(spec: dict, mode: str) -> SourceManifest | None:
     declared = dict(spec.get("source_manifests") or {})
     key = "modelscope" if mode == "MODELSCOPE" else "hf"
     payload = dict(declared.get(key) or {})
+    if payload.get('compatible') is False:
+        return None
     if mode == "MODELSCOPE":
         repository = str(payload.get("repository") or spec.get("modelscope_repository") or "")
         revision = str(payload.get("revision") or spec.get("modelscope_revision") or "master")
@@ -157,19 +196,31 @@ def _download_direct(manifest: SourceManifest, staging: Path, relative: str) -> 
         str(target),
         "--source-mode",
         manifest.mode,
+        "--resume-root",
+        str(staging.parent),
     ]
     expected = manifest.sha256.get(relative)
     if expected:
         command.extend(("--sha256", expected))
-    completed = run_hidden_subprocess(
+    process = run_hidden_subprocess(
         command,
         purpose="model repository artifact download",
-        runner=subprocess.run,
+        runner=subprocess.Popen,
         cwd=str(downloader.parent.parent),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        encoding='utf-8',
+        errors='replace',
     )
-    if completed.returncode != 0:
+    recent = deque(maxlen=12)
+    for line in process.stdout:
+        print(line, end='', flush=True)
+        if not line.startswith('[2BYTEASR_PROGRESS]'):
+            recent.append(line.rstrip())
+    if process.wait() != 0:
         raise SourceAttemptError(
-            f"{SOURCE_LABELS[manifest.mode]} 当前不可达或仓库缺少文件：{relative}"
+            f"{relative}（退出码 {process.returncode}）：" + '\n'.join(recent)
         )
     return target
 
@@ -183,6 +234,12 @@ def download_source(
     staging.mkdir(parents=True, exist_ok=True)
     requested = tuple(_safe_relative(item) for item in (only_files or manifest.files))
     for index, relative in enumerate(requested, start=1):
+        cached=staging/relative
+        expected=manifest.sha256.get(relative)
+        if expected and cached.is_file() and _sha256(cached)==expected:
+            _emit('[2BYTEASR_CACHE]',dict(file=relative,bytes=cached.stat().st_size,
+                origin='verified staging',network_bytes=0))
+            continue
         _emit("[2BYTEASR_FILE]", {
             "file": relative,
             "index": index,
@@ -222,9 +279,21 @@ def download_model(
     staging_root: Path,
     only_files: Iterable[str] | None = None,
 ) -> str:
+    with preparation_lock(staging_root / model_key / '.prepare.lock'):
+        return _download_model_locked(model_key=model_key, spec=spec, destination=destination,
+                                      mode=mode, staging_root=staging_root, only_files=only_files)
+
+
+def _download_model_locked(*, model_key, spec, destination, mode, staging_root, only_files=None):
+    declared = spec.get('source_manifests') or {}
+    for source in (SOURCE_ORDER if str(mode).upper() == 'AUTO' else (str(mode).upper(),)):
+        payload = declared.get('modelscope' if source == 'MODELSCOPE' else 'hf') or {}
+        if payload.get('compatible') is False:
+            _emit('[2BYTEASR_SOURCE]', dict(mode=source, status='skipped',
+                category='revision_incompatible', detail=payload.get('reason', '该来源未提供锁定版本的相同文件')))
     candidates = planned_sources(spec, mode)
     if not candidates:
-        raise RuntimeError(f"{mode} 没有声明可用仓库。")
+        raise RuntimeError(f"{mode} 未提供当前锁定版本的兼容文件，请选择 AUTO 或其他已声明来源。")
     requested_only = tuple(only_files or ())
     failures: list[str] = []
     for attempt, manifest in enumerate(candidates, start=1):
@@ -236,7 +305,8 @@ def download_model(
             "total": len(candidates),
             "status": "trying",
         })
-        staging = staging_root / model_key / manifest.mode.lower()
+        identity = hashlib.sha256(json.dumps([manifest.repository,manifest.revision,manifest.sha256],sort_keys=True).encode()).hexdigest()[:16]
+        staging = staging_root / model_key / manifest.mode.lower() / identity
         try:
             if not requested_only:
                 ready, _reason = validate_files(destination, manifest)
@@ -250,8 +320,19 @@ def download_model(
                         "status": "selected",
                     })
                     return manifest.mode
-            download_source(manifest, staging, only_files=requested_only or None)
             files = requested_only or manifest.files
+            # A missing small file must not redownload healthy multi-GB weights.
+            # Reuse only bytes authenticated by this exact source manifest.
+            for relative in files:
+                original=destination/relative;cached=staging/relative
+                expected=manifest.sha256.get(relative)
+                if expected and original.is_file() and not cached.is_file() and _sha256(original)==expected:
+                    cached.parent.mkdir(parents=True,exist_ok=True)
+                    pending=cached.with_name(cached.name+'.cache-copy')
+                    shutil.copy2(original,pending);os.replace(pending,cached)
+                    _emit('[2BYTEASR_CACHE]',dict(file=relative,bytes=original.stat().st_size,
+                        origin='verified installed file',network_bytes=0))
+            download_source(manifest, staging, only_files=requested_only or None)
             probe_manifest = SourceManifest(
                 manifest.mode, manifest.repository, manifest.revision,
                 tuple(files), {key: value for key, value in manifest.sha256.items() if key in files},

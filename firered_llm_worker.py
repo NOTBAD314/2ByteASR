@@ -57,7 +57,7 @@ def main():
     args = parse_args()
     script_dir = Path(__file__).resolve().parent
     source_dir = script_dir / "third_party" / "FireRedASR2S"
-    sys.path.insert(0, str(script_dir))
+    sys.path.append(str(script_dir))
     sys.path.insert(0, str(source_dir))
 
     import torch

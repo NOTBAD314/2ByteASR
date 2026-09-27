@@ -138,6 +138,10 @@ def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pat
     env = os.environ.get(MODEL_ROOT_ENV, "").strip()
     if env:
         add(Path(env))
+    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        if not candidates:
+            add(data_root / 'Models')
+        return candidates
     add(data_root / "Models")
     add(data_root / "models")
     add(install_root / "models")
@@ -324,6 +328,9 @@ def iter_model_dir_candidates(
     name = _leaf_model_name(folder_name)
     seen: set[str] = set()
     paths = get_runtime_paths()
+    if os.environ.get("TWOBYTEASR_TEST_ROOT"):
+        yield (paths.model_root / name).resolve()
+        return
     install = Path(install_root) if install_root is not None else paths.install_root
     ordered = [
         paths.model_root / name,

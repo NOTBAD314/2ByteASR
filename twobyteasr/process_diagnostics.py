@@ -40,8 +40,17 @@ def _write(path, payload):
 
 def _run():
     from .processes import _window_snapshot
-    try:import psutil
-    except ImportError:psutil=None
+    try:
+        import psutil
+        # A frozen application's resource directory can expose an empty
+        # namespace to an isolated worker that does not install this optional
+        # observer. Keep recording child events and report that limitation.
+        if not callable(getattr(psutil, 'Process', None)):
+            raise ImportError('psutil has no Process implementation')
+    except ImportError as exc:
+        psutil=None
+        _write(process_log_path(), {'phase':'diagnostics_unavailable',
+            'component':'process_window_observer','reason':str(exc)})
     owned={};seen=set();last=0.
     while True:
         try:

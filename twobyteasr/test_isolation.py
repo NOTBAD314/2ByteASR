@@ -5,10 +5,16 @@ import os
 from pathlib import Path
 import re
 import tempfile
+import sys
 
 
 def isolation_root():
     value = os.environ.get('TWOBYTEASR_TEST_ROOT', '')
+    if not value and getattr(sys, 'frozen', False):
+        install_root = Path(sys.executable).resolve().parent
+        if (install_root / '2byteasr-qa-profile.marker').is_file():
+            value = str(install_root / 'tmp' / 'qa-profile')
+            os.environ['TWOBYTEASR_TEST_ROOT'] = value
     if not value:
         return None
     root = Path(value).resolve()
@@ -27,6 +33,12 @@ def install():
                       TEMP=str(root/'temp'), TMP=str(root/'temp'),
                       **{'2BYTEASR_USER_DATA_ROOT': str(root/'local')})
     tempfile.tempdir = str(root/'temp')
+    # Do not discover the operator's Python/model caches via HOME or registry.
+    for folder in ('profile', 'models', 'hf-cache', 'modelscope-cache', 'torch-cache'):
+        (root / folder).mkdir(parents=True, exist_ok=True)
+    os.environ.update(USERPROFILE=str(root/'profile'), HF_HOME=str(root/'hf-cache'),
+                      MODELSCOPE_CACHE=str(root/'modelscope-cache'), TORCH_HOME=str(root/'torch-cache'),
+                      **{'2BYTEASR_MODEL_ROOT': str(root/'models')})
     for key in tuple(os.environ):
         if key.endswith(('_API_KEY', '_ACCESS_TOKEN', '_AUTH_TOKEN')):
             os.environ.pop(key, None)

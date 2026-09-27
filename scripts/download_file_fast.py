@@ -17,16 +17,21 @@ import re
 import sys
 import threading
 import time
+import shutil
 from pathlib import Path
 from urllib.parse import urlparse
 
 import requests
 
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8')
+    sys.stderr.reconfigure(encoding='utf-8')
+
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-DEFAULT_THREADS = 16
+DEFAULT_THREADS = 4
 RETRIES = 2
 MODELSCOPE_LARGE_FILE_THREADS = 4
 MODELSCOPE_LARGE_FILE_THRESHOLD = 2 * 1024**3
@@ -34,6 +39,42 @@ BLOCK_SIZE = 1 << 20
 DEFAULT_MIN_PARALLEL_SIZE = 8 << 20
 DEFAULT_STALL_TIMEOUT = 90
 CONTENT_RANGE = re.compile(r"bytes\s+(\d+)-(\d+)/(\d+|\*)", re.IGNORECASE)
+
+_metrics_lock = threading.Lock()
+_network_bytes = 0
+_request_count = 0
+_actual_hosts = set()
+_process_started = time.monotonic()
+_first_request_at = None
+_last_body_at = None
+_reused_bytes = 0
+_retry_count = 0
+_attempt_context = None
+
+
+class MeasuredSession(requests.Session):
+    def send(self, request, **kwargs):
+        global _request_count, _first_request_at
+        with _metrics_lock:
+            _request_count += 1
+            if _first_request_at is None:
+                _first_request_at = time.monotonic()
+        response = super().send(request, **kwargs)
+        with _metrics_lock:
+            _actual_hosts.add(urlparse(response.url).hostname or '')
+        if getattr(response, '_twobyte_measured', False):
+            return response
+        response._twobyte_measured = True
+        original = response.iter_content
+        def measured(*args, **kw):
+            global _network_bytes, _last_body_at
+            for block in original(*args, **kw):
+                with _metrics_lock:
+                    _network_bytes += len(block)
+                    _last_body_at = time.monotonic()
+                yield block
+        response.iter_content = measured
+        return response
 
 
 def emit_progress(*, percent: float, downloaded: int, total: int, speed: float, phase: str,
@@ -55,6 +96,8 @@ def emit_progress(*, percent: float, downloaded: int, total: int, speed: float, 
         "[2BYTEASR_PROGRESS] " + json.dumps(payload, ensure_ascii=False),
         flush=True,
     )
+    if _attempt_context is not None:
+        _record_attempt('RUNNING', checkpoint=True)
 
 
 def _emit_file_start(name: str, total_bytes: int, index: int | None = None, total: int | None = None) -> None:
@@ -67,7 +110,7 @@ def _emit_file_start(name: str, total_bytes: int, index: int | None = None, tota
 
 
 def _session() -> requests.Session:
-    session = requests.Session()
+    session = MeasuredSession()
     session.headers["User-Agent"] = "2ByteASR-downloader/1.1"
     return session
 
@@ -193,48 +236,88 @@ def _host_part_path(out_file: Path, host: str, index: int) -> Path:
 
 
 def _part_path(out_file: Path, index: int, host: str = "") -> Path:
-    """Prefer host-bound parts; reuse unsigned .part.NNN only when no other host exists."""
+    """Unsigned historical chunks cannot establish a matching file identity."""
     if not host:
         return _legacy_part_path(out_file, index)
-    host_path = _host_part_path(out_file, host, index)
-    if host_path.exists():
-        return host_path
-    legacy = _legacy_part_path(out_file, index)
-    other_hosts = [
-        path
-        for path in out_file.parent.glob(f"{out_file.name}.part.*.{index:03d}")
-        if path != host_path
-    ]
-    if legacy.exists() and not other_hosts:
-        return legacy
-    return host_path
+    return _host_part_path(out_file, host, index)
 
 
 def _stream_part_path(out_file: Path, host: str = "") -> Path:
     if not host:
         return out_file.with_name(f"{out_file.name}.part")
-    host_path = out_file.with_name(f"{out_file.name}.part.{_host_token(host)}")
-    legacy = out_file.with_name(f"{out_file.name}.part")
-    if host_path.exists():
-        return host_path
-    others = list(out_file.parent.glob(f"{out_file.name}.part.*"))
-    others = [path for path in others if ".part." in path.name and not path.name.endswith(".assembling")]
-    if legacy.exists() and not others:
-        return legacy
-    return host_path
+    return out_file.with_name(f"{out_file.name}.part.{_host_token(host)}")
 
 
-def write_download_meta(out_file: Path, *, host: str, source_mode: str, size: int, sha256: str | None, url: str) -> None:
-    meta = out_file.with_name(f"{out_file.name}.download.json")
-    payload = {
+def reuse_matching_parts(out_file, part_host, resume_root, expected_sha256):
+    """Recover identical per-file chunks after unrelated manifest entries change.
+
+    Caller holds the model lock. Identity includes origin URL, size, SHA and
+    range layout; only same-source sibling stages are searched.
+    """
+    if not resume_root or not expected_sha256:
+        return
+    root = Path(resume_root).resolve()
+    if not out_file.resolve().is_relative_to(root):
+        raise ValueError('续传目录必须包含当前模型暂存路径')
+    prefix = out_file.name + '.part.' + _host_token(part_host)
+    for candidate in root.rglob(prefix + '*'):
+        if candidate.parent == out_file.parent or not candidate.is_file() or candidate.is_symlink():
+            continue
+        if not candidate.resolve().is_relative_to(root):
+            continue
+        suffix = candidate.name[len(prefix):]
+        if suffix and not re.fullmatch(r'\.\d{3}', suffix):
+            continue
+        target = out_file.parent / candidate.name
+        if not target.exists() or target.stat().st_size < candidate.stat().st_size:
+            os.replace(candidate, target)
+            print(f'[恢复分片] {target.name}：{target.stat().st_size} 字节', flush=True)
+
+
+def _measurement_payload(*, host, source_mode, size, sha256, url):
+    return {
         "schema_version": 1,
         "source_mode": source_mode,
         "host": host,
         "size": int(size),
         "sha256": sha256 or "",
         "url": url,
+        "network_payload_bytes": _network_bytes,
+        "reused_bytes": _reused_bytes,
+        "retry_count": _retry_count,
+        "elapsed_s": round(time.monotonic()-_process_started, 6),
+        "network_phase_s": round(max(0,(_last_body_at or _process_started)-(_first_request_at or _process_started)), 6),
+        "network_mib_per_s": round(_network_bytes / max(.001,(_last_body_at or _process_started)-(_first_request_at or _process_started)) / 1024**2, 6),
+        "http_requests": _request_count,
+        "actual_hosts": sorted(_actual_hosts),
+        "measurement": "response payload bytes consumed including retries; network phase is first request to last body byte, excludes later verification and TLS/HTTP framing",
     }
-    meta.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+
+
+def _record_attempt(status, *, checkpoint=False, detail=''):
+    if _attempt_context is None:
+        return
+    out_file, context = _attempt_context
+    payload = _measurement_payload(**context)
+    payload.update(status=status, detail=detail, recorded_at=time.time(),
+                   complete_measurement=status != 'RUNNING')
+    try:
+        if checkpoint:
+            target=out_file.with_name(out_file.name+'.attempt.json')
+            temporary=target.with_suffix('.tmp')
+            temporary.write_text(json.dumps(payload,ensure_ascii=False),encoding='utf8')
+            os.replace(temporary,target)
+        else:
+            with out_file.with_name(out_file.name+'.attempts.jsonl').open('a',encoding='utf8') as stream:
+                stream.write(json.dumps(payload,ensure_ascii=False)+'\n')
+    except OSError as exc:
+        print(f'[测量记录失败] {exc}',file=sys.stderr,flush=True)
+
+
+def write_download_meta(out_file: Path, *, host: str, source_mode: str, size: int, sha256: str | None, url: str) -> None:
+    meta = out_file.with_name(f"{out_file.name}.download.json")
+    meta.write_text(json.dumps(_measurement_payload(host=host,source_mode=source_mode,
+        size=size,sha256=sha256,url=url), ensure_ascii=False), encoding="utf-8")
 
 
 def _download_chunk(
@@ -245,7 +328,9 @@ def _download_chunk(
     errors: dict[int, BaseException],
     index: int,
     stop_event: threading.Event,
+    expected_name: str = "",
 ) -> None:
+    global _retry_count
     if stop_event.is_set():
         return
     expected_length = end - start + 1
@@ -273,7 +358,7 @@ def _download_chunk(
                 allow_redirects=True,
                 timeout=(30, 45),
             ) as response:
-                _validate_download_response(response, part.name)
+                _validate_download_response(response, expected_name or part.name)
                 match = CONTENT_RANGE.fullmatch(response.headers.get("Content-Range", "").strip())
                 if not match or int(match.group(1)) != resume_start or int(match.group(2)) != end:
                     raise RuntimeError(
@@ -297,6 +382,8 @@ def _download_chunk(
                 errors[index] = exc
                 return
             print(f"  分片 {index + 1} 第 {attempt} 次失败，正在重试：{exc}", file=sys.stderr)
+            with _metrics_lock:
+                _retry_count += 1
 
 
 def _effective_threads(threads_requested: int, size: int, source_mode: str) -> int:
@@ -345,6 +432,7 @@ def stream_download(
     expected_sha256: str | None,
     host: str = "",
 ) -> int:
+    global _reused_bytes, _retry_count
     """Single-stream downloader with a resumable ``.part`` file."""
     partial = _stream_part_path(out_file, host)
     for attempt in range(1, RETRIES + 1):
@@ -378,6 +466,8 @@ def stream_download(
                 if offset and not resumed:
                     partial.unlink(missing_ok=True)
                     offset = 0
+                if attempt == 1:
+                    _reused_bytes = offset
                 mode = "ab" if resumed else "wb"
                 with partial.open(mode) as handle:
                     for block in response.iter_content(BLOCK_SIZE):
@@ -411,6 +501,7 @@ def stream_download(
                 print(f"下载失败：{exc}", file=sys.stderr)
                 return 1
             print(f"第 {attempt} 次失败，保留断点后重试：{exc}", file=sys.stderr)
+            _retry_count += 1
     return 1
 
 
@@ -425,11 +516,21 @@ def download_from_source(
     stall_timeout: int,
     host: str = "",
     source_mode: str = "",
+    resume_root: Path | None = None,
 ) -> int:
     """Download one candidate source; return non-zero so the caller can switch mirrors."""
+    global _reused_bytes
     if _valid_file(out_file, size, expected_sha256):
+        _reused_bytes += size
         print(f"[复用] {out_file} 已完整并通过校验（{size} 字节）")
         return 0
+    # A changed revision, hash, range layout or origin never reuses old bytes.
+    # Keep old partials for diagnosis; identity separates them without deletion.
+    identity = hashlib.sha256(json.dumps([url,size,expected_sha256,threads_requested],sort_keys=True).encode()).hexdigest()[:12]
+    part_host = host + '-' + identity
+    reuse_matching_parts(out_file, part_host, resume_root, expected_sha256)
+    if shutil.disk_usage(out_file.parent).free < size * 2 + 256 * 1024**2:
+        raise OSError('磁盘空间不足：下载分片与原子合并需要额外空间')
     if out_file.exists():
         print(f"[重下] 已有文件大小或哈希不正确：{out_file}", file=sys.stderr)
         out_file.unlink()
@@ -447,7 +548,7 @@ def download_from_source(
     if not range_supported or size < min_parallel_size:
         reason = "小文件" if range_supported else "服务器不支持并行分片"
         print(f"       {reason}，使用可续传单流下载")
-        result = stream_download(url, out_file, size, expected_sha256, host=host)
+        result = stream_download(url, out_file, size, expected_sha256, host=part_host)
         if result == 0:
             write_download_meta(
                 out_file, host=host, source_mode=source_mode, size=size,
@@ -463,23 +564,24 @@ def download_from_source(
         for index in range(threads)
         if index * chunk_size < size
     ]
-    parts = [_part_path(out_file, index, host) for index, _, _ in ranges]
+    parts = [_part_path(out_file, index, part_host) for index, _, _ in ranges]
+    _reused_bytes = sum(min(p.stat().st_size, end-start+1) if p.is_file() else 0
+                        for p, (_, start, end) in zip(parts, ranges))
     errors: dict[int, BaseException] = {}
     stop_event = threading.Event()
     pool = [
         threading.Thread(
             target=_download_chunk,
-            args=(url, parts[index], start, end, errors, index, stop_event),
+            args=(url, parts[index], start, end, errors, index, stop_event, out_file.name),
             daemon=True,
         )
         for index, start, end in ranges
     ]
-    for worker in pool:
-        worker.start()
-
     started_at = time.monotonic()
     last_report_at = started_at
-    last_reported_bytes = 0
+    last_reported_bytes = sum(p.stat().st_size if p.is_file() else 0 for p in parts)
+    for worker in pool:
+        worker.start()
     last_progress_at = started_at
     highest_downloaded_bytes = 0
     while any(worker.is_alive() for worker in pool):
@@ -610,12 +712,15 @@ def _report_source_failure(exc: BaseException, url: str, source_mode: str) -> st
 
 
 def main() -> int:
+    global _network_bytes, _request_count, _actual_hosts, _process_started
+    global _first_request_at, _last_body_at, _reused_bytes, _retry_count, _attempt_context
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", action="append", required=True)
     parser.add_argument("--out", required=True)
     parser.add_argument("--threads", type=int, default=DEFAULT_THREADS)
     parser.add_argument("--sha256")
     parser.add_argument("--source-mode", default="")
+    parser.add_argument("--resume-root", type=Path)
     parser.add_argument(
         "--min-parallel-size",
         type=int,
@@ -651,10 +756,18 @@ def main() -> int:
     last_category = "unknown"
     for index, url in enumerate(urls, start=1):
         host = urlparse(url).hostname or ""
+        _network_bytes=_request_count=_reused_bytes=_retry_count=0
+        _actual_hosts=set()
+        _process_started=time.monotonic()
+        _first_request_at=_last_body_at=None
+        context=dict(host=host,source_mode=source_mode or 'AUTO',size=0,sha256=args.sha256,url=url)
+        _attempt_context=(out_file,context)
         _emit_source_line(url, source_mode or "AUTO", index, len(urls), "trying")
         try:
             size, range_supported = fetch_size(url, expected_name=Path(args.out).name)
+            context['size']=size
         except BaseException as exc:
+            _record_attempt('FAIL',detail=str(exc))
             last_category = _report_source_failure(exc, url, source_mode or "AUTO")
             if not allow_fallback:
                 print("当前指定源不可用，不会自动改用其他源。", file=sys.stderr)
@@ -664,18 +777,20 @@ def main() -> int:
             continue
         if index > 1:
             print(f"[回退] 第 {index}/{len(urls)} 个源：{host}", flush=True)
-        result = download_from_source(
-            url,
-            out_file,
-            size,
-            range_supported,
-            args.threads,
-            args.sha256,
-            args.min_parallel_size,
-            args.stall_timeout,
-            host=host,
-            source_mode=source_mode or "AUTO",
-        )
+        try:
+            result = download_from_source(
+                url,out_file,size,range_supported,args.threads,args.sha256,
+                args.min_parallel_size,args.stall_timeout,host=host,
+                source_mode=source_mode or 'AUTO',resume_root=args.resume_root)
+        except Exception as exc:
+            if isinstance(exc,PermissionError) or '磁盘空间不足' in str(exc):
+                _record_attempt('FAIL',detail=str(exc))
+                category='permission' if isinstance(exc,PermissionError) else 'disk_space'
+                print('[2BYTEASR_ERROR] '+json.dumps(dict(category=category,phase='weights_downloading',detail=str(exc)),ensure_ascii=False),flush=True)
+                return 1
+            _report_source_failure(exc,url,source_mode or 'AUTO')
+            result=1
+        _record_attempt('PASS' if result==0 else 'FAIL',detail='' if result==0 else 'See downloader stderr for artifact failure')
         if result == 0:
             _emit_source_line(url, source_mode or "AUTO", index, len(urls), "selected")
             return 0

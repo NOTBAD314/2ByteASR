@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import pytest
 from pathlib import Path
 
 from twobyteasr.model_registry import ModelHealth, installed_model_keys, scan_model_registry
@@ -17,6 +18,22 @@ from twobyteasr.runtime_paths import (
     set_model_root,
 )
 from twobyteasr.ui_theme import THEMES, theme_definition
+
+
+@pytest.fixture(autouse=True)
+def isolated_legacy_paths(tmp_path,monkeypatch):
+    from twobyteasr.runtime_paths import USER_DATA_ENV
+    # These cases deliberately exercise legacy discovery within a temporary
+    # fake home. No path is permitted to resolve to the real user's data.
+    monkeypatch.delenv('TWOBYTEASR_TEST_ROOT',raising=False)
+    monkeypatch.delenv(USER_DATA_ENV,raising=False)
+    monkeypatch.setenv('USERPROFILE',str(tmp_path))
+    monkeypatch.setenv('HOME',str(tmp_path))
+    monkeypatch.setenv('LOCALAPPDATA',str(tmp_path/'local'))
+    monkeypatch.setenv(MODEL_ROOT_ENV,'')
+    reset_runtime_paths()
+    yield
+    reset_runtime_paths()
 
 
 def _lock(models: dict) -> dict:

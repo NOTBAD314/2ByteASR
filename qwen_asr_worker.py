@@ -26,11 +26,17 @@ def main() -> None:
     parser.add_argument("--output", required=True)
     parser.add_argument("--model-dir", required=True)
     args = parser.parse_args()
+    root = Path(__file__).resolve().parent
+    if root.name == 'workers':
+        root = root.parent
+    # Import app Python sources after this role's site-packages, never the
+    # frozen GUI's binary extensions ahead of the managed environment.
+    sys.path.append(str(root))
     import torch
     from qwen_asr import Qwen3ASRModel
     from twobyteasr.model_integrity import verify_model_files
 
-    verify_model_files("qwen_asr", Path(args.model_dir), root=Path(__file__).resolve().parent)
+    verify_model_files("qwen_asr", Path(args.model_dir), root=root)
     if not torch.cuda.is_available():
         raise RuntimeError("Qwen3-ASR requires CUDA")
     jobs = json.loads(Path(args.manifest).read_text(encoding="utf-8")).get("jobs", [])

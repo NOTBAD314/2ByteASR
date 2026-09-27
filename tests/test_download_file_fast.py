@@ -16,6 +16,11 @@ PAYLOAD = bytes(range(256)) * 8
 RESUME_PAYLOAD = bytes(range(256)) * (12 * 1024)
 
 
+def identity_part(output, url, payload, *, chunk=None):
+    digest = hashlib.sha256(json.dumps([url,len(payload),hashlib.sha256(payload).hexdigest(),4],sort_keys=True).encode()).hexdigest()[:12]
+    return output.with_name(output.name + '.part.127_0_0_1_' + digest + (f'.{chunk:03d}' if chunk is not None else ''))
+
+
 class RangeHandler(BaseHTTPRequestHandler):
     requests: list[str] = []
 
@@ -50,6 +55,27 @@ class SlowRangeHandler(RangeHandler):
         super().do_GET()
 
 
+class JsonRangeHandler(RangeHandler):
+    def end_headers(self):
+        self.send_header('Content-Type', 'application/json')
+        super().end_headers()
+
+
+def test_chunked_json_model_artifact_uses_original_file_type(tmp_path):
+    server = ThreadingHTTPServer(('127.0.0.1', 0), JsonRangeHandler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+    try:
+        output = tmp_path/'tokenizer.json'
+        result = subprocess.run([sys.executable, str(DOWNLOADER), '--url',
+            f'http://127.0.0.1:{server.server_port}/tokenizer.json', '--out', str(output),
+            '--min-parallel-size', '0', '--sha256', hashlib.sha256(PAYLOAD).hexdigest()],
+            capture_output=True, text=True, timeout=20)
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert output.read_bytes() == PAYLOAD
+    finally:
+        server.shutdown(); server.server_close(); thread.join(timeout=5)
+
+
 class InterruptOnceRangeHandler(RangeHandler):
     interrupted = False
 
@@ -82,10 +108,14 @@ def test_range_downloader_reuses_completed_chunks_and_checks_hash(tmp_path):
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        output = tmp_path / "payload.bin"
+        output = tmp_path / 'new-manifest' / "payload.bin"
+        output.parent.mkdir()
+        previous = tmp_path / 'previous-manifest' / output.name
+        previous.parent.mkdir()
+        url = f"http://127.0.0.1:{server.server_port}/payload.bin"
         # Four threads create 512-byte chunks. Seed chunk zero to simulate an
         # interrupted previous run; it must not be requested again.
-        output.with_name("payload.bin.part.000").write_bytes(PAYLOAD[:512])
+        identity_part(previous, url, PAYLOAD, chunk=0).write_bytes(PAYLOAD[:512])
         result = subprocess.run(
             [
                 sys.executable,
@@ -94,6 +124,8 @@ def test_range_downloader_reuses_completed_chunks_and_checks_hash(tmp_path):
                 f"http://127.0.0.1:{server.server_port}/payload.bin",
                 "--out",
                 str(output),
+                "--resume-root",
+                str(tmp_path),
                 "--threads",
                 "4",
                 "--min-parallel-size",
@@ -287,7 +319,7 @@ def test_single_stream_resume_accepts_modelscope_200_range_status(tmp_path):
     thread.start()
     try:
         output = tmp_path / "stream.bin"
-        output.with_name("stream.bin.part").write_bytes(PAYLOAD[:700])
+        identity_part(output, f"http://127.0.0.1:{server.server_port}/stream.bin", PAYLOAD).write_bytes(PAYLOAD[:700])
         result = subprocess.run(
             [
                 sys.executable,

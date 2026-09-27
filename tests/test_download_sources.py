@@ -327,7 +327,7 @@ def test_explicit_mode_does_not_try_next_url(tmp_path):
     assert "source_unavailable=source_unavailable" in result.stdout
 
 
-def test_resume_same_source_reuses_legacy_part_files(tmp_path):
+def test_unsigned_legacy_part_is_not_spliced_into_locked_artifact(tmp_path):
     class RangeHandler(BaseHTTPRequestHandler):
         requests: list[str] = []
 
@@ -369,7 +369,8 @@ def test_resume_same_source_reuses_legacy_part_files(tmp_path):
 
     assert result.returncode == 0, result.stdout + result.stderr
     assert output.read_bytes() == PAYLOAD
-    assert "bytes=0-511" not in RangeHandler.requests
+    assert "bytes=0-511" in RangeHandler.requests
+    assert output.with_name('resume.bin.part.000').read_bytes() == PAYLOAD[:512]
 
 
 def test_wrong_size_file_is_not_treated_as_complete(tmp_path):

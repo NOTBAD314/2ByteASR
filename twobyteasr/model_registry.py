@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from enum import Enum
 from pathlib import Path
@@ -147,6 +148,8 @@ def _locate_model_folder(
     preferred = (model_root / name).resolve()
     if preferred.is_dir():
         return preferred, "model_root"
+    if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        return preferred, 'model_root'
     install_relative = (install_root / spec_path).resolve()
     if install_relative.is_dir():
         return install_relative, "install_root"

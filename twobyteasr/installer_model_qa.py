@@ -30,7 +30,7 @@ def start(window, out):
 
     def finish(error=None):
         result['status']='FAIL' if error or any(not m.get('prepare_ok') for m in result['models']) else 'PASS'
-        if error and ('QA dialog is not foreground' in str(error) or 'QA foreground changed' in str(error)):
+        if error and any(reason in str(error) for reason in ('QA dialog is not foreground', 'QA foreground changed', 'QA desktop is not input desktop', 'QA pointer target is occluded')):
             result['status']='BLOCKED'
         if error: result['error']=str(error)
         result['finished']=time.time(); save()
@@ -273,6 +273,14 @@ def start(window, out):
         user32.GetWindowRect.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.RECT)]
         user32.GetWindowThreadProcessId.argtypes=[wintypes.HWND,ctypes.POINTER(wintypes.DWORD)]
         user32.AttachThreadInput.argtypes=[wintypes.DWORD,wintypes.DWORD,wintypes.BOOL]
+        user32.GetThreadDesktop.argtypes=[wintypes.DWORD]
+        user32.GetThreadDesktop.restype=wintypes.HANDLE
+        user32.OpenInputDesktop.argtypes=[wintypes.DWORD,wintypes.BOOL,wintypes.DWORD]
+        user32.OpenInputDesktop.restype=wintypes.HANDLE
+        user32.GetUserObjectInformationW.argtypes=[wintypes.HANDLE,ctypes.c_int,ctypes.c_void_p,wintypes.DWORD,ctypes.POINTER(wintypes.DWORD)]
+        user32.CloseDesktop.argtypes=[wintypes.HANDLE]
+        user32.WindowFromPoint.argtypes=[wintypes.POINT]
+        user32.WindowFromPoint.restype=wintypes.HWND
         failures=[]
         window.resize(1000,550);window.raise_();window.activateWindow();QTest.qWait(250)
 
@@ -301,12 +309,28 @@ def start(window, out):
 
         def gesture(dialog, local, delta=QPoint()):
             hwnd=int(dialog.winId())
+            def desktop_name(handle):
+                name=ctypes.create_unicode_buffer(256);needed=wintypes.DWORD()
+                if not handle or not user32.GetUserObjectInformationW(handle,2,name,ctypes.sizeof(name),ctypes.byref(needed)):return ''
+                return name.value
+            input_desktop=user32.OpenInputDesktop(0,False,1)
+            try:
+                input_name=desktop_name(input_desktop)
+                own_name=desktop_name(user32.GetThreadDesktop(ctypes.windll.kernel32.GetCurrentThreadId()))
+                result['native_desktop_guard']=dict(input=input_name,qa=own_name)
+                if not input_name or input_name!=own_name:
+                    raise RuntimeError('Native QA input refused: QA desktop is not input desktop')
+            finally:
+                if input_desktop:user32.CloseDesktop(input_desktop)
             if user32.GetForegroundWindow()!=hwnd:
                 raise RuntimeError('Native QA input refused: QA dialog is not foreground')
             rect=wintypes.RECT();user32.GetWindowRect(hwnd,ctypes.byref(rect))
             scale=dialog.devicePixelRatioF()
             start=(rect.left+round(local.x()*scale),rect.top+round(local.y()*scale))
             end=(start[0]+round(delta.x()*scale),start[1]+round(delta.y()*scale))
+            owner=wintypes.DWORD()
+            user32.GetWindowThreadProcessId(user32.WindowFromPoint(wintypes.POINT(*start)),ctypes.byref(owner))
+            if owner.value!=os.getpid():raise RuntimeError('Native QA input refused: QA pointer target is occluded')
             result.setdefault('native_pointer',[]).append(dict(hwnd=hwnd,start=start,end=end,dpr=scale))
             errors=[]
             def input_thread():
@@ -317,6 +341,9 @@ def start(window, out):
                     user32.SetCursorPos(*start);user32.mouse_event(2,0,0,0,0);pressed=True
                     for i in range(1,7):
                         time.sleep(.04)
+                        foreground_owner=wintypes.DWORD()
+                        user32.GetWindowThreadProcessId(user32.GetForegroundWindow(),ctypes.byref(foreground_owner))
+                        if foreground_owner.value!=os.getpid():raise RuntimeError('QA foreground changed during pointer input')
                         user32.SetCursorPos(round(start[0]+(end[0]-start[0])*i/6),round(start[1]+(end[1]-start[1])*i/6))
                 except Exception as exc:errors.append(str(exc))
                 finally:
