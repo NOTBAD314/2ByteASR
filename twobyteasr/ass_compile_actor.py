@@ -63,7 +63,7 @@ class AssCompileActor:
         self._on_ready = on_ready
         self._on_failed = on_failed
         self._condition = threading.Condition()
-        self._pending: tuple[int, SubtitleRenderRevision] | None = None
+        self._pending: tuple[int, SubtitleRenderRevision, int] | None = None
         self._stopping = False
         self._process: multiprocessing.Process | None = None
         self._connection: Connection | None = None
@@ -94,15 +94,17 @@ class AssCompileActor:
         with self._condition:
             if self._stopping:
                 return
-            self._pending = (int(generation), revision)
+            self._pending = (int(generation), revision, self._cache_epoch)
             self._condition.notify_all()
 
     def invalidate_cache(self) -> None:
         """A reopened/copied project can reuse its id and revision counters."""
         with self._condition:
             self._cache_epoch += 1
+            self._pending = None
             self._last_key = None
             self._last_content = ""
+            self._condition.notify_all()
 
     def _start_process(self) -> None:
         if self._process is not None and self._process.is_alive() and self._connection is not None:
@@ -154,7 +156,9 @@ class AssCompileActor:
 
     def _compile(self, generation: int, revision: SubtitleRenderRevision) -> AssCompileResult:
         with self._condition:
-            key = (self._cache_epoch, revision.compile_key)
+            # Bound at submit/dequeue, before a close can race the worker's
+            # call into _compile. A late old request never acquires a new epoch.
+            key = (getattr(self, "_compile_cache_epoch", self._cache_epoch), revision.compile_key)
             if key == self._last_key and self._last_content:
                 return AssCompileResult(
                     generation, revision, self._last_content, 0.0,
@@ -204,8 +208,9 @@ class AssCompileActor:
                 request = self._pending
                 self._pending = None
                 self._compiling = True
+                self._compile_cache_epoch = request[2]
             assert request is not None
-            generation, revision = request
+            generation, revision, _epoch = request
             try:
                 result = self._compile(generation, revision)
             except BaseException as exc:
