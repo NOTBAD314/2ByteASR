@@ -37,6 +37,21 @@ def cue_placement(project,cue):
 
 def moved_placement(project,cue,position):
     value=cue_placement(project,cue)
-    value.update(x=float(position[0])/max(1,int(project.render_settings.get('play_res_x',1920))),
-                 y=float(position[1])/max(1,int(project.render_settings.get('play_res_y',1080))))
+    from .style_resolution import resolve_cue_visual
+    from .visual_snapshot import _anchor
+    w=max(1,int(project.render_settings.get('play_res_x',1920)))
+    h=max(1,int(project.render_settings.get('play_res_y',1080)))
+    x,y,_,_=_anchor(resolve_cue_visual(project,cue).style,w,h)
+    value.update(x=value['x']+(float(position[0])-x)/w,
+                 y=value['y']+(float(position[1])-y)/h)
+    return normalize_placement(value)
+
+
+def scaled_placement(project, cue, ratio, anchor=None):
+    """Scale the complete artwork about a stable visual anchor, not its text."""
+    value = cue_placement(project, cue)
+    ratio = max(.01, min(20, float(ratio)))
+    ax, ay = anchor or (value['x'], value['y'])
+    value.update(x=ax+(value['x']-ax)*ratio, y=ay+(value['y']-ay)*ratio,
+                 scaleX=value['scaleX']*ratio, scaleY=value['scaleY']*ratio)
     return normalize_placement(value)

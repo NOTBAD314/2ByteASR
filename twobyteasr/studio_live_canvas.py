@@ -488,9 +488,11 @@ class AdvancedLiveCanvas(QLabel):
             sx, sy = active.width() / snapshot.playres_x, active.height() / snapshot.playres_y
             x, y = float(override.get("position_x", snapshot.position_x)), float(override.get("position_y", snapshot.position_y))
             ratio = float(override.get("font_size", snapshot.font_size)) / max(1., snapshot.font_size)
-            painter.translate(x * sx, y * sy)
+            ax=float(override.get('preview_anchor_x',snapshot.position_x))
+            ay=float(override.get('preview_anchor_y',snapshot.position_y))
+            painter.translate((ax+x-snapshot.position_x) * sx, (ay+y-snapshot.position_y) * sy)
             painter.scale(ratio, ratio)
-            painter.translate(-snapshot.position_x * sx, -snapshot.position_y * sy)
+            painter.translate(-ax * sx, -ay * sy)
             source_image = active.toImage()
             source_image.setDevicePixelRatio(1.)  # Painter coordinates here are physical pixels.
             painter.drawImage(0, 0, source_image)

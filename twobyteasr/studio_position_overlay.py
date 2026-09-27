@@ -94,6 +94,7 @@ class SubtitlePositionOverlay(QWidget):
         self._drag_origin = QPoint()
         self._origin_position = (self.position_x, self.position_y)
         self._origin_font_size = self.font_size
+        self._origin_bounds = None
         self._snap_enabled = True
         self._inline_editing = False
         self._requires_measured_bounds = False
@@ -494,6 +495,7 @@ class SubtitlePositionOverlay(QWidget):
         self._drag_origin = point
         self._origin_position = (self.position_x, self.position_y)
         self._origin_font_size = self.font_size
+        self._origin_bounds = QRectF(self._measured_bounds) if self._measured_bounds is not None else None
         self._snap_enabled = not bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
         self.setCursor(Qt.CursorShape.ClosedHandCursor)
         if self._resize_handle:
@@ -526,11 +528,26 @@ class SubtitlePositionOverlay(QWidget):
                 delta = outward_y
             else:
                 delta = (outward_x + outward_y) / 2
-            self.font_size = max(8.0, min(500.0, self._origin_font_size + delta * 0.7))
+            if getattr(self,'_web_theme_transform',False) and self._origin_bounds is not None:
+                # Whole-object scale: movement is proportional to the actual
+                # visible artwork, independent of its CSS font-size policy.
+                bounds=self._origin_bounds
+                rx=1+outward_x*2/max(1,bounds.width())
+                ry=1+outward_y*2/max(1,bounds.height())
+                ratio=rx if self._resize_handle in {'l','r'} else ry if self._resize_handle in {'t','b'} else (
+                    1+2*(outward_x*bounds.width()+outward_y*bounds.height())/max(1,bounds.width()**2+bounds.height()**2))
+                ratio=max(.1,min(4,ratio))
+                self.font_size=self._origin_font_size*ratio
+                self._measured_bounds=QRectF(bounds.center().x()-bounds.width()*ratio/2,
+                    bounds.center().y()-bounds.height()*ratio/2,bounds.width()*ratio,bounds.height()*ratio)
+            else:
+                self.font_size = max(8.0, min(500.0, self._origin_font_size + delta * 0.7))
             self.font_size_preview.emit(self.font_size)
         else:
             self._snap_enabled = not bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
             self.position_x, self.position_y = self._dragged_video_position(point)
+            if self._origin_bounds is not None:
+                self._measured_bounds=self._origin_bounds.translated(point-self._drag_origin)
             self.position_moved.emit(self.position_x, self.position_y)
         self.update()
 
@@ -566,6 +583,7 @@ class SubtitlePositionOverlay(QWidget):
             self._dragging = False
             self.position_x, self.position_y = self._origin_position
             self.font_size = self._origin_font_size
+            self._measured_bounds = self._origin_bounds
             self.position_cancelled.emit()
             self.update(); event.accept(); return
         super().keyPressEvent(event)

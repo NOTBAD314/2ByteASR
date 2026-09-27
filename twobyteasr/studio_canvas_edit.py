@@ -37,7 +37,8 @@ class StudioCanvasEditMixin:
         return self.style_controller._commit_canvas_style(position=position, font_size=font_size)
 
     def _position_overlay_font_preview(self, value: float) -> None:
-        if hasattr(self, "style_font_size"):
+        web = bool(getattr(self.position_overlay,'_web_theme_transform',False))
+        if hasattr(self, "style_font_size") and not web:
             self._updating_style_ui = True
             try:
                 self.style_font_size.setValue(round(value))
@@ -47,6 +48,10 @@ class StudioCanvasEditMixin:
         if self.selected_cue_id:
             current = self._live_transform_overrides.setdefault(self.selected_cue_id, {})
             current["font_size"] = float(value)
+            if web and getattr(self,'_web_resize_anchor',None):
+                ax,ay=self._web_resize_anchor
+                current['preview_anchor_x']=ax*self.project.render_settings.get('play_res_x',1920)
+                current['preview_anchor_y']=ay*self.project.render_settings.get('play_res_y',1080)
             if not self._transform_preview_timer.isActive():
                 self._transform_preview_timer.start()
 
@@ -54,11 +59,19 @@ class StudioCanvasEditMixin:
         if self._subtitle_transform_interactive:
             return
         self._subtitle_transform_interactive = True
+        bounds=getattr(self.position_overlay,'_measured_bounds',None)
+        content=self.position_overlay._content_rect()
+        self._web_resize_anchor = ((bounds.center().x()-content.x())/max(1,content.width()),
+            (bounds.center().y()-content.y())/max(1,content.height())) if bounds is not None else None
         cue = self._cue_lookup.get(self.selected_cue_id)
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
             if self.project and cue else {}
         )
+        if payload.get('webTheme'):
+            # Keep the exact currently visible raster during a gesture. A
+            # fresh browser request here can replace it with an earlier frame.
+            return
         if payload and route_recipe(payload).engine == "remotion":
             # Force bypasses a cached Fidelity frame and publishes canonical
             # LIVE once before the first drag delta becomes visible.

@@ -15,7 +15,7 @@ import threading
 import time
 import uuid
 
-VERSION = 'caption-proxy-1'
+VERSION = 'caption-proxy-2'
 FPS = 30
 MAX_CUE_MS = 15000
 MAX_DISK_BYTES = 512 * 1024 * 1024
@@ -58,9 +58,9 @@ def proxy_key(prepared, width, height):
 
 
 def eligible(prepared):
-    # Initial opt-in is the verified cue-local original component family.
-    # Other authored themes may contain absolute stage motion and stay live.
-    return bool('noita-caption-1' in prepared.html and prepared.explicit_motion and prepared.proxy_safe
+    # Pure cue-local MotionSpec uses only absolute cue time. Stage-dependent
+    # scenes and autonomous CSS animations retain the live route.
+    return bool(prepared.explicit_motion and prepared.proxy_safe
                 and .05 <= prepared.duration <= MAX_CUE_MS/1000
                 and 'data-noita-stage-dependent' not in prepared.html)
 
@@ -77,6 +77,7 @@ class CaptionProxyStore:
         self._pending = set()
         self._ready = {}
         self._failed = {}
+        self._progress = {}
         self._memory = OrderedDict()
         self._memory_bytes = 0
         self._thread = None
@@ -120,6 +121,10 @@ class CaptionProxyStore:
                 self._thread = threading.Thread(target=self._run,daemon=True,name='caption-proxy-builder')
                 self._thread.start()
         return key
+
+    def progress(self, key):
+        with self._lock:
+            return self.status(key),self._progress.get(key,(0,0))
 
     def frame_at(self, key, cue_ms):
         with self._lock:
@@ -176,6 +181,7 @@ class CaptionProxyStore:
                     service.live_set(prepared.html,width=width,height=height)
                     service.live_text(text=prepared.text,speaker=prepared.speaker,duration_ms=prepared.duration*1000,placement=prepared.placement)
                     count = math.ceil(prepared.duration*FPS)
+                    with self._lock:self._progress[key]=(0,count)
                     hashes = []
                     for index in range(count):
                         if cancel(): raise InterruptedError('代理任务已退出')
@@ -185,6 +191,7 @@ class CaptionProxyStore:
                         if used > MAX_DISK_BYTES: raise ValueError('代理缓存预算已用完，继续HTML预览')
                         (staging/f'{index:04}.png').write_bytes(png)
                         hashes.append(hashlib.sha256(png).hexdigest())
+                        with self._lock:self._progress[key]=(index+1,count)
                     data = dict(version=VERSION,key=key,fps=FPS,frame_count=count,duration_ms=prepared.duration*1000,
                                 width=width,height=height,sha256=hashes,source_key=prepared.strip_key)
                     (staging/'manifest.json').write_text(json.dumps(data,sort_keys=True),'utf8')

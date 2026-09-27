@@ -2813,13 +2813,20 @@ class StudioStyleController:
                 from .web_placement import moved_placement
                 transform['web_placement'] = moved_placement(self.session.project, cue, position)
         if font_size is not None:
-            transform["font_size"] = max(1.0, float(font_size))
+            payload = self.session.project.style_recipes.get(cue.style_id, {})
+            if payload.get('webTheme'):
+                from .web_placement import scaled_placement
+                origin = max(.01,float(page.position_overlay._origin_font_size))
+                transform['web_placement'] = scaled_placement(self.session.project,cue,
+                    float(font_size)/origin,getattr(page,'_web_resize_anchor',None))
+            else:
+                transform["font_size"] = max(1.0, float(font_size))
         from .studio_commands import SetCueFieldsCommand
         self.session.undo_stack.push(SetCueFieldsCommand(
             self.session.project,
             cue.id,
             {"transform": transform},
-            text="调整字幕位置" if position is not None else "调整字幕字号",
+            text="调整字幕位置" if position is not None else "缩放特效字幕" if payload.get('webTheme') else "调整字幕字号",
             changed=page._changed,
         ))
 

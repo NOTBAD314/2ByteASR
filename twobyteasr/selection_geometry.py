@@ -75,6 +75,9 @@ class SelectionGeometryController(QObject):
 
     def sync(self,cue,recipe):
         recipe=recipe or {}
+        self.overlay._web_theme_transform = bool(recipe.get('webTheme'))
+        if self.overlay._dragging:
+            return  # Freeze the measured handle geometry for this transaction.
         p=self.page;content=self.overlay._content_rect()
         if not cue or p.selected_cue_id!=cue.id or not getattr(p.video,'_paused',True):return
         web=getattr(p,'_web_live_worker',None) if recipe.get('webTheme') else None

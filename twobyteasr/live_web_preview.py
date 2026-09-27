@@ -60,7 +60,8 @@ def prepare_web_configuration(theme, text, speaker='', duration_seconds=3., plac
     theme_key = hashlib.sha1(serialized.encode('utf8')).hexdigest()[:16]
     strip_key = _strip_key_for(theme_key, json.dumps([text,speaker,round(duration,3),placement], ensure_ascii=False, sort_keys=True))
     return WebPreviewConfiguration(_compiled_theme_page(serialized),theme_key,strip_key,text,speaker,duration,
-        placement,bool(theme.get('motionSpec')),not bool(str(theme.get('stageHtml','')).strip() or str(theme.get('stageCss','')).strip()))
+        placement,bool(theme.get('motionSpec')),not bool(str(theme.get('stageHtml','')).strip() or str(theme.get('stageCss','')).strip()
+            or 'animation' in str(theme.get('cueCss','')).lower() or '@keyframes' in str(theme.get('cueCss','')).lower()))
 
 
 def document_theme_digest(theme: Mapping[str, Any]) -> dict[str, Any]:
@@ -498,14 +499,19 @@ class LiveWebPreviewWorker(QObject):
                     cue, stage, playing, rate = info
                     # Ready alpha sequences use the same publication identity/clock guards.
                     # Exact paused frames and selection geometry continue through HTML.
-                    if playing and proxy_key:
+                    if proxy_key:
                         from .caption_proxy import proxy_store
                         t0 = time.perf_counter()
                         if t0-getattr(self,'_proxy_retry_at',0)>1:
                             self._proxy_retry_at=t0
                             if proxy_store().status(proxy_key)=='missing' and proxy_prepared is not None:
                                 proxy_store().ensure(proxy_prepared,self._width,self._height,cancel_check=self._stop.is_set)
-                        cached = proxy_store().frame_at(proxy_key,cue)
+                        # Paused seeks on the exact frame grid can reuse the
+                        # same pixels. Off-grid stills keep precise HTML seek.
+                        from .caption_proxy import FPS
+                        on_grid=abs(cue*FPS/1000-round(cue*FPS/1000))<.001
+                        cached = (proxy_store().frame_at(proxy_key,cue)
+                                  if (playing or on_grid) and self._selection_geometry_request is None else None)
                         if cached is not None:
                             png, sampled_ms = cached
                             if (not self._stop.is_set() and generation == self._configuration_generation
