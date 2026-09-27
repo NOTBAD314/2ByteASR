@@ -5,6 +5,12 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-28：r9 模型安装验收归档后仍开放的条件
+
+清理后抽测还观察到一次QA计时竞态：`_HiddenProcessBridge`后台线程先置NotRunning再发finished，`installer_model_qa.poll`可能在GUI尚未消费finished时读取`_finished_ok=False`，将已完成推理的Nemotron记为失败。原始日志/新鲜真实推理回执/失败截图已保存在archive/2026-09-28-installer-models-qa/post-cleanup-*。这不等于权重缺失；后续验收驱动应等待GUI完成信号或明确终态，不能只凭进程state。清理轮保持已交付r9字节不变，复测另列，不覆盖该次记录。
+
+本轮安装版12/13本地条目完成最小真实任务；Omni权重下载/校验PASS，但fairseq2上游没有原生Windows支持，依赖/加载/推理BLOCKED，界面已明确仅权重。需上游兼容运行库或单独设计验收Linux/WSL后端，不能将文件下载成功算完全可用。显示实机6/9组合PASS；1366×768/150%、1280×720/125%与150%在当前VM没有选项或控件禁用，实际DPR未生效，NOT VERIFIED，需要支持这些模式的Windows环境。原VM300%小屏按钮/移动/缩放/关闭已实际通过。部分早期依赖阶段计时缺失保留null；合成短语音不等于质量/长期稳定基准。用户要求归档与清理，本轮记录转入[归档计划](exec-plans/completed/2026-09-27-installer-models-small-screen-qa.md)，证据与最终r9包保留；归档不改变未通过结论。
+
 ### 2026-09-21：主题实时起播交接与模型整稿截断（仍开放）
 
 最终e555197同包木刻1.5s真实UI旧/新对照，起播时初始frame_context仍为上次暂停750ms；首次观察新时钟基线约217ms/重开350ms、精修317ms/重开350ms（50ms审计轮询含截图，非物理显示延迟）。后续媒体位置持续推进，完整导出动作正确，但不能宣称首次短cue无跳变；下一步需针对暂停/seek→play帧发布所有权与就绪交接单独复现，不能靠改艺术轨道掩盖。相关素材与实际播放比较在dist/ai-theme-event-delivery-20260921/evidence/actual-playback-comparison.json。
