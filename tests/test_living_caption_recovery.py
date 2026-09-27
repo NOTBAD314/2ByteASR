@@ -59,11 +59,13 @@ def test_reading_life_covers_window_without_accelerating(duration):
         assert not any(r['phase']=='resolve' and r['selector']=='.bui-life' for r in spec['tracks'])
 
 
-def test_python_and_browser_schedule_match():
-    source=Path('renderer/src/webThemeMotion.js').read_text('utf8')
+def test_python_and_browser_schedule_match(tmp_path):
+    source=Path('renderer/src/webThemeMotion.js').resolve()
     spec=compose(examples()[0])['motionSpec']
     for ms in [500,1500,6000,30000,120000]:
-        result=subprocess.run(['tools/node/node.exe','-e',source+';process.stdout.write(JSON.stringify(globalThis.__2byteMotionSchedule('+json.dumps(spec)+','+str(ms)+')));'],capture_output=True,text=True,check=True)
+        script=tmp_path/'schedule.cjs'
+        script.write_text('require('+json.dumps(str(source))+');process.stdout.write(JSON.stringify(globalThis.__2byteMotionSchedule('+json.dumps(spec)+','+str(ms)+')));','utf8')
+        result=subprocess.run(['tools/node/node.exe',str(script)],capture_output=True,text=True,check=True)
         assert json.loads(result.stdout)==motion_schedule(spec,ms)
 
 
@@ -108,7 +110,7 @@ def test_generation_automatically_recovers_only_implementation(tmp_path,fault):
         assert {'direction','description','structure','html','css','motion'}<=stages.keys()
 
 
-@pytest.mark.parametrize('category',['cancelled','candidate_cancelled','request_too_large','auth','rate_limit','provider_auth','provider_rate_limit'])
+@pytest.mark.parametrize('category',['cancelled','candidate_cancelled','request_too_large','auth','quota_exhausted','provider_auth','provider_rate_limit'])
 def test_no_automatic_call_on_policy_or_cancel_failure(tmp_path,category):
     calls=[]
     class Client:
@@ -168,12 +170,16 @@ def test_empty_direction_response_gets_one_compact_completion_with_provenance(tm
 
 def test_dialog_emits_distinct_recovery_actions():
     from twobyteasr.theme_concept_dialog import ThemeConceptDialog
-    from PySide6.QtWidgets import QPushButton,QApplication
+    from PySide6.QtWidgets import QApplication
     app=QApplication.instance() or QApplication([])
     concept=dict(id='A',name='未完成方向',technical_status='failed',technical_errors=[],authored_theme=theme())
     dialog=ThemeConceptDialog([concept],{})
     events=[];dialog.recovery_requested.connect(lambda ident,mode:events.append((ident,mode)))
-    for mode in ['continue','implementation','preview','rebuild']:
-        dialog.findChild(QPushButton,'recovery-'+mode).click()
-    assert events==[('A',m) for m in ['continue','implementation','preview','rebuild']]
+    from twobyteasr.design_recovery import recovery_actions
+    labels={mode:label for mode,label,_ in recovery_actions(concept)}
+    for mode in ['implementation','preview','rebuild']:
+        next(a for a in dialog.more.menu().actions() if a.text()==labels[mode]).trigger()
+    assert events==[('A',m) for m in ['implementation','preview','rebuild']]
+    dialog.primary.click()
+    assert events[-1]==('A',dialog._action)
     dialog.close()

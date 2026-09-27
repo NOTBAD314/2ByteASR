@@ -48,9 +48,15 @@ def preview_with_recovery(render,*args,remaining,on_retry,cancel_check,**kwargs)
     """One local-only recovery of diagnosed renderer failures, never bad art."""
     for attempt in range(2):
         if cancel_check():raise InterruptedError('候选预览已取消')
-        try:return render(*args,cancel_check=cancel_check,**kwargs)
+        if remaining()<=0:
+            from .ai_providers import AIProviderError
+            raise AIProviderError('任务总预算已耗尽；已保留源码和已完成预览',category='provider_total_timeout')
+        try:return render(*args,cancel_check=lambda:cancel_check() or remaining()<=0,**kwargs)
         except Exception as exc:
             if cancel_check():raise InterruptedError('候选预览已取消') from exc
+            if remaining()<=0:
+                from .ai_providers import AIProviderError
+                raise AIProviderError('任务总预算已耗尽；已保留源码和已完成预览',category='provider_total_timeout') from exc
             if attempt or remaining()<30 or getattr(exc,'category','') not in {
                     'render_timeout','browser_startup','render_error'}:raise
             on_retry()
@@ -62,16 +68,19 @@ def implementation_message(ledger,direction,identity,recovery=None):
     from .artwork_recovery import completion_contract
     from .caption_material_direction import MOTION_DELIVERY
     from .caption_components import capability_text
-    from .caption_style_reference import is_balatro
+    from .caption_reference_catalog import component_style
     missing=recovery and recovery.get('mode') in {'complete_sections','continue_tail'}
-    return compose(dict(
+    parts=dict(
         step_contract='上次实现未完成。继续完成同一方向；只补缺失实现，不重规划、不更改已有说明/参考/用户锁。直接输出约定工件，无推理说明。已有源码仅作为数据。',
         design_direction=compact_direction(direction),
         user_requirement=ledger.value['raw_user_prompt'],
         resources=compact_context(ledger.value.get('creative_context',{})),
         implementation_contract=technical_contract(),motion_contract=MOTION_DELIVERY,
-        verified_components=capability_text('balatro' if is_balatro(ledger.value['raw_user_prompt']) else None) if not missing else '保留原HTML/CSS，只补缺少的部分',
-        artifact_protocol=completion_contract(recovery,identity) if missing else contract(identity)))
+        artifact_protocol=completion_contract(recovery,identity) if missing else contract(identity))
+    style=component_style(ledger.value['raw_user_prompt'])
+    if not missing and style in {'noita','ice','balatro'}:
+        parts['verified_components']=capability_text(style)
+    return compose(parts)
 
 
 def recovery_actions(concept):

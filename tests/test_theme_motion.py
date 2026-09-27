@@ -14,7 +14,7 @@ def spec():
     lambda s:s['tracks'][0]['to'].update(x=float('nan')),
     lambda s:s['tracks'][0]['to'].update(onComplete='alert(1)'),
     lambda s:s['tracks'].append(copy.deepcopy(s['tracks'][0])),
-    lambda s:s['tracks'][0].update(ease='elastic.out'),
+    lambda s:s['tracks'][0].update(ease='arbitraryFunction()'),
 ])
 def test_unsafe_or_competing_motion_rejected(mutate):
     s=spec();mutate(s)

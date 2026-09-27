@@ -50,7 +50,7 @@ def test_local_liveness_transport_and_body_are_distinct_and_saved(tmp_path):
     assert progress.phase['complete_sections']==2 and progress.phase['artifact_revision']
     a=status_text(progress.phase,progress.phase['finished_monotonic'])
     assert a==status_text(progress.phase,progress.phase['finished_monotonic']+100)
-    assert all(label in a for label in ('本地：','传输：','作品：','制作：','远端进度未知'))
+    assert all(label in a for label in ('本地：','传输：','作品：','制作：','远端内部进度不可见'))
 
 
 def test_action_uses_artifact_state_and_revision_receipts(tmp_path):

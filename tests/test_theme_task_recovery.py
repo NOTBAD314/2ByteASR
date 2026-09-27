@@ -119,6 +119,33 @@ def test_expired_local_preview_cannot_restart_renderer():
     assert calls==[]
 
 
+def test_deadline_expiring_inside_renderer_is_not_user_cancellation():
+    from twobyteasr.design_recovery import preview_with_recovery
+    seconds=[1]
+    def render(**kwargs):
+        seconds[0]=0
+        assert kwargs['cancel_check']()
+        raise InterruptedError('render stopped')
+    with pytest.raises(AIProviderError) as caught:
+        preview_with_recovery(render,remaining=lambda:seconds[0],on_retry=lambda:None,cancel_check=lambda:False)
+    assert caught.value.category=='provider_total_timeout'
+
+
+@pytest.mark.parametrize('kind',['one_candidate','render_repair','implementation_completion'])
+def test_raw_artifact_stream_explicitly_disables_repeated_deepseek_thinking(monkeypatch,kind):
+    from twobyteasr.ai_providers import OpenAICompatibleProvider
+    provider=OpenAICompatibleProvider(dict(provider='deepseek',model='fixture',api_key='fixture',
+        url='https://api.deepseek.com/chat/completions',base_url='https://api.deepseek.com'))
+    monkeypatch.setattr('twobyteasr.provider_input_budget.prepare_input',lambda messages,**kw:(messages,{}))
+    calls=[]
+    def send(url,headers,body,*a,**kw):calls.append(body);return 'source artifact'
+    monkeypatch.setattr('twobyteasr.provider_stream.request_chat',send)
+    provider.complete([dict(role='user',content='retained direction')],json_schema=None,
+        on_stream_event=lambda *_:None,operation_kind='generate',input_scope={'kind':kind})
+    assert 'response_format' not in calls[0]
+    assert calls[0]['thinking']=={'type':'disabled'}
+
+
 def test_transient_recovery_uses_saved_direction_and_same_task_budget(tmp_path,monkeypatch):
     from tests.test_authored_generation import Client,fixture
     from twobyteasr.authored_generation import generate_staged
@@ -166,6 +193,16 @@ def test_empty_preview_terminal_refresh_and_scroll_retention():
     d.close()
 
 
+def test_restored_local_source_does_not_invent_a_remote_task_clock():
+    from PySide6.QtWidgets import QApplication
+    app=QApplication.instance() or QApplication([])
+    from twobyteasr.theme_concept_dialog import ThemeConceptDialog
+    d=ThemeConceptDialog([dict(id='A',name='本地作品',technical_status='ready',authored_theme={'name':'作品'})],{})
+    assert '源已保存' in d.status.text()
+    assert '准备任务' not in d.status.text() and '尚无作品正文' not in d.status.text()
+    d.close()
+
+
 def test_theme_guidance_has_no_unrelated_presets(tmp_path):
     from twobyteasr.authored_prompt import assemble
     from twobyteasr.caption_creative_pipeline import ThemeLedger
@@ -178,3 +215,6 @@ def test_theme_guidance_has_no_unrelated_presets(tmp_path):
     assert queries_for('塞尔达主题')[0].startswith('Nintendo')
     ledger.value['reference_search']={'status':'cached','translation':['旧禁止'], 'sources':[]}
     assert 'translation' not in prompt_evidence(ledger)
+    from twobyteasr.design_recovery import implementation_message
+    repair,assembly=implementation_message(ledger,{'name':'方向','design':'字与环纹'},'b')
+    assert 'verified_components' not in assembly['components']
