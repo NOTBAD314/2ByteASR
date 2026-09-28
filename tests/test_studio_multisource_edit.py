@@ -159,7 +159,11 @@ def test_moved_caption_owner_survives_split_save_undo_without_guessing_v2(tmp_pa
     loaded=load_project(save_project(p,tmp_path/'bound.2byteproj'))
     assert [(c.start_ms,c.end_ms) for c in projected_cues(loaded)]==[(75000,77000),(77000,79000)]
     command.undo()
-    assert p.to_dict()==old
+    restored=p.to_dict()
+    # Saving deliberately touches the wall-clock timestamp; crossing a second
+    # must not make this edit-state/ownership regression nondeterministic.
+    restored.pop('updated_at');old.pop('updated_at')
+    assert restored==old
 
 
 def test_empty_video_delete_preserves_independent_audio():

@@ -165,7 +165,8 @@ def test_fully_local_asr_configuration_never_requires_a_cloud_key(
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
     for name in ("DASHSCOPE_API_KEY", "QWEN_ASR_API_KEY"):
         monkeypatch.delenv(name, raising=False)
-    legacy = SimpleNamespace(configure_runtime_asr=lambda *_a, **_k: None)
+    legacy = SimpleNamespace(configure_runtime_asr=lambda *_a, **_k: None,
+                             RUNTIME_SETTINGS={"models": {"speaker_source": "single"}})
     values = {
         "primary_asr_backend": "moss",
         "qwen_asr_backend": "local",
