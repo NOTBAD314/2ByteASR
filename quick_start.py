@@ -67,6 +67,10 @@ def _startup_runtime_snapshot() -> dict[str, object]:
 
 
 def _log_path():
+    if getattr(sys, "frozen", False):
+        from twobyteasr.runtime_paths import user_data_root
+        directory = user_data_root() / "logs"
+        return str(directory / "2byteasr-startup.log")
     try:
         root = application_root()
         return os.path.join(root, "2byteasr-startup.log")
@@ -77,6 +81,7 @@ def _log_path():
 def _append_startup_log(message: str) -> None:
     try:
         path = _log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "a", encoding="utf-8", errors="replace") as f:
             f.write(message.rstrip() + "\n")
     except Exception:
@@ -287,12 +292,17 @@ def main() -> int:
         _append_startup_log(f"run_desktop_app raised SystemExit({rc})")
     except Exception as exc:
         _write_full_traceback(exc)
+        recovery = (
+            "请重新运行本版本安装包修复程序文件；模型环境可在模型工坊中重试。\n"
+            if getattr(sys, "frozen", False) else
+            "请双击 setup_2byteasr.bat 重新完成配置，或在配置器中点击“重新检查”。\n"
+        )
         _show_error(
             "2ByteASR 启动失败",
             "运行环境不完整（可能上次配置中断或修复失败），无法启动工作台。\n\n"
-            "请双击 setup_2byteasr.bat 重新完成配置，或在配置器中点击“重新检查”。\n"
+            f"{recovery}"
             "已下载的内容会自动续传、不会重复下载。\n\n"
-            "详细错误已写入 2byteasr-startup.log。\n\n"
+            f"详细错误日志：{_log_path()}。\n\n"
             f"详细信息：\n{exc}",
         )
         rc = 1

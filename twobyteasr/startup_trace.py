@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 import time
 import uuid
 from pathlib import Path
@@ -59,6 +60,11 @@ def _trace_path() -> Path:
     configured = os.environ.get("TWOBYTEASR_STARTUP_TRACE", "").strip()
     if configured:
         return Path(configured)
+    # External model workers run a real Python, but load this module from the
+    # same installed bundle. Both processes must treat its directory as read-only.
+    if getattr(sys, "frozen", False) or (Path(__file__).resolve().parents[1] / "python310.dll").is_file():
+        from .runtime_paths import user_data_root
+        return user_data_root() / "logs" / "startup-trace.jsonl"
     return Path(__file__).resolve().parents[1] / "reports" / "startup-trace.jsonl"
 
 

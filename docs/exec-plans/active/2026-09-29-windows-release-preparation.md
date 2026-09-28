@@ -54,3 +54,9 @@
 - 只读找到G盘一台有效Windows11 VM，目前停止；缺来宾访问方式，已异步询问，继续本地工作。
 - 第三方：已补Node官方完整LICENSE、GPLv3文本、mpv版权说明，冻结环境Python许可证自动收集。具体GPL工具对应源码/构建材料及Remotion分发范围尚未关闭，当前不能宣称公开再分发就绪。
 - 首轮定向测试74 PASS/1旧结构断言FAIL，另1误写测试文件名收集失败；构建脚本在该轮期间修改，所以不认作最终源码不变的一轮。最终定向用例另行执行。旧发布源卫生2项仍存在（诊断合成WAV及不入包audit历史路径），实际载荷另做独立扫描。
+
+- r2冻结/Setup/安装验证：EXE aae03c71…76f6f，Setup e95942a1…1d58c；912输入/901原文件/476编译模块Build Truth零差异；实际Setup安装exit0，16,573载荷文件逐SHA一致，中文/空格安装路径；55字幕编辑/导出、重启10、多片段37门通过，子程序cwd安装目录/系统PATH。
+- 实际载荷敏感扫描仅命中dotenv17.3.1两个官方README的78字符省略号PEM示例；官方npm tarball SHA512与锁一致、两文件逐SHA完全相同，不是个人密钥。完整扫描与判读单独保留，不删除原命中记录。
+- **新实证发布阻断**：r2启动在安装根生成2byteasr-startup.log和reports/startup-trace.jsonl。仅修改quick_start/startup_trace，将冻结GUI及安装包外部worker追踪写入user_data_root/logs；冻结启动失败不再指向未随包旧setup_2byteasr.bat。4条路径测试及4条BuildIdentity测试通过，r3重新快照/构建中；r2测试不能代替最终r3通过。
+- agy未登录，按技能回退当前助手本地读图；无外部视觉通过结论。
+- MOSS回归准备了OpenSLR官方LibriSpeech两名真人说话人6930/1320，A-B-A-B拼接20.78秒，来源/原文件哈希/已知身份区间保存在本轮QA。只验短样本身份保持，不推断自然多人对话准确率；音频不入安装包。
