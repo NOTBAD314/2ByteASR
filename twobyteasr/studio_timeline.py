@@ -304,6 +304,9 @@ class WaveformTimeline(QWidget):
         self.selected_video_track_id = ""
         self.selected_video_clip_id = ""
         self._clip_drag: dict[str, object] | None = None
+        self._clip_scroll_timer = QTimer(self)
+        self._clip_scroll_timer.setInterval(30)
+        self._clip_scroll_timer.timeout.connect(self._scroll_clip_drag)
         self._segment_drag: dict[str, object] | None = None
         self._track_reorder_drag: dict[str, object] | None = None
         self.thumbnail_requests_enabled = True
@@ -769,11 +772,77 @@ class WaveformTimeline(QWidget):
             origin_out=clip.timeline_out_ms, origin_source_in=clip.source_in_ms,
             origin_source_out=clip.source_out_ms, preview_in=clip.timeline_in_ms,
             preview_out=clip.timeline_out_ms, min_in=low, max_out=high,
-            target_track_id='', swap_target_id='', moved=False)
+            target_track_id=track_id, swap_target_id='', moved=False,
+            origin_pointer_ms=self._x_to_time(x), pointer=QPointF(event.position()), modifiers=Qt.NoModifier)
         self._clip_drag['group_intervals'] = {c.id:(c.timeline_in_ms,c.timeline_out_ms)
             for t in self.project.video_tracks if t.id == track_id for c in t.clips
             if c.id in self.selected_segment_ids and mode == 'move'}
         self.interaction_changed.emit(True)
+
+    def _update_clip_drag(self, point, modifiers):
+        drag = self._clip_drag
+        if not drag:
+            return
+        started = perf_counter()
+        drag['pointer'], drag['modifiers'] = QPointF(point), modifiers
+        delta = self._x_to_time(point.x()) - drag['origin_pointer_ms']
+        origin_in, origin_out = drag['origin_in'], drag['origin_out']
+        if (abs(point.x() - drag['origin_x']) >= QApplication.startDragDistance()
+                or abs(point.y() - drag['origin_y']) >= QApplication.startDragDistance()):
+            drag['moved'] = True
+        mode = drag['mode']
+        target = drag['track_id']
+        if mode == 'move':
+            earliest = min((a for a, b in drag['group_intervals'].values()), default=origin_in)
+            start = origin_in + max(-earliest, delta)
+            end = start + origin_out - origin_in
+            target = self._video_track_at(point.toPoint())
+            if not target:
+                audio_id = self._audio_track_at(point.toPoint())
+                target = next((g.video_track_id for g in self.project.av_track_groups
+                               if g.audio_track_id == audio_id), '')
+        elif mode == 'trim_left':
+            start, end = min(origin_out - 1, max(drag['min_in'], origin_in + delta)), origin_out
+        else:
+            start, end = origin_in, min(drag['max_out'], max(origin_in + 1, origin_out + delta))
+        drag['target_track_id'] = target
+        self._snap_bypass = bool(modifiers & Qt.KeyboardModifier.AltModifier)
+        start, end = self._snap_video_interval(start, end, drag)
+        drag['preview_in'], drag['preview_out'] = start, end
+        key = (target, start, end, tuple(sorted(self.locked_speakers)))
+        if key != drag.get('preview_key'):
+            drag['preview_key'] = key
+            try:
+                if not target:
+                    raise ValueError('请放到视频轨道或其关联音频行；移出泳道将取消')
+                from .studio_clip_edit import preview_clip_edit
+                drag['snapshot'] = preview_clip_edit(self.project, drag, self.locked_speakers)
+                drag['invalid'] = ''
+            except (ValueError, KeyError) as exc:
+                drag['snapshot'] = None
+                drag['invalid'] = str(exc)
+        self.setCursor(Qt.CursorShape.ForbiddenCursor if drag.get('invalid') else Qt.CursorShape.ClosedHandCursor)
+        self.setToolTip(str(drag.get('invalid') or ''))
+        at_edge = point.x() < self.TRACK_HEADER_WIDTH + 24 or point.x() > self._content_right() - 24
+        if drag['moved'] and at_edge:
+            self._clip_scroll_timer.start()
+        else:
+            self._clip_scroll_timer.stop()
+        drag.setdefault('update_ms', []).append((perf_counter() - started) * 1000)
+        self.update()
+
+    def _scroll_clip_drag(self):
+        drag = self._clip_drag
+        if not drag:
+            self._clip_scroll_timer.stop()
+            return
+        x = drag['pointer'].x()
+        direction = -1 if x < self.TRACK_HEADER_WIDTH + 24 else 1 if x > self._content_right() - 24 else 0
+        if not direction:
+            self._clip_scroll_timer.stop()
+            return
+        self.set_visible_window(self.visible_start_ms + direction * max(1, round(self.visible_duration_ms * .015)),
+                                self.visible_duration_ms)
 
     def _snap_video_interval(self, start, end, drag):
         """One logical-pixel threshold, one shared displacement, integer ms."""
@@ -798,7 +867,8 @@ class WaveformTimeline(QWidget):
             candidates.extend(((cue.start_ms, '字幕开头'), (cue.end_ms, '字幕结尾')))
         mode = drag['mode']
         edges = [('left', start), ('right', end)] if mode == 'move' else [('left', start)] if mode == 'trim_left' else [('right', end)]
-        track = next(t for t in self.project.video_tracks if t.id == drag['track_id'])
+        target_id = (drag.get('target_track_id') or drag['track_id']) if mode == 'move' else drag['track_id']
+        track = next(t for t in self.project.video_tracks if t.id == target_id)
         def legal(a, b):
             if a < 0 or b <= a or (mode != 'move' and (a < drag['min_in'] or b > drag['max_out'])):
                 return False
@@ -912,6 +982,8 @@ class WaveformTimeline(QWidget):
         self.visible_start_ms = visible_start
         self._sync_scrollbars()
         if changed:
+            if self._clip_drag and self._clip_drag.get('pointer') is not None:
+                self._update_clip_drag(self._clip_drag['pointer'], self._clip_drag['modifiers'])
             self.update()
 
     def reveal_playhead(self, milliseconds: int, *, force: bool = False) -> bool:
@@ -993,6 +1065,8 @@ class WaveformTimeline(QWidget):
             # 工程（2026-09-20 新工程被残留位置污染的防线）。已存工程的
             # 保存位置由 open_project hydration 在其后 set_playhead 恢复。
             self.playhead_ms = 0
+        self._clip_drag = None
+        self._clip_scroll_timer.stop()
         self.project = project
         self.filmstrip_visible = bool(project.studio_state.get('video_thumbnails_visible', True)) if project else True
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
@@ -1484,7 +1558,11 @@ class WaveformTimeline(QWidget):
         """
 
         video_rects = self._video_track_rects()
-        tracks = list(self.project.video_tracks) if self.project else []
+        snapshot = self._clip_drag.get('snapshot') if self._clip_drag else None
+        tracks = list(snapshot[0] if snapshot else self.project.video_tracks) if self.project else []
+        if snapshot:
+            sequence = snapshot[3]
+            visible_segments = sequence.segments
         from .studio_media_pool import primary_video_track_id
 
         primary_track_id = primary_video_track_id(self.project) if self.project else ""
@@ -1529,15 +1607,6 @@ class WaveformTimeline(QWidget):
                     if asset and not asset.offline:
                         collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms,item.id,clip.id)
             thumbnails.set_view(views)
-        if self._clip_drag and self._clip_drag['track_id'] == primary_id:
-            import copy
-            drag = self._clip_drag
-            preview = self._clip_drag_preview()
-            visible_segments = [copy.copy(s) for s in sequence.segments
-                                if s in visible_segments or s.id in preview]
-            for segment in visible_segments:
-                if segment.id in preview:
-                    segment.timeline_in_ms, segment.timeline_out_ms = preview[segment.id]
         paint_video_track(
             painter,
             sequence,
@@ -1580,7 +1649,7 @@ class WaveformTimeline(QWidget):
                 selected_clip_id=self.selected_video_clip_id,
                 thumbnails=thumbnails,
                 request_missing_thumbnails=self.thumbnail_requests_enabled,
-                clip_preview=self._clip_drag_preview(),
+                clip_preview={},
                 hovered_action=(
                     self._hover_header_action[1]
                     if self._hover_header_action and self._hover_header_action[0] == f"video:{track.id}"
@@ -1589,6 +1658,24 @@ class WaveformTimeline(QWidget):
                 role_label=self._video_header_role(track.id),
                 paint_stats=getattr(self, '_paint_item_counts', None),
             )
+        if self._clip_drag and self._clip_drag.get('moved'):
+            drag = self._clip_drag
+            rect = video_rects.get(drag.get('target_track_id') or drag['track_id'])
+            if rect is not None:
+                invalid = str(drag.get('invalid') or '')
+                color = QColor('#E66B79' if invalid else palette.playhead)
+                painter.save()
+                painter.setPen(QPen(color, 2))
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.drawRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
+                                       self._content_right() - self.TRACK_HEADER_WIDTH, rect.height()))
+                if invalid:
+                    painter.fillRect(QRectF(self.TRACK_HEADER_WIDTH, rect.top(),
+                                           self._content_right() - self.TRACK_HEADER_WIDTH, 24), QColor(35, 25, 30, 235))
+                    painter.drawText(QRectF(self.TRACK_HEADER_WIDTH + 8, rect.top(),
+                                           self._content_right() - self.TRACK_HEADER_WIDTH - 16, 24),
+                                     Qt.AlignmentFlag.AlignVCenter, '不能放置：' + invalid)
+                painter.restore()
         if self._track_reorder_drag and self._track_reorder_drag.get("target_track_id"):
             highlight = self._video_track_rect(str(self._track_reorder_drag["target_track_id"]))
             painter.fillRect(
@@ -1777,7 +1864,8 @@ class WaveformTimeline(QWidget):
         if not self.waveform_visible:
             return
         rects = self._audio_track_rects()
-        tracks = {track.id: track for track in self.project.audio_tracks} if self.project else {}
+        snapshot = self._clip_drag.get('snapshot') if self._clip_drag else None
+        tracks = {track.id: track for track in (snapshot[1] if snapshot else self.project.audio_tracks)} if self.project else {}
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         video_for_audio = {
             group.audio_track_id: group.video_track_id
@@ -1854,11 +1942,13 @@ class WaveformTimeline(QWidget):
                 if overlap_out <= overlap_in:
                     continue
                 asset = assets.get(clip.asset_id)
-                cache = self.waveform_caches.get(clip.asset_id)
+                cache = self.waveform_cache_for_source(asset.canonical_source) if asset else None
                 if asset is None or cache is None:
                     continue
-                source_in = int(clip.source_in_ms) + overlap_in - int(clip.timeline_in_ms)
-                source_out = source_in + overlap_out - overlap_in
+                from .clip_time_mapper import project_to_source
+                source_in = project_to_source(clip, overlap_in)
+                source_out = (clip.source_out_ms if overlap_out == clip.timeline_out_ms
+                              else project_to_source(clip, overlap_out))
                 self.waveform_clip_keys[clip.id] = clip_waveform_cache_key(
                     asset.fingerprint,
                     clip.stream_index,
@@ -3405,50 +3495,7 @@ class WaveformTimeline(QWidget):
             event.accept()
             return
         if self._clip_drag:
-            drag = self._clip_drag
-            content_width = max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
-            delta_ms = round((event.position().x() - float(drag["origin_x"])) * self.visible_duration_ms / content_width)
-            origin_in = int(drag["origin_in"])
-            origin_out = int(drag["origin_out"])
-            duration = origin_out - origin_in
-            mode = str(drag["mode"])
-            if (
-                abs(event.position().x() - float(drag["origin_x"])) >= QApplication.startDragDistance()
-                # 四十五轮：纯纵向（跨轨换层）拖拽也必须触发——此前 moved 只看
-                # 水平位移，往别的泳道拖永远被当成点击（用户实录"拖拽没反应"）。
-                or abs(event.position().y() - float(drag.get("origin_y", event.position().y()))) >= QApplication.startDragDistance()
-            ):
-                drag["moved"] = True
-            if mode == "move":
-                earliest = min((a for a,b in drag.get('group_intervals',{}).values()), default=origin_in)
-                new_in = origin_in + max(-earliest, delta_ms)
-                drag["preview_in"] = new_in
-                drag["preview_out"] = new_in + duration
-                target_track = self._video_track_at(event.position().toPoint())
-                if not target_track:
-                    # 音频行映射回所属视频轨——拖到 A1 泳道=放进对应视频轨。
-                    audio_id = self._audio_track_at(event.position().toPoint())
-                    if audio_id and self.project:
-                        groups = {
-                            group.audio_track_id: group.video_track_id
-                            for group in (getattr(self.project, "av_track_groups", None) or [])
-                        }
-                        target_track = groups.get(audio_id, "")
-                if target_track:
-                    drag["target_track_id"] = target_track
-                    drag["swap_target_id"] = ""
-            elif mode == "trim_left":
-                new_in = min(origin_out - 1, max(int(drag["min_in"]), origin_in + delta_ms))
-                drag["preview_in"] = new_in
-                drag["preview_out"] = origin_out
-            else:
-                new_out = min(int(drag["max_out"]), max(origin_in + 1, origin_out + delta_ms))
-                drag["preview_in"] = origin_in
-                drag["preview_out"] = new_out
-            self._snap_bypass = bool(event.modifiers() & Qt.KeyboardModifier.AltModifier)
-            drag["preview_in"], drag["preview_out"] = self._snap_video_interval(
-                drag["preview_in"], drag["preview_out"], drag)
-            self.update()
+            self._update_clip_drag(event.position(), event.modifiers())
             event.accept()
             return
         if self._scrub_drag:
@@ -3626,6 +3673,9 @@ class WaveformTimeline(QWidget):
             self.selected_gap = None
             if self._clip_drag:
                 self._clip_drag = None
+                self._clip_scroll_timer.stop()
+                self.setToolTip("")
+                self.unsetCursor()
                 self._snap_target = None
                 self.interaction_changed.emit(False)
             self.update()
@@ -3734,7 +3784,12 @@ class WaveformTimeline(QWidget):
             drag = self._segment_drag
             self._segment_drag = None
             self.interaction_changed.emit(False)
-            if not drag.get("moved"):
+            self._clip_scroll_timer.stop()
+            self.setToolTip("")
+            self.unsetCursor()
+            if drag.get('moved') and drag.get('invalid'):
+                self.edit_blocked.emit(str(drag['invalid']))
+            elif not drag.get("moved"):
                 self.seek_requested.emit(
                     self._bounded_time_ms(self._x_to_time(event.position().x())) / 1000.0
                 )
@@ -3751,7 +3806,12 @@ class WaveformTimeline(QWidget):
             self._clip_drag = None
             self._snap_target = None
             self.interaction_changed.emit(False)
-            if not drag.get("moved"):
+            self._clip_scroll_timer.stop()
+            self.setToolTip("")
+            self.unsetCursor()
+            if drag.get('moved') and drag.get('invalid'):
+                self.edit_blocked.emit(str(drag['invalid']))
+            elif not drag.get("moved"):
                 self.seek_requested.emit(
                     self._bounded_time_ms(self._x_to_time(event.position().x())) / 1000.0
                 )
@@ -3887,7 +3947,7 @@ class WaveformTimeline(QWidget):
             anchor = self._x_to_time(anchor_x)
             factor = 0.8 if delta > 0 else 1.25
             new_duration = min(max(1000, round(self.visible_duration_ms * factor)), max(1000, duration or 18_000_000))
-            ratio = anchor_x / max(1, self.width())
+            ratio = (anchor_x - self.TRACK_HEADER_WIDTH) / max(1, self._content_right() - self.TRACK_HEADER_WIDTH)
             self.set_visible_window(round(anchor - new_duration * ratio), new_duration)
         else:
             shift = round(self.visible_duration_ms * (-0.12 if delta > 0 else 0.12))

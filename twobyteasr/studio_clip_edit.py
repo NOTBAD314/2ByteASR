@@ -230,6 +230,26 @@ def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, 
                           page=page, locked_speakers=locked_speakers)
 
 
+def preview_clip_edit(project, drag, locked_speakers=()):
+    """Use the commit preflight without publishing state or touching undo history.
+
+    The returned snapshot owns both video and audio geometry. Source peaks and
+    decoded media are deliberately absent: they remain in their existing caches.
+    """
+    source = drag['track_id']
+    target = drag.get('target_track_id') or source
+    ids = set(drag.get('group_intervals', {})) | {drag['clip_id']}
+    if drag['mode'] == 'move' and target != source:
+        earliest = min((a for a, b in drag.get('group_intervals', {}).values()), default=drag['origin_in'])
+        command = reassign_clips_command(project, source, target, ids,
+            start=drag['preview_in'] - (drag['origin_in'] - earliest), locked_speakers=locked_speakers)
+    else:
+        command = clip_edit_command(project, source, 'move' if drag['mode'] == 'move' else 'trim',
+            clip_id=drag['clip_id'], clip_ids=ids, start=drag['preview_in'], end=drag['preview_out'],
+            locked_speakers=locked_speakers)
+    return command.after
+
+
 def _trim(clip, start, end, asset_duration):
     low, high = trim_bounds(clip, asset_duration)
     start, end = int(start), int(end)

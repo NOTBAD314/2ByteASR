@@ -25,6 +25,8 @@ def app():
 def project(tmp_path):
     p = SubtitleProject(media=StudioMedia(path=str(tmp_path/'one.mp4'),duration_ms=2000,width=160,height=90))
     p.validate()
+    from twobyteasr.studio_edit_sequence import sequence_of
+    p.video_tracks[0].locked = sequence_of(p).video_track_locked = False
     asset = add_media_asset(p,tmp_path/'two.mp4',duration_ms=4000,
         video_metadata={'has_video':True,'width':160,'height':90},audio_metadata={'has_audio':True})
     track = create_video_track(p)

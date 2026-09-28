@@ -308,56 +308,29 @@ def reassign_video_clip(
     collision_policy: str = "reject",
 ) -> None:
     """Move a video clip between lanes and migrate its linked audio group."""
+    from .studio_clip_edit import reassign_clips_command
+    if str(collision_policy or 'reject') != 'reject':
+        raise ValueError('unsupported video-track collision policy')
     source = track_by_id(project, source_track_id)
-    target = track_by_id(project, target_track_id)
-    if source.locked or target.locked:
-        raise ValueError("source or target video track is locked")
-    # 四十五轮：主轨由剪辑时间轴（EditSequence）驱动，叠加片段不能搬进去
-    # ——会被下一次序列同步覆盖，用户看到的就是"拖过去了又消失"。
-    if target.id == primary_video_track_id(project):
-        raise ValueError("主轨（V1）由剪辑时间轴驱动，叠加片段请放在更高的轨道上")
-    clip = next((item for item in source.clips if item.id == clip_id), None)
+    clip = next((c for c in source.clips if c.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)
-    if source.id == target.id:
-        return
-    if str(collision_policy or "reject") != "reject":
-        raise ValueError("unsupported video-track collision policy")
-    duration = int(clip.timeline_out_ms) - int(clip.timeline_in_ms)
-    new_in = max(0, int(clip.timeline_in_ms if timeline_in_ms is None else timeline_in_ms))
-    new_out = new_in + duration
-    overlaps = [
-        item for item in target.clips
-        if item.id != clip.id
-        and int(item.timeline_in_ms) < new_out
-        and int(item.timeline_out_ms) > new_in
-    ]
-    if overlaps:
-        raise ValueError(
-            f"target track {target.id} already contains a clip at {clip.timeline_in_ms}..{clip.timeline_out_ms}"
-        )
-    source.clips.remove(clip)
-    clip.timeline_in_ms = new_in
-    clip.timeline_out_ms = new_out
-    target.clips.append(clip)
-    target.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
-
-    groups = {group.video_track_id: group for group in project.av_track_groups}
-    source_group = groups.get(source.id)
-    target_group = groups.get(target.id)
-    if source_group is not None and target_group is not None and source_group.linked:
-        source_audio = next((track for track in project.audio_tracks if track.id == source_group.audio_track_id), None)
-        target_audio = next((track for track in project.audio_tracks if track.id == target_group.audio_track_id), None)
-        if source_audio is not None and target_audio is not None:
-            linked = next((item for item in source_audio.clips if item.linked_video_clip_id == clip.id), None)
-            if linked is not None:
-                source_audio.clips.remove(linked)
-                linked.timeline_in_ms = new_in
-                linked.timeline_out_ms = new_out
-                linked.link_group_id = target_group.id
-                target_audio.clips.append(linked)
-                target_audio.clips.sort(key=lambda item: (item.timeline_in_ms, item.id))
-    sync_linked_av_contract(project)
+    command = reassign_clips_command(project, source_track_id, target_track_id, [clip_id],
+        start=clip.timeline_in_ms if timeline_in_ms is None else timeline_in_ms)
+    # This older mutation API retains references held by its caller; it still
+    # uses the same validated graph/sequence as the undoable Studio operation.
+    for original, after in ((project.video_tracks, command.after[0]), (project.audio_tracks, command.after[1])):
+        clips = {c.id: c for t in original for c in t.clips}
+        for track, result in zip(original, after):
+            track.clips = []
+            for value in result.clips:
+                item = clips.get(value.id, value)
+                item.__dict__.update(value.__dict__)
+                track.clips.append(item)
+    from .studio_edit_sequence import replace_runtime_sequence
+    replace_runtime_sequence(project, command.after[3])
+    if command.after_bindings is not None:
+        project.studio_state['caption_bound_clip_ids'] = command.after_bindings
 
 
 def trim_video_clip_edges(

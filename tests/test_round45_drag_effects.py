@@ -74,9 +74,12 @@ def test_reassign_rejects_primary_and_accepts_secondary():
     v3 = create_video_track(project, "第三层")
     add_video_clip(project, v2.id, asset.asset_id, timeline_in_ms=1_000)
     validate_media_graph(project)
-    with __import__("pytest").raises(ValueError):
-        reassign_video_clip(project, v2.id, primary_video_track_id(project), v2.clips[0].id)
-    reassign_video_clip(project, v2.id, v3.id, v2.clips[0].id, timeline_in_ms=2_000)
+    primary = primary_video_track_id(project)
+    from twobyteasr.studio_edit_sequence import sequence_of
+    next(t for t in project.video_tracks if t.id == primary).locked = sequence_of(project).video_track_locked = False
+    moving = v2.clips[0].id
+    reassign_video_clip(project, v2.id, primary, moving)
+    reassign_video_clip(project, primary, v3.id, moving, timeline_in_ms=2_000)
     assert not v2.clips and len(v3.clips) == 1 and v3.clips[0].timeline_in_ms == 2_000
     page.close_page()
 

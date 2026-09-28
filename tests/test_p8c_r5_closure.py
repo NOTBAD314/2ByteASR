@@ -169,7 +169,7 @@ def test_reassign_rejects_target_collision(tmp_path):
     asset = project.media_pool[0]
     first = add_video_clip(project, "V1", asset.asset_id, timeline_in_ms=1000, source_out_ms=2000)
     add_video_clip(project, target.id, asset.asset_id, timeline_in_ms=1000, source_out_ms=2000)
-    with pytest.raises(ValueError, match="already contains"):
+    with pytest.raises(ValueError, match="同轨|already contains"):
         reassign_video_clip(project, "V1", target.id, first.id, timeline_in_ms=1000)
 
 

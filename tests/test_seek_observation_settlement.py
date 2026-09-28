@@ -5,6 +5,29 @@ from PySide6.QtWidgets import QApplication
 from twobyteasr.studio_video_canvas import MpvCanvas
 
 
+def test_deep_source_timestamp_is_mapped_before_project_eof_and_seek_settlement():
+    app = QApplication.instance() or QApplication([])
+    properties = {'duration': 108.0, 'pause': True, 'speed': 1.0,
+                  'time-pos': 102.0, 'seeking': False, 'video-frame-info': {'pts': 102.0}}
+    canvas = MpvCanvas()
+    canvas._startup_state = 'READY'
+    canvas._duration = canvas._duration_override = 15.0
+    canvas.set_project_time_mapping(enabled=True, timeline_in_ms=10000, source_in_ms=100000)
+    canvas.controller = SimpleNamespace(running=True, observed_properties=lambda: properties.copy())
+    try:
+        canvas._playback_clock.begin_seek(12000)
+        canvas._reconcile_position()
+        assert not canvas.at_eof
+        assert not canvas._playback_clock.exact_seek_pending
+        assert canvas.playback_position_snapshot().observed_media_ms == 12000
+        assert canvas.visual_position() == 12.0
+    finally:
+        canvas.controller = None
+        canvas.close()
+        canvas.deleteLater()
+        app.processEvents()
+
+
 def test_seeking_false_before_target_frame_keeps_fast_observation():
     app = QApplication.instance() or QApplication([])
     properties = {

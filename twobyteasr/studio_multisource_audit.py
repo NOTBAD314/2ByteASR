@@ -185,6 +185,88 @@ def start(window,out):
         page.video.set_paused(True);seek(29000);play_until(30000,6);page.video.set_paused(True)
         export('three-source-export')
 
+    def run_held_preview():
+        from .audio_graph import capture_audio_graph,preview_audio_layers
+        opened('deep');t=page.timeline
+        page.workspace_splitter.setSizes([280,520]);pump(.2)
+        t.set_visible_window(0,20000)
+        b_id=clip('V2').id
+        wait(lambda:all(a.asset_id in t.waveform_caches for a in page.project.media_pool),90)
+        source_graph=copy.deepcopy(page.project.video_tracks)
+        source_audio=copy.deepcopy(page.project.audio_tracks)
+        count=page.undo_stack.count()
+        activate();a,b=point('V2',17000),point('V1',12000)
+        drawn=[];original_envelope=t._waveform_envelope
+        def record(cache,sin,sout,pixels,left,right,rect):
+            drawn.append({'source':cache.metadata.source_path,'source_in':sin,'source_out':sout,
+                          'left':left,'right':right,'y':rect.center().y()})
+            return original_envelope(cache,sin,sout,pixels,left,right,rect)
+        t._waveform_envelope=record
+        try:
+            QTest.mousePress(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,a)
+            for i in range(1,13):
+                QTest.mouseMove(window.windowHandle(),a+(b-a)*i/12,10);pump(.02)
+            check('held actual left mouse button',bool(QApplication.mouseButtons() & Qt.LeftButton))
+            check('held drag active and valid',bool(t._clip_drag and t._clip_drag.get('snapshot') and not t._clip_drag.get('invalid')))
+            snapshot=t._clip_drag['snapshot'];v=snapshot[0][0].clips[1];sound=snapshot[1][0].clips[1]
+            check('held target V1 and A1 same mapping',v.id==b_id and
+                (v.timeline_in_ms,v.timeline_out_ms,v.source_in_ms,v.source_out_ms)==(10000,15000,100000,105000)
+                and sound.linked_video_clip_id==b_id and sound.timeline_in_ms==10000 and sound.source_in_ms==100000)
+            # Keep drawing records from the move events. A plain repaint may
+            # legitimately reuse the already rasterized, correctly moved wave.
+            t.repaint();pump(.05);capture('held-cross-track')
+            report['held_waveform_draws']=drawn[:]
+            report['held_geometry']={'timeline':str(t.geometry()),'A1':str(t._audio_track_rects()['A1']),
+                'visible':str(t.visibleRegion().boundingRect()),'view_start':t.visible_start_ms,'view_duration':t.visible_duration_ms}
+            report['held_cache_sources']={key:cache.metadata.source_path for key,cache in t.waveform_caches.items()}
+            report['held_asset_sources']={a.asset_id:a.canonical_source for a in page.project.media_pool}
+            check('held real source peaks drawn on A1 at 10 seconds',any(x['source'].endswith('deep-b.mp4')
+                and x['source_in']==100000 and x['source_out']==105000 and abs(x['left']-t._time_to_x(10000))<1
+                and x['y']==t._audio_track_rects()['A1'].center().y() for x in drawn))
+            check('held project and undo untouched',page.project.video_tracks==source_graph and page.project.audio_tracks==source_audio
+                  and page.undo_stack.count()==count)
+            report['held_waveform_draws']=drawn[:];report['held_update_ms']=t._clip_drag['update_ms'][:]
+            capture('held-cross-track')
+            QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,b);pump(.3)
+        finally:
+            t._waveform_envelope=original_envelope
+        check('release commits one atomic group',page.undo_stack.count()==count+1 and len(spans('V1'))==2 and not spans('V2'))
+        links('deep move');key(Qt.Key_Z,Qt.ControlModifier)
+        check('single undo restores V and A',page.project.video_tracks==source_graph and page.project.audio_tracks==source_audio)
+        key(Qt.Key_Y,Qt.ControlModifier)
+        layers=preview_audio_layers(capture_audio_graph(page.project),12000)
+        check('12 seconds maps audio B102 exactly',len(layers)==1 and layers[0]['source_ms']==102000 and layers[0]['source_path'].endswith('deep-b.mp4'))
+        committed=copy.deepcopy(page.project.video_tracks);page.save();pump(.2);opened('deep')
+        check('deep save reopen retains source and track',page.project.video_tracks==committed)
+        seek(12000);capture('deep-b-102')
+        check('preview source B at project 12',page._active_video_preview_source_path.endswith('deep-b.mp4'))
+        seek(9000);play_until(14000,12);page.video.set_paused(True)
+        check('continuous A to B source handoff',page._active_video_preview_source_path.endswith('deep-b.mp4'))
+        seek(13000);play_until(15000,6);pump(.2)
+        check('deep graph end pauses at 15 seconds',page.video._paused and page.timeline.playhead_ms==15000)
+        export('deep-source-export')
+        t.set_visible_window(0,15000);activate()
+        a,b=point('V1',12000),point('V2',12000)
+        QTest.mousePress(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,a)
+        QTest.mouseMove(window.windowHandle(),b,20);pump(.05)
+        check('reverse held V2 A2 preview',bool(t._clip_drag and t._clip_drag.get('snapshot')
+             and len(t._clip_drag['snapshot'][0][1].clips)==1 and len(t._clip_drag['snapshot'][1][1].clips)==1))
+        capture('held-reverse-track');QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,b);pump(.2)
+        check('reverse move committed',len(spans('V1'))==len(spans('V2'))==1)
+        seek(12000);key(Qt.Key_K,Qt.ControlModifier)
+        check('moved source still independently splits',spans('V2')==[(10000,12000,100000,102000),(12000,15000,102000,105000)])
+        key(Qt.Key_Z,Qt.ControlModifier)
+        original=copy.deepcopy(page.project.video_tracks);count=page.undo_stack.count()
+        a,b=point('V2',12000),point('V2',13000)
+        QTest.mousePress(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,a)
+        QTest.mouseMove(window.windowHandle(),b,20);pump(.05)
+        snapshot=t._clip_drag['snapshot']
+        check('same lane held audio follows',snapshot[0][1].clips[0].timeline_in_ms==snapshot[1][1].clips[0].timeline_in_ms
+              and snapshot[0][1].clips[0].timeline_in_ms!=10000)
+        capture('held-same-track');key(Qt.Key_Escape)
+        QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,b);pump(.1)
+        check('Escape cancels all with no history',not t._clip_drag and page.project.video_tracks==original and page.undo_stack.count()==count)
+
     def run_real():
         if (out/'user.2byteproj').exists():
             opened('user');capture('real-project')
@@ -274,7 +356,8 @@ def start(window,out):
                 check('real deep final source reaches end',page.video._paused and page.video.at_eof)
                 report['passed']=True
                 return
-            if not config.get('real_only'):run_core()
+            if config.get('held_preview'):run_held_preview()
+            elif not config.get('real_only'):run_core()
             run_real()
             report['passed']=True
         except Exception:

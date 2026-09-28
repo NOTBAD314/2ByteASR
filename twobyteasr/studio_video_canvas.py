@@ -1984,8 +1984,13 @@ class MpvCanvas(QFrame):
                 self._duration = self._duration_override
             elif duration is not None:
                 self._duration = max(0.0, float(duration))
-            actual = self._clamp_position(float(value or 0.0))
-            at_end = self._duration > 0.0 and actual >= self._duration - 0.001
+            # Decoder timestamps belong to the current source, whose in-point
+            # can be beyond the entire project's duration. Clamp only after
+            # mapping to the project clock; otherwise B@102s in a 15s edit is
+            # mistaken for EOF and a paused seek can never settle.
+            actual = max(0.0, float(value or 0.0))
+            project_seconds = self._source_position_to_project_ms(actual) / 1000.0
+            at_end = self._duration > 0.0 and project_seconds >= self._duration - 0.001
             if eof_reached or (at_end and (paused or idle_active)):
                 if not self._offer_project_eof():
                     self._set_eof(True)
@@ -1995,7 +2000,7 @@ class MpvCanvas(QFrame):
             observation = position_metadata() if callable(position_metadata) else {}
             observed_value = observation.get("position")
             if observed_value is not None:
-                actual = self._clamp_position(float(observed_value))
+                actual = max(0.0, float(observed_value))
             if observation:
                 source_generation = int(
                     observation.get("source_generation", self._playback_clock.generation)

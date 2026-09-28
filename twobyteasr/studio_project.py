@@ -299,6 +299,8 @@ class AudioClip:
     linked_video_clip_id: str = ""
     link_group_id: str = ""
     enabled: bool = True
+    playback_rate: float = 1.0
+    gain_db: float = 0.0
 
     def validate(self) -> None:
         self.id = _clean_id(self.id, "audio_clip.id")
@@ -306,10 +308,13 @@ class AudioClip:
         self.source_in_ms = max(0, int(self.source_in_ms or 0))
         self.source_out_ms = max(self.source_in_ms, int(self.source_out_ms or 0))
         self.timeline_in_ms = max(0, int(self.timeline_in_ms or 0))
-        expected_out = self.timeline_in_ms + (self.source_out_ms - self.source_in_ms)
+        self.playback_rate = max(0.01, min(8.0, float(self.playback_rate or 1.0)))
+        self.gain_db = max(-60.0, min(24.0, float(self.gain_db or 0.0)))
+        expected_out = self.timeline_in_ms + round((self.source_out_ms - self.source_in_ms) / self.playback_rate)
         self.timeline_out_ms = max(self.timeline_in_ms, int(self.timeline_out_ms or expected_out))
         if (not self.linked_video_clip_id
-                and self.timeline_out_ms - self.timeline_in_ms != self.source_out_ms - self.source_in_ms):
+                and abs((self.timeline_out_ms - self.timeline_in_ms) * self.playback_rate
+                        - (self.source_out_ms - self.source_in_ms)) > max(1.0, self.playback_rate)):
             self.timeline_out_ms = expected_out
         self.stream_index = max(0, int(self.stream_index or 0))
         self.linked_video_clip_id = str(self.linked_video_clip_id or "").strip()
@@ -685,6 +690,9 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
         for group in project.av_track_groups
         if group.video_track_id
     }
+    detached_tracks = {g.audio_track_id for g in project.av_track_groups if not g.linked}
+    detached_clip_ids = {c.linked_video_clip_id for t in project.audio_tracks
+                         if t.id in detached_tracks for c in t.clips if c.linked_video_clip_id}
     for video_index, video_track in enumerate(project.video_tracks, 1):
         group = group_by_video.get(video_track.id)
         audio_track = audio_tracks.get(group.audio_track_id) if group else None
@@ -725,6 +733,8 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
             if not clip.linked_video_clip_id or clip.linked_video_clip_id in video_clip_ids
         ]
         for video_clip in video_track.clips:
+            if video_clip.id in detached_clip_ids:
+                continue
             asset = assets.get(video_clip.asset_id)
             if asset is None or not _asset_has_audio(asset):
                 continue
@@ -744,7 +754,6 @@ def _ensure_linked_av_contract(project: SubtitleProject, *, materialize_unrefere
                 audio_clip.timeline_in_ms = video_clip.timeline_in_ms
                 audio_clip.timeline_out_ms = video_clip.timeline_out_ms
                 audio_clip.playback_rate = video_clip.playback_rate
-                audio_clip.enabled = bool(video_clip.audio_enabled)
                 audio_clip.link_group_id = group.id
         # enabled belongs to the user; validation must not unmute/reenable it.
 

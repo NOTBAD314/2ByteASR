@@ -13,7 +13,7 @@ def audio_graph_signature(project):
     state = project.studio_state
     tracks = tuple((t.id, t.enabled, t.muted, getattr(t, 'soloed', False),
         tuple((c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms,c.source_in_ms,c.source_out_ms,
-               c.enabled,getattr(c,'audio_enabled',True),getattr(c,'playback_rate',1.)) for c in t.clips))
+               c.enabled,getattr(c,'audio_enabled',True),getattr(c,'playback_rate',1.),getattr(c,'gain_db',0.)) for c in t.clips))
         for t in (*project.video_tracks,*project.audio_tracks))
     return (id(project),tracks,tuple((a.asset_id,a.canonical_source,a.offline,repr(a.audio_metadata),repr(a.video_metadata)) for a in project.media_pool),
         tuple((g.video_track_id,g.audio_track_id,g.linked) for g in project.av_track_groups),
@@ -28,12 +28,18 @@ def capture_audio_graph(project):
     associated = {g.video_track_id for g in project.av_track_groups}
     linked = {g.video_track_id:g.audio_track_id for g in project.av_track_groups if g.linked}
     audio = {a.id:a for a in project.audio_tracks}
+    detached_tracks = {g.audio_track_id for g in project.av_track_groups if not g.linked}
+    detached_clip_ids = {c.linked_video_clip_id for t in project.audio_tracks if t.id in detached_tracks
+                         for c in t.clips if c.linked_video_clip_id}
     layers = []
     tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]+[t for t in project.audio_tracks if t.id not in linked.values()]
     for track in tracks:
         sound = audio.get(linked.get(track.id), track)
         standalone = track.id not in linked and track in project.audio_tracks
         for clip in track.clips:
+            if track.id in linked and clip.id in detached_clip_ids:
+                continue
+            linked_clip = next((a for a in sound.clips if a.linked_video_clip_id == clip.id), clip) if track.id in linked else clip
             asset = assets.get(clip.asset_id)
             if asset is None or asset.offline or (asset.audio_metadata or {}).get('has_audio') is False:
                 continue
@@ -41,8 +47,8 @@ def capture_audio_graph(project):
                 track_name=track.name,clip_id=clip.id,asset_id=clip.asset_id,source_path=asset.canonical_source,
                 timeline_in_ms=clip.timeline_in_ms,timeline_out_ms=clip.timeline_out_ms,
                 source_in_ms=clip.source_in_ms,source_out_ms=clip.source_out_ms,
-                playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,track.id),
-                audio_enabled=bool(sound.enabled and getattr(clip,'audio_enabled',clip.enabled)),
+                playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,track.id) + float(getattr(linked_clip,'gain_db',0.)),
+                audio_enabled=bool(sound.enabled and linked_clip.enabled and getattr(clip,'audio_enabled',clip.enabled)),
                 track_muted=bool(sound.muted),
                 audio_only=standalone or (asset.video_metadata or {}).get('has_video') is False or not bool(track.enabled and clip.enabled),
                 audio_only_source=standalone or (asset.video_metadata or {}).get('has_video') is False,
