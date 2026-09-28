@@ -122,8 +122,11 @@ def analyze_speech_pauses(project, work, *, mode='smart', minimum_s=1.0, padding
         result_file=work/'voice-regions.json'
         def poll():
             if progress_file.exists():
-                data=json.loads(progress_file.read_text('utf8'))
-                progress('本地人声活动检测',data['processed_seconds'],data['total_seconds'])
+                try:
+                    data=json.loads(progress_file.read_text('utf8'))
+                    progress('本地人声活动检测',data['processed_seconds'],data['total_seconds'])
+                except (OSError,ValueError,KeyError):
+                    pass  # Progress is advisory; the final result is mandatory.
         progress('准备本地 FireRedVAD',0,duration/1000)
         _wait_process([python,'-I','-u',str(worker),'--wav',str(wav),'--model-dir',str(model/'VAD'),
             '--output',str(result_file),'--chunk-seconds','30','--speech-padding-frames','0',

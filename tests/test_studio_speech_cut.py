@@ -3,6 +3,7 @@ os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
 from twobyteasr.studio_speech_cut import pause_candidates, make_seam_preview
 import numpy as np
 import wave
+import pytest
 
 
 def test_speech_pauses_preserve_edges_and_pad_once():
@@ -35,3 +36,31 @@ def test_audition_join_uses_exact_samples(tmp_path):
     with wave.open(str(result),'rb') as f:
         data=np.frombuffer(f.readframes(f.getnframes()),dtype='<i2')
     assert np.array_equal(data[-38400:],np.concatenate((samples[12800:32000],samples[64000:83200])))
+
+
+def test_progress_publish_retries_windows_reader_lock(tmp_path,monkeypatch):
+    import firered_vad_worker as worker
+    import json
+    target=tmp_path/'progress.json';target.write_text('{"old":1}','utf8')
+    replace=worker.os.replace;calls=[]
+    def locked(source,destination):
+        calls.append(1)
+        if len(calls)<3:
+            assert json.loads(target.read_text('utf8'))=={'old':1}
+            raise PermissionError('reader temporarily holds destination')
+        replace(source,destination)
+    monkeypatch.setattr(worker.os,'replace',locked)
+    monkeypatch.setattr(worker.time,'sleep',lambda _:None)
+    worker._atomic_write(target,{'processed_seconds':30})
+    assert len(calls)==3 and json.loads(target.read_text('utf8'))=={'processed_seconds':30}
+
+
+def test_progress_publish_permanent_error_is_bounded(tmp_path,monkeypatch):
+    import firered_vad_worker as worker
+    calls=[]
+    def denied(*_):
+        calls.append(1);raise PermissionError('permanent denial')
+    monkeypatch.setattr(worker.os,'replace',denied)
+    monkeypatch.setattr(worker.time,'sleep',lambda _:None)
+    with pytest.raises(PermissionError):worker._atomic_write(tmp_path/'result.json',{})
+    assert len(calls)==20

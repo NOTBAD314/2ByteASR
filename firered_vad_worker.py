@@ -17,7 +17,16 @@ from pathlib import Path
 def _atomic_write(path: Path, payload: object) -> None:
     temporary = path.with_suffix(path.suffix + ".tmp")
     temporary.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    os.replace(temporary, path)
+    # Windows readers may briefly hold a handle without FILE_SHARE_DELETE.
+    # Keep the previous complete JSON visible until the reader releases it.
+    for attempt in range(20):
+        try:
+            os.replace(temporary, path)
+            return
+        except PermissionError:
+            if attempt == 19:
+                raise
+            time.sleep(.05)
 
 
 def main() -> None:
