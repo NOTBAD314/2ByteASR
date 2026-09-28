@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+> **2026-09-28 Studio多素材、锁定轨与智能口播独立候选已交付。** V2锁定覆盖空白删除与属性编辑；Ctrl+K/Q/W按播放头查询全部未锁视频轨，统一工程区间剪切；V2↔V1移动保留片段/真实音频身份和已知字幕实例。源/工程坐标、深源定位、缓冲播放请求及全工程终点已修复。本地FireRedVAD分析当前剪辑混音，最新447.204s工程38候选/实际缩短42.510s；同源900s真实素材82候选/155.400s。213项定向回归、源码101项完整流程及最终62项检测补验、最终EXE99项通过；独立成片12项与真实V2剪口6项通过。冻结前包已完整播放447.204s，最终包464个共同模块仅口播进度处理变化，播放/编辑代码一致。Windows进度文件读锁有界重试已复验。Build Truth896输入/885原文件/468编译模块零差异；SourceSHA `c932f017…4dd4e9d3`、EXE `670a1c05…549f2b1c`，Git174d244/dirty。候选`dist/candidate-studio-multisource-20260928/2ByteASR/2ByteASR.exe`，旧版与原工程保留。额外宽测3项未通过/超时及混合音轨无法保证主播身份、人工听感未验均列明，不宣称全仓库全绿。见[验收与边界](exec-plans/completed/2026-09-28-studio-multisource-speech-editing.md)。
+
 > **2026-09-28 Studio时间轴独立修复候选已验证，未替换日常入口：** V1/V2共用移动/两端裁边/剃刀事务，Q/W按目标片段局部闭合，有限空白点击Delete，8逻辑像素整数ms吸附；AV/字幕锁原子拒绝、原cue保护、Undo/Redo、I/O和保存恢复同步。234项定向回归通过；源码GUI73门+真实V2保存重开补验71门；最终候选GUI74门、额外DPR2.1875的71门、独立媒体18门通过。完整保留source30–50分钟→timeline0–20分钟并生产导出1200秒，2400帧全绿/逐秒700Hz及单A1设备前PCM吻合；真实FLV两秒成片与已保存重开的源映射匹配。候选`dist/candidate-timeline-edit-20260928/2ByteASR/2ByteASR.exe`，Git379dccf/dirty，SourceSHA `1182a69b…c2b53fa`、EXE SHA `997a8d62…ad8e451`，893输入/882原文件/466编译模块Build Truth零差异。日常根入口及EXE哈希未变；V2逐字幕clip绑定当前schema无字段，不冒称实现；扬声器听感/完整4K长片性能未验，既有发布卫生2失败保留。见[完整验收、根因和边界](exec-plans/completed/2026-09-28-studio-timeline-editing.md)。
 
 > **2026-09-26 Noita r3 已接入日常入口，dist/tmp归档清理完成。** 继续使用根 `2ByteASR.exe` / `.bat`；完整运行包 `noita-focus-daily-20260926`（EXE SHA `f7ae4068…e5d304`、source SHA `dfed2d66…92fd`）。提升前后及清理后Build Truth均零差异（863输入/852原文件/456编译模块/7主题资源）。独立候选和根入口各51项普通UI检查，清理后43项导入/采用/编辑/保存重开/导出及6秒720p/180帧完整解码通过，0供应商调用。112万历史文件去重归档为5卷14.24GiB，全量解压CRC/SHA与原件集合核验通过；451个计划项已离开dist/tmp，系统锁定字体残余转入归档，未改系统服务。dist/tmp现约4.26GiB，C盘可用空间增加约123GiB；保留当前示例、实际引用资源与最新验收。根启动器未改，原reports内容一致，旧日常完整保存在 `archive/2026-09-26-daily-noita-cleanup/daily-before-20260926`；[恢复说明](../archive/2026-09-26-daily-noita-cleanup/README.md)、[完成计划](exec-plans/completed/2026-09-26-daily-noita-and-artifact-cleanup.md)。下方“未替换日常EXE”及旧dist/tmp路径为历史状态；已归档路径可按README恢复。
@@ -1061,6 +1063,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-28（Studio多素材与口播）：锁轨/QW/跨轨/全工程播放及本地VAD候选交付独立包，213定向、源码101+62、最终EXE99及18项成片检查通过；Windows进度读锁恢复、代码同一性与剩余边界见completed计划。
 
 - 2026-09-22：按用户授权将封面字体修正0.2.4/2ba8ea4接入日常；123字体家族、内置中文名称优先、中英文查找与空输入保护；48项定向回归、冻结/根入口offscreen与包资源核对通过，完整保留888d610旧包。
 - 2026-09-22：0.2.3/3fec45e 本地封面独立候选完成；三入口、全图片手柄等比、自包含模板副本与完整图层位置恢复；38项检查及静态包核对通过，实际屏幕交互待用户，日常入口未改。

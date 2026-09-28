@@ -4,53 +4,19 @@
 
 `studio_clip_edit.ClipEditCommand`共用于V1/V2主体移动、两端裁边、剃刀/Ctrl+K、Q/W和间隙闭合。先在分离的graph/sequence上校验视频锁、真实链接音轨锁、受影响字幕锁、源边界与同轨碰撞，再以一次RuntimeState事务发布视频、音频、主序列和投影失效；一次手势只有一次Undo。主轨保留原VideoClip的变换、效果和声音属性。序列lineage进入不可变快照，拆分/撤销用素材身份与实例祖先映射，不在不同素材间套用源毫秒。
 
-Q/W只删除当前片段边界到播放头的区间，并把该视频轨后续片段和已链接音频前移该区间长度；不把其他既有间隙全部归一化。普通Delete保留间隙；点击视频轨起始/内部的有限间隙后Delete仅闭合该间隙。轨头、无轨区域及最后片段之后不构成可删间隙。文本输入焦点、切换选择和Esc会阻止误删旧间隙。独立音频、其他视频轨没有隐含的全局波纹关系。
+Ctrl+K/Q/W 的作用域是播放头覆盖的全部未锁视频轨，与旧选择无关。Q/W 取最近有效视频边界形成单一工程区间，全部未锁视频轨按相同区间裁切和前移；真实链接音频只跟随一次。鼠标普通 Delete 保留间隙，单轨有限空白 Delete 仍只闭合该轨空白。锁定轨禁止选择可删间隙、移动、属性/增益修改和删除；链接锁冲突原子拒绝。文本输入仍优先消费文字快捷键，独立音乐和未知归属字幕保持原时间。
 
 鼠标视频临时预览与最终提交共享同一组整数毫秒边界；8逻辑像素吸附阈值经当前视口变换，1.5倍退出阈值，支持零点、播放头、同/跨轨边界与标记。排除自身及真实随动组，统一位移保持时长，落点须满足源边界/同轨冲突规则。窄片段选择最近裁边；变速切割和区间内裁边按已提交源/工程端点做有理数插值，避免连续舍入移动尾端。
 
-原始cue保持人工文字、样式、说话人和源时间。旧源域字幕只投影到`project.media`同源片段；空主序列隐藏其绑定字幕，Undo恢复。识别结果使用已捕获的序列及实例关系投影；落在捕获V1覆盖之外的完整或部分cue保留在原工程时间。当前schema没有每条字幕到V2的显式clip绑定，不能由时间重叠推断；本轮不新增归属schema。识别选区、预览、导出继续读取同一已编辑graph/sequence与cue投影。
+原始cue保持人工文字、样式、说话人和源时间。旧源域字幕继续匹配`project.media`；识别结果继续匹配捕获序列中的实例及 lineage。V1 实例移出时，以既有 studio_state 的可选 `caption_bound_clip_ids` 记录已知归属，派生字幕序列同时读取该实例及拆分后代；Undo 和保存同步标记。未关联的 V2 和捕获范围外字幕不按重叠猜测归属。旧工程不需要迁移，识别选区、预览和导出继续共用 graph 与字幕投影，见 ADR0074。
 
 `DeleteTrackCommand`复用字幕锁预检并同步使投影索引失效；I/O按剩余工程范围裁限，播放头按全工程时长裁限。播放重定位在事务结束统一提交，剃刀保留当前画面而不seek。Windows同步空白覆盖帧使用独立`-sync-`文件名，避免截断后台overlay工作线程持有的mmap文件。
 
-2026-09-25 持续生命与自救：`caption_living_motion` v5把独立transition与字面typeEffect组合；`MotionSpec.sustain`仅限v2带durationMs的breathe，由Python/JS整数微秒窗口推导有限repeat，工程时钟负责暂停/seek/导出，≤700ms稳定阅读不变。`design_recovery`保存分阶段不可变哈希文件及原子索引；`artwork_recovery`新增带身份的半截HTML尾部续写及仅缺参数分节补全。`authored_generation` v3每候选自动补完/技术修复共用一次额度，原总时限内预留最多90秒；方向空缺可单独紧凑补完一次，手动恢复不递归追加请求。取消/认证/限流/输入预算不重试。渲染器已诊断瞬态故障一次本地重建；失败卡片的继续/补实现/重建预览/从说明重建语义独立。`saved_theme_tasks`与继续路径接受v3任务。所有身份、安全、哈希与实际预览门保留。协议理由见[ADR0064](../adr/0064-living-motion-and-bounded-completion.md)。
+V2↔V1 跨轨移动共用 ClipEditCommand，保留片段 ID/属性/速度，真实关联音频迁移到目标组；多选按同一 delta，碰撞整体拒绝。菜单支持接到 V1 末尾。删除空视频轨时，原组内独立音频仍保留。
 
-2026-09-23 发布阻断修复：Q/W/气口仅编辑序列，canonical cue 不移时；保留既有 source/timeline_recognition 投影和段速率。高光/气口请求携带工程、session、revision、序列与冻结输入，取消/切换/关闭使结果失效；线程保留至 finished。字幕全格式先 staging 校验后发布，失败返回精确部分回执。HTML 渲染新增作者资源校验与每页 CDP 边界，单段/分段统一入口；LIVE/档案 CSP 保留嵌入字体/纹理，禁止外链和任意本地文件。见 [ADR0055](../adr/0055-release-blocker-ownership-and-resource-boundaries.md)。
+播放终点取全工程 graph；源 EOF 仅触发下一片段/空白交接，I/O 不隐式裁限普通播放。V1 画布时钟保持源域，V2 映射为工程域；异步 load/seek 显式记录 requested_project_ms，新的定位优先于旧 pending 请求，工程初始载入不向上一工程映射发布位置。V2 的解码源定位不被工程时长钳位；等待加载/缓冲期间换源保留播放请求，而非复制暂时暂停的观察态。到真正末尾暂停，迟到的源心跳不能清除终点状态，再点击播放才从零开始。
 
-2026-09-23：普通模式 E 从公共 PlaybackClock 的 `presentation_media_ms` 查询 `state_for(project).cues_at`（序列域半开区间），暂停并选择当前可见字幕；重叠优先所选字幕轨，再当前仍活动的选择，再稳定索引顺序。空白处提示、锁定轨拒绝，复核候选和已有输入框保持原身份；画布/列表双击仍编辑显式目标。压制仅在 `_show_success` 发布回执之后调用 `export_notification`，每次提交只提醒一次；系统提示音、任务栏与可用托盘消息不抢焦点，通知失败不改变压制成功状态。
-
-2026-09-22 四条真实路径后续：候选方向/实现/渲染修复由 `authored_prompt` 分阶段唯一组装并保存组成收据；预算、本地拒绝、远端截断、技术校验和真实渲染状态独立。已存说明恢复绑定原候选并使用当前组装器；可用同伴不丢失。`model_discovery` 的缓存与UI晚回调以接入地址及凭据身份隔离，编辑完成异步刷新，不替换用户选择；精确型号的已知能力用于输入软预算重分配。最终序列化请求字节再校验。见[ADR0054](../adr/0054-request-identity-and-frozen-cover-frame.md)。
-
-Studio 选择封面模板先走现有工程合成取帧并冻结时间，再打开选择器；编辑副本保留模板画布和前景，通过明确背景槽承接当前帧。工具栏更新当前帧返回Studio取新帧，以文档/工程/请求身份拒绝过期结果，替换与模板应用均走快照撤销。原模板保存默认不固化此次视频截图；空轨/解码失败明确拒绝假底图。`live_web_preview` 的选框异常与播放错误恢复分开；SVG几何采用有限尺寸，避免选框失败使首播页面重载。
-
-2026-09-22 字体后续：`font_metadata` 合并应用字体、Windows系统/用户目录和注册路径，识别集合字面；name表的中文family/style作为独立显示字段，canonical身份与别名保持兼容。`cover_font_picker` 优先中文标签、中英文搜索，存储仍用canonical family/style；空查询不会写入缺失字体。封面渲染只在进程内载入当前字体文件，不安装系统字体。`--cover-font-self-test` 仅在显式tmp隔离下运行offscreen字体/模板/PNG校验，用于冻结包和根入口核对。
-
-2026-09-22 后续用户反馈：封面回归 **仅本地编辑**。`StudioCoverController` 的三项菜单为当前截图、新建封面、选择模板，直接创建 `CoverEditor`，不同新帧不覆盖已有窗口未保存内容；`cover_workbench` 仅保留本地编辑器别名。`LocalCoverLibrary` 复用 `.2bytecover` v1保存完整图层/素材/几何和PNG缩略图，加载是新文档副本、文件目标为空。原PSD/XCF数据不迁移；XCF母版不会以旧PSD冒充当前模板。图片等比开关控制全部手柄及数值，边柄缩放固定对侧中点；文字排版框语义不变。见[ADR0053](../adr/0053-local-only-cover-templates.md)。下述GIMP选择页是上一候选历史，不是最新产品入口。
-
-2026-09-22 可选 GIMP：`cover_workbench.CoverWorkbench` 现在是无启动副作用的编辑方式入口；仅显式使用才创建原 `cover_gimp_workbench` 和 `GimpSession`。冻结帧、待打开路径由入口持有，直接传入选定编辑器；重连已有会话时仍创建此次传入的新帧文档。`cover_gimp_runtime` 只读版本/资源检测，配置可用、检测未选择、不可用三态分开。精简 toolrc/sessionrc 写入按运行时区分的应用专用目录，字体加载亦沿用此目录；主题使用现有深浅色，完整工具下次启动可恢复。文档身份/保存回执/模板/草稿桥接不变。见 [ADR0052](../adr/0052-optional-gimp-cover-runtime.md)。本轮仅离屏验证宿主，实际原生图形流程待用户检查。以下 9 月 21 日条目是旧候选/日常包历史。
-
-2026-09-21 当前源码/可用候选 bdb2560：默认 `CoverWorkbench` 指向 `cover_gimp_workbench`，由 `GimpSession` 启动应用专用 GIMP 3.2.6 独立单窗口。冻结帧经本地会话暂存，GLib 主线程插件按会话/文档/请求 ID 串行处理；宿主管理目标能力、原子发布和活文档一致性后才标记保存。原生 Ctrl+S/另存回执同步宿主，工作台关闭不强关 GIMP。标题框按文档保留未应用输入，空闲时同步原生文字。模板母本改为自包含 XCF + PNG + 稳定槽位 parasite，旧 PSD/元数据/收藏/草稿备份保留，每文档独立双代 XCF 恢复。PSD 为带明确栅格化提示的交换格式。详见 [ADR0051](../adr/0051-local-gimp-cover-document-ownership.md) 和 [使用说明](../integrations/GIMP_COVER.md)。
-
-用户已要求停止进一步验收并写文档；实际日常包仍888d610，候选未提升。R7 Studio 取帧/播放通过，短片预检因隔离工程媒体尾点不一致失败，未重跑；不以新封面接通证明全部字幕导出已验收。以下 Photopea 架构仅描述旧日常包。
-
-2026-09-21 封面第二轮：默认入口改为 `CoverWorkbench` / `PhotopeaPane`，官方在线 iframe + 独立 Qt WebEngine profile。外层仅模板、当前帧、PSD、图片导出和快捷标题；字体/PSD/图片以客户端消息桥传入，宿主管理目标与原子落盘。命令 ID/token、文档 source、二进制回传和本地写入共同决定保存完成，加载/故障不自动刷新。`CoverLibrary` 自包含 PSD 模板用稳定 layer ID 槽位，版本资源先写后切元数据，草稿独立双代恢复。见 [ADR0050](../adr/0050-photopea-cover-psd-and-template-ownership.md)。
-
-已在日常888d610交付。原生变换尚未确认时，排队脚本不冻结输入，收到关联begin才禁用编辑，避免用户无法Enter/Esc；多图拖入按放置/图层刷新完成串行继续。窗口变化防抖调整浏览器缩放与官方fitTheArea，并清除旧文字光标造成的浏览器横向滚动，不删改官方DOM/广告/品牌。PSD真实可编辑性与字体替代分别验收；Photopea加载本地字体无需系统安装，外部Photoshop仍需自己的字体。
-
-`CoverEditor` 保留旧 `.2bytecover` 和离线编辑；新底图解锁，旧锁状态不变。八柄以 10 DIP 显示/20 DIP 命中，最近柄优先，角点比例与边柄单轴语义在按下时冻结，一次拖动一次撤销。固定画布只在输出裁切。局部属性、缩略图/锁/显隐和列表拖排替代宽表单。`cover_psd` 用随包 ag-psd 写真实文字/独立像素图层及受支持效果；仅内嵌快照指纹未改变的 PSD 可还原 Qt，外部高级 PSD 留在 Photopea 编辑，不悄悄栅格化。
-
-2026-09-21 主题事件与材质节奏：MotionSpec breathe轨可选 `durationMs`（120..30000），Python ownership和JS调度使用相同微秒边界，暂停子时间线保持真实周期速度，父时钟只seek当前cue容纳的前缀；旧轨不变。见[ADR0049](../adr/0049-real-time-material-cadence.md)。固定非发光木纹/刻槽不强制持续循环；自发光CRT保留扫描。定向动画修订装载当前打包技能并允许相关HTML/MotionSpec变化，使用既有单候选输出预算；当前稿安全/显式CONCEPT承诺仍检查，旧“四对象+无限CSS”不套入GSAP修订。严格仅材质修订继续冻结结构与动作。图审少量帧不能认定连续无闪烁，需同条件连续字区和实际EXE成片。
-
-2026-09-21 本地封面：`cover_studio` 在按钮点击时冻结工程域快照/视频图/毫秒位置，并复用 `frame_export` 全画幅合成；`CoverEditor` 为独立模态窗口，不使用 Studio 撤销栈。`cover_document` 自包含 ZIP v1 保存原图与结构化文字，`cover_canvas` 用像素坐标和 QGraphicsView 交互，`cover_render` 为画布/原尺寸 PNG/JPEG 共用文字栅格和图片语义。文件任务读取快照与 QImage，期间禁用编辑控件但继续处理 UI 事件；不启动识别/设计模型。保存工程、导出图片、保存帧三套路径偏好独立。见 [ADR0048](../adr/0048-portable-cover-documents.md)。
-
-HTML 装饰边界：`theme_visual_bounds` 通过“字幕自动避让”右键显式离线测量，按当前帧率遍历重叠主题完整时段，保留绝对工程时间，联合透明像素外接范围；640宽测量图加2测量像素保护边界。结果按文字/样式/变换/起止/分辨率/帧率指纹存在既有 `studio_state` 扩展区，应用可撤销；失效时明确提示文字框回退和手动固定位置。上限24个主题、每条15秒，不在播放热路径渲染。完整取帧始终合成全舞台，不依赖选择框；该机制不保证任意外部脚本/非确定动画。
-
-2026-09-21 框体主题重开：`MpvCanvas.load(start_seconds=...)` 必须在发送原子 load-at 前初始化暂停时钟到恢复目标，之后不能再次 force_position(0)。否则初始媒体图绑定会追加 seek=0，保存的 UI 播头仍在主题 cue 内，LIVE 持续出界并令 StudioReadiness 超时。就绪门继续等待实际字幕结果，不以镜像出现代替 LIVE 成功。实证与回归见主题框体恢复计划。
-
-2026-09-20 本轮：`project_range`/`ProjectRangeBar` 统一工程 In/Out；`segment_lineage` 保留切割实例关联；导出/队列持有独立工程域快照与ASS，不依赖预览文件生命周期。`speaker_organization` 将统一/背景轨与身份原证据分开，批量操作为单条撤销命令；非MOSS新任务默认统一轨。`project_stack_layout` 以完整cue集合计算稳定偏移，`frame_export` 冻结时间与媒体图后独立解码合成，输出原画布尺寸。详细边界见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。
-
-2026-09-20 字幕层：source 域 `render.cues` 仅用于 native ASS，LIVE cache 使用 `render.timeline_cues`，已投影数据不重建带原始映射的 runtime。单 cue 错误返回临时基础 snapshot，作者主题不变；Scene 后台任务有异常边界和有限重试，坏 cue 不使唯一前景线程退出。阴影使用一次 alpha 的模糊 glyph mask，与生产 CSS 阴影相同语义。压制运行页保留2fps处理帧邮箱，只在展示端按当前逻辑视口等比绘制；日志默认展开、可调双栏、帧状态独立短行，重试清空旧帧。
-
-2026-09-20 导出边界：`export_timeline` 从公共工程域投影构建独立字幕快照，源域预览 ASS 不可进入成片。`export_filtergraph` 对默认几何且不重叠的片段一次解码/滤镜/最终编码，复用音频图；不适配的图保留 `video_export` 光栅合成。`export_progress` 统一工作量总进度，`export_preview` 复用真实合成/编码缩略帧与最新帧邮箱；文件完整校验发布后才到 100%。`export_preferences` 精确迁移旧占位后缀，QSettings `render/preferences_v1` 仅在确认导出/入队后保存策略和前后缀，单次文件名不保存，工程 `render_settings.export_preferences` 可覆盖。见 [ADR0044](../adr/0044-export-timeline-snapshot-and-direct-filtergraph.md)。
+`studio_speech_cut` 用当前 AudioGraph（多源、源范围、倍速、增益、静音/Solo）渲染本地 PCM，再调用已有 FireRedVAD 运行库。30s 分块加重叠、真实处理时长、可取消；模型外延关闭，用户每侧保护只应用一次。默认智能 1.0s/每侧0.20s，保留旧静音模式。字幕只作额外保护，无字幕也可直接检测。候选可排除/试听原声音与压缩后接缝，检测不修改工程，批量合并区间从后向前提交一次 Undo；过期工程、取消、重复应用均有请求围栏。混合轨保守保护全部人声，不声称具有主播身份分离。
 
 ## 2026-09-18 II · 8x 播放回归修复
 

@@ -34,3 +34,4 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0045 — 字幕时间域与独立声学身份处理](0045-caption-domains-and-speaker-identity-only-processing.md)（Accepted）
 - [0052 — GIMP 作为可选编辑组件](0052-optional-gimp-cover-runtime.md)（Accepted）
 - [0053 — 本地封面与自包含模板](0053-local-only-cover-templates.md)（Accepted，替代 0052 产品入口）
+- [0074 — 工程区间编辑与明确字幕实例归属](0074-project-interval-edits-and-caption-instance-ownership.md)（Accepted）
