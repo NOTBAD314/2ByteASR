@@ -34,6 +34,23 @@ def _atomic_write(path: Path, payload: object) -> None:
     os.replace(temporary, path)
 
 
+def _enable_unicode_sentencepiece_paths() -> None:
+    """Use Python's Unicode file IO before SentencePiece's native parser.
+
+    Some Windows wheels use narrow fopen for LoadFromFile and report existing
+    Chinese paths as missing. The override lives only in this isolated worker;
+    no installed third-party file or model is modified.
+    """
+    if os.name != "nt":
+        return
+    import sentencepiece as spm
+
+    def load_from_file(processor, filename):
+        return processor.LoadFromSerializedProto(Path(filename).read_bytes())
+
+    spm.SentencePieceProcessor.LoadFromFile = load_from_file
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", required=True)
@@ -45,6 +62,7 @@ def main() -> None:
         raise RuntimeError(f"Unsupported FunASR model key: {args.model_key}")
     from funasr import AutoModel
     from twobyteasr.model_integrity import verify_model_files
+    _enable_unicode_sentencepiece_paths()
 
     model_dir = Path(args.model_dir)
     verify_model_files(args.model_key, model_dir, root=_source_root)
