@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-28 通用片段与按住预览：`preview_clip_edit`复用编辑事务预检，在不提交工程/undo的情况下返回视频、音频、组与序列快照；`WaveformTimeline._update_clip_drag`统一吸附/落点/波形绘制，源峰值按裁边与速度映射取窗。跨轨碰撞/锁整组拒绝；解除关联不补造新音轨；AudioClip的rate/gain作为可选字段保存。拖动尾部可扩展临时视口，Escape丢弃。`MpvCanvas._reconcile_position`先将mpv源秒映射到工程秒再比较EOF，源102秒不能被15秒工程钳制。按住截图、自动滚动和深源导出证据见[活动计划](../exec-plans/active/2026-09-28-universal-tracks-speaker-quality.md)。
+
+说话人显示统一经`speaker_names`持久化于已有generation_metadata，旧自动NEMO名迁移，id/cue归属不变；恢复界面不再按说话时长重新编号。管理器/列表/轨道/新导出共用StudioSpeaker.name；新任务未知身份为UNASSIGNED/待确认，旧S00不推测合并。见[ADR0076](../adr/0076-clip-preview-and-speaker-presentation.md)。
+
 2026-09-28 纯音频：audio_graph 使用素材 has_video=false 标识 audio_only，不从 V1 名称推断视频存在；图签名包含视频元数据。FFmpeg→独立 Qt QAudioSink 的时钟反馈必须校验 transport_generation，不能拿解码环自己的 generation 确认 seek。原 MP3 副本经源码/最终日常EXE正常入口1x/2x、暂停继续、双向seek、重开/切工程验证；两入口各24项初验、两次重启各15项，时间轴各37项。最终EXE目标音频PID101832的WASAPI进程回环有有效信号（1x RMS0.001407336，2x0.000601412），当时系统会话未静音、音量0.04；源码PID95968会话静音、同为0.04，回环仅±1LSB底噪。未改系统设备/音量；内部PCM、Windows输出与物理听感分层，后者未验。
 
 ## 2026-09-28 视频轨编辑事务与作用域

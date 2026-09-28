@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-28 通用片段/说话人展示名包现已提升`dist/2ByteASR`，根启动器未改且实际子进程路径已验证。SourceSHA `10160b2d9c5f8777b06668cb4d1877e13ad2f3a79774c1ec99ab35fe0a218edb`，EXE SHA `a50ed96c0c1ada177a46129c33941e9f5b8529aaf50c05a2434a8434149c1027`，903输入/892原文件/472编译模块/7主题资源Build Truth零差异。旧日常目录完整保留于`dist/previous-universal-20260928/2ByteASR`；Setup仍旧版。正常日常入口隔离GUI28/37/29/20/4项分组通过（非独立总覆盖数），目标EXE音频进程1x/2x回采有效。启动器先退出、子进程继续运行，验收必须等待子进程结果，旧runner过早读JSON的返回1在wrapper回执中保留；不得把启动器退出当作GUI验收结束。证据见[活动计划](../exec-plans/active/2026-09-28-universal-tracks-speaker-quality.md)。
+
 2026-09-28 配置/音频保真最终包已提升`dist/2ByteASR`，根`2ByteASR.exe`正常创建该目录真实子进程（启动器自身会先退出，验收等待子进程退出）。SourceSHA `19816ec77e27a5c3462e979b39287b5f6e024a18b5b44d760cea6c3780d4120f`，EXE SHA `2ea747fa0ce6fc2326f630efd1f38825fb38e4ec9b885990fa06942d1f85b715`，900输入/889原文件/471编译模块/7主题资源Build Truth零差异。原日常包完整保存在`tmp/config-audio-fidelity/previous-daily-20260928`。`verify_config_audio_fidelity.py`经正常quick_start/EXE入口、独立Windows desktop和配置/工程副本验收；本地编译`capture_process_loopback.cpp`只捕获目标音频PID子树，不设置设备/静音/音量。此次更新日常onedir，未重做Setup安装包。
 
 2026-09-25 持续动效/自救独立候选：仍用标准spec和完整renderer资源，冻结新增caption_living_motion/design_recovery模块；Build Truth检查846输入/447编译模块/835原文件无差异。最终EXE内三条本地HTTP故障恢复路径已完成真实Studio采用、保存重开与生产导出；脚本为verify_living_caption_entry.py，调用来源明确为local-caption-fixture。真实DeepSeek的一次新生成和本地故障验收分列，主题档案与6秒/1.5秒样片随独立交付目录，不写用户配置或日常包。详情见本轮完成计划。

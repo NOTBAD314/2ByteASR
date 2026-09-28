@@ -173,3 +173,33 @@ def test_speed_waveform_uses_trimmed_source_window(timeline, monkeypatch):
     monkeypatch.setattr(t, '_waveform_envelope', lambda cache, a, b, *args: seen.append((a, b)))
     t.repaint()
     assert (102000, 104000) in seen
+
+
+@pytest.mark.parametrize('relink', [False, True])
+def test_late_peak_result_after_cancel_never_restores_drag_or_wrong_source(timeline, monkeypatch, relink):
+    t = timeline; asset = t.project.media_pool[1]
+    old_path = asset.canonical_source
+    before = copy.deepcopy(t.project.to_dict())
+    hold(t); QTest.keyClick(t, Qt.Key_Escape)
+    assert t.project.to_dict() == before
+    if relink:
+        asset.canonical_source = str(Path(old_path).with_name('replacement.mp4'))
+    # Simulate an earlier asynchronous decode arriving after drag cancellation
+    # (and optionally after relink). It owns source peaks, never clip position.
+    cache = SimpleNamespace(metadata=SimpleNamespace(source_path=old_path, duration_ms=120000))
+    t.set_cache(cache)
+    drawn = []
+    monkeypatch.setattr(t, '_waveform_envelope', lambda cache, a, b, pixels, left, right, rect:
+        drawn.append((cache.metadata.source_path, a, b, left, rect.center().y())))
+    t.repaint()
+    assert t._clip_drag is None
+    clip = t.project.video_tracks[1].clips[0]
+    assert clip.timeline_in_ms == 15000 and clip.source_in_ms == 100000
+    if relink:
+        assert t.waveform_cache_for_source(asset.canonical_source) is None
+        assert not drawn
+    else:
+        assert t.waveform_cache_for_source(old_path) is cache
+        assert any(a == 100000 and b == 105000 and abs(left-t._time_to_x(15000)) < 1
+                   and y == t._audio_track_rects()['A2'].center().y()
+                   for _, a, b, left, y in drawn)
