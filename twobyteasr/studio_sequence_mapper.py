@@ -108,7 +108,7 @@ def restore_source_seconds(sequence: EditSequence, timeline_ms: int) -> float | 
     """
 
     time = max(0, int(timeline_ms))
-    if not time:
+    if not time and sequence.is_linear_source():
         return None
     if sequence.is_linear_source():
         return time / 1000.0

@@ -163,7 +163,8 @@ def test_position_past_last_segment_pauses_at_timeline_end(tmp_path):
 
     assert seek.flat == []
     assert set_paused.flat == [(True,)]
-    assert set_eof.flat == [(True,)]
+    assert set_eof.flat == []  # source EOF would reanchor to 60s, not the 30s project end
+    assert page.video.at_eof
     assert page.timeline.playhead_ms == sequence_of(project).timeline_duration_ms
     page.close_page()
     page.deleteLater()
@@ -193,7 +194,7 @@ def test_restore_source_seconds_mapping(tmp_path):
     project = _head_trimmed_project(tmp_path)
     sequence = sequence_of(project)
 
-    assert restore_source_seconds(sequence, 0) is None
+    assert restore_source_seconds(sequence, 0) == 30.0
     assert restore_source_seconds(sequence, 5_000) == 35.0
     assert restore_source_seconds(sequence, 29_999) == 59.999
 

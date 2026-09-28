@@ -228,6 +228,8 @@ def create_video_track(
 
 
 def rename_video_track(project: SubtitleProject, track_id: str, name: str) -> None:
+    if track_by_id(project, track_id).locked:
+        raise ValueError('视频轨道已锁定，请先解锁')
     clean = str(name or "").strip()
     if not clean:
         raise ValueError("track name cannot be empty")
@@ -432,6 +434,10 @@ def set_video_clip_enabled(
 
 def reorder_video_track(project: SubtitleProject, track_id: str, new_index: int) -> None:
     track = track_by_id(project, track_id)
+    old_index=project.video_tracks.index(track)
+    new_index=max(0,min(int(new_index),len(project.video_tracks)-1))
+    if any(t.locked for t in project.video_tracks[min(old_index,new_index):max(old_index,new_index)+1]):
+        raise ValueError('涉及的轨道已锁定，请先解锁')
     project.video_tracks.remove(track)
     project.video_tracks.insert(max(0, min(int(new_index), len(project.video_tracks))), track)
     for index, item in enumerate(project.video_tracks):
@@ -450,6 +456,8 @@ def set_video_track_state(
     locked: bool | None = None,
 ) -> None:
     track = track_by_id(project, track_id)
+    if track.locked and any(value is not None for value in (enabled,muted,soloed,solo)):
+        raise ValueError('视频轨道已锁定，请先解锁')
     if enabled is not None:
         track.enabled = bool(enabled)
     if muted is not None:
@@ -543,6 +551,8 @@ def set_video_clip_effects(project: SubtitleProject, track_id: str, clip_id: str
     from .studio_project import normalize_clip_effects
 
     track = track_by_id(project, track_id)
+    if track.locked:
+        raise ValueError('轨道已锁定，请先解锁')
     clip = next((item for item in track.clips if item.id == clip_id), None)
     if clip is None:
         raise KeyError(clip_id)

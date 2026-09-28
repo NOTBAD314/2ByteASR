@@ -360,6 +360,9 @@ class _ActorOnlyController:
         self.clears += 1
         return True
 
+    def post_remove_overlay(self, *args, **kwargs):
+        return True
+
     def load(self, *_args, **_kwargs):
         raise AssertionError("GUI thread used synchronous mpv load")
 

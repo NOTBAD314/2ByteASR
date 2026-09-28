@@ -52,6 +52,184 @@ def _editable(project, track_id):
     return track
 
 
+def video_track_locked(project, track):
+    return bool(track.locked or (track.id == primary_video_track_id(project)
+                                and sequence_of(project).video_track_locked))
+
+
+def _working_copy(project):
+    working = copy.copy(project)
+    working.studio_state = copy.deepcopy(project.studio_state)
+    working.video_tracks, working.audio_tracks, working.av_track_groups, sequence = _snapshot(project)
+    working._edit_sequence_runtime = EditSequenceRuntime(sequence)
+    return working
+
+
+def _finalize_edit(project, working, label, *, page=None, playhead_after=None,
+                   locked_speakers=(), changed=None):
+    """Validate the complete result, including changes made by AV materialization."""
+    sequence = sequence_of(working)
+    primary_id = primary_video_track_id(working)
+    primary = next((t for t in working.video_tracks if t.id == primary_id), None)
+    if primary:
+        sequence.segments = [VideoSegment(c.id, asset_by_id(working, c.asset_id).canonical_source,
+            c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms) for c in primary.clips]
+        sequence.empty_timeline = not sequence.segments
+        sequence.video_track_locked = primary.locked
+    sequence.validate()
+    working._edit_sequence_runtime.reindex()
+    sync_linked_av_contract(working)
+    for original in project.video_tracks:
+        after = track_by_id(working, original.id)
+        if original != after:
+            _editable(project, original.id)
+            _check_collisions(original, after)
+    sounds = {t.id: t for t in working.audio_tracks}
+    for original in project.audio_tracks:
+        if original.locked and original != sounds.get(original.id):
+            raise ValueError(f'关联音轨 {original.name or original.id} 已锁定，请先解锁')
+    from .studio_edit_sequence import timeline_duration_ms
+    duration = timeline_duration_ms(working)
+    for name in ('in_point_ms', 'out_point_ms'):
+        value = getattr(sequence, name)
+        if value is not None:
+            setattr(sequence, name, min(max(0, value), duration))
+    if sequence.in_point_ms is not None and sequence.out_point_ms is not None and sequence.out_point_ms <= sequence.in_point_ms:
+        sequence.in_point_ms = sequence.out_point_ms = None
+    locked = set(locked_speakers) | (set(page.timeline.locked_speakers) if page else set())
+    if locked and _locked_caption_ranges(project, locked) != _locked_caption_ranges(working, locked):
+        raise ValueError('关联字幕轨道已锁定，请先解锁；此次编辑未提交')
+    return ClipEditCommand(project, working, label, page, playhead_after, changed)
+
+
+def playhead_edit_command(project, action, time_ms, *, page=None, locked_speakers=()):
+    """Keyboard scope is all unlocked video lanes, independent of UI selection."""
+    point = int(time_ms)
+    tracks = [t for t in project.video_tracks if not video_track_locked(project, t)]
+    clips = [c for t in tracks for c in t.clips]
+    if action == 'split':
+        targets = [(t.id, c.id) for t in tracks for c in t.clips
+                   if c.timeline_in_ms < point < c.timeline_out_ms]
+        if not targets:
+            raise ValueError('播放头没有可切开的未锁定视频片段，或已在剪辑边界')
+        working = _working_copy(project)
+        for track_id, clip_id in targets:
+            _editable(project, track_id)
+            track = track_by_id(working, track_id)
+            _split(working, track, next(c for c in track.clips if c.id == clip_id), point)
+            track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        return _finalize_edit(project, working, '拆分视频片段', page=page,
+                              locked_speakers=locked_speakers)
+    if action not in {'ripple_start', 'ripple_end'}:
+        raise ValueError('未知播放头编辑操作')
+    covered = any(c.timeline_in_ms <= point < c.timeline_out_ms or
+                  (action == 'ripple_start' and c.timeline_in_ms < point == c.timeline_out_ms) for c in clips)
+    if not covered:
+        raise ValueError('播放头没有可编辑的视频片段；锁定轨道保持原位')
+    boundaries = {v for c in clips for v in (c.timeline_in_ms, c.timeline_out_ms)}
+    if action == 'ripple_start':
+        start, end = max((v for v in boundaries if v < point), default=point), point
+    else:
+        start, end = point, min((v for v in boundaries if v > point), default=point)
+    if end <= start:
+        raise ValueError('播放头已在剪辑边界')
+    return ripple_ranges_command(project, [(start, end)], page=page,
+        locked_speakers=locked_speakers,
+        label=f'{"Q" if action == "ripple_start" else "W"} 波纹删除 {start / 1000:.3f}–{end / 1000:.3f} 秒')
+
+
+def merge_ranges(ranges):
+    merged = []
+    for a, b in sorted((max(0, int(a)), int(b)) for a, b in ranges if int(b) > max(0, int(a))):
+        if merged and a <= merged[-1][1]:
+            merged[-1] = (merged[-1][0], max(b, merged[-1][1]))
+        else:
+            merged.append((a, b))
+    return merged
+
+
+def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), label='压缩口播停顿'):
+    ranges = merge_ranges(ranges)
+    if not ranges:
+        raise ValueError('没有可删除的有效区间')
+    working = _working_copy(project)
+    track_ids = [t.id for t in project.video_tracks if not video_track_locked(project, t)]
+    if not track_ids:
+        raise ValueError('视频轨道均已锁定，请先解锁')
+    point = int(page.timeline.playhead_ms) if page else None
+    sequence = sequence_of(working)
+    # Descending original-time intervals keep every yet-to-apply timestamp valid.
+    for a, b in reversed(ranges):
+        for track_id in track_ids:
+            track = track_by_id(working, track_id)
+            if not any(c.timeline_out_ms > a for c in track.clips):
+                continue
+            _editable(project, track_id)
+            for clip in list(track.clips):
+                if clip.timeline_in_ms < a < clip.timeline_out_ms:
+                    _split(working, track, clip, a)
+            for clip in list(track.clips):
+                if clip.timeline_in_ms < b < clip.timeline_out_ms:
+                    _split(working, track, clip, b)
+            track.clips = [c for c in track.clips if not (a <= c.timeline_in_ms and c.timeline_out_ms <= b)]
+            for clip in track.clips:
+                if clip.timeline_in_ms >= b:
+                    _shift(clip, a - b)
+            track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        def close_time(value):
+            return value if value < a else a if value < b else value - (b - a)
+        if point is not None:
+            point = close_time(point)
+        if primary_video_track_id(working) in track_ids:
+            for name in ('in_point_ms', 'out_point_ms'):
+                value = getattr(sequence, name)
+                if value is not None:
+                    setattr(sequence, name, close_time(value))
+    return _finalize_edit(project, working, label, page=page, playhead_after=point,
+                          locked_speakers=locked_speakers)
+
+
+def reassign_clips_command(project, source_track_id, target_track_id, clip_ids, *,
+                           start=None, append=False, page=None, locked_speakers=()):
+    source = _editable(project, source_track_id)
+    target = _editable(project, target_track_id)
+    ids = set(clip_ids)
+    selected = [c for c in source.clips if c.id in ids]
+    if not selected or {c.id for c in selected} != ids:
+        raise ValueError('所选片段已改变，请重新选择')
+    origin = min(c.timeline_in_ms for c in selected)
+    start = max((c.timeline_out_ms for c in target.clips if c.id not in ids), default=0) if append else int(start)
+    if start < 0:
+        raise ValueError('片段不能移动到负时间')
+    working = _working_copy(project)
+    source, target = track_by_id(working, source_track_id), track_by_id(working, target_track_id)
+    if source_track_id == primary_video_track_id(project) and target_track_id != source_track_id:
+        # Record proven instance ownership before it leaves the legacy V1 view.
+        working.studio_state['caption_bound_clip_ids'] = sorted(set(
+            working.studio_state.get('caption_bound_clip_ids', [])) | ids)
+    moving = [c for c in source.clips if c.id in ids]
+    source.clips = [c for c in source.clips if c.id not in ids]
+    for clip in moving:
+        _shift(clip, start - origin)
+    target.clips.extend(moving)
+    target.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+    if source_track_id != target_track_id:
+        groups = {g.video_track_id: g for g in working.av_track_groups}
+        source_group, target_group = groups.get(source_track_id), groups.get(target_track_id)
+        if source_group and source_group.linked:
+            if not target_group or not target_group.linked:
+                raise ValueError('目标轨道音频已解除链接，无法保持原音视频关系')
+            source_audio = next(t for t in working.audio_tracks if t.id == source_group.audio_track_id)
+            target_audio = next(t for t in working.audio_tracks if t.id == target_group.audio_track_id)
+            audio_clips = [c for c in source_audio.clips if c.linked_video_clip_id in ids]
+            source_audio.clips = [c for c in source_audio.clips if c.linked_video_clip_id not in ids]
+            for clip in audio_clips:
+                clip.link_group_id = target_group.id
+            target_audio.clips.extend(audio_clips)
+    return _finalize_edit(project, working, '移到 V1 并接在末尾' if append else '视频片段换轨',
+                          page=page, locked_speakers=locked_speakers)
+
+
 def _trim(clip, start, end, asset_duration):
     low, high = trim_bounds(clip, asset_duration)
     start, end = int(start), int(end)
@@ -147,12 +325,14 @@ class ClipEditCommand(QUndoCommand):
         super().__init__(label)
         self.project, self.page, self.changed = project, page, changed
         self.before, self.after = _snapshot(project), _snapshot(after)
+        self.before_bindings = copy.deepcopy(project.studio_state.get('caption_bound_clip_ids'))
+        self.after_bindings = copy.deepcopy(after.studio_state.get('caption_bound_clip_ids'))
         self.selection = {name: copy.deepcopy(getattr(page.timeline, name)) for name in (
             'selected_video_track_id', 'selected_video_clip_id', 'selected_segment_id', 'selected_segment_ids') } if page else {}
         self.playhead_before = int(page.timeline.playhead_ms) if page else None
         self.playhead_after = playhead_after
 
-    def _apply(self, snapshot, playhead):
+    def _apply(self, snapshot, playhead, bindings):
         project = self.project
         before_sequence = copy.deepcopy(sequence_of(project))
         dirty = (D.VIDEO_TRACKS | D.AUDIO_TRACKS | D.MEDIA_TIMING | D.VIDEO_COMPOSITION |
@@ -165,6 +345,10 @@ class ClipEditCommand(QUndoCommand):
             with state_for(project).transaction(project, action_id=self.text(), dirty=dirty):
                 videos, audios, groups, sequence = copy.deepcopy(snapshot)
                 project.video_tracks, project.audio_tracks, project.av_track_groups = videos, audios, groups
+                if bindings is None:
+                    project.studio_state.pop('caption_bound_clip_ids', None)
+                else:
+                    project.studio_state['caption_bound_clip_ids'] = copy.deepcopy(bindings)
                 replace_runtime_sequence(project, sequence)
             if not state_for(project).has_subscribers and self.changed:
                 self.changed(before_sequence, copy.deepcopy(sequence_of(project)))
@@ -183,6 +367,9 @@ class ClipEditCommand(QUndoCommand):
                 page.timeline.selected_video_clip_id = ''
             if page.timeline.selected_segment_id not in ids:
                 page.timeline.selected_segment_id = ''
+            owner = next((t for t in project.video_tracks if any(c.id == page.timeline.selected_video_clip_id for c in t.clips)), None)
+            if owner:
+                page.timeline.selected_video_track_id = owner.id
             page.timeline.refresh_media_graph()
             target = min(max(0, int(page.timeline.playhead_ms if playhead is None else playhead)), timeline_duration_ms(project))
             page.timeline.set_playhead(target)
@@ -192,10 +379,10 @@ class ClipEditCommand(QUndoCommand):
                 page._seek(target / 1000.0)
 
     def redo(self):
-        self._apply(self.after, self.playhead_after)
+        self._apply(self.after, self.playhead_after, self.after_bindings)
 
     def undo(self):
-        self._apply(self.before, self.playhead_before)
+        self._apply(self.before, self.playhead_before, self.before_bindings)
 
 
 def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=None,

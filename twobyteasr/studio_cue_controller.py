@@ -1017,25 +1017,7 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return
-        if (getattr(self.page.timeline, 'selected_video_clip_id', '')
-                or not self.session.selected_cue_id):
-            self.page._ripple_video_to_playhead(edge)
-            return
-        sequence = sequence_of(project)
-        if not sequence.video_track_locked:
-            self.page._ripple_video_to_playhead(edge)
-            return
-        cue_id = self.session.selected_cue_id
-        if not cue_id:
-            return
-        cue = cue_by_id(project, cue_id)
-        playhead = self.page.timeline._snap_time(self.page.timeline.playhead_ms, cue.id)
-        if edge == "start":
-            start = max(0, min(playhead, cue.end_ms - MIN_CUE_DURATION_MS))
-            self.set_timing(cue.id, start, cue.end_ms)
-        else:
-            end = max(cue.start_ms + MIN_CUE_DURATION_MS, playhead)
-            self.set_timing(cue.id, cue.start_ms, end)
+        self.page._ripple_video_to_playhead(edge)
 
     def split_at(self, cue_id: str, split_ms: int) -> None:
         project = self.session.project

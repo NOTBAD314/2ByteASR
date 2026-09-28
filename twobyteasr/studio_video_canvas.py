@@ -871,6 +871,7 @@ class MpvCanvas(QFrame):
 
     def load(self, media_path: str, ass_path: str = "", *, start_seconds: float | None = None) -> None:
         self._clock_only = False
+        self._active_seek_trace = None
         self._media_path = media_path
         self._ass_path = ass_path
         self._video_display_size = (0, 0)
@@ -979,11 +980,14 @@ class MpvCanvas(QFrame):
             self.begin_seek_trace(display_seconds, source="media_rebind")
         if self._active_seek_trace is not None:
             self._active_seek_trace["decoder_target_seconds"] = target
+            self._active_seek_trace['requested_project_ms'] = int(project_ms)
+            self._tag_seek_project_domain(project_ms, target)
         self._trace_seek(
             "source_switch", project_target_s=display_seconds,
             mapped_media_target_s=target,
         )
-        snapshot = self._playback_clock.begin_seek(max(0, int(project_ms)))
+        clock_ms = max(0, int(project_ms)) if self._project_time_mapping_enabled else target * 1000
+        snapshot = self._playback_clock.begin_seek(clock_ms)
         self._eof_reached = False
         self._adopt_playback_snapshot(snapshot, emit=False)
         self.mark_seek_stage("T2_optimistic_playhead_visible")
@@ -1659,6 +1663,16 @@ class MpvCanvas(QFrame):
         if trace is not None:
             trace["visual_expectation"] = dict(expectation)
 
+    def _tag_seek_project_domain(self, project_ms, decoder_seconds):
+        trace = self._active_seek_trace
+        if trace is None:return
+        mapping = self._media_time_mapping.describe_seek(int(project_ms),
+            timeline_in_ms=self._project_timeline_in_ms, source_in_ms=self._project_source_in_ms,
+            playback_rate=self._project_playback_rate)
+        trace.update(project_time_ms=int(project_ms),source_media_time_ms=float(decoder_seconds)*1000,
+            time_mapping=mapping,video_stream_pts_ms=mapping['video_stream_pts_ms'],
+            audio_stream_pts_ms=mapping['audio_stream_pts_ms'])
+
     def mark_seek_stage(self, stage: str, **fields: object) -> None:
         trace = self._active_seek_trace
         if trace is None:
@@ -1746,6 +1760,11 @@ class MpvCanvas(QFrame):
                 reason="eof_transition",
             )
 
+    def _offer_project_eof(self):
+        page = self._studio_page()
+        callback = getattr(page, '_handle_source_eof', None)
+        return bool(callback()) if callable(callback) else False
+
     def _visual_tick(self) -> None:
         now_ns = self._tick_clock.nsecsElapsed()
         if self._last_visual_tick_ns:
@@ -1765,7 +1784,8 @@ class MpvCanvas(QFrame):
         )
         seconds = self._clamp_position(snapshot.presentation_media_ms / 1000.0)
         if self._duration > 0.0 and seconds >= self._duration:
-            self._set_eof(True)
+            if not self._offer_project_eof():
+                self._set_eof(True)
             return
         self.position_changed.emit(seconds)
 
@@ -1780,6 +1800,9 @@ class MpvCanvas(QFrame):
         if not callable(get_observation):return
         observation=get_observation()
         if observation.get('position') is None:return
+        properties = getattr(self.controller, 'observed_properties', lambda: {})()
+        if properties.get('eof-reached') and self._offer_project_eof():
+            return
         previous=self._playback_clock.snapshot()
         sequence=int(observation.get('actor_sequence',0))
         generation=int(observation.get('source_generation',0))
@@ -1797,6 +1820,11 @@ class MpvCanvas(QFrame):
             self._adopt_playback_snapshot(snapshot,emit=False)
 
     def _reconcile_position(self) -> None:
+        if self._eof_reached and self._paused:
+            # Keep the terminal project anchor until an explicit seek/play.
+            # A delayed decoder pause sample may still point at its last
+            # frame (e.g. 24.967s) and must not clear the 25.000s project EOF.
+            return
         if self._clock_only:
             return
         # Audio-only projects have no meaningful mpv frame clock. Keep mpv's
@@ -1953,7 +1981,8 @@ class MpvCanvas(QFrame):
             actual = self._clamp_position(float(value or 0.0))
             at_end = self._duration > 0.0 and actual >= self._duration - 0.001
             if eof_reached or (at_end and (paused or idle_active)):
-                self._set_eof(True)
+                if not self._offer_project_eof():
+                    self._set_eof(True)
                 return
             self._eof_reached = False
             position_metadata = getattr(self.controller, "observed_position", None)
@@ -2305,6 +2334,9 @@ class MpvCanvas(QFrame):
             self.begin_seek_trace(display_seconds, source="direct")
         if self._active_seek_trace is not None:
             self._active_seek_trace["decoder_target_seconds"] = target
+            if project_ms is not None:
+                self._active_seek_trace['requested_project_ms'] = int(project_ms)
+                self._tag_seek_project_domain(project_ms, target)
         snapshot = self._playback_clock.begin_seek(clock_ms)
         self._sync_timer.start(16)
         self._eof_reached = False

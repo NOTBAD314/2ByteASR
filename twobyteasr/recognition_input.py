@@ -171,11 +171,11 @@ def project_recognized_cues(project, *, domain):
     Instance IDs take precedence over source ranges, so a repeated source is
     never multiplied merely because it appears twice in the captured edit.
     """
-    from .studio_edit_sequence import sequence_of
+    from .studio_edit_sequence import caption_projection_sequence
     info = project.generation_metadata.get("timeline_recognition")
     if not info:
         return None
-    current = sequence_of(project)
+    current = caption_projection_sequence(project)
     previous = info["sequence"].get("segments", [])
     fields = ("id", "source_path", "source_in_ms", "source_out_ms", "timeline_in_ms", "timeline_out_ms")
     same_mapping = [tuple(getattr(s,k) for k in fields) for s in current.segments] == [

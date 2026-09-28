@@ -258,8 +258,8 @@ def _overlay_project():
     return project
 
 
-def test_v2_clip_drag_onto_primary_lane_requests_track_swap():
-    """四十八轮：拖片段到主轨泳道=V1/V2 层级对调（不再序列覆写插入）。"""
+def test_v2_clip_drag_onto_primary_lane_reassigns_clip():
+    """Multi-source V1 accepts a clip move without swapping entire lanes."""
 
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QMouseEvent
@@ -302,8 +302,8 @@ def test_v2_clip_drag_onto_primary_lane_requests_track_swap():
     mouse(QMouseEvent.Type.MouseMove, clip_x, lane_v1.center().y())
     mouse(QMouseEvent.Type.MouseButtonRelease, clip_x, lane_v1.center().y())
 
-    assert swaps == [("V2", "V1")]
-    assert reassigns == []
+    assert swaps == []
+    assert reassigns == [("V2", "V1", v2_clip.id, v2_clip.timeline_in_ms)]
     # 片段仍留在 V2（交换的是层级，不是片段位置）。
     assert len(project.video_tracks[1].clips) == 1
 

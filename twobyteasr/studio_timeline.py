@@ -2982,20 +2982,26 @@ class WaveformTimeline(QWidget):
             self.selection_changed.emit(set())
             self.segment_selection_changed.emit(set())
             if clip is None:
-                from .studio_clip_edit import lane_gap
+                from .studio_clip_edit import lane_gap, video_track_locked
+                track = next(t for t in self.project.video_tracks if t.id == track_id)
+                if video_track_locked(self.project, track):
+                    self.selected_gap = None
+                    self.edit_blocked.emit(f'{track_id} 轨道已锁定，请先解锁')
+                    self.update()
+                    return
                 gap = lane_gap(self.project, track_id, click_ms)
                 self.selected_gap = (track_id, *gap) if gap and self.tool_mode == 'selection' else None
                 if self.selected_gap:
                     self.edit_blocked.emit(f'已选择 {track_id} 空白：Delete 闭合此轨及关联音频；其他轨道保持原位')
                 self.update()
                 return
-            if track_id == primary_id:
+            if self.tool_mode == 'selection':
                 modifiers = event.modifiers()
                 selected = {clip.id}
                 if modifiers & Qt.KeyboardModifier.ControlModifier:
                     selected = previous_selection ^ {clip.id}
                 elif modifiers & Qt.KeyboardModifier.ShiftModifier and previous_anchor:
-                    ordered = [s.id for s in sequence.segments]
+                    ordered = [c.id for c in next(t for t in self.project.video_tracks if t.id == track_id).clips]
                     if previous_anchor in ordered:
                         a, b = sorted((ordered.index(previous_anchor), ordered.index(clip.id)))
                         selected = previous_selection | set(ordered[a:b+1])
@@ -3429,18 +3435,8 @@ class WaveformTimeline(QWidget):
                         }
                         target_track = groups.get(audio_id, "")
                 if target_track:
-                    from .studio_media_pool import primary_video_track_id
-
-                    primary_now = primary_video_track_id(self.project) if self.project else ""
-                    if target_track == primary_now and str(drag["track_id"]) != primary_now:
-                        # 四十八轮：拖到主轨泳道=层级对调待定（agy 评审：整轨级
-                        # 联动反馈，不做"悄悄插入主轨时间轴"）。显示双泳道高亮+
-                        # 交界指示条；离开主轨泳道即取消。
-                        drag["swap_target_id"] = target_track
-                        drag["target_track_id"] = ""
-                    else:
-                        drag["target_track_id"] = target_track
-                        drag["swap_target_id"] = ""
+                    drag["target_track_id"] = target_track
+                    drag["swap_target_id"] = ""
             elif mode == "trim_left":
                 new_in = min(origin_out - 1, max(int(drag["min_in"]), origin_in + delta_ms))
                 drag["preview_in"] = new_in
@@ -3761,16 +3757,7 @@ class WaveformTimeline(QWidget):
                 )
             elif str(drag["mode"]) == "move":
                 source_track = str(drag["track_id"])
-                if drag.get("swap_target_id"):
-                    # 四十八轮：拖到主轨泳道松手=V1/V2 层级对调（可撤销）。
-                    # 片段本身留在原轨原位——交换的是两条轨的层级。
-                    self.video_track_swap_requested.emit(
-                        source_track, str(drag["swap_target_id"])
-                    )
-                elif (source_track == primary_video_track_id(self.project)
-                      and drag.get("target_track_id") and drag["target_track_id"] != source_track):
-                    self.video_segment_lift_requested.emit(str(drag["clip_id"]), str(drag["target_track_id"]))
-                elif str(drag.get("target_track_id") or "") and str(drag["target_track_id"]) != source_track:
+                if str(drag.get("target_track_id") or "") and str(drag["target_track_id"]) != source_track:
                     self.video_clip_reassign_committed.emit(
                         source_track, str(drag["target_track_id"]), str(drag["clip_id"]), int(drag["preview_in"])
                     )

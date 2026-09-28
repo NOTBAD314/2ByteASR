@@ -89,6 +89,16 @@ class DeleteTrackCommand(QUndoCommand):
             from .studio_media_pool import primary_video_track_id
             if primary_video_track_id(project) in videos and self.before_sequence.video_track_locked:
                 raise ValueError('视频轨道已锁定，请先解锁')
+            if kind == 'video' and clip_ids is None:
+                # Removing a video lane owns only its actual linked clips.
+                # An audio lane containing independent material must survive.
+                removed_ids = {c.id for t in project.video_tracks if t.id in videos for c in t.clips}
+                for sound in self.after['audio_tracks']:
+                    if sound.id in audios:
+                        independent = [c for c in sound.clips if c.linked_video_clip_id not in removed_ids]
+                        if independent:
+                            sound.clips = independent
+                            audios.remove(sound.id)
             if clip_ids is not None:
                 ids = set(clip_ids)
                 target = next(t for t in self.after['video_tracks'] if t.id == track_id)
@@ -234,8 +244,9 @@ def delete_current(page):
         delete_track(page,*header)
         return
     if timeline.hasFocus() and timeline.selected_segment_ids:
-        from .studio_media_pool import primary_video_track_id
-        delete_clips(page, primary_video_track_id(page.project), timeline.selected_segment_ids)
+        track = next((t for t in page.project.video_tracks if timeline.selected_segment_ids <= {c.id for c in t.clips}), None)
+        if track:
+            delete_clips(page, track.id, timeline.selected_segment_ids)
         return
     clip_id = str(getattr(timeline,'selected_video_clip_id','') or '')
     if timeline.hasFocus() and clip_id and not timeline.selected_segment_ids:

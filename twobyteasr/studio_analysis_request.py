@@ -69,6 +69,9 @@ def retain_worker(page, worker):
 
 
 def cancel_analysis(page):
+    player = getattr(page, '_autocut_player', None)
+    if player is not None:
+        player.stop()
     for kind in ("highlight", "autocut"):
         cancel_request(page, kind)
     page._autocut_preview_request = None

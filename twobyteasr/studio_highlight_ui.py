@@ -412,6 +412,8 @@ class HighlightAssistantPanel(QWidget):
     # 四十四轮：自动剪口播气口（min_silence_s, padding_s / timeline ranges）。
     autocut_detect_requested = Signal(float, float)
     autocut_apply_requested = Signal(object)
+    autocut_cancel_requested = Signal()
+    autocut_preview_requested = Signal(int, int)
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
@@ -561,40 +563,84 @@ class HighlightAssistantPanel(QWidget):
         config_body_layout.addWidget(setup)
 
         # 四十四轮：自动剪口播气口——长静音（气口）检出+波纹删除（可撤销）。
-        autocut = QGroupBox("自动剪口播气口")
+        autocut = QGroupBox("压缩口播停顿")
         autocut_form = QFormLayout(autocut)
+        self.autocut_mode = QComboBox()
+        self.autocut_mode.addItem('智能口播 · 本地人声检测', 'smart')
+        self.autocut_mode.addItem('仅静音 · 低音量检测', 'silence')
+        autocut_form.addRow('检测方式', self.autocut_mode)
+        self.autocut_audio_track = QComboBox()
+        self.autocut_audio_track.addItem('当前可听音轨混音（保护所有人声）', '')
+        autocut_form.addRow('分析音轨', self.autocut_audio_track)
+        self.autocut_preset = QComboBox()
+        for label, values in [('自然',(1.,.2)),('保守',(1.8,.3)),('紧凑',(.7,.15))]:
+            self.autocut_preset.addItem(label, values)
+        autocut_form.addRow('停顿节奏',self.autocut_preset)
+        advanced_toggle = QToolButton()
+        advanced_toggle.setText('调整停顿时长与保护量')
+        advanced_toggle.setCheckable(True)
+        autocut_form.addRow(advanced_toggle)
+        advanced = QWidget()
+        advanced_form = QFormLayout(advanced)
+        advanced_form.setContentsMargins(0,0,0,0)
+        autocut_form.addRow(advanced)
+        advanced.hide()
+        advanced_toggle.toggled.connect(advanced.setVisible)
         self.autocut_min_silence = QDoubleSpinBox()
-        self.autocut_min_silence.setRange(1.0, 60.0)
+        self.autocut_min_silence.setRange(0.5, 60.0)
         self.autocut_min_silence.setDecimals(1)
-        self.autocut_min_silence.setValue(5.0)
+        self.autocut_min_silence.setValue(1.0)
         self.autocut_min_silence.setSuffix(" 秒")
-        self.autocut_min_silence.setToolTip("静音/低音量持续超过该时长才算气口")
-        autocut_form.addRow("静音时长 ≥", self.autocut_min_silence)
+        self.autocut_min_silence.setToolTip("没有检测到人声的连续停顿至少达到此时长才成为候选")
+        advanced_form.addRow("停顿时长 ≥", self.autocut_min_silence)
         self.autocut_padding = QDoubleSpinBox()
         self.autocut_padding.setRange(0.1, 3.0)
         self.autocut_padding.setDecimals(2)
-        self.autocut_padding.setValue(0.35)
+        self.autocut_padding.setValue(0.20)
         self.autocut_padding.setSuffix(" 秒")
         self.autocut_padding.setToolTip("每个气口两侧保留的呼吸余量")
-        autocut_form.addRow("两侧保留", self.autocut_padding)
-        self.autocut_detect_button = QPushButton("检测静音气口")
+        advanced_form.addRow("每侧各保留", self.autocut_padding)
+        self.autocut_preset.currentIndexChanged.connect(lambda _: (
+            self.autocut_min_silence.setValue(self.autocut_preset.currentData()[0]),
+            self.autocut_padding.setValue(self.autocut_preset.currentData()[1])))
+        self.autocut_detect_button = QPushButton("检测停顿")
         self.autocut_detect_button.setObjectName("studioButton")
         self.autocut_detect_button.clicked.connect(self._autocut_detect_clicked)
-        self.autocut_apply_button = QPushButton("应用剪切")
+        self.autocut_apply_button = QPushButton("应用已勾选停顿")
         self.autocut_apply_button.setObjectName("studioPrimary")
         self.autocut_apply_button.hide()
         self.autocut_apply_button.clicked.connect(self._autocut_apply_clicked)
         autocut_buttons = QHBoxLayout()
         autocut_buttons.addWidget(self.autocut_detect_button, 1)
         autocut_buttons.addWidget(self.autocut_apply_button, 1)
+        self.autocut_cancel_button = QPushButton('取消检测')
+        self.autocut_cancel_button.hide()
+        self.autocut_cancel_button.clicked.connect(self.autocut_cancel_requested.emit)
+        autocut_buttons.addWidget(self.autocut_cancel_button)
         autocut_form.addRow("", autocut_buttons)
-        self.autocut_status = QLabel("检出长静音后波纹删除，字幕同步位移；Ctrl+Z 可撤销。")
+        self.autocut_status = QLabel("本地分析当前时间轴；背景声音可保留。先查看/试听候选，再一次应用；Ctrl+Z 撤销整批。混合音轨中的游戏台词同样保护。")
         self.autocut_status.setObjectName("contextEmpty")
         self.autocut_status.setWordWrap(True)
         autocut_form.addRow("", self.autocut_status)
-        config_body_layout.addWidget(autocut)
+        self.autocut_results = QListWidget()
+        self.autocut_results.setMinimumHeight(110)
+        self.autocut_results.setMaximumHeight(210)
+        self.autocut_results.hide()
+        self.autocut_results.itemChanged.connect(self._autocut_selection_changed)
+        autocut_form.addRow(self.autocut_results)
+        self.autocut_review_controls = QWidget()
+        review_buttons = QHBoxLayout(self.autocut_review_controls)
+        review_buttons.setContentsMargins(0,0,0,0)
+        for label, callback in [('全选',lambda:self._autocut_select_all(True)),
+                                 ('全不选',lambda:self._autocut_select_all(False)),
+                                 ('试听当前剪口',self._autocut_preview_clicked)]:
+            button=QPushButton(label);button.clicked.connect(callback);review_buttons.addWidget(button)
+        self.autocut_review_controls.hide()
+        autocut_form.addRow(self.autocut_review_controls)
         self._autocut_ranges: list[tuple[int, int]] = []
         layout.addWidget(self.config_body)
+        # Audio pause detection remains available without captions/danmaku.
+        layout.addWidget(autocut)
         self.config_toggle.toggled.connect(self._toggle_config)
         self._restore_ai_selection()
 
@@ -708,7 +754,7 @@ class HighlightAssistantPanel(QWidget):
         )
 
     def _autocut_apply_clicked(self) -> None:
-        ranges = list(self._autocut_ranges)
+        ranges = self._autocut_selected_ranges()
         if not ranges:
             return
         self.autocut_apply_requested.emit(ranges)
@@ -716,26 +762,71 @@ class HighlightAssistantPanel(QWidget):
     def set_autocut_busy(self, busy: bool, note: str = "") -> None:
         self.autocut_detect_button.setEnabled(not busy)
         self.autocut_apply_button.setEnabled(not busy)
+        self.autocut_cancel_button.setVisible(busy)
+        for control in (self.autocut_mode,self.autocut_preset,self.autocut_audio_track,self.autocut_min_silence,self.autocut_padding):
+            control.setEnabled(not busy)
         if note:
             self.autocut_status.setText(note)
 
-    def show_autocut_preview(self, ranges_ms, total_ms: int, timeline_ms: int) -> None:
+    def show_autocut_preview(self, ranges_ms, total_ms: int, timeline_ms: int, *, analysis=None) -> None:
         self._autocut_ranges = [(int(a), int(b)) for a, b in ranges_ms]
+        self._autocut_timeline_ms=timeline_ms
+        self._autocut_analysis=analysis or {}
+        self.autocut_results.blockSignals(True)
+        self.autocut_results.clear()
+        for index,(a,b) in enumerate(self._autocut_ranges):
+            detail=(analysis or {}).get('candidates',[])
+            reason=detail[index].get('reason','停顿候选') if index<len(detail) else '停顿候选'
+            confidence=detail[index].get('confidence','请试听') if index<len(detail) else '请试听'
+            item=QListWidgetItem(f'{a/1000:.2f}–{b/1000:.2f}s · 删除 {(b-a)/1000:.2f}s\n{confidence}')
+            item.setData(Qt.ItemDataRole.UserRole,(a,b))
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            item.setCheckState(Qt.CheckState.Checked)
+            item.setToolTip(reason+'\n'+confidence)
+            self.autocut_results.addItem(item)
+        self.autocut_results.blockSignals(False)
+        self.autocut_results.setVisible(bool(self._autocut_ranges))
+        self.autocut_review_controls.setVisible(bool(self._autocut_ranges))
         if not self._autocut_ranges:
-            self.autocut_status.setText("没有检出符合阈值的静音气口。")
+            self.autocut_status.setText((analysis or {}).get('diagnostic','没有检出符合阈值的停顿。'))
             self.autocut_apply_button.hide()
             return
-        preview = "、".join(f"{a / 1000:.0f}–{b / 1000:.0f}s" for a, b in self._autocut_ranges[:4])
-        more = f" 等 {len(self._autocut_ranges)} 段" if len(self._autocut_ranges) > 4 else ""
-        percent = total_ms * 100.0 / max(1, timeline_ms)
-        self.autocut_status.setText(
-            f"检出 {len(self._autocut_ranges)} 个气口，将剪除 {total_ms / 1000:.1f} 秒"
-            f"（约 {percent:.0f}% 片长）：{preview}{more}"
-        )
+        self.autocut_results.setCurrentRow(0)
+        self._autocut_selection_changed()
         self.autocut_apply_button.show()
+
+    def _autocut_selected_ranges(self):
+        return [tuple(self.autocut_results.item(i).data(Qt.ItemDataRole.UserRole))
+                for i in range(self.autocut_results.count()) if self.autocut_results.item(i).checkState()==Qt.CheckState.Checked]
+
+    def _autocut_selection_changed(self, *_):
+        ranges=self._autocut_selected_ranges()
+        removed=sum(b-a for a,b in ranges)
+        total=getattr(self,'_autocut_timeline_ms',0)
+        analysis=getattr(self,'_autocut_analysis',{})
+        predicted=max(analysis.get('fixed_end_ms',0),analysis.get('editable_end_ms',total)-removed)
+        self.autocut_status.setText(f'检测完成，尚未应用：{len(self._autocut_ranges)} 处候选，已勾选 {len(ranges)} 处；'
+            f'预计删除剪辑区间 {removed/1000:.2f} 秒，应用后时间轴 {max(0,predicted)/1000:.2f} 秒。')
+        self.autocut_apply_button.setEnabled(bool(ranges))
+
+    def _autocut_select_all(self, selected):
+        self.autocut_results.blockSignals(True)
+        for i in range(self.autocut_results.count()):
+            self.autocut_results.item(i).setCheckState(Qt.CheckState.Checked if selected else Qt.CheckState.Unchecked)
+        self.autocut_results.blockSignals(False)
+        self._autocut_selection_changed()
+
+    def _autocut_preview_clicked(self):
+        item=self.autocut_results.currentItem()
+        if item:
+            a,b=item.data(Qt.ItemDataRole.UserRole)
+            self.autocut_preview_requested.emit(a,b)
 
     def show_autocut_result(self, note: str) -> None:
         self._autocut_ranges = []
+        self.autocut_results.clear()
+        self.autocut_results.hide()
+        self.autocut_review_controls.hide()
         self.autocut_apply_button.hide()
         self.autocut_status.setText(note)
 
@@ -781,11 +872,20 @@ class HighlightAssistantPanel(QWidget):
     def _refresh_skill(self) -> None:
         skill = HighlightSkillAdapter.discover()
         if skill.found:
-            self.skill_label.setText("分析规则：已接入外部直播切片经验库")
+            self.skill_label.setText("发现本地切片规则；是否采用以切片分析结果为准。口播停顿使用本地音频检测。")
         else:
-            self.skill_label.setText("分析规则：使用内置直播切片经验")
+            self.skill_label.setText("切片分析使用内置规则；口播停顿使用本地音频检测。")
 
     def set_project_status(self, project: SubtitleProject | None, danmaku_path: str = "") -> None:
+        previous = self.autocut_audio_track.currentData()
+        self.autocut_audio_track.blockSignals(True)
+        self.autocut_audio_track.clear()
+        self.autocut_audio_track.addItem('当前可听音轨混音（保护所有人声）','')
+        for track in (project.audio_tracks if project else []):
+            self.autocut_audio_track.addItem(f'{track.id} · {track.name or "音轨"}',track.id)
+        index=self.autocut_audio_track.findData(previous)
+        self.autocut_audio_track.setCurrentIndex(max(0,index))
+        self.autocut_audio_track.blockSignals(False)
         self._project = project
         self._danmaku_path = str(danmaku_path or "")
         if project is None:

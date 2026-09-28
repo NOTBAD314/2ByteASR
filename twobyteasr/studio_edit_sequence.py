@@ -742,6 +742,28 @@ def source_cue_id_of(cue_id: str) -> str:
     return text.split(CUE_DERIVATION_MARK, 1)[0] if CUE_DERIVATION_MARK in text else text
 
 
+def caption_projection_sequence(project):
+    """Legacy V1 ownership plus explicitly moved instances, never lane overlap."""
+    sequence = sequence_of(project)
+    bound = set(project.studio_state.get('caption_bound_clip_ids', []))
+    if not bound:
+        return sequence
+    present = {s.id for s in sequence.segments}
+    assets = {a.asset_id: a for a in project.media_pool}
+    extra = [VideoSegment(c.id, assets[c.asset_id].canonical_source,
+        c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms)
+        for track in project.video_tracks for c in track.clips
+        if c.id not in present and c.asset_id in assets and
+        (c.id in bound or bound.intersection(sequence.segment_lineage.get(c.id, [])))]
+    if not extra:
+        return sequence
+    sequence = copy.deepcopy(sequence)
+    sequence.segments.extend(extra)
+    sequence.segments.sort(key=lambda s: (s.timeline_in_ms, s.id))
+    sequence.empty_timeline = False
+    return sequence
+
+
 def projected_cues(
     project: SubtitleProject,
     *,
@@ -761,7 +783,7 @@ def projected_cues(
     recognized = project_recognized_cues(project, domain=domain)
     if recognized is not None:
         return recognized
-    sequence = sequence_of(project)
+    sequence = caption_projection_sequence(project)
     from .studio_project import _normalized_media_source
     cue_source = _normalized_media_source(project.media.path)
     if sequence.empty_timeline:
@@ -808,7 +830,7 @@ def map_timing_to_source(
     源 cue 完整落在单个段内（未被裁边）时按段偏移平移；跨界/被裁边的
     cue 的源计时保持不变（剪辑模式下拖动边界手势对源数据不做半吊子改写）。
     """
-    sequence = sequence_of(project)
+    sequence = caption_projection_sequence(project)
     info = project.generation_metadata.get("timeline_recognition")
     if info:
         # Canonical cues in a recognition result use the captured edit clock.

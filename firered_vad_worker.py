@@ -25,6 +25,9 @@ def main() -> None:
     parser.add_argument("--wav", required=True)
     parser.add_argument("--model-dir", required=True)
     parser.add_argument("--output", required=True)
+    parser.add_argument('--progress-file')
+    parser.add_argument('--chunk-seconds', type=float, default=0)
+    parser.add_argument('--speech-padding-frames', type=int, default=8)
     args = parser.parse_args()
     root = Path(__file__).resolve().parent
     if root.name == "workers":
@@ -45,12 +48,38 @@ def main() -> None:
         max_speech_frame=2000,
         min_silence_frame=12,
         merge_silence_frame=3,
-        extend_speech_frame=8,
+        extend_speech_frame=max(0, args.speech_padding_frames),
         chunk_max_frame=30000,
     )
     started = time.perf_counter()
     model = FireRedVad.from_pretrained(args.model_dir, config)
-    result, _ = model.detect(args.wav)
+    if args.chunk_seconds > 0:
+        import wave
+        import numpy as np
+        import torch
+        torch.set_num_threads(min(4, os.cpu_count() or 1))
+        timestamps = []
+        with wave.open(args.wav, 'rb') as wav:
+            if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (16000, 1, 2):
+                raise ValueError('Expected 16 kHz mono PCM16 WAV')
+            total = wav.getnframes()
+            step = max(16000, round(args.chunk_seconds * 16000))
+            for position in range(0, total, step):
+                # Context overlaps chunk boundaries; merged below by caller.
+                lo, hi = max(0, position - 8000), min(total, position + step + 8000)
+                wav.setpos(lo)
+                audio = np.frombuffer(wav.readframes(hi-lo), dtype='<i2').copy()
+                with torch.inference_mode():
+                    chunk, _ = model.detect(audio)
+                timestamps.extend((max(position/16000, a+lo/16000), min((position+step)/16000, b+lo/16000))
+                                  for a,b in chunk.get('timestamps', [])
+                                  if b+lo/16000 > position/16000 and a+lo/16000 < (position+step)/16000)
+                if args.progress_file:
+                    _atomic_write(Path(args.progress_file), {'processed_seconds': min(total,position+step)/16000,
+                        'total_seconds':total/16000, 'stage':'voice_activity'})
+        result = {'timestamps': timestamps}
+    else:
+        result, _ = model.detect(args.wav)
     regions = [
         {"start": max(0.0, float(start)), "end": max(float(start), float(end))}
         for start, end in result.get("timestamps", [])

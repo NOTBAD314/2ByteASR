@@ -1042,6 +1042,8 @@ class StudioWorkspaceBuilder:
         # 四十四轮：自动剪口播气口。
         page.highlight_panel.autocut_detect_requested.connect(page._detect_autocut_silence)
         page.highlight_panel.autocut_apply_requested.connect(page._apply_autocut)
+        page.highlight_panel.autocut_cancel_requested.connect(page._cancel_autocut)
+        page.highlight_panel.autocut_preview_requested.connect(page._preview_autocut_seam)
         page.timeline.text_edit_committed.connect(page._timeline_text_edited)
         page.waveform_toggle.toggled.connect(page.timeline.set_waveform_visible)
         timeline_layout.addWidget(page.timeline, 1)

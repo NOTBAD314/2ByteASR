@@ -21,12 +21,23 @@ def track_gain_db(project, track_id):
         return 0.
 
 
+def audio_track_locked(project, track_id):
+    key = audio_track_id(project, track_id)
+    if any(t.locked for t in project.audio_tracks if t.id == key):
+        return True
+    from .studio_clip_edit import video_track_locked
+    owners = {g.video_track_id for g in project.av_track_groups if g.linked and g.audio_track_id == key}
+    return any(video_track_locked(project, t) for t in project.video_tracks if t.id in owners)
+
+
 def gain_amplitude(db):
     value = float(db)
     return 10. ** (max(MIN_GAIN_DB, min(MAX_GAIN_DB, value)) / 20.) if math.isfinite(value) else 1.
 
 
 def gain_command(project, track_id, value):
+    if audio_track_locked(project, track_id):
+        raise ValueError('音轨或关联视频轨已锁定，请先解锁')
     from PySide6.QtGui import QUndoCommand
     from .studio_runtime_state import DirtyDomain, state_for
 
@@ -69,6 +80,9 @@ def show_track_gain(page, track_id=""):
     if selected not in {track.id for track in project.audio_tracks}:
         page.save_state.setText('请先选择要调整音量的 A 波形行；该视频没有关联音频轨')
         return
+    if audio_track_locked(project, selected):
+        page.save_state.setText('音轨或关联视频轨已锁定，请先解锁')
+        return
     class GainDialog(SpringDialog):
         def done(self, result):
             # Cancel restores the sound immediately, before the exit fade.
@@ -85,6 +99,8 @@ def show_track_gain(page, track_id=""):
     form = QFormLayout(); surface.body_layout.addLayout(form)
     tracks = StudioComboBox(); tracks.setObjectName("gainTrack")
     for track in project.audio_tracks:
+        if audio_track_locked(project, track.id):
+            continue
         label = f"{track.id} · {track.name}" if track.name and track.name != track.id else f"{track.id} 音轨"
         tracks.addItem(label, track.id)
     tracks.setCurrentIndex(max(0, tracks.findData(selected)))
@@ -117,7 +133,12 @@ def show_track_gain(page, track_id=""):
         key = str(tracks.currentData())
         page._gain_preview_values = {}
         if page.project is project and gain.value() != track_gain_db(project, key):
-            page.undo_stack.push(gain_command(project, key, gain.value()))
+            try:
+                page.undo_stack.push(gain_command(project, key, gain.value()))
+            except ValueError as exc:
+                page.save_state.setText(str(exc))
+                dialog.reject()
+                return
         dialog.accept()
     def restore(_result):
         gain._cancel_scrub()

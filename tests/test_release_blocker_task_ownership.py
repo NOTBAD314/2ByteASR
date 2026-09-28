@@ -38,6 +38,8 @@ class Panel:
     def __init__(self):
         self.events = []
         self.cancel_button = SimpleNamespace(setEnabled=lambda v: None)
+        self.autocut_mode = SimpleNamespace(currentData=lambda: 'smart')
+        self.autocut_audio_track = SimpleNamespace(currentData=lambda: '')
         self.status = SimpleNamespace(setText=lambda v: self.events.append(v))
     def __getattr__(self, name):
         return lambda *a, **k: self.events.append((name, a))
@@ -50,9 +52,13 @@ class Host(QObject, StudioEditAssemblyMixin, StudioVideoFlowMixin):
         self.highlight_panel = Panel()
         self.undo_stack = QUndoStack()
         self.runtime_settings = SimpleNamespace()
-        self.timeline = SimpleNamespace(update=lambda: None)
+        self.timeline = SimpleNamespace(update=lambda: None, playhead_ms=0, locked_speakers=set(),
+            selected_video_track_id='', selected_video_clip_id='', selected_segment_id='',
+            selected_segment_ids=set(), refresh_media_graph=lambda:None, set_playhead=lambda x:None)
+        self.save_state = SimpleNamespace(setText=lambda x:None)
         self._close_requested = False
     def _sequence_changed(self, *a): pass
+    def _seek(self, *a): pass
 
 @pytest.fixture
 def host(tmp_path, monkeypatch):
@@ -66,6 +72,7 @@ def host(tmp_path, monkeypatch):
     p = SubtitleProject(media=StudioMedia(path=str(media), duration_ms=60000), cues=[StudioCue("c", 1000, 2000, "原文")])
     p.validate()
     sequence_of(p).video_track_locked = False
+    p.video_tracks[0].locked = False
     h = Host(p)
     yield h
     for attr in ("_highlight_worker", "_autocut_worker"):
@@ -119,12 +126,12 @@ def test_autocut_late_result_cannot_offer_old_ranges(host, change):
 
 def test_autocut_preview_invalid_after_edit_or_repeated_apply(host):
     host._detect_autocut_silence(5, .3)
-    host._autocut_worker.complete([(3000, 8000)])
+    host._autocut_worker.complete({'candidates':[{'start_ms':3000,'end_ms':8000}], 'removed_ms':5000,'duration_ms':60000})
     razor_video_command(host.project, 10000).redo()
     host._apply_autocut([(3000, 8000)])
     assert host.undo_stack.count() == 0
     host._detect_autocut_silence(5, .3)
-    host._autocut_worker.complete([(3000, 8000)])
+    host._autocut_worker.complete({'candidates':[{'start_ms':3000,'end_ms':8000}], 'removed_ms':5000,'duration_ms':60000})
     host._apply_autocut([(3000, 8000)])
     assert host.undo_stack.count() == 1
     host._apply_autocut([(3000, 8000)])

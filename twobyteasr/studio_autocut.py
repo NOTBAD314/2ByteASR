@@ -45,7 +45,12 @@ def compute_silence_ranges_ms(
     threshold = max(1e-4, floor * 2.2, peak * 0.025)
     active = rms >= threshold
     if not np.any(active):
-        return [(0, int(duration_s * 1000))]
+        # Constant game ambience/music is not silence just because an
+        # adaptive threshold sits above every frame. Honor the same guards.
+        if peak > .003 or duration_s < max(.5,float(min_silence_s)):
+            return []
+        lo,hi=round(padding_s*1000),round((duration_s-padding_s)*1000)
+        return [(lo,hi)] if hi-lo >= 250 else []
 
     # 语音掩码两侧各补 ~0.18s，避免把词间短停顿当成气口起点。
     pad_frames = max(1, int(round(0.18 / (hop / sample_rate))))

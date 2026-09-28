@@ -20,6 +20,44 @@ class _CaptionFrameBridge(QObject):
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
+    def _finish_project_playback(self):
+        if self.video._eof_reached:
+            return
+        self.video.set_paused(True)
+        # Source duration can differ from the project end. Do not use the
+        # canvas' legacy _set_eof(), which reanchors to that source duration.
+        self.video._eof_reached = True
+        self._sync_play_button(True)
+
+    def _advance_project_boundary(self, boundary_ms):
+        end = timeline_duration_ms(self.project)
+        point = min(end, max(0, int(boundary_ms)))
+        if self._loop_enabled and self._loop_region_ms and point >= self._loop_region_ms[1]:
+            self._seek(self._loop_region_ms[0] / 1000.0)
+            self.video.set_paused(False)
+        elif point < end:
+            self._seek(point / 1000.0)
+            self.video.set_paused(False)
+        else:
+            self._finish_project_playback()
+            self._apply_project_playhead(end)
+
+    def _handle_source_eof(self):
+        """A decoder EOF belongs to the active clip, never the whole project."""
+        if self.project is None or getattr(self, '_close_requested', False):
+            return False
+        clock = self.video._playback_clock
+        observation = getattr(self.video.controller, 'observed_position', lambda: {})()
+        if clock.exact_seek_pending or (observation and int(observation.get('source_generation', -1)) != clock.generation):
+            return True  # ignore the previous load/seek's late EOF
+        if self.video._paused:
+            return True  # EOF must never override an explicit user pause
+        active = getattr(self, '_active_video_preview_clip_id', '')
+        clip = next((c for t in self.project.video_tracks for c in t.clips if c.id == active), None)
+        boundary = clip.timeline_out_ms if clip else timeline_duration_ms(self.project)
+        self._advance_project_boundary(boundary)
+        return True
+
     def _mapped_sequence_segment(self):
         from .studio_edit_sequence import segment_at
         sequence = sequence_of(self.project)
@@ -49,6 +87,8 @@ class StudioPlaybackFlowMixin:
 
     @measured('qt_position')
     def _position_changed(self, seconds: float, *, defer_follow: bool = False, _bypass_throttle: bool = False) -> None:
+        if getattr(self, '_loading_project_media', False):
+            return
         if getattr(self, "_defer_next_video_position_follow", False):
             defer_follow = True
             self._defer_next_video_position_follow = False
@@ -100,29 +140,8 @@ class StudioPlaybackFlowMixin:
                     if self.video.controller:
                         self.video.seek(current_segment.source_in_ms / 1000.0, accurate=True)
                     return
-                nxt = next((s for s in sequence.segments if current_segment is not None
-                            and s.timeline_in_ms >= current_segment.timeline_out_ms), None)
-                if nxt is not None:
-                    if self.video.controller:
-                        try:
-                            self._seek(current_segment.timeline_out_ms / 1000.0)
-                        except RuntimeError:
-                            pass
-                    return
-                # Past the last retained segment: the timeline has ended even
-                # though the source file would keep playing its deleted tail.
-                if (
-                    sequence.segments
-                    and self.video.controller
-                    and not bool(getattr(self.video, "_paused", True))
-                ):
-                    try:
-                        self.video.set_paused(True)
-                        self.video._set_eof(True)
-                        self._sync_play_button(True)
-                        self._apply_project_playhead(int(sequence.timeline_duration_ms))
-                    except RuntimeError:
-                        pass
+                if current_segment is not None and self.video.controller and not self.video._paused:
+                    self._advance_project_boundary(current_segment.timeline_out_ms)
                 return
             milliseconds = mapped.timeline_ms
         self._apply_project_playhead(milliseconds, defer_follow=defer_follow)
@@ -186,6 +205,10 @@ class StudioPlaybackFlowMixin:
 
     def _apply_project_playhead_frame(self, milliseconds: int, *, defer_follow: bool = False) -> None:
         milliseconds = max(0, int(milliseconds))
+        duration = timeline_duration_ms(self.project) if self.project else 0
+        if duration and milliseconds >= duration and not self.video._paused and not self._loop_enabled:
+            milliseconds = duration
+            self._finish_project_playback()
         # Queue the cursor's minimal damage before caption/list work. This
         # remains a consumer of PlaybackClock, with no presentation timer.
         self.timeline.set_playhead(milliseconds)
@@ -424,7 +447,11 @@ class StudioPlaybackFlowMixin:
         try:
             from .clip_time_mapper import ClipTimeTrace, record_clip_time_trace
 
-            preview = self._activate_multitrack_preview(timeline_ms)
+            self._explicit_project_seek = True
+            try:
+                preview = self._activate_multitrack_preview(timeline_ms)
+            finally:
+                self._explicit_project_seek = False
             source_seconds = seconds
             if preview is not None:
                 target, _switched = preview
@@ -646,7 +673,8 @@ class StudioPlaybackFlowMixin:
                 self._show_video_error("播放器已停止且自动恢复失败，请重新打开工程。")
             return
         try:
-            if self.video.at_eof:
+            duration = timeline_duration_ms(self.project) if self.project else 0
+            if self.video.at_eof and duration and int(self.timeline.playhead_ms) >= duration - 1:
                 # Timeline 0, not source 0: a head-trimmed sequence must
                 # restart at the first retained frame instead of the deleted
                 # head (which would immediately trigger the gap re-seek).
@@ -654,6 +682,8 @@ class StudioPlaybackFlowMixin:
                 self.video.set_paused(False)
                 self._sync_play_button(False)
                 return
+            if self.video.at_eof:
+                self._seek(self.timeline.playhead_ms / 1000.0)
             paused = bool(self.video.playback_position_snapshot().paused)
             self.video.set_paused(not paused)
             self._sync_play_button(not paused)
