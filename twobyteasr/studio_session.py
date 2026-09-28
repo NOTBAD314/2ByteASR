@@ -23,6 +23,10 @@ class StudioSession:
     # Transient presentation state, never serialized or used as an edit scope.
     active_cue_id: str = ""
     active_cue_ids: frozenset[str] = field(default_factory=frozenset)
+    # E's clock target is independent of manual selection and the editor lock.
+    playhead_target_id: str = ""
+    observed_playhead_target_id: str | None = None
+    preferred_subtitle_speaker: str = ""
     _cue_lookup: dict[str, StudioCue] = field(default_factory=dict)
     undo_stack: QUndoStack | None = None
     runtime: ProjectStateRuntime | None = None
@@ -38,6 +42,9 @@ class StudioSession:
         self.selected_cue_id = ""
         self.active_cue_id = ""
         self.active_cue_ids = frozenset()
+        self.playhead_target_id = ""
+        self.observed_playhead_target_id = None
+        self.preferred_subtitle_speaker = ""
         self._cue_lookup.clear()
         self.runtime = None
         if self.undo_stack is not None:

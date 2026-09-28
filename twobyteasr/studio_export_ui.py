@@ -685,16 +685,29 @@ class StudioExportWorkspace(QWidget):
         assets = {a.canonical_source for a in self.project.media_pool}
         stem = str(self.project.studio_state.get('project_name') or (self.project_path.stem if self.project_path else '字幕视频')) if len(assets) > 1 else Path(self.project.media.path).stem
         suffix = clean_affix(self._saved_export_preferences.get('suffix', self._settings.value('render/export_suffix', '')))
+        try:
+            affix_values = json.loads(str(self._settings.value('render/affixes_v1', '{}')))
+        except (ValueError, TypeError):
+            affix_values = {}
+        if not isinstance(affix_values, dict):
+            affix_values = {}
+        self._filename_source = str(self.project_path or self.project.media.path)
+        if affix_values.get('base_source') == self._filename_source:
+            stem = str(affix_values.get('base', stem))
         self.filename = field_width(QLineEdit(stem), "expanding", size="compact")
         self.filename.textChanged.connect(self._target_changed)
+        self.filename.editingFinished.connect(self._save_affix_preferences)
         form.addRow("文件名", self.filename)
         affixes = QHBoxLayout()
-        self.filename_prefix = QLineEdit(str(self._saved_export_preferences.get('prefix', '')))
-        self.filename_suffix = QLineEdit(suffix)
-        self.filename_prefix.setPlaceholderText('前缀，例如 [NOTBAD]')
-        self.filename_suffix.setPlaceholderText('后缀，可留空')
-        self.filename_prefix.textChanged.connect(self._target_changed)
-        self.filename_suffix.textChanged.connect(self._target_changed)
+        from .export_affix import ExportAffixCombo
+        self.filename_prefix = ExportAffixCombo(
+            str(affix_values.get('prefix', self._saved_export_preferences.get('prefix', ''))),
+            affix_values.get('prefix_history', []), '前缀，可留空')
+        self.filename_suffix = ExportAffixCombo(
+            str(affix_values.get('suffix', suffix)), affix_values.get('suffix_history', []), '后缀，可留空')
+        for widget in (self.filename_prefix, self.filename_suffix):
+            widget.currentTextChanged.connect(self._target_changed)
+            widget.confirmed.connect(self._save_affix_preferences)
         affixes.addWidget(self.filename_prefix); affixes.addWidget(self.filename_suffix)
         form.addRow('前后缀', affixes)
         self.complete_name_preview = QLabel()
@@ -894,7 +907,8 @@ class StudioExportWorkspace(QWidget):
         except (ValueError, PermissionError) as exc:
             self.subtitle_export_status.setText(str(exc))
             return
-        base_name = Path(self.project.media.path).stem
+        base_name = self.export_target().base_name
+        self._confirm_affixes()
         self.subtitle_export_button.setEnabled(False)
         self.subtitle_open_folder.hide()
         self.subtitle_copy_path.hide()
@@ -1622,6 +1636,7 @@ class StudioExportWorkspace(QWidget):
         self._target_changed()
 
     def _confirm_export_preferences(self):
+        self._confirm_affixes()
         values = {name: getattr(self,name).currentData() for name in (
             'extension','codec','encoder','quality','rate_control','resolution','fps','audio','audio_bitrate',
             'encoder_preset','profile','level','pixel_format','preset')}
@@ -1633,6 +1648,21 @@ class StudioExportWorkspace(QWidget):
         self._settings.setValue('render/last_export_directory', values['directory'])
         self._settings.setValue('render/preset', values['preset'])
         self._settings.sync()
+
+    def _save_affix_preferences(self):
+        values = dict(prefix=self.filename_prefix.currentText(), suffix=self.filename_suffix.currentText(),
+                      prefix_history=self.filename_prefix.history(), suffix_history=self.filename_suffix.history(),
+                      base=self.filename.text(), base_source=self._filename_source)
+        self._settings.setValue('render/affixes_v1', json.dumps(values, ensure_ascii=False))
+        self._settings.sync()
+
+    def _confirm_affixes(self):
+        self.filename_prefix.confirm()
+        self.filename_suffix.confirm()
+
+    def closeEvent(self, event):
+        self._confirm_affixes()
+        super().closeEvent(event)
 
     def _choose_directory(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "选择导出目录", self.directory.text())
@@ -2115,6 +2145,7 @@ class StudioExportWorkspace(QWidget):
         self._preview_volume_before_export = None
 
     def release_preview(self) -> None:
+        self._confirm_affixes()
         if not self._preview_widget or not self._preview_origin_layout or self._preview_origin_layout.indexOf(self._preview_widget) >= 0: return
         self.preview_host_layout.removeWidget(self._preview_widget); self.render_preview_layout.removeWidget(self._preview_widget)
         if self._preview_origin_cell is not None:
@@ -2130,6 +2161,7 @@ class StudioExportWorkspace(QWidget):
         self._preview_widget.show()
 
     def _back(self) -> None:
+        self._confirm_affixes()
         if self._running:
             self._cancel_export()
         try:

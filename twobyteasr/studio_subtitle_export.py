@@ -174,7 +174,10 @@ def export_subtitle_artifacts(
     project.validate()
     options.validate()
     target_dir = Path(directory)
-    stem = _speaker_filename(Path(str(base_name or "subtitles")).stem)
+    # The base is shared with video naming. Speaker-label normalization would
+    # replace intentional spaces and truncate a long confirmed affix/base.
+    from .export_preferences import output_basename
+    stem = output_basename(base_name or 'subtitles')
     artifacts: list[SubtitleExportArtifact] = []
     # 三十八轮：被隐藏的说话人轨不进成片/导出（编辑器内仍可见可改）。
     visible_cues = project.visible_cues()

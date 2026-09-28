@@ -18,7 +18,6 @@ REVIEW_METHODS = (
     "_adopt_model_text",
     "_adopt_review_candidate",
     "_advance_review_after_resolution",
-    "_apply_safe_fixes",
     "_confirm_current_review",
     "_exit_review",
     "_mark_review_resolved",
@@ -30,21 +29,17 @@ REVIEW_METHODS = (
     "_start_chunked_qc_scan",
     "_finish_chunked_qc_scan",
     "_refresh_review_summary_strip",
-    "_safe_fix_project_changed",
     "_set_continuous_review",
     "_set_review_mode",
     "_skip_current_review",
-    "_undo_safe_fixes",
     "_set_cue_filter",
     "_toggle_review_dock",
     "_show_filter_menu",
     "_activate_filter",
     "_jump_to_row",
     "_step_cue",
-    "_refresh_safe_fix_preview",
     "_focus_review_editor",
     "_refresh_current_review_context",
-    "_set_check_state",
 )
 
 HUB_METHODS = (
@@ -141,7 +136,7 @@ def test_review_behavior_mixin_structure_resolution_and_qobject_contract():
         if not name.startswith("__") and name not in REVIEW_METHODS
     }
     assert set(REVIEW_METHODS) <= set(StudioReviewMixin.__dict__)
-    assert isinstance(StudioReviewMixin.__dict__["_set_check_state"], staticmethod)
+    assert '_set_check_state' not in StudioReviewMixin.__dict__
 
     # MRO 守卫按意图断言：页面 → 行为 mixin（hub/review 在最前）→ Qt 基类。
     # 拆分继续插入新 flow mixin 时序列自然变化，不再钉死具体清单。

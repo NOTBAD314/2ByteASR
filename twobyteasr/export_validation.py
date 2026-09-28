@@ -151,7 +151,7 @@ def validate_output(ffmpeg, path, *, duration=None, fps=None, cancelled=None, pr
                 except (TypeError,ValueError):total_frames=round(float(duration or data['format'].get('duration') or 1)*rate)
                 frame=max(0,min(round(rate),total_frames-1))
                 command += ['-map','0:v:0','-vf',f'select=gte(n\\,{frame}),scale=640:-2,blackframe=amount=0:threshold=24,metadata=mode=select:key=lavfi.blackframe.pblack:value=95:function=less',
-                    '-frames:v','1','-c:v','mjpeg','-q:v','3','-update','1',str(preview_path)]
+                    '-frames:v','1','-c:v','mjpeg','-pix_fmt','yuvj420p','-q:v','3','-update','1',str(preview_path)]
             child=popen_hidden_subprocess(command,purpose='complete staged export decode',
                 stdout=subprocess.DEVNULL,stderr=stderr)
             try:

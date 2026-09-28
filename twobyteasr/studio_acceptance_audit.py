@@ -34,6 +34,15 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cue-affix-checks':
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        from .provider_service import ProviderService
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+        def deny_cue_audit_provider(*a, **kw):
+            raise RuntimeError('No provider calls authorized in cue/affix acceptance')
+        ProviderService.submit=deny_cue_audit_provider
     # Windowed frozen builds have no stderr. Keep a dedicated descriptor alive
     # for the process lifetime so native faults in an opt-in audit retain stacks.
     import faulthandler
@@ -47,7 +56,7 @@ def isolate_acceptance_settings() -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'multisource','workflow-fixes','release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks','multisource','workflow-fixes','release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -131,6 +140,12 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cue-affix-checks':
+        from .cue_affix_checks_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'multisource':
         from .studio_multisource_audit import start
         output = audit_directory()

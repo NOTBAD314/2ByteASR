@@ -727,7 +727,6 @@ class StudioWorkspaceBuilder:
         page.context_drawer.setIconSize(QSize(18, 18))
         page._context_tab_mode = ""
         page.context_drawer.addTab(self._scroll_context_panel(self._ai_panel()), QIcon(), "AI设计")
-        page.context_drawer.addTab(self._scroll_context_panel(self._checks_panel()), QIcon(), "检查")
         # 二十七轮（agy 复审）：样式面板内容随特效字幕模式伸缩，常驻细滚动条
         # 明示可滚——展开快速调整时不再像"布局截断"。
         style_scroll = self._scroll_context_panel(page._style_panel_p213())
@@ -747,10 +746,10 @@ class StudioWorkspaceBuilder:
         page.media_pool_tab_index = page.context_drawer.addTab(
             self._scroll_context_panel(page.media_pool_panel), QIcon(), "素材"
         )
-        for index, tip in enumerate(("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")):
+        for index, tip in enumerate(("AI设计", "样式", "视频", "剪辑助手", "素材")):
             page.context_drawer.setTabToolTip(index, tip)
         install_themed_tabs(page.context_drawer, [
-            ("fa5s.magic", "secondary"), ("fa5s.check-circle", "secondary"), ("fa5s.palette", "secondary"),
+            ("fa5s.magic", "secondary"), ("fa5s.palette", "secondary"),
             ("fa5s.expand-arrows-alt", "secondary"), ("fa5s.cut", "secondary"),
             ("fa5s.photo-video", "secondary"),
         ])
@@ -1850,138 +1849,6 @@ class StudioWorkspaceBuilder:
                 control.installEventFilter(page)
                 page._wheel_scroll_owners[control] = area
         return area
-
-    def _checks_panel(self) -> QWidget:
-        page = self.page
-        _icon = self._icon
-        panel = QWidget()
-        layout = QVBoxLayout(panel)
-        layout.setContentsMargins(14, 14, 14, 14)
-        layout.setSpacing(8)
-        heading = QLabel("检查")
-        heading.setObjectName("sectionTitle")
-        layout.addWidget(heading)
-        summary_card = QFrame()
-        summary_card.setObjectName("projectSummaryCollapsed")
-        summary_layout = QVBoxLayout(summary_card)
-        summary_layout.setContentsMargins(10, 7, 10, 8)
-        summary_layout.setSpacing(5)
-        summary_toggle = QToolButton()
-        summary_toggle.setObjectName("styleSectionHeader")
-        summary_toggle.setCheckable(True)
-        summary_toggle.setChecked(False)
-        summary_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        summary_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        summary_toggle.setText("项目摘要")
-        summary_layout.addWidget(summary_toggle)
-        summary_body = QWidget()
-        summary_body_layout = QVBoxLayout(summary_body)
-        summary_body_layout.setContentsMargins(0, 0, 0, 0)
-        summary_body_layout.setSpacing(4)
-        summary_body.hide()
-        page.check_fonts = QLabel("字体 · 等待项目")
-        page.check_timing = QLabel("时间轴 · 等待项目")
-        page.check_glossary = QLabel("术语 · 等待项目")
-        page.check_speakers = QLabel("说话人 · 等待项目")
-        for label in (
-            page.check_fonts,
-            page.check_timing,
-            page.check_glossary,
-            page.check_speakers,
-        ):
-            label.setWordWrap(True)
-            label.setObjectName("checkPass")
-            summary_body_layout.addWidget(label)
-        summary_layout.addWidget(summary_body)
-        summary_toggle.toggled.connect(summary_body.setVisible)
-        summary_toggle.toggled.connect(
-            lambda visible: summary_toggle.setArrowType(
-                Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
-            )
-        )
-
-        page.safe_fix_card, safe_fix_layout = page._context_card("安全自动修复")
-        safe_fix_row = QHBoxLayout()
-        page.safe_fix_summary = QLabel("当前没有确定性修复")
-        page.safe_fix_summary.setObjectName("contextValue")
-        page.safe_fix_summary.setWordWrap(True)
-        safe_fix_row.addWidget(page.safe_fix_summary, 1)
-        page.safe_fix_button = QPushButton("安全修复")
-        page.safe_fix_button.setObjectName("studioPrimary")
-        page.safe_fix_button.clicked.connect(page._apply_safe_fixes)
-        safe_fix_row.addWidget(page.safe_fix_button)
-        safe_fix_layout.addLayout(safe_fix_row)
-        safe_feedback_row = QHBoxLayout()
-        page.safe_fix_feedback = QLabel("")
-        page.safe_fix_feedback.setObjectName("cardMeta")
-        page.safe_fix_feedback.setWordWrap(True)
-        safe_feedback_row.addWidget(page.safe_fix_feedback, 1)
-        page.safe_fix_undo = QPushButton("撤销")
-        page.safe_fix_undo.setObjectName("studioButton")
-        page.safe_fix_undo.clicked.connect(page._undo_safe_fixes)
-        page.safe_fix_undo.hide()
-        safe_feedback_row.addWidget(page.safe_fix_undo)
-        safe_fix_layout.addLayout(safe_feedback_row)
-        page.safe_fix_card.hide()
-
-        review_card, review_layout = page._context_card("当前字幕 QC")
-        badge_row = QHBoxLayout()
-        page.review_risk_badge = QLabel("待检查")
-        page.review_risk_badge.setObjectName("checkWarning")
-        page.review_disagreement_badge = QLabel("单来源 无冲突证据")
-        page.review_disagreement_badge.setObjectName("checkPass")
-        badge_row.addWidget(page.review_risk_badge)
-        badge_row.addWidget(page.review_disagreement_badge)
-        badge_row.addStretch(1)
-        review_layout.addLayout(badge_row)
-        page.review_coverage_label = QLabel("MOSS —    FireRed —    Qwen3 —")
-        page.review_coverage_label.setObjectName("cardMeta")
-        page.review_coverage_label.setWordWrap(True)
-        review_layout.addWidget(page.review_coverage_label)
-        page.review_risk_label = QLabel("需要检查：选择字幕后显示原因")
-        page.review_evidence_label = QLabel("辅助证据：-")
-        page.review_evidence_label.setTextFormat(Qt.TextFormat.RichText)
-        page.review_current_label = QLabel("当前字幕：-")
-        page.review_context_label = QLabel("上下文：-")
-        page.review_context_label.hide()
-        context_toggle = QToolButton()
-        context_toggle.setObjectName("styleSectionHeader")
-        context_toggle.setCheckable(True)
-        context_toggle.setChecked(False)
-        context_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        context_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        context_toggle.setText("上下文")
-        context_toggle.toggled.connect(page.review_context_label.setVisible)
-        context_toggle.toggled.connect(
-            lambda visible: context_toggle.setArrowType(
-                Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow
-            )
-        )
-        page.review_shortcut_hint = QLabel("Enter 确认 · Space 重听 · ↑↓ 切换")
-        page.review_feedback = QLabel("")
-        for label in (page.review_risk_label, page.review_evidence_label, page.review_current_label, page.review_context_label, page.review_shortcut_hint, page.review_feedback):
-            label.setWordWrap(True)
-            label.setObjectName("contextValue")
-            review_layout.addWidget(label)
-        page.review_model_actions_widget = QWidget()
-        page.review_model_actions = QHBoxLayout(page.review_model_actions_widget)
-        page.review_model_actions.setContentsMargins(0, 0, 0, 0)
-        page.review_model_actions.setSpacing(5)
-        review_layout.insertWidget(
-            review_layout.indexOf(page.review_current_label),
-            page.review_model_actions_widget,
-        )
-        review_layout.insertWidget(review_layout.indexOf(page.review_context_label), context_toggle)
-        layout.addWidget(page.safe_fix_card)
-        layout.addWidget(review_card)
-        layout.addWidget(summary_card)
-        refresh = QPushButton("重新检查")
-        refresh.setObjectName("studioButton")
-        refresh.setIcon(_icon("fa5s.sync-alt"))
-        refresh.clicked.connect(page._refresh_checks)
-        layout.addWidget(refresh)
-        layout.addStretch(1)
-        return panel
 
     def _ai_panel(self) -> QWidget:
         page = self.page

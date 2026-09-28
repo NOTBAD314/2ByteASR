@@ -3898,6 +3898,8 @@ class WaveformTimeline(QWidget):
                 milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
                 self.playhead_ms = milliseconds
                 self.seek_requested.emit(milliseconds / 1000.0)
+                self.set_selected('')
+                self.selection_changed.emit(set())
             elif self.project:
                 start_ms = self._x_to_time(rect.left())
                 end_ms = self._x_to_time(rect.right())
@@ -3939,7 +3941,7 @@ class WaveformTimeline(QWidget):
                         )
                     )
                 self.selected_ids = selected
-                self.selected_id = next(iter(selected), self.selected_id)
+                self.selected_id = next(iter(sorted(selected)), '')
                 self.selection_scope = SelectionScope.explicit(
                     selected, self.selected_id
                 )

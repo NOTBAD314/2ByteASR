@@ -206,7 +206,7 @@ def test_priority_review_real_key_events_and_editor_focus_safety(tmp_path, monke
     page.deleteLater()
 
 
-def test_safe_fix_ui_applies_and_undoes_one_batch(tmp_path, monkeypatch):
+def test_removed_checks_page_does_not_implicitly_rewrite_project(tmp_path, monkeypatch):
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     project = SubtitleProject(
@@ -222,14 +222,11 @@ def test_safe_fix_ui_applies_and_undoes_one_batch(tmp_path, monkeypatch):
     # the event loop first; pump once before asserting on the safe-fix card.
     app.processEvents()
 
-    assert not page.safe_fix_card.isHidden()
-    assert "安全修复" in page.safe_fix_button.text()
-    page._apply_safe_fixes()
-    assert page.project.cues[0].text == "第一条 12！"
-    assert page.undo_stack.count() == 1
-    assert page.safe_fix_undo.isVisible() or not page.safe_fix_undo.isHidden()
-
-    page._undo_safe_fixes()
+    assert not hasattr(page, 'safe_fix_card')
+    assert not hasattr(page, '_apply_safe_fixes')
+    assert page.context_drawer.count() == 5
+    assert '检查' not in [page.context_drawer.tabToolTip(i) for i in range(5)]
+    assert page.undo_stack.count() == 0
     assert page.project.cues[0].text == "  第一条 １２！！  "
     page.close_page()
     page.deleteLater()

@@ -66,6 +66,13 @@ class StudioProjectFlowMixin:
 
         close_t0 = perf_counter()
         previous_path = str(self.project_path or "")
+        if getattr(self, '_canvas_editor', None) is not None:
+            self._cancel_canvas_inline_edit()
+        self._review_edit_lock = None
+        self._qc_scan_token = getattr(self, '_qc_scan_token', 0) + 1
+        scan = getattr(self, '_qc_scan_timer', None)
+        if scan is not None:
+            scan.stop()
         from .studio_analysis_request import cancel_analysis
         cancel_analysis(self)
         self._composition_keep_resynced = False

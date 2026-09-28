@@ -11,9 +11,9 @@ from PySide6.QtCore import QPoint, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLabel, QToolButton
 
 from .studio_cards import ReviewCandidateCard
-from .studio_commands import AdoptReviewCandidateCommand, ApplySafeFixesCommand
+from .studio_commands import AdoptReviewCandidateCommand
 from .studio_project import StudioCue
-from .studio_qc import QCResult, QCSeverity, build_safe_fix_plan, review_candidates
+from .studio_qc import QCResult, QCSeverity, review_candidates
 from .studio_review import (
     ReviewEvidenceAggregator,
     cached_qc_result,
@@ -94,177 +94,16 @@ class StudioReviewMixin:
         self.select_cue(cue.id)
         self._seek(cue.start_ms / 1000.0)
 
-    def _refresh_safe_fix_preview(self) -> None:
-        if not hasattr(self, "safe_fix_card") or not self.project:
-            return
-        plan = self._safe_fix_plan
-        total = int(getattr(plan, "total", 0) or 0)
-        if total:
-            counts = plan.counts
-            self.safe_fix_summary.setText(
-                f"安全修复 {total} 项\n"
-                f"{counts['text_format']} 文本格式 · "
-                f"{counts['timeline']} 时间轴 · "
-                f"{counts['duplicate_fragment']} 重复/碎片"
-            )
-            self.safe_fix_button.setText(f"安全修复 {total} 项")
-            self.safe_fix_button.setEnabled(True)
-        else:
-            self.safe_fix_summary.setText("当前没有可确定处理的问题")
-            self.safe_fix_button.setText("安全修复")
-            self.safe_fix_button.setEnabled(False)
-        self.safe_fix_card.setVisible(bool(total or self.safe_fix_feedback.text()))
 
     def _focus_review_editor(self) -> None:
         if self.selected_cue_id:
             self._begin_canvas_inline_edit()
 
     def _refresh_current_review_context(self, cue: StudioCue) -> None:
-        if not hasattr(self, "review_risk_label") or not self.project:
-            return
-        issues = cached_qc_result(self.project).for_cue(cue.id)
-        risk = cached_review_risks(self.project).get(cue.id, {})
-        review_items = risk.get("items", []) if isinstance(risk, dict) else []
-        typed_severity = str(risk.get("severity") or "") if isinstance(risk, dict) else ""
-        critical = typed_severity == "MUST_REVIEW" or any(issue.severity == QCSeverity.CRITICAL for issue in issues)
-        warning = typed_severity == "SUGGEST_REVIEW" or any(issue.severity == QCSeverity.WARNING for issue in issues)
-        level = "必须检查" if critical else "建议确认" if warning else "信息" if issues else "检查通过"
-        self.review_risk_badge.setText(level)
-        self.review_risk_badge.setObjectName(
-            "checkBlocking" if critical else "checkWarning" if issues else "checkPass"
-        )
-        self.review_risk_badge.style().unpolish(self.review_risk_badge)
-        self.review_risk_badge.style().polish(self.review_risk_badge)
-        if review_items:
-            lines = []
-            tooltip = []
-            for item in review_items[:3]:
-                label = str(item.get("label") or item.get("reason_code") or "").strip()
-                if label:
-                    lines.append(label)
-                speed = item.get("chars_per_sec") or item.get("reading_speed")
-                if speed is not None:
-                    lines.append(f"{float(speed):.1f} 字/秒")
-                duration = item.get("duration_ms") or item.get("cue_duration_ms")
-                if duration is not None:
-                    lines.append(f"{int(duration)}ms")
-                tooltip.append(f"[{item.get('reason_code')}] {item.get('description', '')}")
-                models = [str(value) for value in item.get("models", []) if str(value)]
-                if models:
-                    tooltip.append("涉及模型：" + " / ".join(models))
-                for evidence in item.get("evidence", []):
-                    if not isinstance(evidence, dict):
-                        continue
-                    detail = str(evidence.get("text") or "")
-                    confidence = evidence.get("confidence")
-                    if confidence is not None:
-                        detail = (detail + " · " if detail else "") + f"置信度 {float(confidence):.0%}"
-                    if detail and detail not in lines:
-                        lines.append(detail)
-                    tooltip.append(f"{evidence.get('label', '证据')}：{detail or '有来源记录'}")
-            self.review_risk_label.setText("\n".join(lines) if lines else "需要检查")
-            self.review_risk_label.setToolTip("\n".join(tooltip))
-        elif issues:
-            self.review_risk_label.setText("\n".join(issue.label for issue in issues[:5]))
-            self.review_risk_label.setToolTip("\n".join(issue.description for issue in issues))
-        else:
-            self.review_risk_label.setText("当前字幕未发现需要处理的问题")
-            self.review_risk_label.setToolTip("")
-        ordered = sorted(self.project.cues, key=lambda item: (item.start_ms, item.end_ms, item.id))
-        try:
-            index = ordered.index(cue)
-        except ValueError:
-            index = -1
-        context = []
-        if index > 0:
-            context.append("上一条：" + ordered[index - 1].text)
-        if 0 <= index < len(ordered) - 1:
-            context.append("下一条：" + ordered[index + 1].text)
-        self.review_context_label.setText("\n".join(context) if context else "无相邻字幕")
-        self.review_current_label.setText("当前字幕\n" + cue.text)
-        candidates = review_candidates(self.project, cue)
-        from .caption_arbitration import project_arbitration
-        decision = project_arbitration(self.project, cue)
-        self._review_candidates = candidates
-        aggregate = ReviewEvidenceAggregator().aggregate(self.project, cue)
-        self._review_evidence_aggregate = aggregate
-        if candidates:
-            if aggregate.speaker_only:
-                speaker_ids = sorted({
-                    str(row.get("speaker_id") or row.get("speaker") or "").strip()
-                    for row in aggregate.hypotheses
-                    if str(row.get("speaker_id") or row.get("speaker") or "").strip()
-                } | {str(cue.speaker_id or "").strip()})
-                speaker_text = " / ".join(item for item in speaker_ids if item) or "未标注"
-                chunks = [
-                    f"<b>文本：{html.escape(cue.text)}</b><br>"
-                    f"说话人候选：{html.escape(speaker_text)}"
-                ]
-            else:
-                unique_texts = {candidate.text for candidate in candidates}
-                if len(unique_texts) == 1:
-                    chunks = [f"<b>文本一致 ✓</b><br>{html.escape(next(iter(unique_texts)))}"]
-                    extras = []
-                    if aggregate.boundary_only:
-                        extras.append("Timing")
-                    if aggregate.speaker_only:
-                        extras.append("Speaker")
-                    if extras:
-                        chunks.append("Difference: " + " / ".join(extras))
-                else:
-                    chunks = [
-                        f"<b>{index} {html.escape(candidate.text)}</b><br>"
-                        f"{html.escape(' · '.join(candidate.sources))}"
-                        for index, candidate in enumerate(candidates[:6], 1)
-                    ]
-            chunks.append("选择理由：" + html.escape(decision['reason']))
-            if decision['accepted_spans'] and decision['reason'] != '用户手动确认':
-                chunks.append("片段共识建议：" + html.escape(decision['selected_text']))
-            self.review_evidence_label.setText("<br><br>".join(chunks))
-            coverage = format_model_evidence_coverage(aggregate.hypotheses)
-            if hasattr(self, "review_coverage_label"):
-                self.review_coverage_label.setText(f"{coverage['display']}\n{coverage['headline']}")
-            agreement = len(candidates) == 1 or aggregate.models_agree_text
-            if aggregate.boundary_only and not aggregate.requires_review:
-                badge_text = "✓ 文本一致 · 仅断句差异"
-            elif aggregate.speaker_only:
-                badge_text = "说话人候选不同"
-            elif agreement and coverage["single_source"]:
-                badge_text = "单来源 无冲突证据"
-            elif agreement:
-                badge_text = f"✓ {coverage['headline']}"
-            else:
-                badge_text = "多模型文本冲突"
-            self.review_disagreement_badge.setText(badge_text)
-            self.review_disagreement_badge.setObjectName(
-                "checkPass" if agreement and not aggregate.requires_review else "checkWarning"
-            )
-        else:
-            coverage = format_model_evidence_coverage(())
-            if hasattr(self, "review_coverage_label"):
-                self.review_coverage_label.setText(f"{coverage['display']}\n{coverage['headline']}")
-            self.review_evidence_label.setText("当前没有需要展示的独立模型证据")
-            self.review_disagreement_badge.setText("无模型对比")
-            self.review_disagreement_badge.setObjectName("checkPass")
-        self.review_disagreement_badge.style().unpolish(self.review_disagreement_badge)
-        self.review_disagreement_badge.style().polish(self.review_disagreement_badge)
-        while self.review_model_actions.count():
-            item = self.review_model_actions.takeAt(0)
-            widget = item.widget()
-            if widget is not None:
-                widget.deleteLater()
-        self.review_model_actions_widget.hide()
-        self._refresh_review_summary_strip()
-
-    @staticmethod
-    def _set_check_state(label: QLabel, state: str, text: str) -> None:
-        icon = {"pass": "✓", "warning": "⚠", "blocking": "×"}[state]
-        label.setText(f"{icon}  {text}")
-        label.setObjectName(
-            {"pass": "checkPass", "warning": "checkWarning", "blocking": "checkBlocking"}[state]
-        )
-        label.style().unpolish(label)
-        label.style().polish(label)
+        # Candidate evidence belongs to the existing review strip/list. The
+        # deleted checks page has no widgets or delayed callbacks to refresh.
+        if self.project and self._review_mode:
+            self._refresh_review_summary_strip()
 
     def _refresh_review_summary_strip(self) -> None:
         if not hasattr(self, "review_summary_text") or not self.project or not self.selected_cue_id:
@@ -382,7 +221,7 @@ class StudioReviewMixin:
                         card, index // columns, index % columns
                     )
                 if len(candidates) > 4:
-                    more = QLabel("＋查看更多证据：右侧检查面板")
+                    more = QLabel("其余证据已保存在字幕来源记录中")
                     more.setObjectName("cardMeta")
                     self.review_dock_candidate_layout.addWidget(more, 2, 0, 1, columns)
             else:
@@ -500,8 +339,6 @@ class StudioReviewMixin:
             if cue is not None:
                 self._refresh_current_review_context(cue)
 
-    def _safe_fix_project_changed(self) -> None:
-        self._changed()
 
     _QC_SCAN_CHUNK = 400
 
@@ -561,6 +398,8 @@ class StudioReviewMixin:
         timer.start(0)
 
     def _finish_chunked_qc_scan(self, project, result: QCResult) -> None:
+        if self.project is not project:
+            return
         risks = review_risks_from_qc(result)
         setattr(project, "_qc_result", result)
         setattr(
@@ -568,8 +407,6 @@ class StudioReviewMixin:
             "_review_risks_cache",
             {cue_id: risk.to_dict() for cue_id, risk in risks.items()},
         )
-        self._safe_fix_plan = build_safe_fix_plan(project, self._qc_engine.config)
-        self._refresh_safe_fix_preview()
         self._qc_full_scan_pending = False
         self._pending_qc_cue_ids.clear()
         self._studio_trace(
@@ -584,34 +421,7 @@ class StudioReviewMixin:
             if cue is not None:
                 self._refresh_current_review_context(cue)
 
-    def _apply_safe_fixes(self) -> None:
-        if not self.project:
-            return
-        self._commit_manual_term_learning()
-        plan = build_safe_fix_plan(self.project, self._qc_engine.config)
-        if not plan.total:
-            self._safe_fix_plan = plan
-            self.safe_fix_feedback.setText("没有需要安全修复的项目")
-            self._refresh_safe_fix_preview()
-            return
-        self.undo_stack.push(ApplySafeFixesCommand(self.project, plan, self._safe_fix_project_changed))
-        counts = plan.counts
-        self.safe_fix_feedback.setText(
-            f"已安全修复 {plan.total} 项 · "
-            f"{counts['text_format']} 文本格式 · "
-            f"{counts['timeline']} 时间轴 · "
-            f"{counts['duplicate_fragment']} 重复/碎片"
-        )
-        self.safe_fix_undo.show()
-        self.safe_fix_card.show()
 
-    def _undo_safe_fixes(self) -> None:
-        if self.undo_stack.canUndo() and self.undo_stack.undoText().startswith("Safe Fix"):
-            self.undo_stack.undo()
-            self.safe_fix_feedback.setText("已撤销整批安全修复")
-            self.safe_fix_undo.hide()
-        else:
-            self.safe_fix_feedback.setText("安全修复后已有其他编辑，请使用 Ctrl+Z 按顺序撤销")
 
     def _set_continuous_review(self, enabled: bool) -> None:
         if not self.project:
@@ -682,9 +492,7 @@ class StudioReviewMixin:
         self.save_state.setText("未保存")
         self._schedule_autosave()
         self.cue_model.refresh_cue(current_id, (4,))
-        if hasattr(self, "review_feedback"):
-            self.review_feedback.setText("✓ 已确认 · 下一条优先字幕")
-            QTimer.singleShot(700, lambda: self.review_feedback.clear())
+        self.save_state.setText("✓ 已确认 · 下一条优先字幕")
         # Preserve the established Enter behavior: confirming a priority
         # review removes it from the queue and advances to the next item.
         # Ctrl+Enter follows this same path and additionally requests playback.
@@ -725,7 +533,7 @@ class StudioReviewMixin:
         finally:self._review_fast_select=False
         generation=getattr(self,'_review_selection_generation',0)+1
         self._review_selection_generation=generation
-        if hasattr(self,'review_feedback'):self.review_feedback.setText('已切换 · 正在定位')
+        self.save_state.setText('已切换 · 正在定位')
         def current():return self.project is project and self.selected_cue_id==cue_id and self._review_selection_generation==generation and not self._close_requested
         def locate():
             if not current():return
@@ -752,6 +560,7 @@ class StudioReviewMixin:
         if self._review_mode:
             self._set_review_mode(False)
             self.timeline.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.cue_controller.cancel_selection()
 
     def _skip_current_review(self) -> None:
         if not self.project or not self.selected_cue_id:
@@ -802,8 +611,7 @@ class StudioReviewMixin:
                 ),
             )
         )
-        self.review_feedback.setText(f"✓ 已采用 {label}")
-        QTimer.singleShot(900, lambda: self.review_feedback.clear())
+        self.save_state.setText(f"✓ 已采用 {label}")
         return True
 
     def _adopt_review_candidate(self, index: int) -> None:
@@ -818,7 +626,7 @@ class StudioReviewMixin:
             return
         previous_row = self.cue_model.row_for_cue_id(cue.id)
         if self._adopt_model_text(candidate.text, " · ".join(candidate.sources)):
-            self.review_feedback.setText(f"✓ 已采用候选 {int(index) + 1} · 下一条")
+            self.save_state.setText(f"✓ 已采用候选 {int(index) + 1} · 下一条")
             self._advance_review_after_resolution(previous_row)
 
     def _advance_review_after_resolution(self, previous_row: int, *, play: bool = False) -> None:

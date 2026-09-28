@@ -195,6 +195,8 @@ class ProjectStateRuntime:
         clone._cue_starts = ()
         clone._cue_order = ()
         clone._cue_prefix_max_end = ()
+        clone._cue_ends = ()
+        clone._cue_end_order = ()
         clone._sequence_runtime = copy.deepcopy(self._sequence_runtime, memo)
         return clone
 
@@ -227,6 +229,13 @@ class ProjectStateRuntime:
             if self._view_by_id[cue_id].end_ms > start
         )
 
+    def cues_before(self, milliseconds: int):
+        """Nearest completed timeline cues first, without scanning future cues."""
+        index = bisect.bisect_right(self._cue_ends, int(milliseconds)) - 1
+        while index >= 0:
+            yield self._view_by_id[self._cue_end_order[index]]
+            index -= 1
+
     def reindex_cues(self, project: "SubtitleProject") -> None:
         # 2026-09-19 P0：剪辑序列下索引的是"投影视图"（派生 cue，序列
         # 时间）。双映射：_view_by_id 供 cues_at/visible_cues 做序列域
@@ -255,6 +264,9 @@ class ProjectStateRuntime:
             running_end = max(running_end, int(cue.end_ms))
             prefix.append(running_end)
         self._cue_prefix_max_end = tuple(prefix)
+        ended = sorted(view, key=lambda cue: (cue.end_ms, cue.start_ms, cue.id))
+        self._cue_ends = tuple(int(cue.end_ms) for cue in ended)
+        self._cue_end_order = tuple(cue.id for cue in ended)
 
     @property
     def view_cues(self) -> tuple["StudioCue", ...]:

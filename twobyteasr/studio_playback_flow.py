@@ -398,12 +398,13 @@ class StudioPlaybackFlowMixin:
         self.ensure_active_subtitle_renderer(reason="deferred_seek")
 
     def _follow_playhead_selection(self, milliseconds: int) -> None:
-        """Compatibility entry: passive activity only, including paused seeks."""
+        """Clock activity and editing target, including paused seeks."""
         self._update_active_cues(milliseconds)
 
     @measured('active_cues')
     def _update_active_cues(self, milliseconds: int) -> None:
         from .studio_runtime_state import state_for
+        self.cue_controller.sync_playhead_target(milliseconds)
         sample=getattr(self,'_caption_sample_ms',None)
         if callable(sample):milliseconds=sample(milliseconds)
         session = self.session
@@ -430,8 +431,11 @@ class StudioPlaybackFlowMixin:
         if callable(prepare): prepare(milliseconds)
 
     def _timeline_cue_clicked(self, cue_id: str) -> None:
-        """Manual cue click: lock follow-out until re-aligned with playback."""
+        """Manual selection remains usable until the clock target changes."""
         self._manual_selection_hold = True
+        cue = self._cue_lookup.get(cue_id)
+        if cue:
+            self.session.preferred_subtitle_speaker = cue.speaker_id
         self.select_cue(cue_id)
 
     def _follow_toggle_changed(self, checked: bool) -> None:
@@ -449,6 +453,7 @@ class StudioPlaybackFlowMixin:
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
         timeline_ms = round(seconds * 1000)
+        self.cue_controller.sync_playhead_target(timeline_ms, force=True)
         visual_expectation = self._prepare_visual_route_for_time(timeline_ms)
         try:
             from .clip_time_mapper import ClipTimeTrace, record_clip_time_trace

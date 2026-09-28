@@ -153,45 +153,17 @@ class StudioCanvasEditMixin:
         layout.addWidget(video, 0, 0)
 
     def _edit_subtitle_at_playhead(self) -> None:
-        """Prefer the explicit cue target; use the clock only without one."""
+        """Resolve E from the current clock; an open editor keeps its own ID."""
         if not self.project:
             return
-        if self._review_mode or getattr(self, "_canvas_editor", None) is not None:
-            self._begin_canvas_inline_edit()
-            return
-        controller = getattr(self, 'cue_controller', None)
-        selected_target = controller.explicit_edit_target() if controller else None
-        if selected_target is not None:
-            if selected_target.speaker_id in self.timeline.locked_speakers:
-                self.save_state.setText('轨道已锁定，请先解锁')
-                return
-            self._begin_canvas_inline_edit()
+        if getattr(self, "_canvas_editor", None) is not None:
+            self._canvas_editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
             return
         snapshot = self.video.playback_position_snapshot()
         position = round(snapshot.presentation_media_ms)
-        if not snapshot.paused:
-            self.video.set_paused(True)
-            self._sync_play_button(True)
-        from .studio_runtime_state import state_for
-
-        timeline = self.timeline
-        hidden = getattr(timeline, "hidden_speakers", set())
-        locked = getattr(timeline, "locked_speakers", set())
-        candidates = [cue for cue in state_for(self.project).cues_at(position)
-                      if cue.speaker_id not in hidden
-                      and getattr(self, "_subtitle_track_visibility", {}).get(cue.speaker_id, True)]
-        if not candidates:
-            self.save_state.setText("当前播放头没有字幕")
-            return
-        header = getattr(timeline, "selected_track_header", None)
-        speaker = header[1] if header and header[0] == "subtitle" else ""
-        selected = next((cue for cue in candidates if cue.id == self.selected_cue_id), None)
-        # At overlaps prefer the explicitly selected subtitle track, then an
-        # already active selection, then the stable sequence index order.
-        cue = next((cue for cue in candidates if cue.speaker_id == speaker), None)
-        cue = cue or selected or candidates[0]
-        if cue.speaker_id in locked:
-            self.save_state.setText("轨道已锁定，请先解锁")
+        cue = self.cue_controller.sync_playhead_target(position, force=True)
+        if cue is None:
+            self.save_state.setText("当前没有可编辑字幕")
             return
         self.select_cue(cue.id)
         self._manual_selection_hold = True
@@ -199,10 +171,16 @@ class StudioCanvasEditMixin:
 
     def _begin_canvas_inline_edit(self) -> None:
         started = perf_counter()
+        if getattr(self, '_canvas_editor', None) is not None:
+            self._canvas_editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            return
         if not self.project or not self.selected_cue_id:
             return
         cue = self._cue_lookup.get(self.selected_cue_id)
         if cue is None:
+            return
+        if cue.speaker_id in self.timeline.locked_speakers:
+            self.save_state.setText('轨道已锁定，请先解锁')
             return
         # Editing is a transactional operation: pause first, then lock the
         # cue/candidate identity used for commit and cancel. This prevents a
@@ -498,9 +476,9 @@ class StudioCanvasEditMixin:
             self.review_dock_candidates.setEnabled(True)
         self._review_edit_lock = None
         previous_row = self.cue_model.row_for_cue_id(cue_id) if cue_id else -1
-        changed_text = bool(
-            self.project and cue_id and value != cue_by_id(self.project, cue_id).text
-        )
+        target = self._cue_lookup.get(cue_id) if self.project else None
+        changed_text = bool(target and target.speaker_id not in self.timeline.locked_speakers
+                            and value != target.text)
         if card_editor:
             self._set_subtitle_editor_visible(False)
         if changed_text:

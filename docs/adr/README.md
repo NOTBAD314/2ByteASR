@@ -41,3 +41,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0076 — 片段事务预演与说话人展示身份](0076-clip-preview-and-speaker-presentation.md)（Accepted）
 
 - [0077 — 显式字幕目标、MOSS身份与越界分页](0077-explicit-cue-targets-and-speaker-identities.md)（Accepted）
+
+- [0078 — 播放头编辑目标、命名历史与移除检查页](0078-playhead-edit-target-and-export-affix-history.md)（Accepted；覆盖0077的E手选优先规则）

@@ -639,12 +639,8 @@ class StudioProjectController:
                 restored_workspace_sizes = True
             if isinstance(center_sizes, list) and len(center_sizes) == 2:
                 page.center_splitter.setSizes([max(0, int(value)) for value in center_sizes])
-            try:
-                page._last_context_tab = max(
-                    0, min(page.context_drawer.count() - 1, int(layout_state.get("context_tab", 2)))
-                )
-            except (TypeError, ValueError):
-                page._last_context_tab = 0
+            from .studio_context_tabs import restored_context_tab
+            page._last_context_tab = restored_context_tab(layout_state)
             page.context_drawer.setCurrentIndex(page._last_context_tab)
             if bool(layout_state.get("context_collapsed", False)):
                 page._collapse_context_panel()
@@ -919,13 +915,6 @@ class StudioProjectController:
                 blocking_ui_thread=True,
             ):
                 page._refresh_cue_list_summary()
-            with self._studio_operation(
-                "project_validation_checks",
-                project_id=project_id,
-                media_path=media_value,
-                blocking_ui_thread=True,
-            ):
-                page._refresh_checks()
             page._studio_trace("STUDIO_BACKGROUND_ANALYSIS_READY", project_id=project_id)
         # Let the first playable state reach the event loop before full QC and
         # counters run. Review filters still invoke the same analysis eagerly.

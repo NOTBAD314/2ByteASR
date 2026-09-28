@@ -5,6 +5,10 @@
 
 ## 🔴 用户可见故障
 
+### 2026-09-29：本轮定向回归中入口旧包也存在的6个失败
+
+`test_export_field_layout` 的1024/1280尺寸预览区横滚条仍为344/108；`test_studio_cue_controller` 旧单调用AST与现有delete路由不符、10k Ctrl+A 100ms门在旧包128ms/当前197ms未过；`test_p71_runtime_state` 的razor validate次数3/4及旧V1默认锁保存预期不匹配。使用入口日常包原始模块重跑同一断言全部复现（tmp/cue-affix-inspector-20260929/baseline-tests-r2.log、baseline-layout.log）。本轮没有放宽断言或顺手重构，不能宣称全仓库全绿；新前后缀区域、选择编辑与导出分别以独立回归及真实窗口验收。
+
 ### 2026-09-28：r9 模型安装验收归档后仍开放的条件
 
 清理后抽测还观察到一次QA计时竞态：`_HiddenProcessBridge`后台线程先置NotRunning再发finished，`installer_model_qa.poll`可能在GUI尚未消费finished时读取`_finished_ok=False`，将已完成推理的Nemotron记为失败。原始日志/新鲜真实推理回执/失败截图已保存在archive/2026-09-28-installer-models-qa/post-cleanup-*。这不等于权重缺失；后续验收驱动应等待GUI完成信号或明确终态，不能只凭进程state。清理轮保持已交付r9字节不变，复测另列，不覆盖该次记录。

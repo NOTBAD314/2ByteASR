@@ -44,6 +44,77 @@ class StudioCueController:
         self.page = page
         self.session = session
 
+    def resolve_playhead_target(self, milliseconds: int):
+        """Resolve timeline position, including gaps; never reuse a stale selection."""
+        project, page = self.session.project, self.page
+        if project is None:
+            return None
+        runtime = state_for(project)
+        timeline = page.timeline
+        hidden = getattr(timeline, 'hidden_speakers', set())
+        locked = getattr(timeline, 'locked_speakers', set())
+        visibility = getattr(page, '_subtitle_track_visibility', {})
+        def eligible(cue):
+            return (cue.id in runtime.cue_by_id and cue.end_ms > cue.start_ms
+                    and cue.speaker_id not in hidden and cue.speaker_id not in locked
+                    and visibility.get(cue.speaker_id, True))
+        header = getattr(timeline, 'selected_track_header', None)
+        speaker = (header[1] if header and header[0] == 'subtitle'
+                   else self.session.preferred_subtitle_speaker)
+        order = getattr(timeline, '_speaker_ids', ()) or [s.id for s in project.speakers]
+        ranks = {key: i for i, key in enumerate(order)}
+        def rank(cue):
+            return (cue.speaker_id != speaker, ranks.get(cue.speaker_id, len(ranks)),
+                    cue.speaker_id, -cue.start_ms, cue.id)
+        candidates = [cue for cue in runtime.cues_at(milliseconds) if eligible(cue)]
+        if not candidates:
+            for cue in runtime.cues_before(milliseconds):
+                if candidates and cue.end_ms < candidates[0].end_ms:
+                    break
+                if eligible(cue):
+                    candidates.append(cue)
+        return min(candidates, key=rank) if candidates else None
+
+    def sync_playhead_target(self, milliseconds: int, *, force: bool = False):
+        cue = self.resolve_playhead_target(milliseconds)
+        cue_id = cue.id if cue else ''
+        session = self.session
+        if not force and cue_id == session.observed_playhead_target_id:
+            return cue
+        session.observed_playhead_target_id = cue_id
+        session.playhead_target_id = cue_id
+        self._mirror_clock_selection(cue_id)
+        return cue
+
+    def _mirror_clock_selection(self, cue_id: str) -> None:
+        """Lightweight selection only: no editor hydration, focus, seek or dirty state."""
+        page = self.page
+        self.session.selected_cue_id = cue_id
+        page._manual_selection_hold = False
+        scope = SelectionScope.explicit((cue_id,), cue_id) if cue_id else SelectionScope.empty()
+        page.selection_model.set_scope(scope)
+        page.timeline.set_selection_scope(scope)
+        model = page.cue_table.selectionModel()
+        blocker = QSignalBlocker(model)
+        model.clearSelection()
+        row = page.cue_model.row_for_cue_id(cue_id) if cue_id else -1
+        if row >= 0:
+            model.select(page.cue_model.index(row, 0),
+                         QItemSelectionModel.Select | QItemSelectionModel.Rows)
+        del blocker
+        page._selection_needs_hydration = bool(cue_id)
+        refresh = getattr(page, '_refresh_ai_design_target', None)
+        if callable(refresh):
+            refresh()
+
+    def cancel_selection(self) -> None:
+        # Remember what the clock sees, but clear the retained target. Repeated
+        # frames cannot undo cancellation; a new target or explicit E can.
+        cue = self.resolve_playhead_target(self.page.timeline.playhead_ms)
+        self.session.observed_playhead_target_id = cue.id if cue else ''
+        self.session.playhead_target_id = ''
+        self._mirror_clock_selection('')
+
     def selected_cue_ids(self) -> list[str]:
         if not self.session.project:
             return []
@@ -70,6 +141,9 @@ class StudioCueController:
 
     def timeline_selection_changed(self, cue_ids) -> None:
         selected_set = {str(item) for item in cue_ids if str(item)}
+        if not selected_set:
+            self.cancel_selection()
+            return
         from .studio_edit_sequence import projected_cues
         selected = [cue.id for cue in projected_cues(self.session.project) if cue.id in selected_set] if self.session.project else []
         active = self.page.timeline.selected_id
@@ -169,6 +243,12 @@ class StudioCueController:
             active = next((item for item in selected if item), '')
         scope = SelectionScope.explicit(selected, active)
         page._manual_selection_hold = bool(scope.active_id)
+        cue = self.session._cue_lookup.get(scope.active_id)
+        if cue:
+            self.session.preferred_subtitle_speaker = cue.speaker_id
+        elif not scope.active_id:
+            self.cancel_selection()
+            return
         if scope.active_id:
             page.timeline.selected_video_clip_id = ''
             page.timeline.selected_track_header = None
@@ -243,7 +323,6 @@ class StudioCueController:
     def speaker_structure_changed(self) -> None:
         self.page._populate_speakers()
         self.changed()
-        self.page._refresh_checks()
 
     def select_cue(
         self, cue_id: str, *, refresh_advanced: bool = False, hydrate: bool = True,
@@ -281,6 +360,8 @@ class StudioCueController:
     ) -> None:
         page = self.page
         project = self.session.project
+        if getattr(page, '_canvas_editor', None) is not None:
+            hydrate = False
         previous_id = self.session.selected_cue_id
         cue_id = str(cue_id or "")
         if not cue_id:
@@ -345,7 +426,8 @@ class StudioCueController:
         page._updating_editor = True
         try:
             if not project or not cue_id:
-                page.cue_text.clear()
+                if not playing_follow:
+                    page.cue_text.clear()
                 if hasattr(page, "position_overlay"):
                     page.position_overlay.hide()
                 return

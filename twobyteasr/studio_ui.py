@@ -121,7 +121,6 @@ from .studio_qc import (
     QCSeverity,
     SubtitleQCEngine,
 )
-from .studio_fonts import missing_project_fonts
 from .font_system import system_font_inventory
 from .media_service import GLOBAL_MEDIA_SERVICE
 from .autosave_deadline import AutosaveDeadline
@@ -300,6 +299,9 @@ class SubtitleStudioPage(
             self._caption_pixel_cache = None
         self.session.active_cue_id = ""
         self.session.active_cue_ids = frozenset()
+        self.session.playhead_target_id = ''
+        self.session.observed_playhead_target_id = None
+        self.session.preferred_subtitle_speaker = ''
         self._active_video_preview_key = ""
         self._active_video_preview_track_id = ""
         self._active_video_preview_clip_id = ""
@@ -473,7 +475,6 @@ class SubtitleStudioPage(
         self._qc_terminology = ()
         self._pending_qc_cue_ids: set[str] = set()
         self._qc_full_scan_pending = False
-        self._safe_fix_plan = None
         self._teach_hints = TeachHintStore()
         self._session_teach_hints: set[str] = set()
         self.undo_stack = QUndoStack(self)
@@ -584,7 +585,7 @@ class SubtitleStudioPage(
         self._review_mode = False
         self._scrub_active = False
         # Style is the first-run Studio tool; persisted projects may override it.
-        self._last_context_tab = 2
+        self._last_context_tab = 1
         self._editor_field_visibility = {
             "speaker": False,
             "start": False,
@@ -1194,6 +1195,14 @@ class SubtitleStudioPage(
                     self._exit_review()
                     event.accept()
                     return True
+                if event.key() == Qt.Key.Key_Escape:
+                    # Let an in-progress timeline gesture consume Escape first.
+                    self.timeline.cancel_timing_edit()
+                    if self.timeline._clip_drag:
+                        self.timeline.keyPressEvent(event)
+                    self.cue_controller.cancel_selection()
+                    event.accept()
+                    return True
                 sequence = QKeySequence(event.keyCombination()).toString(
                     QKeySequence.SequenceFormat.PortableText
                 )
@@ -1506,8 +1515,8 @@ class SubtitleStudioPage(
         tabbar.setElideMode(Qt.TextElideMode.ElideNone)
         tabbar.setUsesScrollButtons(False)
         # Expanding stays on: tabs share the drawer width (centered group).
-        full = ("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")
-        medium = ("AI", "检查", "样式", "视频", "剪辑", "素材")
+        full = ("AI设计", "样式", "视频", "剪辑助手", "素材")
+        medium = ("AI", "样式", "视频", "剪辑", "素材")
         width = max(1, drawer.width())
         # Compact glyphs leave room for readable labels in the default drawer.
         if width >= 460:
@@ -1515,7 +1524,7 @@ class SubtitleStudioPage(
         elif width >= 370:
             labels, mode, icon_only = medium, "medium", False
         else:
-            labels, mode, icon_only = ("", "", "", "", "", ""), "icon", True
+            labels, mode, icon_only = ("",) * len(full), "icon", True
         if getattr(self, "_context_tab_mode", "") == mode:
             return
         self._context_tab_mode = mode
@@ -1890,7 +1899,6 @@ class SubtitleStudioPage(
         if self.cue_model.filter_status in {"priority", "critical"}:
             self.cue_model.refresh()
         self._refresh_cue_list_summary()
-        self._refresh_checks()
 
     def _text_changed(self) -> None:
         return self.cue_controller.text_changed()
@@ -2189,7 +2197,10 @@ class SubtitleStudioPage(
                     "workspace_sizes": self.workspace_splitter.sizes(),
                     "center_sizes": self.center_splitter.sizes(),
                     "context_collapsed": not self.context_panel.isVisible(),
-                    "context_tab": self._last_context_tab,
+                    # Keep the legacy numeric meaning for older readers; new
+                    # readers restore by stable identity after tab removal.
+                    "context_tab": self._last_context_tab + (1 if self._last_context_tab else 0),
+                    "context_tab_id": ("ai", "style", "video", "highlight", "media")[self._last_context_tab],
                     "cue_list_visible": self.cue_list_panel.isVisible(),
                     "editor_visible": self.cue_editor.isVisible(),
                     "context_visible": self.context_panel.isVisible(),
@@ -2530,32 +2541,6 @@ class SubtitleStudioPage(
             if callable(refresh_ass):
                 refresh_ass()
 
-    def _refresh_checks(self) -> None:
-        if not self.project:
-            return
-        overlaps = sum(1 for left, right in zip(self.project.cues, self.project.cues[1:]) if right.start_ms < left.end_ms)
-        unnamed = sum(1 for speaker in self.project.speakers if not speaker.name or speaker.name == speaker.id)
-        missing = missing_project_fonts(self.project)
-        self._set_check_state(
-            self.check_fonts,
-            "blocking" if missing else "pass",
-            "字体 · " + ("缺失 " + "、".join(missing) if missing else "完整"),
-        )
-        self._set_check_state(
-            self.check_timing,
-            "warning" if overlaps else "pass",
-            f"时间轴 · {overlaps} 处重叠" if overlaps else "时间轴 · 无冲突",
-        )
-        self._set_check_state(
-            self.check_glossary,
-            "pass",
-            f"术语 · {len(self.project.glossary_ids)} 个词库已关联",
-        )
-        self._set_check_state(
-            self.check_speakers,
-            "warning" if unnamed else "pass",
-            f"说话人 · {len(self.timeline.speaker_ids())} 轨，{unnamed} 个未命名",
-        )
 
     def _ignore_ai_preview(self) -> None:
         drafts = getattr(self,'_theme_draft_coordinator',None)

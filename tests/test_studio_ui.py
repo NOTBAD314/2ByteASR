@@ -990,19 +990,19 @@ def test_p202_context_tabs_timeline_tools_and_splitters(tmp_path, monkeypatch):
     app.processEvents()
 
     drawer = page.context_drawer
-    assert drawer.count() == 6
-    expected = ("AI设计", "检查", "样式", "视频", "剪辑助手", "素材")
+    assert drawer.count() == 5
+    expected = ("AI设计", "样式", "视频", "剪辑助手", "素材")
     # Full names stay reachable through tooltips in every width tier.
-    assert [drawer.tabToolTip(index) for index in range(6)] == list(expected)
+    assert [drawer.tabToolTip(index) for index in range(5)] == list(expected)
     # Widening the panel past the full-label threshold restores readable
     # labels; narrowing it again falls back to the icon-only tier. Both
     # transitions must work from splitter drags, not only page resizes.
     page.upper_splitter.setSizes([300, 660, 520])
     app.processEvents()
-    assert [drawer.tabText(index) for index in range(6)] == list(expected)
+    assert [drawer.tabText(index) for index in range(5)] == list(expected)
     page.upper_splitter.setSizes([360, 860, 360])
     app.processEvents()
-    assert [drawer.tabText(index) for index in range(6)] == [""] * 6
+    assert [drawer.tabText(index) for index in range(5)] == [""] * 5
     assert not page.context_drawer.tabBar().usesScrollButtons()
     for index in range(3):
         area = page.context_drawer.widget(index)
@@ -1029,7 +1029,8 @@ def test_p202_context_tabs_timeline_tools_and_splitters(tmp_path, monkeypatch):
     page._capture_studio_state()
     layout = page.project.studio_state["layout"]
     assert layout["context_collapsed"] is True
-    assert layout["context_tab"] == 2
+    assert layout["context_tab"] == 3
+    assert layout["context_tab_id"] == "video"
     assert len(layout["workspace_sizes"]) == 2
     assert len(layout["upper_sizes"]) == 3
     assert len(layout["center_sizes"]) == 1
@@ -1625,10 +1626,10 @@ def test_project_restores_and_captures_studio_navigation_state(tmp_path, monkeyp
     assert page.timeline.playhead_ms == 2500
     assert page.timeline.visible_duration_ms == 60_000
     assert page.timeline.visible_start_ms == 1000
-    assert page.context_drawer.currentIndex() == 3
+    assert page.context_drawer.currentIndex() == 2
     assert not page.context_panel.isVisible()
     page._show_context_panel()
-    assert page.context_drawer.currentIndex() == 3
+    assert page.context_drawer.currentIndex() == 2
     page.timeline.set_playhead(2800)
     page.timeline.visible_start_ms = 1500
     page._capture_studio_state()

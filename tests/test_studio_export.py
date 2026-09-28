@@ -17,7 +17,7 @@ def test_export_target_is_single_source_of_truth(tmp_path):
     assert complete_name.full_path == tmp_path / "测试视频_字幕版.mp4"
 
 
-def test_confirmed_preferences_survive_cancel_and_new_project(tmp_path, monkeypatch):
+def test_affixes_confirm_on_close_without_changing_video_preferences(tmp_path, monkeypatch):
     from PySide6 import QtCore
     from twobyteasr import studio_export_ui
     import json
@@ -37,8 +37,8 @@ def test_confirmed_preferences_survive_cancel_and_new_project(tmp_path, monkeypa
     second=SubtitleProject(media=StudioMedia(path='second.mp4',duration_ms=1000))
     ui=StudioExportWorkspace(second,str(tmp_path/'preview.ass'))
     app.processEvents()
-    assert ui.filename_prefix.text()=='[NOTBAD]' and ui.bitrate.value()==14000
-    assert ui.export_target().full_path.name=='[NOTBAD]second.mp4'
+    assert ui.filename_prefix.text()=='取消内容' and ui.bitrate.value()==14000
+    assert ui.export_target().full_path.name=='取消内容second.mp4'
     ui.extension.setCurrentIndex(ui.extension.findData('mkv'))
     assert ui.export_target().full_path.suffix=='.mkv'
     assert json.loads(confirmed)['fps']==0
@@ -170,9 +170,9 @@ def test_export_workspace_can_export_only_srt_with_combined_and_per_speaker_file
     workspace.subtitle_export_button.click()
 
     assert sorted(path.name for path in export_directory.glob("*")) == [
-        "video.srt",
-        "video_guest.srt",
-        "video_host.srt",
+        "creator-cut.srt",
+        "creator-cut_主播.srt",
+        "creator-cut_嘉宾.srt",
     ]
     assert "已导出并验证 3 个文件" in workspace.subtitle_export_status.text()
     workspace.deleteLater()
