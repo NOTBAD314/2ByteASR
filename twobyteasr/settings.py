@@ -171,12 +171,20 @@ def _merge_known_settings(defaults, payload):
             elif isinstance(default, str):
                 if isinstance(value, str) and value.strip():
                     result[section][key] = value.strip()
+                elif isinstance(value, str) and default == "":
+                    result[section][key] = ""
                 elif section == "glossary" and key in {"content_name", "selected_glossary"}:
                     # 可空字符串字段：允许空（未选择内容/词库是合法状态）。
                     result[section][key] = str(value or "")
                 elif key == "ai_service":
                     # 活动 Provider 服务 id：空表示尚未显式选择（按旧字段推导）。
                     result[section][key] = str(value or "").strip()
+                elif section == "models" and key in {
+                    "group_model", "group_base_url", "polish_model", "polish_base_url"
+                } and isinstance(value, str):
+                    # Empty is an explicit endpoint choice (including the CLI's
+                    # default model), not permission to resurrect an API default.
+                    result[section][key] = value.strip()
                 else:
                     warnings.append(f"{section}.{key} must be a non-empty string; default was used")
             elif isinstance(default, dict):
@@ -221,6 +229,21 @@ def _merge_known_settings(defaults, payload):
             result["glossary"]["enable_domain_terms"] = bool(
                 result["glossary"]["enabled_glossary_ids"]
             )
+    # Resolve legacy shared profiles before filling missing role fields can make
+    # an invented default look like a complete, explicitly saved role. Once the
+    # role has been saved, ordinary loads never reapply the shared profile.
+    supplied_models = payload.get("models", {})
+    if isinstance(supplied_models, dict) and supplied_models.get("ai_service"):
+        from .llm_config import AI_SERVICE_SPECS, active_service_values
+        if supplied_models["ai_service"] in AI_SERVICE_SPECS:
+            for role in ("polish", "group"):
+                if all(f"{role}_{key}" in supplied_models for key in
+                       ("provider", "model", "transport", "base_url")):
+                    continue
+                endpoint = active_service_values(payload, stage=role)
+                for key in ("provider", "model", "transport", "base_url", "protocol", "capabilities"):
+                    result["models"][f"{role}_{key}"] = copy.deepcopy(endpoint[key])
+                warnings.append(f"models.{role}_* migrated from the saved legacy AI service")
     allowed_backends = {
         "primary_asr_backend": {
             "moss",

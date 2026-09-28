@@ -62,6 +62,39 @@ def test_legacy_task_entry_also_captures_current_speaker_and_settings():
     assert json.loads(options.settings_snapshot_json)['models']['speaker_source']=='nemotron'
 
 
+def test_legacy_profile_migration_survives_real_settings_load_and_save(tmp_path, monkeypatch):
+    import json
+    from twobyteasr import llm_config
+    from twobyteasr.settings import load_runtime_settings, save_runtime_settings
+    monkeypatch.setattr(llm_config, 'read_scoped_api_key', lambda *a: ('fixture', 'fixture'))
+    old = {'models': {'ai_service': 'deepseek', 'speaker_source': 'single',
+        'provider_profiles': {'deepseek': {'model': 'deepseek-v4-pro',
+            'base_url': 'https://api.deepseek.com/v1', 'protocol': 'auto'}}},
+        'switches': {'prefer_arabic_numbers': False}}
+    (tmp_path/'2byteasr_settings.json').write_text(json.dumps(old), encoding='utf8')
+    settings, _, _ = load_runtime_settings(tmp_path)
+    for _ in range(2):
+        snapshot = resolve_provider_snapshot(settings)
+        assert (snapshot.provider, snapshot.model) == ('deepseek', 'deepseek-v4-pro')
+        assert settings['models']['speaker_source'] == 'single'
+        assert settings['switches']['prefer_arabic_numbers'] is False
+        save_runtime_settings(settings, tmp_path)
+        settings, _, _ = load_runtime_settings(tmp_path)
+
+
+def test_complete_roles_and_explicit_empty_cli_are_not_migrated(tmp_path, monkeypatch):
+    from twobyteasr import llm_config
+    from twobyteasr.settings import save_runtime_settings, load_runtime_settings
+    monkeypatch.setattr(llm_config, 'read_scoped_api_key', lambda *a: ('fixture', 'fixture'))
+    settings = role_settings()
+    settings['models'].update(polish_model='', polish_base_url='')
+    save_runtime_settings(settings, tmp_path)
+    restored, _, _ = load_runtime_settings(tmp_path)
+    assert resolve_provider_snapshot(restored, stage='group').model == 'deepseek-v4-pro'
+    assert resolve_provider_snapshot(restored, stage='polish').model == ''
+    assert restored['models']['polish_base_url'] == ''
+
+
 def test_preflight_checks_each_role_snapshot(monkeypatch):
     from twobyteasr import llm_config,ai_providers
     import subtitle_core as core
