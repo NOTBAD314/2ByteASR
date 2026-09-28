@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-28 配置/保真：工程打开和主页恢复只读方案书签；显式应用才写设置。RunOptions 捕获设置，polish/group 各持角色快照；完整角色字段优先于全局 AI 服务，缓存带角色/说话人/规则版本。旧设置缺失角色时在加载阶段按已存服务迁移，避免默认值冒充明确选择；显式空端点保持空以便正确诊断，不自动换模型。ASR→对齐/仲裁→独立校对→editorial数字格式与重复保护→只选原文跨度的断句→清理/时间量化→最终内容与数字序列校验→工程/显式导出；新增 corrected-before-editorial/grouped-before-final-timing 阶段证据。数字偏好仅作用新识别，回执写 caption_arbitration，无 schema 迁移。详见[ADR0075](../adr/0075-task-role-snapshots-and-numeric-events.md)。
+
 2026-09-23 发布阻断修复：ProjectProfile 的可选 `llm_config` 保存完整非密钥 polish/group 端点与 unified/use_ai_grouping。切换先验证、一次落盘，再刷新全局 runtime 与 UI；旧 model-only 方案不跨 Provider 回灌。端点发现/检测/登录/连接回调按身份与代次丢弃迟到结果。词库映射抛出真实存储错误，批量回执分别记录 added/duplicates/failed/history_saved；失败候选与显式勾选保留。见 [ADR0055](../adr/0055-release-blocker-ownership-and-resource-boundaries.md)。
 
 2026-09-23 工坊说明层：安装健康仍由 `ModelRegistry/ModelRecord` 管理；`WorkshopModel` 保留能力与 adapter 绑定并增可选 `model_type`。纯数据 `model_task_metadata` 的 `ModelTask` 定义任务、指标、输入/处理/输出、已有文本要求、独立转写能力、对齐场景；`ModelCopy` 定义定位、适用、限制、流程说明与优势。pipeline review 角色不会把 Qwen3-ASR 变成纯文本模型。卡片和详情共同消费任务语义；纯英语模型显示有来源的英语指标，对齐固定对齐场景，缺数据隐藏空条。旧 `model_benchmarks` 数字/来源/估算及 `model_evaluation_metadata` 官方数据继续独立，不改识别管线、下载或用户 schema。

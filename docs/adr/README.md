@@ -35,3 +35,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0052 — GIMP 作为可选编辑组件](0052-optional-gimp-cover-runtime.md)（Accepted）
 - [0053 — 本地封面与自包含模板](0053-local-only-cover-templates.md)（Accepted，替代 0052 产品入口）
 - [0074 — 工程区间编辑与明确字幕实例归属](0074-project-interval-edits-and-caption-instance-ownership.md)（Accepted）
+
+- [0075 — 任务角色快照、只读方案恢复与数字事件](0075-task-role-snapshots-and-numeric-events.md)（Accepted）

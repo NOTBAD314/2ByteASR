@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-28 纯音频：audio_graph 使用素材 has_video=false 标识 audio_only，不从 V1 名称推断视频存在；图签名包含视频元数据。FFmpeg→独立 Qt QAudioSink 的时钟反馈必须校验 transport_generation，不能拿解码环自己的 generation 确认 seek。原 MP3 副本经源码/最终日常EXE正常入口1x/2x、暂停继续、双向seek、重开/切工程验证；两入口各24项初验、两次重启各15项，时间轴各37项。最终EXE目标音频PID101832的WASAPI进程回环有有效信号（1x RMS0.001407336，2x0.000601412），当时系统会话未静音、音量0.04；源码PID95968会话静音、同为0.04，回环仅±1LSB底噪。未改系统设备/音量；内部PCM、Windows输出与物理听感分层，后者未验。
+
 ## 2026-09-28 视频轨编辑事务与作用域
 
 `studio_clip_edit.ClipEditCommand`共用于V1/V2主体移动、两端裁边、剃刀/Ctrl+K、Q/W和间隙闭合。先在分离的graph/sequence上校验视频锁、真实链接音轨锁、受影响字幕锁、源边界与同轨碰撞，再以一次RuntimeState事务发布视频、音频、主序列和投影失效；一次手势只有一次Undo。主轨保留原VideoClip的变换、效果和声音属性。序列lineage进入不可变快照，拆分/撤销用素材身份与实例祖先映射，不在不同素材间套用源毫秒。

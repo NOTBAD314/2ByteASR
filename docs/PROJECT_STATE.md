@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+> **2026-09-28 配置、MP3与字幕保真已更新日常EXE。** 修复旧方案回写和角色路由覆盖、旧配置默认值迁移、V1纯音频选片及transport时钟代次、紧密断界与数字/重复保真。208项定向自动测试通过；源码与最终日常EXE均完成24项配置/播放、两次重启各15项、时间轴37项、真实Nemotron开关任务46项。两次必要短API请求均命中deepseek-v4-pro，最终HTTP200且返回model一致。最终EXE目标PID回采1x/2x等均有有效输出；源码Python会话被系统静音，未改系统状态，不称源码可闻/人工听感通过。四份SRT81条保存导出无改写，72源段本地回放数字事件守恒；原声20重复位置未人工定位。日常根2ByteASR.exe实际启动dist/2ByteASR/2ByteASR.exe，SourceSHA 19816ec7…0d4120f、EXE SHA 2ea747fa…1f85b715，900输入/889原文件/471编译模块/7主题资源Build Truth零差异，旧包完整保留；Setup未重建。正式配置和工程未改写。见[完成计划与全部证据](exec-plans/completed/2026-09-28-config-audio-subtitle-fidelity.md)及[ADR0075](adr/0075-task-role-snapshots-and-numeric-events.md)。
+
 > **2026-09-28 Studio多素材、锁定轨与智能口播独立候选已交付。** V2锁定覆盖空白删除与属性编辑；Ctrl+K/Q/W按播放头查询全部未锁视频轨，统一工程区间剪切；V2↔V1移动保留片段/真实音频身份和已知字幕实例。源/工程坐标、深源定位、缓冲播放请求及全工程终点已修复。本地FireRedVAD分析当前剪辑混音，最新447.204s工程38候选/实际缩短42.510s；同源900s真实素材82候选/155.400s。213项定向回归、源码101项完整流程及最终62项检测补验、最终EXE99项通过；独立成片12项与真实V2剪口6项通过。冻结前包已完整播放447.204s，最终包464个共同模块仅口播进度处理变化，播放/编辑代码一致。Windows进度文件读锁有界重试已复验。Build Truth896输入/885原文件/468编译模块零差异；SourceSHA `c932f017…4dd4e9d3`、EXE `670a1c05…549f2b1c`，Git174d244/dirty。候选`dist/candidate-studio-multisource-20260928/2ByteASR/2ByteASR.exe`，旧版与原工程保留。额外宽测3项未通过/超时及混合音轨无法保证主播身份、人工听感未验均列明，不宣称全仓库全绿。见[验收与边界](exec-plans/completed/2026-09-28-studio-multisource-speech-editing.md)。
 
 > **2026-09-28 Studio时间轴独立修复候选已验证，未替换日常入口：** V1/V2共用移动/两端裁边/剃刀事务，Q/W按目标片段局部闭合，有限空白点击Delete，8逻辑像素整数ms吸附；AV/字幕锁原子拒绝、原cue保护、Undo/Redo、I/O和保存恢复同步。234项定向回归通过；源码GUI73门+真实V2保存重开补验71门；最终候选GUI74门、额外DPR2.1875的71门、独立媒体18门通过。完整保留source30–50分钟→timeline0–20分钟并生产导出1200秒，2400帧全绿/逐秒700Hz及单A1设备前PCM吻合；真实FLV两秒成片与已保存重开的源映射匹配。候选`dist/candidate-timeline-edit-20260928/2ByteASR/2ByteASR.exe`，Git379dccf/dirty，SourceSHA `1182a69b…c2b53fa`、EXE SHA `997a8d62…ad8e451`，893输入/882原文件/466编译模块Build Truth零差异。日常根入口及EXE哈希未变；V2逐字幕clip绑定当前schema无字段，不冒称实现；扬声器听感/完整4K长片性能未验，既有发布卫生2失败保留。见[完整验收、根因和边界](exec-plans/completed/2026-09-28-studio-timeline-editing.md)。
@@ -1063,6 +1065,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-28：配置/音频/字幕保真日常EXE交付；208项自动回归，源/EXE各24+15+15配置播放、37时间轴、46真实说话人任务；真实DeepSeek HTTP200，最终EXE目标进程WASAPI有信号；源码系统静音、物理听感及原声20位置未验，详见完成计划。
 
 - 2026-09-28（Studio多素材与口播）：锁轨/QW/跨轨/全工程播放及本地VAD候选交付独立包，213定向、源码101+62、最终EXE99及18项成片检查通过；Windows进度读锁恢复、代码同一性与剩余边界见completed计划。
 

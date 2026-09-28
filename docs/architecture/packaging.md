@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-28 配置/音频保真最终包已提升`dist/2ByteASR`，根`2ByteASR.exe`正常创建该目录真实子进程（启动器自身会先退出，验收等待子进程退出）。SourceSHA `19816ec77e27a5c3462e979b39287b5f6e024a18b5b44d760cea6c3780d4120f`，EXE SHA `2ea747fa0ce6fc2326f630efd1f38825fb38e4ec9b885990fa06942d1f85b715`，900输入/889原文件/471编译模块/7主题资源Build Truth零差异。原日常包完整保存在`tmp/config-audio-fidelity/previous-daily-20260928`。`verify_config_audio_fidelity.py`经正常quick_start/EXE入口、独立Windows desktop和配置/工程副本验收；本地编译`capture_process_loopback.cpp`只捕获目标音频PID子树，不设置设备/静音/音量。此次更新日常onedir，未重做Setup安装包。
+
 2026-09-25 持续动效/自救独立候选：仍用标准spec和完整renderer资源，冻结新增caption_living_motion/design_recovery模块；Build Truth检查846输入/447编译模块/835原文件无差异。最终EXE内三条本地HTTP故障恢复路径已完成真实Studio采用、保存重开与生产导出；脚本为verify_living_caption_entry.py，调用来源明确为local-caption-fixture。真实DeepSeek的一次新生成和本地故障验收分列，主题档案与6秒/1.5秒样片随独立交付目录，不写用户配置或日常包。详情见本轮完成计划。
 
 2026-09-23 发布阻断候选：仅启动已有本地 Chromium，系统 Chrome 字体参考可缺省，缺所有浏览器明确失败、不自动下载。`resource-boundary.mjs` 纳入 Build Truth。此轮以独立 distpath/workpath/metadata 构建，禁止覆盖日常包/根启动器；固定 `release-blockers` 进程内场景要求 cwd/tmp 工程与隔离配置，不执行任意脚本。候选身份及源码/自动化/冻结/真实桌面四类门见 [修复计划](../exec-plans/active/2026-09-23-release-blocker-fixes.md)。
