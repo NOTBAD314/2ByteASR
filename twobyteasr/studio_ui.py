@@ -1555,7 +1555,7 @@ class SubtitleStudioPage(
         if self.project is None:
             return
         messages = {
-            "studio": "Space：播放 / 暂停    Q / W：快速调整字幕边界    双击时间轴字幕：直接编辑",
+            "studio": "Space：播放 / 暂停    Q / W：播放头前 / 后波纹剪切（未锁视频轨）    双击时间轴字幕：直接编辑",
             "razor": "C：剃刀（按住拖动看两句预览，松开切开）    V：返回选择",
             "priority_review": "Enter：确认并继续    Space：重听    Ctrl+Shift+R：重新识别    E：编辑",
         }
