@@ -2307,8 +2307,10 @@ class MpvCanvas(QFrame):
             return
         clamped = False
         duration = float(getattr(self, "_duration", 0.0) or 0.0)
-        target = self._clamp_position(mapped)
-        if duration > 0 and target > duration:
+        # On secondary lanes _duration is PROJECT duration, while this is a
+        # decoder SOURCE seek. A retained source offset may be much larger.
+        target = max(0.0, mapped) if self._project_time_mapping_enabled else self._clamp_position(mapped)
+        if not self._project_time_mapping_enabled and duration > 0 and target > duration:
             target = duration
             clamped = True
         if abs(target - mapped) > 0.001:

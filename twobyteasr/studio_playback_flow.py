@@ -214,6 +214,11 @@ class StudioPlaybackFlowMixin:
         self.timeline.set_playhead(milliseconds)
         arm=getattr(self,'_arm_caption_boundary',None)
         if callable(arm):arm(milliseconds)
+        # Buffering/loading still has a paused observation while the user's
+        # play request is pending. A rebind must preserve that request.
+        paused = bool(self.video._paused) and not getattr(self.video, '_buffered_play_pending', False)
+        if getattr(self.video, '_startup_state', 'READY') != 'READY' and getattr(self.video, '_startup_play_requested', False):
+            paused = False
         preview = self._activate_multitrack_preview(milliseconds)
         if preview is not None:
             target, switched = preview
@@ -225,7 +230,7 @@ class StudioPlaybackFlowMixin:
                             accurate=True,
                             project_ms=milliseconds,
                         )
-                    self.video.set_paused(bool(getattr(self.video, "_paused", True)))
+                    self.video.set_paused(paused)
                 except RuntimeError:
                     pass
         if hasattr(self, "advanced_cue_overlay") and self.advanced_cue_overlay.isVisible():

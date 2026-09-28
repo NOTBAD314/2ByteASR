@@ -6,7 +6,7 @@ from pathlib import Path
 def start(window,out):
     from PySide6.QtCore import Qt,QTimer,QPoint
     from PySide6.QtTest import QTest
-    from PySide6.QtWidgets import QApplication,QLineEdit
+    from PySide6.QtWidgets import QApplication,QLineEdit,QPushButton
     from .build_identity import load_build_identity
     from .studio_edit_sequence import timeline_duration_ms,sequence_of
     from .studio_runtime_state import state_for
@@ -67,10 +67,24 @@ def start(window,out):
     def play_until(ms,timeout):
         page.video.set_paused(False)
         end=time.monotonic()+timeout
+        reported=time.monotonic()
+        last_position=page.timeline.playhead_ms;advanced_at=time.monotonic()
         while page.timeline.playhead_ms<ms and time.monotonic()<end:
             pump(.1)
             report['samples'].append({'project_ms':page.timeline.playhead_ms,'paused':page.video._paused,
-                'eof':page.video.at_eof,'source':page._active_video_preview_source_path})
+                'eof':page.video.at_eof,'source':page._active_video_preview_source_path,
+                'buffered':page.video._buffered_play_pending,'startup':page.video._startup_state,
+                'tooltip':page.video.toolTip()})
+            if abs(page.timeline.playhead_ms-last_position)>100:
+                last_position=page.timeline.playhead_ms;advanced_at=time.monotonic()
+            if time.monotonic()-advanced_at>20:
+                report['stalled_audio']=page.audio_engine.telemetry_snapshot()
+                report['stalled_request']=page.audio_engine._last_payload
+                report['stalled_ready']=page._playback_buffers_ready()
+                raise TimeoutError('Playback did not advance for 20 seconds')
+            if time.monotonic()-reported>10:
+                (out/'transport-progress.json').write_text(json.dumps(report['samples'][-1],ensure_ascii=False),'utf8')
+                reported=time.monotonic()
         check(f'play reaches {ms} ms',page.timeline.playhead_ms>=ms)
     def links(label):
         for t in page.project.video_tracks:
@@ -115,7 +129,10 @@ def start(window,out):
                     'clock':str(page.video._playback_clock.snapshot()),'active':page._active_video_preview_clip_id,
                     'trace':page.video.seek_latency_traces()[-4:]}
                 check('real initial seek lands at zero',abs(page.timeline.playhead_ms)<100)
-                play_until(12000,35);report['passed']=True
+                play_until(12000,35);page.video.set_paused(True)
+                seek(429000);play_until(timeline_duration_ms(page.project),35)
+                check('real deep final source reaches end',page.video._paused and page.video.at_eof)
+                report['passed']=True
                 return
             opened('two')
             header('V2','locked')
@@ -196,12 +213,11 @@ def start(window,out):
                         scroll.ensureWidgetVisible(panel.autocut_detect_button);pump(.2)
                         before=copy.deepcopy(page.project.video_tracks)
                         QTest.mouseClick(panel.autocut_detect_button,Qt.LeftButton);pump(.2)
-                        worker=page._autocut_worker
                         QTest.mouseClick(panel.autocut_cancel_button,Qt.LeftButton)
-                        wait(lambda:not worker.isRunning(),30);pump(.2)
+                        wait(lambda:page._autocut_worker is None,30);pump(.2)
                         check('detect cancel unchanged',page.project.video_tracks==before and not page._autocut_preview_ranges)
                         QTest.mouseClick(panel.autocut_detect_button,Qt.LeftButton)
-                        wait(lambda:not page._autocut_worker.isRunning(),180);pump(.5)
+                        wait(lambda:page._autocut_worker is None,180);pump(.5)
                         check('real detector offers candidates',bool(page._autocut_preview_ranges))
                         analysis=page._autocut_analysis
                         (out/'actual-analysis.json').write_text(json.dumps(analysis,ensure_ascii=False,indent=2),'utf8')
@@ -216,6 +232,16 @@ def start(window,out):
                     panel._autocut_select_all(False);check('candidate deselect all',not panel._autocut_selected_ranges())
                     panel._autocut_select_all(True)
                     if ranges:
+                        if config.get('detect'):
+                            panel.autocut_results.setCurrentRow(0)
+                            audition=next(b for b in panel.autocut_review_controls.findChildren(QPushButton) if b.text()=='试听当前剪口')
+                            scroll.ensureWidgetVisible(audition);pump(.1)
+                            unchanged=copy.deepcopy(page.project.video_tracks)
+                            QTest.mouseClick(audition,Qt.LeftButton);pump(1)
+                            check('candidate audition plays real PCM without edits',
+                                hasattr(page,'_autocut_player') and page._autocut_player.position()>0
+                                and page.project.video_tracks==unchanged)
+                            page._autocut_player.stop()
                         panel.autocut_results.item(0).setCheckState(Qt.Unchecked)
                         check('candidate excludes one',len(panel._autocut_selected_ranges())==len(ranges)-1)
                         panel.autocut_results.item(0).setCheckState(Qt.Checked)

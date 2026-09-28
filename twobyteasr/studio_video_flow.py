@@ -933,7 +933,7 @@ class StudioVideoFlowMixin:
             return
         menu = create_studio_menu(self)
         from .studio_track_delete import delete_track, delete_clips, delete_label
-        menu.addAction(delete_label(project,'video',track_id)+"    Delete",lambda:delete_track(self,'video',track_id))
+        menu.addAction(delete_label(project,'video',track_id)+"    Delete",lambda:delete_track(self,'video',track_id)).setEnabled(not track.locked)
         primary_id = primary_video_track_id(project)
         if clip_id:
             clip = next((item for item in track.clips if item.id == clip_id), None)
@@ -974,18 +974,8 @@ class StudioVideoFlowMixin:
                     move_here = menu.addAction(_icon("fa5s.play"), "移动片段到播放头")
                     move_here.setEnabled(not track.locked)
                     move_here.triggered.connect(
-                        lambda: self.undo_stack.push(
-                            media_graph_command(
-                                project,
-                                "移动视频片段",
-                                lambda working: move_video_clip(
-                                    working,
-                                    track_id,
-                                    clip_id,
-                                    int(self.timeline.playhead_ms),
-                                ),
-                            )
-                        )
+                        lambda: self._commit_clip_edit(track_id, 'move', clip_id=clip_id,
+                            start=int(self.timeline.playhead_ms))
                     )
                     trim = menu.addAction(_icon("fa5s.crop-alt"), "设置源片段入点/出点…")
                     trim.setEnabled(not track.locked)
@@ -999,12 +989,14 @@ class StudioVideoFlowMixin:
                     )
                 menu.addSeparator()
         rename = menu.addAction(_icon("fa5s.edit"), "重命名轨道")
+        rename.setEnabled(not track.locked)
         rename.triggered.connect(lambda: self._video_track_action(track_id, "rename"))
         enabled = menu.addAction(
             _icon("fa5s.eye" if track.enabled else "fa5s.eye-slash"),
             "停用轨道" if track.enabled else "启用轨道",
         )
         enabled.triggered.connect(lambda: self._video_track_action(track_id, "enabled"))
+        enabled.setEnabled(not track.locked)
         locked = menu.addAction(
             _icon("fa5s.unlock" if track.locked else "fa5s.lock"),
             "解锁轨道" if track.locked else "锁定轨道",
@@ -1014,29 +1006,14 @@ class StudioVideoFlowMixin:
         index = project.video_tracks.index(track)
         move_up = menu.addAction(_icon("fa5s.arrow-up"), "轨道上移")
         move_down = menu.addAction(_icon("fa5s.arrow-down"), "轨道下移")
-        move_up.setEnabled(index > 0)
-        move_down.setEnabled(index + 1 < len(project.video_tracks))
+        move_up.setEnabled(index > 0 and not track.locked and not project.video_tracks[index-1].locked)
+        move_down.setEnabled(index + 1 < len(project.video_tracks) and not track.locked
+                             and not project.video_tracks[index+1].locked)
         move_up.triggered.connect(
-            lambda: self.undo_stack.push(
-                media_graph_command(
-                    project,
-                    "视频轨上移",
-                    lambda working: reorder_video_track(
-                        working, track_id, max(0, index - 1)
-                    ),
-                )
-            )
+            lambda: self._video_track_reorder_to(track_id, project.video_tracks[max(0,index-1)].id)
         )
         move_down.triggered.connect(
-            lambda: self.undo_stack.push(
-                media_graph_command(
-                    project,
-                    "视频轨下移",
-                    lambda working: reorder_video_track(
-                        working, track_id, index + 1
-                    ),
-                )
-            )
+            lambda: self._video_track_reorder_to(track_id, project.video_tracks[min(len(project.video_tracks)-1,index+1)].id)
         )
         menu.addSeparator()
         menu.addAction(_icon("fa5s.plus"), "新建视频轨", self._add_video_track)
@@ -1052,9 +1029,14 @@ class StudioVideoFlowMixin:
         from .studio_media_pool import track_by_id, trim_video_clip
 
         try:
+            from .studio_clip_edit import _editable
+            _editable(project, track_id)
             track = track_by_id(project, track_id)
             clip = next(item for item in track.clips if item.id == clip_id)
         except (KeyError, StopIteration):
+            return
+        except ValueError as exc:
+            self.save_state.setText(str(exc))
             return
         source_in, accepted = QInputDialog.getInt(
             self,
@@ -2075,6 +2057,9 @@ class StudioVideoFlowMixin:
 
     def _sync_multitrack_preview_at(self, timeline_ms: int) -> None:
         self._maybe_apply_av_sync_map()
+        paused = bool(self.video._paused) and not getattr(self.video, '_buffered_play_pending', False)
+        if getattr(self.video, '_startup_state', 'READY') != 'READY' and getattr(self.video, '_startup_play_requested', False):
+            paused = False
         preview = self._activate_multitrack_preview(timeline_ms)
         if preview is None:
             return
@@ -2088,7 +2073,7 @@ class StudioVideoFlowMixin:
                     accurate=True,
                     project_ms=int(timeline_ms),
                 )
-            self.video.set_paused(bool(getattr(self.video, "_paused", True)))
+            self.video.set_paused(paused)
         except RuntimeError:
             return
 

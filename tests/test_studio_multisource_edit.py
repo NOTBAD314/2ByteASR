@@ -217,3 +217,30 @@ def test_primary_rebind_uses_source_clock_and_explicit_project_coordinate(tmp_pa
     assert canvas._active_seek_trace['requested_project_ms']==0
     assert canvas._active_seek_trace['project_time_ms']==0
     canvas._timer.stop();canvas._sync_timer.stop();canvas.controller=None
+
+
+def test_secondary_deep_source_seek_is_not_clamped_to_project_duration():
+    from types import SimpleNamespace
+    from twobyteasr.studio_video_canvas import MpvCanvas
+    canvas=MpvCanvas();posts=[]
+    canvas.controller=SimpleNamespace(running=True,post_seek=lambda seconds,**kw:posts.append(seconds) or True)
+    canvas._duration=25
+    canvas.set_project_time_mapping(enabled=True,source_in_ms=600000,timeline_in_ms=10000)
+    canvas.seek(605,project_ms=15000)
+    assert posts==[605]
+    assert canvas._playback_clock.snapshot().presentation_media_ms==15000
+    canvas._timer.stop();canvas._sync_timer.stop();canvas.controller=None
+
+
+@pytest.mark.parametrize('buffered,startup,requested,expected',[
+    (True,'READY',False,False),(False,'MEDIA_OPENING',True,False),(False,'READY',False,True)])
+def test_late_source_rebind_preserves_pending_play_request(buffered,startup,requested,expected):
+    from types import SimpleNamespace
+    from twobyteasr.studio_video_flow import StudioVideoFlowMixin
+    pauses=[]
+    page=SimpleNamespace(video=SimpleNamespace(_paused=True,_buffered_play_pending=buffered,
+        _startup_state=startup,_startup_play_requested=requested,set_paused=pauses.append),
+        _maybe_apply_av_sync_map=lambda:None,
+        _activate_multitrack_preview=lambda ms:({'switch_seek_posted':True},True))
+    StudioVideoFlowMixin._sync_multitrack_preview_at(page,0)
+    assert pauses==[expected]
