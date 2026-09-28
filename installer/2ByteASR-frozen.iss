@@ -25,6 +25,8 @@ CloseApplications=yes
 #endif
 UsePreviousLanguage=no
 AppVersion={#MyAppVersion}
+MinVersion=10.0.19045
+DisableDirPage=no
 AppPublisher=2ByteASR contributors
 DefaultGroupName=2ByteASR
 DisableProgramGroupPage=yes

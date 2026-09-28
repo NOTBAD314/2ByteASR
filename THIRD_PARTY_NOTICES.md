@@ -1,4 +1,11 @@
-﻿# Third-party notices
+# Third-party notices
+
+本次 0.2.6-test.2 实际载荷的许可文件在 `licenses/`、各 npm 包、字体目录和 wheel 内。
+具体版本与尚未关闭的公开分发条件见 `licenses/DISTRIBUTION-STATUS.md`。
+不包含模型权重、完整 GIMP、系统 Git/Python/uv 安装器。按需准备的私有运行库不修改全局工具。
+随包 Remotion 4.0.513 使用自定义 Free/Company License（非 MIT）；Node.js v24.13.0 的完整通知随包。
+实际 FFmpeg 9.0 为 GPLv3-enabled 构建，不能用下表中 LGPL 的可能选项描述它。
+
 
 2ByteASR release packages may bundle the following tools, source projects, fonts, Python packages, and (in the full portable package) model weights. Some components are downloaded during setup instead. All remain subject to their own licenses and model cards.
 

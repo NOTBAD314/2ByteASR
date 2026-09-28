@@ -36,7 +36,8 @@ def main():
     if args.mode == 'filetrans':
         from twobyteasr import settings
         from twobyteasr.temp_audio_storage import oss_storage_from_settings
-        raw=json.loads(Path('C:/Users/12/AppData/Local/2ByteASR/2byteasr_settings.json').read_text(encoding='utf-8'))
+        user_root=Path(os.environ.get('LOCALAPPDATA',Path.home()/'AppData/Local'))/'2ByteASR'
+        raw=json.loads((user_root/'2byteasr_settings.json').read_text(encoding='utf-8'))
         config,_=settings._merge_known_settings(settings.DEFAULT_SETTINGS,raw)
         config['models']['oss_auto_delete']=True
         storage=oss_storage_from_settings(config)

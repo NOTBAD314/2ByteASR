@@ -26,7 +26,7 @@ def main():
     if not out.is_relative_to(ROOT/"tmp"):
         raise ValueError("Output must stay in workspace tmp")
     out.mkdir(parents=True,exist_ok=True)
-    source = Path("C:/Users/12/AppData/Local/2ByteASR")
+    source = Path(os.environ.get("LOCALAPPDATA", Path.home() / "AppData/Local")) / "2ByteASR"
     from twobyteasr import settings, llm_config
     raw = json.loads((source/settings.SETTINGS_FILENAME).read_text(encoding="utf-8"))
     config,_ = settings._merge_known_settings(settings.DEFAULT_SETTINGS,raw)
