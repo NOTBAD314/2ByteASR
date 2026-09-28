@@ -429,7 +429,7 @@ class SpeakerManagerDialog(QDialog):
         self.page._speaker_roles_pending = bool(changed)
         self.page._populate_speakers()
         counts = recovery_preview(self.page.project, self._candidate_snapshot, roles)
-        mapping = selected_display_mapping(self._candidate_snapshot, roles)
+        mapping = selected_display_mapping(self._candidate_snapshot, roles, self.page.project)
         selected = "、".join(f"原始{raw} → {shown}" for raw, shown in mapping.items()) or "尚未选择"
         pending = [label for label, role in roles.items() if role == "unconfirmed"]
         prefix = "有未应用修改。" if changed else "当前选择。"
@@ -535,8 +535,8 @@ class SpeakerManagerDialog(QDialog):
             color_item.setCheckState(Qt.CheckState.Unchecked)
             color_item.setForeground(color)
             color_item.setTextAlignment(Qt.AlignmentFlag.AlignCenter)
-            identity = QTableWidgetItem(project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {}).get(speaker.id, speaker.id))
-            identity.setToolTip(f"raw_moss_label={speaker.id}")
+            identity = QTableWidgetItem(speaker.name or speaker.id)
+            identity.setToolTip(f"内部身份：{speaker.id}")
             identity.setData(Qt.ItemDataRole.UserRole, speaker.id)
             display_name = speaker.name or speaker.id
             if speaker.is_host:

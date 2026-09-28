@@ -34,12 +34,16 @@ def candidate_statistics(rows):
     return result
 
 
-def selected_display_mapping(snapshot, roles):
+def selected_display_mapping(snapshot, roles, project=None):
     """Presentation only. Raw MOSS labels and cached speaker fields never change."""
-    selected = [item for item in candidate_statistics(snapshot["raw_segments"])
-                if roles.get(item["label"]) == "main"]
-    selected.sort(key=lambda item: (-item["seconds"], -item["segments"], item["first"], item["label"]))
-    return {item["label"]: f"S{index:02d}" for index, item in enumerate(selected, 1)}
+    from .speaker_names import default_names
+    labels = [row['label'] for row in sorted(candidate_statistics(snapshot['raw_segments']), key=lambda row: row['first'])]
+    mapping = dict(snapshot.get('display_labels', {}))
+    if project is not None:
+        mapping.update({s.id:s.name for s in project.speakers})
+    mapping.update(default_names([label for label in labels if label not in mapping], mapping.values(), preserve_canonical=False))
+    snapshot['display_labels'] = mapping
+    return {label:mapping[label] for label in labels if roles.get(label)=='main'}
 
 
 def recovery_preview(project, snapshot, roles):
@@ -251,11 +255,8 @@ def rebuild_selected_speakers(project, snapshot, roles):
     for speaker in result.speakers:
         speaker.hidden = False
         speaker.is_host = speaker.is_host or speaker.id in selected
-    mapping = selected_display_mapping(state, roles)
-    previous_mapping = state.get("display_labels", {})
-    for speaker in result.speakers:
-        if not speaker.name or speaker.name in {speaker.id, previous_mapping.get(speaker.id)}:
-            speaker.name = mapping.get(speaker.id,speaker.id)
+    from .speaker_names import ensure_speaker_names
+    mapping = ensure_speaker_names(result)
     for cue in result.cues:
         for ref in cue.evidence_refs:
             if isinstance(result.asr_evidence.get(ref), dict):
