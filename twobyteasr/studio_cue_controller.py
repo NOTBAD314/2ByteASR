@@ -168,6 +168,10 @@ class StudioCueController:
         if active not in selected:
             active = next((item for item in selected if item), '')
         scope = SelectionScope.explicit(selected, active)
+        page._manual_selection_hold = bool(scope.active_id)
+        if scope.active_id:
+            page.timeline.selected_video_clip_id = ''
+            page.timeline.selected_track_header = None
         self.session.selected_cue_id = scope.active_id or ''
         refresh_target = getattr(page, '_refresh_ai_design_target', None)
         if callable(refresh_target):
@@ -279,6 +283,8 @@ class StudioCueController:
         project = self.session.project
         previous_id = self.session.selected_cue_id
         cue_id = str(cue_id or "")
+        if not cue_id:
+            page._manual_selection_hold = False
         if cue_id and hasattr(page, "timeline"):
             # Subtitle and video transforms are separate selection domains.
             # A subtitle selection must retire the video canvas handles.
@@ -1017,7 +1023,36 @@ class StudioCueController:
         project = self.session.project
         if not project:
             return
-        self.page._ripple_video_to_playhead(edge)
+        cue = self.explicit_edit_target()
+        if cue is None:
+            self.page._ripple_video_to_playhead(edge)
+            return
+        if len(self.selected_cue_ids()) != 1:
+            self.page.save_state.setText('Q/W 边界编辑请只选中一条字幕')
+            return
+        if cue.speaker_id in self.page.timeline.locked_speakers:
+            self.page.save_state.setText('轨道已锁定，请先解锁')
+            return
+        point = int(self.page.timeline.playhead_ms)
+        start, end = (point, cue.end_ms) if edge == 'start' else (cue.start_ms, point)
+        if start < 0 or end - start < MIN_CUE_DURATION_MS:
+            self.page.save_state.setText(f'字幕时长不能小于 {MIN_CUE_DURATION_MS} 毫秒')
+            return
+        from .studio_edit_sequence import map_timing_to_source
+        if map_timing_to_source(project, cue_by_id(project, cue.id), start, end) is None:
+            self.page.save_state.setText('字幕跨剪辑边界，无法无损调整时间')
+            return
+        self.set_timing(cue.id, start, end)
+
+    def explicit_edit_target(self):
+        """Manual cue selection, independent of the playback highlight."""
+        page = self.page
+        header = getattr(page.timeline, 'selected_track_header', None)
+        if (not getattr(page, '_manual_selection_hold', False)
+                or getattr(page.timeline, 'selected_video_clip_id', '')
+                or (header and header[0] != 'subtitle')):
+            return None
+        return self.session._cue_lookup.get(self.session.selected_cue_id)
 
     def split_at(self, cue_id: str, split_ms: int) -> None:
         project = self.session.project

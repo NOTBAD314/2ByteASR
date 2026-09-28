@@ -5,6 +5,20 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 
+def label_summary(rows):
+    """Bounded identity counts without transcript text or fabricated defaults."""
+    counts = {}
+    missing = 0
+    for row in rows:
+        label = row.get('speaker') if isinstance(row, dict) else getattr(row, 'speaker', None)
+        if label is None or not str(label).strip():
+            missing += 1
+            continue
+        label = str(label)
+        counts[label] = counts.get(label, 0) + 1
+    return {'labels': counts, 'identity_count': len(counts), 'missing_labels': missing}
+
+
 def save_speaker_evidence(root, name, payload):
     if not root:
         return

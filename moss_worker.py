@@ -20,6 +20,13 @@ DEFAULT_PROMPT = (
 )
 
 
+def parsed_speaker_label(value, chunk_id):
+    label = str(value).strip('[] ') if value is not None else ''
+    if not label:
+        raise RuntimeError(f'MOSS 第 {chunk_id} 块说话人标签解析失败：标签为空，未默认归入 S00。')
+    return label
+
+
 def parse_args():
     parser = argparse.ArgumentParser()
     parser.add_argument("--audio")
@@ -380,7 +387,7 @@ def main():
                 {
                     "start": start,
                     "end": end,
-                    "speaker": str(segment.speaker).strip("[] ") or "S00",
+                    "speaker": parsed_speaker_label(segment.speaker, job_index),
                     "text": text,
                 }
             )

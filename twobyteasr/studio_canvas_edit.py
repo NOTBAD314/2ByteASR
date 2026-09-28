@@ -153,10 +153,18 @@ class StudioCanvasEditMixin:
         layout.addWidget(video, 0, 0)
 
     def _edit_subtitle_at_playhead(self) -> None:
-        """Resolve E against the project clock, never a stale list selection."""
+        """Prefer the explicit cue target; use the clock only without one."""
         if not self.project:
             return
         if self._review_mode or getattr(self, "_canvas_editor", None) is not None:
+            self._begin_canvas_inline_edit()
+            return
+        controller = getattr(self, 'cue_controller', None)
+        selected_target = controller.explicit_edit_target() if controller else None
+        if selected_target is not None:
+            if selected_target.speaker_id in self.timeline.locked_speakers:
+                self.save_state.setText('轨道已锁定，请先解锁')
+                return
             self._begin_canvas_inline_edit()
             return
         snapshot = self.video.playback_position_snapshot()
@@ -186,6 +194,7 @@ class StudioCanvasEditMixin:
             self.save_state.setText("轨道已锁定，请先解锁")
             return
         self.select_cue(cue.id)
+        self._manual_selection_hold = True
         self._begin_canvas_inline_edit()
 
     def _begin_canvas_inline_edit(self) -> None:
@@ -215,6 +224,10 @@ class StudioCanvasEditMixin:
             QApplication.setActiveWindow(self.window())
             self._canvas_editor.setFocus(Qt.FocusReason.ShortcutFocusReason)
             return
+        # Use the existing transaction lock for normal editing too. Playback
+        # and an explicit selection change may happen before this is committed.
+        if not self._review_mode:
+            self._review_edit_lock = {'cue_id': cue.id, 'candidate_id': ''}
         editor = self.subtitle_edit_input
         if editor.toPlainText() != cue.text and getattr(self, "_canvas_editor", None) is not editor:
             editor.setPlainText(cue.text)
@@ -403,10 +416,12 @@ class StudioCanvasEditMixin:
         self._apply_teach_banner_theme()
 
     def _flush_edit_preview(self) -> None:
-        if getattr(self, "_canvas_editor", None) is not self.subtitle_edit_input or not self.selected_cue_id:
+        lock = getattr(self, '_review_edit_lock', None) or {}
+        cue_id = lock.get('cue_id') or self.selected_cue_id
+        if getattr(self, "_canvas_editor", None) is not self.subtitle_edit_input or not cue_id:
             return
-        self._live_edit_text_overrides[self.selected_cue_id] = self.subtitle_edit_input.toPlainText()
-        cue = self._cue_lookup.get(self.selected_cue_id)
+        self._live_edit_text_overrides[cue_id] = self.subtitle_edit_input.toPlainText()
+        cue = self._cue_lookup.get(cue_id)
         payload = (
             recipe_payload_for_style(self.project.style_recipes, cue.style_id)
             if self.project and cue else {}

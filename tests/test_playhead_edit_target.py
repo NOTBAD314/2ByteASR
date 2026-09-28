@@ -73,3 +73,20 @@ def test_cut_sequence_targets_project_time_not_source_time():
     replace_runtime_sequence(page.project, delete_timeline_range(sequence, 0, 1000))
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
     assert source_cue_id_of(calls[-1][1]) == "now"
+
+
+@pytest.mark.parametrize('position', [0, 1500, 3500, 7500])
+@pytest.mark.parametrize('paused', [True, False])
+def test_explicit_selection_precedes_playhead_even_in_gap(position, paused):
+    page,calls=page_at(position,paused=paused,selected='old')
+    page.cue_controller=SimpleNamespace(explicit_edit_target=lambda:page.project.cues[0])
+    StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
+    assert calls==[('edit','old')]
+
+
+def test_explicit_locked_target_never_falls_through_to_other_cue():
+    page,calls=page_at(2500)
+    page.cue_controller=SimpleNamespace(explicit_edit_target=lambda:page.project.cues[0])
+    page.timeline.locked_speakers={'S1'}
+    StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
+    assert not any(event=='edit' for event,value in calls)

@@ -415,6 +415,8 @@ class SubtitleStudioPage(
     @selected_cue_id.setter
     def selected_cue_id(self, value: str) -> None:
         self.session.selected_cue_id = value
+        if not value:
+            self._manual_selection_hold = False
 
     @property
     def _cue_lookup(self) -> dict[str, StudioCue]:
@@ -1992,6 +1994,7 @@ class SubtitleStudioPage(
     def _select_all_timeline_cues(self) -> None:
         if not self.project:
             return
+        self._manual_selection_hold = True
         current_markers = self._selection_latency.snapshot()["markers_ms"]
         if not current_markers or "T1_shortcut_handler" in current_markers:
             self._selection_latency.begin()
@@ -2010,6 +2013,12 @@ class SubtitleStudioPage(
     def _cue_table_selection_changed(self, *_args) -> None:
         self._selection_latency.increment("selectionChanged")
         self.cue_controller.table_selection_changed()
+
+    def _cue_table_clicked(self, _index) -> None:
+        self._manual_selection_hold = bool(self.selected_cue_id)
+        if self._manual_selection_hold:
+            self.timeline.selected_video_clip_id = ''
+            self.timeline.selected_track_header = None
 
     def _cue_table_current_changed(self, *_args) -> None:
         self._selection_latency.increment("currentChanged")

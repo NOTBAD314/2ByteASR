@@ -265,6 +265,8 @@ class StudioPlaybackFlowMixin:
                 self.timeline.follow_playing_playhead(milliseconds)
             else:
                 self.timeline.reveal_playhead(milliseconds)
+        elif not self.follow_playhead_toggle.isChecked():
+            self.timeline.page_playhead(milliseconds)
         duration = timeline_duration_ms(self.project) if self.project else 0
         self._sync_timeline_duration_label(duration)
         if duration and not self.position_slider.isSliderDown():
@@ -433,8 +435,8 @@ class StudioPlaybackFlowMixin:
         self.select_cue(cue_id)
 
     def _follow_toggle_changed(self, checked: bool) -> None:
-        if checked:
-            self._manual_selection_hold = False
+        # Viewport policy never changes the user's explicit editing target.
+        pass
 
     def _slider_seek(self, value: int) -> None:
         if self.project:
@@ -444,7 +446,6 @@ class StudioPlaybackFlowMixin:
 
     @measured('seek_request')
     def _seek(self, seconds: float, *, accurate: bool = True) -> None:
-        self._manual_selection_hold = False
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
         timeline_ms = round(seconds * 1000)

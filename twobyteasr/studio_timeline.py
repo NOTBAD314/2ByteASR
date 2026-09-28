@@ -935,7 +935,8 @@ class WaveformTimeline(QWidget):
 
     def _sync_scrollbars(self) -> None:
         duration = self._duration_ms()
-        maximum = max(0, duration - self.visible_duration_ms)
+        maximum = max(0, duration - self.visible_duration_ms,
+                      min(duration, getattr(self, '_page_tail_start_ms', 0)))
         self.horizontal_scrollbar.blockSignals(True)
         self.horizontal_scrollbar.setRange(0, maximum)
         self.horizontal_scrollbar.setPageStep(min(duration, self.visible_duration_ms))
@@ -976,7 +977,8 @@ class WaveformTimeline(QWidget):
     def set_visible_window(self, start_ms: int, duration_ms: int) -> None:
         duration = self._duration_ms()
         visible_duration = min(max(1000, int(duration_ms)), max(1000, duration or int(duration_ms)))
-        maximum = max(0, duration - visible_duration)
+        maximum = max(0, duration - visible_duration,
+                      min(duration, getattr(self, '_page_tail_start_ms', 0)))
         visible_start = min(maximum, max(0, int(start_ms)))
         changed = (
             visible_duration != self.visible_duration_ms
@@ -1004,6 +1006,26 @@ class WaveformTimeline(QWidget):
         self.set_visible_window(target, self.visible_duration_ms)
         return True
 
+    def _viewport_manipulated(self) -> bool:
+        return bool(getattr(self, '_scrub_drag', False) or getattr(self, '_pan_drag', None)
+            or any(getattr(self, attr, None) for attr in ('_drag', '_clip_drag', '_segment_drag',
+                '_track_reorder_drag', '_track_resize_drag', '_razor_drag', '_merge_drag'))
+            or self.horizontal_scrollbar.isSliderDown()
+            or perf_counter() < getattr(self, '_follow_suspended_until', 0))
+
+    def page_playhead(self, milliseconds: int) -> bool:
+        """Reveal only on overflow, anchored to the actual content left edge."""
+        if self._viewport_manipulated():
+            return False
+        x = self._time_to_x(milliseconds)
+        if self.TRACK_HEADER_WIDTH - .5 <= x < self._content_right():
+            return False
+        target = max(0, min(int(milliseconds), self._duration_ms()))
+        self._page_tail_start_ms = target
+        before = self.visible_start_ms
+        self.set_visible_window(target, self.visible_duration_ms)
+        return self.visible_start_ms != before
+
     def follow_playing_playhead(self, milliseconds: int) -> bool:
         """播放态连续跟随：播头锚定视口 ~35%，按 tick 微滚视口。
 
@@ -1013,11 +1035,7 @@ class WaveformTimeline(QWidget):
         复用字幕布局、文本及波形缓存）。暂停/seek 仍走 reveal 翻页
         （单次跳转），用户抓取滚动条/平移时不抢回。
         """
-        if (getattr(self, "_scrub_drag", False) or getattr(self, "_pan_drag", None)
-                or any(getattr(self, attr, None) for attr in ("_drag", "_clip_drag", "_segment_drag",
-                    "_track_reorder_drag", "_track_resize_drag", "_razor_drag", "_merge_drag"))
-                or self.horizontal_scrollbar.isSliderDown()
-                or perf_counter() < getattr(self, "_follow_suspended_until", 0)):
+        if self._viewport_manipulated():
             return False
         anchor = round(self.visible_duration_ms * 0.35)
         target_left = int(milliseconds) - anchor
@@ -1053,6 +1071,7 @@ class WaveformTimeline(QWidget):
             self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
+        self._page_tail_start_ms = 0
         self.selected_gap = None
         if project is not self.project:self.selected_track_header=None
         if getattr(self._thumbnails,'closed',False):

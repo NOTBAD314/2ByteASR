@@ -931,7 +931,7 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page.filmstrip_toggle)
         page.follow_playhead_toggle = QCheckBox("跟随播放头")
         page.follow_playhead_toggle.setChecked(True)
-        page.follow_playhead_toggle.setToolTip("播放时自动选择播放头所在字幕；手动点击其它字幕后会锁定选择，不被播放抢回")
+        page.follow_playhead_toggle.setToolTip("开启时连续跟随；关闭时仅越界翻页，播放头左对齐。字幕选择保持不变。")
         page.follow_playhead_toggle.toggled.connect(page._follow_toggle_changed)
         timeline_toolbar.addWidget(page.follow_playhead_toggle)
         page.snap_toggle = QCheckBox("吸附")
@@ -1464,6 +1464,7 @@ class StudioWorkspaceBuilder:
         page.cue_table.selectionModel().selectionChanged.connect(
             page._cue_table_selection_changed
         )
+        page.cue_table.clicked.connect(page._cue_table_clicked)
         page.cue_table.selectionModel().currentChanged.connect(
             page._cue_table_current_changed
         )

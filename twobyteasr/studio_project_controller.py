@@ -529,6 +529,7 @@ class StudioProjectController:
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 project.generation_metadata["speaker_recovery_error"] = str(exc)
         page.project = project
+        page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})
         page._subtitle_track_visibility = {
             str(key): bool(value)
