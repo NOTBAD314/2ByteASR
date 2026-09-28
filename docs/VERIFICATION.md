@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-09-29 播放头目标、命名历史与删除检查页
+
+`scripts/verify_cue_affix_checks.py --output <新tmp目录> [--exe 2ByteASR.exe] [--restart-from <上一轮目录>]`使用正常入口、私有Windows desktop、隔离QSettings/工程、QWindow键盘与鼠标事件及真实播放器。源/EXE验收A/A/B/B、手选旧A、Esc/空白取消、首条前/反向seek、编辑A跨B分页过滤提交撤销、Q/W，随后实际导出2秒视频及三种合并/分轨字幕；重启复制仅测试QSettings验证空值/MRU。根启动器会先退出，必须等实际子进程result.json，receipt附绝对EXE路径与Build Identity。默认禁供应商/外网，不做真实新模型推理。
+
+新增test_playhead_edit_target、test_removed_checks_and_clock_ui、test_export_affix_history及test_export_preview_range；底层全解码不以file.exists代替，JPEG预览接受limited/full YUV源。相关旧用例的6个失败在入口旧包复现并记KNOWN_ISSUES，不降低断言。所有证据在tmp/cue-affix-inspector-20260929；不得用本轮已废除E语义的旧moss-cue-paging审核结论代替新E验收。
+
 ## 2026-09-28 多素材与口播停顿
 
 `scripts/verify_studio_multisource.py --output <新tmp目录> --user-project <只读工程> --detect --long-play [--exe <独立候选>]` 使用正常启动入口、私有 Windows 桌面、隔离工程/设置/模型与运行库登记。检测 fixture 仅复制现有 2.3MB FireRedVAD 权重，测试 venv 以 .pth 读取本机依赖；不写入用户模型/设置，不调用云端。取消和检测均走真实按钮。`--analysis <真实分析JSON>` 仅为候选回放，不能记作当次模型检测。

@@ -2,6 +2,7 @@
 
 - 日期：2026-09-28
 - 状态：接受
+- 2026-09-29：E的手选优先条款由[ADR0078](0078-playhead-edit-target-and-export-affix-history.md)替代；Q/W、MOSS身份与分页条款继续有效。
 - 验证计划：[MOSS与字幕编辑分页](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)
 
 ## 背景

@@ -2,6 +2,8 @@
 
 > **2026-09-28 MOSS单轨退化、字幕Q/W/E与关闭跟随分页已修复并更新日常EXE。** 同一最终分析PCM上的最小MOSS与真实EXE原始输出完全相同：13段S01=5/S02=8；旧工程低频策略首次合为单轨，现明确MOSS保留两身份，最终21字幕7/14，界面/导出2轨，ID与S00/S01展示名分离。明确single保持关闭。Q/W按明确字幕目标调整单条边界，视频自动高亮不劫持多轨波纹；E以选中cue_id优先并冻结编辑目标；follow关闭仅越界左对齐，尾部空白不改工程时长。179项定向自动测试、源码/候选GUI各51项、日常根入口62项、最终EXE多素材37/按住拖动28/配置MP3首次29及重启20项通过；1x/2x自然跨三页、编辑保焦点和目标音频PID回采均有证据。实际根启动器子进程为dist/2ByteASR/2ByteASR.exe，SourceSHA `07007594…894619f`、EXE SHA `332ec033…6d173589`，906输入/895原文件/473编译模块Build Truth零差异；旧包完整保留，Setup未更新。既有两项发布卫生问题仍红；无人工身份真值，不认领真人分离准确率。入口251个旧修改已备份且无文件丢失，正式数据/设置/模型和系统设备未改。见[四项根因、关键函数、全部验收与限制](exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](adr/0077-explicit-cue-targets-and-speaker-identities.md)。
 
+> **2026-09-29 E播放头接续、前后缀历史下拉、检查整页删除已更新日常EXE。** 明确撤销旧E手选永久优先：当前字幕/空白前方最近cue随播放和seek解析，主动Esc/空白取消抑制同目标反选，下一目标或E恢复；手选供Q/W等操作，编辑会话固定原cue_id，跨B/分页/过滤仍提交A。前后缀分别保存精确当前值与20条MRU，空值有效，旧NOTBAD迁移，字幕/视频同名规则及说话人消歧保持。移除检查页、专属扫描与安全修复回调，保留列表复核/完整性/锁/撤销/发布保护，无隐式批量修复。209项去重定向自动用例通过（另有4项布局/真实同步验证）；6项旧失败在入口包复现并记KNOWN_ISSUES。源码55+重启10、候选55、根日常55+重启10及交叉37/28/29/20全部通过；5份2秒60帧MP4/15份字幕独立解码回读，MP3目标PID16420的1x/2x回采有效。实际根子进程为dist/2ByteASR/2ByteASR.exe，SourceSHA `4410a390…7629de`、EXE `0dc701ba…34e54f0`，910输入/899原文件/476编译模块Build Truth零差异。旧包完整保留，Setup未重建；本轮无新模型推理/云调用或人工听感认证。251个入口旧修改全部保留，20注册表偏好/3配置文件前后相同。见[逐条验收与限制](exec-plans/completed/2026-09-29-cue-target-affix-checks.md)、[ADR0078](adr/0078-playhead-edit-target-and-export-affix-history.md)。
+
 > **2026-09-28 通用片段/按住波形/稳定说话人名已更新日常EXE，Nemotron真人质量未通过。** 复用clip资产映射与原子事务，统一视频/关联音频拖动暂态、速度源区间、碰撞锁/取消/边缘滚动；修复深源102秒被15秒工程尾截断、解除关联后重复补链与音频rate/gain持久化。显示名按稳定身份持久化，旧S00与NEMO_00不合并，未知为待确认。232项定向自动测试通过；源码GUI28/37/29项，最终日常EXE按住事件28、编辑播放37、配置命名29及重启20、真实双FLV短范围4项通过；MP3目标EXE进程1x/2x回采有效声音。实际根2ByteASR.exe启动dist/2ByteASR/2ByteASR.exe，SourceSHA `10160b2d…0a218edb`、EXE SHA `a50ed96c…49c1027`，903输入/892原文件/472编译模块Build Truth零差异；旧包保留，Setup未更新。同一真实48秒PCM上官方流式与集成差约1.19e-7，官方离线19/19冻结字幕归属一致；Nemotron相对MOSS有4.48秒未匹配活动，**无人工身份真值，不能判谁正确或宣布质量修好**，计划保留active。入口251个未提交文件已归档保护，正式设置/模型/工程未改。详见[四项根因、函数、逐项证据与限制](exec-plans/active/2026-09-28-universal-tracks-speaker-quality.md)、[ADR0076](adr/0076-clip-preview-and-speaker-presentation.md)。
 
 > **2026-09-28 配置、MP3与字幕保真已更新日常EXE。** 修复旧方案回写和角色路由覆盖、旧配置默认值迁移、V1纯音频选片及transport时钟代次、紧密断界与数字/重复保真。208项定向自动测试通过；源码与最终日常EXE均完成24项配置/播放、两次重启各15项、时间轴37项、真实Nemotron开关任务46项。两次必要短API请求均命中deepseek-v4-pro，最终HTTP200且返回model一致。最终EXE目标PID回采1x/2x等均有有效输出；源码Python会话被系统静音，未改系统状态，不称源码可闻/人工听感通过。四份SRT81条保存导出无改写，72源段本地回放数字事件守恒；原声20重复位置未人工定位。日常根2ByteASR.exe实际启动dist/2ByteASR/2ByteASR.exe，SourceSHA 19816ec7…0d4120f、EXE SHA 2ea747fa…1f85b715，900输入/889原文件/471编译模块/7主题资源Build Truth零差异，旧包完整保留；Setup未重建。正式配置和工程未改写。见[完成计划与全部证据](exec-plans/completed/2026-09-28-config-audio-subtitle-fidelity.md)及[ADR0075](adr/0075-task-role-snapshots-and-numeric-events.md)。
@@ -1069,6 +1071,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-09-29：以播放头目标/手选/编辑会话分工替换旧E规则，恢复取消选择，导出前后缀独立MRU与空值，删除整个检查页；源码/候选/实际日常EXE及重启、交叉回归通过，旧失败与未验边界见completed/2026-09-29-cue-target-affix-checks.md。
 
 - 2026-09-28：通用片段与实时关联波形、持久说话人展示名接入日常EXE；232项定向回归和日常真实事件通过，同PCM Nemotron官方/集成/MOSS阶段对照完成，真人身份质量仍开放，见活动计划`2026-09-28-universal-tracks-speaker-quality.md`。
 

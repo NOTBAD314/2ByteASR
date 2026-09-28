@@ -14,4 +14,4 @@ StudioSession的playhead_target_id与手动selected_cue_id分离；observed_play
 移除检查工具页、专属汇总及安全修复UI，保留字幕列表/审核共用QC和显式命令底层保护；不把批量修复转成后台操作。工具页新增可选context_tab_id，旧context_tab继续保存旧数字语义；删除页与未知ID回退样式，其余旧页映射原功能。
 
 ## 验证与边界
-见[本轮计划](../exec-plans/active/2026-09-29-cue-target-affix-checks.md)。未改变识别结果、工程核心schema或系统配置。底层SafeFixPlan/命令因仍有非UI调用及保真测试保留，但Studio已无调用入口。
+见[本轮计划](../exec-plans/completed/2026-09-29-cue-target-affix-checks.md)。未改变识别结果、工程核心schema或系统配置。底层SafeFixPlan/命令因仍有非UI调用及保真测试保留，但Studio已无调用入口。
