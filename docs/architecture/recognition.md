@@ -1,5 +1,7 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-09-28 MOSS显式身份：`apply_new_project_policy`与`candidate_snapshot`把明确MOSS与Nemotron/原生身份一样保留为待确认角色，不再按≤10次阈值自动并成单轨。此条覆盖下文旧低频默认整理策略；人工整理仍可单独执行。`speaker_source=single`保持关闭，独立任务可明确覆盖为MOSS；非MOSS主稿的显式MOSS分支不限于API。worker缺失标签明确报解析失败，数值0有效；主稿缓存依赖含`explicit-identities-v3`。`speaker_identity_stages`记录启用/选择/实际后端、job_id及解析/合并/主稿/最终字幕有界身份计数，配合既有task-input音频SHA与缓存事件。真实48秒原始13段S01=5/S02=8，源码任务最终21字幕S01=7/S02=14，工程/UI/导出保持两身份；显示名S00/S01不是身份ID。详见[验收计划](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](../adr/0077-explicit-cue-targets-and-speaker-identities.md)。
+
 2026-09-28 Nemotron同素材审计：保持已固定权重`f667ed73`与Transformers`4b28d51`，真实12–60秒样本中生产流式与官方流式近逐值一致，官方离线与流式活动帧分歧4.25%但19条冻结字幕归属一致；MOSS两身份与Nemotron三个活动通道有差异，**无人工标注，质量缺陷仍开放**。不能从接口通过/显示名/轨道数推断准确率。worker回执增加版本、输入PCM SHA/样本数、67块有效长度/形状/缓存连续性、编码器80ms与输出10ms；末尾10ms无流式特征输出显式记录，禁止套Studio帧率。归属产物按冻结文本hash独立保留。新未知身份为UNASSIGNED/待确认，不作为S00；没有换模型或调整质量阈值。详见[真实阶段证据与限制](../exec-plans/active/2026-09-28-universal-tracks-speaker-quality.md)。
 
 2026-09-28 配置/保真：工程打开和主页恢复只读方案书签；显式应用才写设置。RunOptions 捕获设置，polish/group 各持角色快照；完整角色字段优先于全局 AI 服务，缓存带角色/说话人/规则版本。旧设置缺失角色时在加载阶段按已存服务迁移，避免默认值冒充明确选择；显式空端点保持空以便正确诊断，不自动换模型。ASR→对齐/仲裁→独立校对→editorial数字格式与重复保护→只选原文跨度的断句→清理/时间量化→最终内容与数字序列校验→工程/显式导出；新增 corrected-before-editorial/grouped-before-final-timing 阶段证据。数字偏好仅作用新识别，回执写 caption_arbitration，无 schema 迁移。详见[ADR0075](../adr/0075-task-role-snapshots-and-numeric-events.md)。
