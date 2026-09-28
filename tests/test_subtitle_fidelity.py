@@ -131,6 +131,7 @@ def test_local_overlength_repair_preserves_compact_structures():
     cues=subtitle_core.build_local_source_cues([row])
     assert ''.join(content_exact(c.text) for c in cues)==text
     assert not any(a.text.endswith('的') and b.text.startswith('时候') for a,b in zip(cues,cues[1:]))
+    assert not any(c.text.endswith('估计') for c in cues[:-1])
     assert all(c.end-c.start<=5.05 for c in cues)
 
 
