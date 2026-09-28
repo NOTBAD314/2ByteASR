@@ -114,18 +114,22 @@ def main():
         pins=[f'{name.split("[")[0]}=={value}' for name,value in packages.items()]
         if models:pins.extend([f'torch=={env_contract["torch"]}+{tag}',f'torchaudio=={env_contract["torchaudio"]}+{tag}'])
         constraints.write_text('\n'.join(pins)+'\n','utf8')
+        # uv 0.11.7 splits --constraint values on spaces, even when the OS
+        # receives one quoted argument. Commands run in managed, so this
+        # role/signature-relative path preserves user/install paths verbatim.
+        constraint_arg = str(constraints.relative_to(managed))
         links = ['--find-links', str(root/'wheels')] if (root/'wheels').is_dir() else []
         if models:
             uv('pip', 'install', '--python', python, '--index-url', f'https://download.pytorch.org/whl/{tag}',
                *links, f"torch=={env_contract['torch']}+{tag}", f"torchaudio=={env_contract['torchaudio']}+{tag}")
         uv('pip', 'install', '--python', python, '--index-url', 'https://pypi.org/simple', *links,
-           '--constraint',constraints,
+           '--constraint',constraint_arg,
            *[f'{key}=={value}' for key, value in packages.items()])
         if role == 'moss':
             source = root / contract['sources']['moss']['path']
             if not (source/'pyproject.toml').is_file():
                 raise RuntimeError('安装包缺少已锁定的 MOSS 源码，请修复安装包；不需要系统 Git')
-            uv('pip', 'install', '--python', python, *links, '--constraint',constraints,str(source)+'[torch-runtime]')
+            uv('pip', 'install', '--python', python, *links, '--constraint',constraint_arg,str(source)+'[torch-runtime]')
         if models & {'firered_vad','firered_aed','firered_llm'}:
             source = root / contract['sources']['firered']['path']
             if not (source/'fireredasr2s/__init__.py').is_file():
