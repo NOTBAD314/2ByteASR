@@ -79,7 +79,7 @@ def test_old_program_track_proven_by_report_is_cleaned(tmp_path):
     old_track = tmp_path / "demo_剪映文稿_主播1_主播甲.srt"
     old_track.write_text("旧程序产物", encoding="utf-8")
     _write_report("demo", [old_track])
-    _run_generation(tmp_path, speakers=("S02",))
+    _run_generation(tmp_path, speakers=("S00",))
     assert not old_track.is_file(), "报告证明的程序旧分轨应被清理"
 
 
@@ -119,12 +119,20 @@ def test_current_run_tracks_are_never_deleted(tmp_path):
     _write_report(
         "demo",
         [
-            tmp_path / "demo_剪映文稿_主播1_S01.srt",
-            tmp_path / "demo_剪映文稿_主播2_S02.srt",
+            tmp_path / "demo_剪映文稿_主播1_S00.srt",
+            tmp_path / "demo_剪映文稿_主播2_S01.srt",
         ],
     )
-    # 第二次只生成 S02（index=1 → _主播1_S02）
+    # New task numbering starts at S00; a migration must retain old exports.
     _run_generation(tmp_path, speakers=("S02",))
-    assert (tmp_path / "demo_剪映文稿_主播1_S02.srt").is_file(), "本次分轨被误删"
-    assert not (tmp_path / "demo_剪映文稿_主播1_S01.srt").is_file(), "上次产物未清理"
-    assert not (tmp_path / "demo_剪映文稿_主播2_S02.srt").is_file(), "上次产物未清理"
+    assert (tmp_path / "demo_剪映文稿_主播1_S00.srt").is_file(), "本次分轨被误删"
+    assert (tmp_path / "demo_剪映文稿_主播2_S01.srt").is_file(), "命名迁移不应删除旧分轨"
+
+
+def test_backend_name_migration_retains_existing_export(tmp_path):
+    old = tmp_path / 'demo_剪映文稿_主播1_NEMO_01.srt'
+    old.write_text('用户旧字幕20 20', encoding='utf8')
+    _write_report('demo',[old])
+    _run_generation(tmp_path,speakers=('NEMO_01',))
+    assert old.read_text('utf8') == '用户旧字幕20 20'
+    assert (tmp_path/'demo_剪映文稿_主播1_S00.srt').is_file()

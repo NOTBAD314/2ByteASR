@@ -59,7 +59,7 @@ def test_confirmed_s03_applies_while_s06_remains_unconfirmed():
     roles = dict(S02="main", S03="main", S06="unconfirmed")
     result = rebuild_selected_speakers(project, state, roles)
     assert {c.speaker_id for c in result.cues} == {"S02", "S03","GAME_BACKGROUND"}
-    assert {s.id: s.name for s in result.speakers} == {"S02": "S01", "S03": "S02","GAME_BACKGROUND":"游戏背景声"}
+    assert {s.id: s.name for s in result.speakers} == {"S02": "S02", "S03": "S03","GAME_BACKGROUND":"游戏背景声"}
     assert result.generation_metadata["speaker_recovery"]["roles"]["S06"] == "unconfirmed"
     assert recovery_preview(project, state, roles) == {"S02": 1, "S03": 3,"GAME_BACKGROUND":3}
 
@@ -78,14 +78,14 @@ def test_display_ranking_and_custom_name_survive_round_trip(tmp_path):
     project.speakers[0].name = "主播甲"
     roles = dict(state["roles"], S02="main", S03="main")
     result = rebuild_selected_speakers(project, state, roles)
-    assert selected_display_mapping(state, roles) == {"S03": "S01", "S02": "S02"}
+    assert selected_display_mapping(state, roles, result) == {"S02": "主播甲", "S03": "S03"}
     assert next(s for s in result.speakers if s.id == "S02").name == "主播甲"
     reopened = load_project(save_project(result, tmp_path / "named.2byteproj"))
     again = rebuild_selected_speakers(reopened, reopened.generation_metadata["speaker_recovery"], roles)
-    assert {s.id:s.name for s in again.speakers} == {"S02":"主播甲", "S03":"S01","GAME_BACKGROUND":"游戏背景声"}
+    assert {s.id:s.name for s in again.speakers} == {"S02":"主播甲", "S03":"S03","GAME_BACKGROUND":"游戏背景声"}
     from twobyteasr.studio_subtitle_export import export_subtitle_artifacts, SubtitleExportOptions
     artifacts = export_subtitle_artifacts(again, tmp_path, "双轨", SubtitleExportOptions(speaker_mode="per_speaker"))
-    assert {a.speaker_id:a.path.name for a in artifacts} == {"S03":"双轨_S01.srt", "S02":"双轨_S02.srt","GAME_BACKGROUND":"双轨_GAME_BACKGROUND.srt"}
+    assert {a.speaker_id:a.path.name for a in artifacts} == {"S03":"双轨_S03.srt", "S02":"双轨_主播甲.srt","GAME_BACKGROUND":"双轨_游戏背景声.srt"}
 
 
 def test_failed_refresh_rolls_back_current_project_atomically():

@@ -430,7 +430,8 @@ class WaveformTimeline(QWidget):
         self.update()
 
     def _duration_ms(self) -> int:
-        return self._project_duration_ms
+        drag = getattr(self, '_clip_drag', None)
+        return max(self._project_duration_ms, int(drag.get('extent_ms', 0)) if drag else 0)
 
     def _bounded_time_ms(self, milliseconds: float | int) -> int:
         """所有指针→时间定位的唯一边界：0 ≤ t ≤ 工程时长。
@@ -841,8 +842,11 @@ class WaveformTimeline(QWidget):
         if not direction:
             self._clip_scroll_timer.stop()
             return
-        self.set_visible_window(self.visible_start_ms + direction * max(1, round(self.visible_duration_ms * .015)),
-                                self.visible_duration_ms)
+        start = max(0, self.visible_start_ms + direction * max(1, round(self.visible_duration_ms * .015)))
+        # Moving beyond the current project tail must be possible. This extent
+        # belongs only to the drag viewport, never the persisted timeline.
+        drag['extent_ms'] = max(self._duration_ms(), start + self.visible_duration_ms)
+        self.set_visible_window(start, self.visible_duration_ms)
 
     def _snap_video_interval(self, start, end, drag):
         """One logical-pixel threshold, one shared displacement, integer ms."""
@@ -3678,6 +3682,7 @@ class WaveformTimeline(QWidget):
                 self.unsetCursor()
                 self._snap_target = None
                 self.interaction_changed.emit(False)
+                self.set_visible_window(self.visible_start_ms, self.visible_duration_ms)
             self.update()
         if event.key() == Qt.Key.Key_Alt and self._drag:
             self._snap_alt_held = True
@@ -3832,6 +3837,7 @@ class WaveformTimeline(QWidget):
                     int(drag["preview_in"]),
                     int(drag["preview_out"]),
                 )
+            self.set_visible_window(self.visible_start_ms, self.visible_duration_ms)
             self.update()
             event.accept()
             return

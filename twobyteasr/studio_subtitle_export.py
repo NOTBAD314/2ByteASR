@@ -185,9 +185,7 @@ def export_subtitle_artifacts(
         speaker_ids = list(dict.fromkeys(cue.speaker_id for cue in visible_cues))
         used_names: set[str] = set()
         for speaker_id in speaker_ids:
-            # Confirmed recovery keeps raw IDs internally and persists a separate
-            # display/export numbering. Legacy projects keep their established IDs.
-            mapping = project.generation_metadata.get("speaker_recovery", {}).get("display_labels", {})
+            mapping = {speaker.id: speaker.name for speaker in project.speakers}
             label = _speaker_filename(mapping.get(speaker_id, speaker_id))
             original_label, suffix = label, 2
             while label.casefold() in used_names:

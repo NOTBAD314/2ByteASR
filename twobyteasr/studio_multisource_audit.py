@@ -266,6 +266,24 @@ def start(window,out):
         capture('held-same-track');key(Qt.Key_Escape)
         QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,b);pump(.1)
         check('Escape cancels all with no history',not t._clip_drag and page.project.video_tracks==original and page.undo_stack.count()==count)
+        t.set_visible_window(0,20000);activate()
+        a=point('V2',12000)
+        QTest.mousePress(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,a)
+        for at in (12030,11975,12020):
+            QTest.mouseMove(window.windowHandle(),point('V1',at),15);pump(.03)
+            s=t._clip_drag['snapshot']
+            check('continuous snap '+str(at),s[0][0].clips[1].timeline_in_ms==s[1][0].clips[1].timeline_in_ms==10000)
+        key(Qt.Key_Escape);QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,point('V1',12000))
+        t.set_visible_window(0,15000);a=point('V2',12000)
+        edge=t.mapTo(window,QPoint(round(t._content_right()-3),round(t._video_track_rect('V2').center().y())))
+        QTest.mousePress(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,a)
+        QTest.mouseMove(window.windowHandle(),edge,15);pump(.4)
+        s=t._clip_drag['snapshot']
+        check('held edge timer scroll keeps audio mapping',t.visible_start_ms>0 and
+              s[0][1].clips[0].timeline_in_ms==s[1][1].clips[0].timeline_in_ms)
+        capture('held-edge-scroll');key(Qt.Key_Escape)
+        QTest.mouseRelease(window.windowHandle(),Qt.LeftButton,Qt.NoModifier,edge);pump(.05)
+        check('edge cancel no committed mutation',page.project.video_tracks==original and page.undo_stack.count()==count)
 
     def run_real():
         if (out/'user.2byteproj').exists():

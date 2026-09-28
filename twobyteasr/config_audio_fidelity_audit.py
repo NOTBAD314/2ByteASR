@@ -96,6 +96,21 @@ def start(window, out):
             check('persistent role selection', snap.model == 'deepseek-v4-pro')
             check('numeric preference persisted', window.legacy.RUNTIME_SETTINGS['switches']['prefer_arabic_numbers'])
             opened('original.2byteproj')
+            from .studio_cue_table import _speaker_name
+            from .studio_subtitle_export import export_subtitle_artifacts, SubtitleExportOptions
+            before_names={s.id:s.name for s in page.project.speakers}
+            report['speaker_names']=before_names
+            check('legacy default speaker names normalized',all(name.startswith('S') and name[1:].isdigit() for name in before_names.values()))
+            check('cue table and tracks use same names',all(_speaker_name(page.project,s.id)==s.name for s in page.project.speakers))
+            exports=export_subtitle_artifacts(page.project,out/'named-subtitles','speakers',SubtitleExportOptions(speaker_mode='per_speaker'))
+            check('new exports use same speaker names',all(x.path.stem.endswith('_'+before_names[x.speaker_id]) for x in exports))
+            page.save();opened('original.2byteproj')
+            check('names survive reopen without merging',before_names=={s.id:s.name for s in page.project.speakers})
+            from .studio_speaker_manager import SpeakerManagerDialog
+            dialog=SpeakerManagerDialog(page);dialog.show();pump(.2)
+            dialog.grab().save(str(out/(phase+'-speaker-manager.png')))
+            check('speaker manager uses display identity',all(dialog.table.item(i,1).text() in before_names.values() for i in range(dialog.table.rowCount())))
+            dialog.close();dialog.deleteLater();pump(.1)
             sample(phase+'-mp3-1x', 20, 1)
             sample(phase+'-mp3-2x', 45, 2)
             sample(phase+'-mp3-backward', 14, 1)

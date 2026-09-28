@@ -1036,6 +1036,9 @@ class SubtitleProject:
                 raise ProjectValidationError(f"duplicate speaker id {speaker.id}")
             seen_speakers.add(speaker.id)
 
+        from .speaker_names import ensure_speaker_names
+        ensure_speaker_names(self)
+
         seen_styles: set[str] = set()
         for style in self.styles:
             style.validate()
@@ -1936,6 +1939,8 @@ def project_from_runtime_cues(
         report_path=str(report_path or ""),
         original_outputs=_mapping(original_outputs),
     )
+    from .speaker_names import initialize_speaker_names
+    initialize_speaker_names(project)
     from .speaker_organization import apply_new_project_policy
     apply_new_project_policy(project)
     identity = dict(media_identity or {})

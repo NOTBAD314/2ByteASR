@@ -443,6 +443,8 @@ def write_all_outputs_transactional(
         if speaker not in speaker_order:
             speaker_order.append(speaker)
     base, extension = os.path.splitext(srt_path)
+    from .speaker_names import default_names
+    display_names = default_names(speaker_order, preserve_canonical=False)
     speaker_outputs = []
     single_lane_cues = build_single_lane_cues(cues)
     payloads = {}
@@ -454,7 +456,7 @@ def write_all_outputs_transactional(
         speaker_cues = [cue for cue in cues if (cue.speaker or "S00") == speaker]
         if not speaker_cues:
             continue
-        safe_speaker = _safe_filename_part(speaker)
+        safe_speaker = _safe_filename_part(display_names[speaker])
         path = os.path.abspath(f"{base}_主播{index}_{safe_speaker}{extension}")
         payloads[path] = (render_srt(speaker_cues), "utf-8-sig")
         speaker_outputs.append((speaker, path, len(speaker_cues)))
@@ -495,8 +497,11 @@ def write_all_outputs_transactional(
         # 只清理"最近一次成功报告证明为本程序生成"的旧分轨；
         # 无法证明 ownership 的匹配文件（含用户文件）一律保留。
         proven_old_tracks = (
-            _previously_generated_track_paths(srt_path) if include_srt else set()
+            _previously_generated_track_paths(srt_path)
+            if include_srt and all(display_names[s] == s for s in speaker_order) else set()
         )
+        # A display-name migration authorizes new names, not deleting the
+        # existing exports bearing old backend labels.
         for stale in _safe_existing_track_paths(srt_path) if include_srt else ():
             if (
                 stale not in expected_tracks
