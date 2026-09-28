@@ -276,6 +276,14 @@ def refine_resegmented_texts(segment_batch, proposed_texts, firered_tokens=()):
     if cursor != total_length:
         return proposed_texts
 
+    from .subtitle_fidelity import independent_response
+    response_boundaries = set()
+    response_cursor = 0
+    for text in proposed_texts:
+        next_cursor = response_cursor + display_length(text)
+        if independent_response(text):
+            response_boundaries.update((response_cursor, next_cursor))
+        response_cursor = next_cursor
     changed = False
     semantic_required_offsets = set()
     required_boundaries = hard_break_character_offsets(
@@ -368,6 +376,7 @@ def refine_resegmented_texts(segment_batch, proposed_texts, firered_tokens=()):
         boundaries = set(snapped)
         boundaries.add(total_length)
         changed = True
+    boundaries.update(offset for offset in response_boundaries if 0 < offset < total_length)
     normalized = sorted(boundaries)
     ranges = []
     start = 0
@@ -438,6 +447,8 @@ def lexical_boundary_terms():
 def lexical_forbidden_boundary_offsets(text):
     source = content_exact(text)
     forbidden = set()
+    for start,end,_ in structural_cohesion_spans(text):
+        forbidden.update(range(start+1,end))
     for term in lexical_boundary_terms():
         start = source.find(term)
         while start >= 0:
@@ -526,6 +537,9 @@ def structural_cohesion_spans(source_text):
         re.compile(r"(?:今天是|日期是|时间是)?\d{4}年\d{1,2}月\d{1,2}日"),
         re.compile(r"[\u3400-\u9fff]{2}嘉年华"),
         re.compile(r"剧情线"),
+        re.compile(r"的时候|能不能|可不可以|会不会|是不是|有没有"),
+        re.compile(r"(?:百分之)?[零〇一二两三四五六七八九十百千万亿]+(?:点[零〇一二两三四五六七八九]+)?(?:张|卡|局|秒|分|元|颗)?"),
+        re.compile(r"\d+(?:\.\d+)*(?:%|张|卡|局|秒|分|元|颗)?"),
         re.compile(r"为主题"),
         # 常见趋向/尝试补语是一个完整口语动作，禁止切成“看｜一下”。
         re.compile(r"[\u3400-\u9fff]一下"),
@@ -1224,7 +1238,6 @@ def repair_category_field_list_cues(cues):
         total_len = left_len + right_len
         window_start = min(left.start, right.start)
         window_end = max(left.end, right.end)
-        span = max(MIN_SUBTITLE_SECONDS, window_end - window_start)
         split_at = window_start + span * left_len / total_len
         split_at = min(
             max(split_at, window_start + MIN_SUBTITLE_SECONDS * 0.5),
@@ -1525,7 +1538,7 @@ def segmenter_forbidden_boundary_offsets(text):
     return forbidden
 
 
-def repair_mid_word_adjacent_cues(cues):
+def repair_mid_word_adjacent_cues(cues, segments=(), firered_tokens=()):
     """最后兜底：相邻字幕把一个词左右切开时，挪切点或合并。
 
     挪切点（把跨界词整体归左或归右）不合并两条字幕，因此允许跨换气级
@@ -1575,7 +1588,7 @@ def repair_mid_word_adjacent_cues(cues):
         hit = next(
             (
                 (start, end, word)
-                for start, end, word in chinese_word_spans(joined)
+                for start, end, word in boundary_word_spans(joined)
                 if end - start >= 2 and start < cut < end
             ),
             None,
@@ -1639,15 +1652,22 @@ def repair_mid_word_adjacent_cues(cues):
         window_end = max(left.end, right.end)
         span = max(MIN_SUBTITLE_SECONDS, window_end - window_start)
         for _rank, _balance, _pref, _neg, target, new_left, new_right in options:
-            left_len = max(1, display_length(new_left))
-            right_len = max(1, display_length(new_right))
-            total_len = left_len + right_len
-            split_at = window_start + span * left_len / total_len
+            from .subtitle_fidelity import aligned_boundary_time
+            split_at = aligned_boundary_time(left, right, target, segments, firered_tokens)
+            if split_at is None:
+                # A whole cue span is known; invented per-character timestamps
+                # are not. Preserve it by a bounded merge when that is readable.
+                if contiguous and display_length(joined) <= MAX_SUBTITLE_CHARS:
+                    left.text = clean_subtitle_text(left_text + right_text)
+                    left.end = window_end
+                    rows.pop(index + 1)
+                    record_run_event('boundary_alignment_degraded', reason='no_word_alignment_bounded_merge',
+                                     start=window_start, end=window_end, text=left.text)
+                    applied = True
+                break
             # 保持两句都有最小时长，且任一侧都不得超过成片 5 秒上限。
-            split_at = min(
-                max(split_at, window_start + MIN_SUBTITLE_SECONDS * 0.5),
-                window_end - MIN_SUBTITLE_SECONDS * 0.5,
-            )
+            if not window_start < split_at < window_end:
+                continue
             if (
                 split_at - window_start > MAX_SUBTITLE_SECONDS + 0.05
                 or window_end - split_at > MAX_SUBTITLE_SECONDS + 0.05

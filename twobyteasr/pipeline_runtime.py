@@ -109,7 +109,9 @@ def finalize_cues(    cues,
     timeline_fps,
     legacy,
 ):
-    """Apply the established final timing and conservation sequence unchanged."""
+    """Finalize display timing, then recheck content and numeric events."""
+    import copy
+    grouped_cues = copy.deepcopy(cues)
     # 语气词防拆：成片前把“哎 呦”等白名单拆分形态合并回“哎呦”
     # （与人工校对稿一致；组合不在白名单的保持原样）
     cues = merge_split_interjections_in_cues(cues)
@@ -182,6 +184,11 @@ def finalize_cues(    cues,
     )
     from .display_timing import protect_runtime_display_tails
     protect_runtime_display_tails(finalized, segments)
+    from .subtitle_fidelity import recover_final_content
+    finalized = recover_final_content(finalized, grouped_cues, segments, firered_tokens, legacy)
+    if segments:
+        finalized.sort(key=lambda c:(c.start,c.end,c.speaker))
+        for index,cue in enumerate(finalized,1):cue.cue_id=index
     return finalized
 
 

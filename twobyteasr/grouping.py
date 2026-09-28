@@ -223,7 +223,7 @@ def cues_from_resegmented_texts(
     )
     if hard_offsets and not hard_offsets.issubset(cue_end_offsets | {len(timeline)}):
         # 最后再用相邻字幕兜底修一次；仍缺硬边界时才失败。
-        cues = repair_mid_word_adjacent_cues(cues)
+        cues = repair_mid_word_adjacent_cues(cues, segment_batch, firered_tokens)
         cue_end_offsets = set()
         running = 0
         for cue in cues:
@@ -231,7 +231,7 @@ def cues_from_resegmented_texts(
             cue_end_offsets.add(running)
     if hard_offsets and not hard_offsets.issubset(cue_end_offsets | {len(timeline)}):
         raise ValueError("Qwen 重切跨过了真实长停顿。")
-    cues = repair_mid_word_adjacent_cues(cues)
+    cues = repair_mid_word_adjacent_cues(cues, segment_batch, firered_tokens)
     cues = merge_hanging_attribute_cues(cues)
     return snap_internal_cue_boundaries(
         cues,
@@ -848,8 +848,14 @@ def group_subtitles(
             ):
                 interrupted_after.add(left.segment_id)
     batches = []
-    for speaker, speaker_segments in speaker_groups.items():
-        speaker_segments.sort(key=lambda item: (item.start, item.end, item.segment_id))
+    turns = []
+    for segment in ordered_segments:
+        if (not turns or turns[-1][-1].speaker != segment.speaker
+                or segment.start - turns[-1][-1].end > 2.0):
+            turns.append([])
+        turns[-1].append(segment)
+    for speaker_segments in turns:
+        speaker = speaker_segments[0].speaker or 'S00'
         # 断句批次用独立小上限：indexed_content 逐字编号让 5000 字批次的 CLI
         # 载荷/延迟成为超时主因（2026-09-03 连锁熔断取证）。
         for batch in split_items_for_api(
@@ -863,10 +869,17 @@ def group_subtitles(
     from .provider_input_budget import RetryBudget
     retry_budget=RetryBudget(GROUPING_API_RETRIES-1)
     for index, (speaker, batch) in enumerate(batches, 1):
+        # Alignment diagnostics are observations, not semantic cache inputs.
+        # The first unaligned run may add one without changing text or timing.
+        serialized_batch = serialize_segments(batch)
+        for row in serialized_batch:
+            if 'caption_arbitration' in row:
+                row['caption_arbitration'] = {k:v for k,v in row['caption_arbitration'].items()
+                                               if k != 'timing_degradation'}
         dependency = {
             "use_ai": use_ai,
             "speaker": speaker,
-            "batch": serialize_segments(batch),
+            "batch": serialized_batch,
             "protect_all": bool(protect_all_source_boundaries),
             "protected_after": sorted(interrupted_after),
             "firered_tokens": firered_tokens,
@@ -973,7 +986,7 @@ def group_subtitles(
         cues.extend(results[index])
     cues = merge_same_speaker_dangling_cues(cues)
     cues = merge_isolated_two_character_cues(cues)
-    cues = repair_mid_word_adjacent_cues(cues)
+    cues = repair_mid_word_adjacent_cues(cues, ordered_segments, firered_tokens)
     cues = merge_hanging_attribute_cues(cues)
     for speaker, source_rows in speaker_groups.items():
         output_rows = [cue for cue in cues if (cue.speaker or "S00") == speaker]

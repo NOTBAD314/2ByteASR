@@ -749,7 +749,7 @@ def update_active_profile(
     return values
 
 
-def endpoint_from_settings(settings: dict, stage: str) -> dict:
+def endpoint_from_settings(settings: dict, stage: str, *, prefer_role: bool = False) -> dict:
     from .asr_provider_snapshot import snapshot_in_settings
     snapshot = snapshot_in_settings(settings)
     if snapshot is not None:
@@ -778,7 +778,7 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     # settings may have a valid provider/base URL but a stale model in the flat
     # fields; resolve it here so Home, Studio and Review invoke identically.
     active_id = get_active_service(settings)
-    if active_id in AI_SERVICE_SPECS:
+    if not prefer_role and active_id in AI_SERVICE_SPECS:
         active_values = active_service_values(settings, stage=stage)
         if stage == "polish" or unified_model:
             provider = str(active_values.get("provider") or provider)
@@ -797,7 +797,8 @@ def endpoint_from_settings(settings: dict, stage: str) -> dict:
     # provider/profile has been selected: provider-scoped DPAPI, matching ENV,
     # then the unsaved editor value.  This keeps Home and Studio on the same
     # provider identity and prevents a stale field from shadowing a saved key.
-    if str(AI_SERVICE_SPECS.get(active_id,{}).get('transport') or '').endswith('_cli') and (stage=='polish' or unified_model):
+    if ((not prefer_role and str(AI_SERVICE_SPECS.get(active_id,{}).get('transport') or '').endswith('_cli') and (stage=='polish' or unified_model))
+            or (prefer_role and str(models.get(f'{prefix}_transport') or '').endswith('_cli'))):
         return {'provider':provider,'model':model,'base_url':'','protocol':protocol,'url':'',
                 'api_key':'','key_source':'CLI manages account'}
     api_key, key_source = ((ephemeral_key, '当前输入') if ephemeral_key else read_scoped_api_key(provider, base_url))

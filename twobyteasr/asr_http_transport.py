@@ -149,6 +149,8 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
         payload=json.loads(raw)
     except (ValueError, UnicodeError) as exc:
         raise LLMRequestError("HTTP响应不是合法JSON。", category="parse_failure") from exc
+    if isinstance(payload.get('model'), str):
+        diag['response_model'] = payload['model'][:160]
     if isinstance(payload.get('usage'),dict):
         diag['reported_usage']=[{k:v for k,v in payload['usage'].items()
             if isinstance(v,(int,float)) and not isinstance(v,bool)}]

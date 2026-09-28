@@ -8,8 +8,8 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 from urllib.parse import urlsplit, urlunsplit
 
-GROUP_PROMPT_VERSION = "numeric-boundaries-v1"
-GROUP_CACHE_VERSION = "snapshot-validated-grouped-v1"
+GROUP_PROMPT_VERSION = "numeric-boundaries-v2-cohesion"
+GROUP_CACHE_VERSION = "snapshot-validated-grouped-v2-fidelity"
 
 
 def digest(value: Any) -> str:
@@ -50,6 +50,10 @@ class ProviderSnapshot:
     endpoint_identity: str
     protocol: str
     capabilities: tuple[str, ...]
+    role: str = "group"
+    configuration_source: str = "legacy-provider-profile"
+    speaker_source: str = "single"
+    prefer_arabic_numbers: bool = True
     timeout_policy: TimeoutPolicy = field(default_factory=TimeoutPolicy)
     prompt_versions: tuple[tuple[str, str], ...] = (("polished", "correction-edits-v3-coverage"), ("grouped", GROUP_PROMPT_VERSION))
     _endpoint: tuple[tuple[str, str], ...] = field(default=(), repr=False, compare=False)
@@ -64,7 +68,9 @@ class ProviderSnapshot:
                 "kind": self.kind, "transport": self.transport,
                 "endpoint_identity": self.endpoint_identity, "protocol": self.protocol,
                 "capabilities": self.capabilities, "timeout_policy": asdict(self.timeout_policy),
-                "prompt_versions": dict(self.prompt_versions)}
+                "prompt_versions": dict(self.prompt_versions), "role": self.role,
+                "configuration_source": self.configuration_source, "speaker_source": self.speaker_source,
+                "numeric_rules": 'numeric-events-v1', "prefer_arabic_numbers": self.prefer_arabic_numbers}
 
     def public_identity(self) -> dict:
         return {**self.cache_identity(), "fingerprint": self.fingerprint}
@@ -87,22 +93,35 @@ def snapshot_in_settings(settings) -> ProviderSnapshot | None:
     return value if isinstance(value, ProviderSnapshot) else None
 
 
-def resolve_provider_snapshot(settings, *, timeout_policy=None) -> ProviderSnapshot:
-    from .llm_config import endpoint_from_settings, get_active_service, resolved_service_values
+def resolve_provider_snapshot(settings, *, timeout_policy=None, stage="group") -> ProviderSnapshot:
+    from .llm_config import endpoint_from_settings, get_active_service, resolved_service_values, AI_SERVICE_SPECS
     frozen = copy.deepcopy(dict(settings))
-    profile_id = get_active_service(frozen)
-    values = resolved_service_values(frozen, profile_id)
+    if stage not in ('polish', 'group'):
+        raise ValueError('Unknown recognition role: ' + stage)
+    models = frozen.get('models', {})
+    prefix = 'group' if stage == 'polish' and frozen.get('switches', {}).get('unified_glm_processing', False) else stage
+    complete_role = all(f'{prefix}_{key}' in models for key in ('provider', 'model', 'transport', 'base_url'))
+    if complete_role:
+        values = {key: models.get(f'{prefix}_{key}', '') for key in ('provider', 'model', 'transport', 'base_url', 'protocol')}
+        values['capabilities'] = models.get(f'{prefix}_capabilities', ('text', 'structured_output'))
+        profile_id = next((key for key, spec in AI_SERVICE_SPECS.items()
+            if spec.get('provider') == values['provider'] and spec.get('transport') == values['transport']), 'custom')
+        endpoint = endpoint_from_settings(frozen, stage, prefer_role=True)
+    else:
+        # Only genuinely missing role fields may migrate from a legacy profile.
+        profile_id = get_active_service(frozen)
+        values = resolved_service_values(frozen, profile_id)
+        for role in ('polish', 'group'):
+            for key in ('provider', 'model', 'base_url', 'protocol'):
+                frozen.setdefault('models', {})[f'{role}_{key}'] = values.get(key, '')
+        frozen.setdefault('switches', {})['unified_glm_processing'] = True
+        endpoint = endpoint_from_settings(frozen, 'group')
     transport = str(values.get("transport") or "openai_compatible")
-    if transport.endswith("_cli") and not frozen.get("models", {}).get("ai_service"):
+    if not complete_role and transport.endswith("_cli") and not frozen.get("models", {}).get("ai_service"):
         raise ValueError("ASR requires an explicitly selected CLI provider profile")
     allowed = {"openai_compatible", "grok_cli", "antigravity_cli", "codex_cli"}
     if transport not in allowed:
         raise ValueError("Unsupported explicitly configured ASR transport")
-    for stage in ("polish", "group"):
-        for key in ("provider", "model", "base_url", "protocol"):
-            frozen.setdefault("models", {})[f"{stage}_{key}"] = values.get(key, "")
-    frozen.setdefault("switches", {})["unified_glm_processing"] = True
-    endpoint = endpoint_from_settings(frozen, "group")
     capabilities = tuple(str(x) for x in values.get("capabilities", ("text", "structured_output")))
     public = {"profile": profile_id, "provider": endpoint["provider"], "model": endpoint["model"],
               "endpoint": endpoint_identity(endpoint.get("base_url", "")),
@@ -111,6 +130,9 @@ def resolve_provider_snapshot(settings, *, timeout_policy=None) -> ProviderSnaps
         profile_revision=digest(public), model=endpoint["model"],
         kind="cli" if transport.endswith("_cli") else "http", transport=transport,
         endpoint_identity=public["endpoint"], protocol=endpoint["protocol"], capabilities=capabilities,
+        role=stage, configuration_source=f'models.{prefix}_*' if complete_role else 'legacy-provider-profile',
+        speaker_source=str(models.get('speaker_source', 'single')),
+        prefer_arabic_numbers=bool(frozen.get('switches',{}).get('prefer_arabic_numbers',True)),
         timeout_policy=timeout_policy or TimeoutPolicy(),
         _endpoint=tuple((str(k), str(v)) for k, v in endpoint.items()))
 
@@ -118,12 +140,14 @@ def resolve_provider_snapshot(settings, *, timeout_policy=None) -> ProviderSnaps
 def task_provider_snapshot(stage="group") -> ProviderSnapshot:
     from .runtime import get_runtime_context
     context = get_runtime_context()
+    if stage in context.provider_snapshots:
+        return context.provider_snapshots[stage]
     if context.provider_snapshot is not None:
         return context.provider_snapshot
     # Compatibility entry points outside a queue still resolve current state;
     # group_subtitles freezes this once before it dispatches worker jobs.
     import subtitle_core as core
-    return resolve_provider_snapshot(core.RUNTIME_SETTINGS)
+    return resolve_provider_snapshot(core.RUNTIME_SETTINGS, stage=stage)
 
 
 def classify_request_error(error: BaseException) -> str:
@@ -193,6 +217,7 @@ def request_record(snapshot, *, stage, batch_id=None, speaker="", attempt=0, cac
     from .runtime import get_runtime_context
     return {"job_id": get_runtime_context().job_id, "stage": stage, "batch_id": batch_id,
         "speaker": speaker, "attempt": attempt, "configured_provider": snapshot.profile_id,
+        "configuration_source": snapshot.configuration_source, "speaker_source": snapshot.speaker_source,
         "resolved_provider": snapshot.provider, "model": snapshot.model, "transport": snapshot.transport,
         "protocol": snapshot.protocol, "endpoint_identity": snapshot.endpoint_identity,
         "provider_snapshot_fingerprint": snapshot.fingerprint, "cache_key": cache_key,

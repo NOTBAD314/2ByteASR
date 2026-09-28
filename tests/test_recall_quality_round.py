@@ -217,7 +217,13 @@ def test_mid_word_repair_moves_cut_across_breath_gap():
 
     left = SubtitleCue(1, 651.68, 654.60, "就是封住更多的这个你的这个抵抗面", speaker="S02")
     right = SubtitleCue(2, 655.50, 657.40, "对对你必须同时抵抗他俩", speaker="S02")
-    repaired = repair_mid_word_adjacent_cues([left, right])
+    # A text-only SRT cannot supply the time of the moved word. This fixture
+    # now supplies explicit constructed word anchors; it is not an audio audit.
+    from twobyteasr.models import SpeechSegment, WordUnit
+    text = legacy.content_only(left.text + right.text)
+    words = [WordUnit(651.68+i*.17,651.68+(i+1)*.17,char,1) for i,char in enumerate(text)]
+    source = SpeechSegment(1,left.start,right.end,text,1,words,speaker='S02')
+    repaired = repair_mid_word_adjacent_cues([left, right], [source])
 
     assert len(repaired) == 2
     joined = legacy.content_only(repaired[0].text) + legacy.content_only(repaired[1].text)

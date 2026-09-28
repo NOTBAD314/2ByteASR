@@ -64,6 +64,7 @@ DEFAULT_SETTINGS = {
         "dialogue_coverage_mode": "all_dialogue",
         "use_ai_grouping": True,
         "unified_glm_processing": True,
+        "prefer_arabic_numbers": True,
     },
     "cache": {
         "force_refresh_polish": False,

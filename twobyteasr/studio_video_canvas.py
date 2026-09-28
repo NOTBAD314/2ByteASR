@@ -1259,6 +1259,12 @@ class MpvCanvas(QFrame):
         state = str(payload.get("state") or "").upper()
         if state in {"IDLE", "SILENT", "SHUTDOWN_BEGIN", "SHUTDOWN"}:
             return False
+        # Decoder/ring generations are private to the audio process. The
+        # shared clock must acknowledge the transport seek epoch, not compare
+        # an unrelated decoder counter with the user's seek generation.
+        transport = payload.get('transport_generation') or ()
+        if not transport or int(transport[0]) != self._playback_clock.generation:
+            return False
         value = payload.get("estimated_source_ms")
         if value is None:
             return False
@@ -1281,7 +1287,7 @@ class MpvCanvas(QFrame):
         self._external_clock_source_generation = source_generation
         snapshot, accepted, _reason = self._playback_clock.observe(
             self._source_position_to_project_ms(observed_ms / 1000.0, content_domain=True),
-            source_generation=source_generation,
+            source_generation=int(transport[0]),
             actor_sequence=sequence,
             observed_monotonic_ts=observed_at,
             playback_rate=rate,

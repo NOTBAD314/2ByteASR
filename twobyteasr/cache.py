@@ -455,7 +455,10 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
             }
         )
     elif stage == "polished":
-        endpoint = polish_llm_settings()
+        from .asr_provider_snapshot import task_provider_snapshot
+        snapshot = provider_snapshot or task_provider_snapshot('polish')
+        endpoint = snapshot.endpoint()
+        base['provider_snapshot'] = snapshot.cache_identity()
         base.update(
             {
                 "provider": endpoint["provider"],
@@ -506,7 +509,9 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
         # 否则同一素材先按两人运行后再改成三人仍会命中旧的两人主稿。
         base.update({"runtime_profile": runtime_content_profile_signature()})
     elif stage == "final_timing":
-        base.update({"logic": TIMING_LOGIC_VERSION})
+        from .number_fidelity import RULE_VERSION, preference
+        base.update({"logic": TIMING_LOGIC_VERSION, 'fidelity_rules': RULE_VERSION,
+                     'prefer_arabic_numbers': preference(), 'cohesion_rules': 2})
     elif stage == "firered_llm":
         base.update({"logic": file_digest(__file__)})
     if extra is not None:

@@ -34,6 +34,7 @@ def host(monkeypatch, tmp_path):
     monkeypatch.setattr(legacy, "RUNTIME_SETTINGS", copy.deepcopy(legacy.RUNTIME_SETTINGS))
     h = Host()
     h.legacy = legacy
+    h.worker = None
     h._applying_profile = True
     h._asr_config_dirty = False
     h.profile_store = ProjectProfileStore(tmp_path / "profiles.json")

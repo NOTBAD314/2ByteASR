@@ -890,6 +890,11 @@ def apply_correction_edits(
             )
             continue
         cue_length = display_length(text)
+        from .number_fidelity import numeric_event_values
+        if numeric_event_values(text) != numeric_event_values(candidate_preview):
+            record_run_event('numeric_edit_rejected', source=text, proposed=candidate_preview,
+                             reason='ordered_numeric_events_changed')
+            continue
         unwanted_formats = unwanted_arabic_format_values(text, candidate_preview)
         if unwanted_formats:
             values = ",".join(sorted(unwanted_formats))

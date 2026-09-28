@@ -455,6 +455,7 @@ def configure_runtime_llms(
     share_key=False,
     unified_glm_processing=None,
     use_ai_grouping=None,
+    prefer_arabic_numbers=None,
 ):
     """Apply UI-selected model settings and persist only explicitly entered keys."""
     global RUNTIME_SETTINGS, RUNTIME_SETTINGS_WARNINGS, LLM_MODEL, POLISH_LLM_BASE_URL_DEFAULT
@@ -488,6 +489,8 @@ def configure_runtime_llms(
         )
     if use_ai_grouping is not None:
         updated["switches"]["use_ai_grouping"] = bool(use_ai_grouping)
+    if prefer_arabic_numbers is not None:
+        updated['switches']['prefer_arabic_numbers'] = bool(prefer_arabic_numbers)
     # 显式 project_root 只用于源码树；打包模式下让 settings 层自己解析稳定
     # 配置根（%LOCALAPPDATA%\2ByteASR），避免每次构建重置用户 Provider 配置。
     RUNTIME_SETTINGS, _, warnings = save_runtime_settings(updated)

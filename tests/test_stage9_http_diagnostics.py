@@ -35,7 +35,7 @@ def server():
                 elif self.path=='/shape':
                     self.wfile.write(b'{}')
                 else:
-                    self.wfile.write(json.dumps({'choices':[{'message':{'content':'{"boundaries":[4]}'},'finish_reason':'stop'}]}).encode())
+                    self.wfile.write(json.dumps({'model':'returned-model-id','choices':[{'message':{'content':'{"boundaries":[4]}'},'finish_reason':'stop'}]}).encode())
             except (BrokenPipeError,ConnectionResetError,ConnectionAbortedError):
                 pass
     server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
@@ -78,6 +78,14 @@ def test_connect_timeout_is_distinct(monkeypatch):
     with pytest.raises(LLMRequestError) as error:
         complete([],model='fixture',api_key='secret',url='http://127.0.0.1:1',max_tokens=10,request_diagnostics={})
     assert error.value.category=='connect_timeout'
+
+
+def test_returned_model_is_recorded_separately_from_requested_model(server):
+    diag={}
+    complete([],model='requested-model-id',api_key='secret',url=server+'/ok',max_tokens=10,
+             request_diagnostics=diag)
+    assert diag['response_model']=='returned-model-id'
+    assert 'secret' not in json.dumps(diag)
 
 
 def test_response_close_error_cannot_leave_completion_waiting(monkeypatch):

@@ -15,7 +15,7 @@ def audio_graph_signature(project):
         tuple((c.id,c.asset_id,c.timeline_in_ms,c.timeline_out_ms,c.source_in_ms,c.source_out_ms,
                c.enabled,getattr(c,'audio_enabled',True),getattr(c,'playback_rate',1.)) for c in t.clips))
         for t in (*project.video_tracks,*project.audio_tracks))
-    return (id(project),tracks,tuple((a.asset_id,a.canonical_source,a.offline,repr(a.audio_metadata)) for a in project.media_pool),
+    return (id(project),tracks,tuple((a.asset_id,a.canonical_source,a.offline,repr(a.audio_metadata),repr(a.video_metadata)) for a in project.media_pool),
         tuple((g.video_track_id,g.audio_track_id,g.linked) for g in project.av_track_groups),
         tuple(sorted(state.get('audio_track_gain_db',{}).items())),
         tuple(sorted(solo_track_ids(project))),
@@ -43,8 +43,10 @@ def capture_audio_graph(project):
                 source_in_ms=clip.source_in_ms,source_out_ms=clip.source_out_ms,
                 playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,track.id),
                 audio_enabled=bool(sound.enabled and getattr(clip,'audio_enabled',clip.enabled)),
-                track_muted=bool(sound.muted),audio_only=standalone or not bool(track.enabled and clip.enabled),
-                audio_only_source=standalone,primary_media=standalone or track.id==primary_video_track_id(project)))
+                track_muted=bool(sound.muted),
+                audio_only=standalone or (asset.video_metadata or {}).get('has_video') is False or not bool(track.enabled and clip.enabled),
+                audio_only_source=standalone or (asset.video_metadata or {}).get('has_video') is False,
+                primary_media=standalone or track.id==primary_video_track_id(project)))
     boundaries = sorted({p for x in layers for p in (x['timeline_in_ms'],x['timeline_out_ms'])})
     graph = AudioPlaybackGraph()
     resolved = []

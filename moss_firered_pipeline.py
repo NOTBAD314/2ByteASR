@@ -796,11 +796,13 @@ def _preflight_cloud_stages(legacy):
     from twobyteasr.llm_config import validate_endpoint
     if context.provider_snapshot is None:
         context.provider_snapshot = resolve_provider_snapshot(legacy.RUNTIME_SETTINGS)
-    snapshot = context.provider_snapshot
+    from twobyteasr.asr_provider_snapshot import task_provider_snapshot
     stages = [("polish", "字幕校对模型")]
-    if legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True):
+    task_settings = context.asr_settings_snapshot or legacy.RUNTIME_SETTINGS
+    if task_settings.get("switches", {}).get("use_ai_grouping", True):
         stages.append(("group", "全文断句模型"))
     for stage, label in stages:
+        snapshot = task_provider_snapshot(stage)
         endpoint = snapshot.endpoint()
         transport = snapshot.transport
         legacy.record_run_event("asr_provider_snapshot", job_id=context.job_id,
@@ -4613,13 +4615,15 @@ def process_media(
         )
 
         stage_index += 1
+        from twobyteasr.asr_provider_snapshot import task_provider_snapshot
+        polish_snapshot = task_provider_snapshot('polish')
         legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
-                                stage="polished", **runtime_context.provider_snapshot.public_identity())
+                                stage="polished", **polish_snapshot.public_identity())
         segments = legacy.run_timed_stage(
             stage_index,
             stage_total,
             "云端模型受限校对",
-            f"{runtime_context.provider_snapshot.provider}/{runtime_context.provider_snapshot.model} · {runtime_context.provider_snapshot.transport}+本地安全裁决",
+            f"{polish_snapshot.provider}/{polish_snapshot.model} · {polish_snapshot.transport}+本地安全裁决",
             lambda: legacy.run_cached_stage(
                 "polished",
                 cache_context,
@@ -4631,12 +4635,13 @@ def process_media(
         )
     # 即使命中旧缓存，仍在本地执行术语与成片规则；后续全文断句会依据
     # 规整后的文字和说话人插话边界重新计算缓存签名。
+    save_speaker_evidence(speaker_audit_root, 'corrected-before-editorial', legacy.serialize_segments(segments))
     segments = legacy.apply_editorial_segment_rules(segments)
     save_speaker_evidence(speaker_audit_root, "polished", legacy.serialize_segments(segments))
 
     grouping_uses_ai = bool(
         not analysis_transcript
-        and legacy.RUNTIME_SETTINGS.get("switches", {}).get("use_ai_grouping", True)
+        and runtime_context.asr_settings_snapshot.get("switches", {}).get("use_ai_grouping", True)
     )
     stage_index += 1
     legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
@@ -4673,6 +4678,7 @@ def process_media(
         ),
     )
 
+    save_speaker_evidence(speaker_audit_root, 'grouped-before-final-timing', legacy.serialize_cues(cues))
     stage_index += 1
     cues = legacy.run_timed_stage(
         stage_index,

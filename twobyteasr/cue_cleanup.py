@@ -2,6 +2,7 @@
 
 from subtitle_core import *  # noqa: F401,F403
 from twobyteasr.segmentation import should_merge_hanging_attribute
+from .subtitle_fidelity import independent_response
 
 __all__ = [
     "merge_same_speaker_dangling_cues",
@@ -17,6 +18,8 @@ def merge_same_speaker_dangling_cues(cues):
     if len(cues) < 2:
         return cues
     by_speaker = {}
+    chronological = sorted(cues, key=lambda cue:(cue.start, cue.end, cue.cue_id))
+    neighbors = {(id(a), id(b)) for a,b in zip(chronological, chronological[1:])}
     for cue in cues:
         by_speaker.setdefault(cue.speaker or "S00", []).append(cue)
 
@@ -52,6 +55,10 @@ def merge_same_speaker_dangling_cues(cues):
                 else MAX_SUBTITLE_CHARS
             )
             can_merge = (
+                (id(current), id(following)) in neighbors
+                and not independent_response(current.text)
+                and not independent_response(following.text)
+                and
                 gap <= (
                     SINGLE_CHARACTER_MERGE_MAX_GAP_SECONDS
                     if left_is_dangling or right_is_dangling
@@ -122,7 +129,7 @@ def merge_isolated_two_character_cues(cues):
     while index < len(rows):
         current = rows[index]
         short_text = content_exact(current.text)
-        if len(short_text) != 2:
+        if len(short_text) != 2 or independent_response(current.text):
             index += 1
             continue
 
@@ -369,12 +376,14 @@ def apply_isolated_single_character_rules_safely(cues):
 def merge_consecutive_short_repeated_cues(cues):
     """把“对的｜对的”这类连读重复收进一条，保留两次原字与完整时间。"""
     by_speaker = {}
+    chronological = sorted(cues, key=lambda cue: (cue.start, cue.end, cue.cue_id))
+    neighbors = {(id(a), id(b)) for a, b in zip(chronological, chronological[1:])}
     for cue in cues:
         by_speaker.setdefault(cue.speaker or "S00", []).append(cue)
     result = []
     merged_count = 0
     for rows in by_speaker.values():
-        rows.sort(key=lambda cue: (cue.cue_id, cue.start, cue.end))
+        rows.sort(key=lambda cue: (cue.start, cue.end, cue.cue_id))
         index = 0
         while index < len(rows):
             current = rows[index]
@@ -386,6 +395,8 @@ def merge_consecutive_short_repeated_cues(cues):
                 combined_duration = following.end - current.start
                 if (
                     repeated
+                    and (id(current), id(following)) in neighbors
+                    and not current.timing_locked and not following.timing_locked
                     and short
                     and -0.20 <= gap <= SINGLE_CHARACTER_MERGE_MAX_GAP_SECONDS
                     and display_length(current.text + following.text) <= MAX_SUBTITLE_CHARS
@@ -404,7 +415,7 @@ def merge_consecutive_short_repeated_cues(cues):
                     continue
             result.append(current)
             index += 1
-    result.sort(key=lambda cue: (cue.cue_id, cue.start, cue.end))
+    result.sort(key=lambda cue: (cue.start, cue.end, cue.cue_id))
     for cue_id, cue in enumerate(result, 1):
         cue.cue_id = cue_id
     if merged_count:
