@@ -126,3 +126,6 @@ design-previews/
 !docs/reports/archive/
 !docs/reports/archive/**
 .video_agent/
+
+# Finished local release attachments; never commit installers or QA data.
+/releases/
