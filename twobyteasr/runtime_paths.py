@@ -113,9 +113,17 @@ def complete_model_count(models_parent: Path, install_root: Path | None = None) 
             continue
         folder = root / _leaf_model_name(str(spec.get("path") or ""))
         required = tuple(str(item) for item in spec.get("required_files") or ())
-        if required and all((folder / item).is_file() for item in required):
+        if required and model_files_present(folder, required):
             count += 1
     return count
+
+
+def model_files_present(folder: Path, required: Iterable[str]) -> bool:
+    try:
+        names = tuple(required)
+        return bool(names) and all((folder / item).is_file() and (folder / item).stat().st_size > 0 for item in names)
+    except OSError:
+        return False
 
 
 def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Path]:
@@ -160,16 +168,20 @@ def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pat
 def _read_persisted_model_root(data_root: Path) -> Path | None:
     path = _config_path(data_root)
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
         return None
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError(f"无法读取路径登记 {path}：{exc}。原文件未被覆盖。") from exc
     if not isinstance(payload, dict):
         return None
     value = str(payload.get("model_root") or "").strip()
     if not value:
         return None
     candidate = Path(value).expanduser()
-    return candidate if candidate.is_dir() else None
+    if not candidate.is_dir():
+        raise RuntimeError(f"已登记的模型目录不可用：{candidate}。请恢复磁盘连接或在路径登记中更正位置；不会重新下载。")
+    return candidate
 
 
 def _pick_model_root(
@@ -207,12 +219,14 @@ def _pick_model_root(
 def _project_root(data_root: Path) -> Path:
     settings = data_root / "SubtitleStudioPreview" / "settings.json"
     try:
-        payload = json.loads(settings.read_text(encoding="utf-8"))
+        payload = json.loads(settings.read_text(encoding="utf-8-sig"))
         custom = str(payload.get("project_root") or "").strip() if isinstance(payload, dict) else ""
         if custom:
             return Path(custom).expanduser()
-    except (OSError, ValueError, TypeError):
+    except FileNotFoundError:
         pass
+    except (OSError, ValueError, TypeError) as exc:
+        raise RuntimeError(f"无法读取工程库设置 {settings}：{exc}。原文件未被覆盖。") from exc
     return data_root / "Projects"
 
 
@@ -260,10 +274,16 @@ def persist_runtime_paths(paths: RuntimePaths) -> Path:
         "temp_root": str(paths.temp_root),
         "discovered_model_roots": list(paths.discovered_model_roots),
     }
-    destination.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    import tempfile
+    fd, temporary = tempfile.mkstemp(prefix='.runtime-paths-', suffix='.tmp', dir=destination.parent)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+            stream.write('\n'); stream.flush(); os.fsync(stream.fileno())
+        os.replace(temporary, destination)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
     os.environ[MODEL_ROOT_ENV] = str(paths.model_root)
     return destination
 
@@ -354,13 +374,14 @@ def iter_model_dir_candidates(
 def resolve_model_dir(folder_name: str, *, install_root: Path | None = None) -> Path:
     """Return the first existing directory for ``folder_name``, else MODEL_ROOT."""
 
-    first = None
-    for candidate in iter_model_dir_candidates(folder_name, install_root=install_root):
-        if first is None:
-            first = candidate
-        if candidate.is_dir():
+    candidates = list(iter_model_dir_candidates(folder_name, install_root=install_root))
+    specs = _load_lock_models(install_root or get_runtime_paths().install_root)
+    required = next((spec.get('required_files', ()) for spec in specs.values()
+                     if _leaf_model_name(spec.get('path', '')) == _leaf_model_name(folder_name)), ())
+    for candidate in candidates:
+        if model_files_present(candidate, required):
             return candidate
-    return first if first is not None else get_runtime_paths().model_root / _leaf_model_name(folder_name)
+    return next((p for p in candidates if p.is_dir()), candidates[0] if candidates else get_runtime_paths().model_root / _leaf_model_name(folder_name))
 
 
 def source_and_packaged_roots() -> dict[str, str]:

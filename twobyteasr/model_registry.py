@@ -20,6 +20,7 @@ from .runtime_paths import (
     get_runtime_paths,
     iter_model_dir_candidates,
     model_folder_name,
+    model_files_present,
 )
 
 
@@ -29,6 +30,7 @@ class ModelHealth(str, Enum):
     CORRUPT = "CORRUPT"
     MISSING = "MISSING"
     INCOMPATIBLE = "INCOMPATIBLE"
+    UNREADABLE = "UNREADABLE"
 
 
 @dataclass(frozen=True)
@@ -61,6 +63,7 @@ class ModelRegistry:
     model_root: Path
     records: dict[str, ModelRecord] = field(default_factory=dict)
     lock_path: Path | None = None
+    error: str = ''
 
     def installed_keys(self) -> set[str]:
         return {
@@ -80,9 +83,11 @@ def _load_lock(install_root: Path) -> dict:
     path = Path(install_root) / "dependencies.lock.json"
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+    except (OSError, ValueError, TypeError) as exc:
+        raise OSError(f'模型清单读取失败：{path}（{exc}）') from exc
+    if not isinstance(payload, dict) or not isinstance(payload.get('models'), dict):
+        raise OSError(f'模型清单格式无效：{path}')
+    return payload
 
 
 def _directory_size(path: Path) -> int:
@@ -111,7 +116,14 @@ def _health_for(
         if folder.is_dir():
             return (ModelHealth.INSTALLED if compatible else ModelHealth.INCOMPATIBLE), ()
         return ModelHealth.MISSING, ()
-    missing = tuple(name for name in required if not (folder / name).is_file())
+    try:
+        if folder.exists():
+            # Access must be checked explicitly: a denied directory is not a download request.
+            with os.scandir(folder):
+                pass
+        missing = tuple(name for name in required if not (folder / name).is_file() or (folder / name).stat().st_size == 0)
+    except OSError as exc:
+        return ModelHealth.UNREADABLE, (str(exc),)
     if len(missing) == len(required) and not folder.is_dir():
         return ModelHealth.MISSING, missing
     if missing:
@@ -143,20 +155,20 @@ def _locate_model_folder(
     *,
     install_root: Path,
     model_root: Path,
+    required: tuple[str, ...] = (),
 ) -> tuple[Path, str]:
     name = model_folder_name(spec_path)
     preferred = (model_root / name).resolve()
-    if preferred.is_dir():
+    if model_files_present(preferred, required):
         return preferred, "model_root"
     if os.environ.get('TWOBYTEASR_TEST_ROOT'):
         return preferred, 'model_root'
     install_relative = (install_root / spec_path).resolve()
-    if install_relative.is_dir():
-        return install_relative, "install_root"
-    for candidate in iter_model_dir_candidates(name, install_root=install_root):
-        if candidate.is_dir():
-            return candidate, "legacy_discovery"
-    return preferred, "model_root"
+    candidates = [preferred, install_relative, *iter_model_dir_candidates(name, install_root=install_root)]
+    for candidate in candidates:
+        if model_files_present(candidate, required):
+            return candidate, 'model_root' if candidate == preferred else 'legacy_discovery'
+    return next(((p, 'model_root' if p == preferred else 'legacy_discovery') for p in candidates if p.is_dir()), (preferred, 'model_root'))
 
 
 def scan_model_registry(
@@ -170,7 +182,10 @@ def scan_model_registry(
     runtime = paths or get_runtime_paths()
     install = Path(install_root) if install_root is not None else runtime.install_root
     models_parent = Path(model_root) if model_root is not None else runtime.model_root
-    lock = _load_lock(install)
+    try:
+        lock = _load_lock(install)
+    except OSError as exc:
+        return ModelRegistry(install, models_parent, lock_path=install/'dependencies.lock.json', error=str(exc))
     specs = lock.get("models") if isinstance(lock.get("models"), dict) else {}
     registry = ModelRegistry(
         install_root=install,
@@ -185,6 +200,7 @@ def scan_model_registry(
             spec_path,
             install_root=install,
             model_root=models_parent,
+            required=tuple(str(item) for item in spec.get('required_files') or ()),
         )
         required = tuple(str(item) for item in spec.get("required_files") or ())
         hashes = {

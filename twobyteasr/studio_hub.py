@@ -207,8 +207,8 @@ class StudioHubMixin:
         def scan():
             try:
                 records = self._project_library_records()
-            except (OSError, ValueError, TypeError):
-                records = None
+            except (OSError, ValueError, TypeError) as exc:
+                records = {'error': f'工程库读取失败：{exc}。原工程未被修改。'}
             try:
                 self.library_records_ready_signal.emit(records, scan_generation)
             except RuntimeError:
@@ -227,6 +227,16 @@ class StudioHubMixin:
             self._request_library_scan()
         if records is None:
             return
+        if isinstance(records, dict) and 'error' in records:
+            self.hub_loading_label.setText(records['error'])
+            self.hub_loading_label.setWordWrap(True)
+            self.hub_loading_label.show()
+            self.project_library_empty.hide()
+            return
+        warnings = getattr(self, '_library_read_warnings', [])
+        self.hub_loading_label.setText('\n'.join(warnings))
+        self.hub_loading_label.setWordWrap(True)
+        self.hub_loading_label.setVisible(bool(warnings))
         self._hub_library_records = records
         if self.project is None:
             self._rebuild_project_library()
@@ -818,7 +828,8 @@ class StudioHubMixin:
         snapshot；扫描结束把更新写回索引。首屏在 _rebuild_project_library
         里直接读索引，不再等扫描。
         """
-        index = load_library_index()
+        self._library_read_warnings = []
+        index = load_library_index(diagnostics=self._library_read_warnings)
         index_dirty = False
 
         def cached_summary(resolved: str, stat) -> dict[str, object] | None:
@@ -898,14 +909,18 @@ class StudioHubMixin:
                 record.setdefault("last_opened", str(record.get("modified", "")) or f"9999-recent-{9999 - recent_index:04d}")
                 merged.append(record)
                 seen.add(resolved)
+        def walk_error(error):
+            raise error
         try:
+            library_root.stat()
             candidates = sorted(
-                project_library_root().rglob("*.2byteproj"),
+                (Path(folder) / name for folder, _dirs, names in os.walk(library_root, onerror=walk_error)
+                 for name in names if name.lower().endswith('.2byteproj')),
                 key=lambda path: path.stat().st_mtime_ns,
                 reverse=True,
             )
-        except OSError:
-            candidates = []
+        except OSError as exc:
+            raise OSError(f'{library_root}：{exc}') from exc
         for path in candidates:
             if internal_snapshot(path):
                 continue
@@ -918,8 +933,10 @@ class StudioHubMixin:
                     "name": path.stem,
                     "last_opened": "",
                 }, path)
-            except (OSError, ValueError, TypeError):
+            except (OSError, ValueError, TypeError) as exc:
                 record = {"path": resolved, "name": path.stem, "cue_count": 0, "source_media": ""}
+                record['status'] = f'读取失败：{exc}'
+                self._library_read_warnings.append(f'工程读取失败：{path.name}（{exc}）')
             merged.append(record)
             seen.add(resolved)
 
@@ -936,7 +953,7 @@ class StudioHubMixin:
                 continue
             logical_seen.add(key)
             deduplicated.append(record)
-        if index_dirty:
+        if index_dirty and not self._library_read_warnings:
             save_library_index(index)
         return deduplicated
 

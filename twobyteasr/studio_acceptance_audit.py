@@ -34,7 +34,7 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cue-affix-checks':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks', 'data-roots'}:
         from .ui import EndpointEditor
         from .studio_ai_flow import StudioAIFlowMixin
         from .provider_service import ProviderService
@@ -140,6 +140,10 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'data-roots':
+        from .data_roots_audit import start
+        start(window, audit_directory())
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cue-affix-checks':
         from .cue_affix_checks_audit import start
         output = audit_directory()

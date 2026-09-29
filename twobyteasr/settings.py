@@ -108,7 +108,7 @@ def _legacy_settings_candidates():
 
 
 def stable_settings_root():
-    """Mutable config root: repo root in source mode, user-data root when frozen.
+    """Mutable config root shared by source, frozen GUI and workers.
 
     A packaged install directory is rewritten by every build/update, so the
     user's provider configuration must not live there. The frozen root follows
@@ -118,8 +118,6 @@ def stable_settings_root():
     if os.environ.get('TWOBYTEASR_TEST_ROOT'):
         from .test_isolation import isolation_root
         return isolation_root() / 'config'
-    if not getattr(sys, "frozen", False):
-        return Path(__file__).resolve().parents[1]
     try:
         from twobyteasr.runtime_paths import user_data_root
 

@@ -48,12 +48,14 @@ def install():
         # Headless role environments may not install Qt. They still inherit
         # the filesystem/config boundary and cannot construct QSettings.
         return
-    if getattr(QtCore.QSettings, '_twobyte_isolated', False):
+    if getattr(QtCore.QSettings, '_twobyte_isolation_root', None) == root:
         return
-    original = QtCore.QSettings
+    original = getattr(QtCore.QSettings, '_twobyte_original', QtCore.QSettings)
 
     class IsolatedSettings(original):
         _twobyte_isolated = True
+        _twobyte_original = original
+        _twobyte_isolation_root = root
 
         def __init__(self, *args, **kwargs):
             if len(args) >= 2 and isinstance(args[1], original.Format):

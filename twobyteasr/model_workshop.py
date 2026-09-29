@@ -4633,7 +4633,9 @@ class ModelWorkshopPage(QWidget):
     def refresh(self):
         language = current_language()
         self._refresh_role_subtitle()
-        self._installed = installed_model_keys(self.root)
+        from .model_registry import scan_model_registry
+        self._registry = scan_model_registry(install_root=Path(self.root))
+        self._installed = self._registry.installed_keys()
         self.available_badge.setText(
             f"{self._available_count()} "
             + ("models available" if language == "en" else "个模型可用")
@@ -4645,6 +4647,9 @@ class ModelWorkshopPage(QWidget):
             if all(key in self._installed for key in model.install_keys)
         )
         self.set_health(installed_count, len(local_models))
+        if self._registry.error:
+            self.health_summary.setText(self._registry.error)
+            self.health_summary.setWordWrap(True)
         self._refresh_combo()
         for key, card in self._cards.items():
             model = card.model
@@ -4675,6 +4680,8 @@ class ModelWorkshopPage(QWidget):
                     if state == "downloading"
                     else ("已安装" if ready else "未安装")
                 )
+                if state=='partial':badge_text='权重不完整'
+                if state=='unreadable':badge_text='目录无法读取'
                 card.set_state_badge(
                     translate(badge_text, language),
                     "ready"
@@ -4735,6 +4742,14 @@ class ModelWorkshopPage(QWidget):
             return "planned"
         if model.download_key and self._active_download_dialog(model.download_key):
             return "downloading"
+        registry = getattr(self, '_registry', None)
+        if registry and registry.error and model.install_keys:
+            return 'unreadable'
+        records = [registry.record(key) for key in model.install_keys] if registry else []
+        if any(record and record.health.value == 'UNREADABLE' for record in records):
+            return 'unreadable'
+        if any(record and record.health.value in {'PARTIAL', 'CORRUPT'} for record in records):
+            return 'partial'
         if model.api_preset:
             from .llm_config import read_asr_api_key
 
@@ -4785,6 +4800,8 @@ class ModelWorkshopPage(QWidget):
         )
 
     def _action_text(self, model: WorkshopModel, state: str) -> tuple[str, bool]:
+        if state == 'partial': return '补齐缺失文件', True
+        if state == 'unreadable': return '请检查目录权限', False
         if state == "planned":
             return "尚未接入", False
         if state == "missing":
@@ -5137,6 +5154,8 @@ class ModelWorkshopPage(QWidget):
             "configured": "在线 · 已配置",
             "configure": "在线 · 未配置",
             "missing": "尚未安装",
+            "partial": "权重不完整 · 保留已有文件",
+            "unreadable": "模型目录无法读取",
             "downloading": "正在下载",
             "downloaded": "已下载 · 接入中",
             "planned": "规划中",
@@ -5194,6 +5213,13 @@ class ModelWorkshopPage(QWidget):
         elif model.api_preset:
             compatibility += "\n" + translate("在设置页保存对应服务的模型、地址与 API Key。", language)
         self.detail_install.setText(compatibility)
+        registry = getattr(self, '_registry', None)
+        records = [registry.record(key) for key in model.install_keys] if registry else []
+        issues = [f'{r.installation_path}：' + '、'.join(r.missing_files) for r in records if r and r.missing_files]
+        if issues:
+            self.detail_install.setText(compatibility + '\n' + '\n'.join(issues))
+        if registry and registry.error:
+            self.detail_install.setText(registry.error)
         action_text, enabled = self._action_text(model, state)
         if state == "missing":
             action_text = f"{translate('下载', language)} {model.name}"
@@ -5231,7 +5257,7 @@ class ModelWorkshopPage(QWidget):
         if state == "downloading":
             self._show_active_download(model.download_key)
             return
-        if state == "missing" and model.download_key:
+        if state in {"missing", "partial"} and model.download_key:
             self._download(model)
             return
         if state == "configure" and model.api_preset:
@@ -5664,7 +5690,10 @@ class ModelPickerPanel(QWidget):
             else:
                 ready = state in {"selected", "installed", "downloaded"}
                 card.set_state_badge(
-                    translate("已安装" if ready else "未安装", language),
+                    translate({'partial': '权重不完整', 'unreadable': '目录无法读取',
+                               'runtime_missing': '权重已安装 · 环境未就绪',
+                               'checking': '检查运行库', 'inference_pending': '推理待验证',
+                               'load_failed': '权重已校验 · 加载未通过'}.get(state, "已安装" if ready else "未安装"), language),
                     "ready" if ready else "missing",
                 )
         self.current_badge.setText(

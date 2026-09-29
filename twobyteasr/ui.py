@@ -3645,7 +3645,7 @@ class MainWindow(QWidget):
             Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWindowTitle("2ByteASR｜智能游戏字幕工作台")
+        self.setWindowTitle("2ByteASR｜智能游戏字幕工作台" + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''))
         self.setWindowIcon(_app_icon())
         self.setMinimumSize(900, 500)
         self.resize(1320, 880)
@@ -3813,7 +3813,7 @@ class MainWindow(QWidget):
                 self.language_combo.setCurrentIndex(index)
                 self.language_combo.blockSignals(False)
         self._ui_language = code
-        self.setWindowTitle("2ByteASR｜" + translate("智能游戏字幕工作台", code))
+        self.setWindowTitle("2ByteASR｜" + translate("智能游戏字幕工作台", code) + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''))
         if hasattr(self, "window_title_bar"):
             self.window_title_bar.set_title(
                 "2ByteASR · " + translate("智能游戏字幕工作台", code)
@@ -3928,7 +3928,7 @@ class MainWindow(QWidget):
         self.brand.setAccessibleName("2ByteASR")
         self.brand.setCursor(Qt.CursorShape.PointingHandCursor)
         self.brand.setToolTip("2ByteASR")
-        subtitle = QLabel("智能游戏字幕工作台")
+        subtitle = QLabel("隔离测试 · 不显示日常模型与工程" if os.environ.get('TWOBYTEASR_TEST_ROOT') else "智能游戏字幕工作台")
         subtitle.setObjectName("headerSubtitle")
         self.header_status = QLabel("")
         self.header_status.setObjectName("headerStatus")
@@ -5494,7 +5494,18 @@ class MainWindow(QWidget):
         if not hasattr(self, "studio_entry_recent"):
             return
         studio = getattr(self, "studio_page", None)
-        records = studio.recent_project_records() if studio is not None else []
+        if studio is not None:
+            records = studio.recent_project_records()
+        else:
+            from .studio_project import studio_settings_path
+            try:
+                payload = json.loads(studio_settings_path().read_text('utf-8-sig'))
+                records = payload.get('recent_projects', []) if isinstance(payload, dict) else []
+            except FileNotFoundError:
+                records = []
+            except (OSError, ValueError) as exc:
+                self.studio_entry_recent.setText(f'工程记录读取失败：{exc}')
+                return
         if records:
             self.studio_entry_recent.setText(f"最近：{records[0].get('name', '未命名工程')}")
         else:

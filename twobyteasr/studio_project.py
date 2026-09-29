@@ -1178,8 +1178,8 @@ def studio_data_root(base: str | os.PathLike[str] | None = None) -> Path:
     if base is not None:
         root = Path(base)
     else:
-        local_app_data = os.environ.get("LOCALAPPDATA")
-        root = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
+        from .runtime_paths import user_data_root
+        return user_data_root() / STUDIO_DATA_DIRNAME
     return root / "2ByteASR" / STUDIO_DATA_DIRNAME
 
 
@@ -1205,16 +1205,24 @@ def library_index_path(base: str | os.PathLike[str] | None = None) -> Path:
     return studio_settings_path().parent / "library-index.json"
 
 
-def load_library_index(base: str | os.PathLike[str] | None = None) -> dict[str, dict[str, object]]:
+def load_library_index(base: str | os.PathLike[str] | None = None, *, diagnostics: list[str] | None = None) -> dict[str, dict[str, object]]:
     path = library_index_path(base)
     try:
         payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError, TypeError):
+    except FileNotFoundError:
         return {}
-    if not isinstance(payload, dict) or int(payload.get("version") or 0) != LIBRARY_INDEX_VERSION:
+    except (OSError, ValueError, TypeError) as exc:
+        if diagnostics is not None:
+            diagnostics.append(f"工程索引读取失败：{path}（{exc}）；保留原索引，只读扫描工程。")
+        return {}
+    if not isinstance(payload, dict) or payload.get("version") != LIBRARY_INDEX_VERSION:
+        if diagnostics is not None:
+            diagnostics.append(f'工程索引版本或格式无效：{path}；保留原索引，只读扫描工程。')
         return {}
     entries = payload.get("projects")
     if not isinstance(entries, dict):
+        if diagnostics is not None:
+            diagnostics.append(f'工程索引条目格式无效：{path}；保留原索引，只读扫描工程。')
         return {}
     return {str(key): dict(value) for key, value in entries.items() if isinstance(value, dict)}
 
@@ -1248,9 +1256,7 @@ def project_library_root(base: str | os.PathLike[str] | None = None) -> Path:
     """Writable app-owned project library; never defaults to the Desktop."""
     if base is not None:
         return Path(base) / PROJECT_LIBRARY_DIRNAME
-    # The Hub preference may override the default library while preserving all
-    # existing project paths. Invalid or unavailable settings fall back to the
-    # app-owned LOCALAPPDATA location.
+    # Explicit preferences and the default share the same user-data boundary.
     try:
         configured = studio_settings_path()
         if configured.is_file():
@@ -1258,11 +1264,12 @@ def project_library_root(base: str | os.PathLike[str] | None = None) -> Path:
             custom_root = str(payload.get("project_root") or "").strip() if isinstance(payload, dict) else ""
             if custom_root:
                 return Path(custom_root).expanduser()
-    except (OSError, ValueError, TypeError):
+    except FileNotFoundError:
         pass
-    local_app_data = os.environ.get("LOCALAPPDATA")
-    root = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
-    return root / "2ByteASR" / PROJECT_LIBRARY_DIRNAME
+    except (OSError, ValueError, TypeError) as exc:
+        raise OSError(f"工程库设置读取失败：{configured}（{exc}）；未切换到空目录。") from exc
+    from .runtime_paths import user_data_root
+    return user_data_root() / PROJECT_LIBRARY_DIRNAME
 
 
 def canonical_project_path(media_path: str | os.PathLike[str]) -> Path:

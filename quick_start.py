@@ -150,6 +150,9 @@ def _write_setup_marker() -> None:
 
 
 def main() -> int:
+    if len(sys.argv) == 3 and sys.argv[1] == '--data-roots-inspect':
+        from twobyteasr.data_roots_inspect import main as inspect_data_roots
+        return inspect_data_roots(sys.argv[2])
     from twobyteasr.offline_audit_io import install as install_offline_audit_io
     install_offline_audit_io()
     if len(sys.argv) == 3 and sys.argv[1] == '--cover-font-self-test':
