@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-29 工程库数据边界：studio_data_root/project_library_root遵循RuntimePaths用户根及显式工程偏好；首页最近工程可在Studio懒加载前读取持久记录。索引读取/格式错误和目录扫描异常显示原因，不默认为空库；损坏索引保留，只读扫描工程，扫描有警告时不回写索引。真实工程副本保存重开已验，原82文件不变；最终新冻结版日常入口与重启尚待验证。
+
 2026-09-28 字幕编辑目标与分页：`StudioCueController.explicit_edit_target`复用手动选择保持标记、稳定cue_id和视频/轨头上下文。明确字幕选择的Q/W通过既有set_timing命令设置播放头边界，单选/锁/50ms/映射预检；无明确字幕目标才进入下述视频多轨波纹。E优先该目标，无目标再查播放头，正常编辑复用review编辑锁，跨字幕播放后仍提交原cue。列表点击和时间轴选择都明确持有目标，主动清空/换工程释放；文本焦点仍优先。`WaveformTimeline.page_playhead`在follow关闭时按实际内容边缘只做越界左对齐，复用visible_start、滚动条与时间像素映射；尾部空白不改工程时长，拖动滚动条优先，分页不清选择/焦点。源码51项真实键盘和自然播放检查通过；冻结入口结果见[验收计划](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](../adr/0077-explicit-cue-targets-and-speaker-identities.md)。
 
 2026-09-29（覆盖下段旧E规则）：E经`resolve_playhead_target`解析投影后的工程时间，半开区间当前cue优先、间隙取最近结束的可编辑cue，活动轨/显示顺序/ID稳定排序。session分别保留clock target、observed identity、手动选择；非文本Esc/空白取消清有效选择且记录已观察ID，同目标刷新不反选，下一目标/主动E/显式seek恢复。`review_edit_lock`固定本次编辑身份，轻量clock同步不水合编辑器、不抢焦点，提交重验ID及锁，关闭工程取消会话。Q/W仍用explicit_edit_target，与E职责分离，follow只控制视口。
