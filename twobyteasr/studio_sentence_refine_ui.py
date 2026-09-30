@@ -6,6 +6,7 @@
 """
 
 from __future__ import annotations
+from .i18n import bind_text, tr
 
 from PySide6.QtCore import QThread, Signal
 
@@ -88,11 +89,11 @@ class StudioSentenceRefineMixin:
         if self.project is None:
             return
         if getattr(self, "_refine_worker", None) is not None and self._refine_worker.isRunning():
-            self.save_state.setText("AI 断句进行中…")
+            bind_text(self.save_state, tr('AI 断句进行中…'))
             return
         cues = self._collect_refine_scope(whole_project)
         if not cues:
-            self.save_state.setText("AI 断句：没有可处理的新字幕")
+            bind_text(self.save_state, tr('AI 断句：没有可处理的新字幕'))
             return
         from .settings import load_runtime_settings
 
@@ -102,13 +103,12 @@ class StudioSentenceRefineMixin:
         worker.finished_ok.connect(lambda outcome, cues=cues: self._apply_sentence_refine(outcome, cues))
         worker.failed.connect(self._sentence_refine_failed)
         self._refine_worker = worker
-        self.save_state.setText(
-            f"AI 断句中… {len(cues)} 条" + ("（全工程）" if whole_project else "（选中范围）"))
+        bind_text(self.save_state, tr('AI 断句中… {value0} 条{value1}', value0=len(cues), value1=tr('（全工程）' if whole_project else '（选中范围）')))
         worker.start()
 
     def _sentence_refine_failed(self, message: str) -> None:
         self._refine_worker = None
-        self.save_state.setText(f"AI 断句失败，已保留原文：{message[:80]}")
+        bind_text(self.save_state, tr('AI 断句失败，已保留原文：{value0}', value0=message[:80]))
         self._studio_trace("SentenceRefineFailed", message=message[:200])
 
     def _apply_sentence_refine(self, outcome, cues) -> None:
@@ -137,11 +137,11 @@ class StudioSentenceRefineMixin:
         self._refine_last_estimated = estimated_any
         if not replacements:
             if timing_skipped:
-                self.save_state.setText(f'AI 断句：{len(timing_skipped)} 条缺少可匹配的字词边界，保留原字幕，请试听后手动切分')
+                bind_text(self.save_state, tr('AI 断句：{value0} 条缺少可匹配的字词边界，保留原字幕，请试听后手动切分', value0=len(timing_skipped)))
                 self._studio_trace('SentenceRefineTimingSkipped', cues=timing_skipped)
                 return
-            note = f"（{outcome.rejected} 条建议被护栏拒绝）" if outcome.rejected else ""
-            self.save_state.setText(f"AI 断句完成：无需调整 {note}")
+            note = tr("（{count} 条建议被护栏拒绝）", count=outcome.rejected) if outcome.rejected else ""
+            bind_text(self.save_state, tr('AI 断句完成：无需调整 {value0}', value0=note))
             self._mark_refined_cue_ids([cue.id for cue in cues])
             return
         from .studio_commands import SpliceCuesCommand
@@ -160,10 +160,8 @@ class StudioSentenceRefineMixin:
         self._mark_refined_cue_ids(applied_new_ids)
         split_count = sum(1 for _i, rep in replacements if len(rep) > 1)
         space_count = len(replacements) - split_count
-        estimate_note = f" · {len(timing_skipped)} 条时间证据不足，未拆分" if timing_skipped else ""
-        self.save_state.setText(
-            f"AI 断句完成：拆分 {split_count} 条 · 节奏空格 {space_count} 条"
-            f" · 拒绝 {outcome.rejected}{estimate_note}")
+        estimate_note = tr(" · {count} 条时间证据不足，未拆分", count=len(timing_skipped)) if timing_skipped else ""
+        bind_text(self.save_state, tr('AI 断句完成：拆分 {value0} 条 · 节奏空格 {value1} 条 · 拒绝 {value2}{value3}', value0=split_count, value1=space_count, value2=outcome.rejected, value3=estimate_note))
         self._studio_trace(
             "SentenceRefineApplied",
             cues=len(cues), splits=split_count, spaces=space_count,

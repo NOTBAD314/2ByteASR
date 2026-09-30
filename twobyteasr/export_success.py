@@ -4,6 +4,8 @@ from PySide6.QtGui import QPainter, QPixmap, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QVBoxLayout,
     QHBoxLayout, QBoxLayout, QGridLayout, QSizePolicy, QApplication, QStackedWidget, QScrollArea)
 
+from .i18n import bind_text
+
 
 def elapsed_text(seconds):
     from .export_validation import positive_number
@@ -53,8 +55,8 @@ class ResultPreview(QPushButton):
         super().__init__()
         self.image = QPixmap()
         self.setObjectName('exportResultPreview')
-        self.setAccessibleName('播放成片预览')
-        self.setToolTip('播放成片')
+        bind_text(self, '播放成片预览', property='accessibleName')
+        bind_text(self, '播放成片', property='toolTip')
         self.setMinimumSize(260, 146)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
 
@@ -107,7 +109,7 @@ class ExportSuccessPanel(QWidget):
             field.addWidget(label);field.addWidget(value);self.metrics.addLayout(field,index//3,index%3)
             self.metrics.setColumnStretch(index%3,1)
         detail.addLayout(self.metrics)
-        self.values['平均码率'].setToolTip('最终文件的容器平均码率（含视频、音频及封装开销），以文件字节数 × 8 ÷ 实际媒体时长校验。')
+        bind_text(self.values['平均码率'], '最终文件的容器平均码率（含视频、音频及封装开销），以文件字节数 × 8 ÷ 实际媒体时长校验。', property='toolTip')
         self.elapsed=QLabel();self.elapsed.setObjectName('exportSuccessMeta');detail.addWidget(self.elapsed)
         detail.addStretch(1)
         label=QLabel('输出位置');label.setObjectName('exportSuccessMeta');detail.addWidget(label)

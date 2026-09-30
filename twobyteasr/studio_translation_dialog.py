@@ -25,6 +25,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .i18n import bind_text
+
 _TARGET_LANGUAGES = (
     ("英语", "English"),
     ("日语", "Japanese"),
@@ -125,7 +127,7 @@ class SubtitleTranslationDialog(QDialog):
 
     def __init__(self, page, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AI 字幕翻译（双语对照）")
+        bind_text(self, 'AI 字幕翻译（双语对照）', property='windowTitle')
         self.setMinimumWidth(460)
         self.page = page
         self._worker: TranslationWorker | None = None

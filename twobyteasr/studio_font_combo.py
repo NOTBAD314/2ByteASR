@@ -17,6 +17,8 @@ from PySide6.QtWidgets import QListView, QStyle, QStyleOptionViewItem, QStyledIt
 from .font_system import system_font_inventory
 from .studio_theme import StudioComboBox, apply_secondary_surface_theme
 
+from .i18n import bind_text
+
 class FontFamilyDelegate(QStyledItemDelegate):
     """Renders each font row in its own family, theme-readable."""
 
@@ -169,7 +171,7 @@ class LazyFontComboBox(StudioComboBox):
     def setEditable(self, editable: bool) -> None:
         super().setEditable(editable)
         if editable and self.lineEdit() is not None:
-            self.lineEdit().setPlaceholderText("输入或搜索字体…")
+            bind_text(self.lineEdit(), '输入或搜索字体…', property='placeholderText')
             self.lineEdit().textChanged.connect(self._filter_families)
             self.lineEdit().installEventFilter(self)
 

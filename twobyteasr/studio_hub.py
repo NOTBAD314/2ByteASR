@@ -6,6 +6,9 @@ import json
 import os
 import re
 import threading
+from .i18n import tr, user_text, current_language, join_text
+from .project_display_name import display_project_name
+
 from time import perf_counter
 from pathlib import Path
 
@@ -64,6 +67,8 @@ from .studio_theme import (
 from .theme_manager import apply_theme, available_themes, theme_key
 from .themed_icons import install_themed_icon
 from .ui_theme import theme_definition, theme_display_label
+
+from .i18n import bind_text
 
 # Card sizing for the recent-projects grid: the column count is derived from
 # the live viewport instead of hard breakpoints, so a 16:9 window gains its
@@ -251,11 +256,11 @@ class StudioHubMixin:
         records = list(self.recent_project_records() if records is None else records)
         query = self.project_search.text().strip().casefold() if hasattr(self, "project_search") else ""
         if query:
-            records = [record for record in records if query in str(record.get("name", "")).casefold()
+            records = [record for record in records if query in str(display_project_name(record)).casefold()
                        or query in Path(str(record.get("source_media", ""))).name.casefold()]
         sort_mode = str(self.project_sort.currentData() or "recent") if hasattr(self, "project_sort") else "recent"
         if sort_mode == "name":
-            records.sort(key=lambda record: str(record.get("name", "")).casefold())
+            records.sort(key=lambda record: str(display_project_name(record)).casefold())
         elif sort_mode == "created":
             records.sort(key=lambda record: str(record.get("created_at", "")), reverse=True)
         else:
@@ -263,7 +268,7 @@ class StudioHubMixin:
         viewport_width = self.project_library_scroll.viewport().width() if hasattr(self, "project_library_scroll") else self.width()
         columns, card_width, gap = self._library_grid_metrics(viewport_width)
         selection_mode = bool(getattr(self, "_library_selection_mode", False))
-        signature = (repr(records), query, sort_mode, columns, card_width, theme_key(), selection_mode)
+        signature = (repr(records), query, sort_mode, columns, card_width, theme_key(), selection_mode, current_language())
         if signature == getattr(self, "_hub_render_signature", None):
             self._sync_resume_hero_geometry()
             return
@@ -394,10 +399,10 @@ class StudioHubMixin:
         source_value = str(record.get("source_media") or "").strip()
         source = Path(source_value) if source_value else None
         if not path.is_file():
-            return "工程文件已移动", "missing"
+            return tr("工程文件已移动"), "missing"
         if source is not None and not source.is_file():
-            return "素材离线", "offline"
-        return "可继续", "ready"
+            return tr("素材离线"), "offline"
+        return tr("可继续"), "ready"
 
     @staticmethod
     def _cover_source_pixmap(record: dict[str, object]) -> QPixmap:
@@ -544,7 +549,7 @@ class StudioHubMixin:
     def _build_project_card(self, record: dict[str, object], card_width: int) -> QToolButton:
         path = Path(str(record.get("path", "")))
         source_path = Path(str(record.get("source_media") or ""))
-        name = str(record.get("name") or path.stem)
+        name = display_project_name(record)
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
         status_text, status_key = self._project_status(record)
@@ -556,8 +561,8 @@ class StudioHubMixin:
         card.setObjectName("recentProjectCard")
         card.setCursor(Qt.CursorShape.PointingHandCursor)
         card.setFixedSize(card_width, cover_height + 168)
-        card.set_project_text(f"{name}\n{count} 条字幕 · {_library_duration(duration)}\n{status_text}")
-        card.setToolTip(f"{name}\n{source_path if str(source_path) else '无源媒体'}\n{path}")
+        card.set_project_text(tr("{name}\n{count} 条字幕 · {duration}\n{status}", name=name, count=count, duration=_library_duration(duration), status=status_text))
+        bind_text(card, join_text([name, str(source_path) if source_path.name else tr("无源媒体"), str(path)], "\n"), property="toolTip")
         card.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         card.customContextMenuRequested.connect(lambda _pos, target=str(path): self._recent_project_menu(target))
         card._library_item_path = str(path)
@@ -586,13 +591,13 @@ class StudioHubMixin:
         media_layout.addWidget(status, 0, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)
         layout.addWidget(media)
         metrics = QFontMetrics(card.font())
-        title = QLabel(metrics.elidedText(name, Qt.TextElideMode.ElideRight, cover_width))
+        title = user_text(QLabel(metrics.elidedText(name, Qt.TextElideMode.ElideRight, cover_width)))
         title.setObjectName("projectCardTitle")
         title.setWordWrap(True)
         title.setFixedHeight(max(42, metrics.lineSpacing() * 2 + 4))
         layout.addWidget(title)
-        media_name = metrics.elidedText(source_path.name or "无源媒体", Qt.TextElideMode.ElideRight, cover_width)
-        meta = QLabel(f"{count} 条字幕 · {_library_duration(duration)} · {media_name}")
+        media_name = metrics.elidedText(source_path.name or tr("无源媒体"), Qt.TextElideMode.ElideRight, cover_width)
+        meta = bind_text(QLabel(), '{count} 条字幕 · {value1} · {media_name}', count=count, value1=_library_duration(duration), media_name=media_name)
         meta.setObjectName("projectCardMeta")
         meta.setFixedHeight(20)
         layout.addWidget(meta)
@@ -643,7 +648,7 @@ class StudioHubMixin:
         """整行可打开；信息居左，状态和继续编辑动作在右侧居中对齐。"""
         path = Path(str(record.get("path", "")))
         source_path = Path(str(record.get("source_media") or ""))
-        name = str(record.get("name") or path.stem)
+        name = display_project_name(record)
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
         status_text, status_key = self._project_status(record)
@@ -654,9 +659,7 @@ class StudioHubMixin:
         row.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         row.setMinimumHeight(76)
         row.setCursor(Qt.CursorShape.PointingHandCursor)
-        row.setToolTip(
-            f"{name}\n{source_path if str(source_path) else '无源媒体'}\n{path}\n点击任意位置继续编辑"
-        )
+        bind_text(row, '{name}\n{value1}\n{path}\n点击任意位置继续编辑', property='toolTip', name=name, value1=source_path if source_path.name else tr("无源媒体"), path=path)
         row.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         row.customContextMenuRequested.connect(
             lambda _pos, target=str(path): self._recent_project_menu(target)
@@ -679,7 +682,7 @@ class StudioHubMixin:
         text.setSpacing(4)
         title_row = QHBoxLayout()
         title_row.setSpacing(8)
-        title = QLabel(name)
+        title = user_text(QLabel(name))
         title.setObjectName("projectListTitle")
         title.setWordWrap(False)
         title.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
@@ -691,14 +694,14 @@ class StudioHubMixin:
         status.setAccessibleName(status_text)
         text.addLayout(title_row)
         meta_bits = [
-            f"{count} 条字幕",
+            tr("{count} 条字幕", count=count),
             _library_duration(duration),
-            source_path.name or "无源媒体",
+            source_path.name or tr("无源媒体"),
         ]
         edited = self._library_edited_time(record)
         if edited:
-            meta_bits.append(f"编辑 {edited}")
-        meta = QLabel(" · ".join(meta_bits))
+            meta_bits.append(tr("编辑 {time}", time=edited))
+        meta = bind_text(QLabel(), join_text(meta_bits))
         meta.setObjectName("projectListMeta")
         meta.setWordWrap(False)
         text.addWidget(meta)
@@ -710,7 +713,7 @@ class StudioHubMixin:
         open_button.setAccessibleName(f"{open_button.text()} {name}")
         open_button.setCursor(Qt.CursorShape.PointingHandCursor)
         open_button.setMinimumHeight(32)
-        open_button.setToolTip("继续编辑该工程")
+        bind_text(open_button, '继续编辑该工程', property='toolTip')
         open_button.clicked.connect(
             lambda _checked=False, target=str(path): self._open_recent_project_card(target)
         )
@@ -719,7 +722,7 @@ class StudioHubMixin:
         more.setObjectName("projectCardMore")
         install_themed_icon(more, "fa5s.ellipsis-h", "muted")
         more.setCursor(Qt.CursorShape.PointingHandCursor)
-        more.setToolTip("更多操作")
+        bind_text(more, '更多操作', property='toolTip')
         more.clicked.connect(
             lambda _checked=False, target=str(path): self._recent_project_menu(target)
         )
@@ -742,9 +745,9 @@ class StudioHubMixin:
         if not record:
             self._resume_has_cover = False
             self._resume_target = ""
-            self.resume_title.setText("还没有打开过工程")
-            self.resume_meta.setText("导入视频或打开 .2byteproj，开始你的第一批字幕。")
-            self.resume_status.setText("等待开始")
+            bind_text(self.resume_title, '还没有打开过工程')
+            bind_text(self.resume_meta, '导入视频或打开 .2byteproj，开始你的第一批字幕。')
+            bind_text(self.resume_status, '等待开始')
             self.resume_continue_button.setEnabled(False)
             self.resume_details_button.setEnabled(False)
             self._resume_cover_aspect = 16 / 9
@@ -753,16 +756,16 @@ class StudioHubMixin:
             return
         path = Path(str(record.get("path", "")))
         source_path = Path(str(record.get("source_media") or ""))
-        name = str(record.get("name") or path.stem)
+        name = display_project_name(record)
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
         status_text, _status_key = self._project_status(record)
         progress = record.get("review_progress")
-        progress_text = f"复核 {int(progress)}%" if isinstance(progress, (int, float)) else status_text
+        progress_text = tr("复核 {percent}%", percent=int(progress)) if isinstance(progress, (int, float)) else status_text
         self._resume_target = str(path)
-        self.resume_title.setText(name)
-        self.resume_meta.setText(f"{count} 条字幕 · {_library_duration(duration)} · {progress_text}")
-        self.resume_status.setText(f"{status_text} · {source_path.name or '无源媒体'}")
+        user_text(self.resume_title).setText(name)
+        bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count, value1=_library_duration(duration), progress_text=progress_text)
+        bind_text(self.resume_status, join_text([status_text, source_path.name or tr("无源媒体")]))
         enabled = bool(str(path))
         self.resume_continue_button.setEnabled(enabled)
         self.resume_details_button.setEnabled(enabled)
@@ -807,16 +810,9 @@ class StudioHubMixin:
         resolution = f"{width} × {height}" if width and height else "未知"
         box = QMessageBox(self)
         box.setIcon(QMessageBox.Icon.Information)
-        box.setWindowTitle("工程详情")
-        box.setText(str(record.get("name") or path.stem))
-        box.setInformativeText(
-            f"媒体：{Path(source).name if source != '无源媒体' else source}\n"
-            f"分辨率：{resolution}\n"
-            f"视频时长：{_library_duration(duration)}\n"
-            f"字幕条数：{count}\n"
-            f"最后编辑：{updated}\n"
-            f"工程路径：{path}"
-        )
+        bind_text(box, '工程详情', property='windowTitle')
+        box.setText(display_project_name(record))
+        bind_text(box, '媒体：{value0}\n分辨率：{value1}\n视频时长：{value2}\n字幕条数：{value3}\n最后编辑：{value4}\n工程路径：{value5}', property='informativeText', value0=Path(source).name if source != '无源媒体' else tr(source), value1=resolution, value2=_library_duration(duration), value3=count, value4=updated, value5=path)
         apply_secondary_surface_theme(box)
         box.exec()
 
@@ -1008,8 +1004,8 @@ class StudioHubMixin:
         if not project_path.is_file():
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("工程文件已移动")
-            box.setText(f"找不到工程文件：\n{project_path}\n\n可以重新定位工程，或从最近记录移除。")
+            bind_text(box, '工程文件已移动', property='windowTitle')
+            bind_text(box, '找不到工程文件：\n{project_path}\n\n可以重新定位工程，或从最近记录移除。', project_path=project_path)
             locate = box.addButton("重新定位工程", QMessageBox.ButtonRole.AcceptRole)
             remove = box.addButton("从最近记录移除", QMessageBox.ButtonRole.DestructiveRole)
             box.addButton("取消", QMessageBox.ButtonRole.RejectRole)
@@ -1022,8 +1018,8 @@ class StudioHubMixin:
             return
         self._project_opening_path = str(project_path.resolve())
         self._project_view_state = "loading"
-        self.save_state.setText("正在打开…")
-        self.hub_loading_label.setText("正在打开工程…")
+        bind_text(self.save_state, '正在打开…')
+        bind_text(self.hub_loading_label, '正在打开工程…')
         self.hub_loading_label.show()
         self.studio_empty.setEnabled(False)
         # Paint the existing, stable Hub. Never drain an event loop between
@@ -1100,7 +1096,7 @@ class StudioHubMixin:
 
     @staticmethod
     def _choose_hub_project_root(editor: QLineEdit) -> None:
-        chosen = QFileDialog.getExistingDirectory(editor.window(), "选择默认工程目录", editor.text())
+        chosen = QFileDialog.getExistingDirectory(editor.window(), tr('选择默认工程目录'), editor.text())
         if chosen:
             editor.setText(chosen)
 
@@ -1149,7 +1145,7 @@ class StudioHubMixin:
         if button is not None:
             button.blockSignals(True)
             button.setChecked(enabled)
-            button.setText("完成" if enabled else "管理")
+            (bind_text(button, '完成') if enabled else bind_text(button, '管理'))
             button.blockSignals(False)
         bar = getattr(self, "project_manage_bar", None)
         if bar is not None:
@@ -1179,7 +1175,7 @@ class StudioHubMixin:
         if label is None:
             return
         count = len(getattr(self, "_library_selected_paths", None) or ())
-        label.setText(f"已选 {count} 项")
+        bind_text(label, '已选 {count} 项', count=count)
         delete = getattr(self, "project_delete_button", None)
         if delete is not None:
             delete.setEnabled(count > 0)
@@ -1288,16 +1284,15 @@ class StudioHubMixin:
             self._library_update_manage_bar()
             return
         preview = "\n".join(
-            f"· {str(records[path].get('name') or Path(path).stem)}" for path in targets[:6]
+            f"· {display_project_name(records[path])}" for path in targets[:6]
         )
         if len(targets) > 6:
-            preview += f"\n… 以及另外 {len(targets) - 6} 个"
+            preview += '\n' + tr('… 以及另外 {count} 个', count=len(targets)-6)
         answer = studio_message_box(
             self,
             QMessageBox.Icon.Warning,
-            "删除所选工程",
-            f"确定删除 {len(targets)} 个工程？\n\n{preview}\n\n"
-            "仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。",
+            tr('删除所选工程'),
+            tr('确定删除 {value0} 个工程？\n\n{value1}\n\n仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。', value0=len(targets), value1=preview),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -1325,9 +1320,8 @@ class StudioHubMixin:
             studio_message_box(
                 self,
                 QMessageBox.Icon.Warning,
-                "部分工程未能删除",
-                f"{len(failed)} 个工程文件删除失败（可能正被占用）：\n"
-                + "\n".join(Path(path).name for path in failed[:5]),
+                tr('部分工程未能删除'),
+                tr('{value0} 个工程文件删除失败（可能正被占用）：\n{value1}', value0=len(failed), value1='\n'.join((Path(path).name for path in failed[:5]))),
                 QMessageBox.StandardButton.Ok,
                 QMessageBox.StandardButton.Ok,
             )
@@ -1351,13 +1345,15 @@ class StudioHubMixin:
                 return
             value, accepted = QInputDialog.getText(
                 self,
-                "重命名工程",
-                "工程名称",
+                tr('重命名工程'),
+                tr('工程名称'),
                 text=str((project.studio_state or {}).get("project_name") or path.stem),
             )
             if accepted and value.strip():
                 project.studio_state = dict(project.studio_state or {})
                 project.studio_state["project_name"] = value.strip()
+                project.studio_state.pop("project_name_origin", None)
+                project.studio_state.pop("project_name_automatic", None)
                 save_project(project, path)
                 self._refresh_studio_empty_state()
         elif chosen is remove:
@@ -1376,7 +1372,7 @@ class StudioHubMixin:
             os.startfile(str(path.parent))
         elif chosen is delete and path.exists():
             answer = studio_message_box(
-                self, QMessageBox.Icon.Warning, "删除工程", f"确定删除 {path.name}？",
+                self, QMessageBox.Icon.Warning, tr('删除工程'), tr('确定删除 {value0}？', value0=path.name),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
                 QMessageBox.StandardButton.Cancel,
             )

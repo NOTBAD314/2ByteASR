@@ -13,6 +13,10 @@ from .studio_sequence_mapper import (source_to_timeline, timeline_to_source)
 from .studio_theme import studio_message_box
 from .studio_analysis_request import begin_request, current_request, cancel_request, retain_worker
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 class StudioEditAssemblyMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -236,7 +240,7 @@ class StudioEditAssemblyMixin:
     def _cancel_highlight_analysis(self) -> None:
         cancel_request(self, "highlight")
         self.highlight_panel.analysis_finished()
-        self.highlight_panel.status.setText("分析已取消")
+        bind_text(self.highlight_panel.status, '分析已取消')
 
     def _highlights_ready(self, result: dict, request=None) -> None:
         if not current_request(self, "highlight", request):
@@ -263,11 +267,11 @@ class StudioEditAssemblyMixin:
             return
         self._highlight_request = None
         self.highlight_panel.analysis_finished()
-        studio_message_box(self, QMessageBox.Icon.Warning, "剪辑助手", str(message))
+        studio_message_box(self, QMessageBox.Icon.Warning, tr('剪辑助手'), str(message))
 
     def _finish_stale_highlights(self, request) -> None:
         if request is not None and getattr(self, "_highlight_request", None) is request:
             self._highlight_request = None
             if self.project is request.project and not getattr(self, "_close_requested", False):
                 self.highlight_panel.analysis_finished()
-                self.highlight_panel.status.setText("工程已修改，已丢弃过期分析，请重新分析。")
+                bind_text(self.highlight_panel.status, '工程已修改，已丢弃过期分析，请重新分析。')

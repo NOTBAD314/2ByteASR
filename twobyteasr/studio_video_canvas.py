@@ -32,6 +32,8 @@ from .studio_project import studio_data_root
 # live_web_preview 是因为帧格式契约在那里定义；无循环依赖。
 from .live_web_preview import _decode_frame  # noqa: E402  (import order: const before class)
 
+from .i18n import bind_text
+
 class MpvCanvas(QFrame):
     VIDEO_OVERLAY_ID = VIDEO_OVERLAY_ID
     ADVANCED_OVERLAY_ID = ADVANCED_OVERLAY_ID
@@ -2411,7 +2413,7 @@ class MpvCanvas(QFrame):
                     return
                 self._buffered_play_pending = False
                 self._buffered_play_timer.stop()
-                self.setToolTip("音频准备超时，请重试播放或检查素材。")
+                bind_text(self, '音频准备超时，请重试播放或检查素材。', property='toolTip')
                 return
         self._buffered_play_pending = False
         self._buffered_play_timer.stop()

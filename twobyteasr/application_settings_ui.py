@@ -11,6 +11,10 @@ from .ui_theme import theme_display_label
 from .design.presentation import button_role, field_width
 from .build_identity import about_build_text, load_build_identity
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class ApplicationSettingsDialog(SpringDialog):
     # 高频即开入口：不做入场滑动/渐入动画，点击后立即可操作
@@ -23,7 +27,7 @@ class ApplicationSettingsDialog(SpringDialog):
         if advanced_owner is None and parent is not None and hasattr(parent.window(), 'advanced_disclosure'):
             advanced_owner = parent.window()
         self.setObjectName('applicationSettings')
-        self.setWindowTitle('应用设置')
+        bind_text(self, '应用设置', property='windowTitle')
         self.setMinimumSize(480, 300)
         self.resize(860, 650)
         outer=QVBoxLayout(self);outer.setContentsMargins(0,0,0,0);outer.setSpacing(0)
@@ -31,7 +35,7 @@ class ApplicationSettingsDialog(SpringDialog):
         h=QHBoxLayout(header);h.setContentsMargins(24,20,16,20)
         title=QLabel('应用设置');title.setProperty('typography','title');h.addWidget(title)
         h.addStretch()
-        close=button_role(QPushButton('×'),'ghost');close.setFixedSize(32,32);close.setToolTip('关闭设置')
+        close=button_role(QPushButton('×'),'ghost');close.setFixedSize(32,32);bind_text(close, '关闭设置', property='toolTip')
         close.setStyleSheet('padding: 0; min-width: 0; min-height: 0; font-size: 22px;')
         close.clicked.connect(self.reject);h.addWidget(close);outer.addWidget(header)
         # Native system move retains Windows snapping without geometry animation.
@@ -39,6 +43,7 @@ class ApplicationSettingsDialog(SpringDialog):
         body=QHBoxLayout();body.setContentsMargins(0,0,0,0);body.setSpacing(0)
         self.navigation=QListWidget();self.navigation.setObjectName('settingsNavigation');self.navigation.setFixedWidth(160)
         self.navigation.addItems(['工程与保存','Studio 与维护','外观','关于'])
+        self.navigation.setProperty('i18nItems', True)
         body.addWidget(self.navigation)
         self.pages=QStackedWidget();self.pages.setMinimumSize(0,0)
         from PySide6.QtWidgets import QSizePolicy
@@ -78,7 +83,7 @@ class ApplicationSettingsDialog(SpringDialog):
         storage=section(project)
         label=QLabel('默认工程位置');label.setObjectName('settingsRowTitle');storage.addWidget(label)
         rootrow=QHBoxLayout();rootrow.setSpacing(8)
-        self.root_edit=field_width(QLineEdit(str(project_root)),'expanding');self.root_edit.setAccessibleName('默认工程保存位置')
+        self.root_edit=field_width(QLineEdit(str(project_root)),'expanding');bind_text(self.root_edit, '默认工程保存位置', property='accessibleName')
         rootrow.addWidget(self.root_edit,1)
         choose=button_role(QPushButton('浏览…'),'secondary');choose.clicked.connect(lambda:browse(self,self.root_edit));rootrow.addWidget(choose)
         storage.addLayout(rootrow)
@@ -90,14 +95,14 @@ class ApplicationSettingsDialog(SpringDialog):
         storage.addWidget(QLabel('保存当前帧的位置（独立于视频导出目录）'))
         frame_row=QHBoxLayout()
         self.frame_directory=QLineEdit(str(frame_settings.value('frame_export/directory','')))
-        self.frame_directory.setPlaceholderText('首次保存帧时选择')
+        bind_text(self.frame_directory, '首次保存帧时选择', property='placeholderText')
         frame_row.addWidget(self.frame_directory,1)
         choose_frame=QPushButton('浏览…')
         choose_frame.clicked.connect(lambda:browse(self,self.frame_directory))
         frame_row.addWidget(choose_frame);storage.addLayout(frame_row)
         self.accepted.connect(lambda:frame_settings.setValue('frame_export/directory',self.frame_directory.text().strip()))
         saving=section(project)
-        self.auto_save=toggle(preferences.get('autosave_enabled',True));self.auto_save.setAccessibleName('自动保存')
+        self.auto_save=toggle(preferences.get('autosave_enabled',True));bind_text(self.auto_save, '自动保存', property='accessibleName')
         row(saving,'自动保存',self.auto_save,'在后台保留工作进度')
         self.interval=field_width(StudioComboBox(),'compact')
         for label,value in [('30 秒',30),('1 分钟',60),('2 分钟',120),('5 分钟',300)]:self.interval.addItem(label,value)
@@ -112,9 +117,9 @@ class ApplicationSettingsDialog(SpringDialog):
 
         studio=page('Studio 与维护','让工作区记住你的习惯。维护操作不会删除工程文件。')
         layout=section(studio)
-        self.cover=toggle(preferences.get('auto_cover',True));self.cover.setAccessibleName('自动生成工程封面')
+        self.cover=toggle(preferences.get('auto_cover',True));bind_text(self.cover, '自动生成工程封面', property='accessibleName')
         row(layout,'生成工程封面',self.cover,'从素材中生成工程库缩略图')
-        self.restore_layout_box=toggle(preferences.get('restore_layout',True));self.restore_layout_box.setAccessibleName('打开工程时恢复上次布局')
+        self.restore_layout_box=toggle(preferences.get('restore_layout',True));bind_text(self.restore_layout_box, '打开工程时恢复上次布局', property='accessibleName')
         row(layout,'恢复上次工作区',self.restore_layout_box,'记住面板和时间线的布局')
         maintenance=section(studio)
         clear=button_role(QPushButton('清除记录'),'secondary');clear.clicked.connect(clear_recent)
@@ -130,7 +135,7 @@ class ApplicationSettingsDialog(SpringDialog):
         for theme in available_themes():self.theme_combo.addItem(theme_display_label(theme),theme.key)
         self.theme_combo.setCurrentIndex(max(0,self.theme_combo.findData(theme_key())))
         row(appearance_rows,'界面主题',self.theme_combo)
-        self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));self.reduce_motion_box.setAccessibleName('减少界面动画')
+        self.reduce_motion_box=toggle(preferences.get('reduce_motion',False));bind_text(self.reduce_motion_box, '减少界面动画', property='accessibleName')
         row(appearance_rows,'减少动态效果',self.reduce_motion_box,'保留状态反馈，关闭进入与展开动画')
         appearance.addStretch()
 
@@ -168,7 +173,7 @@ class ApplicationSettingsDialog(SpringDialog):
 
         about=page('2ByteASR','本地 AI 字幕与视频创作工具')
         build=load_build_identity()
-        version=QLabel(f'版本 {build.app_version}');version.setProperty('typography','title');about.addWidget(version)
+        version=bind_text(QLabel(), '版本 {value0}', value0=build.app_version);version.setProperty('typography','title');about.addWidget(version)
         context=QLabel('构建信息可在排查问题时提供给支持人员。');context.setObjectName('settingsDescription');about.addWidget(context)
         info=QLabel(about_build_text());info.setObjectName('buildIdentityLabel')
         info.setWordWrap(True);info.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse);about.addWidget(info)
@@ -182,8 +187,8 @@ class ApplicationSettingsDialog(SpringDialog):
         f=QHBoxLayout(footer);f.setContentsMargins(24,16,24,16);f.setSpacing(8)
         hint=QLabel('保存后应用更改');hint.setProperty('typography','meta');f.addWidget(hint,1)
         self.buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Save|QDialogButtonBox.StandardButton.Cancel)
-        save=self.buttons.button(QDialogButtonBox.StandardButton.Save);save.setText('保存更改');button_role(save,'primary')
-        cancel=self.buttons.button(QDialogButtonBox.StandardButton.Cancel);cancel.setText('取消');button_role(cancel,'secondary')
+        save=self.buttons.button(QDialogButtonBox.StandardButton.Save);bind_text(save, '保存更改');button_role(save,'primary')
+        cancel=self.buttons.button(QDialogButtonBox.StandardButton.Cancel);bind_text(cancel, '取消');button_role(cancel,'secondary')
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         f.addWidget(self.buttons);outer.addWidget(footer)
         apply_secondary_surface_theme(self)
@@ -198,7 +203,7 @@ class ApplicationSettingsDialog(SpringDialog):
     def reject(self):
         if hasattr(self, '_saved_values') and self._values() != self._saved_values:
             from PySide6.QtWidgets import QMessageBox
-            choice = QMessageBox.question(self, '未保存的更改', '保存这些设置更改吗？',
+            choice = QMessageBox.question(self, tr('未保存的更改'), tr('保存这些设置更改吗？'),
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel)
             if choice == QMessageBox.Cancel:
                 return

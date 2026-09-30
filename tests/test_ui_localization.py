@@ -20,7 +20,7 @@ def test_bound_messages_have_both_translations():
         if 'audit' in p.stem:continue
         tree=ast.parse(p.read_text('utf-8-sig'))
         for n in ast.walk(tree):
-            if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id in ('bind_text','tr'):
+            if isinstance(n,ast.Call) and isinstance(n.func,ast.Name) and n.func.id in ('bind_text','tr','translate'):
                 index=1 if n.func.id=='bind_text' else 0
                 if len(n.args)>index and isinstance(n.args[index],ast.Constant) and isinstance(n.args[index].value,str):
                     key=n.args[index].value
@@ -115,3 +115,93 @@ def test_uncertain_offline_names_are_not_guessed(tmp_path,monkeypatch):
     from twobyteasr.project_display_name import display_project_name
     monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE','en')
     assert display_project_name({'path':str(tmp_path/'未命名工程 30.2byteproj'),'name':'未命名工程 30'})=='未命名工程 30'
+
+
+def test_locale_key_parity():
+    assert i18n._TRANSLATIONS['en'].keys() == i18n._TRANSLATIONS['ja'].keys()
+
+
+def test_nested_worker_messages_retranslate_and_preserve_recognition_text(app, monkeypatch):
+    from PySide6.QtWidgets import QLabel
+    from twobyteasr.recognition_status_text import recognition_event_text
+    monkeypatch.setattr(i18n, '_CURRENT_LANGUAGE_CACHE', 'zh')
+    payload=dict(completed_chunks=1,total_chunks=2,processed_start=0,processed_end=4,
+                 rows=[{'text':'用户内容：说话人管理'}])
+    before=deepcopy(payload)
+    message=recognition_event_text('asr_evidence_delta',payload)
+    label=QLabel()
+    i18n.bind_text(label,i18n.tr('{message} · 距最近有效结果 {seconds} 秒',message=message,seconds=3))
+    for language,word in [('en','provisional'),('ja','仮結果'),('zh','临时证据')]:
+        i18n.apply_ui_language(label,language)
+        assert word in label.text() and '用户内容：说话人管理' in label.text()
+        assert '1/2' in label.text() and payload==before
+    assert deepcopy(message).source==message.source
+
+
+def test_dynamic_combo_and_dialog_keep_arguments(app, monkeypatch):
+    from PySide6.QtWidgets import QComboBox,QMessageBox
+    from twobyteasr.i18n_widgets import add_combo_item
+    monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE','zh')
+    combo=QComboBox();add_combo_item(combo,i18n.tr('完整候选并发：{count}',count=2),2)
+    box=QMessageBox();i18n.bind_text(box,'确定删除 {value0}？',property='informativeText',value0='游戏剪辑第一版')
+    called=[];combo.currentTextChanged.connect(called.append)
+    for lang in ('en','ja','zh'):
+        i18n.apply_ui_language(combo,lang);i18n.apply_ui_language(box,lang)
+        assert combo.currentData()==2 and combo.currentText()==i18n.translate('完整候选并发：{count}',lang).format(count=2)
+        assert box.informativeText()==i18n.translate('确定删除 {value0}？',lang).format(value0='游戏剪辑第一版')
+    assert called==[]
+
+
+def test_new_default_and_offline_rename_are_distinct(tmp_path,monkeypatch):
+    from twobyteasr.studio_project import SubtitleProject,StudioMedia
+    from twobyteasr.project_display_name import display_project_name
+    p=SubtitleProject(media=StudioMedia(path=""));p.studio_state['project_name_origin']={'kind':'unnamed','number':35}
+    for lang,expected in [('en','Unnamed Project 35'),('ja','無題のプロジェクト 35')]:
+        monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE',lang)
+        assert display_project_name(project=p,path=tmp_path/'stable.2byteproj')==expected
+        assert display_project_name({'name':'未命名工程 30','name_custom':True,'path':str(tmp_path/'missing.2byteproj')})=='未命名工程 30'
+    p.studio_state['project_name']='全部'
+    assert display_project_name(project=p)=='全部'
+
+
+def test_automatic_and_custom_speaker_names(monkeypatch):
+    from twobyteasr.studio_project import SubtitleProject,StudioSpeaker,StudioMedia
+    from twobyteasr.speaker_names import display_speaker_name
+    p=SubtitleProject(media=StudioMedia(path=""));s=StudioSpeaker('S01','说话人 1')
+    p.generation_metadata['speaker_names']={'entries':{'S01':{'automatic':True}}}
+    monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE','en')
+    assert display_speaker_name(p,s)=='Speaker 1'
+    p.generation_metadata['speaker_names']['entries']['S01']['automatic']=False
+    assert display_speaker_name(p,s)=='说话人 1'
+
+
+def test_built_in_model_prose_is_translated_without_changing_evidence(monkeypatch):
+    from twobyteasr.model_evaluation_metadata import get_profile,_TECHNICAL_PROFILES
+    import re
+    def strings(value):
+        if isinstance(value,str):yield value
+        elif isinstance(value,dict):
+            for item in value.values():yield from strings(item)
+        elif isinstance(value,(list,tuple)):
+            for item in value:yield from strings(item)
+    for key in _TECHNICAL_PROFILES:
+        source=get_profile(key,'zh');ja=get_profile(key,'ja')
+        for text in strings(source):
+            if re.search('[\u4e00-\u9fff]',text) and text!='日本語':
+                assert text in i18n._TRANSLATIONS['ja'],(key,text)
+        for original,localized in zip(source.get('benchmarks',[]),ja.get('benchmarks',[])):
+            assert localized['value']==original['value']
+            assert localized['source_url']==original['source_url']
+
+
+def test_application_table_cells_retranslate_nested_labels(app,monkeypatch):
+    from PySide6.QtWidgets import QTableWidget,QTableWidgetItem
+    from twobyteasr.i18n_widgets import bind_item
+    monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE','zh')
+    table=QTableWidget(1,2)
+    table.setItem(0,0,bind_item(QTableWidgetItem(),i18n.tr('{name}（已隐藏）',name=i18n.tr('说话人 {number}',number=1))))
+    table.setItem(0,1,QTableWidgetItem('说话人 1'))
+    for lang,word in [('en','Speaker 1 (hidden)'),('ja','話者 1（非表示）')]:
+        i18n.apply_ui_language(table,lang)
+        assert table.item(0,0).text()==word
+        assert table.item(0,1).text()=='说话人 1'

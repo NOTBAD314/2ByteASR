@@ -32,6 +32,10 @@ from PySide6.QtWidgets import (
 
 from .web_theme import export_theme_archive, import_theme_archive
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 # 演示带参数与 AI 面板一致（十七轮）：30fps 采样 2.4s，显示时裁掉上部空白。
 _DEMO_SECONDS = 3.0
 _DEMO_FPS = 30.0
@@ -67,7 +71,7 @@ class WebThemeWorkshopDialog(QDialog):
         preview: bool = True,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AI 字幕工坊 · 对话式精修")
+        bind_text(self, 'AI 字幕工坊 · 对话式精修', property='windowTitle')
         self.setMinimumSize(980, 660)
         self.page = page
         self._project = page.project
@@ -134,9 +138,7 @@ class WebThemeWorkshopDialog(QDialog):
         self._chat.setMinimumWidth(330)
         right.addWidget(self._chat, 1)
         self._input = QPlainTextEdit()
-        self._input.setPlaceholderText(
-            "对 AI 说修改要求，例如：框换成血红色、字带金属拉丝、粒子更多……"
-        )
+        bind_text(self._input, '对 AI 说修改要求，例如：框换成血红色、字带金属拉丝、粒子更多……', property='placeholderText')
         self._input.setFixedHeight(74)
         right.addWidget(self._input)
         send_row = QHBoxLayout()
@@ -189,7 +191,7 @@ class WebThemeWorkshopDialog(QDialog):
 
     def _refresh_header(self) -> None:
         rounds = f" · 已修改 {self._rounds} 轮" if self._rounds else ""
-        self._title.setText(f"{self.theme.get('name', '未命名主题')}{rounds}")
+        bind_text(self._title, f"{self.theme.get('name', '未命名主题')}{rounds}")
         self._concept.setText(str(self.theme.get("concept") or ""))
 
     def _append_chat(self, who: str, text: str) -> None:
@@ -223,7 +225,7 @@ class WebThemeWorkshopDialog(QDialog):
 
     def _start_preview(self):
         self._stop_preview()
-        self._preview.setText('加载动画…')
+        bind_text(self._preview, '加载动画…')
         from .live_web_preview import LiveWebPreviewWorker
         worker=LiveWebPreviewWorker(loop_seconds=3.,width=960,height=540,name='web-theme-workshop-live')
         self._live_worker=worker
@@ -234,7 +236,7 @@ class WebThemeWorkshopDialog(QDialog):
         def deadline():
             if self._live_worker is worker and not getattr(self,'_preview_received',False):
                 worker.stop()
-                self._preview.setText('动画加载超时，可关闭后重试；原主题保留')
+                bind_text(self._preview, '动画加载超时，可关闭后重试；原主题保留')
         self._preview_received=False
         QTimer.singleShot(6000,deadline)
 
@@ -261,7 +263,7 @@ class WebThemeWorkshopDialog(QDialog):
     def _on_preview_live_failed(self,message):
         if self.sender() is not self._live_worker:return
         self._stop_preview()
-        self._preview.setText('动画预览失败：'+message+'\n可关闭后重试；原主题保留')
+        bind_text(self._preview, '动画预览失败：{value0}\n可关闭后重试；原主题保留', value0=message)
 
     def _stop_preview(self) -> None:
         if self._timer is not None:
@@ -328,8 +330,8 @@ class WebThemeWorkshopDialog(QDialog):
         self._input.clear()
         self._refine_active = True
         self._send.setEnabled(False)
-        self._send.setText("AI 修改中…")
-        self._status.setText("正在请求 AI…")
+        bind_text(self._send, 'AI 修改中…')
+        bind_text(self._status, '正在请求 AI…')
         self._generation += 1
         generation = self._generation
         theme_copy = copy.deepcopy(self.theme)
@@ -342,8 +344,8 @@ class WebThemeWorkshopDialog(QDialog):
         drafts=self.page._theme_drafts()
         request_id=drafts.repair(request,theme=theme_copy,cue_id=self.cue_id,targets=targets)
         if not request_id:
-            self._refine_active=False;self._send.setEnabled(True);self._send.setText('发送给 AI')
-            self._status.setText('当前请求仍在进行，请稍后修改')
+            self._refine_active=False;self._send.setEnabled(True);bind_text(self._send, '发送给 AI')
+            bind_text(self._status, '当前请求仍在进行，请稍后修改')
             return
         self._watch_draft(request_id)
 
@@ -355,7 +357,7 @@ class WebThemeWorkshopDialog(QDialog):
         def tick():
             if self.page.project is not self._project or not drafts.current or drafts.current.request_id!=request_id:
                 timer.stop();self._refine_active=False;self._send.setEnabled(True)
-                self._status.setText('此请求已被替换');return
+                bind_text(self._status, '此请求已被替换');return
             self._status.setText(drafts.detail)
             if drafts.phase in {'PROVIDER','RENDERING','EXPORTING'}:return
             if drafts.is_valid() and drafts.phase in {'READY','APPLIED','EXPORTED'}:
@@ -367,7 +369,7 @@ class WebThemeWorkshopDialog(QDialog):
                            '已应用。' if drafts.phase=='APPLIED' else drafts.detail)
                 self._append_chat('ai','当前主题已验证。'+outcome)
             else:self._append_chat('ai',drafts.detail)
-            self._refine_active=False;self._send.setEnabled(True);self._send.setText('发送给 AI');timer.stop()
+            self._refine_active=False;self._send.setEnabled(True);bind_text(self._send, '发送给 AI');timer.stop()
         timer.timeout.connect(tick);timer.start(100)
 
     def _target_cue_ids(self) -> list[str]:
@@ -404,11 +406,11 @@ class WebThemeWorkshopDialog(QDialog):
         self._adopt_current(self._original_theme)
 
     def _export_archive(self):
-        dest=QFileDialog.getExistingDirectory(self,'选择档案保存位置')
+        dest=QFileDialog.getExistingDirectory(self,tr('选择档案保存位置'))
         if dest:self._adopt_current(self.theme,dest)
 
     def _import_archive(self):
-        path,_=QFileDialog.getOpenFileName(self,'导入 .2byte-theme 档案','','主题档案 (theme.html theme.json)')
+        path,_=QFileDialog.getOpenFileName(self,tr('导入 .2byte-theme 档案'),'','主题档案 (theme.html theme.json)')
         if not path:return
         try:self._adopt_current(import_theme_archive(path))
         except Exception as exc:self._append_chat('ai','导入失败：'+str(exc))

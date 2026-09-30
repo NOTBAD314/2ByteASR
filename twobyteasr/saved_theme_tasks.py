@@ -3,6 +3,10 @@ import json
 from pathlib import Path
 from PySide6.QtWidgets import QDialog,QVBoxLayout,QLabel,QListWidget,QPushButton,QHBoxLayout,QFileDialog
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 def saved_tasks(root,limit=30):
     paths=sorted(Path(root).glob('*/creative/ledger.json'),key=lambda p:p.stat().st_mtime,reverse=True)
     rows=[]
@@ -20,7 +24,7 @@ def saved_tasks(root,limit=30):
 class SavedThemeTasksDialog(QDialog):
     def __init__(self,rows,parent=None):
         super().__init__(parent);self.path='';self.resume=False;self.rows=rows
-        self.setWindowTitle('已保存的 AI 字幕设计');self.resize(690,400)
+        bind_text(self, '已保存的 AI 字幕设计', property='windowTitle');self.resize(690,400)
         layout=QVBoxLayout(self)
         description=QLabel('可查看已保存的版本和动画。上次未完成的远端请求已停止；点击继续才会发起新请求。')
         description.setWordWrap(True);layout.addWidget(description)
@@ -34,7 +38,7 @@ class SavedThemeTasksDialog(QDialog):
         legacy=QPushButton('从其他草稿记录继续…');layout.addWidget(legacy)
         legacy.clicked.connect(self.open_record)
     def open_record(self):
-        path,_=QFileDialog.getOpenFileName(self,'选择已保存的 AI 草稿记录','','AI 草稿 (ledger.json);;JSON (*.json)')
+        path,_=QFileDialog.getOpenFileName(self,tr('选择已保存的 AI 草稿记录'),'','AI 草稿 (ledger.json);;JSON (*.json)')
         if path:self.path=path;self.resume=True;self.accept()
     def choose(self,resume):
         index=self.items.currentRow()

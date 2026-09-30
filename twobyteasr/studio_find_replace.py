@@ -44,6 +44,10 @@ from .studio_text_tools import (
     values_from_occurrences,
 )
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 def _locked_ids(page) -> list[str]:
     project = page.session.project if page is not None else None
@@ -181,7 +185,7 @@ class FindReplaceDialog(QDialog):
     def __init__(self, page, parent=None):
         super().__init__(parent or page)
         self._page = page
-        self.setWindowTitle("字幕文本工具")
+        bind_text(self, '字幕文本工具', property='windowTitle')
         self.setObjectName("toolDialog")
         self.setMinimumSize(680, 540)
         self.resize(800, 640)
@@ -232,7 +236,7 @@ class FindReplaceDialog(QDialog):
         self.next_button.clicked.connect(self._do_replace_next)
         self.all_button = QPushButton("应用所选预览")
         self.all_button.setProperty("studioPrimary", True)
-        self.preview_button.setToolTip("立即刷新预览（输入时会自动搜索）")
+        bind_text(self.preview_button, '立即刷新预览（输入时会自动搜索）', property='toolTip')
         self.all_button.setMinimumHeight(34)
         self.all_button.clicked.connect(self._do_apply_preview)
         close_button = QPushButton("关闭")
@@ -274,13 +278,13 @@ class FindReplaceDialog(QDialog):
         grid.setVerticalSpacing(6)
         grid.addWidget(QLabel("查找"), 0, 0)
         self.find_edit = QLineEdit()
-        self.find_edit.setPlaceholderText("要查找的文字，例如：尼奈")
+        bind_text(self.find_edit, '要查找的文字，例如：尼奈', property='placeholderText')
         self.find_edit.setMinimumHeight(32)
         self.find_edit.textChanged.connect(self._queue_live_search)
         grid.addWidget(self.find_edit, 0, 1)
         grid.addWidget(QLabel("替换"), 1, 0)
         self.replace_edit = QLineEdit()
-        self.replace_edit.setPlaceholderText("替换为，例如：她")
+        bind_text(self.replace_edit, '替换为，例如：她', property='placeholderText')
         self.replace_edit.setMinimumHeight(32)
         self.replace_edit.textChanged.connect(self._queue_live_search)
         grid.addWidget(self.replace_edit, 1, 1)
@@ -400,11 +404,11 @@ class FindReplaceDialog(QDialog):
             item.setData(Qt.ItemDataRole.UserRole, hit.cue_id)
             self.preview.addItem(item)
         if hits:
-            self.status_label.setText(f"找到 {len(hits)} 处")
+            bind_text(self.status_label, '找到 {value0} 处', value0=len(hits))
         elif self.tabs.currentIndex() == 0 and not self.find_edit.text().strip():
-            self.status_label.setText("输入查找文字后显示匹配数量")
+            bind_text(self.status_label, '输入查找文字后显示匹配数量')
         else:
-            self.status_label.setText("没有匹配的字幕")
+            bind_text(self.status_label, '没有匹配的字幕')
 
     def _preview_item_clicked(self, item: QListWidgetItem) -> None:
         cue_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
@@ -446,7 +450,7 @@ class FindReplaceDialog(QDialog):
         if self.tabs.currentIndex() != 0:
             return
         if not enabled:
-            self.status_label.setText("输入查找文字后显示匹配数量")
+            bind_text(self.status_label, '输入查找文字后显示匹配数量')
             return
         hits = find_occurrences(
             self._page.session.project,
@@ -461,11 +465,11 @@ class FindReplaceDialog(QDialog):
             locked_ids=_locked_ids(self._page),
         )
         if not hits:
-            self.status_label.setText("没有匹配的字幕")
+            bind_text(self.status_label, '没有匹配的字幕')
             self.next_button.setEnabled(False)
             return
         cues = {hit.cue_id for hit in hits}
-        self.status_label.setText(f"匹配 {len(cues)} 条字幕 · {len(hits)} 处")
+        bind_text(self.status_label, '匹配 {value0} 条字幕 · {value1} 处', value0=len(cues), value1=len(hits))
 
     def _do_preview(self) -> None:
         project = self._page.session.project
@@ -498,7 +502,7 @@ class FindReplaceDialog(QDialog):
             if self.glossary_box.isChecked():
                 hits.extend(glossary_occurrences(project, cue_ids, locked_ids=locked))
         else:
-            self.status_label.setText("请使用「生成 AI 预览」")
+            bind_text(self.status_label, '请使用「生成 AI 预览」')
             return
         self._fill_preview(hits)
 
@@ -511,7 +515,7 @@ class FindReplaceDialog(QDialog):
             scope=self._current_scope(),
         )
         if ok:
-            self._page._show_studio_hint("已替换下一条（可 Ctrl+Z 撤销）")
+            self._page._show_studio_hint(tr('已替换下一条（可 Ctrl+Z 撤销）'))
         self._refresh_status()
 
     def _do_replace_all(self) -> None:
@@ -521,7 +525,7 @@ class FindReplaceDialog(QDialog):
     def _do_apply_preview(self) -> None:
         hits = self._checked_hits()
         if not hits:
-            self.status_label.setText("没有可应用的预览")
+            bind_text(self.status_label, '没有可应用的预览')
             return
         learn_pair = None
         if self.tabs.currentIndex() == 0 and not self.regex_box.isChecked():
@@ -537,7 +541,7 @@ class FindReplaceDialog(QDialog):
             learn_pair=learn_pair,
         )
         if total:
-            self._page._show_studio_hint(f"已替换 {total} 处，涉及 {cue_count} 条字幕（可 Ctrl+Z 一次撤销）")
+            self._page._show_studio_hint(tr('已替换 {value0} 处，涉及 {value1} 条字幕（可 Ctrl+Z 一次撤销）', value0=total, value1=cue_count))
         self._do_preview()
         self._refresh_status()
 
@@ -546,7 +550,7 @@ class FindReplaceDialog(QDialog):
         if project is None:
             return
         options = [key for key, box in self.ai_option_boxes.items() if box.isChecked()]
-        self.status_label.setText("正在调用已配置的 AI…")
+        bind_text(self.status_label, '正在调用已配置的 AI…')
         try:
             hits = request_text_cleanup(
                 project,
@@ -554,7 +558,7 @@ class FindReplaceDialog(QDialog):
                 options,
             )
         except Exception as exc:
-            self.status_label.setText(f"AI 清理无法调用：{exc}")
+            bind_text(self.status_label, 'AI 清理无法调用：{exc}', exc=exc)
             return
         self._fill_preview(hits)
 

@@ -8,6 +8,10 @@ from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QMessage
 
 from .media_availability import apply_availability, media_available, probe_sources
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class StudioMediaAvailability(QObject):
     checked = Signal(object, object, object)
@@ -71,22 +75,22 @@ class StudioMediaAvailability(QObject):
         project = self.page.project
         asset = next((a for a in project.media_pool if a.asset_id == asset_id), None) if project else None
         if asset is None:
-            self.page.save_state.setText('该素材已不在当前工程中，请重新选择')
+            bind_text(self.page.save_state, '该素材已不在当前工程中，请重新选择')
             return
         # Nonexistent/network source directories must not trap the file picker.
         initial = Path.home()
         source = Path(asset.canonical_source)
         if not str(source).startswith(('\\\\', '//')) and source.parent.is_dir():
             initial = source.parent
-        path, _ = QFileDialog.getOpenFileName(self.page, '重新链接素材', str(initial), MEDIA_FILTER)
+        path, _ = QFileDialog.getOpenFileName(self.page, tr('重新链接素材'), str(initial), MEDIA_FILTER)
         if path and self.page.project is project:
             self.begin_relink(asset_id, path)
 
     def cancel_relink(self):
         self.relink_generation += 1
         self.relink_cancel.set()
-        self.page.media_pool_panel.relink_button.setText('重新定位')
-        self.page.save_state.setText('素材检查已结束')
+        bind_text(self.page.media_pool_panel.relink_button, '重新定位')
+        bind_text(self.page.save_state, '素材检查已结束')
 
     def begin_relink(self, asset_id, path):
         self.cancel_relink()
@@ -97,8 +101,8 @@ class StudioMediaAvailability(QObject):
         old_path = asset.canonical_source
         generation = self.relink_generation
         event = self.relink_cancel = threading.Event()
-        self.page.media_pool_panel.relink_button.setText('取消检查')
-        self.page.save_state.setText('正在检查所选素材…')
+        bind_text(self.page.media_pool_panel.relink_button, '取消检查')
+        bind_text(self.page.save_state, '正在检查所选素材…')
         def cancelled():
             return event.is_set() or self.cancelled.is_set() or self.page.project is not project
         def work():
@@ -123,8 +127,8 @@ class StudioMediaAvailability(QObject):
         if asset is None or asset.canonical_source != old_path:
             return
         if result['status'] != 'available':
-            page.save_state.setText('重新链接失败')
-            QMessageBox.warning(page, '无法使用所选素材', result['reason'])
+            bind_text(page.save_state, '重新链接失败')
+            QMessageBox.warning(page, tr('无法使用所选素材'), result['reason'])
             return
         identity = result['identity']
         required_end = max((clip.source_out_ms for track in (*project.video_tracks, *project.audio_tracks)
@@ -142,8 +146,8 @@ class StudioMediaAvailability(QObject):
         if asset.audio_metadata.get('has_audio') is not False and any(
                 c.asset_id == asset_id for t in project.audio_tracks for c in t.clips) and not identity.get('has_audio'):
             warnings.append('所选素材没有音轨，对应音频将无声；原有音频剪辑与音量设置仍会保留。')
-        if warnings and QMessageBox.question(page, '所选素材与原素材不一致',
-                '\n'.join(warnings) + '\n\n仍要重新链接并保留现有剪辑吗？',
+        if warnings and QMessageBox.question(page, tr('所选素材与原素材不一致'),
+                tr('{value0}\n\n仍要重新链接并保留现有剪辑吗？', value0='\n'.join(warnings)),
                 QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) != QMessageBox.Yes:
             return
         from .studio_media_commands import media_graph_command
@@ -161,7 +165,7 @@ class StudioMediaAvailability(QObject):
         page.ensure_active_subtitle_renderer(reason='media_relink')
         page.media_pool_panel.refresh()
         page.relink_button.setVisible(not media_available(project, project.media.path))
-        page.save_state.setText('素材已重新链接 · 可撤销')
+        bind_text(page.save_state, '素材已重新链接 · 可撤销')
         self.refresh()
 
     def refresh(self):
@@ -178,11 +182,9 @@ class StudioMediaAvailability(QObject):
                           if (t.id in selected or linked.get(t.id) in selected)
                           and any(c.asset_id in bad and c.timeline_in_ms<=self.page.timeline.playhead_ms<c.timeline_out_ms for c in t.clips)]
             if silent_solos:detail+=' · 独听素材脱机：'+ '、'.join(dict.fromkeys(silent_solos))+'（关闭 S 恢复混音）'
-            self.label.setText(f'{len(missing)} 个素材脱机 · {detail}')
+            bind_text(self.label, '{value0} 个素材脱机 · {detail}', value0=len(missing), detail=detail)
             states = getattr(project, '_media_availability', {})
-            self.label.setToolTip('\n'.join(
-                f'{a.display_name}：{states.get(a.canonical_source, {}).get("reason", "媒体不可用")}\n{a.canonical_source}'
-                for a in missing))
+            bind_text(self.label, '\n'.join((f"{a.display_name}：{states.get(a.canonical_source, {}).get('reason', '媒体不可用')}\n{a.canonical_source}" for a in missing)), property='toolTip')
         self.page.timeline.update()
 
     def show_gap(self, timeline_ms):

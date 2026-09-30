@@ -32,6 +32,11 @@ from .studio_project import SubtitleProject, analysis_transcript_cues
 from .theme_manager import theme_key
 from .ui_theme import theme_definition
 
+from .i18n_widgets import add_combo_item
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class HighlightAnalyzeWorker(QThread):
     finished_ok = Signal(object)
@@ -155,7 +160,7 @@ class HighlightCandidateCard(QFrame):
             f"{_clock_range(candidate.source_in_ms, candidate.source_out_ms)} · {_duration_label(span_ms)}"
         )
         clock.setObjectName("contextEmpty")
-        clock.setToolTip("建议剪辑范围（包含铺垫、爆点与收尾）")
+        bind_text(clock, '建议剪辑范围（包含铺垫、爆点与收尾）', property='toolTip')
         heading.addWidget(clock)
         layout.addLayout(heading)
 
@@ -213,7 +218,7 @@ class HighlightCandidateCard(QFrame):
         evidence_summary.setObjectName("contextEmpty")
         evidence_summary.setWordWrap(True)
         evidence_summary.setVisible(bool(summary_bits))
-        evidence_summary.setToolTip("统计为候选范围簇级口径：有效条数已剔除广告/例行弹幕；峰值=簇内最高倍数窗；惊叹/笑声为弹幕条数（非命中次数）。")
+        bind_text(evidence_summary, '统计为候选范围簇级口径：有效条数已剔除广告/例行弹幕；峰值=簇内最高倍数窗；惊叹/笑声为弹幕条数（非命中次数）。', property='toolTip')
         layout.addWidget(evidence_summary)
 
         signal_in = candidate.signal_in_ms if candidate.signal_in_ms is not None else candidate.source_in_ms
@@ -221,10 +226,7 @@ class HighlightCandidateCard(QFrame):
         # 标题行已展示建议保留范围；核心窗与其一致时不再重复整行
         # （三十一轮 agy：时间区间同卡三重机械重复）。
         if (signal_in, signal_out) != (candidate.source_in_ms, candidate.source_out_ms):
-            ranges = QLabel(
-                f"核心 {_clock_range(signal_in, signal_out)}"
-                f" · 建议保留 {_clock_range(candidate.source_in_ms, candidate.source_out_ms)}"
-            )
+            ranges = bind_text(QLabel(), '核心 {value0} · 建议保留 {value1}', value0=_clock_range(signal_in, signal_out), value1=_clock_range(candidate.source_in_ms, candidate.source_out_ms))
             ranges.setObjectName("contextEmpty")
             layout.addWidget(ranges)
         evidence_source = candidate.danmaku_evidence
@@ -477,13 +479,13 @@ class HighlightAssistantPanel(QWidget):
         config_header.addWidget(self.analyze_button)
         self.config_toggle = QToolButton()
         self.config_toggle.setObjectName("styleSectionHeader")
-        self.config_toggle.setText("分析设置")
+        bind_text(self.config_toggle, '分析设置')
         self.config_toggle.setCheckable(True)
         self.config_toggle.setArrowType(Qt.ArrowType.RightArrow)
         self.config_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.config_toggle.setCursor(Qt.CursorShape.PointingHandCursor)
         self.config_toggle.setChecked(True)
-        self.config_toggle.setText("收起")
+        bind_text(self.config_toggle, '收起')
         self.config_toggle.setArrowType(Qt.ArrowType.DownArrow)
         config_header.addWidget(self.config_toggle)
         layout.addLayout(config_header)
@@ -577,7 +579,7 @@ class HighlightAssistantPanel(QWidget):
             self.autocut_preset.addItem(label, values)
         autocut_form.addRow('停顿节奏',self.autocut_preset)
         advanced_toggle = QToolButton()
-        advanced_toggle.setText('调整停顿时长与保护量')
+        bind_text(advanced_toggle, '调整停顿时长与保护量')
         advanced_toggle.setCheckable(True)
         autocut_form.addRow(advanced_toggle)
         advanced = QWidget()
@@ -591,14 +593,14 @@ class HighlightAssistantPanel(QWidget):
         self.autocut_min_silence.setDecimals(1)
         self.autocut_min_silence.setValue(1.0)
         self.autocut_min_silence.setSuffix(" 秒")
-        self.autocut_min_silence.setToolTip("没有检测到人声的连续停顿至少达到此时长才成为候选")
+        bind_text(self.autocut_min_silence, '没有检测到人声的连续停顿至少达到此时长才成为候选', property='toolTip')
         advanced_form.addRow("停顿时长 ≥", self.autocut_min_silence)
         self.autocut_padding = QDoubleSpinBox()
         self.autocut_padding.setRange(0.1, 3.0)
         self.autocut_padding.setDecimals(2)
         self.autocut_padding.setValue(0.20)
         self.autocut_padding.setSuffix(" 秒")
-        self.autocut_padding.setToolTip("每个气口两侧保留的呼吸余量")
+        bind_text(self.autocut_padding, '每个气口两侧保留的呼吸余量', property='toolTip')
         advanced_form.addRow("每侧各保留", self.autocut_padding)
         self.autocut_preset.currentIndexChanged.connect(lambda _: (
             self.autocut_min_silence.setValue(self.autocut_preset.currentData()[0]),
@@ -739,7 +741,7 @@ class HighlightAssistantPanel(QWidget):
     def _toggle_config(self, expanded: bool) -> None:
         self._stage = "settings" if expanded else "candidates"
         self.config_body.setVisible(bool(expanded))
-        self.config_toggle.setText("收起" if expanded else "分析设置")
+        (bind_text(self.config_toggle, '收起') if expanded else bind_text(self.config_toggle, '分析设置'))
         self.config_toggle.setArrowType(
             Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow
         )
@@ -788,7 +790,7 @@ class HighlightAssistantPanel(QWidget):
         self.autocut_results.setVisible(bool(self._autocut_ranges))
         self.autocut_review_controls.setVisible(bool(self._autocut_ranges))
         if not self._autocut_ranges:
-            self.autocut_status.setText((analysis or {}).get('diagnostic','没有检出符合阈值的停顿。'))
+            bind_text(self.autocut_status, (analysis or {}).get('diagnostic', '没有检出符合阈值的停顿。'))
             self.autocut_apply_button.hide()
             return
         self.autocut_results.setCurrentRow(0)
@@ -805,8 +807,7 @@ class HighlightAssistantPanel(QWidget):
         total=getattr(self,'_autocut_timeline_ms',0)
         analysis=getattr(self,'_autocut_analysis',{})
         predicted=max(analysis.get('fixed_end_ms',0),analysis.get('editable_end_ms',total)-removed)
-        self.autocut_status.setText(f'检测完成，尚未应用：{len(self._autocut_ranges)} 处候选，已勾选 {len(ranges)} 处；'
-            f'预计删除剪辑区间 {removed/1000:.2f} 秒，应用后时间轴 {max(0,predicted)/1000:.2f} 秒。')
+        bind_text(self.autocut_status, '检测完成，尚未应用：{value0} 处候选，已勾选 {value1} 处；预计删除剪辑区间 {value2:.2f} 秒，应用后时间轴 {value3:.2f} 秒。', value0=len(self._autocut_ranges), value1=len(ranges), value2=removed / 1000, value3=max(0, predicted) / 1000)
         self.autocut_apply_button.setEnabled(bool(ranges))
 
     def _autocut_select_all(self, selected):
@@ -872,9 +873,9 @@ class HighlightAssistantPanel(QWidget):
     def _refresh_skill(self) -> None:
         skill = HighlightSkillAdapter.discover()
         if skill.found:
-            self.skill_label.setText("发现本地切片规则；是否采用以切片分析结果为准。口播停顿使用本地音频检测。")
+            bind_text(self.skill_label, '发现本地切片规则；是否采用以切片分析结果为准。口播停顿使用本地音频检测。')
         else:
-            self.skill_label.setText("切片分析使用内置规则；口播停顿使用本地音频检测。")
+            bind_text(self.skill_label, '切片分析使用内置规则；口播停顿使用本地音频检测。')
 
     def set_project_status(self, project: SubtitleProject | None, danmaku_path: str = "") -> None:
         previous = self.autocut_audio_track.currentData()
@@ -889,11 +890,11 @@ class HighlightAssistantPanel(QWidget):
         self._project = project
         self._danmaku_path = str(danmaku_path or "")
         if project is None:
-            self.status.setText("尚未打开工程")
+            bind_text(self.status, '尚未打开工程')
             self._refresh_data_mode()
             return
         if not str(project.media.path or "").strip():
-            self.status.setText("空白工程。先导入视频或音频，再导入弹幕 XML 或字幕。")
+            bind_text(self.status, '空白工程。先导入视频或音频，再导入弹幕 XML 或字幕。')
         else:
             # Asset counts live once in the 数据 group — no triple repetition.
             self.status.setText("")
@@ -932,20 +933,14 @@ class HighlightAssistantPanel(QWidget):
             self._auto_mode = "none"
             automatic = "无法分析"
         xml_text = "✓ 弹幕 XML" if has_xml else "弹幕 XML 未匹配"
-        self.subtitle_status.setText(f"字幕：{cue_count} 条（当前工程）")
-        self.detected_data.setText(f"自动分析：{automatic}（{xml_text}）")
-        self.config_summary.setText(
-            f"{automatic} · {self.count_box.value()} 个 · "
-            f"{self.min_box.value()}–{self.max_box.value()} 秒"
-        )
+        bind_text(self.subtitle_status, '字幕：{cue_count} 条（当前工程）', cue_count=cue_count)
+        bind_text(self.detected_data, '自动分析：{automatic}（{xml_text}）', automatic=tr(automatic), xml_text=tr(xml_text))
+        bind_text(self.config_summary, '{automatic} · {value1} 个 · {value2}–{value3} 秒', automatic=tr(automatic), value1=self.count_box.value(), value2=self.min_box.value(), value3=self.max_box.value())
         available = self._auto_mode != "none"
         self.analyze_button.setEnabled(available)
-        self.analyze_button.setToolTip("" if available else "请先识别字幕或导入弹幕 XML")
+        (bind_text(self.analyze_button, '', property='toolTip') if available else bind_text(self.analyze_button, '请先识别字幕或导入弹幕 XML', property='toolTip'))
         if hasattr(self, "empty_summary"):
-            self.empty_summary.setText(
-                f"候选数 {self.count_box.value()}\n"
-                f"建议长度 {self.min_box.value()}–{self.max_box.value()}秒"
-            )
+            bind_text(self.empty_summary, '候选数 {value0}\n建议长度 {value1}–{value2}秒', value0=self.count_box.value(), value1=self.min_box.value(), value2=self.max_box.value())
         self._apply_stage()
 
     def _sync_length_boxes(self) -> None:
@@ -973,17 +968,17 @@ class HighlightAssistantPanel(QWidget):
                 spec = AI_SERVICE_SPECS.get(service, {})
                 name = str(spec.get("label") or service)
                 model = str(selection.model or "")
-                default_label = f"跟随全局（当前 {name}{' · ' + model if model else ''}）"
+                default_label = tr("跟随全局（当前 {name} · {model}）", name=tr(name), model=model)
         except Exception:
             pass
         combo = self.ai_service_combo
         combo.blockSignals(True)
         combo.clear()
-        combo.addItem(default_label, "")
+        add_combo_item(combo, default_label, "")
         for service_id, spec in AI_SERVICE_SPECS.items():
             if service_id == "bailian":
                 continue
-            combo.addItem(str(spec.get("label") or service_id), service_id)
+            add_combo_item(combo, str(spec.get("label") or service_id), service_id)
         combo.blockSignals(False)
 
     def _populate_ai_models(self, service: str, preferred: str = "") -> None:
@@ -1003,8 +998,8 @@ class HighlightAssistantPanel(QWidget):
         else:
             default_label = "默认"
             if models:
-                default_label = f"默认（{models[0]}）"
-            combo.addItem(default_label, "")
+                default_label = tr("默认（{model}）", model=models[0])
+            add_combo_item(combo, default_label, "")
             for model in models:
                 combo.addItem(model, model)
         if preferred:
@@ -1080,16 +1075,16 @@ class HighlightAssistantPanel(QWidget):
         self._danmaku_path = str(bound_path or "")
         if bound_path:
             prefix = "✓ 已自动匹配" if automatic else "✓ 已匹配"
-            self.xml_status.setText(f"弹幕 XML\n{prefix}\n{Path(bound_path).name}")
-            self.xml_button.setText("更换")
+            bind_text(self.xml_status, '弹幕 XML\n{prefix}\n{value1}', prefix=prefix, value1=Path(bound_path).name)
+            bind_text(self.xml_button, '更换')
             self.xml_unbind_button.show()
         elif len(candidates) > 1:
-            self.xml_status.setText(f"发现 {len(candidates)} 个可能的弹幕 XML")
-            self.xml_button.setText("选择…")
+            bind_text(self.xml_status, '发现 {value0} 个可能的弹幕 XML', value0=len(candidates))
+            bind_text(self.xml_button, '选择…')
             self.xml_unbind_button.hide()
         else:
-            self.xml_status.setText("弹幕 XML：未匹配")
-            self.xml_button.setText("导入弹幕 XML")
+            bind_text(self.xml_status, '弹幕 XML：未匹配')
+            bind_text(self.xml_button, '导入弹幕 XML')
             self.xml_unbind_button.hide()
         self._refresh_data_mode()
 
@@ -1128,15 +1123,13 @@ class HighlightAssistantPanel(QWidget):
             card.move_requested.connect(self.candidate_move_requested.emit)
             bin_item.setSizeHint(QSize(0, card.sizeHint().height()))
             self.bin.setItemWidget(bin_item, card)
-        self.bin_label.setText(f"剪辑候选箱  {self.bin.count()}")
+        bind_text(self.bin_label, '剪辑候选箱  {value0}', value0=self.bin.count())
         has_bin = self.bin.count() > 0
         self.bin_header.setVisible(has_bin)
         self.bin.setVisible(has_bin)
         self.generate_row_host.setVisible(has_bin)
         has_candidates = self.results.count() > 0
-        self.candidates_heading.setText(
-            f"剪辑候选 · {self.results.count()} 条（按推荐度排序）"
-        )
+        bind_text(self.candidates_heading, '剪辑候选 · {value0} 条（按推荐度排序）', value0=self.results.count())
         self._show_stage("candidates" if has_candidates else "settings")
 
     def current_id(self) -> str:
@@ -1168,7 +1161,7 @@ class HighlightAssistantPanel(QWidget):
             self.ignore_requested.emit(cue_id)
 
     def _pick_xml(self) -> None:
-        path, _filter = QFileDialog.getOpenFileName(self, "导入弹幕 XML", "", "Danmaku XML (*.xml);;All files (*.*)")
+        path, _filter = QFileDialog.getOpenFileName(self, tr('导入弹幕 XML'), "", "Danmaku XML (*.xml);;All files (*.*)")
         if path:
             self.xml_selected.emit(path)
 
@@ -1177,10 +1170,10 @@ class HighlightAssistantPanel(QWidget):
         if mode == "auto":
             mode = self._auto_mode
         if mode == "none":
-            self.status.setText("请先识别字幕或导入弹幕 XML")
+            bind_text(self.status, '请先识别字幕或导入弹幕 XML')
             return
         self.analyze_button.setEnabled(False)
-        self.analyze_button.setText("正在分析…")
+        bind_text(self.analyze_button, '正在分析…')
         self.cancel_button.show()
         self._analysis_note = ""
         ai_service, ai_model = self.selected_ai()
@@ -1198,14 +1191,14 @@ class HighlightAssistantPanel(QWidget):
     def _analyze_current_subtitles(self) -> None:
         """Compact empty-state action for subtitle-only projects."""
         if not self._project or not (analysis_transcript_cues(self._project) or self._project.cues):
-            self.status.setText("当前没有可分析的字幕")
+            bind_text(self.status, '当前没有可分析的字幕')
             return
         self.mode.setCurrentIndex(max(0, self.mode.findData("subtitles")))
         self._analyze()
 
     def analysis_finished(self) -> None:
         self.analyze_button.setEnabled(self._auto_mode != "none")
-        self.analyze_button.setText("分析录播")
+        bind_text(self.analyze_button, '分析录播')
         self.cancel_button.setEnabled(True)
         self.cancel_button.hide()
 

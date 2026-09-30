@@ -44,6 +44,8 @@ from .studio_theme import STYLE_FIELD_HEIGHT
 from .theme_manager import theme_key
 from .ui_theme import theme_definition
 
+from .i18n import bind_text, tr
+
 def motion_preview_pacing(effect: Mapping) -> int:
     """Hold time between library preview loops, by motion category.
 
@@ -161,7 +163,7 @@ class StylePropertyRow(QFrame):
         return self._content_layout
 
     def set_summary(self, text: str) -> None:
-        self.summary_label.setText(str(text))
+        self.summary_label.setText(tr(str(text)))
 
     def set_chip_colors(self, colors: list[str] | None) -> None:
         self._tint_colors = [str(color) for color in (colors or []) if QColor(str(color)).isValid()][:8]
@@ -228,17 +230,22 @@ class StyleScopeSelector(QWidget):
     def addItem(self, label: str, data: str) -> None:
         index = len(self._items)
         self._items.append((label, data))
-        button = QRadioButton(label)
+        button = bind_text(QRadioButton(), label)
         button.setObjectName("scopeOption")
         button.setFixedHeight(STYLE_FIELD_HEIGHT - 2)
         button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        button.setToolTip(f"应用到{label}")
+        bind_text(button, '应用到{label}', property='toolTip', label=label if hasattr(label, "source") else tr(label))
         button.toggled.connect(
             lambda checked, value=index: checked and self.currentIndexChanged.emit(value)
         )
         self._group.addButton(button, index)
         self._buttons.append(button)
         self._layout.addWidget(button, index // 2, index % 2)
+
+    def retranslate_ui(self):
+        for (label, _data), button in zip(self._items, self._buttons):
+            bind_text(button, label)
+            bind_text(button, '应用到{label}', property='toolTip', label=label if hasattr(label, "source") else tr(label))
 
     def currentIndex(self) -> int:
         return self._group.checkedId()
@@ -253,8 +260,8 @@ class StyleScopeSelector(QWidget):
     def setItemText(self, index: int, label: str) -> None:
         if 0 <= index < len(self._items):
             data = self._items[index][1]
-            self._items[index] = (str(label), data)
-            self._buttons[index].setText(str(label))
+            self._items[index] = (label, data)
+            bind_text(self._buttons[index], label)
 
     def setCurrentIndex(self, index: int) -> None:
         if 0 <= index < len(self._buttons):
@@ -296,7 +303,7 @@ class StyleColorButton(QToolButton):
         self.setMinimumHeight(STYLE_FIELD_HEIGHT - 2)
         self.setMaximumHeight(STYLE_FIELD_HEIGHT - 2)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
-        self.setToolTip("打开颜色选择器")
+        bind_text(self, '打开颜色选择器', property='toolTip')
 
     def set_color_value(self, value: str, label: str = "", enabled: bool = True) -> None:
         color = QColor(str(value or ""))
@@ -394,7 +401,7 @@ class StylePreview(QWidget):
         self._motion_timer = QTimer(self)
         self._motion_timer.setInterval(16)
         self._motion_timer.timeout.connect(self._motion_tick)
-        self.setToolTip("当前字幕样式预览")
+        bind_text(self, '当前字幕样式预览', property='toolTip')
 
     def set_style(self, style) -> None:
         self._style = copy.deepcopy(style) if style is not None else None
@@ -512,7 +519,7 @@ class StylePreview(QWidget):
         font.setItalic(bool(style.italic))
         # Chinese-first sample catches the common font fallback issue while
         # retaining Latin and numeric glyphs in the same compact preview.
-        text = "示例字幕 Aa 123"
+        text = tr("示例字幕 Aa 123")
         # Keep the preview useful for oversized ASS sizes such as 500px.
         while font.pointSizeF() > 10 and QFontMetrics(font).horizontalAdvance(text) > self.width() - 24:
             font.setPointSizeF(font.pointSizeF() - 1)

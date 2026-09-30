@@ -1189,7 +1189,7 @@ def studio_settings_path(base: str | os.PathLike[str] | None = None) -> Path:
 
 LIBRARY_INDEX_VERSION = 2
 _LIBRARY_INDEX_SUMMARY_KEYS = (
-    "project_id", "name", "cue_count", "duration_ms", "source_media",
+    "project_id", "name", "name_origin", "name_custom", "cue_count", "duration_ms", "source_media",
     "created_at", "updated_at", "width", "height", "cover_path",
 )
 
@@ -1657,6 +1657,8 @@ def library_project_snapshot(
     summary = {
         "project_id": effective.project_id,
         "name": str(effective.studio_state.get("project_name") or recent_data.get("name") or project_path.stem),
+        "name_origin": dict(effective.studio_state.get("project_name_origin") or {}),
+        "name_custom": bool(effective.studio_state.get("project_name") and not effective.studio_state.get("project_name_automatic")),
         "cue_count": max(len(effective.cues), expected_count if not effective.cues else 0),
         "duration_ms": int(effective.media.duration_ms or 0),
         "source_media": str(effective.media.path or ""),

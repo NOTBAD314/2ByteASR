@@ -3,6 +3,8 @@ from PySide6.QtWidgets import QWidget, QHBoxLayout, QPushButton, QLineEdit, QLab
 from .project_range import (range_points, effective_range, validated_range, set_range,
                             clock_text, parse_clock)
 
+from .i18n import bind_text, tr, current_language
+
 
 class ProjectRangeBar(QWidget):
     changed = Signal()
@@ -16,14 +18,14 @@ class ProjectRangeBar(QWidget):
         for index, label in enumerate(('入点 I', '出点 O')):
             button = QPushButton(label); button.clicked.connect(lambda _=False,i=index:self.mark(i))
             row.addWidget(button)
-            field = QLineEdit(); field.setMaximumWidth(135)
-            field.setPlaceholderText('工程开头' if index==0 else '工程结尾')
-            field.setToolTip('工程时间：时:分:秒.毫秒；留空采用工程边界')
+            field = QLineEdit(); field.setMinimumWidth(110); field.setMaximumWidth(150)
+            (bind_text(field, '工程开头', property='placeholderText') if index == 0 else bind_text(field, '工程结尾', property='placeholderText'))
+            bind_text(field, '工程时间：时:分:秒.毫秒；留空采用工程边界', property='toolTip')
             field.editingFinished.connect(lambda i=index:self.edit(i))
             row.addWidget(field); self.fields.append(field)
-            jump = QPushButton('跳到'); jump.setMaximumWidth(54)
+            jump = QPushButton('跳到'); jump.setMinimumWidth(45)
             jump.clicked.connect(lambda _=False,i=index:self.jump(i)); row.addWidget(jump)
-        self.status = QLabel(); row.addWidget(self.status,1)
+        self.status = QLabel(); self.status.setWordWrap(True); row.addWidget(self.status,1)
         clear = QPushButton('清除范围'); clear.clicked.connect(self.clear); row.addWidget(clear)
         self._timer = QTimer(self); self._timer.setInterval(200)
         self._timer.timeout.connect(self.refresh); self._timer.start()
@@ -48,7 +50,7 @@ class ProjectRangeBar(QWidget):
             points = list(range_points(p)); value = self.fields[index].text().strip()
             points[index] = parse_clock(value) if value else None
             self.apply(points)
-        except ValueError as exc:self.status.setText(str(exc))
+        except ValueError as exc:self.status.setText(tr(str(exc)))
 
     def jump(self,index):
         p = self.project_getter()
@@ -61,13 +63,13 @@ class ProjectRangeBar(QWidget):
         self.setEnabled(p is not None)
         if p is None:return
         points, effective = range_points(p),effective_range(p)
-        signature = (id(p),points,effective)
+        signature = (id(p),points,effective,current_language())
         if signature == self._signature:return
         self._signature = signature
         for field, value in zip(self.fields,points):
             if not field.hasFocus():field.setText('' if value is None else clock_text(value))
         try:
             start,end = validated_range(p)
-            self.status.setText('时长 '+clock_text(end-start)+' · 出点帧不包含')
-        except ValueError as exc:self.status.setText(str(exc))
+            bind_text(self.status, '时长 {duration} · 出点帧不包含', duration=clock_text(end-start))
+        except ValueError as exc:self.status.setText(tr(str(exc)))
         self.changed.emit()

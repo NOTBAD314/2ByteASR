@@ -2962,3 +2962,266 @@ STRINGS.update({'听到异常时再次点击标记；仅记录本应用状态，
  '官方模型卡自报': ('Official model card self-report', '公式モデルカードの自己申告'),
  '独立评测（榜单口径，官方卡自报）': ('Independent leaderboard evaluation (model-card self-report)', '独立ランキング評価（公式カードの自己申告）'),
  '官方技术报告': ('Official technical report', '公式技術報告')})
+
+# Existing translate() sites and model-detail headings.
+STRINGS.update({'给参考': ('as a reference', 'を参考に使用'),
+ '暂无速度数据': ('No speed data', '速度データなし'),
+ '暂无可比数据': ('No comparable data', '比較可能なデータなし'),
+ '2ByteASR 参考指数：1–100 相对选型参考，不是识别正确率。': ('2ByteASR reference index: a relative 1–100 selection guide, not recognition '
+                                         'accuracy.',
+                                         '2ByteASR参考指数：選択のための相対的な1～100の指標で、認識の正解率ではありません。'),
+ '（托管路由未验证）': ('(hosted route unverified)', '（ホスト経路は未検証）'),
+ '综合直接评测、跨表校准（经共同参照模型）与间接证据档位的 1–100 选型参考；100 = 当前参考版本与适用场景内的相对领先，不是识别正确率。': ('A 1–100 selection reference combining '
+                                                                              'direct evaluations, calibration through '
+                                                                              'shared reference models and indirect '
+                                                                              'tier estimates. 100 means relatively '
+                                                                              'leading for this reference version and '
+                                                                              'scenario, not a percentage of correct '
+                                                                              'recognition.',
+                                                                              '直接評価、共通モデルを介した表間較正、間接的な水準推定を組み合わせた1～100の選択用参考値です。100は現在の参考版と対象用途での相対的な上位を意味し、認識正解率ではありません。'),
+ '2ByteASR 参考评分及推导': ('2ByteASR Reference Scores and Derivation', '2ByteASR参考スコアと算出根拠'),
+ '卡片分数 = 同组相对指数：round(100 × sqrt(组内最佳 / 当前值))（错误率类），100 = 该基准组相对最佳，不是识别正确率百分比。': ('Card score = round(100 × sqrt(group '
+                                                                                  'best / current value)) for error '
+                                                                                  'metrics. 100 is the best within '
+                                                                                  'that benchmark group, not a '
+                                                                                  'percentage of correct recognition.',
+                                                                                  'カードの誤り率スコアはround(100 × sqrt(グループ最良値 '
+                                                                                  '/ '
+                                                                                  '現在値))です。100は同条件グループの最高値で、認識正解率ではありません。'),
+ '评分依据（同组相对分）': ('Score Basis (Within-Group Relative Index)', '評価根拠（同条件グループ内の相対指数）'),
+ '估算分（约）：依据间接证据的档位/校准推导，不是官方同台成绩。': ('Approximate score: derived from indirect tier evidence or calibration, not an '
+                                     'official same-condition measurement.',
+                                     '概算スコア：間接的な水準・較正から算出したもので、公式の同条件実測ではありません。'),
+ '换算分：来自公开评测表的相对换算。': ('Converted score: a relative conversion from a published evaluation table.',
+                       '換算スコア：公開評価表から相対的に算出した値です。'),
+ '核实 2026-09-18': ('Verified 2026-09-18', '2026-09-18確認'),
+ '未单独收录，按预设默认': ('is not listed separately; using the preset default', 'は個別未掲載のため、プリセットの既定モデル'),
+ '同组相对指数：100 = 该基准组相对最佳，不是识别正确率百分比。': ('Within-group index: 100 is the best in this benchmark group, not recognition '
+                                       'accuracy.',
+                                       'グループ内相対指数：100はこの評価グループの最高値で、認識正解率ではありません。'),
+ '暂无公开速度数据 · 待本机实测': ('No published speed data · Local measurement pending', '公開速度データなし · ローカル測定待ち'),
+ '暂无同组可比数据': ('No comparable within-group data', '同条件で比較可能なデータなし'),
+ '不把缺失数据换算成分数；可切换“排序与筛选”中的比较场景。': ('Missing data is not converted into a score. Change the comparison scenario under '
+                                   'Sort & Filter.',
+                                   '欠測値にはスコアを付けません。「並べ替えと絞り込み」で比較用途を変更できます。'),
+ '分数绑定「比较场景 + 基准组 + 参照集合 + 公式版本」，与搜索/筛选/安装状态无关。': ('Scores depend on the scenario, benchmark group, reference set and '
+                                                   'formula version, not search, filtering or installation status.',
+                                                   'スコアは用途、評価グループ、参照集合、算出式の版に基づき、検索・絞り込み・インストール状態には依存しません。'),
+ '该模型暂无同组可比数据（没有同来源、同协议的公开横评表覆盖它），因此不显示分数，避免把占位值伪装成评测结论。': ('No public same-source, same-protocol comparison covers '
+                                                            'this model. No score is shown, so a placeholder cannot be '
+                                                            'mistaken for an evaluation result.',
+                                                            'このモデルを含む同一出典・同一手順の公開比較がありません。仮の値を評価結果に見せないため、スコアは表示しません。'),
+ '不显示分数（该表仅此一家来源，无法横比）': ('No score: only one source in this table, so no cross-model comparison',
+                          'スコアなし：この表には1モデルのみで、モデル間比較はできません'),
+ '官方参考 RTF': ('Official reference RTF', '公式参考RTF'),
+ '不同硬件不互比': ('Different hardware is not comparable', '異なるハードウェアは比較不可'),
+ '依据类型': ('Evidence Type', '根拠の種類'),
+ '推导': ('Derivation', '算出根拠'),
+ '已按当前型号': ('Using the current model', '現在のモデルを使用'),
+ '不支持该场景语言': ('Scenario language unsupported', 'この用途の言語は非対応'),
+ '该模型在当前场景明确不支持，不给参考分。': ('This model explicitly does not support the selected language; no reference score is '
+                          'assigned.',
+                          '選択した用途の言語には明確に非対応のため、参考スコアを付けません。'),
+ '暂无同组可比数据：没有可与该模型直接比较的同协议公开评测。': ('No comparable data: no public evaluation uses the same protocol for this model and '
+                                   'its peers.',
+                                   '比較可能なデータなし：このモデルと他モデルを同じ手順で評価した公開資料がありません。'),
+ '下载中…': ('Downloading…', 'ダウンロード中…'),
+ '2ByteASR 工作流选型评价，并非官方统一跑分。': ('2ByteASR workflow selection guidance, not a unified official benchmark.',
+                                '2ByteASRの処理構成を選ぶための評価で、公式の統一ベンチマークではありません。'),
+ '参考版本': ('Reference Version', '参考版'),
+ '参照目录固定，不随搜索/筛选/安装态变化': ('The reference catalog is fixed and does not change with search, filtering or installation '
+                          'status',
+                          '参照カタログは固定で、検索・絞り込み・インストール状態では変わりません'),
+ '技术说明': ('Technical Details', '技術説明'),
+ '当前型号': ('Current Model', '現在のモデル'),
+ '基准组': ('Benchmark Group', '評価グループ'),
+ '原始指标': ('Raw Metric', '元の指標'),
+ '核实日期': ('Verification Date', '確認日'),
+ '公式': ('Formula', '算出式'),
+ '另有同表数据': ('Additional same-table data', '同一表の追加データ'),
+ '当前解析型号': ('Resolved Model', '解決されたモデル'),
+ '暂无参考数据': ('No reference data', '参考データなし'),
+ '评分': ('Score', 'スコア'),
+ '缺口': ('Evidence Gap', '不足している根拠'),
+ '同表外部参照': ('External References in the Same Table', '同一表の外部比較対象'),
+ '备注': ('Notes', '備考'),
+ '依据': ('Basis', '根拠'),
+ '正在扫描…': ('Scanning…', 'スキャン中…'),
+ '没有符合搜索条件的记录': ('No records match your search', '検索に一致する記録がありません'),
+ '换个关键词，或清空搜索查看全部任务记录。': ('Try another keyword, or clear the search to view all task records.',
+                          '別のキーワードを試すか、検索を消してすべてのタスクを表示してください。'),
+ 'Google Antigravity · 登录态由官方 CLI 管理': ('Google Antigravity · Sign-in is managed by the official CLI',
+                                        'Google Antigravity · ログイン状態は公式CLIが管理'),
+ 'Grok Account · OAuth 由官方 CLI 管理': ('Grok Account · OAuth is managed by the official CLI',
+                                     'Grok Account · OAuthは公式CLIが管理')})
+
+# Confirmation and diagnostic dialogs.
+STRINGS.update({'当前 API 密钥无效或未授权。\n基础建词仍可继续使用，结果已保留。': ('The API key is invalid or unauthorized.\n'
+                                         'Basic term building remains available and results have been preserved.',
+                                         'APIキーが無効、または権限がありません。\n基本の用語生成は利用でき、結果は保持されています。'),
+ '保存工程修改': ('Save Project Changes', 'プロジェクトの変更を保存'),
+ '{value0}前是否保存当前工程修改？': ('Save the current project before {value0}?', '{value0}前に現在のプロジェクトの変更を保存しますか？'),
+ '已导出并验证 {value0} 个文件。\n{value1}': ('Exported and verified {value0} files.\n{value1}',
+                                    '{value0}ファイルを書き出し、検証しました。\n{value1}'),
+ '导出字幕失败': ('Subtitle Export Failed', '字幕の書き出しに失敗'),
+ '媒体：{value0}\n分辨率：{value1}\n视频时长：{value2}\n字幕条数：{value3}\n最后编辑：{value4}\n工程路径：{value5}': ('Media: {value0}\n'
+                                                                                           'Resolution: {value1}\n'
+                                                                                           'Duration: {value2}\n'
+                                                                                           'Subtitles: {value3}\n'
+                                                                                           'Last edited: {value4}\n'
+                                                                                           'Project path: {value5}',
+                                                                                           'メディア：{value0}\n'
+                                                                                           '解像度：{value1}\n'
+                                                                                           '長さ：{value2}\n'
+                                                                                           '字幕数：{value3}\n'
+                                                                                           '最終編集：{value4}\n'
+                                                                                           'プロジェクトパス：{value5}'),
+ '删除所选工程': ('Delete Selected Projects', '選択したプロジェクトを削除'),
+ '确定删除 {value0} 个工程？\n\n{value1}\n\n仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。': ('Delete {value0} projects?\n'
+                                                                              '\n'
+                                                                              '{value1}\n'
+                                                                              '\n'
+                                                                              'Only project files (.2byteproj) and '
+                                                                              'recent entries will be removed. Source '
+                                                                              'media and recognition caches are '
+                                                                              'preserved.',
+                                                                              '{value0}件のプロジェクトを削除しますか？\n'
+                                                                              '\n'
+                                                                              '{value1}\n'
+                                                                              '\n'
+                                                                              '削除するのはプロジェクトファイル（.2byteproj）と履歴のみです。元のメディアと認識キャッシュは保持します。'),
+ '部分工程未能删除': ('Some Projects Could Not Be Deleted', '一部のプロジェクトを削除できませんでした'),
+ '{value0} 个工程文件删除失败（可能正被占用）：\n{value1}': ('Could not delete {value0} project files; they may be in use:\n{value1}',
+                                           '{value0}件のプロジェクトファイルを削除できません。使用中の可能性があります：\n{value1}'),
+ '确定删除 {value0}？': ('Delete {value0}?', '{value0}を削除しますか？'),
+ '先导入媒体': ('Import Media First', '先にメディアを読み込む'),
+ '识别字幕需要当前工程中的视频或音频。请先导入媒体。': ('Transcription requires video or audio in the current project. Import media first.',
+                               '文字起こしには現在のプロジェクトに動画または音声が必要です。先にメディアを読み込んでください。'),
+ '请先保存工程': ('Save the Project First', '先にプロジェクトを保存'),
+ '保存工程后才能把识别结果写回同一个工程。': ('Save the project before writing recognition results back to it.',
+                          '認識結果を同じプロジェクトへ書き戻すには、先に保存してください。'),
+ '先加载媒体': ('Load Media First', '先にメディアを開く'),
+ '请先拖入媒体或 .2byteproj，再导入字幕。': ('Drop media or a .2byteproj file before importing subtitles.',
+                               '字幕を読み込む前に、メディアまたは.2byteprojをドロップしてください。'),
+ '导入字幕失败': ('Subtitle Import Failed', '字幕の読み込みに失敗'),
+ '正式保存  {value0}\n自动恢复  {value1}\n\n请选择要打开的版本。': ('Saved version  {value0}\n'
+                                                  'Recovery version  {value1}\n'
+                                                  '\n'
+                                                  'Choose which version to open.',
+                                                  '保存済み版  {value0}\n自動復元版  {value1}\n\n開くバージョンを選んでください。'),
+ '请选择恢复自动保存、打开正式保存，或删除恢复点。': ('Restore autosave, open the saved version, or delete the recovery point.',
+                              '自動保存から復元、保存済み版を開く、復元ポイントを削除のいずれかを選んでください。'),
+ '无法打开项目': ('Cannot Open Project', 'プロジェクトを開けません'),
+ '输出文件已存在': ('Output File Already Exists', '出力ファイルが既に存在します'),
+ '是否在压制成功后替换现有文件？\n\n{value0}': ('Replace the existing file after encoding succeeds?\n\n{value0}',
+                                 'エンコード成功後に既存ファイルを置き換えますか？\n\n{value0}'),
+ '压制失败': ('Encoding Failed', 'エンコードに失敗'),
+ '合并说话人': ('Merge Speakers', '話者を統合'),
+ '将 {value0} 的全部 Cue 合并到 {value1}？\n此操作可用 Ctrl+Z 撤销。': ('Merge all subtitles from {value0} into {value1}?\n'
+                                                        'You can undo this with Ctrl+Z.',
+                                                        '{value0}の全字幕を{value1}へ統合しますか？\nCtrl+Zで元に戻せます。'),
+ '无字幕': ('No Subtitles', '字幕なし'),
+ '{value0} 还没有任何字幕，无法试听。': ('{value0} has no subtitles to preview.', '{value0}には字幕がなく、試聴できません。'),
+ '无需修改': ('No Changes Needed', '変更は不要です'),
+ '导入失败': ('Import Failed', '読み込みに失敗'),
+ '请先打开字幕工程。': ('Open a subtitle project first.', '先に字幕プロジェクトを開いてください。'),
+ '当前工程没有可管理的说话人。': ('This project has no speakers to manage.', 'このプロジェクトには管理できる話者がいません。'),
+ '{value0}\n\n可稍后重试，或打开发布页手动下载。': ('{value0}\n\nRetry later, or open the releases page to download manually.',
+                                   '{value0}\n\n後で再試行するか、リリースページから手動でダウンロードしてください。'),
+ '{value0}\n\n{value1}\n\n处理完成后请关闭并重新打开 2ByteASR。\nNVIDIA 驱动：https://www.nvidia.com/Download/index.aspx': ('{value0}\n'
+                                                                                                           '\n'
+                                                                                                           '{value1}\n'
+                                                                                                           '\n'
+                                                                                                           'Close and '
+                                                                                                           'reopen '
+                                                                                                           '2ByteASR '
+                                                                                                           'after '
+                                                                                                           'completing '
+                                                                                                           'these '
+                                                                                                           'steps.\n'
+                                                                                                           'NVIDIA '
+                                                                                                           'drivers: '
+                                                                                                           'https://www.nvidia.com/Download/index.aspx',
+                                                                                                           '{value0}\n'
+                                                                                                           '\n'
+                                                                                                           '{value1}\n'
+                                                                                                           '\n'
+                                                                                                           '対処後は2ByteASRを終了して再起動してください。\n'
+                                                                                                           'NVIDIAドライバー：https://www.nvidia.com/Download/index.aspx'),
+ '诊断代码：{value0}\nGPU：{value1}\n显存：{value2} MB\nNVIDIA 驱动：{value3}\nPyTorch：{value4}\nPyTorch CUDA 构建：{value5}': ('Diagnostic '
+                                                                                                                 'code: '
+                                                                                                                 '{value0}\n'
+                                                                                                                 'GPU: '
+                                                                                                                 '{value1}\n'
+                                                                                                                 'VRAM: '
+                                                                                                                 '{value2} '
+                                                                                                                 'MB\n'
+                                                                                                                 'NVIDIA '
+                                                                                                                 'driver: '
+                                                                                                                 '{value3}\n'
+                                                                                                                 'PyTorch: '
+                                                                                                                 '{value4}\n'
+                                                                                                                 'PyTorch '
+                                                                                                                 'CUDA '
+                                                                                                                 'build: '
+                                                                                                                 '{value5}',
+                                                                                                                 '診断コード：{value0}\n'
+                                                                                                                 'GPU：{value1}\n'
+                                                                                                                 'VRAM：{value2} '
+                                                                                                                 'MB\n'
+                                                                                                                 'NVIDIAドライバー：{value3}\n'
+                                                                                                                 'PyTorch：{value4}\n'
+                                                                                                                 'PyTorch '
+                                                                                                                 'CUDAビルド：{value5}'),
+ '重新加载将载入新字幕并丢弃这些编辑；保留编辑则新字幕已写入工程文件，稍后重新打开工程即可加载。': ('Reloading loads the new subtitles and discards these edits. If '
+                                                     'you keep editing, the new subtitles remain in the project file '
+                                                     'and will load when you reopen it.',
+                                                     '再読み込みすると新しい字幕を開き、現在の編集を破棄します。編集を続けた場合、新しい字幕はファイルに保存されており、後でプロジェクトを開き直すと読み込まれます。'),
+ '请先到模型工坊下载并选择模型，或配置在线 ASR API。': ('Download and select a model in Model Workshop, or configure an online ASR API.',
+                                   'モデル工房でモデルをダウンロードして選ぶか、オンラインASR APIを設定してください。')})
+STRINGS.update({
+    '音频类型': ('Audio Type', '音声の種類'),
+    '许可协议': ('License', 'ライセンス'),
+    '论文': ('Paper', '論文'),
+    '实际断句模型：{provider} / {model} · 说话人区分：{state}': ('Active segmentation model: {provider} / {model} · Speaker diarization: {state}', '使用中の分割モデル：{provider} / {model} · 話者分離：{state}'),
+    '已开启：{speaker}': ('On: {speaker}', 'オン：{speaker}'),
+    '已接收 {count} 条': ('Received subtitles: {count}', '字幕{count}件を受信'),
+    '{stage} · 本次配置不适用': ('{stage} · Not applicable to this configuration', '{stage} · 現在の設定には適用されません'),
+    '{stage} · {seconds:.1f} 秒': ('{stage} · {seconds:.1f} s', '{stage} · {seconds:.1f}秒'),
+    '复用 {stage}，跳过重复计算': ('Reusing {stage}; skipping repeated computation', '{stage}を再利用し、重複する計算を省略'),
+    '{count} 个云端批次，最多 {workers} 路': ('Cloud batches: {count} · Up to {workers} concurrent requests', 'クラウド{count}バッチ · 最大{workers}並列'),
+    '{done} / {total} 完成 · {seconds:.1f} 秒': ('{done} / {total} completed · {seconds:.1f} s', '{done} / {total}完了 · {seconds:.1f}秒'),
+    '已完成 {name}': ('Completed {name}', '{name}を完了'),
+    '任务配置': ('Task configuration', 'タスク設定'),
+    '最终字幕': ('Final subtitles', '確定字幕'),
+    '临时转写（待校对）': ('Provisional transcription (review pending)', '仮の文字起こし（確認待ち）'),
+    '检测到断句调序，已从校对源段安全重建并重新校验': ('Segmentation reordered text; safely rebuilt from reviewed source segments and validated again', '分割による並べ替えを検出し、確認済み原文区間から再構築して再検証しました'),
+    '已发出安全取消请求，正在等待当前阶段收尾': ('Safe cancellation requested; waiting for the current stage to finish', '安全なキャンセルを要求しました。現在の処理段階の終了を待っています'),
+    '缺失 · {name} / {id}': ('Missing · {name} / {id}', '見つかりません · {name} / {id}'),
+    '并入 {name}': ('Merge into {name}', '{name}に統合'),
+    '说话人分析失败，已保留字幕文字。{error} 可用下方重新识别入口重试。': ('Speaker analysis failed; subtitle text was preserved. {error} Use the recognition action below to retry.', '話者分析に失敗しました。字幕の本文は保持されています。{error} 下の再認識ボタンから再試行できます。'),
+    '{name}\n原始 {label}': ('{name}\nOriginal {label}', '{name}\n元のラベル {label}'),
+    '{count} 段 / {seconds:.2f}s': ('Segments: {count} / {seconds:.2f}s', '{count}区間 / {seconds:.2f}秒'),
+    '原始 {raw} → {name}': ('Original {raw} → {name}', '元のラベル {raw} → {name}'),
+    '{name}（已隐藏）': ('{name} (hidden)', '{name}（非表示）'),
+    '公式': ('Formula', '計算式'),
+    '… 以及另外 {count} 个': ('… and {count} more', '…ほか{count}件'),
+    '尚无符合条件的真实事件。': ('No matching events yet.', '条件に一致するイベントはまだありません。'),
+    '应用': ('Application', 'アプリ'),
+    '服务端': ('Service', 'サービス'),
+    'CLI错误输出': ('CLI error output', 'CLIエラー出力'),
+    '页面响应': ('Page response', 'ページの応答'),
+    '候选': ('Candidate', '候補'),
+    '入点必须早于出点，不能导出零时长或反向范围。': ('The in point must precede the out point. Empty or reversed ranges cannot be exported.', '開始点は終了点より前にしてください。長さがゼロの範囲や逆順の範囲は書き出せません。'),
+    '速度指数': ('Speed index', '速度指数'),
+    '英语转写准确度': ('English transcription accuracy', '英語の文字起こし精度'),
+    '数据集': ('Dataset', 'データセット'),
+    '指标': ('Metric', '指標'),
+    '数值': ('Value', '値'),
+    '提前 100 ms': ('100 ms earlier', '100 ms早める'),
+    '提前 50 ms': ('50 ms earlier', '50 ms早める'),
+    '延后 50 ms': ('50 ms later', '50 ms遅らせる'),
+    '延后 100 ms': ('100 ms later', '100 ms遅らせる'),
+    '已自动保存 · {time}': ('Autosaved · {time}', '自動保存済み · {time}'),
+    '复核 {percent}%': ('Reviewed {percent}%', '確認済み {percent}%'),
+})

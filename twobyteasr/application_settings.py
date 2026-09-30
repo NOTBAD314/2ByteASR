@@ -33,6 +33,8 @@ from .studio_theme import StudioComboBox, apply_secondary_surface_theme
 from .theme_manager import apply_theme, available_themes, theme_key
 from .ui_theme import theme_display_label
 
+from .i18n import bind_text, tr
+
 
 def read_studio_preferences() -> dict[str, object]:
     try:
@@ -171,6 +173,6 @@ def open_application_settings(
 
 
 def _choose_hub_project_root(dialog: QDialog, editor: QLineEdit) -> None:
-    chosen = QFileDialog.getExistingDirectory(dialog, "选择默认工程目录", editor.text())
+    chosen = QFileDialog.getExistingDirectory(dialog, tr('选择默认工程目录'), editor.text())
     if chosen:
         editor.setText(chosen)

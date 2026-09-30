@@ -23,6 +23,10 @@ from .style_presets import BUILTIN_PRESETS, StylePresetStore
 from .style_recipe import StyleRecipe
 from .studio_theme import apply_secondary_surface_theme
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class StyleLibraryDialog(QDialog):
     styleSelected = Signal(str)
@@ -162,7 +166,7 @@ class StyleLibraryDialog(QDialog):
         else:
             delete = QPushButton("删除")
             delete.setObjectName("studioButton")
-            delete.setToolTip("从预设库隐藏，不会删除安装包资源")
+            bind_text(delete, '从预设库隐藏，不会删除安装包资源', property='toolTip')
             delete.clicked.connect(lambda _checked=False, value=style_id: self._delete(value))
             actions.addWidget(delete)
         actions.addStretch(1)
@@ -184,7 +188,7 @@ class StyleLibraryDialog(QDialog):
         self.reload()
 
     def _rename(self, style_id: str, old_name: str) -> None:
-        name, accepted = QInputDialog.getText(self, "重命名样式", "名称", text=old_name)
+        name, accepted = QInputDialog.getText(self, tr('重命名样式'), tr('名称'), text=old_name)
         if not accepted or not name.strip():
             return
         style = self.store.load_user().get(style_id)
@@ -199,9 +203,8 @@ class StyleLibraryDialog(QDialog):
         builtin = style_id in BUILTIN_PRESETS
         answer = QMessageBox.question(
             self,
-            "删除样式",
-            "确定隐藏这个内置样式？之后可用“恢复内置”找回。"
-            if builtin else "确定删除这个自定义样式？",
+            tr('删除样式'),
+            (tr('确定隐藏这个内置样式？之后可用“恢复内置”找回。') if builtin else tr('确定删除这个自定义样式？')),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -213,7 +216,7 @@ class StyleLibraryDialog(QDialog):
         restored = self.store.restore_builtins()
         self.reload()
         if not restored:
-            QMessageBox.information(self, "恢复内置", "当前没有被隐藏的内置预设。")
+            QMessageBox.information(self, tr('恢复内置'), tr('当前没有被隐藏的内置预设。'))
 
     def _selected_ids(self) -> list[str]:
         selected: list[str] = []
@@ -227,12 +230,12 @@ class StyleLibraryDialog(QDialog):
     def _delete_selected(self) -> None:
         selected = self._selected_ids()
         if not selected:
-            QMessageBox.information(self, "删除样式", "请先选择一个或多个样式。")
+            QMessageBox.information(self, tr('删除样式'), tr('请先选择一个或多个样式。'))
             return
         answer = QMessageBox.question(
             self,
-            "删除选中样式",
-            f"确定删除选中的 {len(selected)} 个样式？内置样式不会受影响。",
+            tr('删除选中样式'),
+            tr('确定删除选中的 {value0} 个样式？内置样式不会受影响。', value0=len(selected)),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -244,8 +247,8 @@ class StyleLibraryDialog(QDialog):
         keep = self.keep_favorites.isChecked()
         answer = QMessageBox.question(
             self,
-            "删除全部 AI 样式",
-            "确定删除全部未收藏的 AI 样式？" if keep else "确定删除全部 AI 样式（包括收藏）？",
+            tr('删除全部 AI 样式'),
+            (tr('确定删除全部未收藏的 AI 样式？') if keep else tr('确定删除全部 AI 样式（包括收藏）？')),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )

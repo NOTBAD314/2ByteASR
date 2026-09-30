@@ -6,6 +6,8 @@ from PySide6.QtWidgets import QMessageBox
 from .media_intake import validate_media_paths
 from .main_ui_helpers import _merge_media_paths, _remember_media_directory
 
+from .i18n import bind_text
+
 class DesktopIntake(QObject):
     validated = Signal(object)
 
@@ -36,7 +38,7 @@ class DesktopIntake(QObject):
 
     def submit(self, paths, *, replace=False):
         self.requests.append((list(paths), replace))
-        self.window.header_status.setText("已收到素材，正在检查…")
+        bind_text(self.window.header_status, '已收到素材，正在检查…')
         self.timer.start()
         self._next()
 
@@ -74,7 +76,7 @@ class DesktopIntake(QObject):
             w.media_paths = _merge_media_paths([] if replace else w.media_paths, accepted)
             _remember_media_directory(accepted)
             w._refresh_media_summary()
-        w.header_status.setText(f"已接收 {len(accepted)} 个素材，已跳过 {len(rejected)} 个文件")
+        bind_text(w.header_status, '已接收 {value0} 个素材，已跳过 {value1} 个文件', value0=len(accepted), value1=len(rejected))
         if rejected:
             box = QMessageBox(QMessageBox.Icon.Warning, "素材导入",
                               f"已跳过 {len(rejected)} 个文件。\n" + "\n".join(rejected[:5]),

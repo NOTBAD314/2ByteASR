@@ -1,3 +1,4 @@
+from .i18n import bind_text, tr
 """Measured full-animation HTML envelopes; never infer decoration size from text.
 
 Calibration is explicit, offline and cached in the existing studio_state map.
@@ -132,7 +133,7 @@ def start_studio_calibration(page):
     from .studio_project import project_content_fingerprint
     fingerprint = project_content_fingerprint(original)
     page._theme_bounds_busy = True
-    page.save_state.setText('正在离线测量重叠 HTML 主题装饰…')
+    bind_text(page.save_state, tr('正在离线测量重叠 HTML 主题装饰…'))
     job = CoverJob(page)
     cancelled = threading.Event()
     page.destroyed.connect(lambda: cancelled.set())
@@ -140,7 +141,7 @@ def start_studio_calibration(page):
         page._theme_bounds_busy = False
         job.deleteLater()
         if page.project is not original or project_content_fingerprint(original) != fingerprint:
-            page.save_state.setText('工程已改变，主题测量结果未应用；请重试。')
+            bind_text(page.save_state, tr('工程已改变，主题测量结果未应用；请重试。'))
             return
         results, receipt = value
         before = deepcopy(original.studio_state.get('theme_visual_bounds', {}))
@@ -156,12 +157,12 @@ def start_studio_calibration(page):
             def undo(self): self.apply(before)
         if results:
             page.undo_stack.push(ApplyMeasurement())
-        page.save_state.setText(f'主题装饰测量完成：{len(results)} 个，{receipt["elapsed_seconds"]:.1f} 秒；改字或样式后需重新测量。')
+        bind_text(page.save_state, tr('主题装饰测量完成：{value0} 个，{value1:.1f} 秒；改字或样式后需重新测量。', value0=len(results), value1=receipt['elapsed_seconds']))
         page._last_theme_bounds_receipt = receipt
     def fail(message):
         page._theme_bounds_busy = False
         job.deleteLater()
-        page.save_state.setText('主题装饰测量失败：'+message+'；保持原位置，可手动调整。')
+        bind_text(page.save_state, tr('主题装饰测量失败：{value0}；保持原位置，可手动调整。', value0=message))
     job.finished.connect(finish)
     job.failed.connect(fail)
     job.start(lambda: calibrate_theme_bounds(snapshot, cancelled=cancelled.is_set))

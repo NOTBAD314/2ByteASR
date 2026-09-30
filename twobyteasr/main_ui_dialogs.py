@@ -25,6 +25,8 @@ from .theme_manager import theme_key
 from .ui_theme import ThemeDefinition, theme_definition
 from .ui_motion import MOTION_FAST_MS, MOTION_STANDARD_MS, motion_duration
 
+from .i18n import bind_text
+
 
 def _active_theme() -> ThemeDefinition:
     return theme_definition(theme_key())
@@ -90,8 +92,8 @@ class DialogSurface(QFrame):
         self.close_button = QPushButton("×")
         self.close_button.setObjectName("dialogSurfaceClose")
         self.close_button.setFixedSize(30, 30)
-        self.close_button.setToolTip("关闭")
-        self.close_button.setAccessibleName("关闭")
+        bind_text(self.close_button, '关闭', property='toolTip')
+        bind_text(self.close_button, '关闭', property='accessibleName')
         if close_callback is not None:
             self.close_button.clicked.connect(close_callback)
         self.header_layout.addWidget(self.close_button)

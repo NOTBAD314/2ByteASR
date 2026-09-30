@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
 )
 from .studio_font_combo import LazyFontComboBox
 
+from .i18n import bind_text, tr
+
 
 class _PromptEdit(QPlainTextEdit):
     """二十八轮：AI 修改意见输入框——多行大输入（用户要求"更明显+更大"）。
@@ -135,18 +137,18 @@ def _refresh_appearance_summaries(page) -> None:
     spec = getattr(page, "_fill_spec", None)
     if spec is not None:
         if spec.kind == "solid":
-            rows["fill"].set_summary(f"纯色 {compact_hex(spec.color)}")
+            rows["fill"].set_summary(tr("纯色 {color}", color=compact_hex(spec.color)))
             rows["fill"].set_chip_colors([spec.color])
         else:
             kind_label = "径向渐变" if spec.kind == "radial-gradient" else "线性渐变"
             colors = [str(stop.get("color", "#FFFFFF")) for stop in spec.stops]
             angle = float(getattr(spec, "angle", 0) or 0)
-            rows["fill"].set_summary(f"{kind_label} · {len(colors)}色 · {angle:.0f}°")
+            rows["fill"].set_summary(tr("{kind} · {count}色 · {angle:.0f}°", kind=tr(kind_label), count=len(colors), angle=angle))
             rows["fill"].set_chip_colors(colors)
 
     outline_width = float(page.style_outline_width.value())
     if outline_width <= 0:
-        rows["outline"].set_summary("关闭")
+        rows["outline"].set_summary(tr("已关闭"))
         rows["outline"].set_chip_colors([])
     else:
         outline_color = str(page.style_outline_color.text() or "#000000")
@@ -156,7 +158,7 @@ def _refresh_appearance_summaries(page) -> None:
             second_color = str(page.style_outline2_color.text() or "#FFFFFF")
             second_width = float(page.style_outline2_width.value())
             if second_width > 0:
-                summary = f"双层 {compact_hex(outline_color)} · {outline_width:g} + {compact_hex(second_color)} · {second_width:g}"
+                summary = tr("双层 {color} · {width:g} + {second_color} · {second_width:g}", color=compact_hex(outline_color), width=outline_width, second_color=compact_hex(second_color), second_width=second_width)
                 chips.append(second_color)
         rows["outline"].set_summary(summary)
         rows["outline"].set_chip_colors(chips)
@@ -166,7 +168,7 @@ def _refresh_appearance_summaries(page) -> None:
         rows["background"].set_summary("开启")
         rows["background"].set_chip_colors([back_color])
     else:
-        rows["background"].set_summary("关闭")
+        rows["background"].set_summary(tr("已关闭"))
         rows["background"].set_chip_colors([])
 
     shadow = float(page.style_shadow.value())
@@ -177,18 +179,18 @@ def _refresh_appearance_summaries(page) -> None:
             page.style_shadow_offset_x.value(), page.style_shadow_offset_y.value()
         )
         rows["shadow"].set_summary(
-            f"不透明度 {opacity:g}% · 距离 {distance:.0f}px · 模糊 {blur:g}px"
-            if opacity > 0 and (blur > 0 or shadow > 0 or distance > 0) else "关闭"
+            tr("不透明度 {opacity:g}% · 距离 {distance:.0f}px · 模糊 {blur:g}px", opacity=opacity, distance=distance, blur=blur)
+            if opacity > 0 and (blur > 0 or shadow > 0 or distance > 0) else tr("已关闭")
         )
     else:
-        rows["shadow"].set_summary(f"黑色 · {shadow:g}" if shadow > 0 else "关闭")
+        rows["shadow"].set_summary(tr("黑色 · {shadow:g}", shadow=shadow) if shadow > 0 else tr("已关闭"))
 
     if page.style_glow.isChecked():
         glow_color = str(page.style_glow_color.text() or "#FF0000")
         rows["glow"].set_summary(f"{compact_hex(glow_color)} · {float(page.style_glow_strength.value()):g}")
         rows["glow"].set_chip_colors([glow_color])
     else:
-        rows["glow"].set_summary("关闭")
+        rows["glow"].set_summary(tr("已关闭"))
         rows["glow"].set_chip_colors([])
 
 
@@ -287,9 +289,7 @@ class StudioStyleController:
             ("完整 · 全效果 1280", "high"),
         ):
             page.advanced_preview_quality.addItem(label, value)
-        page.advanced_preview_quality.setToolTip(
-            "仅影响预览。Noita 草稿关闭火星和细纹，标准保留核心炼金层，完整显示全部；采用后后台生成透明缓存，准备好后播放自动使用。文字/样式/时间/位置变化会重新生成，原 HTML 和最终导出保留完整效果。"
-        )
+        bind_text(page.advanced_preview_quality, '仅影响预览。Noita 草稿关闭火星和细纹，标准保留核心炼金层，完整显示全部；采用后后台生成透明缓存，准备好后播放自动使用。文字/样式/时间/位置变化会重新生成，原 HTML 和最终导出保留完整效果。', property='toolTip')
         page.advanced_preview_quality.currentIndexChanged.connect(page._advanced_preview_quality_changed)
         preview_controls.addWidget(page.advanced_preview_quality, 1)
         replay_advanced = QPushButton("▶ 重播效果")
@@ -304,12 +304,12 @@ class StudioStyleController:
         advanced_actions = QHBoxLayout()
         page.ai_style_entry = QPushButton("AI 设计字幕样式")
         page.ai_style_entry.setObjectName("studioPrimary")
-        page.ai_style_entry.setToolTip("打开 AI 设计，用一句话生成视觉与动效方案")
+        bind_text(page.ai_style_entry, '打开 AI 设计，用一句话生成视觉与动效方案', property='toolTip')
         page.ai_style_entry.clicked.connect(page._open_ai_design_from_style)
         advanced_actions.addWidget(page.ai_style_entry)
         page.clear_advanced_button = QPushButton("移除高级样式")
         page.clear_advanced_button.setObjectName("studioButton")
-        page.clear_advanced_button.setToolTip("去掉复杂视觉与动效，恢复普通字幕预览")
+        bind_text(page.clear_advanced_button, '去掉复杂视觉与动效，恢复普通字幕预览', property='toolTip')
         page.clear_advanced_button.clicked.connect(page._clear_advanced_style)
         advanced_actions.addWidget(page.clear_advanced_button)
         advanced_layout.addLayout(advanced_actions)
@@ -331,19 +331,14 @@ class StudioStyleController:
         page.web_adjust_workshop = QPushButton("打开 AI 字幕工坊…（对话式精修）")
         page.web_adjust_workshop.setObjectName("studioButton")
         page.web_adjust_workshop.setMinimumHeight(38)
-        page.web_adjust_workshop.setToolTip(
-            "预览当前字幕的真实特效动画，用自然语言和 AI 对话式修改；"
-            "也可双击视频画面直接进入"
-        )
+        bind_text(page.web_adjust_workshop, '预览当前字幕的真实特效动画，用自然语言和 AI 对话式修改；也可双击视频画面直接进入', property='toolTip')
         page.web_adjust_workshop.clicked.connect(page._open_web_theme_workshop)
         web_layout.addWidget(page.web_adjust_workshop)
         # 二十八轮（用户反馈）：输入框更大更明显——多行输入+通栏发送按钮；
         # 整卡纵向 Expanding+尾部 stretch，卡片刚好占满工具面板高度。
         web_card.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         page.web_adjust_extra = _PromptEdit()
-        page.web_adjust_extra.setPlaceholderText(
-            "对 AI 说：要改什么？\n例如：主色改成枪灰、背景更透明、入场更快"
-        )
+        bind_text(page.web_adjust_extra, '对 AI 说：要改什么？\n例如：主色改成枪灰、背景更透明、入场更快', property='placeholderText')
         page.web_adjust_extra.setMinimumHeight(72)
         page.web_adjust_extra.setMaximumHeight(150)
         page.web_adjust_extra.setTabChangesFocus(True)
@@ -362,25 +357,20 @@ class StudioStyleController:
         # 放到所有控件之后，保证折叠区内之上全部可见（agy 二审：截断）。
         web_row2 = QHBoxLayout()
         page.web_adjust_scope = QComboBox()
-        page.web_adjust_scope.setToolTip(
-            "决定「发送修改」让 AI 重绘哪些字幕，以及「套用此特效到范围」的作用对象；"
-            "范围里没有特效主题的字幕不会被改动"
-        )
+        bind_text(page.web_adjust_scope, '决定「发送修改」让 AI 重绘哪些字幕，以及「套用此特效到范围」的作用对象；范围里没有特效主题的字幕不会被改动', property='toolTip')
         page.web_adjust_scope.addItem("仅当前特效字幕", "current")
         page.web_adjust_scope.addItem("该说话人的特效字幕", "speaker")
         page.web_adjust_scope.addItem("全部特效字幕", "all")
         web_row2.addWidget(page._style_field("修改范围", page.web_adjust_scope), 2)
         page.web_adjust_apply_all = QPushButton("套用此特效到范围")
         page.web_adjust_apply_all.setObjectName("studioButton")
-        page.web_adjust_apply_all.setToolTip("把当前这条特效字幕的主题应用到修改范围内的全部字幕")
+        bind_text(page.web_adjust_apply_all, '把当前这条特效字幕的主题应用到修改范围内的全部字幕', property='toolTip')
         page.web_adjust_apply_all.clicked.connect(page._apply_web_theme_to_scope)
         web_row2.addWidget(page.web_adjust_apply_all, 1)
         web_layout.addLayout(web_row2)
         page.web_adjust_restore = QPushButton("恢复普通字幕样式")
         page.web_adjust_restore.setObjectName("studioButton")
-        page.web_adjust_restore.setToolTip(
-            "去掉特效字幕主题，恢复为普通字幕（随时可再从 AI 面板重新生成）"
-        )
+        bind_text(page.web_adjust_restore, '去掉特效字幕主题，恢复为普通字幕（随时可再从 AI 面板重新生成）', property='toolTip')
         page.web_adjust_restore.clicked.connect(page._clear_advanced_style)
         web_layout.addWidget(page.web_adjust_restore)
         page.web_adjust_opinion = QLabel("")
@@ -399,9 +389,7 @@ class StudioStyleController:
 
         def _toggle_quick_adjust(checked: bool) -> None:
             page.web_adjust_quick_host.setVisible(checked)
-            page.web_adjust_quick_toggle.setText(
-                ("▾ " if checked else "▸ ") + "快速调整：字体 / 字号 / 颜色"
-            )
+            bind_text(page.web_adjust_quick_toggle, '{value0}快速调整：字体 / 字号 / 颜色', value0='▾ ' if checked else '▸ ')
 
         page.web_adjust_quick_toggle.toggled.connect(_toggle_quick_adjust)
         web_layout.addWidget(page.web_adjust_quick_toggle)
@@ -409,7 +397,7 @@ class StudioStyleController:
         page.web_adjust_font = LazyFontComboBox()
         page.web_adjust_font.setEditable(True)
         page.web_adjust_font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
-        page.web_adjust_font.setToolTip("目标字体（发给 AI，不直接生效）")
+        bind_text(page.web_adjust_font, '目标字体（发给 AI，不直接生效）', property='toolTip')
         page.web_adjust_font.currentTextChanged.connect(
             lambda _text: page._assemble_web_adjust_opinion()
         )
@@ -419,7 +407,7 @@ class StudioStyleController:
         page.web_adjust_size = QSpinBox()
         page.web_adjust_size.setRange(20, 160)
         page.web_adjust_size.setValue(58)
-        page.web_adjust_size.setToolTip("目标字号（发给 AI，不直接生效）")
+        bind_text(page.web_adjust_size, '目标字号（发给 AI，不直接生效）', property='toolTip')
         page.web_adjust_size.valueChanged.connect(
             lambda _value: page._assemble_web_adjust_opinion()
         )
@@ -435,9 +423,7 @@ class StudioStyleController:
                     page._web_adjust_color_value = color.name(
                         QColor.NameFormat.HexRgb
                     ).upper()
-                    page.web_adjust_color.setText(
-                        f"文字颜色 {page._web_adjust_color_value}"
-                    )
+                    bind_text(page.web_adjust_color, '文字颜色 {value0}', value0=page._web_adjust_color_value)
                     page._assemble_web_adjust_opinion()
 
         page.web_adjust_color.clicked.connect(_pick_web_color)
@@ -465,7 +451,7 @@ class StudioStyleController:
 
         preset_card, preset_layout = page._style_section("预设")
         page.style_preset = StudioComboBox()
-        page.style_preset.setToolTip("选择或管理字幕样式预设")
+        bind_text(page.style_preset, '选择或管理字幕样式预设', property='toolTip')
         page._refresh_style_presets()
         page.style_preset.currentIndexChanged.connect(page._load_style_inspector)
         # EVERY user-driven index change applies the preset (popup click,
@@ -481,7 +467,7 @@ class StudioStyleController:
         preset_more = QToolButton()
         preset_more.setObjectName("studioTool")
         preset_more.setText("...")
-        preset_more.setToolTip("管理样式预设")
+        bind_text(preset_more, '管理样式预设', property='toolTip')
         preset_menu = create_studio_menu(preset_more)
         for caption, slot in (
             ("新建", page._new_style_preset),
@@ -584,10 +570,10 @@ class StudioStyleController:
         page.style_shadow_color.setText("#FF000000")
         page.style_shadow_swatch = page._style_color_control(page.style_shadow_color)
         page.style_shadow_button = page.style_shadow_swatch.findChild(page._style_color_button_type())
-        page.style_background.setText("启用")
-        page.style_background.setToolTip("启用或关闭字幕背景框")
+        bind_text(page.style_background, '启用')
+        bind_text(page.style_background, '启用或关闭字幕背景框', property='toolTip')
         page.style_glow = QCheckBox("发光")
-        page.style_glow.setToolTip("在文字边缘增加柔和光晕，提高高亮和霓虹效果。")
+        bind_text(page.style_glow, '在文字边缘增加柔和光晕，提高高亮和霓虹效果。', property='toolTip')
         page.style_glow_color = page._new_style_color_edit()
         page.style_glow_color.setReadOnly(True)
         page.style_glow_color.setText("#FF0000")
@@ -623,7 +609,7 @@ class StudioStyleController:
         layer2 = QHBoxLayout()
         layer2.setSpacing(8)
         page.style_outline2 = QCheckBox("第二层")
-        page.style_outline2.setToolTip("在第一层之上再叠一层描边（例如黑边外套白边）；预览与 Remotion 渲染保持一致")
+        bind_text(page.style_outline2, '在第一层之上再叠一层描边（例如黑边外套白边）；预览与 Remotion 渲染保持一致', property='toolTip')
         page.style_outline2.setMinimumHeight(28)
         page.style_outline2_color = page._new_style_color_edit()
         page.style_outline2_color.setReadOnly(True)
@@ -663,9 +649,7 @@ class StudioStyleController:
         page.style_background_transparent = QPushButton("透明")
         page.style_background_transparent.setObjectName("studioButton")
         page.style_background_transparent.setCheckable(True)
-        page.style_background_transparent.setToolTip(
-            "开启后字幕无背景框；点选任意背景色即恢复"
-        )
+        bind_text(page.style_background_transparent, '开启后字幕无背景框；点选任意背景色即恢复', property='toolTip')
         page.style_background_transparent.toggled.connect(
             lambda checked: _sync_background_enable(page, not checked)
         )
@@ -899,7 +883,7 @@ class StudioStyleController:
 
         page.motion_advanced_button = QToolButton()
         page.motion_advanced_button.setObjectName("styleSectionHeader")
-        page.motion_advanced_button.setText("›  高级设置")
+        bind_text(page.motion_advanced_button, '›  高级设置')
         page.motion_advanced_button.setCheckable(True)
         effect_layout.addWidget(page.motion_advanced_button)
         page.motion_advanced = QWidget()
@@ -945,11 +929,11 @@ class StudioStyleController:
         page.style_scope.addItem("当前说话人", "speaker")
         page.style_scope.addItem("全部字幕", "all")
         page.style_scope.setCurrentIndex(max(0, page.style_scope.findData("all")))
-        page.style_scope.setToolTip("选择后，后续样式调整会自动作用于该范围")
+        bind_text(page.style_scope, '选择后，后续样式调整会自动作用于该范围', property='toolTip')
         scope_layout.addWidget(page.style_scope)
         page.style_apply_geometry = QCheckBox("同时应用位置与缩放")
         page.style_apply_geometry.setChecked(True)
-        page.style_apply_geometry.setToolTip("勾选后，批量应用样式时同步应用当前的位置、边距与缩放；关闭则保留每条字幕各自的几何。")
+        bind_text(page.style_apply_geometry, '勾选后，批量应用样式时同步应用当前的位置、边距与缩放；关闭则保留每条字幕各自的几何。', property='toolTip')
         scope_layout.addWidget(page.style_apply_geometry)
         layout.addWidget(scope_card)
 
@@ -1183,7 +1167,7 @@ class StudioStyleController:
 
         dialog = WebThemeBrowserDialog(page, self.window() or page)
         dialog.theme_applied.connect(
-            lambda name, _theme: page.ai_confidence.setText(f"特效字幕已应用：{name}")
+            lambda name, _theme: bind_text(page.ai_confidence, '特效字幕已应用：{name}', name=name)
             if hasattr(page, "ai_confidence") else None
         )
         dialog.exec()
@@ -1278,9 +1262,7 @@ class StudioStyleController:
     def _toggle_motion_advanced(self, expanded: bool) -> None:
         page = self.page
         page.motion_advanced.setVisible(bool(expanded))
-        page.motion_advanced_button.setText(
-            ("⌄" if expanded else "›") + "  高级设置"
-        )
+        bind_text(page.motion_advanced_button, '{value0}  高级设置', value0='⌄' if expanded else '›')
 
     def _preview_motion_preset(self, effect_id: str) -> None:
         page = self.page
@@ -1387,9 +1369,7 @@ class StudioStyleController:
             extra.append("效果：" + "、".join(effects))
         if decorations:
             extra.append("装饰：" + "、".join(decorations))
-        summary.setText(
-            "动效 · AI / Graph Motion\n" + "\n".join(tracks[:8] + extra)
-        )
+        bind_text(summary, '动效 · AI / Graph Motion\n{value0}', value0='\n'.join(tracks[:8] + extra))
         summary.show()
         page._set_combo_data(page.effect_preset, "visual_graph")
         if hasattr(page, "motion_preset"):
@@ -1509,11 +1489,7 @@ class StudioStyleController:
         page.gradient_editor.setVisible(gradient)
         page.gradient_status.setVisible(gradient)
         if gradient:
-            page.gradient_status.setText(
-                "⚡ 复杂视觉 · 自动使用高保真渲染"
-                if kind == "linear-gradient"
-                else "⚡ 径向复杂视觉 · 自动使用高保真渲染"
-            )
+            (bind_text(page.gradient_status, '⚡ 复杂视觉 · 自动使用高保真渲染') if kind == 'linear-gradient' else bind_text(page.gradient_status, '⚡ 径向复杂视觉 · 自动使用高保真渲染'))
         page._refresh_style_preview()
         if not page._updating_style_ui:
             page._style_control_changed()
@@ -1680,12 +1656,12 @@ class StudioStyleController:
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(4)
         swatch = page._new_style_color_button()
-        swatch.setToolTip("选择颜色并输入精确色值")
+        bind_text(swatch, '选择颜色并输入精确色值', property='toolTip')
         is_fill = editor is getattr(page, "style_fill_color", None)
         swatch.clicked.connect(lambda: page._open_fill_editor() if is_fill else page._open_style_color_dialog(editor))
         if isinstance(editor, page._style_color_edit_type()):
             editor.clicked.connect(lambda: page._open_fill_editor() if is_fill else page._open_style_color_dialog(editor))
-        editor.setToolTip("精确颜色值")
+        bind_text(editor, '精确颜色值', property='toolTip')
         editor.textChanged.connect(lambda value, button=swatch: page._update_color_swatch(button, value))
         editor.hide()
         layout.addWidget(swatch, 1)
@@ -1933,7 +1909,7 @@ class StudioStyleController:
             document = WebThemeDocument.from_dict(dict(theme))
         except (WebThemeValidationError, TypeError, ValueError) as exc:
             if hasattr(page, "advanced_font_status"):
-                page.advanced_font_status.setText(f"⚠ 网页主题无效，未应用：{exc}")
+                bind_text(page.advanced_font_status, '⚠ 网页主题无效，未应用：{exc}', exc=exc)
             return False
         if preserve_overrides is None:
             from .theme_draft import canonical_theme
@@ -2026,7 +2002,7 @@ class StudioStyleController:
                 VisualDesignGraph.from_dict(graph).validate()
             except (TypeError, ValueError) as exc:
                 if hasattr(page, "advanced_font_status"):
-                    page.advanced_font_status.setText(f"⚠ AI 方案图形无效，未应用：{exc}")
+                    bind_text(page.advanced_font_status, '⚠ AI 方案图形无效，未应用：{exc}', exc=exc)
                 return False
             recipe.motion = {
                 **dict(recipe.motion or {}),
@@ -2054,7 +2030,7 @@ class StudioStyleController:
                                             bool(typography.get('bold', source.bold)),
                                             source.font_file, source.font_face_index)
             if hasattr(page, "advanced_font_status"):
-                page.advanced_font_status.setText(warning or '字体字面已验证，原始选择保留')
+                bind_text(page.advanced_font_status, warning or '字体字面已验证，原始选择保留')
             source.font_size = float(typography.get("fontSize", source.font_size))
             source.bold = bool(typography.get("bold", source.bold))
             source.spacing = float(typography.get("spacing", source.spacing))
@@ -2112,9 +2088,7 @@ class StudioStyleController:
             plan_effect = validate_effect(
                 builtin_effects()["pop" if has_explicit_motion else "none"]
             )
-            page.ai_confidence.setText(
-                warning or "复杂视觉方案已保存；正在生成当前字幕的高保真预览。"
-            )
+            bind_text(page.ai_confidence, warning or '复杂视觉方案已保存；正在生成当前字幕的高保真预览。')
             page.ai_preview.appendPlainText("\n当前字幕的预览与最终视频使用同一视觉配方。")
         else:
             plan = compile_native_recipe(recipe, style_id=f"{recipe_id}-style")
@@ -2172,10 +2146,7 @@ class StudioStyleController:
         finally:
             page._updating_style_ui = False
         page._refresh_style_preview()
-        page.ai_confidence.setText(
-            "✓ 视觉方案已保存；预览与成片使用同一渲染链"
-            if route.engine != "native" else "✓ 字幕样式已应用并进入实时预览"
-        )
+        (bind_text(page.ai_confidence, '✓ 视觉方案已保存；预览与成片使用同一渲染链') if route.engine != 'native' else bind_text(page.ai_confidence, '✓ 字幕样式已应用并进入实时预览'))
         if hasattr(page, "advanced_style_status"):
             page._update_advanced_style_status(recipe.to_dict())
         if route.engine != "native":
@@ -2208,7 +2179,7 @@ class StudioStyleController:
         try:
             StylePresetStore().upsert(style, recipe.to_dict(), source="ai")
         except (TypeError, ValueError) as exc:
-            page._show_studio_hint(f"样式预设未保存：{exc}")
+            page._show_studio_hint(tr('样式预设未保存：{value0}', value0=exc))
         motion = recipe.motion if isinstance(recipe.motion, Mapping) else {}
         entrance = motion.get("entrance") if isinstance(motion.get("entrance"), Mapping) else {}
         kind = str(entrance.get("type") or motion.get("preset") or "soft_fade")
@@ -2221,7 +2192,7 @@ class StudioStyleController:
                 description="AI 生成动效",
             ))
         except (TypeError, ValueError) as exc:
-            page._show_studio_hint(f"动效预设未保存：{exc}")
+            page._show_studio_hint(tr('动效预设未保存：{value0}', value0=exc))
         page._refresh_saved_ai_styles()
         page._refresh_style_presets()
 
@@ -2249,7 +2220,7 @@ class StudioStyleController:
         for style in saved[:8]:
             button = QPushButton(style.name)
             button.setObjectName("studioButton")
-            button.setToolTip("应用已保存的 AI 样式")
+            bind_text(button, '应用已保存的 AI 样式', property='toolTip')
             payload = recipes.get(style.id)
             button.clicked.connect(
                 lambda _checked=False, recipe_payload=payload, name=style.name: page._apply_saved_ai_style(recipe_payload, name)
@@ -2278,7 +2249,7 @@ class StudioStyleController:
                     payload = recipes.get(key)
                     break
         if not payload or route_recipe(payload).engine != "remotion":
-            page._show_studio_hint("当前字幕没有复杂视觉效果")
+            page._show_studio_hint(tr('当前字幕没有复杂视觉效果'))
             return
         recipes.pop(cue.style_id, None)
         base_id = str(cue.base_preset_id or "default")
@@ -2310,10 +2281,10 @@ class StudioStyleController:
         if hasattr(page, "advanced_style_status"):
             page._update_advanced_style_status({})
         if hasattr(page, "advanced_preview_image"):
-            page.advanced_preview_image.setText("已恢复普通字幕")
+            bind_text(page.advanced_preview_image, '已恢复普通字幕')
         if hasattr(page, "advanced_cue_overlay"):
             page.advanced_cue_overlay.hide()
-        page._show_studio_hint("已移除复杂视觉效果，预览回到基础模式")
+        page._show_studio_hint(tr('已移除复杂视觉效果，预览回到基础模式'))
         page._load_style_inspector()
         page._refresh_style_preview()
         page._refresh_ass_preview()
@@ -2372,7 +2343,7 @@ class StudioStyleController:
 
     def _preset_name(self, title: str, initial: str) -> str:
         page = self.page
-        value, accepted = QInputDialog.getText(page, title, "预设名称", text=initial)
+        value, accepted = QInputDialog.getText(page, title, tr('预设名称'), text=initial)
         return value.strip() if accepted else ""
 
     def _clone_selected_preset(self, title: str, suffix: str) -> None:
@@ -2407,7 +2378,7 @@ class StudioStyleController:
         page = self.page
         style_id = str(page.style_preset.currentData() or "")
         if style_id in BUILTIN_PRESETS:
-            page.save_state.setText("内置样式不能重命名")
+            bind_text(page.save_state, '内置样式不能重命名')
             return
         style = StylePresetStore().load_user().get(style_id)
         if not style:
@@ -2423,11 +2394,7 @@ class StudioStyleController:
         style_id = str(page.style_preset.currentData() or "")
         StylePresetStore().delete(style_id)
         page._refresh_style_presets()
-        page.save_state.setText(
-            "已隐藏内置预设 · 可在预设管理器恢复"
-            if style_id in BUILTIN_PRESETS
-            else "已删除自定义预设"
-        )
+        (bind_text(page.save_state, '已隐藏内置预设 · 可在预设管理器恢复') if style_id in BUILTIN_PRESETS else bind_text(page.save_state, '已删除自定义预设'))
 
     def _selected_style_source(self, *, use_cue_style: bool = True):
         page = self.page
@@ -2497,7 +2464,7 @@ class StudioStyleController:
         QTimer.singleShot(0, self._clear_preset_apply_marker)
         page._apply_style(replace_preset=True)
         label = page.style_preset.itemText(index)
-        page._show_studio_hint(f"已应用预设「{label}」")
+        page._show_studio_hint(tr('已应用预设「{value0}」', value0=label))
 
     def _clear_preset_apply_marker(self) -> None:
         self._preset_apply_marker = None
@@ -2547,7 +2514,7 @@ class StudioStyleController:
             if hasattr(page, 'style_font_warning'):
                 page.style_font_warning.setText(warning)
                 page.style_font_warning.setVisible(bool(warning))
-            page.style_font.setToolTip(warning or f'{style.font_family} / {style.font_style_name} / {style.font_weight or "自动"}')
+            bind_text(page.style_font, tr(warning) if warning else tr('{family} / {style} / {weight}', family=style.font_family, style=style.font_style_name, weight=style.font_weight or tr('自动')), property='toolTip')
             page.style_font_size.setValue(style.font_size)
             page.style_spacing.setValue(style.spacing)
             page.style_bold.setChecked(style.bold)
@@ -2618,8 +2585,7 @@ class StudioStyleController:
                 control=getattr(page,name,None)
                 if control is not None:
                     control.setEnabled(supports_shadow)
-                    control.setToolTip('左右拖动调整数值；双击可直接输入' if supports_shadow else
-                        '网页主题的阴影由主题 HTML/CSS 控制；请在 AI 面板中修改主题，数值控件不支持直接覆盖。')
+                    (bind_text(control, '左右拖动调整数值；双击可直接输入', property='toolTip') if supports_shadow else bind_text(control, '网页主题的阴影由主题 HTML/CSS 控制；请在 AI 面板中修改主题，数值控件不支持直接覆盖。', property='toolTip'))
             page.style_shadow.setValue(style.shadow)
             shadow_payload = recipe.get("outline", {}).get("shadow", {}) if isinstance(recipe, Mapping) else {}
             # Legacy/native styles only persist the scalar compatibility
@@ -2969,7 +2935,7 @@ class StudioStyleController:
             "effect_id": cue.effect_id,
             "effect": copy.deepcopy(self.session.project.effects.get(cue.effect_id)),
         }
-        page._show_studio_hint("已复制字幕样式（不含文字、时间、说话人与位置）")
+        page._show_studio_hint(tr('已复制字幕样式（不含文字、时间、说话人与位置）'))
 
     def _paste_subtitle_style(self) -> None:
         page = self.page
@@ -3012,7 +2978,7 @@ class StudioStyleController:
             text="Paste subtitle style", changed=page._changed,
         )
         self.session.undo_stack.push(command)
-        page._show_studio_hint(f"已粘贴样式到 {len(cue_ids)} 条字幕")
+        page._show_studio_hint(tr('已粘贴样式到 {value0} 条字幕', value0=len(cue_ids)))
 
     def _trace_subtitle_preset(self, preset_id: str, cue_ids, cue_count_before: int, *, scope: str) -> None:
         """[SubtitlePreset]：样式事务后一条诊断——cue 集合与显示项必须不变。"""

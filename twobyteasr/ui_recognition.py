@@ -37,6 +37,10 @@ from twobyteasr.i18n import current_language, translate
 from twobyteasr.theme_manager import theme_key
 from twobyteasr.ui_theme import theme_definition
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 # role → (图标字符, 卡底色, 边框色)
 _ROLE_STYLES = {
     "primary": ("主", GREEN_SOFT, GREEN),
@@ -76,7 +80,7 @@ class RecognitionRoleCard(QFrame):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumHeight(228)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
-        self.setAccessibleName(f"{_ROLE_LABELS.get(role, role)} 模型卡")
+        bind_text(self, '{value0} 模型卡', property='accessibleName', value0=_ROLE_LABELS.get(role, role))
         self._responsive_profile = ""
         self._responsive_apply_count = 0
         self._identity_centered = False
@@ -176,7 +180,7 @@ class RecognitionRoleCard(QFrame):
         footer.addStretch(1)
         swap = QLabel("详情  ›")
         swap.setObjectName("recognitionChangeHint")
-        swap.setToolTip("查看模型详情")
+        bind_text(swap, '查看模型详情', property='toolTip')
         swap.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         footer.addWidget(swap)
         layout.addLayout(footer)
@@ -199,7 +203,7 @@ class RecognitionRoleCard(QFrame):
         language = language or current_language()
         role_text = translate(_ROLE_LABELS.get(self.role, self.role), language)
         self.role_label.setText(role_text)
-        self.change_hint.setText(translate("点击更换", language))
+        bind_text(self.change_hint, translate('点击更换', language))
         self.setAccessibleName(
             f"{role_text} " + ("model card" if language == "en" else "模型卡")
         )

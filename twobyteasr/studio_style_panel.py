@@ -24,6 +24,10 @@ from .style_recipe import (FillSpec, StyleRecipe)
 from .themed_icons import install_themed_icon
 from .ui_theme import INK
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 class StudioStylePanelMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -129,15 +133,10 @@ class StudioStylePanelMixin:
             typography = recipe.typography
             colors = recipe.colors
             motion = recipe.motion
-            self.ai_style_result.setText(
-                f"{recipe.name} · Engine: {recipe.engine}\n"
-                f"字体 {typography.get('fontFamily', '-')} · {typography.get('fontSize', '-')}px · "
-                f"填充 {colors.get('fill', '-')} · 描边 {colors.get('outline', '-')} · "
-                f"动效 {motion.get('preset', 'none')}"
-            )
+            bind_text(self.ai_style_result, '{value0} · Engine: {value1}\n字体 {value2} · {value3}px · 填充 {value4} · 描边 {value5} · 动效 {value6}', value0=recipe.name, value1=recipe.engine, value2=typography.get('fontFamily', '-'), value3=typography.get('fontSize', '-'), value4=colors.get('fill', '-'), value5=colors.get('outline', '-'), value6=motion.get('preset', 'none'))
         except ValueError as exc:
             self._ai_style_draft = None
-            self.ai_style_result.setText(f"无法生成受支持的样式：{exc}")
+            bind_text(self.ai_style_result, '无法生成受支持的样式：{exc}', exc=exc)
 
     def _apply_ai_style_draft(self) -> None:
         return self.style_controller._apply_ai_style_draft()
@@ -167,7 +166,7 @@ class StudioStylePanelMixin:
         preset_more = QToolButton()
         preset_more.setObjectName("studioTool")
         preset_more.setText("...")
-        preset_more.setToolTip("管理样式预设")
+        bind_text(preset_more, '管理样式预设', property='toolTip')
         preset_menu = create_studio_menu(preset_more)
         for caption, slot in (
             ("新建", self._new_style_preset),
@@ -275,7 +274,7 @@ class StudioStylePanelMixin:
         position_layout.addWidget(self.position_edit_button)
         advanced_button = QToolButton()
         advanced_button.setObjectName("styleSectionHeader")
-        advanced_button.setText("高级位置设置")
+        bind_text(advanced_button, '高级位置设置')
         advanced_button.setCheckable(True)
         advanced_button.setArrowType(Qt.ArrowType.RightArrow)
         advanced_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -572,10 +571,8 @@ class StudioStylePanelMixin:
         )
         answer = QMessageBox.question(
             self,
-            "启用开源字体",
-            "仅在你确认后，2ByteASR 才会启用随应用提供的字体文件。\n"
-            "不会联网下载，也不会修改 Windows 系统字体。\n\n"
-            f"{details}\n\n继续检查并启用？",
+            tr('启用开源字体'),
+            tr('仅在你确认后，2ByteASR 才会启用随应用提供的字体文件。\n不会联网下载，也不会修改 Windows 系统字体。\n\n{value0}\n\n继续检查并启用？', value0=details),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -594,15 +591,14 @@ class StudioStylePanelMixin:
                 if font_id >= 0:
                     loaded.extend(QFontDatabase.applicationFontFamilies(font_id))
         if loaded:
-            self.advanced_font_status.setText("已启用：" + " / ".join(dict.fromkeys(loaded)))
-            QMessageBox.information(self, "字体已启用", "已为本次应用会话启用开源字体。")
+            bind_text(self.advanced_font_status, '已启用：{value0}', value0=' / '.join(dict.fromkeys(loaded)))
+            QMessageBox.information(self, tr('字体已启用'), tr('已为本次应用会话启用开源字体。'))
         else:
-            self.advanced_font_status.setText("未随包提供 · 当前使用安全回退字体")
+            bind_text(self.advanced_font_status, '未随包提供 · 当前使用安全回退字体')
             QMessageBox.information(
                 self,
-                "未找到随包字体",
-                "当前安装包没有包含字体文件，2ByteASR 将继续使用安全回退字体。\n\n"
-                "可从以下官方项目自行获取：\n" + details,
+                tr('未找到随包字体'),
+                tr('当前安装包没有包含字体文件，2ByteASR 将继续使用安全回退字体。\n\n可从以下官方项目自行获取：\n{value0}', value0=details),
             )
 
     def _refresh_style_presets(self, selected_id: str = "") -> None:
@@ -643,7 +639,7 @@ class StudioStylePanelMixin:
         search_row.setSpacing(8)
         search = QLineEdit()
         search.setObjectName("stylePresetSearch")
-        search.setPlaceholderText("搜索预设名称…")
+        bind_text(search, '搜索预设名称…', property='placeholderText')
         search.setClearButtonEnabled(True)
         search_row.addWidget(search, 1)
         count_label = QLabel()
@@ -740,7 +736,7 @@ class StudioStylePanelMixin:
                 item.setToolTip(0, f"{style.font_family} · {style.font_size}px")
                 if source == "builtin":
                     item.setToolTip(0, "删除会隐藏内置预设，不会修改安装包资源")
-            count_label.setText(f"{len(rows)} 个预设")
+            bind_text(count_label, '{value0} 个预设', value0=len(rows))
             tree.setEnabled(bool(rows))
             view_state["loading"] = False
 
@@ -774,7 +770,7 @@ class StudioStylePanelMixin:
 
         def set_batch_mode(enabled: bool) -> None:
             view_state["batch"] = bool(enabled)
-            batch_toggle.setText("退出批量选择" if enabled else "批量选择")
+            (bind_text(batch_toggle, '退出批量选择') if enabled else bind_text(batch_toggle, '批量选择'))
             batch_hint.setVisible(bool(enabled))
             tree.setSelectionMode(
                 QAbstractItemView.SelectionMode.NoSelection
@@ -836,7 +832,7 @@ class StudioStylePanelMixin:
                 bool(item.data(0, Qt.ItemDataRole.UserRole + 2)) for item in selected
             )
             favorite.setEnabled(bool(ids))
-            favorite.setText("取消收藏" if all_favorite else "收藏")
+            (bind_text(favorite, '取消收藏') if all_favorite else bind_text(favorite, '收藏'))
             rename.setEnabled(bool(style_id and style_id not in BUILTIN_PRESETS))
             delete_selected.setEnabled(bool(ids))
             export_button.setEnabled(bool(ids) or not view_state["batch"])
@@ -873,54 +869,54 @@ class StudioStylePanelMixin:
         def delete_checked() -> None:
             count = store.delete_many(selected_ids())
             after_mutation()
-            self._show_studio_hint(f"已删除 {count} 个预设" if count else "没有选中可删除的预设")
+            self._show_studio_hint((tr('已删除 {value0} 个预设', value0=count) if count else tr('没有选中可删除的预设')))
 
         def hide_selected_builtins() -> None:
             ids = [style_id for style_id in selected_ids() if style_id in BUILTIN_PRESETS]
             for style_id in ids:
                 store.hide_builtin(style_id)
             after_mutation()
-            self._show_studio_hint(f"已隐藏 {len(ids)} 个内置预设")
+            self._show_studio_hint(tr('已隐藏 {value0} 个内置预设', value0=len(ids)))
 
         def delete_all_ai() -> None:
             if not bool(delete_ai.property("confirmDeleteAll")):
                 delete_ai.setProperty("confirmDeleteAll", True)
-                delete_ai.setText("再次点击确认删除全部 AI")
-                QTimer.singleShot(5000, lambda: (delete_ai.setProperty("confirmDeleteAll", False), delete_ai.setText("删除全部 AI 生成")))
+                bind_text(delete_ai, '再次点击确认删除全部 AI')
+                QTimer.singleShot(5000, lambda: (delete_ai.setProperty("confirmDeleteAll", False), bind_text(delete_ai, '删除全部 AI 生成')))
                 return
             delete_ai.setProperty("confirmDeleteAll", False)
             count = store.delete_all_ai(keep_favorites=False)
-            delete_ai.setText("删除全部 AI 生成")
+            bind_text(delete_ai, '删除全部 AI 生成')
             after_mutation()
-            self._show_studio_hint(f"已删除 {count} 个 AI 预设")
+            self._show_studio_hint(tr('已删除 {value0} 个 AI 预设', value0=count))
 
         def rename_current() -> None:
             style_id = current_user_id()
             if not style_id:
-                self._show_studio_hint("请选择一个自定义或 AI 预设")
+                self._show_studio_hint(tr('请选择一个自定义或 AI 预设'))
                 return
             style = store.load_user().get(style_id)
-            name, accepted = QInputDialog.getText(self, "重命名预设", "名称", text=style.name if style else "")
+            name, accepted = QInputDialog.getText(self, tr('重命名预设'), tr('名称'), text=style.name if style else "")
             if accepted and str(name).strip():
                 store.rename(style_id, str(name))
                 after_mutation(style_id)
 
         def export_selected() -> None:
-            path, _ = QFileDialog.getSaveFileName(self, "导出样式预设", "2byteasr-style-presets.json", "JSON (*.json)")
+            path, _ = QFileDialog.getSaveFileName(self, tr('导出样式预设'), "2byteasr-style-presets.json", "JSON (*.json)")
             if path:
                 count = store.export_file(path, selected_ids() or None)
-                self._show_studio_hint(f"已导出 {count} 个预设")
+                self._show_studio_hint(tr('已导出 {value0} 个预设', value0=count))
 
         def import_presets() -> None:
-            path, _ = QFileDialog.getOpenFileName(self, "导入样式预设", "", "JSON (*.json)")
+            path, _ = QFileDialog.getOpenFileName(self, tr('导入样式预设'), "", "JSON (*.json)")
             if path:
                 try:
                     count = store.import_file(path)
                 except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
-                    studio_message_box(self, QMessageBox.Icon.Warning, "导入失败", str(exc))
+                    studio_message_box(self, QMessageBox.Icon.Warning, tr('导入失败'), str(exc))
                     return
                 after_mutation()
-                self._show_studio_hint(f"已导入 {count} 个预设")
+                self._show_studio_hint(tr('已导入 {value0} 个预设', value0=count))
 
         delete_selected.clicked.connect(delete_checked)
         hide_builtins.clicked.connect(hide_selected_builtins)
@@ -930,7 +926,7 @@ class StudioStylePanelMixin:
         import_button.clicked.connect(import_presets)
         restore_builtins.clicked.connect(
             lambda: (
-                self._show_studio_hint(f"已恢复 {store.restore_builtins()} 个内置预设"),
+                self._show_studio_hint(tr('已恢复 {value0} 个内置预设', value0=store.restore_builtins())),
                 after_mutation(),
             )
         )

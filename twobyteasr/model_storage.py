@@ -33,6 +33,10 @@ from .runtime_paths import get_runtime_paths, set_model_root
 from .theme_manager import theme_key
 from .ui_theme import theme_definition
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 def format_bytes(value: int) -> str:
     size = float(max(0, int(value)))
@@ -241,7 +245,7 @@ class ModelStorageDialog(QDialog):
         self._scanner: _StorageScanThread | None = None
         self._close_after_scan = False
         self.setObjectName("modelStorageDialog")
-        self.setWindowTitle("模型存储管理")
+        bind_text(self, '模型存储管理', property='windowTitle')
         self.setModal(True)
         self.resize(1040, 740)
         self.setMinimumSize(840, 600)
@@ -330,7 +334,7 @@ class ModelStorageDialog(QDialog):
 
     def _change_model_root(self) -> None:
         current = str(get_runtime_paths().model_root)
-        chosen = QFileDialog.getExistingDirectory(self, "选择模型存储位置", current)
+        chosen = QFileDialog.getExistingDirectory(self, tr('选择模型存储位置'), current)
         if not chosen:
             return
         set_model_root(chosen, persist=True)
@@ -359,7 +363,7 @@ class ModelStorageDialog(QDialog):
         loading.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.rows.insertWidget(0, loading)
         for label in self.summary_labels:
-            label.setText("扫描中")
+            bind_text(label, '扫描中')
         self._scanner = _StorageScanThread(
             self.root, self.models, self.current_keys(), self
         )
@@ -431,7 +435,7 @@ class ModelStorageDialog(QDialog):
         expected = format_bytes(entry.expected_bytes) if entry.expected_bytes else "以仓库实际文件为准"
         actual = format_bytes(entry.actual_bytes) if entry.actual_bytes else "—"
         runtime = f"{entry.environment_name} · {format_bytes(entry.environment_bytes)}" if entry.environment_bytes else f"{entry.environment_name} · 未安装"
-        detail = QLabel(f"预计下载 {expected}    模型文件 {actual}    运行环境 {runtime}\n{entry.path}")
+        detail = bind_text(QLabel(), '预计下载 {expected}    模型文件 {actual}    运行环境 {runtime}\n{value3}', expected=expected, actual=actual, runtime=runtime, value3=entry.path)
         detail.setObjectName("storageDetail")
         detail.setWordWrap(True)
         layout.addWidget(detail, 2, 1, 1, 3)
@@ -473,7 +477,7 @@ class ModelStorageDialog(QDialog):
     def _show_residuals(self):
         files = residual_files(self.root)
         if not files:
-            QMessageBox.information(self, "残留文件", "没有发现可清理的 2ByteASR 临时下载文件。")
+            QMessageBox.information(self, tr('残留文件'), tr('没有发现可清理的 2ByteASR 临时下载文件。'))
             return
         total = sum(item.stat().st_size for item in files if item.is_file())
         preview = "\n".join(str(item.relative_to(self.root)) for item in files[:20])
@@ -481,8 +485,8 @@ class ModelStorageDialog(QDialog):
             preview += f"\n…另有 {len(files) - 20} 项"
         answer = QMessageBox.question(
             self,
-            "清理残留文件",
-            f"将删除 {len(files)} 个项目内临时文件，共 {format_bytes(total)}：\n\n{preview}\n\n不会清理用户全局 Hugging Face cache。",
+            tr('清理残留文件'),
+            tr('将删除 {value0} 个项目内临时文件，共 {value1}：\n\n{value2}\n\n不会清理用户全局 Hugging Face cache。', value0=len(files), value1=format_bytes(total), value2=preview),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.No,
         )
@@ -497,7 +501,7 @@ class ModelStorageDialog(QDialog):
                     removed += 1
             except OSError:
                 continue
-        QMessageBox.information(self, "清理完成", f"已删除 {removed} 个项目内临时文件。")
+        QMessageBox.information(self, tr('清理完成'), tr('已删除 {value0} 个项目内临时文件。', value0=removed))
 
 
 def build_storage_qss() -> str:

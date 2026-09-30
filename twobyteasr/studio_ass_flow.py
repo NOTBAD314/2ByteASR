@@ -23,6 +23,10 @@ from .studio_subtitle_export import export_subtitle_artifacts
 from .studio_theme import studio_message_box
 from .style_recipe import (recipe_payload_for_style, route_recipe)
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 def _ass_text_forms(text: str) -> tuple[str, str]:
     """Cue text as (ass_payload_form, plain_form) for ASS correspondence checks.
@@ -525,7 +529,7 @@ class StudioAssFlowMixin:
         if generation != self._ass_generation:
             self._preview_timer.start()
         else:
-            self.save_state.setText(f"预览更新失败: {message}")
+            bind_text(self.save_state, '预览更新失败: {message}', message=message)
 
     def export_subtitles(self) -> None:
         if not self.project:
@@ -540,9 +544,9 @@ class StudioAssFlowMixin:
                 self.project, directory, base_name, dialog.selected_options()
             )
         except Exception as exc:
-            studio_message_box(self, QMessageBox.Icon.Warning, "导出字幕失败", str(exc))
+            studio_message_box(self, QMessageBox.Icon.Warning, tr('导出字幕失败'), str(exc))
             return
         studio_message_box(
-            self, QMessageBox.Icon.Information, "导出字幕",
-            f"已导出并验证 {len(artifacts)} 个文件。\n{reason}",
+            self, QMessageBox.Icon.Information, tr('导出字幕'),
+            tr('已导出并验证 {value0} 个文件。\n{value1}', value0=len(artifacts), value1=reason),
         )

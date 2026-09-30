@@ -12,6 +12,8 @@ from PySide6.QtCore import QEvent, QPoint, Qt, Signal
 from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 
+from .i18n import bind_text
+
 
 class _ScrubMixin:
     """Wheel-safe numeric field with horizontal scrub preview."""
@@ -25,7 +27,7 @@ class _ScrubMixin:
         self.lineEdit().setMouseTracking(True)
         self.lineEdit().installEventFilter(self)
         self.lineEdit().setCursor(Qt.CursorShape.SizeHorCursor)
-        self.setToolTip("左右拖动调整数值；双击可直接输入")
+        bind_text(self, '左右拖动调整数值；双击可直接输入', property='toolTip')
 
     def eventFilter(self, watched, event) -> bool:
         if watched is self.lineEdit():

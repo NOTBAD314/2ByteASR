@@ -15,6 +15,10 @@ from .typography import TITLE_FONT_STACK
 from .design.tokens import WEIGHT_SCALE
 from .design.presentation import button_role, field_width
 
+from .i18n import current_language, bind_text
+
+from .i18n import tr
+
 _ASSETS_ROOT = Path(__file__).resolve().parents[1] / "assets"
 _EXPORT_CHECK_ICON = (_ASSETS_ROOT / "check-dark.png").as_posix()
 _EXPORT_DOT_ICON = (_ASSETS_ROOT / "dot-dark.png").as_posix()
@@ -267,7 +271,7 @@ class SubtitleExportDialog(QDialog):
         self.project = project
         self.project_path = Path(project_path).resolve() if project_path else None
         self._settings = QSettings("2ByteASR", "2ByteASR")
-        self.setWindowTitle("导出字幕")
+        bind_text(self, '导出字幕', property='windowTitle')
         self.setMinimumWidth(560)
         self.setObjectName("subtitleExportDialog")
         apply_secondary_surface_theme(self)
@@ -319,7 +323,7 @@ class SubtitleExportDialog(QDialog):
         custom_row = QHBoxLayout()
         self.custom_directory = QLineEdit(str(self._settings.value("subtitle/custom_directory", "") or ""))
         self.custom_directory.setReadOnly(True)
-        self.custom_directory.setPlaceholderText("选择自定义文件夹")
+        bind_text(self.custom_directory, '选择自定义文件夹', property='placeholderText')
         choose = QPushButton("选择文件夹")
         choose.clicked.connect(self._choose_custom_directory)
         custom_row.addWidget(self.custom_directory, 1)
@@ -366,7 +370,7 @@ class SubtitleExportDialog(QDialog):
             self.destination_status.setText(str(exc))
 
     def _choose_custom_directory(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "选择字幕保存文件夹", self.custom_directory.text() or str(Path(self.project.media.path).parent))
+        path = QFileDialog.getExistingDirectory(self, tr('选择字幕保存文件夹'), self.custom_directory.text() or str(Path(self.project.media.path).parent))
         if path:
             self.custom_directory.setText(path)
             self._settings.setValue("subtitle/custom_directory", path)
@@ -375,7 +379,7 @@ class SubtitleExportDialog(QDialog):
 
     def _accept(self) -> None:
         if not any(box.isChecked() for box in self.format_checks.values()):
-            self.warning.setText("至少选择一种字幕格式")
+            bind_text(self.warning, '至少选择一种字幕格式')
             self.warning.show()
             return
         try:
@@ -718,7 +722,7 @@ class StudioExportWorkspace(QWidget):
         valid_saved = bool(saved and Path(saved).is_dir() and _directory_is_writable(Path(saved)))
         self.directory = field_width(QLineEdit(saved if valid_saved else str(fallback)), "expanding", size="compact")
         if saved and not valid_saved:
-            self.directory.setToolTip('上次保存目录不存在或不可写，已回退到工程导出目录。')
+            bind_text(self.directory, '上次保存目录不存在或不可写，已回退到工程导出目录。', property='toolTip')
         self.directory.textChanged.connect(self._target_changed)
         choose = QPushButton("选择")
         choose.clicked.connect(self._choose_directory)
@@ -810,7 +814,7 @@ class StudioExportWorkspace(QWidget):
             str(self._settings.value("subtitle/custom_directory", "") or "")
         ), "expanding", size="compact")
         self.subtitle_custom_directory.setReadOnly(True)
-        self.subtitle_custom_directory.setPlaceholderText("尚未选择自定义文件夹")
+        bind_text(self.subtitle_custom_directory, '尚未选择自定义文件夹', property='placeholderText')
         self.subtitle_custom_choose = QPushButton("选择文件夹")
         self.subtitle_custom_choose.clicked.connect(self._choose_subtitle_custom_directory)
         custom_row = QHBoxLayout()
@@ -870,13 +874,13 @@ class StudioExportWorkspace(QWidget):
         except (ValueError, PermissionError) as exc:
             self.subtitle_export_status.setText(str(exc))
         else:
-            self.subtitle_export_status.setText(f"{reason} · {destination}")
+            bind_text(self.subtitle_export_status, '{reason} · {destination}', reason=tr(reason), destination=destination)
 
     def _choose_subtitle_custom_directory(self) -> None:
         initial = self.subtitle_custom_directory.text().strip()
         if not initial:
             initial = str(Path(self.project.media.path).parent)
-        path = QFileDialog.getExistingDirectory(self, "选择字幕保存文件夹", initial)
+        path = QFileDialog.getExistingDirectory(self, tr('选择字幕保存文件夹'), initial)
         if not path:
             return
         self.subtitle_custom_directory.setText(path)
@@ -891,7 +895,7 @@ class StudioExportWorkspace(QWidget):
             if control.isChecked()
         )
         if not formats:
-            self.subtitle_export_status.setText("至少选择一种字幕格式")
+            bind_text(self.subtitle_export_status, '至少选择一种字幕格式')
             return
         mode = next(
             (name for name, control in self.subtitle_speaker_modes.items() if control.isChecked()),
@@ -912,7 +916,7 @@ class StudioExportWorkspace(QWidget):
         self.subtitle_export_button.setEnabled(False)
         self.subtitle_open_folder.hide()
         self.subtitle_copy_path.hide()
-        self.subtitle_export_status.setText("正在写入并回读验证…")
+        bind_text(self.subtitle_export_status, '正在写入并回读验证…')
         try:
             artifacts = export_subtitle_artifacts(
                 self.project,
@@ -921,7 +925,7 @@ class StudioExportWorkspace(QWidget):
                 SubtitleExportOptions(formats, mode),
             )
         except Exception as exc:
-            self.subtitle_export_status.setText(f"字幕导出失败：{' '.join(str(exc).split())[:180]}")
+            bind_text(self.subtitle_export_status, '字幕导出失败：{value0}', value0=' '.join(str(exc).split())[:180])
             return
         finally:
             self.subtitle_export_button.setEnabled(True)
@@ -929,9 +933,7 @@ class StudioExportWorkspace(QWidget):
         self._settings.setValue(
             "subtitle/export_destination", self._selected_subtitle_destination_mode()
         )
-        self.subtitle_export_status.setText(
-            f"已导出并验证 {len(artifacts)} 个文件 · {destination_reason}"
-        )
+        bind_text(self.subtitle_export_status, '已导出并验证 {value0} 个文件 · {destination_reason}', value0=len(artifacts), destination_reason=tr(destination_reason))
         self.subtitle_open_folder.show()
         self.subtitle_copy_path.show()
 
@@ -948,9 +950,7 @@ class StudioExportWorkspace(QWidget):
         QApplication.clipboard().setText(
             "\n".join(str(item.path.resolve()) for item in self._last_subtitle_artifacts)
         )
-        self.subtitle_export_status.setText(
-            f"已复制 {len(self._last_subtitle_artifacts)} 个字幕路径"
-        )
+        bind_text(self.subtitle_export_status, '已复制 {value0} 个字幕路径', value0=len(self._last_subtitle_artifacts))
 
     def _video_settings(self, layout: QVBoxLayout) -> None:
         group, form = QGroupBox("视频"), QFormLayout()
@@ -966,8 +966,8 @@ class StudioExportWorkspace(QWidget):
         self.preset_menu_button = QToolButton()
         self.preset_menu_button.setText("⋯")
         button_role(self.preset_menu_button, "secondary", size="compact")
-        self.preset_menu_button.setAccessibleName("管理导出预设")
-        self.preset_menu_button.setToolTip("管理预设：保存、另存为、删除")
+        bind_text(self.preset_menu_button, '管理导出预设', property='accessibleName')
+        bind_text(self.preset_menu_button, '管理预设：保存、另存为、删除', property='toolTip')
         self.preset_menu_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
         preset_menu = QMenu(self.preset_menu_button)
         preset_menu.addAction("保存预设", self._save_current_preset)
@@ -1036,7 +1036,7 @@ class StudioExportWorkspace(QWidget):
 
     def _advanced_settings(self, layout: QVBoxLayout) -> None:
         self.advanced_button = QToolButton()
-        self.advanced_button.setText("高级设置")
+        bind_text(self.advanced_button, '高级设置')
         self.advanced_button.setCheckable(True)
         self.advanced_button.setArrowType(Qt.ArrowType.RightArrow)
         self.advanced_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -1073,7 +1073,7 @@ class StudioExportWorkspace(QWidget):
         form.addRow("编码速度", self.encoder_preset)
 
         self.expert_button = QToolButton()
-        self.expert_button.setText("专家编码设置")
+        bind_text(self.expert_button, '专家编码设置')
         self.expert_button.setCheckable(True)
         self.expert_button.setArrowType(Qt.ArrowType.RightArrow)
         self.expert_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
@@ -1082,17 +1082,17 @@ class StudioExportWorkspace(QWidget):
         self.expert_panel, expert_form = QGroupBox("兼容性与关键帧"), QFormLayout()
         self.expert_panel.setLayout(expert_form)
         self.profile = self._combo((("自动", ""), ("High", "high"), ("Main", "main")))
-        self.profile.setToolTip("控制编码兼容性。通常保持自动即可。")
+        bind_text(self.profile, '控制编码兼容性。通常保持自动即可。', property='toolTip')
         expert_form.addRow("Profile", self.profile)
         self.level = self._combo((("自动", ""), ("4.1", "4.1"), ("5.1", "5.1")))
-        self.level.setToolTip("限制解码复杂度。除特殊播放设备外建议自动。")
+        bind_text(self.level, '限制解码复杂度。除特殊播放设备外建议自动。', property='toolTip')
         expert_form.addRow("Level", self.level)
         self.pixel_format = self._combo((("yuv420p", "yuv420p"), ("yuv420p10le", "yuv420p10le")))
-        self.pixel_format.setToolTip("影响颜色格式和兼容性。yuv420p 兼容性最好。")
+        bind_text(self.pixel_format, '影响颜色格式和兼容性。yuv420p 兼容性最好。', property='toolTip')
         expert_form.addRow("Pixel Format", self.pixel_format)
         self.gop = QSpinBox(); self.gop.setRange(0, 600); self.gop.setSpecialValueText("自动")
         field_width(self.gop, "numeric", size="compact")
-        self.gop.setToolTip("关键帧间隔。一般无需手动修改。")
+        bind_text(self.gop, '关键帧间隔。一般无需手动修改。', property='toolTip')
         expert_form.addRow("GOP", self.gop)
         self.expert_panel.hide()
         form.addRow(self.expert_panel)
@@ -1227,7 +1227,7 @@ class StudioExportWorkspace(QWidget):
         self.processing_info = QLabel("正在解析工程、检查输入文件并准备字幕。编码器尚未开始。")
         self.processing_info.setWordWrap(True); self.processing_info.setObjectName("exportProcessingInfo"); detail_layout.addWidget(self.processing_info)
         self.processing_output = QLabel(); self.processing_output.setWordWrap(True); self.processing_output.setTextInteractionFlags(Qt.TextSelectableByMouse); self.processing_output.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); detail_layout.addWidget(self.processing_output)
-        self.running_details_button = QToolButton(); self.running_details_button.setText("▾ 运行详情"); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); self.running_details_button.setChecked(True); detail_layout.addWidget(self.running_details_button)
+        self.running_details_button = QToolButton(); bind_text(self.running_details_button, '▾ 运行详情'); self.running_details_button.setObjectName("exportRunningDetails"); self.running_details_button.setCheckable(True); self.running_details_button.setChecked(True); detail_layout.addWidget(self.running_details_button)
         self.running_log = QTextEdit(); self.running_log.setObjectName("exportRunningLog"); self.running_log.setReadOnly(True); self.running_log.setStyleSheet('font-size:13px'); self.running_log.document().setMaximumBlockCount(3000); detail_layout.addWidget(self.running_log, 1)
         self.running_details_button.toggled.connect(self._toggle_running_details)
         body.addWidget(detail)
@@ -1248,7 +1248,7 @@ class StudioExportWorkspace(QWidget):
 
     def _toggle_running_details(self, checked: bool) -> None:
         self.running_log.setVisible(bool(checked))
-        self.running_details_button.setText("▾ 运行详情" if checked else "▸ 运行详情")
+        (bind_text(self.running_details_button, '▾ 运行详情') if checked else bind_text(self.running_details_button, '▸ 运行详情'))
 
     def _append_running_log(self, text):
         bar = self.running_log.verticalScrollBar()
@@ -1273,7 +1273,7 @@ class StudioExportWorkspace(QWidget):
         back.clicked.connect(self._return_to_settings); self.retry_button.clicked.connect(self._retry); self.retry_button.setProperty("studioPrimary", True)
         self.install_renderer_button.clicked.connect(self._install_renderer_environment)
         self.install_renderer_button.hide()
-        self.details_button.setText("查看详情"); self.details_button.setCheckable(True); self.details_button.toggled.connect(self._toggle_details)
+        bind_text(self.details_button, '查看详情'); self.details_button.setCheckable(True); self.details_button.toggled.connect(self._toggle_details)
         for button in (back, self.retry_button, self.install_renderer_button, self.details_button): row.addWidget(button)
         row.addStretch(1); layout.addLayout(row)
         self.details = QTextEdit(); self.details.setReadOnly(True); self.details.setMaximumSize(900, 220); self.details.hide(); layout.addWidget(self.details, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -1301,7 +1301,7 @@ class StudioExportWorkspace(QWidget):
         self.preview_scrub.setValue(value); self.preview_time.setText(_clock(value, True))
 
     def _preview_state_changed(self, paused: bool) -> None:
-        self.preview_play_button.setText("▶ 播放" if paused else "Ⅱ 暂停")
+        (bind_text(self.preview_play_button, '▶ 播放') if paused else bind_text(self.preview_play_button, 'Ⅱ 暂停'))
 
     def _toggle_preview(self) -> None:
         callback = getattr(self.parentWidget(), "_toggle_playback", None)
@@ -1351,7 +1351,10 @@ class StudioExportWorkspace(QWidget):
         error = ''
         try:validated_range(self.project)
         except ValueError as exc:error=str(exc)
-        self.range_label.setText(error or f"入点 {_clock(start, True)}  →  出点 {_clock(end, True)} · 时长 {_clock(end-start, True)}")
+        if error:
+            bind_text(self.range_label, error)
+        else:
+            bind_text(self.range_label, '入点 {start}  →  出点 {end} · 时长 {duration}', start=_clock(start, True), end=_clock(end, True), duration=_clock(end-start, True))
         for name in ('queue_button','export_button'):
             button=getattr(self,name,None)
             if button is not None:button.setEnabled(not error)
@@ -1400,7 +1403,7 @@ class StudioExportWorkspace(QWidget):
             "AMD AMF" if "amf" in encoder else
             f"Software {encoder.replace('lib', '')}"
         )
-        self.actual_encoder_hint.setText(f"当前将使用：{friendly}")
+        bind_text(self.actual_encoder_hint, '当前将使用：{friendly}', friendly=friendly)
         previous = str(self.rate_control.currentData() or "")
         self.rate_control.blockSignals(True)
         self.rate_control.clear()
@@ -1425,7 +1428,7 @@ class StudioExportWorkspace(QWidget):
         max_visible = mode in {"limited", "vbr"}
         self.quality_value_label.setText("CRF" if mode == "crf" else "CQ / CQP")
         self.quality_value_label.setVisible(quality_visible); self.quality_value.setVisible(quality_visible)
-        self.bitrate_label.setText("码率" if mode == "cbr" else "目标码率")
+        (bind_text(self.bitrate_label, '码率') if mode == 'cbr' else bind_text(self.bitrate_label, '目标码率'))
         self.bitrate_label.setVisible(bitrate_visible); self.bitrate.setVisible(bitrate_visible)
         self.max_bitrate_label.setVisible(max_visible); self.max_bitrate.setVisible(max_visible)
         self._target_changed()
@@ -1440,7 +1443,7 @@ class StudioExportWorkspace(QWidget):
             item = self.codec.model().item(index)
             if item is not None and not available.get(codec, []):
                 item.setEnabled(False)
-                item.setToolTip("当前 FFmpeg / GPU 不支持")
+                bind_text(item, '当前 FFmpeg / GPU 不支持', property='toolTip')
 
     def _codec_changed(self, *_args) -> None:
         if self.extension.currentData() == "mov" and self.codec.currentData() == "av1": self.codec.setCurrentIndex(self.codec.findData("h264")); return
@@ -1545,10 +1548,10 @@ class StudioExportWorkspace(QWidget):
         updated = self._capture_export_preset(preset_id, str(payload.get("label") or preset_id))
         presets = [updated if item.get("id") == preset_id else item for item in presets]
         save_user_presets(presets)
-        self.status.setText("已保存导出预设")
+        bind_text(self.status, '已保存导出预设')
 
     def _save_preset_as(self) -> None:
-        name, ok = QInputDialog.getText(self, "另存为导出预设", "预设名称")
+        name, ok = QInputDialog.getText(self, tr('另存为导出预设'), tr('预设名称'))
         if not ok or not str(name).strip():
             return
         label = str(name).strip()
@@ -1557,13 +1560,13 @@ class StudioExportWorkspace(QWidget):
         presets.append(self._capture_export_preset(preset_id, label))
         save_user_presets(presets)
         self._reload_preset_combo(keep=preset_id)
-        self.status.setText(f"已另存为「{label}」")
+        bind_text(self.status, '已另存为「{label}」', label=label)
 
     def _delete_user_preset(self) -> None:
         preset_id = str(self.preset.currentData() or "")
         payload = self._preset_payload(preset_id)
         if not payload or not payload.get("user"):
-            self.status.setText("只能删除自定义预设")
+            bind_text(self.status, '只能删除自定义预设')
             return
         save_user_presets([item for item in load_user_presets() if item.get("id") != preset_id])
         self._reload_preset_combo(keep="recommended")
@@ -1578,7 +1581,7 @@ class StudioExportWorkspace(QWidget):
 
     def _target_changed(self, *_args) -> None:
         if not hasattr(self, "status"): return
-        self.status.setText(f"输出：{self.export_target().full_path}")
+        bind_text(self.status, '输出：{value0}', value0=self.export_target().full_path)
         duration = self.out_ms - self.in_ms if self.export_range.currentData() == "in_out" else self._duration_ms()
         resolution = self.resolution.currentData() or (0, 0)
         if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
@@ -1592,15 +1595,11 @@ class StudioExportWorkspace(QWidget):
         self.renderer_badge.style().unpolish(self.renderer_badge)
         self.renderer_badge.style().polish(self.renderer_badge)
         self.renderer_badge.setText(route)
-        self.summary.setText(
-            f"{resolution_text} · {fps_text}\n"
-            f"{self.codec.currentText()} · {self.encoder.currentText()} · {self.quality.currentText()}\n"
-            f"{self.audio.currentText()} · 字幕烧录 · 范围 {_clock(duration)}"
-        )
+        bind_text(self.summary, '{resolution_text} · {fps_text}\n{value2} · {value3} · {value4}\n{value5} · 字幕烧录 · 范围 {value6}', resolution_text=tr(resolution_text), fps_text=tr(fps_text), value2=self.codec.currentText(), value3=tr(self.encoder.currentText()), value4=tr(self.quality.currentText()), value5=tr(self.audio.currentText()), value6=_clock(duration))
         audio_rate = int(self.audio_bitrate.currentData() or 0) if self.audio.currentData() == "aac" else 0
-        self.estimated_size.setText(f"预计文件大小：~{max(1, round((self.bitrate.value() + audio_rate) * duration / 8_000_000))} MB")
+        bind_text(self.estimated_size, '预计文件大小：~{value0} MB', value0=max(1, round((self.bitrate.value() + audio_rate) * duration / 8000000)))
         hints = {"recommended":"推荐：适合普通上传", "high":"高质量：更高码率，文件较大", "very_high":"极高质量：适合存档", "size":"体积优先：更小文件", "custom":"自定义：使用高级参数"}
-        self.quality_hint.setText(hints.get(str(self.quality.currentData()), ""))
+        bind_text(self.quality_hint, hints.get(str(self.quality.currentData()), ""))
 
     def export_target(self) -> ExportTarget:
         directory = Path(self.directory.text().strip() or self.project.media.path).expanduser()
@@ -1629,7 +1628,7 @@ class StudioExportWorkspace(QWidget):
                 widget.setCurrentIndex(index)
                 widget.blockSignals(blocked)
             elif name == 'encoder':
-                self.actual_encoder_hint.setText('上次编码器当前不可用，已回退到自动选择。')
+                bind_text(self.actual_encoder_hint, '上次编码器当前不可用，已回退到自动选择。')
         for name in ('quality_value','bitrate','max_bitrate','custom_resolution_width','custom_resolution_height','custom_fps','gop'):
             if name in values:
                 getattr(self, name).setValue(int(values[name]))
@@ -1665,7 +1664,7 @@ class StudioExportWorkspace(QWidget):
         super().closeEvent(event)
 
     def _choose_directory(self) -> None:
-        path = QFileDialog.getExistingDirectory(self, "选择导出目录", self.directory.text())
+        path = QFileDialog.getExistingDirectory(self, tr('选择导出目录'), self.directory.text())
         if path: self.directory.setText(path)
 
     def _render_settings(self) -> RenderSettings:
@@ -1805,9 +1804,9 @@ class StudioExportWorkspace(QWidget):
         with self._preview_lock:
             self._pending_export_preview = None
         self.render_preview.clear()
-        self.render_preview_time.setText('等待首个处理帧')
+        bind_text(self.render_preview_time, '等待首个处理帧')
         self._cancelled.clear(); self._last_preview_sync_ms = -10_000
-        self.processing_output.setText(f"输出：{output}")
+        bind_text(self.processing_output, '输出：{output}', output=output)
         self._progress_target = 0; self._progress_display = 0.0; self._progress_indeterminate = True
         self._show_advanced_stage(bool(self._advanced_route))
         self._apply_progress(-1, export_progress(
@@ -1891,7 +1890,7 @@ class StudioExportWorkspace(QWidget):
         if self._started_at:
             seconds = max(0, time.monotonic()-self._started_at)
             stale = max(0, time.monotonic()-self._work_progress.last_update)
-            self.elapsed_label.setText(f'已用时 {_clock(round(seconds*1000))}' + (f' · {int(stale)} 秒无新进度' if stale >= 15 else ''))
+            bind_text(self.elapsed_label, '已用时 {value0}{value1}', value0=_clock(round(seconds * 1000)), value1=tr(' · {seconds} 秒无新进度', seconds=int(stale)) if stale >= 15 else '')
         with self._preview_lock:
             preview, self._pending_export_preview = self._pending_export_preview, None
         if preview:
@@ -1906,6 +1905,14 @@ class StudioExportWorkspace(QWidget):
         with self._preview_lock:
             self._pending_export_preview = (image, milliseconds, phase)
 
+    def retranslate_ui(self):
+        self._target_changed()
+        self._update_range()
+        if self._running and self._progress_payload:
+            self._paint_progress_copy(self._progress_payload)
+        elif self.pages.currentWidget() is self.failure_page:
+            self._show_failure(self._last_failure)
+
     def _paint_progress_copy(self, payload: dict) -> None:
         stage = str(payload.get("stage") or STAGE_PREPARE_PROJECT)
         if stage == STAGE_COMPOSE_VIDEO:
@@ -1917,7 +1924,8 @@ class StudioExportWorkspace(QWidget):
             STAGE_ENCODE: "视频编码",
             STAGE_MUX: "封装文件",
         }.get(stage, "准备工程"))
-        message = str(payload.get("message") or "")
+        label = tr(label)
+        message = tr(str(payload.get("message") or ""))
         specs = self._visible_stage_specs()
         keys = [item[0] for item in specs]
         active_index = keys.index(stage) if stage in keys else 0
@@ -1949,27 +1957,22 @@ class StudioExportWorkspace(QWidget):
             self.processing_time.setText(
                 f"{int(self._progress_target)}%  ·  {_clock(round(elapsed*1000))} / {_clock(round(total*1000))}"
             )
-            self.processing_info.setText(
-                f"{_clock(round(elapsed*1000))} / {_clock(round(total*1000))}  ·  {fps_text} FPS  ·  ETA {_clock(round(eta*1000)) if speed else '--'}\n"
-                f"frame {payload.get('frame','0')}  ·  速度 {speed_text}  ·  输出 {size}"
-            )
+            bind_text(self.processing_info, '{value0} / {value1}  ·  {fps_text} FPS  ·  ETA {value3}\nframe {value4}  ·  速度 {speed_text}  ·  输出 {size}', value0=_clock(round(elapsed * 1000)), value1=_clock(round(total * 1000)), fps_text=fps_text, value3=_clock(round(eta * 1000)) if speed else '--', value4=payload.get('frame', '0'), speed_text=speed_text, size=size)
             self.render_percent.setToolTip(
                 f"{int(self._progress_target)}% · {_clock(round(elapsed*1000))} / {_clock(round(total*1000))} · {fps_text} FPS · ETA {_clock(round(eta*1000)) if speed else '--'}"
             )
         else:
             self.processing_time.setText(message or label)
-            self.processing_info.setText(
-                message or f"当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。"
-            )
+            bind_text(self.processing_info, message) if message else bind_text(self.processing_info, '当前步骤：{label}。编码尚未开始，因此不显示 0% 进度。', label=label)
         stage_percent = getattr(self, '_stage_percent', None)
-        stage_copy = f'{stage_percent:.2f}%' if stage_percent is not None else '计算中'
-        self.processing_time.setText(f'总进度 {int(self._progress_target)}% · {label} {stage_copy}')
+        stage_copy = f'{stage_percent:.2f}%' if stage_percent is not None else tr('计算中')
+        bind_text(self.processing_time, '总进度 {value0}% · {label} {stage_copy}', value0=int(self._progress_target), label=label, stage_copy=stage_copy)
         if message:
             self.processing_info.setText(message + (f' · {payload["fps"]} FPS' if payload.get('fps') else ''))
 
     def _set_pipeline_stage_state(self, states: tuple[str, ...], active: str, specs: list[tuple[str, str]] | None = None) -> None:
         specs = specs or self._visible_stage_specs()
-        key = (states, active, tuple(item[0] for item in specs))
+        key = (states, active, tuple(item[0] for item in specs), current_language())
         if key == getattr(self, "_pipeline_stage_states", None):
             return
         self._pipeline_stage_states = key
@@ -1983,11 +1986,11 @@ class StudioExportWorkspace(QWidget):
             widget.show()
             visible_labels.append(widget)
         for widget, (_stage_key, name), state in zip(visible_labels, specs, states):
-            widget.setText(f"{marks.get(state, '○')}  {name}")
+            widget.setText(f"{marks.get(state, '○')}  {tr(name)}")
             widget.setProperty("stageState", state)
             widget.style().unpolish(widget)
             widget.style().polish(widget)
-        self.current_stage_title.setText(f"当前步骤  ·  {active} · 运行中")
+        bind_text(self.current_stage_title, '当前步骤  ·  {active} · 运行中', active=active)
 
     def _enqueue(self) -> None:
         target = self.export_target()
@@ -1997,7 +2000,7 @@ class StudioExportWorkspace(QWidget):
             validate_export_config(job)
             get_render_queue(self.ffmpeg).enqueue(job)
             self._confirm_export_preferences()
-            self.status.setText(f"已加入队列：{target.full_path}")
+            bind_text(self.status, '已加入队列：{value0}', value0=target.full_path)
         except Exception as exc: self.status.setText(str(exc))
 
     def _show_success(self, path: str) -> None:
@@ -2011,7 +2014,7 @@ class StudioExportWorkspace(QWidget):
         if receipt.get('output_path') != str(output.resolve()):
             receipt={}
         from .export_success import elapsed_text
-        self.success_meta.setText('压制耗时  '+elapsed_text(receipt.get('elapsed_seconds')))
+        bind_text(self.success_meta, '压制耗时  {value0}', value0=elapsed_text(receipt.get('elapsed_seconds')))
         stream=next((s for s in receipt.get('streams',[]) if s.get('codec_type')=='video'),{})
         resolution_text=f"{stream['width']} × {stream['height']}" if stream.get('width') and stream.get('height') else '—'
         fps=stream.get('avg_frame_rate')
@@ -2052,32 +2055,32 @@ class StudioExportWorkspace(QWidget):
     def _open_success_video(self) -> None:
         output = getattr(self, "_success_output", None)
         if output is None or not output.is_file():
-            self.success_page.error.setText('找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
+            bind_text(self.success_page.error, '找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
         if not QDesktopServices.openUrl(QUrl.fromLocalFile(str(output))):
-            self.success_page.error.setText('无法启动默认播放器，请在文件夹中打开成片。');self.success_page.error.show()
+            bind_text(self.success_page.error, '无法启动默认播放器，请在文件夹中打开成片。');self.success_page.error.show()
 
     def _open_success_folder(self) -> None:
         output = getattr(self, "_success_output", None)
         if output is None or not output.is_file():
-            self.success_page.error.setText('找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
+            bind_text(self.success_page.error, '找不到成片文件，可能已被移动或删除。');self.success_page.error.show();return
         try:
             from .processes import popen_hidden_subprocess
             popen_hidden_subprocess(['explorer.exe','/select,',str(output)],purpose='reveal completed export')
         except OSError:
-            self.success_page.error.setText('无法打开资源管理器；可复制输出位置后手动打开。');self.success_page.error.show()
+            bind_text(self.success_page.error, '无法打开资源管理器；可复制输出位置后手动打开。');self.success_page.error.show()
 
     def _show_failure(self, message: str) -> None:
         self._running, self._last_failure = False, str(message); self._move_preview_to_setup()
         phase = str(getattr(self,'_progress_payload',{}).get('stage_label') or '准备工程')
         detail = str(message).strip().split('\n\n',1)[0] or '未返回可读原因'
         detail = detail.split('（cue.style_id=',1)[0]
-        self.failure_reason.setText(f'失败阶段：{phase}\n{detail[:220]}\n请返回设置修正后重试；完整诊断可在“查看详情”中查看。')
+        bind_text(self.failure_reason, '失败阶段：{phase}\n{value1}\n请返回设置修正后重试；完整诊断可在“查看详情”中查看。', phase=tr(phase), value1=tr(detail[:220]))
         self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
         self.details.setPlainText(str(message)); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
 
     def _install_renderer_environment(self) -> None:
         self.install_renderer_button.setEnabled(False)
-        self.failure_reason.setText("正在安装高级字幕渲染环境…")
+        bind_text(self.failure_reason, '正在安装高级字幕渲染环境…')
         root = Path(__file__).resolve().parents[1] / "renderer"
         def install() -> None:
             try:
@@ -2095,14 +2098,14 @@ class StudioExportWorkspace(QWidget):
     def _renderer_install_done(self, ok: bool, detail: str) -> None:
         self.install_renderer_button.setEnabled(True)
         self.install_renderer_button.setVisible(not ok)
-        self.failure_reason.setText("高级字幕渲染环境已安装，可以重试。" if ok else "高级字幕渲染环境安装失败，请查看详情。")
+        (bind_text(self.failure_reason, '高级字幕渲染环境已安装，可以重试。') if ok else bind_text(self.failure_reason, '高级字幕渲染环境安装失败，请查看详情。'))
         self.details.setPlainText(detail)
 
     def _show_cancelled(self) -> None:
-        self._running = False; self._move_preview_to_setup(); self.status.setText("导出已取消，未生成可交付文件。"); self.pages.setCurrentWidget(self.setup_page)
+        self._running = False; self._move_preview_to_setup(); bind_text(self.status, '导出已取消，未生成可交付文件。'); self.pages.setCurrentWidget(self.setup_page)
 
     def _cancel_export(self) -> None:
-        if self._running: self._cancelled.set(); self.processing_info.setText("正在取消导出…")
+        if self._running: self._cancelled.set(); bind_text(self.processing_info, '正在取消导出…')
 
     def _retry(self) -> None:
         if not self._running: self.pages.setCurrentWidget(self.setup_page); self._start()

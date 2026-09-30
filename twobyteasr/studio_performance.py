@@ -10,6 +10,8 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QApplication, QDialog, QHBoxLayout, QLabel,
                               QPlainTextEdit, QPushButton, QVBoxLayout)
 
+from .i18n import bind_text
+
 
 def performance_snapshot(page, *, compact=False) -> dict:
     canvas = getattr(page, "video", None)
@@ -46,7 +48,7 @@ class StudioPerformanceDialog(QDialog):
         super().__init__(page)
         self.page = page
         self.setObjectName("studioPerformance")
-        self.setWindowTitle("播放性能 · Ctrl+Shift+P")
+        bind_text(self, '播放性能 · Ctrl+Shift+P', property='windowTitle')
         self.resize(760, 600)
         layout = QVBoxLayout(self)
         title = QLabel("播放性能", self)
@@ -97,11 +99,7 @@ class StudioPerformanceDialog(QDialog):
         def number(key):
             value = comp.get(key)
             return "—" if value is None else f"{value:.1f}"
-        self.summary.setText(f"{state}  ·  {clock.get('playback_rate', 1):g}×  ·  "
-                             f"{len(self._snapshot['decoders'])} 个解码器\n"
-                             f"发布 {number('native_publish_fps')} fps    "
-                             f"合成 P95 {number('render_p95_ms')} ms    "
-                             f"发布 P95 {number('native_publish_p95_ms')} ms")
+        bind_text(self.summary, '{state}  ·  {value1:g}×  ·  {value2} 个解码器\n发布 {value3} fps    合成 P95 {value4} ms    发布 P95 {value5} ms', state=state, value1=clock.get('playback_rate', 1), value2=len(self._snapshot['decoders']), value3=number('native_publish_fps'), value4=number('render_p95_ms'), value5=number('native_publish_p95_ms'))
         scroll = self.details.verticalScrollBar().value()
         # Keep selection stable so the user can inspect/copy a specific value.
         if not self.details.textCursor().hasSelection():
@@ -111,4 +109,4 @@ class StudioPerformanceDialog(QDialog):
     def copy_snapshot(self):
         self.refresh()
         QApplication.clipboard().setText(json.dumps(self._snapshot, ensure_ascii=False, indent=2, allow_nan=False))
-        self.copy_button.setText("已复制诊断数据")
+        bind_text(self.copy_button, '已复制诊断数据')

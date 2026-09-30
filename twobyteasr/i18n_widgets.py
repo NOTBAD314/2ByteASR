@@ -105,6 +105,10 @@ def apply(root, language):
             obj.setMinimumWidth(max(obj._i18n_base_minimum, min(max(content, obj.sizeHint().width() + 4),obj.maximumWidth())))
         if isinstance(obj, QGroupBox):
             property_text(obj, "title", obj.title(), obj.setTitle)
+        for prop in ('informativeText', 'detailedText'):
+            getter = getattr(obj, prop, None)
+            if callable(getter):
+                property_text(obj, prop, getter(), getattr(obj, 'set'+prop[0].upper()+prop[1:]))
         if isinstance(obj, QWidget):
             for prop in ("toolTip", "statusTip", "whatsThis", "accessibleName", "accessibleDescription", "windowTitle"):
                 value = getattr(obj, prop)()
@@ -159,14 +163,14 @@ def apply(root, language):
 
 def _item(item, language, *, capture):
     from PySide6.QtCore import Qt
-    from .i18n import _KNOWN_KEYS, translate
+    from .i18n import _KNOWN_KEYS, translate, render_arguments
     role = Qt.ItemDataRole.UserRole + 174
     binding = item.data(role)
     if not binding and capture and item.text() in _KNOWN_KEYS:
         binding = (item.text(), {})
         item.setData(role, binding)
     if binding:
-        item.setText(translate(binding[0],language).format(**binding[1]))
+        item.setText(translate(binding[0],language).format(**render_arguments(binding[1], language)))
 
 
 def bind_item(item, source, **arguments):

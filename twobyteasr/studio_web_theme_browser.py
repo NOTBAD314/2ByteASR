@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
 
 from .web_theme import WebThemeDocument, builtin_web_themes
 
+from .i18n import bind_text
+
 
 _PREVIEW_TEXT = "字幕预览ABC123"
 _PREVIEW_WIDTH, _PREVIEW_HEIGHT, _PREVIEW_FPS = 1280, 720, 30
@@ -209,7 +211,7 @@ class _ThemeCard(QWidget):
     def set_preview(self, path: str) -> None:
         pixmap = QPixmap(path)
         if pixmap.isNull():
-            self.preview.setText("预览不可用")
+            bind_text(self.preview, '预览不可用')
             return
         scaled = pixmap.scaled(
             300, 168,
@@ -227,7 +229,7 @@ class WebThemeBrowserDialog(QDialog):
 
     def __init__(self, page, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("特效字幕库 · Web 主题")
+        bind_text(self, '特效字幕库 · Web 主题', property='windowTitle')
         self.setMinimumSize(760, 560)
         self.page = page
         self._cards: dict[str, _ThemeCard] = {}

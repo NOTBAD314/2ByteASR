@@ -31,6 +31,10 @@ from .main_ui_popup import FramelessPopupCombo
 from .ui_theme import AMBER, SURFACE
 from .ui_widgets import AnimatedButton, SwitchControl
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class SmartGlossaryWorker(QThread):
     """智能建词提取：Builtin / 粘贴文本 / Wiki（可选联网）+ AI 增强（可选）。"""
@@ -256,16 +260,13 @@ class SmartGlossaryDialog(QWidget):
         self.builtin_hint.setWordWrap(True)
         source_layout.addWidget(self.builtin_hint)
         self.pasted_editor = QPlainTextEdit()
-        self.pasted_editor.setPlaceholderText(
-            "粘贴角色名 / 技能名 / 物品名等，每行一个；\n"
-            "支持「角色：A、B」分节，或「名称（类别）」。"
-        )
+        bind_text(self.pasted_editor, '粘贴角色名 / 技能名 / 物品名等，每行一个；\n支持「角色：A、B」分节，或「名称（类别）」。', property='placeholderText')
         self.pasted_editor.hide()
         self.pasted_editor.setMaximumHeight(150)
         source_layout.addWidget(self.pasted_editor)
         wiki_row = QHBoxLayout()
         self.wiki_url = QLineEdit()
-        self.wiki_url.setPlaceholderText("输入 Wiki / 网页 URL（如 wiki.biligame.com/…）")
+        bind_text(self.wiki_url, '输入 Wiki / 网页 URL（如 wiki.biligame.com/…）', property='placeholderText')
         self.wiki_url.setClearButtonEnabled(True)
         self.wiki_url.returnPressed.connect(self.start_extraction)
         wiki_row.addWidget(self.wiki_url, 1)
@@ -296,8 +297,8 @@ class SmartGlossaryDialog(QWidget):
         self.copy_ai_prompt_button.clicked.connect(self._copy_ai_glossary_prompt)
         ai_header.addWidget(self.copy_ai_prompt_button)
         self.ai_check = SwitchControl("")
-        self.ai_check.setAccessibleName("AI 增强")
-        self.ai_check.setToolTip("使用 AI 增强（分类 / 去重 / 别名建议）")
+        bind_text(self.ai_check, 'AI 增强', property='accessibleName')
+        bind_text(self.ai_check, '使用 AI 增强（分类 / 去重 / 别名建议）', property='toolTip')
         ai_header.addWidget(self.ai_check)
         ai_card_layout.addLayout(ai_header)
         ai_pills = QHBoxLayout()
@@ -431,11 +432,8 @@ class SmartGlossaryDialog(QWidget):
             "wiki": "Wiki / 网页",
             "pasted": "粘贴资料",
         }
-        self.source_summary.setText(
-            f"{translate('已选择：', current_language())}"
-            f"{translate(titles.get(key, ''), current_language())}"
-        )
-        self.extract_button.setText(translate("开始提取", current_language()))
+        bind_text(self.source_summary, f"{translate('已选择：', current_language())}{translate(titles.get(key, ''), current_language())}")
+        bind_text(self.extract_button, translate('开始提取', current_language()))
 
     def _copy_ai_glossary_prompt(self):
         from twobyteasr.smart_glossary import build_ai_glossary_prompt
@@ -443,12 +441,9 @@ class SmartGlossaryDialog(QWidget):
         QApplication.clipboard().setText(build_ai_glossary_prompt(self.game_name))
         self._select_source_card("pasted")
         self._mode_key = "ai_tsv"
-        self.pasted_editor.setPlaceholderText(
-            "将 ChatGPT / DeepSeek / Gemini 返回的 TSV 粘贴到这里。\n"
-            "列顺序：标准词  分类  别名或常见错写"
-        )
-        self.source_summary.setText("已选择：AI 建词 TSV")
-        self.extract_button.setText("解析并预览")
+        bind_text(self.pasted_editor, '将 ChatGPT / DeepSeek / Gemini 返回的 TSV 粘贴到这里。\n列顺序：标准词  分类  别名或常见错写', property='placeholderText')
+        bind_text(self.source_summary, '已选择：AI 建词 TSV')
+        bind_text(self.extract_button, '解析并预览')
         self.pasted_editor.setFocus()
         self._toast("提示词已复制。将 AI 返回的 TSV 粘贴到此处后解析预览。", 2200)
 
@@ -493,20 +488,12 @@ class SmartGlossaryDialog(QWidget):
         label = self._source_subtitles.get("builtin")
         if label is not None:
             label.setText(subtitle)
-        self.builtin_hint.setText(
-            f"This game has {count} built-in reference terms"
-            if current_language() == "en" else f"该游戏已有 {count} 个内置参考词"
-        )
+        (bind_text(self.builtin_hint, f'This game has {count} built-in reference terms') if current_language() == 'en' else bind_text(self.builtin_hint, '该游戏已有 {value0} 个内置参考词', value0=count))
         self.builtin_hint.hide()
         if count:
-            self.registry_label.setText(
-                f"Built-in references matched · {count} reference terms"
-                if current_language() == "en" else f"已匹配内置参考 · {count} 条参考词"
-            )
+            (bind_text(self.registry_label, f'Built-in references matched · {count} reference terms') if current_language() == 'en' else bind_text(self.registry_label, '已匹配内置参考 · {value0} 条参考词', value0=count))
         else:
-            self.registry_label.setText(
-                translate("未找到该游戏的官方词库包", current_language())
-            )
+            bind_text(self.registry_label, translate('未找到该游戏的官方词库包', current_language()))
 
     def _refresh_ai_state(self):
         try:
@@ -521,9 +508,9 @@ class SmartGlossaryDialog(QWidget):
         self.ai_warn.setVisible(not has_key)
         self.ai_config_button.setVisible(not has_key)
         if has_key:
-            self.ai_status.setText("已配置，可增强")
+            bind_text(self.ai_status, '已配置，可增强')
         else:
-            self.ai_status.setText("尚未配置 AI 模型与密钥（未配置 API）")
+            bind_text(self.ai_status, '尚未配置 AI 模型与密钥（未配置 API）')
 
     def _goto_ai_config(self):
         self.owner.ai_panel.set_expanded(True)
@@ -553,7 +540,7 @@ class SmartGlossaryDialog(QWidget):
                 url = "https://" + url
             text = url
         ai_endpoint = self._ai_endpoint if self.ai_check.isEnabled() and self.ai_check.isChecked() else None
-        self.progress_badge.setText("正在提取…")
+        bind_text(self.progress_badge, '正在提取…')
         self.progress_badge.show()
         self.extract_button.setEnabled(False)
         self._worker = SmartGlossaryWorker(
@@ -610,13 +597,11 @@ class SmartGlossaryDialog(QWidget):
         from .studio_theme import apply_secondary_surface_theme
 
         apply_secondary_surface_theme(message)
-        message.setWindowTitle("AI 增强不可用")
+        bind_text(message, 'AI 增强不可用', property='windowTitle')
         message.setIcon(QMessageBox.Icon.Warning)
         message.setIconPixmap(_icon("fa5s.exclamation-triangle", AMBER).pixmap(QSize(40, 40)))
-        message.setText("AI 增强不可用")
-        message.setInformativeText(
-            "当前 API 密钥无效或未授权。\n基础建词仍可继续使用，结果已保留。"
-        )
+        bind_text(message, 'AI 增强不可用')
+        bind_text(message, '当前 API 密钥无效或未授权。\n基础建词仍可继续使用，结果已保留。', property='informativeText')
         continue_button = message.addButton(
             "继续无 AI 建词", QMessageBox.ButtonRole.AcceptRole
         )
@@ -636,7 +621,7 @@ class SmartGlossaryDialog(QWidget):
             pass  # 基础流程继续
         else:
             detail = f"错误码：{error.code}\nendpoint：{error.endpoint or '未记录'}\n{error.detail}"
-            QMessageBox.information(self, "AI 增强详情", detail)
+            QMessageBox.information(self, tr('AI 增强详情'), detail)
         return message
 
     # ------------------------------------------------------------ review
@@ -728,23 +713,9 @@ class SmartGlossaryDialog(QWidget):
                 else Qt.CheckState.Checked
             )
             if candidate.aliases:
-                item.setToolTip(
-                    ("Aliases: " if current_language() == "en" else "别名： ")
-                    + separator.join(candidate.aliases)
-                    + (
-                        " (AI suggestion; confirm it before adding a correction mapping)"
-                        if current_language() == "en" and candidate.status == STATUS_AI_SUGGESTED
-                        else "（AI 建议，确认后才会写入纠错映射）"
-                        if candidate.status == STATUS_AI_SUGGESTED
-                        else ""
-                    )
-                )
+                bind_text(item, ('Aliases: ' if current_language() == 'en' else '别名： ') + separator.join(candidate.aliases) + (' (AI suggestion; confirm it before adding a correction mapping)' if current_language() == 'en' and candidate.status == STATUS_AI_SUGGESTED else '（AI 建议，确认后才会写入纠错映射）' if candidate.status == STATUS_AI_SUGGESTED else ''), property='toolTip')
             self.candidate_list.addItem(item)
-        self.review_count.setText(
-            f"Found {len(self._candidates)} candidates ({self.candidate_list.count()} shown)"
-            if current_language() == "en"
-            else f"发现 {len(self._candidates)} 个候选（当前显示 {self.candidate_list.count()}）"
-        )
+        (bind_text(self.review_count, f'Found {len(self._candidates)} candidates ({self.candidate_list.count()} shown)') if current_language() == 'en' else bind_text(self.review_count, '发现 {value0} 个候选（当前显示 {value1}）', value0=len(self._candidates), value1=self.candidate_list.count()))
 
     def apply_review_filter(self, _index=0):
         self._render_candidates()
@@ -765,11 +736,7 @@ class SmartGlossaryDialog(QWidget):
             for i in range(self.candidate_list.count())
             if self.candidate_list.item(i).checkState() == Qt.CheckState.Checked
         )
-        self.add_button.setText(
-            f"Add {count} to library"
-            if current_language() == "en"
-            else f"添加 {count} 条到词库"
-        )
+        (bind_text(self.add_button, f'Add {count} to library') if current_language() == 'en' else bind_text(self.add_button, '添加 {value0} 条到词库', value0=count))
         self.add_button.setEnabled(count > 0)
 
     def _back_to_sources(self):

@@ -43,6 +43,8 @@ from twobyteasr.ui_theme import (
     MUTED,
 )
 
+from .i18n import bind_text
+
 TRACK = "#e8e2d8"
 
 _CATEGORY_LABELS = {
@@ -193,7 +195,7 @@ class ThemedCheckBox(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(20, 20)
-        self.setAccessibleName("选择")
+        bind_text(self, '选择', property='accessibleName')
 
     def paintEvent(self, _event):
         from twobyteasr.theme_manager import theme_key

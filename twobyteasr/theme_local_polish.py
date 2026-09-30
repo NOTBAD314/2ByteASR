@@ -5,6 +5,10 @@ import json
 import re
 from html.parser import HTMLParser
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 MARKER = '/* 2byte-local-type-finish-v1 */'
 
 
@@ -86,14 +90,14 @@ def open_polish_dialog(page):
     cue=design_cue(page.project,page.selected_cue_id)
     theme=page.project.style_recipes.get(cue.style_id,{}).get('webTheme') if cue else None
     if not theme:return
-    dialog=QDialog(page);dialog.setWindowTitle('本地精修文字');layout=QVBoxLayout(dialog)
+    dialog=QDialog(page);bind_text(dialog, '本地精修文字', property='windowTitle');layout=QVBoxLayout(dialog)
     notice=QLabel('保留当前结构与正文，生成可撤销的本地修订。\n校验通过后自动应用；原稿与修改记录一起保存。')
     notice.setWordWrap(True);layout.addWidget(notice)
     boxes=[]
     for text in ('正文保持水平（去除静态倾斜）','银白金属字面（亮边、厚度与字距）','平稳入场（收敛回弹）'):
         box=QCheckBox(text);box.setChecked(True);layout.addWidget(box);boxes.append(box)
     buttons=QDialogButtonBox(QDialogButtonBox.Ok|QDialogButtonBox.Cancel)
-    buttons.button(QDialogButtonBox.Ok).setText('校验并应用精修')
+    bind_text(buttons.button(QDialogButtonBox.Ok), '校验并应用精修')
     buttons.accepted.connect(dialog.accept);buttons.rejected.connect(dialog.reject);layout.addWidget(buttons)
     apply_secondary_surface_theme(dialog)
     if not dialog.exec():return
@@ -106,4 +110,4 @@ def open_polish_dialog(page):
         for name,value in [('original',theme),('revised',revised),('receipt',receipt)]:
             (folder/(name+'.json')).write_text(json.dumps(value,ensure_ascii=False,indent=2),'utf8')
     except Exception as exc:
-        page._show_studio_hint('本地精修未应用，原稿保留：'+str(exc))
+        page._show_studio_hint(tr('本地精修未应用，原稿保留：{value0}', value0=str(exc)))

@@ -4,17 +4,21 @@ from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QLineEdit,QComboBox,QListWidget,
     QListWidgetItem,QListView,QPushButton,QCheckBox,QInputDialog,QMessageBox,QLabel)
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class TemplatePicker(QDialog):
     def __init__(self,library,settings,parent=None,*,local=False,has_frame=False):
         super().__init__(parent)
         self.library,self.settings=library,settings
         self.selected=None
-        self.setWindowTitle('封面模板')
+        bind_text(self, '封面模板', property='windowTitle')
         self.resize(830,570)
         layout=QVBoxLayout(self)
         top=QHBoxLayout()
-        self.search=QLineEdit();self.search.setPlaceholderText('搜索主播、系列或模板名称')
+        self.search=QLineEdit();bind_text(self.search, '搜索主播、系列或模板名称', property='placeholderText')
         self.filter=QComboBox();self.filter.addItems(['最近使用','收藏','全部模板'])
         top.addWidget(self.search,1);top.addWidget(self.filter);layout.addLayout(top)
         self.cards=QListWidget();self.cards.setViewMode(QListView.IconMode)
@@ -31,7 +35,7 @@ class TemplatePicker(QDialog):
         layout.addLayout(tools)
         self.replace=QCheckBox('换入本次 Studio 冻结帧（保留模板构图）');self.replace.setChecked(True)
         if local:
-            self.replace.setText('使用当前视频帧作为底图（保留模板标题和贴图）')
+            bind_text(self.replace, '使用当前视频帧作为底图（保留模板标题和贴图）')
             self.replace.setChecked(has_frame and str(settings.value('cover/use_current_frame','true')).lower() not in ('false','0'))
             self.replace.setVisible(has_frame)
             self.replace.toggled.connect(lambda value:settings.setValue('cover/use_current_frame',value))
@@ -74,7 +78,7 @@ class TemplatePicker(QDialog):
     def rename(self):
         entry=self.current()
         if not entry:return
-        name,ok=QInputDialog.getText(self,'重命名模板','名称',text=entry['name'])
+        name,ok=QInputDialog.getText(self,tr('重命名模板'),tr('名称'),text=entry['name'])
         if ok and name.strip():entry['name']=name.strip();self.library.metadata(entry);self.refresh()
 
     def duplicate(self):
@@ -83,7 +87,7 @@ class TemplatePicker(QDialog):
 
     def delete(self):
         entry=self.current()
-        if entry and QMessageBox.question(self,'删除模板','从模板库移除“'+entry['name']+'”？旧版本仍留在本机。')==QMessageBox.Yes:
+        if entry and QMessageBox.question(self,tr('删除模板'),tr('从模板库移除“{value0}”？旧版本仍留在本机。', value0=entry['name']))==QMessageBox.Yes:
             entry['deleted']=True;self.library.metadata(entry);self.refresh()
 
     def use(self,*_):

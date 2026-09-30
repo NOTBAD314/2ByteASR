@@ -56,6 +56,10 @@ from .ui_theme import (
 )
 from .ui_widgets import AnimatedButton
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 def _sheet_theme():
     """Theme tokens for on-demand sheets/toasts created outside the QSS pipeline."""
@@ -152,11 +156,7 @@ class TermGameListRow(QFrame):
     ):
         self.name_label.setText(name)
         self.name_label.setToolTip(name)
-        self.count_label.setText(
-            f"{count} confirmed · {reference_count} references"
-            if current_language() == "en"
-            else f"{count} 已确认 · {reference_count} 参考"
-        )
+        (bind_text(self.count_label, f'{count} confirmed · {reference_count} references') if current_language() == 'en' else bind_text(self.count_label, '{value0} 已确认 · {value1} 参考', value0=count, value1=reference_count))
 
     def set_selected(self, selected: bool):
         self.setProperty("selected", bool(selected))
@@ -624,17 +624,12 @@ class TermLibraryDialog(QWidget):
         self.help_button = AnimatedButton("?")
         self.help_button.setObjectName("flat")
         self.help_button.setFixedSize(30, 30)
-        self.help_button.setToolTip(
-            "已确认/学习映射会参与纠错；内置词库只提供弱候选，不会仅凭名字相似强制改字。"
-        )
+        bind_text(self.help_button, '已确认/学习映射会参与纠错；内置词库只提供弱候选，不会仅凭名字相似强制改字。', property='toolTip')
         self.help_button.clicked.connect(
             lambda: QMessageBox.information(
                 self,
-                "术语库说明",
-                "已确认/学习映射会参与纠错；内置词库只提供弱候选，"
-                "不会仅凭名字相似强制改字。\n\n"
-                "专名 → 专名：拼写候选，只有读音和上下文支持时才修正；\n"
-                "常见错词 → 正确词：保存明确纠错关系。",
+                tr('术语库说明'),
+                tr('已确认/学习映射会参与纠错；内置词库只提供弱候选，不会仅凭名字相似强制改字。\n\n专名 → 专名：拼写候选，只有读音和上下文支持时才修正；\n常见错词 → 正确词：保存明确纠错关系。'),
             )
         )
         heading.addWidget(self.help_button)
@@ -642,7 +637,7 @@ class TermLibraryDialog(QWidget):
         self.search_toggle.setObjectName("flat")
         self.search_toggle.setIcon(_icon("fa5s.search"))
         self.search_toggle.setFixedSize(30, 30)
-        self.search_toggle.setToolTip("搜索术语")
+        bind_text(self.search_toggle, '搜索术语', property='toolTip')
         self.search_toggle.clicked.connect(self._toggle_search)
         heading.addWidget(self.search_toggle)
         layout.addLayout(heading)
@@ -662,19 +657,19 @@ class TermLibraryDialog(QWidget):
         self.content_type.setMaximumWidth(180)  # soft cap; allow CN text to breathe
         toolbar.addWidget(self.content_type)
         self.game_input = QLineEdit()
-        self.game_input.setPlaceholderText("输入游戏 / 内容名称")
+        bind_text(self.game_input, '输入游戏 / 内容名称', property='placeholderText')
         self.game_input.returnPressed.connect(self.create_game)
         toolbar.addWidget(self.game_input, 1)
         self.add_game_button = AnimatedButton("")
         self.add_game_button.setObjectName("outline")
         self.add_game_button.setIcon(_icon("fa5s.plus", GREEN))
-        self.add_game_button.setToolTip("创建该游戏 / 内容的术语库")
+        bind_text(self.add_game_button, '创建该游戏 / 内容的术语库', property='toolTip')
         self.add_game_button.clicked.connect(self.create_game)
         toolbar.addWidget(self.add_game_button)
         layout.addLayout(toolbar)
         # 术语搜索：常显（统一主列表的搜索+筛选入口）
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索术语、错词、正确写法或来源…")
+        bind_text(self.search, '搜索术语、错词、正确写法或来源…', property='placeholderText')
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.apply_filter)
         layout.addWidget(self.search)
@@ -701,19 +696,19 @@ class TermLibraryDialog(QWidget):
         self.sidebar_new_button = AnimatedButton("新建")
         self.sidebar_new_button.setObjectName("flat")
         self.sidebar_new_button.setIcon(_icon("fa5s.plus", GREEN))
-        self.sidebar_new_button.setToolTip("新建游戏 / 内容词库")
+        bind_text(self.sidebar_new_button, '新建游戏 / 内容词库', property='toolTip')
         self.sidebar_new_button.clicked.connect(self._focus_new_game)
         sidebar_head.addWidget(self.sidebar_new_button)
         self.sidebar_search_button = AnimatedButton("")
         self.sidebar_search_button.setObjectName("flat")
         self.sidebar_search_button.setIcon(_icon("fa5s.search", MUTED))
         self.sidebar_search_button.setFixedSize(28, 28)
-        self.sidebar_search_button.setToolTip("搜索我的词库")
+        bind_text(self.sidebar_search_button, '搜索我的词库', property='toolTip')
         self.sidebar_search_button.clicked.connect(self._toggle_game_search)
         sidebar_head.addWidget(self.sidebar_search_button)
         sidebar_layout.addLayout(sidebar_head)
         self.game_search = QLineEdit()
-        self.game_search.setPlaceholderText("搜索游戏…")
+        bind_text(self.game_search, '搜索游戏…', property='placeholderText')
         self.game_search.setClearButtonEnabled(True)
         self.game_search.hide()
         self.game_search.textChanged.connect(self._filter_games)
@@ -749,7 +744,7 @@ class TermLibraryDialog(QWidget):
         selected_row.addWidget(self.selected_title, 1)
         self.selected_stats = QLabel()
         self.selected_stats.setObjectName("termLibraryBadge")
-        self.selected_stats.setText(translate("尚未选择", current_language()))
+        bind_text(self.selected_stats, translate('尚未选择', current_language()))
         selected_row.addWidget(self.selected_stats)
         self.official_stats = QLabel("0 条参考")
         self.official_stats.setObjectName("statusBadgeMuted")
@@ -759,7 +754,7 @@ class TermLibraryDialog(QWidget):
         self.delete_game_button.setIcon(
             qta.icon("fa5s.trash-alt", color="#8a5a4c", color_disabled="#8a5a4c")
         )
-        self.delete_game_button.setToolTip("删除当前游戏及其术语")
+        bind_text(self.delete_game_button, '删除当前游戏及其术语', property='toolTip')
         self.delete_game_button.setEnabled(False)
         self.delete_game_button.setFixedSize(30, 30)
         self.delete_game_button.clicked.connect(self.delete_current_game)
@@ -778,7 +773,7 @@ class TermLibraryDialog(QWidget):
         quick_add_row = QHBoxLayout()
         quick_add_row.setSpacing(7)
         self.term_editor = QLineEdit()
-        self.term_editor.setPlaceholderText("专名，或 错词 → 正确词")
+        bind_text(self.term_editor, '专名，或 错词 → 正确词', property='placeholderText')
         self.term_editor.returnPressed.connect(self.add_single_term)
         quick_add_row.addWidget(self.term_editor, 1)
         self.term_category = FramelessPopupCombo()
@@ -811,7 +806,7 @@ class TermLibraryDialog(QWidget):
         ai_row = QHBoxLayout()
         ai_row.setSpacing(7)
         self.ai_service_combo = FramelessPopupCombo()
-        self.ai_service_combo.setToolTip("使用哪个 AI 执行本次检索整理（复用已配置的登录/密钥，不改动全局设置）")
+        bind_text(self.ai_service_combo, '使用哪个 AI 执行本次检索整理（复用已配置的登录/密钥，不改动全局设置）', property='toolTip')
         self.ai_service_combo.setMaximumWidth(170)
         self.ai_service_combo.currentIndexChanged.connect(self._on_ai_service_changed)
         ai_row.addWidget(self.ai_service_combo)
@@ -823,15 +818,13 @@ class TermLibraryDialog(QWidget):
         self.ai_full_button = AnimatedButton("完整建库…")
         self.ai_full_button.setObjectName("outline")
         self.ai_full_button.setIcon(_icon("fa5s.book-open", GREEN))
-        self.ai_full_button.setToolTip(
-            "清单式补全：检索官方目录页 → 程序提取名称 → 分批整理 → 社区用语补搜；适合空白/大缺口词库"
-        )
+        bind_text(self.ai_full_button, '清单式补全：检索官方目录页 → 程序提取名称 → 分批整理 → 社区用语补搜；适合空白/大缺口词库', property='toolTip')
         self.ai_full_button.clicked.connect(lambda: self._start_ai_update("full"))
         ai_row.addWidget(self.ai_full_button)
         self.ai_update_button = AnimatedButton("联网更新当前词库")
         self.ai_update_button.setObjectName("primary")
         self.ai_update_button.setIcon(_icon("fa5s.globe", SURFACE))
-        self.ai_update_button.setToolTip("版本增量：检索最近版本新增与高频术语（单轮，适合已建库词库）")
+        bind_text(self.ai_update_button, '版本增量：检索最近版本新增与高频术语（单轮，适合已建库词库）', property='toolTip')
         self.ai_update_button.clicked.connect(lambda: self._start_ai_update("incremental"))
         ai_row.addWidget(self.ai_update_button)
         self.ai_batch_button = AnimatedButton("批量更新…")
@@ -929,12 +922,12 @@ class TermLibraryDialog(QWidget):
         learning_actions.addWidget(self.learning_list, 1)
         self.learning_accept_project = AnimatedButton("加入项目词库")
         self.learning_accept_project.setObjectName("outline")
-        self.learning_accept_project.setToolTip("批量接受所选建议并加入当前项目关联词库")
+        bind_text(self.learning_accept_project, '批量接受所选建议并加入当前项目关联词库', property='toolTip')
         self.learning_accept_project.clicked.connect(lambda: self._accept_learning_suggestions("project"))
         learning_actions.addWidget(self.learning_accept_project)
         self.learning_accept_profile = AnimatedButton("加入 Profile 词库")
         self.learning_accept_profile.setObjectName("outline")
-        self.learning_accept_profile.setToolTip("批量接受所选建议并加入当前 Profile 使用的词库")
+        bind_text(self.learning_accept_profile, '批量接受所选建议并加入当前 Profile 使用的词库', property='toolTip')
         self.learning_accept_profile.clicked.connect(lambda: self._accept_learning_suggestions("profile"))
         learning_actions.addWidget(self.learning_accept_profile)
         self.learning_ignore = AnimatedButton("忽略")
@@ -1075,11 +1068,7 @@ class TermLibraryDialog(QWidget):
 
         for game_name in games:
             self.add_game_item(game_name)
-        self.library_badge.setText(
-            f"{self.game_list.count()} games"
-            if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
+        (bind_text(self.library_badge, f'{self.game_list.count()} games') if current_language() == 'en' else bind_text(self.library_badge, '{value0} 个游戏', value0=self.game_list.count()))
 
     def _close_hosted(self):
         if self.page_mode:
@@ -1377,9 +1366,9 @@ class TermLibraryDialog(QWidget):
         if existing_categories != desired_categories:
             self.filter_category.blockSignals(True)
             self.filter_category.clear()
-            self.filter_category.addItem("全部分类", "")
+            self.filter_category.addItem(tr("全部分类"), "")
             for category in categories:
-                self.filter_category.addItem(category, category)
+                self.filter_category.addItem(tr(category), category)
             category_index = self.filter_category.findData(current_category)
             self.filter_category.setCurrentIndex(max(0, category_index))
             self.filter_category.blockSignals(False)
@@ -1420,8 +1409,8 @@ class TermLibraryDialog(QWidget):
         # 空态区分：完全没词 vs 筛选后没词
         self.listing_empty.setVisible(not has_rows)
         if rows:
-            self.listing_empty_title.setText("没有符合筛选条件的词条")
-            self.listing_empty_label.setText("调整搜索词或筛选条件，即可看到全部词条。")
+            bind_text(self.listing_empty_title, '没有符合筛选条件的词条')
+            bind_text(self.listing_empty_label, '调整搜索词或筛选条件，即可看到全部词条。')
             for button in (
                 getattr(self, "listing_empty_build", None),
                 getattr(self, "listing_empty_import", None),
@@ -1430,8 +1419,8 @@ class TermLibraryDialog(QWidget):
                 if button is not None:
                     button.hide()
         else:
-            self.listing_empty_title.setText("让识别更懂你的游戏")
-            self.listing_empty_label.setText("加入角色名、地点和专有词，可以减少同音词误识别。")
+            bind_text(self.listing_empty_title, '让识别更懂你的游戏')
+            bind_text(self.listing_empty_label, '加入角色名、地点和专有词，可以减少同音词误识别。')
             for button in (
                 getattr(self, "listing_empty_build", None),
                 getattr(self, "listing_empty_import", None),
@@ -1484,9 +1473,9 @@ class TermLibraryDialog(QWidget):
             if projects:
                 tooltip.append("来源工程：" + "、".join(projects[-3:]))
             tooltip.extend(contexts[-3:])
-            item.setToolTip("\n".join(tooltip) or f"来源：{origin_label}")
+            bind_text(item, '\n'.join(tooltip) or f'来源：{origin_label}', property='toolTip')
             self.learning_list.addItem(item)
-        self.learning_count.setText(f"{len(pending)} 条待学习")
+        bind_text(self.learning_count, '{value0} 条待学习', value0=len(pending))
         self.learning_panel.setVisible(bool(pending))
         if pending:
             self.learning_list.selectAll()
@@ -1635,11 +1624,7 @@ class TermLibraryDialog(QWidget):
             if game_name
             else ""
         )
-        self.selected_title.setText(
-            f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}"
-            if game_name
-            else translate("请选择游戏 / 内容", current_language())
-        )
+        (bind_text(self.selected_title, f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}") if game_name else bind_text(self.selected_title, translate('请选择游戏 / 内容', current_language())))
         # P0-5: MUST profile real timings for "点击 原神 → 650 条首次显示".
         # Segments (as requested): click handler, disk read, JSON parse (if any inside legacy), library lookup,
         # model reset (state), row creation (model list), style/polish (delegate paint), first paint.
@@ -1694,24 +1679,8 @@ class TermLibraryDialog(QWidget):
         if GUI_PROFILE_ENABLED:
             print(f"[perf] Term row creation (model set) ~{int((t_row1-t_row0)*1000)}ms")
         stats = self._term_stats()
-        self.selected_stats.setText(
-            (
-                f"{stats['confirmed']} confirmed"
-                if current_language() == "en"
-                else f"{stats['confirmed']} 条已确认"
-            ) if game_name else translate("尚未选择", current_language())
-        )
-        self.official_stats.setText(
-            (
-                f"{stats['reference']} references"
-                + (f" · {stats['hidden']} hidden" if stats["hidden"] else "")
-                if current_language() == "en"
-                else f"{stats['reference']} 条参考"
-                + (f" · {stats['hidden']} 已隐藏" if stats["hidden"] else "")
-            )
-            if game_name
-            else translate("0 条参考", current_language())
-        )
+        ((bind_text(self.selected_stats, f"{stats['confirmed']} confirmed") if current_language() == 'en' else bind_text(self.selected_stats, '{value0} 条已确认', value0=stats['confirmed'])) if game_name else bind_text(self.selected_stats, translate('尚未选择', current_language())))
+        ((bind_text(self.official_stats, f"{stats['reference']} references" + (f" · {stats['hidden']} hidden" if stats['hidden'] else '')) if current_language() == 'en' else bind_text(self.official_stats, '{value0} 条参考{value1}', value0=stats['reference'], value1=f" · {stats['hidden']}tr(' 已隐藏')" if stats['hidden'] else '')) if game_name else bind_text(self.official_stats, translate('0 条参考', current_language())))
         # Schedule the viewport paint without entering a nested event loop from
         # a selection handler.
         try:
@@ -1756,28 +1725,15 @@ class TermLibraryDialog(QWidget):
         self._refresh_ai_update_buttons()
         is_current = enabled and self._current_game_in_batch()
         self.use_game.setEnabled(enabled and not is_current)
-        self.use_game.setText(
-            ("✓ Used in this batch" if is_current else "Use in this batch")
-            if current_language() == "en"
-            else ("✓ 已用于本批字幕" if is_current else "用于本批字幕")
-        )
+        ((bind_text(self.use_game, '✓ Used in this batch') if is_current else bind_text(self.use_game, 'Use in this batch')) if current_language() == 'en' else (bind_text(self.use_game, '✓ 已用于本批字幕') if is_current else bind_text(self.use_game, '用于本批字幕')))
         # 删除游戏只对非保护游戏可用（C7 与删除术语分离）
         protected = self._game_identity(game_name) in self.protected_game_ids
         self.delete_game_button.setEnabled(enabled and not protected)
         self.delete_game_button.setIcon(
             qta.icon("fa5s.trash-alt", color="#8a5a4c", color_disabled="#8a5a4c")
         )
-        self.delete_game_button.setToolTip(
-            translate(
-                "内置/受保护游戏不可删除"
-                if protected else "删除当前游戏及其术语",
-                current_language(),
-            )
-        )
-        self.library_badge.setText(
-            f"{self.game_list.count()} games" if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
+        bind_text(self.delete_game_button, translate('内置/受保护游戏不可删除' if protected else '删除当前游戏及其术语', current_language()), property='toolTip')
+        (bind_text(self.library_badge, f'{self.game_list.count()} games') if current_language() == 'en' else bind_text(self.library_badge, '{value0} 个游戏', value0=self.game_list.count()))
         # 游戏搜索仅在列表较多时出现（C5 搜索降级）
         self.game_search.setVisible(self.game_list.count() > 8)
         self._refresh_game_item_counts()
@@ -1790,18 +1746,12 @@ class TermLibraryDialog(QWidget):
         reference_rows = by_status.get("reference", [])
         hidden_rows = by_status.get("hidden", [])
         selected = len(confirmed_rows) + len(reference_rows) + len(hidden_rows)
-        self.remove_terms.setText(
-            (f"Delete selected terms ({selected})" if selected else "Delete selected terms")
-            if current_language() == "en"
-            else (f"删除所选术语（{selected}）" if selected else "删除所选术语")
-        )
+        ((bind_text(self.remove_terms, f'Delete selected terms ({selected})') if selected else bind_text(self.remove_terms, 'Delete selected terms')) if current_language() == 'en' else (bind_text(self.remove_terms, '删除所选术语（{value0}）', value0=selected) if selected else bind_text(self.remove_terms, '删除所选术语')))
         self.remove_terms.setEnabled(bool(confirmed_rows))
         if hasattr(self, "bulk_confirm"):
             self.bulk_confirm.setEnabled(bool(reference_rows))
         if hasattr(self, "bulk_hide"):
-            self.bulk_hide.setText(
-                "恢复所选" if hidden_rows and not reference_rows else "隐藏所选"
-            )
+            (bind_text(self.bulk_hide, '恢复所选') if hidden_rows and (not reference_rows) else bind_text(self.bulk_hide, '隐藏所选'))
             self.bulk_hide.setEnabled(bool(reference_rows or hidden_rows))
 
     # ------------------------------------------------------------ 交互
@@ -1821,10 +1771,7 @@ class TermLibraryDialog(QWidget):
             getattr(self.legacy, "learned_content_type", lambda _name: "game")(game_name)
             if game_name else ""
         )
-        self.selected_title.setText(
-            f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}"
-            if game_name else translate("请选择游戏 / 内容", current_language())
-        )
+        (bind_text(self.selected_title, f"{game_name}  ·  {type_labels.get(selected_type, translate('其它内容', current_language()))}") if game_name else bind_text(self.selected_title, translate('请选择游戏 / 内容', current_language())))
         # Use cached counts if available for instant badge
         mcount = len(self._mappings_cache.get(game_name, [])) if game_name else 0
         cached_builtin = self._builtin_cache.get(game_name)
@@ -1834,17 +1781,9 @@ class TermLibraryDialog(QWidget):
             else 0
         )
         if game_name:
-            self.selected_stats.setText(
-                (
-                    f"{mcount} confirmed"
-                    if current_language() == "en"
-                    else f"{mcount} 条已确认"
-                )
-                if mcount or bcount
-                else translate("加载中…", current_language())
-            )
+            ((bind_text(self.selected_stats, f'{mcount} confirmed') if current_language() == 'en' else bind_text(self.selected_stats, '{value0} 条已确认', value0=mcount)) if mcount or bcount else bind_text(self.selected_stats, translate('加载中…', current_language())))
         else:
-            self.selected_stats.setText(translate("尚未选择", current_language()))
+            bind_text(self.selected_stats, translate('尚未选择', current_language()))
         # Defer the real table + builtin list population to next tick for instant switch feel.
         # P0-5: record click->handler time here (select_game is the click handler for sidebar).
         import time as _t
@@ -1860,11 +1799,7 @@ class TermLibraryDialog(QWidget):
         self.refresh_learned()
         if self.state["game"]:
             stats = self._term_stats()
-            self.selected_stats.setText(
-                f"{stats['confirmed']} confirmed"
-                if current_language() == "en"
-                else f"{stats['confirmed']} 条已确认"
-            )
+            (bind_text(self.selected_stats, f"{stats['confirmed']} confirmed") if current_language() == 'en' else bind_text(self.selected_stats, '{value0} 条已确认', value0=stats['confirmed']))
 
     def _toggle_search(self):
         self.search.setVisible(True)
@@ -1881,16 +1816,8 @@ class TermLibraryDialog(QWidget):
         )
         self.add_game_item(game_name, select=True)
         self.game_input.clear()
-        self.library_badge.setText(
-            f"{self.game_list.count()} games"
-            if current_language() == "en"
-            else f"{self.game_list.count()} 个游戏"
-        )
-        self.owner.term_hint.setText(
-            f"Created the {game_name} term library"
-            if current_language() == "en"
-            else f"已创建《{game_name}》术语库"
-        )
+        (bind_text(self.library_badge, f'{self.game_list.count()} games') if current_language() == 'en' else bind_text(self.library_badge, '{value0} 个游戏', value0=self.game_list.count()))
+        (bind_text(self.owner.term_hint, f'Created the {game_name} term library') if current_language() == 'en' else bind_text(self.owner.term_hint, '已创建《{value0}》术语库', value0=game_name))
 
     def delete_current_game(self):
         game_name = self.state["game"]
@@ -1923,7 +1850,7 @@ class TermLibraryDialog(QWidget):
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)
 
-        q = QLabel(f"要从术语库中删除《{game_name}》以及它的术语吗？\n内置词库文件不会被修改。")
+        q = bind_text(QLabel(), '要从术语库中删除《{game_name}》以及它的术语吗？\n内置词库文件不会被修改。', game_name=game_name)
         q.setWordWrap(True)
         q.setStyleSheet("font-weight:600;")
         lay.addWidget(q)
@@ -1998,15 +1925,7 @@ class TermLibraryDialog(QWidget):
                 self.game_list.setCurrentRow(0)
             else:
                 self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Deleted {game_name} and its terms"
-                if current_language() == "en"
-                else (
-                    f"已删除《{game_name}》及其术语"
-                    if learned_deleted or profile_hidden
-                    else f"《{game_name}》没有可删除的用户术语"
-                )
-            )
+            (bind_text(self.owner.term_hint, f'Deleted {game_name} and its terms') if current_language() == 'en' else (bind_text(self.owner.term_hint, '已删除《{value0}》及其术语', value0=game_name) if learned_deleted or profile_hidden else bind_text(self.owner.term_hint, '《{value0}》没有可删除的用户术语', value0=game_name)))
 
         def _cancel():
             _cleanup()
@@ -2044,11 +1963,7 @@ class TermLibraryDialog(QWidget):
                 self.state["game"] = game_name
                 self.add_game_item(game_name, select=True)
             self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Added term: {target} ({game_name})"
-                if current_language() == "en"
-                else f"已添加术语：{target}（《{game_name}》）"
-            )
+            (bind_text(self.owner.term_hint, f'Added term: {target} ({game_name})') if current_language() == 'en' else bind_text(self.owner.term_hint, '已添加术语：{value0}（《{value1}》）', value0=target, value1=game_name))
         else:
             # Replace native info with a small warm in-app toast sheet.
             self._show_toast(f"添加术语失败：该术语已存在或内容为空。")
@@ -2118,7 +2033,7 @@ class TermLibraryDialog(QWidget):
         form.setSpacing(6)
 
         term_edit = QLineEdit(current)
-        term_edit.setPlaceholderText("专名，或 错词 → 正确词")
+        bind_text(term_edit, '专名，或 错词 → 正确词', property='placeholderText')
         form.addRow("术语 / 错词 → 正确词", term_edit)
 
         cat = QComboBox()
@@ -2191,7 +2106,7 @@ class TermLibraryDialog(QWidget):
                     added_by_this_edit.add(key)
             if not ok:
                 # keep simple; surface via owner hint
-                self.owner.term_hint.setText("修改后的术语已存在或内容为空")
+                bind_text(self.owner.term_hint, '修改后的术语已存在或内容为空')
                 return
             self.legacy.delete_learned_mappings(game_name, [(source, target)])
             _cleanup()
@@ -2242,7 +2157,7 @@ class TermLibraryDialog(QWidget):
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(10)
 
-        q = QLabel(f"确定删除「{label}」吗？")
+        q = bind_text(QLabel(), '确定删除「{label}」吗？', label=label)
         q.setWordWrap(True)
         q.setStyleSheet("font-weight:600;")
         lay.addWidget(q)
@@ -2397,7 +2312,7 @@ class TermLibraryDialog(QWidget):
         lay.setContentsMargins(16, 14, 16, 14)
         lay.setSpacing(8)
 
-        title = QLabel(f"批量导入术语｜{game_name}")
+        title = bind_text(QLabel(), '批量导入术语｜{game_name}', game_name=game_name)
         title.setStyleSheet("font-weight:700; font-size:14px; color:#292a27;")
         lay.addWidget(title)
 
@@ -2407,7 +2322,7 @@ class TermLibraryDialog(QWidget):
         lay.addWidget(hint)
 
         editor = QPlainTextEdit()
-        editor.setPlaceholderText("芙宁娜\n水神 → 芙宁娜\n星见雅")
+        bind_text(editor, '芙宁娜\n水神 → 芙宁娜\n星见雅', property='placeholderText')
         lay.addWidget(editor, 1)
 
         row = QHBoxLayout()
@@ -2460,11 +2375,7 @@ class TermLibraryDialog(QWidget):
                     added += 1
             _cleanup()
             self.refresh_current_game()
-            self.owner.term_hint.setText(
-                f"Imported {added} terms into {game_name}"
-                if current_language() == "en"
-                else f"已批量导入 {added} 条术语到《{game_name}》"
-            )
+            (bind_text(self.owner.term_hint, f'Imported {added} terms into {game_name}') if current_language() == 'en' else bind_text(self.owner.term_hint, '已批量导入 {value0} 条术语到《{value1}》', value0=added, value1=game_name))
 
         def _cancel():
             _cleanup()
@@ -2488,11 +2399,7 @@ class TermLibraryDialog(QWidget):
         self.owner.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
         self.owner.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled
         self.owner._save_glossary_settings()
-        self.owner.term_hint.setText(
-            f"This batch will use the {game_name} term library"
-            if current_language() == "en"
-            else f"本批字幕将使用《{game_name}》术语库"
-        )
+        (bind_text(self.owner.term_hint, f'This batch will use the {game_name} term library') if current_language() == 'en' else bind_text(self.owner.term_hint, '本批字幕将使用《{value0}》术语库', value0=game_name))
         self.refresh_current_game()
 
     def _current_game_in_batch(self) -> bool:
@@ -2506,19 +2413,11 @@ class TermLibraryDialog(QWidget):
         enabled_ids = self.owner._enabled_glossary_ids()
         in_batch = self._current_game_in_batch()
         if in_batch:
-            self.batch_status.setText(
-                translate("当前词库已用于本批", current_language())
-            )
-            self.batch_toggle.setText(
-                translate("从本批移除", current_language())
-            )
+            bind_text(self.batch_status, translate('当前词库已用于本批', current_language()))
+            bind_text(self.batch_toggle, translate('从本批移除', current_language()))
         else:
-            self.batch_status.setText(
-                f"{len(enabled_ids)} term libraries enabled for this batch"
-                if current_language() == "en"
-                else f"本批已启用 {len(enabled_ids)} 个词库"
-            )
-            self.batch_toggle.setText(translate("加入本批", current_language()))
+            (bind_text(self.batch_status, f'{len(enabled_ids)} term libraries enabled for this batch') if current_language() == 'en' else bind_text(self.batch_status, '本批已启用 {value0} 个词库', value0=len(enabled_ids)))
+            bind_text(self.batch_toggle, translate('加入本批', current_language()))
         self.batch_toggle.setEnabled(bool(self.state["game"]))
 
     def toggle_current_game_in_batch(self):
@@ -2531,18 +2430,10 @@ class TermLibraryDialog(QWidget):
         enabled = list(self.owner._enabled_glossary_ids())
         if identity in enabled:
             enabled = [item for item in enabled if item != identity]
-            self.owner.term_hint.setText(
-                f"Removed {game_name} from this batch"
-                if current_language() == "en"
-                else f"已从本批移除《{game_name}》"
-            )
+            (bind_text(self.owner.term_hint, f'Removed {game_name} from this batch') if current_language() == 'en' else bind_text(self.owner.term_hint, '已从本批移除《{value0}》', value0=game_name))
         else:
             enabled.append(identity)
-            self.owner.term_hint.setText(
-                f"Added {game_name} to this batch"
-                if current_language() == "en"
-                else f"已将《{game_name}》加入本批"
-            )
+            (bind_text(self.owner.term_hint, f'Added {game_name} to this batch') if current_language() == 'en' else bind_text(self.owner.term_hint, '已将《{value0}》加入本批', value0=game_name))
         self.owner.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
         self.owner.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled
         self.owner._save_glossary_settings()
@@ -2569,7 +2460,7 @@ class TermLibraryDialog(QWidget):
             # Fallback path (tests/capture): wrap
             from twobyteasr.main_ui_dialogs import SpringDialog
             host = SpringDialog(self)
-            host.setWindowTitle(f"智能建词｜{game_name}")
+            bind_text(host, '智能建词｜{game_name}', property='windowTitle', game_name=game_name)
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(content, 1)
@@ -2582,6 +2473,7 @@ class TermLibraryDialog(QWidget):
     def _refresh_ai_choices(self):
         """填充 AI 服务/模型选择器：跟随全局 + 各已配置服务（复用现有凭证）。"""
         from .glossary_skill_ui import list_ai_services
+        from .i18n_widgets import add_combo_item
 
         settings = self.legacy.RUNTIME_SETTINGS
         services = list_ai_services(settings)
@@ -2590,12 +2482,12 @@ class TermLibraryDialog(QWidget):
         self.ai_service_combo.clear()
         self.ai_service_combo.addItem("跟随全局校对 AI", "")
         for service in services:
-            label = service["label"]
+            label = tr(service["label"])
             if not service["ready"]:
-                label += "（未配置）"
+                label = tr("{service}（未配置）", service=label)
             elif not service["search"]:
-                label += "（无联网）"
-            self.ai_service_combo.addItem(label, service["service"])
+                label = tr("{service}（无联网）", service=label)
+            add_combo_item(self.ai_service_combo, label, service["service"])
         self.ai_service_combo.blockSignals(False)
         if current_service:
             index = self.ai_service_combo.findData(current_service)
@@ -2633,13 +2525,11 @@ class TermLibraryDialog(QWidget):
 
         capability = detect_search_capability(self._ai_update_settings())
         if capability["provider_search"]:
-            self.ai_capability_label.setText("● 支持联网检索")
+            bind_text(self.ai_capability_label, '● 支持联网检索')
             self.ai_capability_label.setToolTip(capability["reason"])
         else:
-            self.ai_capability_label.setText("○ 无服务端搜索")
-            self.ai_capability_label.setToolTip(
-                f"{capability['reason']}；仍可用智能建词的本地资料整理。"
-            )
+            bind_text(self.ai_capability_label, '○ 无服务端搜索')
+            bind_text(self.ai_capability_label, '{value0}；仍可用智能建词的本地资料整理。', property='toolTip', value0=capability['reason'])
 
     def _ai_update_settings(self) -> dict:
         from .glossary_skill import settings_with_service_override
@@ -2765,7 +2655,7 @@ class TermLibraryDialog(QWidget):
         if code == "cancelled":
             self._show_toast(f"「{game}」更新已取消（已完成批次保留在检查点）。")
             return
-        self.ai_update_status.setText(f"「{game}」更新失败（{code}）：{message}")
+        bind_text(self.ai_update_status, '「{game}」更新失败（{code}）：{message}', game=game, code=code, message=message)
         self.ai_update_status.show()
         self._show_toast(f"「{game}」更新失败：{message[:80]}")
 
@@ -2787,13 +2677,13 @@ class TermLibraryDialog(QWidget):
             # 只改同模式按钮；另一模式仍可发起（提交后进队列）
             if pending.mode == "full":
                 self.ai_full_button.setText(label)
-                self.ai_update_button.setText("联网更新当前词库")
+                bind_text(self.ai_update_button, '联网更新当前词库')
             else:
                 self.ai_update_button.setText(label)
-                self.ai_full_button.setText("完整建库…")
+                bind_text(self.ai_full_button, '完整建库…')
         else:
-            self.ai_update_button.setText("联网更新当前词库")
-            self.ai_full_button.setText("完整建库…")
+            bind_text(self.ai_update_button, '联网更新当前词库')
+            bind_text(self.ai_full_button, '完整建库…')
 
     def _start_ai_update(self, mode: str = "incremental"):
         from .glossary_skill import detect_search_capability
@@ -2861,7 +2751,7 @@ class TermLibraryDialog(QWidget):
         else:
             from twobyteasr.main_ui_dialogs import SpringDialog
             host = SpringDialog(self)
-            host.setWindowTitle(f"联网更新预览｜{game_name}")
+            bind_text(host, '联网更新预览｜{game_name}', property='windowTitle', game_name=game_name)
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(content, 1)
@@ -2902,7 +2792,7 @@ class TermLibraryDialog(QWidget):
         else:
             from twobyteasr.main_ui_dialogs import SpringDialog
             host = SpringDialog(self)
-            host.setWindowTitle("批量更新游戏词库")
+            bind_text(host, '批量更新游戏词库', property='windowTitle')
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(content, 1)

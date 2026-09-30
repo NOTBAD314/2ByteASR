@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from .i18n import tr
+
 _AUTO = re.compile(r'(?:S\d+|(?:NEMO|MOSS|ECAPA|SPEAKER)[_ -]?\d+|说话人\s*\d+|\d+)', re.I)
 _STANDARD = re.compile(r'S\d{2,}')
 _SEMANTIC = {'UNASSIGNED':'待确认', 'SUBTITLES':'统一字幕', 'GAME_BACKGROUND':'游戏背景声'}
@@ -98,3 +100,16 @@ def ensure_speaker_names(project):
         speaker.name = name
         used.add(name)
     return {s.id: s.name for s in project.speakers}
+
+
+def display_speaker_name(project, speaker):
+    from .i18n import tr
+    entry = project.generation_metadata.get('speaker_names', {}).get('entries', {}).get(speaker.id, {})
+    name = speaker.name or speaker.id
+    if entry.get('automatic'):
+        if speaker.id in _SEMANTIC and name == _SEMANTIC[speaker.id]:
+            return tr(name)
+        match = re.fullmatch(r'说话人\s*(\d+)', name)
+        if match:
+            return tr('说话人 {number}', number=match[1])
+    return name

@@ -34,6 +34,8 @@ from .studio_timing import recommend_many, resolve_split
 from .selection_scope import SelectionMode, SelectionScope
 from .style_recipe import route_recipe
 
+from .i18n import bind_text, tr
+
 
 class StudioCueController:
     """Coordinate cue-domain actions against canonical ``StudioSession`` state."""
@@ -221,7 +223,7 @@ class StudioCueController:
             selected_index = page.style_scope.findData("selected")
             if selected_index >= 0:
                 page.style_scope.setItemText(
-                    selected_index, f"选中字幕（{scope.count()}）"
+                    selected_index, tr("选中字幕（{count}）", count=scope.count())
                 )
         page._selection_latency.mark("T5_timeline_mirror_correct")
         page._selection_latency.increment("inspector_reload")
@@ -267,7 +269,7 @@ class StudioCueController:
             return
         report = recommend_many(project, [cue_id])
         if not report.recommendations:
-            self.page._show_studio_hint("无法可靠修轴：当前字幕缺少明确字级时间或语音证据")
+            self.page._show_studio_hint(tr('无法可靠修轴：当前字幕缺少明确字级时间或语音证据'))
             return
         values = {
             item.cue_id: (
@@ -288,9 +290,7 @@ class StudioCueController:
             values[item.cue_id][0] - item.current_start,
             values[item.cue_id][1] - item.current_end,
         )
-        self.page._show_studio_hint(
-            f"已修正时间轴 {delta[0]:+d}ms / {delta[1]:+d}ms"
-        )
+        self.page._show_studio_hint(tr('已修正时间轴 {value0:+d}ms / {value1:+d}ms', value0=delta[0], value1=delta[1]))
 
     def smart_align_selected(self) -> None:
         project = self.session.project
@@ -311,14 +311,12 @@ class StudioCueController:
             if item.changed
         }
         if not values:
-            self.page._show_studio_hint(f"无法可靠修轴：已跳过 {len(cue_ids)} 条")
+            self.page._show_studio_hint(tr('无法可靠修轴：已跳过 {value0} 条', value0=len(cue_ids)))
             return
         self.session.undo_stack.push(
             BatchTimingCommand(project, values, "Smart Align selected", self.changed)
         )
-        self.page._show_studio_hint(
-            f"已修正 {len(values)} 条字幕，跳过 {len(report.skipped)} 条"
-        )
+        self.page._show_studio_hint(tr('已修正 {value0} 条字幕，跳过 {value1} 条', value0=len(values), value1=len(report.skipped)))
 
     def speaker_structure_changed(self) -> None:
         self.page._populate_speakers()
@@ -416,7 +414,7 @@ class StudioCueController:
             if selected_index >= 0:
                 page.style_scope.setItemText(
                     selected_index,
-                    f"选中字幕（{page.selection_model.selected_count()}）",
+                    tr("选中字幕（{count}）", count=page.selection_model.selected_count()),
                 )
         mark("selection_scope_timeline")
         playing_follow = not hydrate or getattr(page,'_review_fast_select',False)
@@ -578,7 +576,7 @@ class StudioCueController:
         dirty = delta.dirty
         affected = set(delta.affected_cue_ids)
         if dirty & DirtyDomain.AUTOSAVE:
-            page.save_state.setText("未保存")
+            bind_text(page.save_state, '未保存')
         if dirty & DirtyDomain.CUE_MODEL:
             runtime = state_for(project)
             self.session._cue_lookup = dict(runtime.cue_by_id)
@@ -1024,7 +1022,7 @@ class StudioCueController:
         header = getattr(page.timeline, 'selected_track_header', None)
         speaker_id = header[1] if header and header[0] == 'subtitle' else ""
         if speaker_id in page.timeline.locked_speakers:
-            page.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(page.save_state, '轨道已锁定，请先解锁')
             return
         selected_id = self.session.selected_cue_id
         if selected_id and not speaker_id:
@@ -1110,19 +1108,19 @@ class StudioCueController:
             self.page._ripple_video_to_playhead(edge)
             return
         if len(self.selected_cue_ids()) != 1:
-            self.page.save_state.setText('Q/W 边界编辑请只选中一条字幕')
+            bind_text(self.page.save_state, 'Q/W 边界编辑请只选中一条字幕')
             return
         if cue.speaker_id in self.page.timeline.locked_speakers:
-            self.page.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(self.page.save_state, '轨道已锁定，请先解锁')
             return
         point = int(self.page.timeline.playhead_ms)
         start, end = (point, cue.end_ms) if edge == 'start' else (cue.start_ms, point)
         if start < 0 or end - start < MIN_CUE_DURATION_MS:
-            self.page.save_state.setText(f'字幕时长不能小于 {MIN_CUE_DURATION_MS} 毫秒')
+            bind_text(self.page.save_state, '字幕时长不能小于 {MIN_CUE_DURATION_MS} 毫秒', MIN_CUE_DURATION_MS=MIN_CUE_DURATION_MS)
             return
         from .studio_edit_sequence import map_timing_to_source
         if map_timing_to_source(project, cue_by_id(project, cue.id), start, end) is None:
-            self.page.save_state.setText('字幕跨剪辑边界，无法无损调整时间')
+            bind_text(self.page.save_state, '字幕跨剪辑边界，无法无损调整时间')
             return
         self.set_timing(cue.id, start, end)
 
@@ -1149,11 +1147,11 @@ class StudioCueController:
         view = self.session.runtime.cue_by_id.get(cue_id, cue)
         preview = resolve_split(view, int(split_ms), project=project)
         if preview is None:
-            self.page.save_state.setText('切点位于首个或末个词内，无法分成两段文字')
+            bind_text(self.page.save_state, '切点位于首个或末个词内，无法分成两段文字')
             return
         mapped = map_timing_to_source(project, cue, preview.split_ms, preview.split_ms + 1)
         if mapped is None:
-            self.page.save_state.setText('切点跨剪辑边界，无法无损映射到原字幕')
+            bind_text(self.page.save_state, '切点跨剪辑边界，无法无损映射到原字幕')
             return
         self.session.undo_stack.push(
             split_cue_command(
@@ -1167,8 +1165,7 @@ class StudioCueController:
         )
         gap = (preview.right_word_start_ms or preview.split_ms) - preview.split_ms
         note = f' · 后段首词证据在切点后 {gap}ms，请试听' if gap > 0 else ''
-        self.page.save_state.setText(('已按字词分配文字，保留手动切点' + note) if preview.timing_source == 'exact_token_text'
-                                    else '缺少可匹配字词时间：文字按比例分配，请试听检查切点')
+        (bind_text(self.page.save_state, '已按字词分配文字，保留手动切点{value0}', value0=note) if preview.timing_source == 'exact_token_text' else bind_text(self.page.save_state, '缺少可匹配字词时间：文字按比例分配，请试听检查切点'))
         self.page._studio_trace('RazorTiming', cue_id=cue_id, timeline_cut=preview.split_ms,
                                 stored_cut=mapped[0], source=preview.timing_source,
                                 reason=preview.timing_reason, right_word_start=preview.right_word_start_ms)
@@ -1293,9 +1290,7 @@ class StudioCueController:
                     project, cue_ids, offset_ms, changed=self.changed
                 )
             )
-            self.page._show_studio_hint(
-                f"已整体偏移 {offset_ms:+d}ms（{len(cue_ids)} 条）"
-            )
+            self.page._show_studio_hint(tr('已整体偏移 {value0:+d}ms（{value1} 条）', value0=offset_ms, value1=len(cue_ids)))
         except ValueError as exc:
             self.page._show_studio_hint(str(exc))
 

@@ -27,6 +27,11 @@ from PySide6.QtWidgets import (
 
 from .design.presentation import button_role
 
+from .i18n import bind_text
+
+from .i18n import tr
+from .i18n_widgets import bind_item
+
 
 STUDIO_COMMANDS = {
     "play_pause": ("播放 / 暂停", "Space"),
@@ -156,7 +161,7 @@ class ShortcutSettingsPanel(QWidget):
     def __init__(self, shortcuts: dict[str, str], parent=None):
         from .studio_theme import apply_secondary_surface_theme
         super().__init__(parent)
-        self.setWindowTitle("Studio 快捷键")
+        bind_text(self, 'Studio 快捷键', property='windowTitle')
         apply_secondary_surface_theme(self)
         # 2026-09-02：表格样式跟随主题 token（此前硬编码浅色，深色主题下刺眼）。
         from .ui_theme import theme_definition
@@ -175,7 +180,7 @@ class ShortcutSettingsPanel(QWidget):
         outer.addWidget(note)
         layout = outer
         search = QLineEdit()
-        search.setPlaceholderText("搜索命令")
+        bind_text(search, '搜索命令', property='placeholderText')
         layout.addWidget(search)
         self.table = QTableWidget(len(STUDIO_COMMANDS), 2)
         self.table.setHorizontalHeaderLabels(["命令", "当前快捷键"])
@@ -187,7 +192,7 @@ class ShortcutSettingsPanel(QWidget):
         self.table.verticalHeader().setDefaultSectionSize(36)
         self.table.setShowGrid(False)
         for row, (command_id, (label, default)) in enumerate(STUDIO_COMMANDS.items()):
-            item = QTableWidgetItem(label)
+            item = bind_item(QTableWidgetItem(), label)
             item.setData(Qt.ItemDataRole.UserRole, command_id)
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
             self.table.setItem(row, 0, item)
@@ -211,8 +216,8 @@ class ShortcutSettingsPanel(QWidget):
         buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel
         )
-        buttons.button(QDialogButtonBox.StandardButton.Save).setText("保存")
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
+        bind_text(buttons.button(QDialogButtonBox.StandardButton.Save), '保存')
+        bind_text(buttons.button(QDialogButtonBox.StandardButton.Cancel), '取消')
         buttons.accepted.connect(self.accepted)
         buttons.rejected.connect(self.rejected)
         actions.addWidget(buttons)
@@ -240,9 +245,7 @@ class ShortcutSettingsPanel(QWidget):
             if value:
                 owners.setdefault(value.casefold(), []).append(command_id)
         conflicts = [key for key, commands in owners.items() if len(commands) > 1]
-        self.conflict_label.setText(
-            "快捷键冲突：" + "、".join(conflicts) if conflicts else "未发现快捷键冲突"
-        )
+        (bind_text(self.conflict_label, '快捷键冲突：{value0}', value0='、'.join(conflicts)) if conflicts else bind_text(self.conflict_label, '未发现快捷键冲突'))
         self._save_button.setEnabled(not conflicts)
 
     def values(self) -> dict[str, str]:

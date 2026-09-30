@@ -4,6 +4,8 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QStyle, QSystemTrayIcon
 
+from .i18n import bind_text
+
 
 def notify_export_completed(parent, output: Path) -> None:
     """Keep the receipt visible and alert users working in another window."""
@@ -22,7 +24,7 @@ def notify_export_completed(parent, output: Path) -> None:
         if icon.isNull():
             icon = parent.style().standardIcon(QStyle.StandardPixmap.SP_MediaPlay)
         tray.setIcon(icon)
-        tray.setToolTip("2ByteASR · 成片压制")
+        bind_text(tray, '2ByteASR · 成片压制', property='toolTip')
         parent._export_notification_tray = tray
         timer = QTimer(tray)
         timer.setSingleShot(True)

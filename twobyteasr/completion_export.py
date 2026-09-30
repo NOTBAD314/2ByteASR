@@ -13,6 +13,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox,
 from .studio_edit_sequence import projected_cues
 from .studio_subtitle_export import SubtitleExportOptions, export_subtitle_artifacts
 
+from .i18n import bind_text, tr
+
 
 def selected_result(project, speaker_ids):
     result = copy.deepcopy(project)
@@ -30,7 +32,7 @@ class CompletionExportDialog(QDialog):
         lang = {"zh": 0, "en": 1, "ja": 2}.get(language, 0)
         self.t = lambda zh, en, ja: (zh, en, ja)[lang]
         t = self.t
-        self.setWindowTitle(t("导出字幕", "Export subtitles", "字幕を書き出す"))
+        bind_text(self, t('导出字幕', 'Export subtitles', '字幕を書き出す'), property='windowTitle')
         self.setMinimumWidth(480)
         self.resize(580, 430)
         layout = QVBoxLayout(self)
@@ -84,7 +86,7 @@ class CompletionExportDialog(QDialog):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-        buttons.button(QDialogButtonBox.StandardButton.Cancel).setText(t("取消", "Cancel", "キャンセル"))
+        bind_text(buttons.button(QDialogButtonBox.StandardButton.Cancel), t('取消', 'Cancel', 'キャンセル'))
         export = buttons.addButton(t("选择目录并导出", "Choose folder and export", "保存先を選んで書き出す"),
                                    QDialogButtonBox.ButtonRole.AcceptRole)
         export.setObjectName("primary")
@@ -110,8 +112,7 @@ class CompletionExportDialog(QDialog):
                     if self.speakers.item(i).checkState() == Qt.CheckState.Checked}
         formats = frozenset(f for f, box in self.formats.items() if box.isChecked())
         if not selected or not formats or not self.name.text().strip():
-            self.status.setText(self.t("请选择说话人、格式并填写文件名。", "Select speakers, formats and a file name.",
-                                      "話者、形式、ファイル名を指定してください。"))
+            bind_text(self.status, self.t('请选择说话人、格式并填写文件名。', 'Select speakers, formats and a file name.', '話者、形式、ファイル名を指定してください。'))
             return
         folder = QFileDialog.getExistingDirectory(self, self.windowTitle())
         if not folder:

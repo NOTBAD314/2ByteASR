@@ -929,7 +929,7 @@ def _normalized_profile(profile: dict, key: str = "", language: str = "zh") -> d
 def get_profile(key: str, language: str = "zh") -> dict:
     profile = _normalized_profile(_TECHNICAL_PROFILES.get(key, {}), key, language)
     if language != "en":
-        return profile
+        return _localized_profile_copy(profile, language)
 
     # Localized prose must not reintroduce stale third-party benchmark data.
     localized = deepcopy(_TECHNICAL_PROFILES_EN.get(key, {}))
@@ -1095,4 +1095,18 @@ def get_profile(key: str, language: str = "zh") -> dict:
     localized["local_benchmark"] = deepcopy(profile["local_benchmark"])
     if key == "custom_asr_api":
         localized["official"]["language_source"] = "User configured"
-    return _normalized_profile(localized or profile, key, language)
+    return _localized_profile_copy(_normalized_profile(localized or profile, key, language), language)
+
+
+def _localized_profile_copy(value, language):
+    """Translate built-in presentation values only, preserving keys and numbers."""
+    from .i18n import translate
+    if isinstance(value, str):
+        return translate(value, language)
+    if isinstance(value, dict):
+        return {key: _localized_profile_copy(item, language) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_localized_profile_copy(item, language) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_localized_profile_copy(item, language) for item in value)
+    return value

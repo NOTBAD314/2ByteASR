@@ -34,6 +34,10 @@ from .studio_media_pool import (
 )
 from .themed_icons import themed_icon
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 MEDIA_FILTER = (
     "媒体文件 (*.mp4 *.mkv *.mov *.webm *.flv *.avi *.wav *.mp3 "
@@ -80,7 +84,7 @@ class StudioMediaPoolPanel(QWidget):
 
         self.search = QLineEdit()
         self.search.setObjectName("mediaPoolSearch")
-        self.search.setPlaceholderText("搜索素材")
+        bind_text(self.search, '搜索素材', property='placeholderText')
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         layout.addWidget(self.search)
@@ -167,7 +171,7 @@ class StudioMediaPoolPanel(QWidget):
         self.track_selector.blockSignals(True)
         self.track_selector.clear()
         if project is None:
-            self.asset_count.setText("0 个素材")
+            bind_text(self.asset_count, '0 个素材')
             self.track_selector.blockSignals(False)
             self._sync_actions()
             return
@@ -207,7 +211,7 @@ class StudioMediaPoolPanel(QWidget):
             )
         self.track_selector.setCurrentIndex(index)
         self.track_selector.blockSignals(False)
-        self.asset_count.setText(f"{len(project.media_pool)} 个素材")
+        bind_text(self.asset_count, '{value0} 个素材', value0=len(project.media_pool))
         self._apply_filter(self.search.text())
         self._sync_actions()
 
@@ -246,11 +250,7 @@ class StudioMediaPoolPanel(QWidget):
         self.add_to_track_button.setEnabled(
             bool(project and asset_id and accepts_free_clip and not track.locked)
         )
-        self.add_to_track_button.setToolTip(
-            "V1 由主素材剪辑维护；新素材请选择 V2 或新建视频轨。"
-            if track is not None and track.id == primary_id
-            else "将所选素材放到当前播放头"
-        )
+        (bind_text(self.add_to_track_button, 'V1 由主素材剪辑维护；新素材请选择 V2 或新建视频轨。', property='toolTip') if track is not None and track.id == primary_id else bind_text(self.add_to_track_button, '将所选素材放到当前播放头', property='toolTip'))
         unused = (
             sum(1 for used in media_usage(project).values() if not used)
             if project else 0
@@ -269,7 +269,7 @@ class StudioMediaPoolPanel(QWidget):
 
     def _add_asset(self) -> None:
         path, _selected = QFileDialog.getOpenFileName(
-            self, "添加素材", "", MEDIA_FILTER
+            self, tr('添加素材'), "", MEDIA_FILTER
         )
         if path:
             self.page.project_controller._attach_media_to_current(
@@ -295,8 +295,8 @@ class StudioMediaPoolPanel(QWidget):
             return
         answer = QMessageBox.question(
             self,
-            "移除未使用素材",
-            f"从当前工程移除 {len(unused)} 个未使用素材？\n源文件不会被删除。",
+            tr('移除未使用素材'),
+            tr('从当前工程移除 {value0} 个未使用素材？\n源文件不会被删除。', value0=len(unused)),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )
@@ -331,6 +331,6 @@ class StudioMediaPoolPanel(QWidget):
                 ),
             )
         except (KeyError, ValueError) as exc:
-            QMessageBox.information(self, "无法添加片段", str(exc))
+            QMessageBox.information(self, tr('无法添加片段'), str(exc))
             return
         self.page.undo_stack.push(command)

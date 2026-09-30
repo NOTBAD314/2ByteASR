@@ -65,6 +65,8 @@ from .resource_governor import GLOBAL_RESOURCE_GOVERNOR
 from .provider_service import GLOBAL_PROVIDER_SERVICE
 from .provider_registry import GLOBAL_PROVIDER_REGISTRY
 
+from .i18n import bind_text, tr, user_text
+
 
 def provider_for_stage(settings, stage):
     """Compatibility seam; Studio shares the application ProviderRegistry."""
@@ -1378,7 +1380,7 @@ class SubtitleStudioPage(
                     self._install_shortcuts()
                 except Exception as exc:
                     self._shortcut_values = before
-                    panel.conflict_label.setText(f"保存失败：{exc}")
+                    bind_text(panel.conflict_label, '保存失败：{exc}', exc=exc)
                     return
             self.context_stack.setCurrentWidget(self.context_drawer)
             self.context_stack.removeWidget(panel)
@@ -1400,7 +1402,8 @@ class SubtitleStudioPage(
         install_themed_icon(button, icon_name)
         button.setIconSize(QSize(24, 24))
         button.setMinimumSize(QSize(32, 32))
-        button.setToolTip(tooltip)
+        button.setProperty('commandSource', tooltip)
+        bind_text(button, tooltip, property='toolTip')
         button.clicked.connect(slot)
         return button
 
@@ -1442,7 +1445,7 @@ class SubtitleStudioPage(
             "fa5s.compress-alt" if maximized else "fa5s.square",
             "window_control",
         )
-        self.studio_maximize_button.setToolTip("还原窗口" if maximized else "最大化")
+        (bind_text(self.studio_maximize_button, '还原窗口', property='toolTip') if maximized else bind_text(self.studio_maximize_button, '最大化', property='toolTip'))
 
     def _begin_list_inline_edit(self, index: QModelIndex) -> None:
         if index.isValid() and index.column() == 3:
@@ -1482,22 +1485,22 @@ class SubtitleStudioPage(
         self._editor_compact_visibility = visibility
         self.editor_title.setVisible(not compact)
         self.editor_fields.setSpacing(2 if compact else 5)
-        self.speaker_label.setText("角色" if compact else "说话人")
+        bind_text(self.speaker_label, "角色" if compact else "说话人")
         self.start_label.setVisible(not compact and self._editor_field_visibility["start"])
         self.duration_label.setVisible(not compact and self._editor_field_visibility["duration"])
-        self.start_label.setText("开始")
-        self.duration_label.setText("时长")
+        bind_text(self.start_label, '开始')
+        bind_text(self.duration_label, '时长')
         self.speaker.setMinimumWidth(70 if compact else 104)
         self.speaker.setMaximumWidth(84 if compact else 150)
-        self.start_ms.setPrefix("始 " if compact else "")
-        self.duration_ms.setPrefix("长 " if compact else "")
-        self.start_ms.setToolTip("开始时间")
-        self.duration_ms.setToolTip("时长")
+        self.start_ms.setPrefix(tr("始 ") if compact else "")
+        self.duration_ms.setPrefix(tr("长 ") if compact else "")
+        bind_text(self.start_ms, '开始时间', property='toolTip')
+        bind_text(self.duration_ms, '时长', property='toolTip')
         for spin in (self.start_ms, self.duration_ms):
             spin.setMinimumWidth(112)
             spin.setMaximumWidth(120 if compact else 138)
-        self.mono_button.setText("单" if compact else "单语")
-        self.bilingual_button.setText("双" if compact else "双语")
+        bind_text(self.mono_button, "单" if compact else "单语")
+        bind_text(self.bilingual_button, "双" if compact else "双语")
 
     def _update_cue_table_layout(self) -> None:
         table = getattr(self, "cue_table", None)
@@ -1536,8 +1539,8 @@ class SubtitleStudioPage(
         for index, label in enumerate(labels):
             if index >= drawer.count():
                 break
-            drawer.setTabText(index, label)
-            drawer.setTabToolTip(index, full[index])
+            drawer.setTabText(index, tr(label))
+            drawer.setTabToolTip(index, tr(full[index]))
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -1577,7 +1580,7 @@ class SubtitleStudioPage(
         except OSError:
             pass
         self._session_teach_hints.add(key)
-        self.teach_text.setText(messages[key])
+        bind_text(self.teach_text, messages[key])
         self.teach_banner.show()
 
     def show_project_hub(self, *, skip_dirty_guard: bool = False) -> bool:
@@ -1638,25 +1641,25 @@ class SubtitleStudioPage(
         self._loop_enabled = True
         self.loop_cue_button.setChecked(True)
         self._seek(self._loop_region_ms[0] / 1000.0)
-        self._show_studio_hint(f"循环试听 {_format_ms(self._loop_region_ms[0])} - {_format_ms(self._loop_region_ms[1])}")
+        self._show_studio_hint(tr('循环试听 {value0} - {value1}', value0=_format_ms(self._loop_region_ms[0]), value1=_format_ms(self._loop_region_ms[1])))
 
     def _show_studio_hint(self, message: str) -> None:
         if hasattr(self, "save_state"):
-            self.save_state.setText(str(message))
+            bind_text(self.save_state, message)
 
     def _open_speaker_manager(self) -> None:
         if not self.project:
-            studio_message_box(self, QMessageBox.Icon.Information, "Speaker Manager", "请先打开字幕工程。")
+            studio_message_box(self, QMessageBox.Icon.Information, tr('说话人管理'), tr('请先打开字幕工程。'))
             return
         if not self.project.speakers:
-            studio_message_box(self, QMessageBox.Icon.Information, "Speaker Manager", "当前工程没有可管理的说话人。")
+            studio_message_box(self, QMessageBox.Icon.Information, tr('说话人管理'), tr('当前工程没有可管理的说话人。'))
             return
         dialog = SpeakerManagerDialog(self)
         dialog.exec()
 
     def _open_find_replace(self) -> None:
         if not self.project:
-            studio_message_box(self, QMessageBox.Icon.Information, "批量替换", "请先打开字幕工程。")
+            studio_message_box(self, QMessageBox.Icon.Information, tr('批量替换'), tr('请先打开字幕工程。'))
             return
         from .studio_find_replace import FindReplaceDialog
 
@@ -1704,7 +1707,7 @@ class SubtitleStudioPage(
         if cues_changed and not _from_delta:
             self.cue_controller.model_changed()
         elif not _from_delta:
-            self.save_state.setText(translate("未保存", current_language()))
+            bind_text(self.save_state, translate('未保存', current_language()))
             self._schedule_autosave()
         self._interaction_runtime_audit.add_component(
             "model_update_ms", (perf_counter() - component_started) * 1000.0
@@ -1796,9 +1799,9 @@ class SubtitleStudioPage(
 
     def _refresh_selected_cue_properties(self, cue: StudioCue) -> None:
         if hasattr(self, "property_speaker"):
-            self.property_speaker.setText(f"说话人：{_speaker_name(self.project, cue.speaker_id)}")
-            self.property_timing.setText(f"字幕：{_format_ms(cue.start_ms)}  /  {_format_ms(cue.end_ms - cue.start_ms)}")
-            self.property_style.setText(f"样式：{cue.style_id}  ·  动效：{cue.effect_id}")
+            bind_text(self.property_speaker, '说话人：{value0}', value0=_speaker_name(self.project, cue.speaker_id))
+            bind_text(self.property_timing, '字幕：{value0}  /  {value1}', value0=_format_ms(cue.start_ms), value1=_format_ms(cue.end_ms - cue.start_ms))
+            bind_text(self.property_style, '样式：{value0}  ·  动效：{value1}', value0=cue.style_id, value1=cue.effect_id)
 
     def _sync_selected_cue_advanced(self, recipe_payload) -> None:
         if isinstance(recipe_payload, Mapping) and recipe_payload and route_recipe(recipe_payload).engine == "remotion":
@@ -1955,7 +1958,7 @@ class SubtitleStudioPage(
         )
         if milliseconds is None:
             if hasattr(self, "timecode_input"):
-                self.timecode_input.setToolTip("时间码格式：mm:ss.ms 或 hh:mm:ss.ms")
+                bind_text(self.timecode_input, '时间码格式：mm:ss.ms 或 hh:mm:ss.ms', property='toolTip')
             return
         duration = timeline_duration_ms(self.project) if self.project else 0
         milliseconds = min(max(0, milliseconds), max(0, int(duration or milliseconds)))
@@ -2076,7 +2079,7 @@ class SubtitleStudioPage(
         self._capture_studio_state()
         if not self._autosave_worker_running:
             self._autosave_deadline.mark_started()
-            self.save_state.setText(translate("正在自动保存…", current_language()))
+            bind_text(self.save_state, translate('正在自动保存…', current_language()))
             self.save_state.setToolTip("")
             self._start_autosave_worker(self._autosave_generation)
 
@@ -2146,8 +2149,8 @@ class SubtitleStudioPage(
             return
         self._autosave_deadline.mark_succeeded()
         self._last_autosave_at = datetime.now().strftime("%H:%M:%S")
-        self.save_state.setText(translate("已自动保存 · ", current_language()) + str(self._last_autosave_at))
-        self.save_state.setToolTip("恢复快照已安全写入磁盘；正式工程仍保留未保存修改。")
+        bind_text(self.save_state, '已自动保存 · {time}', time=self._last_autosave_at)
+        bind_text(self.save_state, '恢复快照已安全写入磁盘；正式工程仍保留未保存修改。', property='toolTip')
 
     def _autosave_failed(self, generation: int, message: str) -> None:
         self._autosave_worker_running = False
@@ -2155,8 +2158,8 @@ class SubtitleStudioPage(
             self._autosave_timer.start(1)
         elif self.project:
             retry = self._autosave_deadline.mark_failed(time.monotonic())
-            self.save_state.setText(translate("自动保存失败", current_language()))
-            self.save_state.setToolTip(f"自动保存失败: {message}")
+            bind_text(self.save_state, translate('自动保存失败', current_language()))
+            bind_text(self.save_state, '自动保存失败: {message}', property='toolTip', message=message)
             self._autosave_timer.start(max(1, round(retry * 1000)))
 
     def flush_autosave(self) -> Path | None:
@@ -2302,18 +2305,16 @@ class SubtitleStudioPage(
             not path or hiding_ingest or timeline_empty or audio_only
         )
         if timeline_empty:
-            self.video_empty_label.setText("时间线为空")
-            self.video_empty_note.setText("已清除旧画面、字幕和播放状态；按 Ctrl+Z 可恢复")
+            bind_text(self.video_empty_label, '时间线为空')
+            bind_text(self.video_empty_note, '已清除旧画面、字幕和播放状态；按 Ctrl+Z 可恢复')
             self.video_empty_import.hide()
         elif audio_only:
-            self.video_empty_label.setText("纯音频工程")
-            self.video_empty_note.setText(
-                f"{Path(path).name} · 音频波形与字幕预览 · 当前时间随 ProjectClock 更新"
-            )
+            bind_text(self.video_empty_label, '纯音频工程')
+            bind_text(self.video_empty_note, '{value0} · 音频波形与字幕预览 · 当前时间随 ProjectClock 更新', value0=Path(path).name)
             self.video_empty_import.hide()
         elif self._media_ingest_state == "EMPTY":
-            self.video_empty_label.setText("拖入视频或音频")
-            self.video_empty_note.setText("支持 MP4 / FLV / MKV / MOV / MP3 / WAV 等常用格式")
+            bind_text(self.video_empty_label, '拖入视频或音频')
+            bind_text(self.video_empty_note, '支持 MP4 / FLV / MKV / MOV / MP3 / WAV 等常用格式')
             self.video_empty_import.show()
         # LOADING and ERROR own their explanatory/recovery copy through
         # _set_media_ingest_state(); READY is hidden below.  Do not replace
@@ -2406,6 +2407,25 @@ class SubtitleStudioPage(
                 return
         super().keyPressEvent(event)
 
+    def retranslate_ui(self):
+        from .project_display_name import display_project_name
+        if self.project is None:
+            bind_text(self.filename, tr('2ByteASR  兔白字幕'))
+            self._refresh_studio_empty_state(rescan=False)
+        else:
+            user_text(self.filename).setText(display_project_name(path=self.project_path, project=self.project))
+        self._context_tab_mode = ""
+        self._editor_compact_mode = None
+        self._update_context_tab_labels()
+        self._update_editor_compactness()
+        self._sync_navigation_chrome()
+        self._refresh_cue_list_summary()
+        from .studio_style_controller import _refresh_appearance_summaries
+        _refresh_appearance_summaries(self)
+        self.cue_model.headerDataChanged.emit(Qt.Orientation.Horizontal, 0, 4)
+        self.cue_table.viewport().update()
+        self.timeline.update()
+
     def _refresh_cue_list_summary(self) -> None:
         # 2026-09-19 P0：统计芯片口径=当前活动序列的投影视图（与列表/
         # 时间轴一致）；QC 查找按源 id 解析。
@@ -2420,6 +2440,9 @@ class SubtitleStudioPage(
         self.jump_spin.setRange(1, max(1, total))
         self.cue_total_label.setText(f"/ {total}")
         if not self.project:
+            for key, label in {'all': '全部', 'priority': '建议确认', 'critical': '需要检查'}.items():
+                if key in self.cue_filter_buttons:
+                    bind_text(self.cue_filter_buttons[key], '{label} {count}', label=tr(label), count='0' if key == 'all' else '--')
             return
         counts = {"all": total, "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
         for cue in view_cues:
@@ -2435,9 +2458,9 @@ class SubtitleStudioPage(
         captions = {"all": "全部", "priority": "建议确认", "critical": "需要检查", "pending": "待确认", "issue": "有问题", "done": "已完成"}
         for key, button in self.cue_filter_buttons.items():
             if key in {"priority", "critical"} and not hasattr(self.project, "_qc_result"):
-                button.setText(f"{captions[key]} --")
+                button.setText(f"{tr(captions[key])} --")
             else:
-                button.setText(f"{captions[key]} {counts[key]}")
+                button.setText(f"{tr(captions[key])} {counts[key]}")
         zero_cues = total == 0
         empty_priority = (
             not zero_cues
@@ -2461,7 +2484,7 @@ class SubtitleStudioPage(
         menu.addAction(_icon("fa5s.link"), "与下一条合并", self._merge_next)
         menu.addSeparator()
         for caption, delta in (("提前 100 ms", -100), ("提前 50 ms", -50), ("延后 50 ms", 50), ("延后 100 ms", 100)):
-            menu.addAction(caption, lambda amount=delta: self._nudge(amount))
+            menu.addAction(tr(caption), lambda amount=delta: self._nudge(amount))
         menu.addSeparator()
         menu.addAction(_icon("fa5s.trash-alt"), "删除", self._delete_current)
         menu.addSeparator()
@@ -2493,7 +2516,7 @@ class SubtitleStudioPage(
         ]
         if media.fingerprint:
             details.append(f"媒体指纹：{media.fingerprint}")
-        studio_message_box(self, QMessageBox.Icon.Information, "媒体信息", "\n".join(details))
+        studio_message_box(self, QMessageBox.Icon.Information, tr('媒体信息'), "\n".join(details))
 
     def _show_timeline_menu(self, cue_id: str, global_pos: QPoint) -> None:
         if cue_id:
@@ -2557,8 +2580,8 @@ class SubtitleStudioPage(
         if refine_row is not None:
             refine_row.setVisible(False)
         self.ai_preview.clear()
-        self.ai_suggestion_title.setText("尚未生成当前视觉方案")
-        self.ai_confidence.setText("建议已忽略")
+        bind_text(self.ai_suggestion_title, '尚未生成当前视觉方案')
+        bind_text(self.ai_confidence, '建议已忽略')
         if hasattr(self, "ai_suggestion_card"):
             self.ai_suggestion_card.hide()
 
@@ -2986,7 +3009,7 @@ class SubtitleStudioPage(
                     self._autosave_generation + 1
                 )
         except Exception as exc:
-            self.save_state.setToolTip(f"关闭前自动保存失败: {exc}")
+            bind_text(self.save_state, '关闭前自动保存失败: {exc}', property='toolTip', exc=exc)
         close_checkpoint("persistence_captured")
         app = QApplication.instance()
         if app is not None and self._event_filter_installed:

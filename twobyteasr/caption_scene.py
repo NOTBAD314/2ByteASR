@@ -13,6 +13,10 @@ import time
 from PySide6.QtCore import QObject, Signal, QRect, Qt
 from PySide6.QtGui import QImage, QPainter
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 def active_cues(page, milliseconds):
     project = page.project
@@ -427,7 +431,7 @@ class CaptionScene(QObject):
             else:
                 page.video.remove_compositor_overlay(page.video.ADVANCED_OVERLAY_ID, force=True)
                 page.video.set_native_subtitle_visible(True)
-                page.save_state.setText('字幕合成暂不可用 · 特效字幕等待恢复')
+                bind_text(page.save_state, '字幕合成暂不可用 · 特效字幕等待恢复')
             return
         cues = active_cues(page, page._caption_sample_ms())
         if tuple(c.id for c in cues) != token[4]:
@@ -444,11 +448,11 @@ class CaptionScene(QObject):
         self.last_result_token = token
         failed = [row for row in trace['cue_pixels'] if row['status'] in ('failed', 'fallback')]
         if failed:
-            page.save_state.setText(f"{len(failed)} 条字幕主题异常 · 使用基础预览")
+            bind_text(page.save_state, '{value0} 条字幕主题异常 · 使用基础预览', value0=len(failed))
             by_id=page.session.runtime.cue_by_id
-            page.save_state.setToolTip('\n'.join(f"轨道 {getattr(by_id.get(row['cue_id']),'speaker_id','?')} · {row['cue_id']}：{row['error']}" for row in failed))
+            bind_text(page.save_state, '\n'.join((f"轨道 {getattr(by_id.get(row['cue_id']), 'speaker_id', '?')} · {row['cue_id']}：{row['error']}" for row in failed)), property='toolTip')
         elif '使用基础预览' in page.save_state.text():
-            page.save_state.setText('已保存' if page.undo_stack.isClean() else '未保存')
+            (bind_text(page.save_state, '已保存') if page.undo_stack.isClean() else bind_text(page.save_state, '未保存'))
             page.save_state.setToolTip('')
         del self.metrics[:-128]
         previous = getattr(self, '_last_trace', None)

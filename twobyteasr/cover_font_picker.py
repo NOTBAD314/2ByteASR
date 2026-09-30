@@ -2,6 +2,8 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QComboBox, QCompleter
 
+from .i18n import bind_text
+
 
 def style_label(style):
     return {'Regular': '常规', 'Normal': '常规', 'Medium': '中等', 'Light': '细体',
@@ -18,7 +20,7 @@ class FontFamilyCombo(QComboBox):
         self.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
         self.setMinimumContentsLength(10)
         self.setMaxVisibleItems(12)
-        self.lineEdit().setPlaceholderText('搜索中文或英文字体名')
+        bind_text(self.lineEdit(), '搜索中文或英文字体名', property='placeholderText')
         groups = {}
         for face in faces:
             groups.setdefault(face.family, []).append(face)

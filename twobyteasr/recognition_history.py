@@ -48,6 +48,8 @@ from twobyteasr.ui_theme import (
     SURFACE_MUTED,
 )
 
+from .i18n import bind_text, tr
+
 
 _SENSITIVE_KEY_PARTS = (
     "api_key",
@@ -988,7 +990,7 @@ class RecognitionHistoryDetail(QWidget):
                 review_box.addWidget(review_details)
                 self.review_detail_button.clicked.connect(lambda: (
                     review_details.setVisible(not review_details.isVisible()),
-                    self.review_detail_button.setText("收起分段详情" if review_details.isVisible() else "展开分段详情"),
+                    (bind_text(self.review_detail_button, '收起分段详情') if review_details.isVisible() else bind_text(self.review_detail_button, '展开分段详情')),
                 ))
             layout.addWidget(review)
 
@@ -1021,7 +1023,7 @@ class RecognitionHistoryDetail(QWidget):
         visible = not self.raw_view.isVisible()
         self.raw_view.setVisible(visible)
         self.copy_button.setVisible(visible)
-        self.raw_button.setText("</> 收起原始 JSON" if visible else "</> 查看原始 JSON")
+        (bind_text(self.raw_button, '</> 收起原始 JSON') if visible else bind_text(self.raw_button, '</> 查看原始 JSON'))
 
     def _copy_raw(self):
         from PySide6.QtWidgets import QApplication
@@ -1098,12 +1100,7 @@ class RecognitionHistoryPage(QWidget):
         self.repair_button = QPushButton(translate("重新扫描 / 修复记录索引", language))
         self.repair_button.setObjectName("historySecondary")
         self.repair_button.setIcon(qta.icon("fa5s.database", color=GREEN))
-        self.repair_button.setToolTip(
-            translate(
-                "从旧安装目录等已知位置找回历史识别报告（复制到稳定目录，不改动原始文件）",
-                language,
-            )
-        )
+        bind_text(self.repair_button, translate('从旧安装目录等已知位置找回历史识别报告（复制到稳定目录，不改动原始文件）', language), property='toolTip')
         self.repair_button.clicked.connect(self._repair_records)
         header.addWidget(self.repair_button)
         refresh = QPushButton(translate("刷新记录", language))
@@ -1114,7 +1111,7 @@ class RecognitionHistoryPage(QWidget):
         body.addLayout(header)
         self.search = QLineEdit()
         self.search.setObjectName("historySearch")
-        self.search.setPlaceholderText(translate("搜索素材、模型、AI 或状态", language))
+        bind_text(self.search, translate('搜索素材、模型、AI 或状态', language), property='placeholderText')
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         body.addWidget(self.search)
@@ -1253,26 +1250,19 @@ class RecognitionHistoryPage(QWidget):
             self._card_rows.get(card, card).setVisible(show)
             visible += int(show)
         if visible == 0 and self._cards:
-            self.empty_title.setText(translate("没有符合搜索条件的记录", current_language()))
-            self.empty_note.setText(
-                translate("换个关键词，或清空搜索查看全部任务记录。", current_language())
-            )
+            bind_text(self.empty_title, translate('没有符合搜索条件的记录', current_language()))
+            bind_text(self.empty_note, translate('换个关键词，或清空搜索查看全部任务记录。', current_language()))
             self.empty_start.hide()
         else:
-            self.empty_title.setText(translate("还没有识别记录", current_language()))
-            self.empty_note.setText(
-                translate(
-                    "完成第一条字幕任务后，任务状态、模型组合和审核结果会出现在这里。",
-                    current_language(),
-                )
-            )
+            bind_text(self.empty_title, translate('还没有识别记录', current_language()))
+            bind_text(self.empty_note, translate('完成第一条字幕任务后，任务状态、模型组合和审核结果会出现在这里。', current_language()))
             self.empty_start.show()
         self.empty.setVisible(visible == 0)
 
     def _repair_records(self):
         language = current_language()
         self.repair_button.setEnabled(False)
-        self.repair_button.setText(translate("正在扫描…", language))
+        bind_text(self.repair_button, translate('正在扫描…', language))
         try:
             from . import reporting
 
@@ -1286,7 +1276,7 @@ class RecognitionHistoryPage(QWidget):
             result = repair_recognition_history(self.report_root, extra_roots=extra)
         finally:
             self.repair_button.setEnabled(True)
-            self.repair_button.setText(translate("重新扫描 / 修复记录索引", language))
+            bind_text(self.repair_button, translate('重新扫描 / 修复记录索引', language))
         if current_language() == "en":
             summary = (
                 f"Found {result['found']} legacy reports · imported {result['imported']}"
@@ -1308,7 +1298,7 @@ class RecognitionHistoryPage(QWidget):
 
         dialog = SpringDialog(self)
         language = current_language()
-        dialog.setWindowTitle(f"{translate('识别记录', language)}｜{record.media_name}")
+        bind_text(dialog, f"{translate('识别记录', language)}｜{record.media_name}", property='windowTitle')
         dialog.resize(880, 700)
         layout = QVBoxLayout(dialog)
         layout.setContentsMargins(18, 16, 18, 16)

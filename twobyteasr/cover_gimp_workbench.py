@@ -19,11 +19,15 @@ from .cover_gimp_psd import rebuild_plan
 from .cover_psd import atomic_bytes,load_local_psd,psd_id,psd_metadata
 from .cover_templates_ui import TemplatePicker
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class CoverWorkbench(QDialog):
     def __init__(self,document=None,parent=None,*,runtime,initial_path=None):
         super().__init__(parent,Qt.Window)
-        self.setWindowTitle('封面工作台 · 本地 GIMP');self.resize(1060,720);self.setMinimumSize(760,510)
+        bind_text(self, '封面工作台 · 本地 GIMP', property='windowTitle');self.resize(1060,720);self.setMinimumSize(760,510)
         self.settings=QSettings('2ByteASR','2ByteASR');self.library=GimpCoverLibrary()
         self.library.collect_session_drafts()
         from .theme_manager import theme_key
@@ -68,7 +72,7 @@ class CoverWorkbench(QDialog):
         menu.addSeparator()
         menu.addAction('封面精简工作区（下次启动）',lambda:self.set_workspace('cover'))
         menu.addAction('完整工具 / 恢复默认工作区（下次启动）',lambda:self.set_workspace('full'))
-        more=QToolButton();more.setText('更多');more.setMenu(menu);more.setPopupMode(QToolButton.InstantPopup);bar.addWidget(more)
+        more=QToolButton();bind_text(more, '更多');more.setMenu(menu);more.setPopupMode(QToolButton.InstantPopup);bar.addWidget(more)
         self.notice=QLabel('独立 GIMP 编辑窗口 · 已安装后的日常编辑无需联网');self.notice.setWordWrap(True);layout.addWidget(self.notice)
         splitter=QSplitter();layout.addWidget(splitter,1)
         self.list=QListWidget();self.list.setMinimumWidth(155);self.list.setMaximumWidth(280)
@@ -77,7 +81,7 @@ class CoverWorkbench(QDialog):
         self.preview=QLabel('正在启动本地编辑器…');self.preview.setAlignment(Qt.AlignCenter);self.preview.setMinimumSize(320,200)
         self.preview.setBackgroundRole(self.palette().ColorRole.Base);self.preview.setAutoFillBackground(True);center.addWidget(self.preview,1)
         self.preview.mouseDoubleClickEvent=lambda e:self.present()
-        self.quick=QTextEdit();self.quick.setPlaceholderText('模板主标题：可在此快速修改，也可在 GIMP 中直接编辑');self.quick.setMaximumHeight(82)
+        self.quick=QTextEdit();bind_text(self.quick, '模板主标题：可在此快速修改，也可在 GIMP 中直接编辑', property='placeholderText');self.quick.setMaximumHeight(82)
         self.quick.textChanged.connect(self.quick_changed)
         quickrow=QHBoxLayout();quickrow.addWidget(self.quick,1)
         apply=QPushButton('应用标题');apply.clicked.connect(self.change_title);quickrow.addWidget(apply)
@@ -96,15 +100,14 @@ class CoverWorkbench(QDialog):
 
     def set_workspace(self,mode):
         self.settings.setValue('cover/gimp_workspace',mode)
-        self.notice.setText(('完整工具 / 默认工作区' if mode=='full' else '封面精简工作区')+
-            '已记住。请自行保存并关闭专用 GIMP，下次“使用 GIMP 编辑”生效；当前窗口不重启。')
+        bind_text(self.notice, '{value0}已记住。请自行保存并关闭专用 GIMP，下次“使用 GIMP 编辑”生效；当前窗口不重启。', value0='完整工具 / 默认工作区' if mode == 'full' else '封面精简工作区')
 
     def initialize(self):
         if self._initialized:return
         self._initialized=True
         if self.session.documents:
             for state in self.session.documents:self.accept_state(state)
-            self.status.setText('已重新连接仍在运行的本地 GIMP 文档。')
+            bind_text(self.status, '已重新连接仍在运行的本地 GIMP 文档。')
             if not self._has_initial_document and not self._initial_path:self.refresh_preview();return
         if self._initial_path:
             self.open_document(self._initial_path,confirmed=True);return
@@ -116,7 +119,7 @@ class CoverWorkbench(QDialog):
             except (OSError,ValueError):pass
         self.open_model(self.original)
         if self.library.drafts() or self.library.draft():
-            self.notice.setText('发现未完成草稿。通过“更多 → 恢复草稿”选择文档；恢复不会覆盖手动保存或模板。')
+            bind_text(self.notice, '发现未完成草稿。通过“更多 → 恢复草稿”选择文档；恢复不会覆盖手动保存或模板。')
 
     def accept_state(self,state):
         key=state['document'];self.documents[key]=state
@@ -150,16 +153,13 @@ class CoverWorkbench(QDialog):
     def select_document(self,item,*_):
         if not item:return
         self.current=item.data(Qt.UserRole);self.sync_quick()
-        self._preview=None;self.preview.setText('双击此处进入 GIMP 原生编辑');self.update_status()
+        self._preview=None;bind_text(self.preview, '双击此处进入 GIMP 原生编辑');self.update_status()
         self.refresh_preview()
 
     def update_status(self):
         state=self.documents.get(self.current,{});meta=self.session.meta.get(self.current,{})
         saved=meta.get('saved_time');draft=meta.get('draft_time')
-        self.status.setText(('未保存修改' if state.get('dirty',True) else '文档已保存')+
-                            ((' · 手动保存 '+time.strftime('%H:%M:%S',time.localtime(saved))) if saved else '')+
-                            ((' · 草稿落盘 '+time.strftime('%H:%M:%S',time.localtime(draft))) if draft else '')+
-                            (' · '+state['file'] if state.get('file') else ''))
+        bind_text(self.status, ('未保存修改' if state.get('dirty', True) else '文档已保存') + (' · 手动保存 ' + time.strftime('%H:%M:%S', time.localtime(saved)) if saved else '') + (' · 草稿落盘 ' + time.strftime('%H:%M:%S', time.localtime(draft)) if draft else '') + (' · ' + state['file'] if state.get('file') else ''))
 
     def on_event(self,event):
         kind=event['event'];key=event.get('document','')
@@ -183,7 +183,7 @@ class CoverWorkbench(QDialog):
             for i in range(self.list.count()-1,-1,-1):
                 if self.list.item(i).data(Qt.UserRole)==key:self.list.takeItem(i)
             if key==self.current:self.current='';self.preview.clear()
-        elif kind=='font-substitution':self.notice.setText('缺少字体“'+event['requested']+'”，当前替代为“'+event['actual']+'”；原字体信息保留。')
+        elif kind=='font-substitution':bind_text(self.notice, '缺少字体“{value0}”，当前替代为“{value1}”；原字体信息保留。', value0=event['requested'], value1=event['actual'])
         elif kind=='action':
             for i in range(self.list.count()):
                 if self.list.item(i).data(Qt.UserRole)==key:self.list.setCurrentRow(i);break
@@ -192,7 +192,7 @@ class CoverWorkbench(QDialog):
         elif kind=='bridge-error':self.failed(event.get('error','GIMP 插件异常'))
 
     def failed(self,message):
-        self.busy=False;self.status.setText(str(message).strip().splitlines()[-1]+'；未报告保存成功，当前文档未关闭。')
+        self.busy=False;bind_text(self.status, '{value0}；未报告保存成功，当前文档未关闭。', value0=str(message).strip().splitlines()[-1])
 
     def job(self,function,callback):
         worker=CoverJob(self);self.jobs.add(worker)
@@ -276,7 +276,7 @@ class CoverWorkbench(QDialog):
     def resizeEvent(self,event):super().resizeEvent(event);self.fit_preview()
 
     def open_dialog(self):
-        path,_=QFileDialog.getOpenFileName(self,'打开封面',str(self.settings.value('cover/xcf_directory','')),'封面 (*.xcf *.psd *.2bytecover)')
+        path,_=QFileDialog.getOpenFileName(self,tr('打开封面'),str(self.settings.value('cover/xcf_directory','')),'封面 (*.xcf *.psd *.2bytecover)')
         if path:self.open_document(path)
 
     def open_document(self,path,confirmed=False,after=None):
@@ -290,7 +290,7 @@ class CoverWorkbench(QDialog):
             def loaded(value):
                 doc,metadata=value
                 if doc is not None:
-                    self.notice.setText('此旧 PSD 的原始文字/样式元数据校验通过，已重建为 GIMP 可编辑图层；原 PSD 保留。')
+                    bind_text(self.notice, '此旧 PSD 的原始文字/样式元数据校验通过，已重建为 GIMP 可编辑图层；原 PSD 保留。')
                     self.open_model(doc,name=path.stem,after=after)
                 else:
                     plan=rebuild_plan(metadata)
@@ -300,9 +300,9 @@ class CoverWorkbench(QDialog):
 
     def show_psd_notes(self,plan):
         notes='\n'.join(plan['warnings']) or '未发现可重建的文字记录；按 GIMP 兼容性导入。'
-        self.notice.setText('PSD 导入：原件保留，文字外观需检查；详细差异见提示。')
+        bind_text(self.notice, 'PSD 导入：原件保留，文字外观需检查；详细差异见提示。')
         self.notice.setToolTip(notes)
-        QMessageBox.information(self,'PSD 导入兼容性',notes+'\n\n请检查图层并指定模板槽位，然后另存 XCF。')
+        QMessageBox.information(self,tr('PSD 导入兼容性'),tr('{value0}\n\n请检查图层并指定模板槽位，然后另存 XCF。', value0=notes))
 
     def save_dialog(self,checked=False,*,save_as=False,after=None):
         key=self.current
@@ -311,14 +311,14 @@ class CoverWorkbench(QDialog):
             self.accept_state(state);target=state.get('file','')
             if save_as or not target:
                 initial=target or str(Path(str(self.settings.value('cover/xcf_directory',self.library.root)))/'封面.xcf')
-                target,_=QFileDialog.getSaveFileName(self,'保存封面（XCF）',initial,'GIMP 可编辑封面 (*.xcf)')
+                target,_=QFileDialog.getSaveFileName(self,tr('保存封面（XCF）'),initial,'GIMP 可编辑封面 (*.xcf)')
                 if not target:return
             if not target.lower().endswith('.xcf'):target+='.xcf'
             self.save_to(key,target,after,expected_file=state.get('file',''))
         self.session.request('describe',key,described,self.failed)
 
     def save_to(self,key,target,after=None,*,expected_file=None):
-        self.status.setText('正在保存活文档并验证 XCF…')
+        bind_text(self.status, '正在保存活文档并验证 XCF…')
         def saved(receipt):
             self.accept_state(receipt['state'])
             if receipt['clean']:
@@ -331,7 +331,7 @@ class CoverWorkbench(QDialog):
 
     def export_dialog(self):
         if not self.current:return
-        path,selected=QFileDialog.getSaveFileName(self,'导出封面图片',str(Path(str(self.settings.value('cover/export_directory',self.library.root)))/'封面.png'),
+        path,selected=QFileDialog.getSaveFileName(self,tr('导出封面图片'),str(Path(str(self.settings.value('cover/export_directory',self.library.root)))/'封面.png'),
                                                 'PNG 图片 (*.png);;JPEG 图片 (*.jpg)')
         if not path:return
         fmt='jpg' if path.lower().endswith(('.jpg','.jpeg')) or selected.startswith('JPEG') else 'png'
@@ -339,11 +339,11 @@ class CoverWorkbench(QDialog):
         self.export_to(self.current,path,fmt)
 
     def export_to(self,key,path,fmt,after=None):
-        self.status.setText('正在从 GIMP 活文档导出…')
+        bind_text(self.status, '正在从 GIMP 活文档导出…')
         def exported(result):
             try:
                 atomic_bytes(path,self.session.output_bytes(result));self.session.metadata(key,result=str(Path(path).resolve()))
-                self.settings.setValue('cover/export_directory',str(Path(path).parent));self.status.setText('导出完成：'+str(path))
+                self.settings.setValue('cover/export_directory',str(Path(path).parent));bind_text(self.status, '导出完成：{value0}', value0=str(path))
                 if after:after(path)
             except (OSError,ValueError) as exc:self.failed(str(exc))
         self.session.request('export',key,exported,self.failed,format=fmt,output='outputs/export-'+uuid.uuid4().hex+'.'+fmt)
@@ -354,8 +354,8 @@ class CoverWorkbench(QDialog):
         message=('GIMP 3.2.6 的 PSD 导出会将文字及其描边/阴影变成像素；文字内容和 GIMP 的可编辑效果不能在 PSD 中继续修改。'
                  '\n独立图片层、图层名、位置、显隐和透明度保留。复杂混合、智能对象和外部效果不保证无损。'
                  '\n将先保存一份独立 XCF 母本，再导出 PSD。是否继续？')
-        if QMessageBox.question(self,'PSD 交换格式限制',message)!=QMessageBox.Yes:return
-        path,_=QFileDialog.getSaveFileName(self,'导出 PSD',str(Path(str(self.settings.value('cover/psd_directory',self.library.root)))/'封面.psd'),'Photoshop 交换文件 (*.psd)')
+        if QMessageBox.question(self,tr('PSD 交换格式限制'),message)!=QMessageBox.Yes:return
+        path,_=QFileDialog.getSaveFileName(self,tr('导出 PSD'),str(Path(str(self.settings.value('cover/psd_directory',self.library.root)))/'封面.psd'),'Photoshop 交换文件 (*.psd)')
         if not path:return
         if not path.lower().endswith('.psd'):path+='.psd'
         # Never overwrite an existing XCF master as a side effect of PSD export.
@@ -373,7 +373,7 @@ class CoverWorkbench(QDialog):
     def add_image(self):
         key=self.current
         if not key:return
-        path,_=QFileDialog.getOpenFileName(self,'添加图片 / 透明贴图','','图片 (*.png *.jpg *.jpeg *.webp *.bmp)')
+        path,_=QFileDialog.getOpenFileName(self,tr('添加图片 / 透明贴图'),'','图片 (*.png *.jpg *.jpeg *.webp *.bmp)')
         if path:self.session.request('add-image',key,self.accept_state,self.failed,file=self.session.stage(Path(path).read_bytes(),Path(path).suffix),name=Path(path).stem)
 
     def add_text(self):
@@ -398,9 +398,9 @@ class CoverWorkbench(QDialog):
 
     def replace_frame(self,checked=False,*,key=None):
         key=key or self.current
-        if not self.frame:self.status.setText('本次没有 Studio 冻结帧；可从 Studio 制作封面或添加本地图片。');return
+        if not self.frame:bind_text(self.status, '本次没有 Studio 冻结帧；可从 Studio 制作封面或添加本地图片。');return
         meta=self.session.meta.get(key,{});slot=meta.get('slots',{}).get('background')
-        if not slot:self.status.setText('请通过“更多 → 设置模板槽位”指定可替换底图。');return
+        if not slot:bind_text(self.status, '请通过“更多 → 设置模板槽位”指定可替换底图。');return
         def replaced(state):self.accept_state(state);self.refresh_preview()
         self.session.request('replace-background',key,replaced,self.failed,slot=slot,file=self.session.stage(self.frame,'.png'),
                              strategy=meta.get('strategy','fill'),focus=meta.get('focus',[.5,.5]))
@@ -432,7 +432,7 @@ class CoverWorkbench(QDialog):
                     slots={role:mapping[value] for role,value in entry.get('slots',{}).items() if value in mapping}
                     def migrated(key):
                         applied(key)
-                        self.notice.setText('已由校验通过的旧 PSD 元数据重建可编辑文字。检查后选“更新此模板”保存 XCF；原 PSD 已备份并保留。')
+                        bind_text(self.notice, '已由校验通过的旧 PSD 元数据重建可编辑文字。检查后选“更新此模板”保存 XCF；原 PSD 已备份并保留。')
                     self.open_model(doc,slots=slots,template=entry['id'],name=entry['name'],after=migrated)
             def prepare():
                 try:return load_local_psd(path),None
@@ -443,9 +443,9 @@ class CoverWorkbench(QDialog):
         key=self.current;meta=self.session.meta.get(key,{})
         if not key:return
         template=meta.get('template','') if update else ''
-        if update and not template:self.status.setText('当前文档还没有模板母版，请先保存为新模板。');return
+        if update and not template:bind_text(self.status, '当前文档还没有模板母版，请先保存为新模板。');return
         default=self.library.get(template)['name'] if template else meta.get('name','新封面模板')
-        name,ok=QInputDialog.getText(self,'更新模板' if update else '保存为模板','模板名称',text=default)
+        name,ok=QInputDialog.getText(self,(tr('更新模板') if update else tr('保存为模板')),tr('模板名称'),text=default)
         if not ok or not name.strip():return
         self.save_template(key,name,template)
 
@@ -455,20 +455,20 @@ class CoverWorkbench(QDialog):
                 meta=self.session.meta.get(key,{})
                 entry=self.library.save_xcf(name,self.session.output_bytes(result),self.session.output_bytes(result['preview']),key=template or None,
                                            slots=meta.get('slots'),strategy=meta.get('strategy','fill'),focus=meta.get('focus',[.5,.5]))
-                self.session.metadata(key,template=entry['id']);self.status.setText('模板已保存：'+entry['name']+'。普通保存和草稿不会改动模板母版。')
+                self.session.metadata(key,template=entry['id']);bind_text(self.status, '模板已保存：{value0}。普通保存和草稿不会改动模板母版。', value0=entry['name'])
                 if after:after(entry)
             except (OSError,ValueError) as exc:self.failed(str(exc))
         self.session.request('snapshot',key,snapshot,self.failed,output='outputs/template-'+uuid.uuid4().hex+'.xcf',preview='outputs/template-'+uuid.uuid4().hex+'.png')
 
     def import_template(self):
-        path,_=QFileDialog.getOpenFileName(self,'导入封面模板','','封面模板 (*.xcf *.psd)')
-        if path:self.open_document(path,after=lambda key:self.status.setText('模板文件已作为新文档打开。检查效果并设置槽位，再选择“保存为模板”。'))
+        path,_=QFileDialog.getOpenFileName(self,tr('导入封面模板'),'','封面模板 (*.xcf *.psd)')
+        if path:self.open_document(path,after=lambda key:bind_text(self.status, '模板文件已作为新文档打开。检查效果并设置槽位，再选择“保存为模板”。'))
 
     def slot_dialog(self):
         key=self.current
         if not key:return
         def described(state):
-            self.accept_state(state);meta=self.session.meta.get(key,{});dialog=QDialog(self);dialog.setWindowTitle('模板槽位与换图方式')
+            self.accept_state(state);meta=self.session.meta.get(key,{});dialog=QDialog(self);bind_text(dialog, '模板槽位与换图方式', property='windowTitle')
             form=QFormLayout(dialog);boxes={}
             for role,label in [('background','可替换底图'),('title','主标题'),('subtitle','副标题')]:
                 box=QComboBox();box.addItem('不指定','')
@@ -494,14 +494,14 @@ class CoverWorkbench(QDialog):
         rows=self.library.drafts();legacy=self.library.draft()
         choices=[(Path(row.get('filename','')).name or '未命名封面')+' · '+time.strftime('%m-%d %H:%M:%S',time.localtime(row['time']))+' · '+row['document'][:6] for row in rows]
         if legacy:choices.append('上一版本草稿（PSD / .2bytecover）')
-        if not choices:self.status.setText('没有可恢复的未完成草稿。');return
+        if not choices:bind_text(self.status, '没有可恢复的未完成草稿。');return
         choice,ok=QInputDialog.getItem(self,'恢复草稿','选择独立文档快照；恢复不会冒充手动保存',choices,0,False)
         if not ok:return
         index=choices.index(choice)
         if index==len(rows):self.open_document(self.library.root/legacy['file']);return
         row=rows[index]
         self.open_file_bytes(self.library._draft_asset(row['file']).read_bytes(),'.xcf',name='恢复草稿',slots=row.get('slots'),template=row.get('template',''))
-        self.notice.setText('已恢复 '+time.strftime('%H:%M:%S',time.localtime(row['time']))+' 的草稿。请检查后保存为 XCF；原手动保存文件未覆盖。')
+        bind_text(self.notice, '已恢复 {value0} 的草稿。请检查后保存为 XCF；原手动保存文件未覆盖。', value0=time.strftime('%H:%M:%S', time.localtime(row['time'])))
 
     def close_document(self):
         key=self.current
@@ -509,19 +509,19 @@ class CoverWorkbench(QDialog):
         def described(state):
             def close():self.session.request('close',key,lambda _:None,self.failed,discard=False)
             if not state['dirty']:close();return
-            answer=QMessageBox.question(self,'关闭封面','此文档有未保存修改。保存后关闭？',QMessageBox.Save|QMessageBox.Discard|QMessageBox.Cancel,QMessageBox.Cancel)
+            answer=QMessageBox.question(self,tr('关闭封面'),tr('此文档有未保存修改。保存后关闭？'),QMessageBox.Save|QMessageBox.Discard|QMessageBox.Cancel,QMessageBox.Cancel)
             if answer==QMessageBox.Save:self.choose(key);self.save_dialog(after=close)
             elif answer==QMessageBox.Discard:self.session.request('close',key,lambda _:None,self.failed,discard=True)
         self.session.request('describe',key,described,self.failed)
 
     def add_font(self):
-        path,_=QFileDialog.getOpenFileName(self,'添加应用专用字体','','字体 (*.otf *.ttf)')
+        path,_=QFileDialog.getOpenFileName(self,tr('添加应用专用字体'),'','字体 (*.otf *.ttf)')
         if not path:return
         # GIMP reads this application-only directory. Never install system fonts.
         import hashlib
         data=Path(path).read_bytes();target=self.session.profile/'fonts'/(hashlib.sha256(data).hexdigest()+Path(path).suffix)
         atomic_bytes(target,data)
-        self.session.request('fonts-refresh',self.current,lambda _:self.status.setText('本地字体已刷新，可在 GIMP 字体列表选择；XCF 不嵌入字体。'),self.failed)
+        self.session.request('fonts-refresh',self.current,lambda _:bind_text(self.status, '本地字体已刷新，可在 GIMP 字体列表选择；XCF 不嵌入字体。'),self.failed)
 
     def open_local(self):
         editor=CoverEditor(self.original,self);self._local.append(editor);editor.show()

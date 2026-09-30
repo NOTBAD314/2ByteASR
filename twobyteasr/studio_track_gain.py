@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import math
 
+from .i18n import bind_text
+
 MIN_GAIN_DB, MAX_GAIN_DB = -60., 24.
 
 
@@ -78,10 +80,10 @@ def show_track_gain(page, track_id=""):
         selected = getattr(page.timeline, "selected_video_track_id", "")
     selected = audio_track_id(project, selected)
     if selected not in {track.id for track in project.audio_tracks}:
-        page.save_state.setText('请先选择要调整音量的 A 波形行；该视频没有关联音频轨')
+        bind_text(page.save_state, '请先选择要调整音量的 A 波形行；该视频没有关联音频轨')
         return
     if audio_track_locked(project, selected):
-        page.save_state.setText('音轨或关联视频轨已锁定，请先解锁')
+        bind_text(page.save_state, '音轨或关联视频轨已锁定，请先解锁')
         return
     class GainDialog(SpringDialog):
         def done(self, result):
@@ -89,7 +91,7 @@ def show_track_gain(page, track_id=""):
             restore(result)
             super().done(result)
     dialog = GainDialog(page, backdrop=False)
-    dialog.setWindowTitle("轨道音量")
+    bind_text(dialog, '轨道音量', property='windowTitle')
     dialog.setObjectName("trackGainDialog")
     dialog.resize(450, 290)
     apply_secondary_surface_theme(dialog)
@@ -120,9 +122,9 @@ def show_track_gain(page, track_id=""):
     hint.setObjectName("settingsDescription"); surface.body_layout.addWidget(hint)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
                                | QDialogButtonBox.StandardButton.Reset)
-    buttons.button(QDialogButtonBox.StandardButton.Ok).setText("应用")
-    buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("取消")
-    buttons.button(QDialogButtonBox.StandardButton.Reset).setText("重置为 0 dB")
+    bind_text(buttons.button(QDialogButtonBox.StandardButton.Ok), '应用')
+    bind_text(buttons.button(QDialogButtonBox.StandardButton.Cancel), '取消')
+    bind_text(buttons.button(QDialogButtonBox.StandardButton.Reset), '重置为 0 dB')
     buttons.button(QDialogButtonBox.StandardButton.Reset).clicked.connect(lambda: gain.setValue(0.))
     def preview(value):
         if page.project is project:

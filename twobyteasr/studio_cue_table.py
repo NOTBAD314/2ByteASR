@@ -1,6 +1,8 @@
 """Cue list table: speaker/cue row helpers, table model, and delegates."""
 
 from __future__ import annotations
+
+from .i18n import tr
 from .playback_probe import measured
 
 from collections.abc import Iterable
@@ -38,7 +40,8 @@ def _speaker_name(project: SubtitleProject | None, speaker_id: str) -> str:
     if project:
         for speaker in project.speakers:
             if speaker.id == speaker_id:
-                return speaker.name or speaker.id
+                from .speaker_names import display_speaker_name
+                return display_speaker_name(project, speaker)
     return speaker_id
 
 
@@ -235,7 +238,7 @@ class CueTableModel(QAbstractTableModel):
 
     def headerData(self, section, orientation, role=Qt.ItemDataRole.DisplayRole):
         if role == Qt.ItemDataRole.DisplayRole and orientation == Qt.Orientation.Horizontal:
-            return self.HEADERS[section]
+            return tr(self.HEADERS[section])
         return super().headerData(section, orientation, role)
 
     def data(self, index, role=Qt.ItemDataRole.DisplayRole):
@@ -253,12 +256,12 @@ class CueTableModel(QAbstractTableModel):
                 _format_ms(cue.start_ms),
                 _speaker_name(self.project, cue.speaker_id),
                 cue.text,
-                {"pending": "待确认", "issue": "有问题", "done": "已完成"}[status],
+                tr({"pending": "待确认", "issue": "有问题", "done": "已完成"}[status]),
             )
             if index.column() == 4 and self.filter_status in {"priority", "critical"}:
-                return {"high": "需要检查", "suggested": "建议确认"}.get(
+                return tr({"high": "需要检查", "suggested": "建议确认"}.get(
                     _cue_review_level(self.project, cue), "待确认"
-                )
+                ))
             return values[index.column()]
         if role == Qt.ItemDataRole.ToolTipRole:
             risks = cached_review_risks(self.project)

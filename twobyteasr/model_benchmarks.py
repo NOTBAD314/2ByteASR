@@ -1036,7 +1036,8 @@ def scene_label(scene: str, language: str = "zh") -> str:
     pair = SCENES.get(scene)
     if pair is None:
         return scene
-    return pair[1] if language == "en" else pair[0]
+    from .i18n import translate
+    return pair[1] if language == "en" else translate(pair[0], language)
 
 
 SOURCE_TYPE_LABELS = {
@@ -1049,7 +1050,8 @@ SOURCE_TYPE_LABELS = {
 
 def source_type_label(source_type: str, language: str = "zh") -> str:
     pair = SOURCE_TYPE_LABELS.get(source_type, (source_type, source_type))
-    return pair[1] if language == "en" else pair[0]
+    from .i18n import translate
+    return pair[1] if language == "en" else translate(pair[0], language)
 
 
 __all__ = [

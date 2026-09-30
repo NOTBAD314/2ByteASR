@@ -8,6 +8,8 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QObject, QTimer, Qt, Signal
 from PySide6.QtWidgets import QFrame, QLabel, QPushButton, QProgressBar, QVBoxLayout, QHBoxLayout, QApplication
 
+from .i18n import bind_text
+
 
 def project_file_identity(path):
     """Atomic saves at the same path invalidate a previously loaded project."""
@@ -132,7 +134,7 @@ class StudioReadiness(QObject):
         self.hydrated = False
         self.retry.hide()
         self.bar.setValue(0)
-        self.label.setText('读取工程')
+        bind_text(self.label, '读取工程')
         from .theme_manager import theme_key, theme_definition
         theme = theme_definition(theme_key())
         self.overlay.setStyleSheet(
@@ -285,7 +287,7 @@ class StudioReadiness(QObject):
         self.timer.stop()
         self.steps = None
         self.profile['error'] = {'stage': stage, 'message': error}
-        self.label.setText(f'{stage}失败\n{error}\n工程文件仍保留，可重试载入：\n{self.path}')
+        bind_text(self.label, '{stage}失败\n{error}\n工程文件仍保留，可重试载入：\n{value2}', stage=stage, error=error, value2=self.path)
         self.retry.show()
         # 2026-09-17：识别交接的 reload 在此静默失败过——字幕已写入工程文件
         # 但 Studio 保持旧数据，用户只能回工程库重开。失败必须可见且可重试。

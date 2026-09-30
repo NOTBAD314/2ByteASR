@@ -42,6 +42,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .i18n import bind_text
+
 
 def _theme_color(widget: QWidget, role: QPalette.ColorRole, fallback: str) -> QColor:
     color = widget.palette().color(role)
@@ -601,7 +603,7 @@ class CurrentPreviousPlate(QWidget):
         self.setMinimumHeight(34)
         self.setMaximumHeight(40)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setToolTip("左侧当前色，右侧上次颜色（点击恢复）")
+        bind_text(self, '左侧当前色，右侧上次颜色（点击恢复）', property='toolTip')
 
     def set_current(self, color: QColor) -> None:
         self._current = QColor(color)
@@ -802,13 +804,13 @@ class ColorPickerWidget(QWidget):
         self.eyedropper = QToolButton()
         self.eyedropper.setObjectName("fillEyedropper")
         self.eyedropper.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.eyedropper.setToolTip("从屏幕取色")
+        bind_text(self.eyedropper, '从屏幕取色', property='toolTip')
         self.eyedropper.setFixedSize(28, 28)
         try:
             import qtawesome as qta
             self.eyedropper.setIcon(qta.icon("fa5s.eye-dropper", color="#3d433d"))
         except Exception:
-            self.eyedropper.setText("拾")
+            bind_text(self.eyedropper, '拾')
         self.eyedropper.clicked.connect(self._start_eyedrop)
         hex_row.addWidget(self.eyedropper)
         fields.addLayout(hex_row)
@@ -842,7 +844,7 @@ class ColorPickerWidget(QWidget):
         fields.addWidget(self._opacity_row)
         self._advanced_toggle = QToolButton()
         self._advanced_toggle.setObjectName("styleSectionHeader")
-        self._advanced_toggle.setText("高级")
+        bind_text(self._advanced_toggle, '高级')
         self._advanced_toggle.setCheckable(True)
         self._advanced_toggle.setChecked(False)
         self._advanced_toggle.setArrowType(Qt.ArrowType.RightArrow)
@@ -1114,7 +1116,7 @@ class ColorPickerWidget(QWidget):
 
     def _show_hex_validation(self) -> None:
         self.hex_edit.setStyleSheet("QLineEdit { border: 1px solid #d9534f; }")
-        self.hex_edit.setToolTip("请输入 6 位 HEX 颜色，例如 #FF7100")
+        bind_text(self.hex_edit, '请输入 6 位 HEX 颜色，例如 #FF7100', property='toolTip')
 
     def _clear_hex_validation(self) -> None:
         self.hex_edit.setStyleSheet("")

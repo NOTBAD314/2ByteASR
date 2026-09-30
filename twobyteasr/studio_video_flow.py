@@ -19,6 +19,10 @@ from .studio_widgets import _icon
 from .visual_runtime import VisualOwner
 from .studio_analysis_request import begin_request, current_request, retain_worker
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 class StudioVideoFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -44,7 +48,7 @@ class StudioVideoFlowMixin:
         track = next((t for t in self.project.video_tracks if t.id == track_id), None)
         clip = next((c for c in track.clips if c.timeline_in_ms < milliseconds < c.timeline_out_ms), None) if track else None
         if clip is None:
-            self.save_state.setText('播放头不在视频片段内部，未分割')
+            bind_text(self.save_state, '播放头不在视频片段内部，未分割')
             return
         self._razor_video_clip_at(track_id, clip.id, milliseconds)
 
@@ -71,7 +75,7 @@ class StudioVideoFlowMixin:
     def _delete_timeline_gap(self):
         gap = self.timeline.selected_gap
         if gap and self._commit_clip_edit(gap[0], 'gap', start=gap[1], end=gap[2]):
-            self.save_state.setText(f'已闭合 {gap[0]} 空白及关联音频（其他轨道保持原位）')
+            bind_text(self.save_state, '已闭合 {value0} 空白及关联音频（其他轨道保持原位）', value0=gap[0])
 
     # -------------------------------------------- 自动剪口播气口（四十四轮）
 
@@ -191,7 +195,7 @@ class StudioVideoFlowMixin:
     def _preview_autocut_seam(self, start, end):
         """Audition original and post-cut PCM, without changing project transport."""
         if not current_request(self, 'autocut', getattr(self, '_autocut_preview_request', None)):
-            self.highlight_panel.autocut_status.setText('检测已过期，请重新检测后试听。')
+            bind_text(self.highlight_panel.autocut_status, '检测已过期，请重新检测后试听。')
             return
         from .studio_speech_cut import make_seam_preview
         from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
@@ -199,7 +203,7 @@ class StudioVideoFlowMixin:
         try:
             path = make_seam_preview(self._autocut_analysis['audio_path'],start,end)
         except (OSError,ValueError,KeyError) as exc:
-            self.highlight_panel.autocut_status.setText(f'试听不可用：{exc}')
+            bind_text(self.highlight_panel.autocut_status, '试听不可用：{exc}', exc=exc)
             return
         self.video.set_paused(True)
         if not hasattr(self,'_autocut_player'):
@@ -208,7 +212,7 @@ class StudioVideoFlowMixin:
             self._autocut_player.setAudioOutput(self._autocut_audio)
         self._autocut_player.setSource(QUrl.fromLocalFile(str(path)))
         self._autocut_player.play()
-        self.highlight_panel.autocut_status.setText('正在试听：原剪口两侧 → 短间隔 → 压缩后剪口。时间轴未应用。再次检测或切换工程会停止试听。')
+        bind_text(self.highlight_panel.autocut_status, '正在试听：原剪口两侧 → 短间隔 → 压缩后剪口。时间轴未应用。再次检测或切换工程会停止试听。')
 
     def _toggle_video_lock(self) -> None:
         project = self.project
@@ -255,7 +259,7 @@ class StudioVideoFlowMixin:
                 start=int(timeline_in_ms) - (anchor.timeline_in_ms - earliest), page=self)
             self.undo_stack.push(command)
         except (ValueError, KeyError) as exc:
-            self.save_state.setText(f"换轨未完成：{exc}")
+            bind_text(self.save_state, '换轨未完成：{exc}', exc=exc)
             self.save_state.setToolTip(str(exc))
             return
         if hasattr(self, "timeline"):
@@ -283,7 +287,7 @@ class StudioVideoFlowMixin:
 
         self._video_track_reorder_to(source_track_id, target_track_id)
         if hasattr(self, "save_state"):
-            self.save_state.setText(f"已交换 {source_track_id}/{target_track_id} 层级（可撤销）")
+            bind_text(self.save_state, '已交换 {source_track_id}/{target_track_id} 层级（可撤销）', source_track_id=source_track_id, target_track_id=target_track_id)
 
     def _video_segment_lift_requested(self, segment_id: str, target_track_id: str) -> None:
         """主轨 segment 纵向拖上叠加轨：提取为独立片段（序列 ripple 删除原段）。
@@ -303,7 +307,7 @@ class StudioVideoFlowMixin:
 
         before_sequence = sequence_of(project)
         if before_sequence.video_track_locked:
-            self.save_state.setText("上移未完成：主轨已锁定")
+            bind_text(self.save_state, '上移未完成：主轨已锁定')
             return
         segment = next(
             (item for item in before_sequence.segments if item.id == str(segment_id)),
@@ -325,7 +329,7 @@ class StudioVideoFlowMixin:
             None,
         )
         if asset is None:
-            self.save_state.setText("上移未完成：该段素材不在媒体池")
+            bind_text(self.save_state, '上移未完成：该段素材不在媒体池')
             self.save_state.setToolTip(source)
             return
         after_sequence = delete_segments(before_sequence, [str(segment_id)])
@@ -359,7 +363,7 @@ class StudioVideoFlowMixin:
         try:
             graph_command = media_graph_command(project, "片段上移到叠加轨", mutate)
         except ValueError as exc:
-            self.save_state.setText(f"上移未完成：{exc}")
+            bind_text(self.save_state, '上移未完成：{exc}', exc=exc)
             self.save_state.setToolTip(str(exc))
             return
         sequence_command = EditSequenceCommand(
@@ -502,7 +506,7 @@ class StudioVideoFlowMixin:
         if track is None or clip is None:
             return
         if track.locked:
-            self.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(self.save_state, '轨道已锁定，请先解锁')
             return
         effects = self._video_effects_values_from_controls()
         from .studio_media_commands import media_graph_command
@@ -558,12 +562,9 @@ class StudioVideoFlowMixin:
                     asset_name = Path(str(asset.canonical_source)).stem
                 except (KeyError, OSError, ValueError):
                     asset_name = ""
-            self.video_transform_selection_label.setText(
-                f"{track.id} · {asset_name or '素材'} · "
-                f"{clip.timeline_in_ms / 1000:.1f}s–{clip.timeline_out_ms / 1000:.1f}s"
-            )
+            bind_text(self.video_transform_selection_label, f"{track.id} · {asset_name or '素材'} · {clip.timeline_in_ms / 1000:.1f}s–{clip.timeline_out_ms / 1000:.1f}s")
         else:
-            self.video_transform_selection_label.setText("在时间线选择一个视频片段")
+            bind_text(self.video_transform_selection_label, '在时间线选择一个视频片段')
         if clip is not None:
             values = dict(vars(clip.transform))
             values.update(self._video_transform_preview_overrides.get(clip.id, {}))
@@ -599,13 +600,11 @@ class StudioVideoFlowMixin:
             if solos:
                 from .audio_graph import capture_audio_graph, preview_audio_layers
                 audible = preview_audio_layers(capture_audio_graph(self.project), int(self.timeline.playhead_ms))
-                self.video_audio_owner_label.setText('Solo / 独听：'+', '.join(sorted(solos))+(' · 当前无可用声音，请检查脱机、静音或片段范围' if not audible else ' · Mute优先'))
+                bind_text(self.video_audio_owner_label, 'Solo / 独听：{value0}{value1}', value0=', '.join(sorted(solos)), value1=tr(' · 当前无可用声音，请检查脱机、静音或片段范围') if not audible else tr(' · Mute优先'))
             elif mode == "mix_all":
-                self.video_audio_owner_label.setText("当前声音：所有可用、未静音音轨混音")
+                bind_text(self.video_audio_owner_label, '当前声音：所有可用、未静音音轨混音')
             else:
-                self.video_audio_owner_label.setText(
-                    f"旧工程指定声音：{master_id or '-'}（兼容保留）；选择全轨混音可取消，S独听优先。"
-                )
+                bind_text(self.video_audio_owner_label, '旧工程指定声音：{value0}（兼容保留）；选择全轨混音可取消，S独听优先。', value0=master_id or '-')
         else:
             self.video_audio_master.setEnabled(False)
             self.video_audio_mode.setEnabled(False)
@@ -663,7 +662,7 @@ class StudioVideoFlowMixin:
         from .studio_media_pool import update_video_clip_transform
 
         if any(t.locked for t in project.video_tracks if t.id == track_id):
-            self.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(self.save_state, '轨道已锁定，请先解锁')
             return
 
         self._video_transform_preview_overrides.pop(str(clip_id), None)
@@ -686,7 +685,7 @@ class StudioVideoFlowMixin:
         if project is None or track is None or clip is None:
             return
         if track.locked:
-            self.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(self.save_state, '轨道已锁定，请先解锁')
             return
         from .studio_media_commands import media_graph_command
         from .studio_media_pool import set_video_clip_audio_enabled
@@ -803,13 +802,13 @@ class StudioVideoFlowMixin:
             return
         from .studio_clip_edit import video_track_locked
         if action != 'locked' and video_track_locked(project, track):
-            self.save_state.setText(f'{track.name or track.id} 轨道已锁定，请先解锁')
+            bind_text(self.save_state, '{value0} 轨道已锁定，请先解锁', value0=track.name or track.id)
             return
         if action == "rename":
             name, accepted = QInputDialog.getText(
                 self,
-                "重命名视频轨",
-                "轨道名称",
+                tr('重命名视频轨'),
+                tr('轨道名称'),
                 text=track.name,
             )
             if not accepted or not name.strip() or name.strip() == track.name:
@@ -847,7 +846,7 @@ class StudioVideoFlowMixin:
             return
         from .studio_track_gain import audio_track_locked
         if audio_track_locked(project, audio_track_id):
-            self.save_state.setText('音轨或关联视频轨已锁定，请先解锁')
+            bind_text(self.save_state, '音轨或关联视频轨已锁定，请先解锁')
             return
         if action == "gain":
             self._show_track_gain(audio_track_id)
@@ -1612,6 +1611,8 @@ class StudioVideoFlowMixin:
         self,
         timeline_ms: int,
     ) -> tuple[dict[str, object], bool] | None:
+        if self.project is None:
+            return None  # A queued playback callback may arrive after returning to Library.
         target = self._multitrack_preview_target(timeline_ms)
         if target is None:
             from .studio_media_pool import media_graph_duration_ms
@@ -1688,9 +1689,7 @@ class StudioVideoFlowMixin:
                 self._active_video_preview_source_path = ""
                 self._active_video_preview_volume = None
                 if hasattr(self, "media_pool_panel"):
-                    self.media_pool_panel.preview_contract.setText(
-                        "预览：当前位置没有可用的启用片段"
-                    )
+                    bind_text(self.media_pool_panel.preview_contract, '预览：当前位置没有可用的启用片段')
             return None
         key = str(target["key"])
         source_path = str(target["source_path"])
@@ -1842,10 +1841,7 @@ class StudioVideoFlowMixin:
                 from .studio_media_pool import audio_master_track_id
 
                 master_id = audio_master_track_id(self.project)
-                self.media_pool_panel.preview_contract.setText(
-                    f"预览：{target['track_id']} {target['track_name']} · "
-                    f"多轨合成 · 当前声音 {master_id}"
-                )
+                bind_text(self.media_pool_panel.preview_contract, '预览：{value0} {value1} · 多轨合成 · 当前声音 {master_id}', value0=target['track_id'], value1=target['track_name'], master_id=master_id)
         # Several edits on V1 share the "primary" transport key. Keep the
         # instance identity current even when no media reload is needed.
         self._active_video_preview_clip_id = str(target["clip_id"])
@@ -1890,9 +1886,7 @@ class StudioVideoFlowMixin:
             if decision.mix_mode and decision.mix_track_ids:
                 names = "+".join(decision.mix_track_ids)
                 telemetry = self.audio_engine.telemetry_snapshot() if hasattr(self, "audio_engine") else {}
-                self.video_audio_owner_label.setText(
-                    f"当前声音：{names} · 混音 · {telemetry.get('state', 'IDLE')}"
-                )
+                bind_text(self.video_audio_owner_label, '当前声音：{names} · 混音 · {value1}', names=names, value1=telemetry.get('state', 'IDLE'))
                 return
             master = next(
                 (item for item in self.project.video_tracks if item.id == master_id),
@@ -1900,10 +1894,7 @@ class StudioVideoFlowMixin:
             ) if self.project else None
             state = "启用" if decision.has_owner else "静音"
             telemetry = self.audio_engine.telemetry_snapshot() if hasattr(self, "audio_engine") else {}
-            self.video_audio_owner_label.setText(
-                f"当前声音：{decision.audible_track_id or master_id or '-'} · {state} · 单一引擎"
-                f" · {telemetry.get('state', 'IDLE')}"
-            )
+            bind_text(self.video_audio_owner_label, '当前声音：{value0} · {state} · 单一引擎 · {value2}', value0=decision.audible_track_id or master_id or '-', state=state, value2=telemetry.get('state', 'IDLE'))
 
     def _maybe_apply_av_sync_map(self) -> None:
         """Adopt the AV sync map once the background scan has produced it.
@@ -2014,10 +2005,8 @@ class StudioVideoFlowMixin:
         hint = "；".join(existing[-3:]) if existing else "无"
         text, ok = QInputDialog.getText(
             self,
-            "音画同步校正",
-            "偏移毫秒数（正值：画面延后；负值：画面提前）。\n"
-            f"从当前播放头 {playhead_ms / 1000:.1f}s 起生效；输入 0 清除全部手动校正。\n"
-            f"已有校正：{hint}",
+            tr('音画同步校正'),
+            tr('偏移毫秒数（正值：画面延后；负值：画面提前）。\n从当前播放头 {value0:.1f}s 起生效；输入 0 清除全部手动校正。\n已有校正：{value1}', value0=playhead_ms / 1000, value1=hint),
         )
         if not ok:
             return

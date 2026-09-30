@@ -118,6 +118,8 @@ def attach_timeline_result(result, snapshot):
     original = captured.to_dict()
     captured.project_id = uuid.uuid4().hex
     captured.studio_state["project_name"] = f"{Path(snapshot.get('project_path') or '时间轴').stem} · 识别结果"
+    captured.studio_state["project_name_automatic"] = True
+    captured.studio_state["project_name_origin"] = {"kind": "recognition_result", "parent": Path(snapshot.get("project_path") or "").stem}
     captured.cues = result.cues
     captured.speakers = result.speakers + [s for s in captured.speakers
                                          if s.id not in {r.id for r in result.speakers}]

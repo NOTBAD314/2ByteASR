@@ -30,6 +30,10 @@ from .motion_library import MotionPreset, MotionPresetStore
 from .studio_style_widgets import StylePreview
 from .studio_theme import StudioComboBox, apply_secondary_surface_theme
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 class MotionCard(QFrame):
     activated = Signal(str)
     favorite_changed = Signal(str, bool)
@@ -69,20 +73,20 @@ class MotionCard(QFrame):
         self.favorite = QToolButton()
         self.favorite.setObjectName("motionCardFavorite")
         self.favorite.setText("★" if preset.favorite else "☆")
-        self.favorite.setToolTip("取消收藏" if preset.favorite else "收藏")
+        (bind_text(self.favorite, '取消收藏', property='toolTip') if preset.favorite else bind_text(self.favorite, '收藏', property='toolTip'))
         self.favorite.clicked.connect(self._toggle_favorite)
         meta_row.addWidget(self.favorite)
         if not preset.system:
             rename = QToolButton()
             rename.setObjectName("motionCardTool")
             rename.setText("✎")
-            rename.setToolTip("重命名自建 Motion")
+            bind_text(rename, '重命名自建 Motion', property='toolTip')
             rename.clicked.connect(lambda: self.rename_requested.emit(self.preset.id))
             meta_row.addWidget(rename)
             remove = QToolButton()
             remove.setObjectName("motionCardTool")
             remove.setText("×")
-            remove.setToolTip("删除自建 Motion")
+            bind_text(remove, '删除自建 Motion', property='toolTip')
             remove.clicked.connect(lambda: self.delete_requested.emit(self.preset.id))
             meta_row.addWidget(remove)
         layout.addLayout(meta_row)
@@ -163,11 +167,11 @@ class MotionBrowserDialog(QDialog):
         self.save_current = QPushButton("保存当前 Motion")
         self.save_current.setObjectName("studioButton")
         self.save_current.setEnabled(bool(self._current_motion))
-        self.save_current.setToolTip("把当前 Inspector 中的动效（时长 / 缓动 / 延迟 / 参数）保存为可复用 Motion")
+        bind_text(self.save_current, '把当前 Inspector 中的动效（时长 / 缓动 / 延迟 / 参数）保存为可复用 Motion', property='toolTip')
         self.save_current.clicked.connect(self._save_current_motion)
         heading.addWidget(self.save_current)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索动效")
+        bind_text(self.search, '搜索动效', property='placeholderText')
         self.search.setMaximumWidth(260)
         heading.addWidget(self.search)
         layout.addLayout(heading)
@@ -257,7 +261,7 @@ class MotionBrowserDialog(QDialog):
         if preset is None or preset.system:
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle("重命名 Motion")
+        bind_text(dialog, '重命名 Motion', property='windowTitle')
         dialog.setMinimumWidth(420)
         apply_secondary_surface_theme(dialog)
         form = QVBoxLayout(dialog)
@@ -265,7 +269,7 @@ class MotionBrowserDialog(QDialog):
         form.setSpacing(8)
         name_edit = QLineEdit(preset.name)
         description_edit = QLineEdit(preset.description)
-        description_edit.setPlaceholderText("可选描述")
+        bind_text(description_edit, '可选描述', property='placeholderText')
         form.addWidget(QLabel("名称"))
         form.addWidget(name_edit)
         form.addWidget(QLabel("描述"))
@@ -324,7 +328,7 @@ class MotionBrowserDialog(QDialog):
         modal event loop (dialog.exec would block forever there).
         """
         dialog = QDialog(self)
-        dialog.setWindowTitle("保存当前 Motion")
+        bind_text(dialog, '保存当前 Motion', property='windowTitle')
         dialog.setMinimumWidth(460)
         apply_secondary_surface_theme(dialog)
         form = QGridLayout(dialog)
@@ -332,9 +336,9 @@ class MotionBrowserDialog(QDialog):
         form.setHorizontalSpacing(10)
         form.setVerticalSpacing(8)
         name_edit = QLineEdit()
-        name_edit.setPlaceholderText("Motion 名称（必填）")
+        bind_text(name_edit, 'Motion 名称（必填）', property='placeholderText')
         description_edit = QLineEdit()
-        description_edit.setPlaceholderText("可选描述")
+        bind_text(description_edit, '可选描述', property='placeholderText')
         category_edit = StudioComboBox()
         category_edit.setEditable(True)
         for item in ("通用", "游戏", "柔和", "强调", "故障"):
@@ -342,7 +346,7 @@ class MotionBrowserDialog(QDialog):
         favorite_box = QCheckBox("收藏")
         entrance = self._current_motion.get("entrance", {})
         entrance_type = str((entrance or {}).get("type", "动效")) if isinstance(entrance, Mapping) else "动效"
-        summary = QLabel(f"来源：{entrance_type} · 入场 {(entrance or {}).get('duration_ms', (entrance or {}).get('duration', '-'))}ms")
+        summary = bind_text(QLabel(), '来源：{entrance_type} · 入场 {value1}ms', entrance_type=entrance_type, value1=(entrance or {}).get('duration_ms', (entrance or {}).get('duration', '-')))
         summary.setObjectName("cardMeta")
         form.addWidget(QLabel("名称"), 0, 0)
         form.addWidget(name_edit, 0, 1)

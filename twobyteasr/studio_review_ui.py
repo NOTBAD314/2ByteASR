@@ -23,6 +23,10 @@ from .studio_review import (
 from .studio_theme import create_studio_menu
 from .design.components import format_model_evidence_coverage
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class StudioReviewMixin:
     def _set_cue_filter(self, status: str) -> None:
@@ -121,9 +125,9 @@ class StudioReviewMixin:
             aggregate = ReviewEvidenceAggregator().aggregate(self.project, cue)
         self._review_evidence_aggregate = aggregate
         if aggregate.boundary_only and not aggregate.requires_review:
-            self.review_summary_text.setText("✓ 文本一致 · 仅断句差异")
+            bind_text(self.review_summary_text, '✓ 文本一致 · 仅断句差异')
         elif aggregate.speaker_only:
-            self.review_summary_text.setText("说话人候选不同")
+            bind_text(self.review_summary_text, '说话人候选不同')
         elif len(candidates) == 1 or aggregate.models_agree_text:
             coverage = format_model_evidence_coverage(aggregate.hypotheses)
             self.review_summary_text.setText(
@@ -135,16 +139,13 @@ class StudioReviewMixin:
                 for issue in ordered_issues[:3]
             ))
         else:
-            self.review_summary_text.setText("⚠ 候选文本存在差异")
+            bind_text(self.review_summary_text, '⚠ 候选文本存在差异')
 
         session = getattr(self, "_review_session", None)
         row = self.cue_model.row_for_cue_id(cue.id)
         total = session.total if self._review_mode and session is not None else self.cue_model.rowCount()
         completed = session.completed if self._review_mode and session is not None else max(0, row)
-        self.review_queue_label.setText(
-            f"审核进度  {min(total, completed + 1) if total else 0} / {total}"
-            if self._review_mode else "需要检查  - / -"
-        )
+        (bind_text(self.review_queue_label, '审核进度  {value0} / {value1}', value0=min(total, completed + 1) if total else 0, value1=total) if self._review_mode else bind_text(self.review_queue_label, '需要检查  - / -'))
         reason = ""
         if ordered_issues:
             issue = ordered_issues[0]
@@ -186,10 +187,7 @@ class StudioReviewMixin:
                     if str(row.get("speaker_id") or row.get("speaker") or "").strip()
                 } | {str(cue.speaker_id or "").strip()})
                 speaker_text = " / ".join(item for item in speaker_ids if item) or "未标注"
-                speaker_banner = QLabel(
-                    f"文本一致：{html.escape(cue.text)}<br>"
-                    f"说话人候选：{html.escape(speaker_text)}"
-                )
+                speaker_banner = bind_text(QLabel(), '文本一致：{value0}<br>说话人候选：{value1}', value0=html.escape(cue.text), value1=html.escape(speaker_text))
                 speaker_banner.setTextFormat(Qt.TextFormat.RichText)
                 speaker_banner.setObjectName("checkWarning")
                 speaker_banner.setWordWrap(True)
@@ -257,10 +255,10 @@ class StudioReviewMixin:
         self._review_mode = bool(enabled)
         self.review_mode_button.blockSignals(True)
         self.review_mode_button.setChecked(self._review_mode)
-        self.review_mode_button.setText("退出审核模式" if self._review_mode else "进入审核模式")
+        (bind_text(self.review_mode_button, '退出审核模式') if self._review_mode else bind_text(self.review_mode_button, '进入审核模式'))
         if hasattr(self, "review_entry_button"):
-            self.review_entry_button.setText("■ 退出审核" if self._review_mode else "▶ 开始审核")
-            self.review_entry_button.setToolTip("退出审核模式" if self._review_mode else "进入优先审核；快捷键 R")
+            (bind_text(self.review_entry_button, '■ 退出审核') if self._review_mode else bind_text(self.review_entry_button, '▶ 开始审核'))
+            (bind_text(self.review_entry_button, '退出审核模式', property='toolTip') if self._review_mode else bind_text(self.review_entry_button, '进入优先审核；快捷键 R', property='toolTip'))
         self.review_mode_button.blockSignals(False)
         self.review_summary_strip.setVisible(self._review_mode)
         if leaving:
@@ -489,10 +487,10 @@ class StudioReviewMixin:
         statuses[self.selected_cue_id] = "done"
         confirmations[self.selected_cue_id] = datetime.now(timezone.utc).isoformat(timespec="seconds")
         self.project.studio_state.setdefault('manual_caption_text', {})[current_id]=self._cue_lookup[current_id].text
-        self.save_state.setText("未保存")
+        bind_text(self.save_state, '未保存')
         self._schedule_autosave()
         self.cue_model.refresh_cue(current_id, (4,))
-        self.save_state.setText("✓ 已确认 · 下一条优先字幕")
+        bind_text(self.save_state, '✓ 已确认 · 下一条优先字幕')
         # Preserve the established Enter behavior: confirming a priority
         # review removes it from the queue and advances to the next item.
         # Ctrl+Enter follows this same path and additionally requests playback.
@@ -503,9 +501,7 @@ class StudioReviewMixin:
             if next_id:
                 self._select_review_cue_immediately(next_id,play=play_next)
             else:
-                self.review_queue_label.setText(
-                    f"审核完成  {session.completed} / {session.total}"
-                )
+                bind_text(self.review_queue_label, '审核完成  {value0} / {value1}', value0=session.completed, value1=session.total)
             profile=getattr(self,'_review_enter_profile',[])
             profile.append({'cue_id':current_id,'next_id':next_id,'selection_ms':(perf_counter()-started)*1000,
                 'autosave':'debounced','ass':'unchanged','waveform':'unchanged','thumbnail':'unchanged'})
@@ -533,7 +529,7 @@ class StudioReviewMixin:
         finally:self._review_fast_select=False
         generation=getattr(self,'_review_selection_generation',0)+1
         self._review_selection_generation=generation
-        self.save_state.setText('已切换 · 正在定位')
+        bind_text(self.save_state, '已切换 · 正在定位')
         def current():return self.project is project and self.selected_cue_id==cue_id and self._review_selection_generation==generation and not self._close_requested
         def locate():
             if not current():return
@@ -611,7 +607,7 @@ class StudioReviewMixin:
                 ),
             )
         )
-        self.save_state.setText(f"✓ 已采用 {label}")
+        bind_text(self.save_state, '✓ 已采用 {label}', label=label)
         return True
 
     def _adopt_review_candidate(self, index: int) -> None:
@@ -626,7 +622,7 @@ class StudioReviewMixin:
             return
         previous_row = self.cue_model.row_for_cue_id(cue.id)
         if self._adopt_model_text(candidate.text, " · ".join(candidate.sources)):
-            self.save_state.setText(f"✓ 已采用候选 {int(index) + 1} · 下一条")
+            bind_text(self.save_state, '✓ 已采用候选 {value0} · 下一条', value0=int(index) + 1)
             self._advance_review_after_resolution(previous_row)
 
     def _advance_review_after_resolution(self, previous_row: int, *, play: bool = False) -> None:
@@ -638,9 +634,7 @@ class StudioReviewMixin:
             if next_id:
                 self._select_review_cue_immediately(next_id,play=play)
             else:
-                self.review_queue_label.setText(
-                    f"审核完成  {session.completed} / {session.total}"
-                )
+                bind_text(self.review_queue_label, '审核完成  {value0} / {value1}', value0=session.completed, value1=session.total)
             return
         if not self._review_mode or self.cue_model.filter_status not in {"priority", "critical"}:
             return

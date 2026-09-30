@@ -20,13 +20,15 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
+from .i18n import bind_text
+
 
 class AIGenerationProgressWindow(QDialog):
     """Non-modal; one instance per studio page, shown during generation."""
 
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
-        self.setWindowTitle("AI 生成进度")
+        bind_text(self, 'AI 生成进度', property='windowTitle')
         self.setModal(False)
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.setMinimumSize(480, 300)
@@ -57,7 +59,7 @@ class AIGenerationProgressWindow(QDialog):
         self.tail = QPlainTextEdit()
         self.tail.setReadOnly(True)
         self.tail.setMaximumBlockCount(400)
-        self.tail.setPlaceholderText("模型实时输出…")
+        bind_text(self.tail, '模型实时输出…', property='placeholderText')
         layout.addWidget(self.tail, 1)
 
         self.trace_label = QLabel("")
@@ -76,7 +78,7 @@ class AIGenerationProgressWindow(QDialog):
         self.progress.setValue(0)
         self.tail.clear()
         self.trace_label.setText("")
-        self.stage_label.setText("正在连接 Provider…")
+        bind_text(self.stage_label, '正在连接 Provider…')
         self._ticker.start()
         self.show()
         self.raise_()
@@ -86,7 +88,7 @@ class AIGenerationProgressWindow(QDialog):
         self.progress.setValue(100 if ok else self.progress.value())
         self.stage_label.setText(summary)
         if trace_path:
-            self.trace_label.setText(f"运行 JSON 已记录：{trace_path}")
+            bind_text(self.trace_label, '运行 JSON 已记录：{trace_path}', trace_path=trace_path)
         # Leave the window open so the user can read the result / trace path.
 
     # -- updates -----------------------------------------------------------
@@ -107,8 +109,6 @@ class AIGenerationProgressWindow(QDialog):
         if self._estimated_total is not None:
             remaining = max(0, self._estimated_total - elapsed)
             r_minutes, r_seconds = divmod(int(remaining), 60)
-            self.time_label.setText(
-                f"已耗时 {minutes}:{seconds:02d} · 预计剩余 {r_minutes}:{r_seconds:02d}"
-            )
+            bind_text(self.time_label, '已耗时 {minutes}:{seconds:02d} · 预计剩余 {r_minutes}:{r_seconds:02d}', minutes=minutes, seconds=seconds, r_minutes=r_minutes, r_seconds=r_seconds)
         else:
-            self.time_label.setText(f"已耗时 {minutes}:{seconds:02d} · 以实际阶段和候选结果为准")
+            bind_text(self.time_label, '已耗时 {minutes}:{seconds:02d} · 以实际阶段和候选结果为准', minutes=minutes, seconds=seconds)

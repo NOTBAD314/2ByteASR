@@ -55,6 +55,8 @@ from .timeline_theme import TimelinePalette, mix, rgba_color, timeline_palette
 from .waveform_cache import WaveformCache, clip_waveform_cache_key
 from .timeline_cue_gesture import CueInterval, preview_intervals
 
+from .i18n import bind_text, tr
+
 # Vertical waveform display scale. Buckets carry absolute float amplitude in
 # [-1, 1]; the display maps |amplitude| through a fixed dBFS curve so the same
 # audio keeps the same visual strength at every zoom level (no per-view AGC).
@@ -1753,7 +1755,7 @@ class WaveformTimeline(QWidget):
         from .studio_media_pool import primary_video_track_id
 
         if track_id == primary_video_track_id(self.project):
-            return "主画面·底层"
+            return tr("主画面·底层")
         tracks = list(self.project.video_tracks)
         if len(tracks) > 1 and tracks and track_id == tracks[-1].id:
             return "顶层·覆盖"
@@ -1921,7 +1923,7 @@ class WaveformTimeline(QWidget):
             painter.drawText(
                 QRectF(12, rect.top(), 90, rect.height()),
                 Qt.AlignmentFlag.AlignVCenter,
-                f"{audio_id}  波形",
+                tr("{track}  波形", track=audio_id),
             )
             video_id = video_for_audio.get(audio_id, "")
             soloed = bool(track and getattr(track, "soloed", False))
@@ -3430,7 +3432,7 @@ class WaveformTimeline(QWidget):
             self._track_resize_hover_kind = kind
             self.setCursor(Qt.CursorShape.SizeVerCursor)
             names = {"video": "视频轨", "audio": "音频轨", "subtitle": "字幕轨"}
-            self.setToolTip(f"拖动调整{names.get(kind, kind)}高度 · 双击恢复默认")
+            bind_text(self, '拖动调整{value0}高度 · 双击恢复默认', property='toolTip', value0=names.get(kind, kind))
         elif getattr(self, "_track_resize_hover", False):
             self._track_resize_hover = False
             self._track_resize_hover_kind = ""
@@ -3553,7 +3555,7 @@ class WaveformTimeline(QWidget):
                 QWidget.update(self)
             if resize_hover:
                 self.setCursor(Qt.CursorShape.SizeHorCursor)
-                self.setToolTip("调整字幕起点" if mode == "left" else "调整字幕终点")
+                (bind_text(self, '调整字幕起点', property='toolTip') if mode == 'left' else bind_text(self, '调整字幕终点', property='toolTip'))
                 return
             if point.y() < self.RULER_HEIGHT and point.x() >= self.TRACK_HEADER_WIDTH:
                 self.setCursor(Qt.CursorShape.OpenHandCursor)
@@ -3571,11 +3573,7 @@ class WaveformTimeline(QWidget):
                     from .studio_track_delete import delete_label
                     hovered = (f"audio:{audio_track_id}", audio_action)
                     self.setCursor(Qt.CursorShape.PointingHandCursor)
-                    self.setToolTip({
-                        "muted": "静音或恢复此音轨",
-                        "solo": "Solo / 独听（可多选；Mute优先；全关恢复混音）",
-                        "delete": delete_label(self.project, 'audio', audio_track_id)+'（可撤销，不删除文件）',
-                    }[audio_action])
+                    bind_text(self, {'muted': '静音或恢复此音轨', 'solo': 'Solo / 独听（可多选；Mute优先；全关恢复混音）', 'delete': delete_label(self.project, 'audio', audio_track_id) + '（可撤销，不删除文件）'}[audio_action], property='toolTip')
                 track_id = self._video_track_at(point)
                 action = video_track_header_action_at(point.x(), point.y(), self._video_track_rect(track_id)) if track_id else ""
                 if hovered is None and track_id and action:
@@ -3597,22 +3595,20 @@ class WaveformTimeline(QWidget):
                     # 四十八轮（agy）：轨道头名称区（⠿ 抓手区）可按住上下拖=
                     # 整轨换序。OpenHand 光标 + tooltip 是可拖拽的显式暗示。
                     self.setCursor(Qt.CursorShape.OpenHandCursor)
-                    self.setToolTip(
-                        "按住上下拖动调整轨道层级（上层画面覆盖下层）；拖片段到另一条轨也能交换"
-                    )
+                    bind_text(self, '按住上下拖动调整轨道层级（上层画面覆盖下层）；拖片段到另一条轨也能交换', property='toolTip')
                 speaker_rects, _translation, _waveform = self._track_layout()
                 for speaker_id, rect in speaker_rects.items() if hovered is None else ():
                     if not rect.contains(point):
                         continue
                     if action_at('subtitle', point.x(), point.y(), rect) == 'visibility':
                         hovered = (speaker_id, "visibility")
-                        self.setToolTip("显示或隐藏该说话人轨道")
+                        bind_text(self, '显示或隐藏该说话人轨道', property='toolTip')
                     elif action_at('subtitle', point.x(), point.y(), rect) == 'lock':
                         hovered = (speaker_id, "lock")
-                        self.setToolTip("锁定或解锁该说话人轨道")
+                        bind_text(self, '锁定或解锁该说话人轨道', property='toolTip')
                     elif action_at('subtitle', point.x(), point.y(), rect) == 'more':
                         hovered = (speaker_id, "more")
-                        self.setToolTip("删除字幕轨道（可撤销，不删除文件）")
+                        bind_text(self, '删除字幕轨道（可撤销，不删除文件）', property='toolTip')
                     break
             if hovered != self._hover_header_action:
                 previous_hover = self._hover_header_action
@@ -3624,10 +3620,10 @@ class WaveformTimeline(QWidget):
             if hovered is None and point.x() < CONTROL_LEFT:
                 if track_id:
                     track = next(t for t in self.project.video_tracks if t.id == track_id)
-                    self.setToolTip(track.name+' · 按住上下拖动调整轨道层级')
+                    bind_text(self, '{value0} · 按住上下拖动调整轨道层级', property='toolTip', value0=track.name)
                 elif audio_track_id:
                     track = next(t for t in self.project.audio_tracks if t.id == audio_track_id)
-                    self.setToolTip(f'{track.name} · {audio_track_id} 波形')
+                    bind_text(self, '{value0} · {audio_track_id} 波形', property='toolTip', value0=track.name, audio_track_id=audio_track_id)
                 else:
                     speaker_id = self._speaker_at(point)
                     if speaker_id:self.setToolTip(_speaker_name(self.project, speaker_id))

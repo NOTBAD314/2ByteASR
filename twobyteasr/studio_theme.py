@@ -40,9 +40,11 @@ from .ui_theme import (
 from .qss_retheme import retheme_qss
 from .typography import MONO_FONT_STACK, UI_FONT_STACK
 
+from .i18n import bind_text
+
 
 # Product display name. Internal modules/classes/objectNames stay unchanged.
-BRAND_DISPLAY_NAME = "优兔泊"
+BRAND_DISPLAY_NAME = "兔白字幕"
 
 # Studio-only semantic surface roles.  Keep these local: the main application
 # still owns its existing palette and must not inherit Export/Studio changes.
@@ -612,7 +614,10 @@ def studio_message_box(
     buttons: QMessageBox.StandardButton = QMessageBox.StandardButton.Ok,
     default_button: QMessageBox.StandardButton = QMessageBox.StandardButton.NoButton,
 ) -> QMessageBox.StandardButton:
-    box = QMessageBox(icon, title, text, buttons, parent)
+    from .i18n import bind_text
+    box = QMessageBox(icon, str(title), str(text), buttons, parent)
+    bind_text(box, title, property="windowTitle")
+    bind_text(box, text)
     apply_secondary_surface_theme(box)
     if default_button != QMessageBox.StandardButton.NoButton:
         box.setDefaultButton(default_button)

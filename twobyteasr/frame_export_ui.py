@@ -4,6 +4,10 @@ from PySide6.QtCore import QObject,Signal,QSettings,QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFileDialog,QToolButton,QMenu
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class FrameCaptureController(QObject):
     completed=Signal(object)
@@ -15,13 +19,13 @@ class FrameCaptureController(QObject):
         self.completed.connect(self._completed);self.failed.connect(self._failed)
 
     def choose_directory(self):
-        directory=QFileDialog.getExistingDirectory(self.page,'选择保存当前帧的目录',str(self.settings.value('frame_export/directory','')))
+        directory=QFileDialog.getExistingDirectory(self.page,tr('选择保存当前帧的目录'),str(self.settings.value('frame_export/directory','')))
         if directory:self.settings.setValue('frame_export/directory',directory)
         return directory
 
     def save(self):
         if self.busy:
-            self.page.save_state.setText('正在保存已捕获的帧，请稍候。');return
+            bind_text(self.page.save_state, '正在保存已捕获的帧，请稍候。');return
         p=self.page.project
         if p is None:return
         # Freeze before any directory dialog: continuing playback cannot change
@@ -32,14 +36,14 @@ class FrameCaptureController(QObject):
         milliseconds=int(self.page.timeline.playhead_ms)
         directory=str(self.settings.value('frame_export/directory',''))
         if not directory or not Path(directory).is_dir():
-            if directory:self.page.save_state.setText('原保存帧目录不可用，请重新选择。')
+            if directory:bind_text(self.page.save_state, '原保存帧目录不可用，请重新选择。')
             directory=self.choose_directory()
         if not directory:return
         subtitles=str(self.settings.value('frame_export/subtitles','true')).lower() not in {'false','0'}
         extension=str(self.settings.value('frame_export/format','png'))
         name=p.studio_state.get('project_name') or Path(str(getattr(self.page,'project_path','') or p.media.path)).stem
         ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
-        self.busy=True;self.page.save_state.setText('正在后台保存当前帧…')
+        self.busy=True;bind_text(self.page.save_state, '正在后台保存当前帧…')
         def work():
             try:
                 from .frame_export import save_project_frame
@@ -54,11 +58,11 @@ class FrameCaptureController(QObject):
 
     def _completed(self,receipt):
         self.busy=False;self.last=receipt
-        self.page.save_state.setText('已保存帧：'+Path(receipt['path']).name+'（菜单可打开）')
+        bind_text(self.page.save_state, '已保存帧：{value0}（菜单可打开）', value0=Path(receipt['path']).name)
 
     def _failed(self,error):
         self.busy=False
-        self.page.save_state.setText('保存帧失败：'+error+'；可在保存帧菜单更换目录。')
+        bind_text(self.page.save_state, '保存帧失败：{value0}；可在保存帧菜单更换目录。', value0=error)
 
     def open_last(self,folder=False):
         if self.last:
@@ -68,7 +72,7 @@ class FrameCaptureController(QObject):
 
 def install_frame_button(page,layout):
     controller=FrameCaptureController(page);page.frame_capture=controller
-    button=QToolButton();button.setText('保存当前帧');button.setToolTip('保存工程画布原分辨率图片（Ctrl+Alt+F）')
+    button=QToolButton();bind_text(button, '保存当前帧');bind_text(button, '保存工程画布原分辨率图片（Ctrl+Alt+F）', property='toolTip')
     button.setPopupMode(QToolButton.MenuButtonPopup);button.clicked.connect(controller.save)
     menu=QMenu(button)
     subtitles=menu.addAction('包含软件字幕');subtitles.setCheckable(True)

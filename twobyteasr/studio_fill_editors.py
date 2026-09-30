@@ -40,6 +40,8 @@ from .font_system import resolve_font_weight, system_font_inventory
 from .studio_theme import StudioComboBox, apply_secondary_surface_theme
 from .studio_widgets import ScrubDoubleSpinBox, ScrubSpinBox
 
+from .i18n import bind_text
+
 class GradientStop:
     """Simple value holder for a gradient stop (used by GradientEditor)."""
     def __init__(self, color: str = "#FFFFFF", pos: float = 0.0):
@@ -103,7 +105,7 @@ class GradientEditor(QWidget):
         self.add_stop_button = QPushButton("+ 添加颜色")
         self.add_stop_button.clicked.connect(self._add_stop)
         self.delete_stop_button = QPushButton("删除")
-        self.delete_stop_button.setToolTip("删除选中的渐变色标（Delete / Backspace 也可），至少保留 2 个")
+        bind_text(self.delete_stop_button, '删除选中的渐变色标（Delete / Backspace 也可），至少保留 2 个', property='toolTip')
         self.delete_stop_button.clicked.connect(self._delete_selected)
 
         v = QVBoxLayout(self)
@@ -470,7 +472,7 @@ class FillEditorDialog(QDialog):
 
     def __init__(self, fill: str | Mapping[str, object] | None = None, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("填充")
+        bind_text(self, '填充', property='windowTitle')
         self.setObjectName("toolDialog")
         self.setMinimumSize(620, 620)
         self.resize(680, 700)
@@ -763,13 +765,13 @@ class FontPickerDialog(QDialog):
 
     def __init__(self, current_family: str, preferred_weight: str | int = 400, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("字体")
+        bind_text(self, '字体', property='windowTitle')
         self.setObjectName("toolDialog")
         self.setMinimumSize(560, 560)
         self.resize(580, 600)
         layout = QVBoxLayout(self)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索字体…")
+        bind_text(self.search, '搜索字体…', property='placeholderText')
         layout.addWidget(self.search)
         self.recent_label = QLabel("最近使用")
         self.recent_label.setStyleSheet("font-weight:700;color:#5f6861")

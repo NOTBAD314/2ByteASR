@@ -31,6 +31,10 @@ from .style_recipe import (MOTION_MODE_NONE, motion_mode, recipe_payload_for_sty
 from .visual_runtime import (VisualOwner, VisualRenderer, renderer_capability_gaps)
 from .visual_snapshot import build_visual_cue_snapshot
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 class _LiveRenderBridge(QObject):
     """Deliver worker-rendered LIVE images to the GUI thread (queued)."""
 
@@ -1224,7 +1228,7 @@ class StudioAdvancedFlowMixin:
             self._advanced_preview_expected_key = identity.request_key
             self._advanced_preview_snapshot = snapshot
             self._publish_advanced_live(snapshot, identity)
-            self.advanced_style_status.setText('静态字幕 · 预览与导出共用字形布局')
+            bind_text(self.advanced_style_status, '静态字幕 · 预览与导出共用字形布局')
             return
         state = self._advanced_preview_state
         self._studio_trace(
@@ -1303,8 +1307,8 @@ class StudioAdvancedFlowMixin:
                 job_id=identity.job_id,
                 job_kind=identity.job_kind,
             )
-            self.advanced_preview_image.setText("开发诊断渲染已隔离")
-            self.advanced_style_status.setText("诊断任务不会接管前景")
+            bind_text(self.advanced_preview_image, '开发诊断渲染已隔离')
+            bind_text(self.advanced_style_status, '诊断任务不会接管前景')
         else:
             # Always publish the LIVE approximation immediately. The previous
             # gap gate kept the canvas empty for the whole Fidelity round trip
@@ -1318,11 +1322,11 @@ class StudioAdvancedFlowMixin:
                     request_key=key,
                     capabilities=[gap.capability.value for gap in live_gaps],
                 )
-                self.advanced_preview_image.setText("复杂视觉 · 近似预览已就绪…")
-                self.advanced_style_status.setText("⚡ LIVE 近似预览中 · 高保真预览后台准备中")
+                bind_text(self.advanced_preview_image, '复杂视觉 · 近似预览已就绪…')
+                bind_text(self.advanced_style_status, '⚡ LIVE 近似预览中 · 高保真预览后台准备中')
             else:
-                self.advanced_preview_image.setText("⚡ 复杂视觉 · 正在准备实时预览…")
-                self.advanced_style_status.setText("⚡ LIVE 已就绪 · 高保真预览后台准备中")
+                bind_text(self.advanced_preview_image, '⚡ 复杂视觉 · 正在准备实时预览…')
+                bind_text(self.advanced_style_status, '⚡ LIVE 已就绪 · 高保真预览后台准备中')
 
         if not queue_fidelity:
             return
@@ -1705,7 +1709,7 @@ class StudioAdvancedFlowMixin:
             return
         pixmap = QPixmap(pixmap) if pixmap is not None else QPixmap(path)
         if pixmap.isNull():
-            self.advanced_preview_image.setText("预览缓存不可读")
+            bind_text(self.advanced_preview_image, '预览缓存不可读')
             self._advanced_preview_state.fail(identity, generation, "preview cache unreadable")
             return
         self._advanced_frame_memory[identity.request_key] = QPixmap(pixmap)
@@ -1722,7 +1726,7 @@ class StudioAdvancedFlowMixin:
                                 Qt.TransformationMode.SmoothTransformation)
         display.setDevicePixelRatio(dpr)
         self.advanced_preview_image.setPixmap(display)
-        self.advanced_preview_image.setToolTip("缓存命中" if cache_hit else "Remotion 新预览")
+        (bind_text(self.advanced_preview_image, '缓存命中', property='toolTip') if cache_hit else bind_text(self.advanced_preview_image, 'Remotion 新预览', property='toolTip'))
         snapshot = current_snapshot
         if (
             hasattr(self, "advanced_cue_overlay") and snapshot is not None
@@ -1760,9 +1764,7 @@ class StudioAdvancedFlowMixin:
                     parity_drop=getattr(self, "_fidelity_parity_drop_reason", ""),
                 )
                 self._sync_advanced_cue_overlay()
-                self.advanced_style_status.setText(
-                    "⚡ LIVE 播放中 · 高保真帧已在后台就绪"
-                )
+                bind_text(self.advanced_style_status, '⚡ LIVE 播放中 · 高保真帧已在后台就绪')
                 return
             self._advanced_cue_pixmap = pixmap
             self.advanced_cue_overlay.set_visual(
@@ -1789,7 +1791,7 @@ class StudioAdvancedFlowMixin:
                 request_key=identity.request_key,
             )
             self._sync_advanced_cue_overlay()
-            self.advanced_style_status.setText("⚡ 实时预览已就绪")
+            bind_text(self.advanced_style_status, '⚡ 实时预览已就绪')
 
     # 播放期保真帧网格（十七轮用户反馈"1 秒一帧"太卡）：入场/出场 100ms
     # 步长（10fps），持住段 200ms（5fps）——旧版尾部 1600/2400/3600 的稀疏
@@ -1955,7 +1957,7 @@ class StudioAdvancedFlowMixin:
         self, identity: AdvancedPreviewIdentity, generation: int, message: str,
     ) -> None:
         if self._advanced_preview_state.fail(identity, generation, message) and hasattr(self, "advanced_preview_image"):
-            self.advanced_preview_image.setText("预览不可用 · 使用 Studio 近似预览")
+            bind_text(self.advanced_preview_image, '预览不可用 · 使用 Studio 近似预览')
             self.advanced_preview_image.setToolTip(message)
             stale = getattr(self.advanced_cue_overlay, "_snapshot", None)
             has_stale = bool(
@@ -1963,11 +1965,7 @@ class StudioAdvancedFlowMixin:
                 and stale.cue_id == identity.cue_id
                 and not getattr(self.advanced_cue_overlay, "_source", QPixmap()).isNull()
             )
-            self.advanced_style_status.setText(
-                "⚡ 高保真预览不可用 · 保留上个有效预览"
-                if has_stale else
-                "⚡ 高保真预览不可用 · 已回退可读近似"
-            )
+            (bind_text(self.advanced_style_status, '⚡ 高保真预览不可用 · 保留上个有效预览') if has_stale else bind_text(self.advanced_style_status, '⚡ 高保真预览不可用 · 已回退可读近似'))
             self._studio_trace("ASS_FALLBACK_SHOW", cue_id=identity.cue_id, reason="failed", error=message)
             self.ensure_active_subtitle_renderer(reason="advanced_failed")
 

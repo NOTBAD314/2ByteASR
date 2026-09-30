@@ -38,6 +38,10 @@ from .studio_render import (
 from .studio_render_queue import get_render_queue
 from .studio_theme import StudioComboBox, apply_secondary_surface_theme, studio_message_box
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class StudioRenderDialog(QDialog):
     render_succeeded = Signal(str, bool)
@@ -70,7 +74,7 @@ class StudioRenderDialog(QDialog):
         self._output_manual = False
         self._render_cursor_pushed = False
         self._duration_seconds = max(0.0, float(self.project.media.duration_ms or 0) / 1000.0)
-        self.setWindowTitle("压制成片")
+        bind_text(self, '压制成片', property='windowTitle')
         self.setMinimumWidth(620)
         apply_secondary_surface_theme(self)
         self._build()
@@ -199,7 +203,7 @@ class StudioRenderDialog(QDialog):
         media = Path(self.project.media.path)
         self.filename_base = QLineEdit(media.stem)
         self.filename_suffix = QLineEdit(str(QSettings("2ByteASR", "2ByteASR").value("render/filename_suffix", "_成片")))
-        self.filename_suffix.setToolTip("默认保存到全局设置；例如 _字幕版")
+        bind_text(self.filename_suffix, '默认保存到全局设置；例如 _字幕版', property='toolTip')
         filename_row.addWidget(self.filename_base, 2)
         filename_row.addWidget(self.filename_suffix, 1)
         form.addRow("文件命名", filename_row)
@@ -208,7 +212,7 @@ class StudioRenderDialog(QDialog):
         self.output = QLineEdit()
         archive_exports = self.project_path.parent / "exports" if self.project_path else None
         output_dir = archive_exports if archive_exports and archive_exports.is_dir() else media.parent
-        self.output.setText(str(output_dir / f"{media.stem}_成片.mp4"))
+        bind_text(self.output, str(output_dir / f'{media.stem}_成片.mp4'))
         browse = QPushButton("浏览")
         browse.clicked.connect(self._browse)
         output_row.addWidget(self.output, 1)
@@ -311,7 +315,7 @@ class StudioRenderDialog(QDialog):
         self.progress.setVisible(running)
         if running:
             self.progress.setValue(0)
-            self.status.setText("正在压制 0%")
+            bind_text(self.status, '正在压制 0%')
 
     def _set_advanced_visible(self, form: QFormLayout, visible: bool) -> None:
         for index in range(form.rowCount()):
@@ -357,7 +361,7 @@ class StudioRenderDialog(QDialog):
         self.encoder.setVisible(multiple)
         self.encoder_label.setVisible(multiple)
         if not multiple and choices:
-            self.status.setText(f"编码器：{labels.get(choices[0], choices[0])}")
+            bind_text(self.status, '编码器：{value0}', value0=labels.get(choices[0], choices[0]))
         self.render_button.setEnabled(bool(choices))
         self._refresh_quality_modes()
 
@@ -365,11 +369,11 @@ class StudioRenderDialog(QDialog):
         if self._encoder_scan_started:
             # A finished scan left no usable cache: FFmpeg is missing or its
             # probes fail. Report once instead of re-probing (and freezing).
-            self.status.setText("未能检测可用编码器，请检查 FFmpeg 运行时")
+            bind_text(self.status, '未能检测可用编码器，请检查 FFmpeg 运行时')
             self.render_button.setEnabled(False)
             return
         self._encoder_scan_started = True
-        self.status.setText("正在检测可用编码器（后台运行，不阻塞窗口）…")
+        bind_text(self.status, '正在检测可用编码器（后台运行，不阻塞窗口）…')
         self.render_button.setEnabled(False)
 
         def work() -> None:
@@ -432,7 +436,7 @@ class StudioRenderDialog(QDialog):
     def _browse(self) -> None:
         extension = self.container.currentText().lower()
         path, _selected = QFileDialog.getSaveFileName(
-            self, "输出视频", self.output.text(), f"{extension.upper()} (*.{extension})"
+            self, tr('输出视频'), self.output.text(), f"{extension.upper()} (*.{extension})"
         )
         if path:
             self._output_manual = True
@@ -542,7 +546,7 @@ class StudioRenderDialog(QDialog):
         self._set_rendering_state(True)
         self.render_button.setEnabled(False)
         self.preview_button.setEnabled(False)
-        self.status.setText("正在压制...")
+        bind_text(self.status, '正在压制...')
 
         def work():
             try:
@@ -579,7 +583,7 @@ class StudioRenderDialog(QDialog):
         except Exception as exc:
             self.status.setText(str(exc))
             return
-        self.status.setText(f"已加入压制队列: {queued.id[:8]}")
+        bind_text(self.status, '已加入压制队列: {value0}', value0=queued.id[:8])
 
     def _progress(self, payload: dict) -> None:
         notice = str(payload.get("notice") or "")
@@ -594,9 +598,9 @@ class StudioRenderDialog(QDialog):
         if self._duration_seconds > 0 and seconds >= 0:
             percent = max(0, min(100, round(seconds / self._duration_seconds * 100)))
             self.progress.setValue(percent)
-            self.status.setText(f"正在压制 {percent}% · {time_value}")
+            bind_text(self.status, '正在压制 {percent}% · {time_value}', percent=percent, time_value=time_value)
         else:
-            self.status.setText(f"正在压制 {time_value}" if time_value else "正在压制...")
+            (bind_text(self.status, '正在压制 {value0}', value0=time_value) if time_value else bind_text(self.status, '正在压制...'))
 
     def _finished(self, path: str, preview: bool) -> None:
         self._running = False
@@ -605,13 +609,13 @@ class StudioRenderDialog(QDialog):
         self.render_button.setEnabled(True)
         self.preview_button.setEnabled(True)
         suffix = f" {self._fallback_notice}" if self._fallback_notice else ""
-        self.status.setText(("预览已生成" if preview else f"已完成: {path}") + suffix)
+        bind_text(self.status, ('预览已生成' if preview else f'已完成: {path}') + suffix)
         if not preview:
             self._show_render_success(Path(path))
 
     def _show_render_success(self, output: Path) -> None:
         dialog = QDialog(self)
-        dialog.setWindowTitle("压制完成")
+        bind_text(dialog, '压制完成', property='windowTitle')
         dialog.setMinimumWidth(460)
         apply_secondary_surface_theme(dialog)
         layout = QVBoxLayout(dialog)
@@ -620,7 +624,7 @@ class StudioRenderDialog(QDialog):
         from .theme_manager import theme_key
         title.setStyleSheet(f"font-size:18px; font-weight:700; color:{theme_definition(theme_key()).success};")
         layout.addWidget(title)
-        message = QLabel(f"视频已保存：\n{output}")
+        message = bind_text(QLabel(), '视频已保存：\n{output}', output=output)
         message.setWordWrap(True)
         layout.addWidget(message)
         if self._fallback_notice:
@@ -650,9 +654,9 @@ class StudioRenderDialog(QDialog):
         self.render_button.setEnabled(True)
         self.preview_button.setEnabled(True)
         friendly = self._friendly_error(message)
-        self.status.setText("压制已取消" if self._cancelled.is_set() else friendly)
+        (bind_text(self.status, '压制已取消') if self._cancelled.is_set() else bind_text(self.status, friendly))
         if not self._cancelled.is_set():
-            studio_message_box(self, QMessageBox.Icon.Critical, "压制失败", friendly)
+            studio_message_box(self, QMessageBox.Icon.Critical, tr('压制失败'), friendly)
 
     def _confirm_existing_output(self, output: Path) -> bool | None:
         if not output.exists():
@@ -660,8 +664,8 @@ class StudioRenderDialog(QDialog):
         answer = studio_message_box(
             self,
             QMessageBox.Icon.Warning,
-            "输出文件已存在",
-            f"是否在压制成功后替换现有文件？\n\n{output}",
+            tr('输出文件已存在'),
+            tr('是否在压制成功后替换现有文件？\n\n{value0}', value0=output),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel,
         )

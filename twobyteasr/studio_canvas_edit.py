@@ -14,6 +14,8 @@ from .studio_commands import (AdoptReviewCandidateCommand, MutationOrigin, cue_b
 from .style_recipe import (recipe_payload_for_style, route_recipe)
 from .ui_theme import theme_definition
 
+from .i18n import bind_text
+
 class StudioCanvasEditMixin:
     """Feature-domain mixin; host class provides widgets and state."""
 
@@ -163,7 +165,7 @@ class StudioCanvasEditMixin:
         position = round(snapshot.presentation_media_ms)
         cue = self.cue_controller.sync_playhead_target(position, force=True)
         if cue is None:
-            self.save_state.setText("当前没有可编辑字幕")
+            bind_text(self.save_state, '当前没有可编辑字幕')
             return
         self.select_cue(cue.id)
         self._manual_selection_hold = True
@@ -180,7 +182,7 @@ class StudioCanvasEditMixin:
         if cue is None:
             return
         if cue.speaker_id in self.timeline.locked_speakers:
-            self.save_state.setText('轨道已锁定，请先解锁')
+            bind_text(self.save_state, '轨道已锁定，请先解锁')
             return
         # Editing is a transactional operation: pause first, then lock the
         # cue/candidate identity used for commit and cancel. This prevents a

@@ -20,6 +20,8 @@ from PySide6.QtWidgets import (
 from .main_ui_branding import _icon
 from .ui_motion import MOTION_STANDARD_MS, motion_duration
 
+from .i18n import bind_text
+
 
 # Private registry: ensure at most one project popup is open at any time.
 _active_combo_popup: "_ComboPopup | None" = None
@@ -342,7 +344,7 @@ class EditableHistoryCombo(FramelessPopupCombo):
             _icon("fa5s.chevron-down", "#5f625c"),
             QLineEdit.ActionPosition.TrailingPosition,
         )
-        self._history_action.setToolTip("展开历史记录与内置游戏")
+        bind_text(self._history_action, '展开历史记录与内置游戏', property='toolTip')
         self._history_action.triggered.connect(self.showPopup)
         self.setStyleSheet("QComboBox::drop-down { width: 0px; border: 0; }")
 

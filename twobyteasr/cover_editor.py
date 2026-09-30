@@ -18,6 +18,10 @@ from .cover_canvas import CoverSession, CoverView
 from .cover_document import CoverDocument, valid_size
 from .cover_render import export_image, image_filter, load_image_file, read_image_bytes, text_font
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class CoverJob(QObject):
     finished = Signal(object)
@@ -147,7 +151,7 @@ class CoverEditor(QDialog):
             self.toolbar.removeAction(self.cover_actions[key])
             file_menu.addAction(self.cover_actions[key])
         file_button = QToolButton()
-        file_button.setText('文件')
+        bind_text(file_button, '文件')
         file_button.setMenu(file_menu)
         file_button.setPopupMode(QToolButton.InstantPopup)
         self.toolbar.insertWidget(self.toolbar.actions()[0], file_button)
@@ -180,7 +184,7 @@ class CoverEditor(QDialog):
         actual.clicked.connect(lambda: self.view.set_zoom(1))
         zoom_row.addWidget(actual)
         self.zoom_label = QLabel()
-        self.view.zoom_changed.connect(lambda value: self.zoom_label.setText(f'查看 {value*100:.0f}%'))
+        self.view.zoom_changed.connect(lambda value: bind_text(self.zoom_label, '查看 {value0:.0f}%', value0=value * 100))
         zoom_row.addWidget(self.zoom_label)
         help_label = QLabel('等比开关控制缩放 · 滚轮查看')
         help_label.setWordWrap(True)
@@ -245,7 +249,7 @@ class CoverEditor(QDialog):
             geometry_grid.addWidget(box, index//2, (index%2)*2+1)
         common_form.addRow(geometry_host)
         self.aspect = QCheckBox('等比缩放')
-        self.aspect.setToolTip('勾选时：拖动角点、边柄或修改宽高都保持比例。取消后可单独拉宽或拉高。')
+        bind_text(self.aspect, '勾选时：拖动角点、边柄或修改宽高都保持比例。取消后可单独拉宽或拉高。', property='toolTip')
         self.aspect.toggled.connect(lambda checked: self.change_layer('keep_aspect', checked, '保持比例'))
         common_form.addRow('', self.aspect)
         self.opacity = self.number(0, 100, ' %')
@@ -310,7 +314,7 @@ class CoverEditor(QDialog):
         text_form = QFormLayout(self.text_page)
         text_form.setContentsMargins(0, 0, 0, 0)
         self.text_edit = QPlainTextEdit()
-        self.text_edit.setPlaceholderText('输入中文标题；Enter 换行')
+        bind_text(self.text_edit, '输入中文标题；Enter 换行', property='placeholderText')
         self.text_edit.setMinimumHeight(56)
         self.text_edit.setMaximumHeight(76)
         self.text_edit.setUndoRedoEnabled(False)
@@ -417,7 +421,7 @@ class CoverEditor(QDialog):
         self._refreshing = True
         doc = self.session.document
         name = Path(self.session.filename).name if self.session.filename else '未命名封面'
-        self.setWindowTitle(f'{"● " if self.session.dirty else ""}{name} · 2ByteASR 封面')
+        bind_text(self, '{value0}{name} · 2ByteASR 封面', property='windowTitle', value0='● ' if self.session.dirty else '', name=name)
         self.cover_actions['undo'].setEnabled(self.session.undo.canUndo())
         self.cover_actions['redo'].setEnabled(self.session.undo.canRedo())
         self.open_image.setEnabled(bool(self.last_export))
@@ -435,25 +439,24 @@ class CoverEditor(QDialog):
             item.setData(Qt.UserRole, layer.id)
             item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
             item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
-            item.setToolTip(('已锁定 · ' if layer.locked else '')+('可编辑文字' if layer.kind == 'text' else '图片图层'))
+            bind_text(item, ('已锁定 · ' if layer.locked else '') + ('可编辑文字' if layer.kind == 'text' else '图片图层'), property='toolTip')
             self.layers.addItem(item)
             item.setSelected(layer.id in self.session.selected)
         self.layers.blockSignals(False)
         layer = self.selected_layer()
         self.cover_actions['lock'].setEnabled(bool(self.session.selected))
-        self.cover_actions['lock'].setText('解锁图层' if layer and layer.locked else '锁定图层')
+        (bind_text(self.cover_actions['lock'], '解锁图层') if layer and layer.locked else bind_text(self.cover_actions['lock'], '锁定图层'))
         self.common.setVisible(layer is not None)
         if layer is None:
-            self.property_title.setText('多选图层' if self.session.selected else f'画布 · {doc.width} × {doc.height} px')
+            (bind_text(self.property_title, '多选图层') if self.session.selected else bind_text(self.property_title, '画布 · {value0} × {value1} px', value0=doc.width, value1=doc.height))
             self.pages.setCurrentIndex(3 if self.session.selected else 0)
             self.canvas_width.setValue(doc.width)
             self.canvas_height.setValue(doc.height)
             self.fit_mode.setCurrentIndex(max(0, self.fit_mode.findData(doc.background_fit)))
             source = doc.source
-            self.source_label.setText((f'来源时间：{source.get("milliseconds", 0)/1000:.3f} 秒\n' if 'milliseconds' in source else '')+
-                ('底图包含软件字幕；这些文字已成为图片像素。' if source.get('subtitles') else '标题以独立文字图层保存，可继续修改。'))
+            bind_text(self.source_label, (f"来源时间：{source.get('milliseconds', 0) / 1000:.3f} 秒\n" if 'milliseconds' in source else '') + ('底图包含软件字幕；这些文字已成为图片像素。' if source.get('subtitles') else '标题以独立文字图层保存，可继续修改。'))
         else:
-            self.property_title.setText(('文字' if layer.kind == 'text' else '图片')+(' · 已锁定' if layer.locked else ''))
+            bind_text(self.property_title, ('文字' if layer.kind == 'text' else '图片') + (' · 已锁定' if layer.locked else ''))
             if self.name_edit.text() != layer.name:
                 self.name_edit.setText(layer.name)
             for key, box in self.geometry.items():
@@ -478,7 +481,7 @@ class CoverEditor(QDialog):
                     box.setValue(float(layer.style.get(key, 0)))
                 for key, button in self.color_buttons.items():
                     value = layer.style.get(key, '#ffffff')
-                    button.setText({'color':'文字', 'stroke_color':'描边', 'shadow_color':'阴影'}[key]+'  '+value)
+                    bind_text(button, {'color': '文字', 'stroke_color': '描边', 'shadow_color': '阴影'}[key] + '  ' + value)
                 self.shadow_toggle.setChecked(bool(layer.style.get('shadow')))
                 self.alignment.setCurrentIndex(max(0, self.alignment.findData(layer.style.get('alignment'))))
         self._refreshing = False
@@ -517,7 +520,8 @@ class CoverEditor(QDialog):
             from .cover_font_picker import style_label
             self.font_weight.addItem(f'{style_label(style)} · {weight}', (weight, style))
         if requested not in values:
-            self.font_weight.addItem(f'缺失 · {requested[1]} / {requested[0]}', requested)
+            from .i18n_widgets import add_combo_item
+            add_combo_item(self.font_weight, tr('缺失 · {name} / {id}', name=requested[1], id=requested[0]), requested)
         self.font_weight.setCurrentIndex(max(0, self.font_weight.findData(requested)))
 
     def layer_selection(self):
@@ -747,7 +751,7 @@ class CoverEditor(QDialog):
     def directory(self, key):
         directory = str(self.settings.value('cover/'+key, ''))
         if directory and not Path(directory).is_dir():
-            self.status.setText('上次目录已不可用；请在文件窗口选择新目录。')
+            bind_text(self.status, '上次目录已不可用；请在文件窗口选择新目录。')
             return str(Path.home()/'Pictures')
         return directory or str(Path.home()/'Pictures')
 
@@ -771,7 +775,7 @@ class CoverEditor(QDialog):
             cleanup()
             elapsed = time.perf_counter()-started
             self.metrics.append(dict(action=label, elapsed_seconds=elapsed))
-            self.status.setText(f'{label}成功 · {elapsed:.3f} 秒')
+            bind_text(self.status, '{label}成功 · {elapsed:.3f} 秒', label=label, elapsed=elapsed)
             try:
                 finished(value)
             except Exception as exc:
@@ -788,15 +792,15 @@ class CoverEditor(QDialog):
         return True
 
     def error(self, message):
-        self.status.setText(message+'；可更改路径或素材后重试。')
+        bind_text(self.status, '{value0}；可更改路径或素材后重试。', value0=message)
 
     def maybe_discard(self, continuation=None):
         if self.busy:
-            self.status.setText('文件操作正在完成，请稍候。')
+            bind_text(self.status, '文件操作正在完成，请稍候。')
             return False
         if not self.session.dirty:
             return True
-        choice = QMessageBox.warning(self, '封面有未保存修改', '保存可编辑封面工程后再继续？',
+        choice = QMessageBox.warning(self, tr('封面有未保存修改'), tr('保存可编辑封面工程后再继续？'),
             QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
         if choice == QMessageBox.Save:
             self._after_save = continuation
@@ -814,7 +818,7 @@ class CoverEditor(QDialog):
     def open_dialog(self):
         if not self.maybe_discard(self.open_dialog):
             return
-        path, _ = QFileDialog.getOpenFileName(self, '打开可编辑封面', self.directory('psd_directory'), '封面 (*.psd *.2bytecover)')
+        path, _ = QFileDialog.getOpenFileName(self, tr('打开可编辑封面'), self.directory('psd_directory'), '封面 (*.psd *.2bytecover)')
         if path:
             self.open_document(path)
 
@@ -831,7 +835,7 @@ class CoverEditor(QDialog):
     def save_dialog(self, checked=False, *, save_as=False):
         path = self.session.filename
         if save_as or not path or not path.lower().endswith('.psd'):
-            path, selected_filter = QFileDialog.getSaveFileName(self, '保存可编辑 PSD',
+            path, selected_filter = QFileDialog.getSaveFileName(self, tr('保存可编辑 PSD'),
                 str(Path(self.directory('psd_directory'))/(Path(path).stem+'.psd' if path else '我的封面.psd')),
                 'Photoshop 文档 (*.psd);;旧封面工程 (*.2bytecover)')
             if path and Path(path).suffix.lower() not in ('.psd','.2bytecover'):
@@ -909,7 +913,7 @@ class CoverEditor(QDialog):
             self.session.commit(before, '应用模板和底图')
             self.view.fit_canvas()
             self.library.mark_used(entry)
-            self.status.setText('已打开模板副本：' + entry['name'] + '；保存封面不会覆盖模板。')
+            bind_text(self.status, '已打开模板副本：{value0}；保存封面不会覆盖模板。', value0=entry['name'])
             if frame is not None:self._show_frame_obstructions()
         return self.run_job('打开模板', load, finish)
 
@@ -917,20 +921,19 @@ class CoverEditor(QDialog):
         self.flush_text()
         self.session.edit('更新当前视频帧', lambda current:self.library.replace_frame(current,document))
         self.frame_document=document.snapshot()
-        self.status.setText(f"底图已更新至 {document.source.get('milliseconds',0)/1000:.3f} 秒；标题与贴图保留，可撤销。")
+        bind_text(self.status, '底图已更新至 {value0:.3f} 秒；标题与贴图保留，可撤销。', value0=document.source.get('milliseconds', 0) / 1000)
         self._show_frame_obstructions()
 
     def _show_frame_obstructions(self):
         names=self.library.frame_obstructions(self.session.document)
         if names:
-            self.status.setText('当前帧位于底层，但被不透明设计图层遮挡：'+'、'.join(names)+
-                '。这些设计层已保留；在右侧图层列表取消其可见勾选即可看到当前帧。')
+            bind_text(self.status, '当前帧位于底层，但被不透明设计图层遮挡：{value0}。这些设计层已保留；在右侧图层列表取消其可见勾选即可看到当前帧。', value0='、'.join(names))
 
     def save_template_dialog(self):
         if self.busy:
             return
         self.flush_text()
-        dialog=QDialog(self);dialog.setWindowTitle('保存为模板');layout=QVBoxLayout(dialog)
+        dialog=QDialog(self);bind_text(dialog, '保存为模板', property='windowTitle');layout=QVBoxLayout(dialog)
         layout.addWidget(QLabel('模板名称（保留标题、贴图和位置）'))
         name=QLineEdit(Path(self.session.filename).stem if self.session.filename else '我的封面模板')
         layout.addWidget(name)
@@ -958,14 +961,14 @@ class CoverEditor(QDialog):
                 raise ValueError('无法生成模板缩略图')
             return self.library.save_native(name, snapshot, bytes(buffer.data()))
         def finish(entry):
-            self.status.setText('模板已保存：' + entry['name'] + '；下次可从“选择模板”打开。')
+            bind_text(self.status, '模板已保存：{value0}；下次可从“选择模板”打开。', value0=entry['name'])
         return self.run_job('保存模板', work, finish)
 
     def export_dialog(self):
         if self.busy:
             return
         dialog = QDialog(self)
-        dialog.setWindowTitle('导出封面图片')
+        bind_text(dialog, '导出封面图片', property='windowTitle')
         form = QFormLayout(dialog)
         format_box = QComboBox()
         format_box.addItems(['PNG · 保留透明区域', 'JPEG · 合成背景色'])
@@ -992,7 +995,7 @@ class CoverEditor(QDialog):
         if dialog.exec() != QDialog.Accepted:
             return
         suffix = '.jpg' if format_box.currentIndex() else '.png'
-        path, _ = QFileDialog.getSaveFileName(self, '导出封面图片',
+        path, _ = QFileDialog.getSaveFileName(self, tr('导出封面图片'),
             str(Path(self.directory('export_directory'))/('我的封面'+suffix)), 'JPEG (*.jpg *.jpeg)' if suffix == '.jpg' else 'PNG (*.png)')
         if not path:
             return
@@ -1008,7 +1011,7 @@ class CoverEditor(QDialog):
             self.last_export = receipt['path']
             self.settings.setValue('cover/export_directory', str(Path(path).parent))
             self.settings.setValue('cover/jpeg_quality', quality)
-            self.status.setText(f'已导出 {receipt["width"]} × {receipt["height"]} · {Path(path).name}')
+            bind_text(self.status, '已导出 {value0} × {value1} · {value2}', value0=receipt['width'], value1=receipt['height'], value2=Path(path).name)
             self.refresh()
         return self.run_job('导出图片', lambda: export_image(snapshot, path, quality=quality), finish)
 
@@ -1023,11 +1026,11 @@ class CoverEditor(QDialog):
     def closeEvent(self, event):
         self.flush_text()
         if self.busy:
-            self.status.setText('文件操作正在完成，请稍候再关闭。')
+            bind_text(self.status, '文件操作正在完成，请稍候再关闭。')
             event.ignore()
             return
         if self.session.dirty:
-            choice = QMessageBox.warning(self, '封面有未保存修改', '保存可编辑封面工程后关闭？',
+            choice = QMessageBox.warning(self, tr('封面有未保存修改'), tr('保存可编辑封面工程后关闭？'),
                 QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
             if choice == QMessageBox.Cancel:
                 event.ignore()
