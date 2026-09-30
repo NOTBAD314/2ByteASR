@@ -1239,12 +1239,6 @@ from twobyteasr.i18n_round_20260919_ja import JA_FALLBACK_FIX_2026_09_19
 for _ja_key, _ja_value in JA_FALLBACK_FIX_2026_09_19.items():
     _TRANSLATIONS["ja"][_ja_key] = _ja_value
 
-# zh/en is the supported, fully reviewed language pair.  Keep Japanese's
-# resource shape identical so future source keys never silently fall through
-# to Chinese; untranslated refinement keys use the English fallback above.
-for _translation_key, _translation_value in _TRANSLATIONS["en"].items():
-    _TRANSLATIONS["ja"].setdefault(_translation_key, _translation_value)
-
 # Every known Chinese source string, for capture decisions.
 for _language, _strings in {
     "en": {"保存结果":"Save results", "工程与报告":"Project and reports",
@@ -1265,208 +1259,83 @@ for _language, _strings in {
         "说话人：MOSS · API 提供文字（额外运行完整 MOSS）":"話者：MOSS、文字：API（完全な MOSS 処理を追加実行）"},
 }.items():
     _TRANSLATIONS[_language].update(_strings)
+from .i18n_catalog import STRINGS as _CATALOG
+for _key, (_en, _ja) in _CATALOG.items():
+    _TRANSLATIONS["en"][_key] = _en
+    _TRANSLATIONS["ja"][_key] = _ja
+
 _KNOWN_KEYS = frozenset().union(*(table.keys() for table in _TRANSLATIONS.values()))
 
-# Captured originals per widget id: {id(widget): (head, body, tail)}
-_originals: dict[int, tuple[str, str, str]] = {}
-_original_tips: dict[int, tuple[str, str, str]] = {}
-_original_placeholders: dict[int, tuple[str, str, str]] = {}
-_original_items: dict[int, list[str]] = {}
-_original_table_headers: dict[int, list[str]] = {}
-_original_table_cells: dict[tuple[int, int, int], str] = {}
-
-# QObject/Python addresses are recycled when dialogs repeatedly open/close.
-# A lifetime token prevents a new Save/X/label inheriting unrelated old text.
-import itertools
-_widget_tokens = itertools.count(1)
-
-
-def _widget_token(widget):
-    value = getattr(widget, '_translation_lifetime_token', None)
-    if value is None:
-        value = next(_widget_tokens)
-        widget._translation_lifetime_token = value
-        def clear(*args):
-            for mapping in (_originals, _original_tips, _original_placeholders,
-                            _original_items, _original_table_headers):
-                mapping.pop(value, None)
-            for key in tuple(_original_table_cells):
-                if key[0] == value:
-                    _original_table_cells.pop(key, None)
-        widget.destroyed.connect(clear)
-    return value
-
-
+# All presentation paths share this cache and the existing settings key.
 _CURRENT_LANGUAGE_CACHE: str | None = None
 
 
 def current_language() -> str:
     global _CURRENT_LANGUAGE_CACHE
-    if _CURRENT_LANGUAGE_CACHE is not None:
-        return _CURRENT_LANGUAGE_CACHE
-    settings, _path, _warnings = load_runtime_settings()
-    _CURRENT_LANGUAGE_CACHE = str(settings.get("ui", {}).get("language", "zh"))
+    if _CURRENT_LANGUAGE_CACHE is None:
+        settings, _path, _warnings = load_runtime_settings()
+        value = str(settings.get("ui", {}).get("language", "zh"))
+        _CURRENT_LANGUAGE_CACHE = value if value in ("zh", "en", "ja") else "zh"
     return _CURRENT_LANGUAGE_CACHE
 
 
 def invalidate_language_cache() -> None:
-    """丢弃已缓存的语言读取（冻结启动早期可能有人读过早于设置就绪的默认值）。"""
     global _CURRENT_LANGUAGE_CACHE
     _CURRENT_LANGUAGE_CACHE = None
 
 
 def save_language(language: str) -> None:
     global _CURRENT_LANGUAGE_CACHE
+    if language not in ("zh", "en", "ja"):
+        raise ValueError(f"Unsupported UI language: {language}")
     settings, _path, _warnings = load_runtime_settings()
     settings.setdefault("ui", {})["language"] = language
     save_runtime_settings(settings)
-    _CURRENT_LANGUAGE_CACHE = str(language)
+    _CURRENT_LANGUAGE_CACHE = language
+    from .i18n_widgets import refresh_application
+    refresh_application(language)
 
 
-def translate(text: str, language: str) -> str:
-    if language == "zh":
-        return text
+def translate(text: str, language: str | None = None) -> str:
+    language = current_language() if language is None else language
     return _TRANSLATIONS.get(language, {}).get(text, text)
 
 
-def _split_decor(text: str) -> tuple[str, str, str]:
-    """Split a label into (leading decoration, body, trailing decoration).
+class TranslatedText(str):
+    """A display value carrying its source through legacy helper functions."""
+    def __new__(cls, source, arguments):
+        value = translate(source)
+        if arguments:
+            value = value.format(**render_arguments(arguments))
+        result = str.__new__(cls, value)
+        result.source, result.arguments = source, arguments
+        return result
 
-    Handles labels such as "●  游戏 / 内容名称" and "  字幕生成流程  ".
-    """
-    head = ""
-    body = text
-    while body.startswith("●"):
-        head += "●"
-        body = body[1:]
-    leading = len(body) - len(body.lstrip())
-    head += body[:leading]
-    body = body[leading:]
-    trailing = len(body) - len(body.rstrip())
-    tail = body[len(body) - trailing:] if trailing else ""
-    body = body.rstrip()
-    return head, body, tail
+    def __reduce__(self):
+        return (TranslatedText, (self.source, self.arguments))
 
 
-def _compose(head: str, body: str, tail: str) -> str:
-    return head + body + tail
+def join_text(parts, separator=" · "):
+    values = {"part"+str(i): part for i, part in enumerate(parts)}
+    return TranslatedText(separator.join("{"+key+"}" for key in values), values)
+
+
+def render_arguments(arguments, language=None):
+    language = current_language() if language is None else language
+    return {key: (translate(value.source, language).format(**render_arguments(value.arguments, language))
+                  if isinstance(value, TranslatedText) else value)
+            for key, value in arguments.items()}
+
+
+def tr(source: str, **arguments) -> str:
+    """Translate one complete sentence, keeping user parameters opaque."""
+    return TranslatedText(source, arguments)
 
 
 def apply_ui_language(root, language: str | None = None) -> None:
-    """Walk the widget tree under `root` and overlay the target language."""
-    if language is None:
-        language = current_language()
-    table = _TRANSLATIONS.get(language, {})
-    if language == "zh":
-        table = {key: key for key in _KNOWN_KEYS}
+    from .i18n_widgets import apply, install_language_events
+    install_language_events()
+    apply(root, current_language() if language is None else language)
 
-    from PySide6.QtWidgets import (
-        QAbstractButton,
-        QComboBox,
-        QGroupBox,
-        QLabel,
-        QLineEdit,
-        QPlainTextEdit,
-        QTabWidget,
-        QTableWidget,
-        QTextEdit,
-        QWidget,
-    )
 
-    def apply_text(widget, text: str, originals: dict, setter):
-        template = widget.property("i18nTemplate")
-        if template:
-            setter(translate(str(template),language).format(**(widget.property("i18nArguments") or {})))
-            return
-        dynamic = widget.property("i18nText")
-        if dynamic:
-            setter(translate(str(dynamic),language))
-            return
-        if text == "":
-            return
-        head, body, tail = _split_decor(text)
-        key = _widget_token(widget)
-        if body in _KNOWN_KEYS or key in originals:
-            if key not in originals:
-                originals[key] = (head, body, tail)
-            _head, _body, _tail = originals[key]
-            setter(_compose(_head, table.get(_body, _body), _tail))
-
-    widgets = []
-    if isinstance(root, QWidget):
-        widgets.append(root)
-    widgets.extend(root.findChildren(QWidget))
-    for widget in widgets:
-        if isinstance(widget, QLabel):
-            apply_text(widget, widget.text(), _originals, widget.setText)
-        elif isinstance(widget, QAbstractButton):
-            apply_text(widget, widget.text(), _originals, widget.setText)
-        if isinstance(widget, QGroupBox):
-            apply_text(widget, widget.title(), _originals, widget.setTitle)
-        if isinstance(widget, QTabWidget):
-            key = _widget_token(widget)
-            if key not in _original_items:
-                tabs = [widget.tabText(index) for index in range(widget.count())]
-                if any(tab in _KNOWN_KEYS for tab in tabs):
-                    _original_items[key] = tabs
-            if key in _original_items:
-                for index, tab in enumerate(_original_items[key]):
-                    if tab in _KNOWN_KEYS:
-                        widget.setTabText(index, table.get(tab, tab))
-        for action in widget.actions():
-            apply_text(action, action.text(), _originals, action.setText)
-            if action.toolTip():
-                apply_text(action, action.toolTip(), _original_tips, action.setToolTip)
-        if isinstance(widget, (QTextEdit, QPlainTextEdit)):
-            apply_text(
-                widget, widget.placeholderText(), _original_placeholders,
-                widget.setPlaceholderText)
-        if isinstance(widget, QLineEdit):
-            apply_text(
-                widget, widget.placeholderText(), _original_placeholders,
-                widget.setPlaceholderText)
-        if isinstance(widget, QComboBox):
-            placeholder = widget.placeholderText()
-            if placeholder:
-                apply_text(
-                    widget, placeholder, _original_placeholders,
-                    widget.setPlaceholderText)
-            key = _widget_token(widget)
-            count = widget.count()
-            if count and key not in _original_items:
-                items = [widget.itemText(i) for i in range(count)]
-                if any(item in _KNOWN_KEYS for item in items):
-                    _original_items[key] = items
-            if key in _original_items:
-                for index, item in enumerate(_original_items[key]):
-                    if item in _KNOWN_KEYS:
-                        widget.setItemText(index, table.get(item, item))
-        if isinstance(widget, QTableWidget):
-            key = _widget_token(widget)
-            header = widget.horizontalHeader()
-            if widget.columnCount() and key not in _original_table_headers:
-                values = []
-                for index in range(widget.columnCount()):
-                    item = widget.horizontalHeaderItem(index)
-                    values.append(item.text() if item is not None else "")
-                if any(value in _KNOWN_KEYS for value in values):
-                    _original_table_headers[key] = values
-            if key in _original_table_headers:
-                for index, value in enumerate(_original_table_headers[key]):
-                    if value in _KNOWN_KEYS and widget.horizontalHeaderItem(index) is not None:
-                        widget.horizontalHeaderItem(index).setText(table.get(value, value))
-            for row in range(widget.rowCount()):
-                for column in range(widget.columnCount()):
-                    item = widget.item(row, column)
-                    if item is None:
-                        continue
-                    cell_key = (key, row, column)
-                    value = item.text()
-                    if value in _KNOWN_KEYS or cell_key in _original_table_cells:
-                        if cell_key not in _original_table_cells:
-                            _original_table_cells[cell_key] = value
-                        original = _original_table_cells[cell_key]
-                        item.setText(table.get(original, original))
-        tip = widget.toolTip()
-        if tip:
-            apply_text(widget, tip, _original_tips, widget.setToolTip)
+from .i18n_widgets import bind_text, user_text
