@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-09-30 本地化交付覆盖前述日常版本：根 `2ByteASR.exe` 启动器仍委派 `dist/2ByteASR/2ByteASR.exe`，新包test.2/channel `i18n-20260930`、SourceSHA `29936054d3d38d80b8f6ce8e36ebc34174acbd8b3a8d9a54a27de6396f54a799`。继续使用现有 PyInstaller spec 与工厂设置，包含 Qt qtbase 英/日/简中资源；无新的翻译加载通路。Setup在 `releases/i18n-20260930`，实际AUDIT模式安装到tmp中文路径，16950载荷文件逐SHA一致；候选、日常启动器子进程、安装EXE均90＋2检查通过，Build Truth零差异。六图/verification.json提供同包证据。旧日常备份在 `dist/previous-i18n-20260930/2ByteASR`，未覆盖用户配置或已有安装。此为本地验证产物，不代表公开发布、签名或干净VM验收。
+
 2026-09-29 数据根纠偏：源码与冻结版settings统一遵循RuntimePaths.user_data_root；Studio配置/索引也遵循相同用户根。模型目录优先选必需文件非空的候选，登记损坏/失联不自动覆盖为空目录；写登记使用原子替换。QSettings测试替身按TEST_ROOT重绑定且保留原类型，演示窗口显式标记隔离。独立data-roots-local-20260929-r3已打包并做只读根检查，尚未提升日常或制作新Setup；test.2附件保持原SHA。
 
 2026-09-29发布准备保留PyInstaller+冻结Inno方案。`scripts/build_release.py --output <新的tmp目录>`从当前工作区建立全文件SHA快照及独立work/payload，保留80个校验wheels，排除个人设置/工程/模型；spec随包保留licenses。`check_release_payload.py`检查实际载荷，`build_frozen_setup.ps1`只接受指定载荷及新输出。最终test.2 Setup位于`releases/0.2.6-test.2/`，SHA `9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6`；日常入口和旧dist保持不变。冻结GUI及外部worker的启动追踪改写user_data_root/logs；managed uv约束参数相对于固定cwd传递；FunASR worker在Windows以Python Unicode IO读SentencePiece protobuf。这3项只处理实证安装阻断，没有修改模型/工程契约。完整14826输入manifest和SenseVoice worker补充SHA弥补历史SourceSHA漏项，不能仅凭历史SourceSHA区分r4/r5。宿主实际安装、升级卸载、核心GUI、SenseVoice/MOSS冷准备已验；用户确认干净VM未验，普通只读安装树全流程仍未验。第三方对应源码/Remotion分发条件和渠道仍阻断对外发布，不触发旧源码式tag/CI流程。详见[活动计划](../exec-plans/active/2026-09-29-windows-release-preparation.md)。

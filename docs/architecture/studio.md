@@ -1,5 +1,7 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-09-30 三语显示层：同一 i18n 资源包含英日各3816项；`TranslatedText` 保留源词条和参数，`bind_text` 独立绑定 text/tooltip/placeholder/只读面板等属性。动态回调更新绑定，普通参数、字幕和用户名称不自动翻译。语言切换广播 Qt LanguageChange、刷新常驻页及自绘，combo 阻断业务信号并保留 ID，工程库渲染签名包含语言。默认工程名仅依来源类型/编号生成显示，旧名保守识别，显式重命名保持原文；无磁盘批量改名。品牌为 2ByteASR + 兔白字幕 / Subtitle Studio / 字幕スタジオ。模型卡长文案空间不足时恢复按钮换行；顶栏状态单行省略并保留完整 tooltip。具体边界见 [ADR 0079](../adr/0079-language-neutral-ui-presentation.md)。
+
 2026-09-29 工程库数据边界：studio_data_root/project_library_root遵循RuntimePaths用户根及显式工程偏好；首页最近工程可在Studio懒加载前读取持久记录。索引读取/格式错误和目录扫描异常显示原因，不默认为空库；损坏索引保留，只读扫描工程，扫描有警告时不回写索引。真实工程副本保存重开已验，原82文件不变；最终新冻结版日常入口与重启尚待验证。
 
 2026-09-28 字幕编辑目标与分页：`StudioCueController.explicit_edit_target`复用手动选择保持标记、稳定cue_id和视频/轨头上下文。明确字幕选择的Q/W通过既有set_timing命令设置播放头边界，单选/锁/50ms/映射预检；无明确字幕目标才进入下述视频多轨波纹。E优先该目标，无目标再查播放头，正常编辑复用review编辑锁，跨字幕播放后仍提交原cue。列表点击和时间轴选择都明确持有目标，主动清空/换工程释放；文本焦点仍优先。`WaveformTimeline.page_playhead`在follow关闭时按实际内容边缘只做越界左对齐，复用visible_start、滚动条与时间像素映射；尾部空白不改工程时长，拖动滚动条优先，分页不清选择/焦点。源码51项真实键盘和自然播放检查通过；冻结入口结果见[验收计划](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](../adr/0077-explicit-cue-targets-and-speaker-identities.md)。
