@@ -3077,7 +3077,7 @@ STRINGS.update({'当前 API 密钥无效或未授权。\n基础建词仍可继�
                                                                                            '最終編集：{value4}\n'
                                                                                            'プロジェクトパス：{value5}'),
  '删除所选工程': ('Delete Selected Projects', '選択したプロジェクトを削除'),
- '确定删除 {value0} 个工程？\n\n{value1}\n\n仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。': ('Delete {value0} projects?\n'
+ '确定删除 {value0} 个工程？\n\n{value1}\n\n仅移除工程文件（.2byteproj）与最近记录，源媒体和识别缓存不受影响。': ('Delete selected projects ({value0})?\n'
                                                                               '\n'
                                                                               '{value1}\n'
                                                                               '\n'
@@ -3205,6 +3205,11 @@ STRINGS.update({
     '原始 {raw} → {name}': ('Original {raw} → {name}', '元のラベル {raw} → {name}'),
     '{name}（已隐藏）': ('{name} (hidden)', '{name}（非表示）'),
     '公式': ('Formula', '計算式'),
+    '（{count} 条已存在，未重复入库）': (' (already present and skipped: {count})', '（{count}件は登録済みのため追加を省略）'),
+    '；{count} 条保存失败，请在预览中重试': ('; save failed for {count} entries; retry in the preview', '。{count}件を保存できませんでした。プレビューから再試行してください'),
+    '；撤销记录未保存': ('; undo history was not saved', '。元に戻す履歴は保存されませんでした'),
+    'Windows 音量混音器已将 2ByteASR 音频会话静音，请在系统混音器中取消静音；程序内播放音量正常。': ('Windows has muted 2ByteASR. Unmute it in Volume Mixer; the in-app volume is normal.', 'Windowsの音量ミキサーで2ByteASRがミュートされています。ミュートを解除してください。アプリ内の音量は正常です。'),
+    '音频输出设备不可用，请检查设备后暂停/继续': ('Audio output is unavailable. Check your device, then pause and resume playback.', '音声出力デバイスを利用できません。デバイスを確認し、再生を一時停止してから再開してください。'),
     '… 以及另外 {count} 个': ('… and {count} more', '…ほか{count}件'),
     '尚无符合条件的真实事件。': ('No matching events yet.', '条件に一致するイベントはまだありません。'),
     '应用': ('Application', 'アプリ'),
@@ -3224,4 +3229,28 @@ STRINGS.update({
     '延后 100 ms': ('100 ms later', '100 ms遅らせる'),
     '已自动保存 · {time}': ('Autosaved · {time}', '自動保存済み · {time}'),
     '复核 {percent}%': ('Reviewed {percent}%', '確認済み {percent}%'),
+})
+
+# Background notifications and generated-panel headings
+STRINGS.update({
+    '已将 {value0} 条建议加入《{value1}》词库。': ('Suggestions added to “{value1}”: {value0}.', '「{value1}」用語集に候補を{value0}件追加しました。'),
+    '已忽略 {value0} 条建议。': ('Suggestions ignored: {value0}.', '候補を{value0}件無視しました。'),
+    '「{value0}」更新失败：{value1}': ('Update failed for “{value0}”: {value1}', '「{value0}」の更新に失敗しました：{value1}'),
+    '「{value0}」{value1}已提交。切到其它词库也能在任务栏看到进度。': ('“{value0}” — {value1} submitted. Track progress in the task bar while browsing other libraries.', '「{value0}」の{value1}を開始しました。他の用語集に移動してもタスク欄で進捗を確認できます。'),
+    '已确认 {value0} 条参考词条。': ('Reference entries confirmed: {value0}.', '参考用語を{value0}件確定しました。'),
+    '添加术语失败：该术语已存在或内容为空。': ('Could not add term: it is empty or already exists.', '用語を追加できません。空欄または登録済みです。'),
+    '已从检查点继续「{value0}」完整建库。': ('Resumed the full library build for “{value0}” from its checkpoint.', 'チェックポイントから「{value0}」の用語集全体の作成を再開しました。'),
+    '「{value0}」已有同模式任务在队列/运行中。': ('A task of the same type for “{value0}” is already queued or running.', '「{value0}」には同じ種類のタスクが待機中または実行中です。'),
+    '「{value0}」{value1}完成：新增候选 {value2} · 别名补充 {value3}。': ('“{value0}” — {value1} complete. New candidates: {value2} · Added aliases: {value3}.', '「{value0}」の{value1}が完了しました。新しい候補：{value2}件 · 別名追加：{value3}件。'),
+    '「{value0}」{value1}完成：新增候选 {value2} · 别名补充 {value3}（在任务栏点「查看」审阅）。': ('“{value0}” — {value1} complete. New candidates: {value2} · Added aliases: {value3}. Select View in the task bar to review.', '「{value0}」の{value1}が完了しました。新しい候補：{value2}件 · 別名追加：{value3}件。タスク欄の「表示」から確認できます。'),
+    '「{value0}」更新已取消（已完成批次保留在检查点）。': ('Update cancelled for “{value0}”. Completed batches are saved in the checkpoint.', '「{value0}」の更新をキャンセルしました。完了済みバッチはチェックポイントに保存されています。'),
+    '已应用 {value0} 条更新{value1}{value2}{value3}。': ('Updates applied: {value0}{value1}{value2}{value3}.', '更新を{value0}件適用しました{value1}{value2}{value3}。'),
+    '已确认「{value0}」。': ('Confirmed “{value0}”.', '「{value0}」を確定しました。'),
+    '已恢复「{value0}」。': ('Restored “{value0}”.', '「{value0}」を復元しました。'),
+    '{value0}\n{value1}\n\n{value2} · {value3}\n构图：{value4}\n配色：{value5}\n\n动效：\n{value6} → {value7} → {value8}': ('{value0}\n{value1}\n\n{value2} · {value3}\nComposition: {value4}\nColor: {value5}\n\nMotion:\n{value6} → {value7} → {value8}', '{value0}\n{value1}\n\n{value2} · {value3}\n構図：{value4}\n配色：{value5}\n\nアニメーション：\n{value6} → {value7} → {value8}'),
+    '{value0}\n{value1}\n\n动效：{value2}': ('{value0}\n{value1}\n\nMotion: {value2}', '{value0}\n{value1}\n\nアニメーション：{value2}'),
+    '{value0}\n完整视觉方向\n\n动效：已使用可信 MotionGraph 编译': ('{value0}\nComplete visual direction\n\nMotion: compiled with trusted MotionGraph', '{value0}\nビジュアル全体の方向性\n\nアニメーション：検証済みMotionGraphでコンパイル済み'),
+    '当前文本:\n{value0}\n\nPrimary result:\n{value1}\n\nReview result:\n{value2}\n\nGlossary evidence:\n{value3}\n\n建议:\n{value4}': ('Current text:\n{value0}\n\nPrimary result:\n{value1}\n\nReview result:\n{value2}\n\nGlossary evidence:\n{value3}\n\nRecommendation:\n{value4}', '現在のテキスト：\n{value0}\n\n主認識の結果：\n{value1}\n\n確認用認識の結果：\n{value2}\n\n用語集の根拠：\n{value3}\n\n推奨：\n{value4}'),
+    '{value0}候选 {value1} · 保留其他方向': ('{value0}: candidate {value1} · Other directions preserved', '{value0}：候補{value1} · 他の方向性は保持'),
+    '{value0}；已应用主题保留': ('{value0}; the applied theme is preserved', '{value0}。適用済みテーマは保持されます'),
 })

@@ -14,6 +14,7 @@ from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPainterPath
 from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
+    QGridLayout,
     QLabel,
     QPushButton,
     QSizePolicy,
@@ -146,22 +147,22 @@ class RecognitionRoleCard(QFrame):
         rule.setFixedHeight(1)
         layout.addWidget(rule)
 
-        status_row = QHBoxLayout()
+        status_row = self._status_layout = QGridLayout()
         status_row.setSpacing(6)
         self.kind_badge = QLabel("")
         self.kind_badge.setObjectName("recognitionKindBadge")
         self.kind_badge.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+            QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
         )
         self.kind_badge.hide()
-        status_row.addWidget(self.kind_badge)
+        status_row.addWidget(self.kind_badge, 0, 0)
         self.status_badge = QLabel("")
         self.status_badge.setObjectName("recognitionStatusGood")
         self.status_badge.setSizePolicy(
-            QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed
+            QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed
         )
-        status_row.addWidget(self.status_badge)
-        status_row.addStretch(1)
+        status_row.addWidget(self.status_badge, 0, 1)
+        status_row.setColumnStretch(2, 1)
         self.recovery = QPushButton("")
         self.recovery.setObjectName("recognitionRecovery")
         self.recovery.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -170,7 +171,7 @@ class RecognitionRoleCard(QFrame):
         self.recovery.clicked.connect(
             lambda: self.recovery_requested.emit(self.role, self._recovery_action)
         )
-        status_row.addWidget(self.recovery)
+        status_row.addWidget(self.recovery, 0, 3)
         layout.addLayout(status_row)
 
         footer = QHBoxLayout()
@@ -262,10 +263,31 @@ class RecognitionRoleCard(QFrame):
         self.status_badge.style().polish(self.status_badge)
         self.status_badge.update()
         self._sync_model_slot_height()
+        self._layout_status()
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._sync_model_slot_height()
+        self._layout_status()
+
+    def retranslate_ui(self):
+        self._layout_status()
+
+    def _layout_status(self):
+        if not hasattr(self, 'recovery'):
+            return
+        margins=self.layout().contentsMargins()
+        available=self.width()-margins.left()-margins.right()
+        needed=sum(w.sizeHint().width() for w in (self.kind_badge,self.status_badge,self.recovery) if not w.isHidden())+18
+        wrapped=needed>available and not self.recovery.isHidden()
+        if wrapped==getattr(self,'_status_wrapped',None):
+            return
+        self._status_wrapped=wrapped
+        self._status_layout.removeWidget(self.recovery)
+        if wrapped:
+            self._status_layout.addWidget(self.recovery,1,0,1,4,Qt.AlignmentFlag.AlignRight)
+        else:
+            self._status_layout.addWidget(self.recovery,0,3)
 
     def apply_responsive_profile(self, profile: str):
         """Apply one of three bounded density profiles.

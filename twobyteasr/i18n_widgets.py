@@ -116,6 +116,8 @@ def apply(root, language):
                     property_text(obj, prop, value, getattr(obj, "set" + prop[0].upper()+prop[1:]))
         if isinstance(obj, (QLineEdit, QTextEdit, QPlainTextEdit, QComboBox)):
             property_text(obj, "placeholderText", obj.placeholderText(), obj.setPlaceholderText)
+        if isinstance(obj, (QTextEdit, QPlainTextEdit)) and 'plainText' in getattr(obj, '_i18n_bindings', {}):
+            property_text(obj, 'plainText', obj.toPlainText(), obj.setPlainText)
         if isinstance(obj, QAction):
             property_text(obj, "toolTip", obj.toolTip(), obj.setToolTip)
         if isinstance(obj, QTabBar):

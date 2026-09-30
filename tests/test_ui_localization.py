@@ -205,3 +205,15 @@ def test_application_table_cells_retranslate_nested_labels(app,monkeypatch):
         i18n.apply_ui_language(table,lang)
         assert table.item(0,0).text()==word
         assert table.item(0,1).text()=='说话人 1'
+
+
+def test_generated_panel_headings_preserve_provider_content(app,monkeypatch):
+    from PySide6.QtWidgets import QPlainTextEdit
+    monkeypatch.setattr(i18n,'_CURRENT_LANGUAGE_CACHE','zh')
+    panel=QPlainTextEdit();panel.setReadOnly(True)
+    i18n.bind_text(panel,'{value0}\n{value1}\n\n动效：{value2}',property='plainText',
+                   value0='用户主题',value1='服务返回的中文设计说明',value2='用户提供的动效')
+    i18n.apply_ui_language(panel,'en')
+    assert panel.toPlainText()=='用户主题\n服务返回的中文设计说明\n\nMotion: 用户提供的动效'
+    i18n.apply_ui_language(panel,'ja')
+    assert panel.toPlainText()=='用户主题\n服务返回的中文设计说明\n\nアニメーション：用户提供的动效'

@@ -15,6 +15,29 @@ from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 from .i18n import bind_text
 
 
+class StudioStatusLabel(QLabel):
+    """A single-line status with full localized text available on hover."""
+    def __init__(self, text='', parent=None):
+        super().__init__(parent)
+        self._full_text = ''
+        self.setText(text)
+
+    def text(self):
+        return self._full_text
+
+    def setText(self, text):
+        self._full_text = str(text)
+        self.setToolTip(self._full_text)
+        self._elide()
+
+    def _elide(self):
+        super().setText(self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(20,self.width())))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+
 class _ScrubMixin:
     """Wheel-safe numeric field with horizontal scrub preview."""
 
