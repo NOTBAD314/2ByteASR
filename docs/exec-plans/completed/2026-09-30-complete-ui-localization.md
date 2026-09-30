@@ -71,3 +71,5 @@
 - 六张截图：`releases/i18n-20260930/screenshots/{en,ja}-{home,library,studio}.png`，由实际日常入口Qt窗体直接抓取、未改字。原生mpv子窗口不在QWidget.grab采样内，黑色中心不用于视频预览画质结论。其余展开界面/回执和真实导出在 `tmp/i18n-20260930/gui-daily`；安装入口证据在gui-installed。
 - 边界：离线且无来源的旧默认名、无法证明为系统生成的名称保留原文；显式用户重命名固定。上游原始错误/AI生成内容和实际字幕/文件名不翻译。没有已知未处理的本轮截图漏译；未穷尽所有模型、硬件、外部服务和插件分支，不能声明这些分支均真实执行通过。
 - 初始130修改＋100未跟踪文件保持；独立文件/可分离片段分块提交，已有混合文件中的重叠改动留在工作区，未覆盖/吞入原有工作。本轮相对入口快照的完整补丁在 `tmp/i18n-20260930/localization-only.patch`。构建记录dirty及源码指纹，不把当前HEAD当作完整可复现源码。
+
+- 交付后并行变更核对：构建完成后另一项并行工作修改了 Qt 裁剪 spec；最终复核的应用原文件与484编译模块仍零差异，仅当前构建清单不同。本包构建时 spec 原件及 SHA 已留存于 releases/i18n-20260930/2byteasr_main.build.spec 与 build-input-snapshot.json，使用该快照重算源码指纹仍为29936054…f54a799；未改动或回滚并行修改。 最后一次与当前spec直接比较的daily-build-truth仅报source fingerprint mismatch；不将其隐藏为通过。

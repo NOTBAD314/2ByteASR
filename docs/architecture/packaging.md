@@ -1,6 +1,6 @@
 # 打包 / 安装 / 运行环境架构
 
-2026-09-30 本地化交付覆盖前述日常版本：根 `2ByteASR.exe` 启动器仍委派 `dist/2ByteASR/2ByteASR.exe`，新包test.2/channel `i18n-20260930`、SourceSHA `29936054d3d38d80b8f6ce8e36ebc34174acbd8b3a8d9a54a27de6396f54a799`。继续使用现有 PyInstaller spec 与工厂设置，包含 Qt qtbase 英/日/简中资源；无新的翻译加载通路。Setup在 `releases/i18n-20260930`，实际AUDIT模式安装到tmp中文路径，16950载荷文件逐SHA一致；候选、日常启动器子进程、安装EXE均90＋2检查通过，Build Truth零差异。六图/verification.json提供同包证据。旧日常备份在 `dist/previous-i18n-20260930/2ByteASR`，未覆盖用户配置或已有安装。此为本地验证产物，不代表公开发布、签名或干净VM验收。
+2026-09-30 本地化交付覆盖前述日常版本：根 `2ByteASR.exe` 启动器仍委派 `dist/2ByteASR/2ByteASR.exe`，新包test.2/channel `i18n-20260930`、SourceSHA `29936054d3d38d80b8f6ce8e36ebc34174acbd8b3a8d9a54a27de6396f54a799`。继续使用现有 PyInstaller spec 与工厂设置，包含 Qt qtbase 英/日/简中资源；无新的翻译加载通路。Setup在 `releases/i18n-20260930`，实际AUDIT模式安装到tmp中文路径，16950载荷文件逐SHA一致；候选、日常启动器子进程、安装EXE均90＋2检查通过，Build Truth零差异。六图/verification.json提供同包证据。旧日常备份在 `dist/previous-i18n-20260930/2ByteASR`，未覆盖用户配置或已有安装。此为本地验证产物，不代表公开发布、签名或干净VM验收。 构建完成后另一项并行工作修改了 Qt 裁剪 spec；最终复核的应用原文件与484编译模块仍零差异，仅当前构建清单不同。本包构建时 spec 原件及 SHA 已留存于 releases/i18n-20260930/2byteasr_main.build.spec 与 build-input-snapshot.json，使用该快照重算源码指纹仍为29936054…f54a799；未改动或回滚并行修改。
 
 2026-09-29 数据根纠偏：源码与冻结版settings统一遵循RuntimePaths.user_data_root；Studio配置/索引也遵循相同用户根。模型目录优先选必需文件非空的候选，登记损坏/失联不自动覆盖为空目录；写登记使用原子替换。QSettings测试替身按TEST_ROOT重绑定且保留原类型，演示窗口显式标记隔离。独立data-roots-local-20260929-r3已打包并做只读根检查，尚未提升日常或制作新Setup；test.2附件保持原SHA。
 
