@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-02）：按用户授权将工程36修复版提升为日常入口，根 EXE/BAT 与两个开始菜单入口均使用 dist/2ByteASR，版本0.5.0/channel local-project36-repair-20261002。17,260文件提升前后及清理后逐SHA相同，Build Truth零差异；根入口在清理前后各17项真实GUI编辑检查通过，原生字幕与编辑卡正确。原dist/tmp的92个旧顶层目标已清除；有用材料按原路径归档，268,731条保留记录/35,741独立ZIP内容/45既有发行文件全SHA及CRC校验通过，恢复工具实测通过。完整上一日常包、23文件原VM备份与被Windows占用的测试字体残留分别保留；过期临时安装登记导出后清除，正式工程/模型/配置不改。位置与恢复方法见[本地归档](../releases/local-archives/2026-10-02-dist-tmp/README.zh-CN.md)，过程见[完成计划](exec-plans/completed/2026-10-02-daily-entry-dist-tmp-cleanup.md)。
+
 当前任务（2026-10-02）：工程36两项故障已修复并验收。E将mapped素材时钟按活动剪辑段转换为工程时间，07:19.400由错误cue180「你别当」恢复为cue130「到底现在是什么情况啊」；静态字幕使用FFmpeg9文件filtergraph与短PNG路径，179字幕启动命令由超限降至约4.3K字符。46相关回归通过，源码/新冻结EXE各20实际GUI检查通过；两路2560×1440/30fps、AAC、621.466667秒/18644帧整片完整解码且SHA相同，原识别工程SHA不变。Build Truth 962原文件/501编译模块/7构建输入/8资源零差异。本地[修复版Setup](../releases/0.5.0-project36-repair-20261002/README.zh-CN.md) SHA14ddfaee…67cae已生成，未另做Setup安装后验收或VM，不覆盖旧发布/用户数据；见[完成计划](exec-plans/completed/2026-10-02-project36-edit-export.md)。
 
 > **2026-09-30 中文、English、日本語界面本地化已更新日常 EXE 与新 Setup，并完成实际入口验证。** 沿用同一词表，英日各3816项；覆盖首页、工程库、Studio、设置/工坊详情/术语/AI面板/导出及动态状态，修正热切换缓存与长文案布局。默认名按来源和编号显示，旧名保守兼容、用户自定义内容不改；无批量磁盘改名。108项定向回归通过；最终候选EXE、根启动器→日常EXE、真实Setup安装后的EXE各90项GUI＋2项重启通过（同一覆盖，不相加为独立用例），各有真实4秒导出。识别运行/完成/失败和外部AI分支未新推理，以受控回调/测试覆盖，不宣称实跑。Build Truth924输入/913原文件/484模块零差异，安装载荷16950文件逐SHA一致。日常 `dist/2ByteASR/2ByteASR.exe`、新包 `releases/i18n-20260930/2ByteASR-Setup-0.2.6-test.2.exe`；channel `i18n-20260930`，SourceSHA `29936054…f54a799`，EXE `f4247c68…88ba7bc`，Setup `aeba2f72…508a4cf`。旧日常目录完整保留 `dist/previous-i18n-20260930/2ByteASR`。真实六图和身份清单在该release目录；仅本地交付，未上传。工作区原有改动保留，构建明确dirty；详见[完成计划](exec-plans/completed/2026-09-30-complete-ui-localization.md)、[架构决策](adr/0079-language-neutral-ui-presentation.md)。 构建完成后另一项并行工作修改了 Qt 裁剪 spec；最终复核的应用原文件与484编译模块仍零差异，仅当前构建清单不同。本包构建时 spec 原件及 SHA 已留存于 releases/i18n-20260930/2byteasr_main.build.spec 与 build-input-snapshot.json，使用该快照重算源码指纹仍为29936054…f54a799；未改动或回滚并行修改。
@@ -1083,6 +1085,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-10-02：工程36修复包成为根/开始菜单日常入口；完整载荷与清理后GUI复验通过，dist/tmp旧目录清理、必要材料校验归档及回退保全完成。
 
 - 2026-10-02：工程36 E源/工程时间映射与179静态字幕WinError206修复；46回归、源码及冻结各20真实GUI门/整片解码通过，本地Setup14ddfaee…67cae交付。
 
