@@ -14,7 +14,7 @@
 - 状态/打包文档更新、计划完成、仅提交本任务变动。
 
 ## Current state
-修复包位于 tmp/project36-repair-20261002/build/payload/2ByteASR；对应 Setup 与主要证据已有 releases/0.5.0-project36-repair-20261002。根 EXE 与 BAT 都指向 dist/2ByteASR。dist 尚有 27 个历史/候选目录，tmp 尚有多轮测试与构建目录，待实际大小及依赖盘点。
+修复包已提升到 dist/2ByteASR；对应 Setup 与主要证据保留在 releases/0.5.0-project36-repair-20261002。根 EXE/BAT 及两个开始菜单快捷方式均指向新日常包。旧包、临时材料的归档正在进行，批量删除等待全部归档校验通过。
 
 ## Tasks
 - [x] 清点大小、链接、活动进程、已有长期交付和材料引用。
@@ -27,6 +27,7 @@
 
 ## Decisions
 归档放在仓库 releases/local-archives/2026-10-02-dist-tmp，属于已有忽略的本地交付目录。当前有效包先完成提升和运行验证，再清理其旧临时副本。
+保留原 VM 备份、完整上一日常包；对其他旧包保留自有源码、EXE 与身份等材料，删除其通用依赖副本。最新修复准确构建源码输入完整保留（可重建的 Python 缓存除外），旧配对发行材料复用已有 releases。归档按内容 SHA 去重，恢复工具逐文件校验；所有递归删除使用原生 PowerShell、准确路径边界核对，并先解除链接本身而不跟随目标。
 
 ## Findings
 原 dist/tmp 共 1,461,196 普通文件、227.943 GiB，含 1,525 个链接（不跟随）。用户正式 runtime/model 根均不在本轮清理树。原 VM 离线备份约 35.99 GiB 不能当作废弃测试数据删除，已整体移动到长期归档；可丢弃测试 VM 未运行。旧日常包完整移动到归档 previous-daily/2ByteASR。新版 17,260 文件、2,087,307,602 bytes 提升前后逐 SHA 相同，Build Truth 零差异。
@@ -34,6 +35,8 @@
 ## Progress
 - 2026-10-02：收到用户明确授权提升日常入口、清理 dist/tmp；开始只读盘点，尚未删除。
 - 2026-10-02：完成日常包提升和完整字节核对；根启动器的真实隔离 GUI 验证完成，待将回执与材料归档。原 VM 备份和上一日常包已归档，不混入可删除缓存。
+- 根启动器 17 项全部通过，实际 packaged 子进程位于 dist/2ByteASR；launcher exit0，回执后子进程已退出，未单独取得 child exit code。Qt 编辑框和原生 mpv 截图人工检查正确，原识别工程 SHA 保持。两个开始菜单链接均已核验为根入口；原 tmp/r050repair1 目标已备份并修正。
+- 原 VM 23 文件/38,642,016,323 bytes 全 SHA 通过；旧日常 17,237 文件/2,110,808,269 bytes 完整登记。对真实指向仓库 renderer/node_modules 的临时 junction 使用 Remove-Item（不递归）解除，目标依赖目录和 sentinel SHA 保持，验证不误删链接目标。
 
 ## Blockers
 无。
