@@ -17,7 +17,7 @@
 双平台安装包已在 releases/0.5.0-blank-project-setup-20261003 验收，Windows SHA981d62c8…cdf1ea / Mac SHA2c3d8a19…3aeaf。原仓库 private，0.5.0 Release401637986 为 draft/prerelease，原 Windows 附件名称与本次本地文件相同；main f8053faf，README blob77579f6e。开发工作区存在大量先前未提交改动。
 
 ## Tasks
-- [ ] 备份远端正文/README/元数据，准备不覆盖旧文件的上传与文档增量。
+- [x] 备份远端正文/README/元数据，准备不覆盖旧文件的上传与文档增量。
 - [ ] 上传两程序与本次校验表，验证服务端身份。
 - [ ] 更新 Release 正文和 main 中文 README，回读准确内容与变更范围。
 - [ ] 验收、更新治理文档、归档与提交。
@@ -33,6 +33,9 @@
 
 ## Progress
 - 已读取当前状态、打包/验证文档与实际 README，确认原发布状态和名称冲突。
+- 本地两安装包及上传命名副本逐 SHA/大小重验通过；开始顺序上传 Windows/Mac/207bytes 独立校验表，不使用 clobber。
+- main 中文 README 已追加提交 e17d415d8d4308d29cb19044074a60ebf890a220，准确父 f8053faf，唯一变化 README.md，blob2345896a，API逐字节回读一致；skip ci 避免纯文档触发构建。产品介绍平台状态段删除，安装条件纳入 Mac15+/Apple Silicon/签名和验证边界，下载步骤更新。
+- 本地 README 与远端原版另有图标/架构链接差异；自动保护阻止整文件覆盖，改为仅施加本次五个文案 hunk，保留既有两项差异。远端更新已成功，该本地保护并非远端失败，不重复 PUT。
 
 ## Blockers
 无。
