@@ -10,7 +10,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QTextEdit, QWidget
 
-from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid
+from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionTaskSelector
 from twobyteasr.main_ui_helpers import completion_stage_evidence, polishing_completion_details
 from twobyteasr.service import RunOptions
 from twobyteasr.ui import MainWindow, append_log_html_keep_left
@@ -123,3 +123,21 @@ def test_export_dialog_preserves_dotted_media_stem():
     dialog = CompletionExportDialog(project, '比赛.42250669220.456-467')
     assert dialog.name.text() == '比赛.42250669220.456-467'
     dialog.deleteLater()
+
+
+def test_task_selector_paints_middle_ellipsis_without_changing_selection():
+    selector = CompletionTaskSelector()
+    complete = '【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.mp4'
+    selector.addItem(complete)
+    selector.setItemData(0, complete, Qt.ItemDataRole.ToolTipRole)
+    selector.setToolTip(complete)
+    selector.resize(280, 40)
+    selector.show()
+    APP.processEvents()
+    painted = selector._elided_style_option().currentText
+    assert '…' in painted and painted != complete
+    assert painted.endswith('.mp4')
+    assert selector.currentText() == complete
+    assert selector.itemData(0, Qt.ItemDataRole.ToolTipRole) == complete
+    assert selector.toolTip() == complete
+    selector.close()

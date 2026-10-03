@@ -1,5 +1,8 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-10-04 完成页/真实规范词修复：当前工作区不可变build-r3冻结为0.5.0/local-completion-valorant-20261004，SourceSHA0b242a9f698f1258331b9e492811471731ec1decf0e9de51b50d16d02782b771，EXEf78e4474…5ece。985原文件/518编译模块及真实worker文件与source一致；未启动新ASR worker。候选正常/放大原生完成页、词库两进程恢复、真实回复Studio回放通过后整体复制换入dist/2ByteASR，旧整包保留releases/local-completion-valorant-20261004/previous-daily/2ByteASR。根C#启动器不重建，实际root与daily GUI各exit0、同SourceSHA；完整已实测模型回复在冻结与根入口离线回放，不追加API。build-r1源在并行准备中变化而中止，r2因最终省略视觉修正主动终止，均保留；未生成Setup/发布远端。见[本地交付](../../releases/local-completion-valorant-20261004/README.zh-CN.md)。
+
+
 2026-10-03安装包远端分发：本地验收文件不重建，原private/draft/prerelease401637986新增Windows日期修复名（981d62c8…cdf1ea/1,004,739,914bytes）、Mac原DMG名（2c3d8a19…3aeaf/520,628,566bytes）和独立校验表；避免clobber旧Windows同名附件，原5附件完整保持。正文首表指向新安装包，旧源码ZIP和旧SHA256SUMS保持原配对边界，不自动成为新二进制对应源码。GitHub服务端digest/size与小型校验表实际下载通过；main仅README追加e17d415d，skip ci，无工作流派发或可见性变化。实际远端分发与“公开发布”分别记录，当前仍为原私有草稿。见[完成计划](../exec-plans/completed/2026-10-03-setup-release-readme.md)。
 
 2026-10-03安装包链：Windows按已验日常清单复制17,067准确载荷，不将后生webpack/pyc缓存收入Setup；实际AUDIT隔离安装/36项GUI/BuildTruth及卸载通过。Mac准确私有源10e26156新增真实UDZO DMG，只读挂载后ditto到隔离Unicode安装目录，逐18,739条内容/权限/链接/身份/签名回读并finally正常卸载；安装副本36项空工程GUI通过。同一built.app的ZIP解压搬移副本独立验证CPU/Home/Studio/重启/导出；不把该入口写成DMG安装目录执行。DMG、空工程、搬移启动和请求CPU主流程均为最终强制门，实际CI37109978524全部通过。只上传DMG与浅层诊断，不回退上传应用ZIP；workflow/collector硬限600MiB/1天，实际135选入文件541,260,253bytes，两官方ZIP/137成员CRC/SHA及最终DMG通过。完整私有源bundle与传输/失败证据本地保全，日常/用户数据/预算/远端发布保持。[完成计划](../exec-plans/completed/2026-10-03-blank-project-windows-macos-setup.md)

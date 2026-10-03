@@ -1,5 +1,13 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-04，完成页与瓦罗兰特真实链）：生产PySide6完成页已重排并更新日常dist/2ByteASR，0.5.0/local-completion-valorant-20261004；根启动器保持，实际根入口与子GUI均exit0。主题accent等权三卡、窄窗中间省略、状态维度/31处理记录与32最终字幕、独立初始折叠/惰性日志、更多菜单及真实操作通过源码/冻结/日常原生验证；常规DPR1.75、放大2.625。完成页为保全真实终态回放，成功/失败/取消/多文件结构另记，未冒称新ASR。self-canonical重输大小写不再被casefold忽略，用户明确BerLIN/S0pp/Zhe三记录已原子修正rev43→46，其余157映射/81目标及库保持。
+
+实际31原ASR与正常Studio32cue按钮分别2次现有DeepSeek/deepseek-v4-pro HTTP200（共4次，81规范/零答案别名、0fallback）：Borlin及Sop/sop五处修正为BerLIN/S0pp；模型另7项不安全建议保留原文并待审，折/So未听音确认。完整Latin候选/op边界与确认ID安全准入已修，真实return/accepted/rejected分列；旧快照缓存复用、新大小写/别名使校对失效而ASR签名不变。Studio新文字job固定原始稿/词库/模型、预览版本围栏、运行互斥及单次撤销/lineage；保存重开及合并/四轨SRT一致。第一31段请求精确全文漏采，保留解析/SHA/usage；第二UI请求完整SSE留存，不追加修日志请求。
+
+BuildTruth1002输入/985原文件/518编译模块零差异，SourceSHA0b242a9f698f1258331b9e492811471731ec1decf0e9de51b50d16d02782b771，EXE SHA f78e44749010669233adadd9bf93c2b42f472f74bc6c4d0496764f7b65235ece。完整旧日常保留releases/local-completion-valorant-20261004/previous-daily/2ByteASR，交付含原始/校正工程与SRT/原生前后图/阶段证据。源/冻结/日常Studio取消/人工过期/保存重开与导出均通过；冻结与日常只回放真实回复0调用。未新整段ASR、60秒成片压制、原音人工确认或联网核验；既有grouped缓存、FakeButton/日志进程、隔离managed-main缺失夹具失败不宣称全套绿。原工程/SRT保持；无配置/登录/模型清理、schema改变、Setup重建或远端发布。新增组件提交85ec22e8，既存脏工作区保持，本轮补丁与不可变源码另存。见[完成计划](exec-plans/completed/2026-10-03-completion-valorant-real-chain.md)、[本地交付](../releases/local-completion-valorant-20261004/README.zh-CN.md)。
+
+
+
 当前任务（2026-10-03，Setup上传与首页）：已按用户授权将空工程修复版Windows Setup（远端2ByteASR-Setup-0.5.0-fix-20261003.exe，asset607662418）和Mac arm64 DMG（asset607668245）上传到原0.5.0 Release401637986；服务端大小/SHA与已验收文件一致，独立207bytes校验表asset607671507实际下载逐字节相同。最终8附件，原5附件ID/名称/大小/digest/label保持，另一Release/private/draft/prerelease保持。main仅中文README追加e17d415d8d4308d29cb19044074a60ebf890a220（父f8053faf），首页平台状态段删除，Mac15+/arm64/签名与未验范围归入必要条件，下载步骤改为Setup/DMG；准确blob2345896a回读一致，本地另有图标/架构链接保持。Release正文下载表与旧源码原配对身份更新并回读相同；无重构建、CI或预算变化。见[远端上传回执](../releases/0.5.0-blank-project-setup-20261003/github-release-evidence/verification.json)、[完成计划](exec-plans/completed/2026-10-03-setup-release-readme.md)。
 
 当前任务（2026-10-03，双平台安装包）：空工程修复版0.5.0的Windows Setup与Mac arm64 DMG已本地交付并核验实际文件SHA。Windows Setup1,004,739,914bytes/SHA981d62c8…cdf1ea，17,067载荷、真实隔离安装、36项空工程GUI、BuildTruth及实际卸载通过，日常17,118文件和用户数据保持。Mac准确source/workflow10e2615652fe6395972329df6699364608cb66b0的单场原生CI37109978524严格success（17m27s）；DMG520,628,566bytes/SHA2c3d8a19…3aeaf，DMG安装副本36项空工程及完整18,739条内容/权限/链接回读通过，同载荷ZIP搬移副本的CPU主流程/重启/12秒360帧成片、真帧/硬件通过；152原生定向回归通过/2平台跳过。两个官方ZIP/137成员CRC/SHA、135选入文件及DMG传输全核验，Mac15+/Apple Silicon/ad hoc未公证边界保持。总verification passed=true，未发布Release或改预算；证据见[本地交付](../releases/0.5.0-blank-project-setup-20261003/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-03-blank-project-windows-macos-setup.md)。

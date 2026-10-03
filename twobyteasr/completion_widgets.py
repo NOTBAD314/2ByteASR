@@ -3,12 +3,36 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import QBoxLayout, QGridLayout, QLayout, QPushButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import (QBoxLayout, QComboBox, QGridLayout, QLayout, QPushButton,
+    QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QWidget)
 
 from .i18n import current_language, translate
 from .theme_manager import theme_key
 from .themed_icons import themed_icon
 from .ui_theme import theme_definition
+
+
+class CompletionTaskSelector(QComboBox):
+    """Elide the painted filename, keeping full selection and tooltip data."""
+
+    def _elided_style_option(self):
+        option = QStyleOptionComboBox()
+        self.initStyleOption(option)
+        field = self.style().subControlRect(QStyle.ComplexControl.CC_ComboBox, option,
+                                           QStyle.SubControl.SC_ComboBoxEditField, self)
+        available = max(0, field.width() - 8)
+        if not option.currentIcon.isNull():
+            available = max(0, available - option.iconSize.width() - 4)
+        option.currentText = self.fontMetrics().elidedText(option.currentText, Qt.TextElideMode.ElideMiddle, available)
+        return option
+
+    def paintEvent(self, event):
+        if self.isEditable():
+            return super().paintEvent(event)
+        painter = QStylePainter(self)
+        option = self._elided_style_option()
+        painter.drawComplexControl(QStyle.ComplexControl.CC_ComboBox, option)
+        painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
 class CompletionActionCard(QPushButton):

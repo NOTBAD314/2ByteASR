@@ -86,3 +86,40 @@ def test_old_preview_rejects_new_manual_edit(monkeypatch):
     page=SimpleNamespace(session=SimpleNamespace(project=p,undo_stack=QUndoStack()),_changed=lambda:None)
     assert apply_occurrences(page,list(result.hits),title='重校对',binding=binding,review_receipt=result.receipt)==(0,0)
     assert p.cues[0].text=='保留新编辑'
+
+
+def test_rejected_queue_cannot_apply_legacy_settings(monkeypatch):
+    import subtitle_core as core
+    from twobyteasr.service import RunOptions, run_media_queue
+    applied=[]
+    monkeypatch.setattr(RunOptions,'apply',lambda *args: applied.append(True))
+    errors=[]
+    owner=RuntimeContext(game_name='active owner')
+    with activate_runtime_context(owner,legacy=core):
+        def concurrent():
+            try:
+                run_media_queue([],RunOptions(),_legacy=core,_pipeline=SimpleNamespace())
+            except RuntimeError as exc:
+                errors.append(str(exc))
+        worker=threading.Thread(target=concurrent);worker.start();worker.join(2)
+        assert errors and not applied
+        assert core.RUNTIME_GAME_NAME=='active owner'
+
+
+def test_configuration_error_releases_queue_ownership(monkeypatch):
+    import subtitle_core as core
+    from twobyteasr.service import RunOptions, run_media_queue
+    before=get_runtime_context()
+    def fail(*args):
+        raise ValueError('invalid fixed configuration')
+    monkeypatch.setattr(RunOptions,'apply',fail)
+    import pytest
+    with pytest.raises(ValueError,match='invalid fixed'):
+        run_media_queue([],RunOptions(),_legacy=core,_pipeline=SimpleNamespace())
+    assert get_runtime_context() is before
+    entered=[]
+    def acquire():
+        with activate_runtime_context(RuntimeContext()):
+            entered.append(True)
+    worker=threading.Thread(target=acquire);worker.start();worker.join(2)
+    assert entered==[True]

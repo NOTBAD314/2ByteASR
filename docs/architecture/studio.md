@@ -1,5 +1,8 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-10-04 当前词库 AI 预览：FindReplaceDialog「应用术语库」复用 production correction API、ProviderSnapshot 与确认词安全裁决，读取 original_text/ASR evidence，独立文字 job 不重跑 ASR 或联网搜索。后台线程携固定工程副本/选择/词库/角色配置，关闭时取消并等待结束；完成和应用均检查 PreviewBinding 与当前 snapshot digest。人工改后无结果的原始稿不能作为回退覆盖编辑。一次 BatchReplaceTextCommand 同步派生词映射和 review lineage，undo/redo/save/reopen 保留；全局 RuntimeContext 互斥拥有，防止不同工程任务交错。见[ADR0082](../adr/0082-current-glossary-review-jobs.md)。
+
+
 2026-10-03 新建空工程：caption_continuous_segments 对总时间长度≤0的分组直接深拷贝保留，避免合法零时长 identity 占位段触发 Fraction(0, 0)；有时长剃刀兄弟段仍用同一精确整数毫秒仿射验证。projected_cues 的源/时间轴域及既有 empty/identity 分支保持，未改变工程格式、媒体图或原 cue。新建、保存重开、连续新建和既有空工程重开已经过源码与日常冻结实际入口验证，详见[完成计划](../exec-plans/completed/2026-10-03-blank-project-fraction.md)。
 
 2026-10-02 工程36修复：E在mapped播放路由把PlaybackClock的素材时间按当前活动VideoSegment转换为工程时间，再查询投影cue索引；保持重复素材段、倍率及已打开编辑事务的身份，沿用ADR0078的空白/轨道优先规则。静态字幕压制在实时预览追加分支之后，把完整filtergraph写入临时UTF-8文件，使用FFmpeg9的`-/filter_complex`读取；临时PNG改用子进程工作目录中的短文件名，其他文件输入保持绝对路径。179字幕的实际启动命令约4.3K字符，原超长命令的Windows206已复现。相关源码回归及工程36整片2560×1440/30fps、AAC、18644帧解码通过；冻结验收记录见[本轮计划](../exec-plans/completed/2026-10-02-project36-edit-export.md)。

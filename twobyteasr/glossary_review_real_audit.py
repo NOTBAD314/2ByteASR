@@ -172,7 +172,8 @@ def start(window, output):
                 yield self.entered.is_set
                 cue = project.cues[0]
                 self.page.undo_stack.push(SetCueFieldsCommand(project, cue.id,
-                    {'text': '人工确认保留文字'}, changed=self.page._changed, origin=MutationOrigin.USER_EDIT))
+                    {'text': '人工确认保留文字'}, 'Manual protection audit',
+                    changed=self.page._changed, origin=MutationOrigin.USER_EDIT))
                 self.gate.set()
                 yield lambda: dialog._glossary_review_worker is None
                 self.check('new manual edit rejects old threaded result',
@@ -247,10 +248,12 @@ def start(window, output):
                 '上海冠军赛实际校对结果', SubtitleExportOptions(frozenset({'srt'}), 'both'))
             projected = projected_cues(reopened, domain='timeline')
             for artifact in exported:
-                verification = verify_subtitle_artifact(artifact, reopened)
-                self.check('parser-backed exported artifact ' + artifact.path.name, verification.valid)
                 ordered = sorted([c for c in projected if not artifact.speaker_id or c.speaker_id == artifact.speaker_id],
                                  key=lambda c: (c.start_ms, c.end_ms, c.id))
+                expected_export = copy.copy(reopened)
+                expected_export.cues = ordered
+                verification = verify_subtitle_artifact(artifact, expected_export)
+                self.check('parser-backed exported artifact ' + artifact.path.name, verification.valid)
                 blocks = [block for block in artifact.path.read_text('utf8').strip().split('\n\n') if block]
                 texts = ['\n'.join(block.splitlines()[2:]) for block in blocks]
                 self.check('SRT text equals same saved speaker projection ' + artifact.path.name,
