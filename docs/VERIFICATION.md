@@ -1,5 +1,7 @@
 # 验证方法与测试约定
 
+2026-10-03安装包上传验收：准备阶段对两已验收安装包及改名上传副本重算完整SHA/大小；上传后检查GitHub asset607662418/607668245为uploaded，服务端digest与原文件981d62c8…cdf1ea/2c3d8a19…3aeaf完整相同。独立207bytes校验表asset607671507实际下载逐字节一致。原5附件所有选定元数据、另一Release正文/标志及repo private保持；正文回读准确，最终8附件。main README API回读逐字节一致、blob2345896a/commit e17d415d、准确父f8053faf且唯一文件README；相关Actions运行0。本地README仅施加五个本任务hunk，保留先前图标与架构链接差异。没有重新执行包内功能测试，相关运行证据承接上一轮安装包验收；本轮只声明分发/文字验收。证据复制22文件逐SHA通过，总passed=true，见[远端上传回执](../releases/0.5.0-blank-project-setup-20261003/github-release-evidence/verification.json)。
+
 2026-10-03双平台Setup验收：Windows从准确载荷生成Setup981d62c8…cdf1ea，真实AUDIT隔离安装/17,067逐SHA/安装EXE36项空工程GUI/BuildTruth零差异/正常退出/实际卸载全部通过，日常17,118文件保持。同机隔离安装不是清洁VM。Mac实际标准macos-15 arm64单场37109978524/10e2615652fe6395972329df6699364608cb66b0严格success（17m27s）；154项原生定向测试152通过/2明确平台skip。DMG安装副本36项空工程通过，同built.app的ZIP搬移副本真实CPU/Studio35项/重启新媒体/四字幕格式/12秒640×360 H.264+AAC360帧全解码及中文、真帧/硬件均通过，实际PNG已读图；不是把两入口混为同一个执行路径。DMG完整18,739条内容/模式/链接/签名回读、只读mount正常detach；两官方ZIP/137成员CRC/SHA、135选入文件541,260,253bytes和最终520,628,566bytes DMG SHA2c3d8a19…3aeaf均核验，总verification passed=true。首次sandbox/短暂API只读失败、单流partial与验证后的Range续传保留，CI仅attempt1。本机75定向回归与原生回归有重叠不相加；Mac15+/arm64、ad hoc未DeveloperID/公证，整模型MPS/IME/听感/长任务/完整布局未验。证据见[本地交付](../releases/0.5.0-blank-project-setup-20261003/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-03-blank-project-windows-macos-setup.md)。
 
 ## 2026-10-03 新建空工程与日常冻结入口
