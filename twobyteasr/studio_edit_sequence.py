@@ -764,6 +764,51 @@ def caption_projection_sequence(project):
     return sequence
 
 
+def caption_continuous_segments(sequence: EditSequence) -> list[VideoSegment]:
+    """Rejoin razor siblings for caption projection, without editing media.
+
+    Integer source milliseconds are the persistence contract. At each seam,
+    the union's affine map must round to exactly the stored source cut. This
+    accepts the unavoidable integer rounding of a speed-adjusted razor, and
+    rejects moved pieces, different rates, and repeated source instances.
+    """
+    from fractions import Fraction
+    from .studio_project import _normalized_media_source
+    result = []
+    def family(segment):
+        ancestry = sequence.segment_lineage.get(segment.id, [])
+        return ancestry[-1] if ancestry else segment.id
+    groups = []
+    for segment in sequence.segments:
+        previous = groups[-1][-1] if groups else None
+        if (previous is not None and family(previous) == family(segment)
+                and _normalized_media_source(previous.source_path or sequence.source_path)
+                    == _normalized_media_source(segment.source_path or sequence.source_path)
+                and previous.timeline_out_ms == segment.timeline_in_ms
+                and previous.source_out_ms == segment.source_in_ms):
+            groups[-1].append(segment)
+        else:
+            groups.append([segment])
+    for group in groups:
+        first, last = group[0], group[-1]
+        union_source = last.source_out_ms - first.source_in_ms
+        union_time = last.timeline_out_ms - first.timeline_in_ms
+        # A blank project keeps a zero-duration identity placeholder until
+        # media is imported. It has no affine map to verify or rejoin.
+        if union_time <= 0:
+            result.extend(copy.deepcopy(group))
+            continue
+        if all(first.source_in_ms + round(Fraction(
+                (piece.timeline_in_ms-first.timeline_in_ms)*union_source, union_time))
+                == piece.source_in_ms for piece in group):
+            joined = copy.deepcopy(first)
+            joined.source_out_ms, joined.timeline_out_ms = last.source_out_ms, last.timeline_out_ms
+            result.append(joined)
+        else:
+            result.extend(copy.deepcopy(group))
+    return result
+
+
 def projected_cues(
     project: SubtitleProject,
     *,
@@ -784,6 +829,8 @@ def projected_cues(
     if recognized is not None:
         return recognized
     sequence = caption_projection_sequence(project)
+    sequence = copy.copy(sequence)
+    sequence.segments = caption_continuous_segments(sequence)
     from .studio_project import _normalized_media_source
     cue_source = _normalized_media_source(project.media.path)
     if sequence.empty_timeline:
