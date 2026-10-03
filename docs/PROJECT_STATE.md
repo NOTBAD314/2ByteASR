@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-03）：新建空工程“建立时间轴”阶段 Fraction(0, 0) 已修复并更新日常 dist/2ByteASR（0.5.0/local-blank-project-fix-20261003）。零时长 identity 占位段保留，不计算仿射除法；原工程与 schema 不变。49项定向离屏回归通过，正常源码入口、最终冻结候选、根启动器各36项实际 GUI 检查通过（同一覆盖，不相加），新建/保存重开/连续新建/既存空工程均 ready，供应商调用0；根GUI和子进程正常exit0。17,067文件/1,943,603,708字节提升前后全SHA一致，Build Truth981输入/964原文件/502编译模块/7构建输入/8资源零差异。EXE SHAac814b9e…4b5ff，SourceSHA75f9d61c…42e73；完整上一日常包保存在releases/0.5.0-blank-project-fix-20261003/previous-daily/2ByteASR。证据与恢复说明见[本地交付](../releases/0.5.0-blank-project-fix-20261003/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-03-blank-project-fraction.md)。未重做Setup或远端发布。
+
 当前任务（2026-10-02）：按用户授权将工程36修复版提升为日常入口，根 EXE/BAT 与两个开始菜单入口均使用 dist/2ByteASR，版本0.5.0/channel local-project36-repair-20261002。17,260文件提升前后及清理后逐SHA相同，Build Truth零差异；根入口在清理前后各17项真实GUI编辑检查通过，原生字幕与编辑卡正确。原dist/tmp的92个旧顶层目标已清除；有用材料按原路径归档，268,731条保留记录/35,741独立ZIP内容/45既有发行文件全SHA及CRC校验通过，恢复工具实测通过。完整上一日常包、23文件原VM备份与被Windows占用的测试字体残留分别保留；过期临时安装登记导出后清除，正式工程/模型/配置不改。位置与恢复方法见[本地归档](../releases/local-archives/2026-10-02-dist-tmp/README.zh-CN.md)，过程见[完成计划](exec-plans/completed/2026-10-02-daily-entry-dist-tmp-cleanup.md)。
 
 当前任务（2026-10-02）：工程36两项故障已修复并验收。E将mapped素材时钟按活动剪辑段转换为工程时间，07:19.400由错误cue180「你别当」恢复为cue130「到底现在是什么情况啊」；静态字幕使用FFmpeg9文件filtergraph与短PNG路径，179字幕启动命令由超限降至约4.3K字符。46相关回归通过，源码/新冻结EXE各20实际GUI检查通过；两路2560×1440/30fps、AAC、621.466667秒/18644帧整片完整解码且SHA相同，原识别工程SHA不变。Build Truth 962原文件/501编译模块/7构建输入/8资源零差异。本地[修复版Setup](../releases/0.5.0-project36-repair-20261002/README.zh-CN.md) SHA14ddfaee…67cae已生成，未另做Setup安装后验收或VM，不覆盖旧发布/用户数据；见[完成计划](exec-plans/completed/2026-10-02-project36-edit-export.md)。
@@ -1085,6 +1087,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-10-03：新建空工程Fraction(0, 0)修复并更新日常EXE；49离屏回归、源码/冻结/根入口各36实际GUI门通过，Build Truth与完整载荷提升SHA一致，上一包完整保留。
 
 - 2026-10-02：工程36修复包成为根/开始菜单日常入口；完整载荷与清理后GUI复验通过，dist/tmp旧目录清理、必要材料校验归档及回退保全完成。
 

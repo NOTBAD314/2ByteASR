@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-10-03 新建空工程与日常冻结入口
+
+`tests/test_blank_project_projection.py`验证合法零时长工程构造/validate/save-load、timeline/source投影、零时长组保留及真实变速剃刀合并；与razor_caption_conservation/studio_clip_edit/studio_project_controller按文件独立offscreen、隔离配置执行共49项通过。
+
+`scripts/verify_blank_project_headed.py --output tmp/<新目录> [--exe <候选或根启动器>]`沿正常Home→Studio工程库→实际新建/保存/返回按钮，在私有Windows桌面验证四次完整readiness、空时间轴、身份和保存重开。APPDATA/LOCALAPPDATA/QSettings/工程隔离，禁止外网与供应商，原生PrintWindow截图留存；正常window.close及aboutToQuit确认，不直接quit。源码/最终冻结/根入口各36项通过，是重复覆盖；根子进程exit0且身份准确。
+
+冻结Build Truth981输入/964原文件/502编译模块/7构建输入/8资源零差异；17,067文件提升前后全SHA一致。首个沙箱Qt启动停滞和非标准metadata文件名造成的首轮身份/Build Truth失败保留，不作为通过证据；标准basename修正后重新冻结验收通过。回执在tmp/blank-project-20261003，关键交付证据保存在releases/0.5.0-blank-project-fix-20261003/evidence。无新模型推理或全库回归声明。
+
 ## 2026-09-30 三语本地化复现
 
 当前 `.venv`（Python3.12/PySide6 6.9.2）和 `.venv-main`（Python3.10/PyInstaller）实际可用；下文“无 dev venv”是历史环境描述。`scripts/verify_ui_localization.py --output tmp/<新目录> --theme grape [--exe <绝对EXE路径>]` 从 quick_start 或真实 EXE 正常入口运行，使用既有私有 Windows desktop 和隔离 APPDATA/QSettings/工程根，不切换用户桌面。90项检查覆盖连续切换、实际卡片文案、旧/新默认名、自定义中文名、列表/右键/删除取消/离线/路径失效、Studio 五工具页/说话人/替换/快捷键、工坊详情/术语/设置、未保存字幕/选择/播放头/撤销栈/识别配置不变；退出后再启动验证日语恢复及原工程打开2项。
