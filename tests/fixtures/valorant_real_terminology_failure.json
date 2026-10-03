@@ -1,0 +1,151 @@
+{
+  "source": {
+    "filename": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.2byteproj",
+    "sha256": "744d69f786e4d026bd2160df0638ebf1d8a926eb6a8baa43d033aab4826bc6a0",
+    "origin": "User real project original ASR evidence; no audio judgement; no answer aliases"
+  },
+  "canonical_terms": [
+    "BerLIN",
+    "S0pp",
+    "Zhe"
+  ],
+  "rows": [
+    {
+      "id": 4,
+      "start": 7.32,
+      "end": 8.56,
+      "text": "Borlin也没有接住",
+      "moss_text": "Borlin也没有接住",
+      "firered_text": "berlin也没有接住",
+      "qwen_asr_text": "配组合了柏林也没有接住",
+      "speaker": "S02",
+      "primary_source": "moss-host",
+      "confidence": 0.78,
+      "prior_model_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Borlin",
+          "to": "berlin"
+        }
+      ],
+      "prior_rejected_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Borlin",
+          "rejected_at": "local_correction_safety",
+          "to": "berlin"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "start": 9.91,
+      "end": 11.05,
+      "text": "折也没有了",
+      "moss_text": "折也没有了",
+      "firered_text": "折也没有了",
+      "qwen_asr_text": "这也没有了",
+      "speaker": "S02",
+      "primary_source": "moss-host",
+      "confidence": 0.78,
+      "prior_model_edits": [],
+      "prior_rejected_edits": []
+    },
+    {
+      "id": 8,
+      "start": 12.41,
+      "end": 13.65,
+      "text": "So了还在往里走",
+      "moss_text": "Sop还在往里走",
+      "firered_text": "了还在往里走满血",
+      "qwen_asr_text": "折打了还在往里走",
+      "speaker": "S02",
+      "primary_source": "moss-host+local-consensus",
+      "confidence": 0.64,
+      "prior_model_edits": [],
+      "prior_rejected_edits": []
+    },
+    {
+      "id": 10,
+      "start": 14.23,
+      "end": 16.52,
+      "text": "要终结比赛了sop",
+      "moss_text": "要终结比赛了Sop",
+      "firered_text": "要终结比赛了sou",
+      "qwen_asr_text": "要终结比赛了so一",
+      "speaker": "S02",
+      "primary_source": "moss-host+local-consensus",
+      "confidence": 0.78,
+      "prior_model_edits": [],
+      "prior_rejected_edits": []
+    },
+    {
+      "id": 13,
+      "start": 24.11,
+      "end": 25.8,
+      "text": "Sop这个多杀",
+      "moss_text": "Sop这个多杀",
+      "firered_text": "oul这个多杀",
+      "qwen_asr_text": "0pp这个多杀",
+      "speaker": "S01",
+      "primary_source": "moss-host",
+      "confidence": 0.78,
+      "prior_model_edits": [],
+      "prior_rejected_edits": []
+    },
+    {
+      "id": 22,
+      "start": 42.48,
+      "end": 43.89,
+      "text": "这确实是Sop的风格",
+      "moss_text": "这确实是Sop的风格",
+      "firered_text": "这确实是sof的风格",
+      "qwen_asr_text": "这确实是s0pp的风",
+      "speaker": "S04",
+      "primary_source": "moss-host",
+      "confidence": 0.78,
+      "prior_model_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "to": "s0pp"
+        }
+      ],
+      "prior_rejected_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "rejected_at": "local_correction_safety",
+          "to": "s0pp"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "start": 46.49,
+      "end": 47.77,
+      "text": "就Sop的反应不是说",
+      "moss_text": "就Sop的反应不是说",
+      "firered_text": "就sof的反应不是说",
+      "qwen_asr_text": "就s0pp的反应不是说",
+      "speaker": "S01",
+      "primary_source": "moss-host",
+      "confidence": 0.78,
+      "prior_model_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "to": "s0pp"
+        }
+      ],
+      "prior_rejected_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "rejected_at": "local_correction_safety",
+          "to": "s0pp"
+        }
+      ]
+    }
+  ]
+}

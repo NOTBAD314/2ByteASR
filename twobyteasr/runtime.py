@@ -55,6 +55,7 @@ class RuntimeContext:
 
 
 _CONTEXT_LOCK = threading.RLock()
+_OPERATION_LOCK = threading.RLock()
 _ACTIVE_CONTEXT = RuntimeContext()
 
 
@@ -127,6 +128,8 @@ def activate_runtime_context(
 ) -> Iterator[RuntimeContext]:
     """Activate a queue context and restore the previous one on every exit path."""
     global _ACTIVE_CONTEXT
+    if not _OPERATION_LOCK.acquire(blocking=False):
+        raise RuntimeError("已有识别或校对任务运行中，请待其结束后重试。")
     with _CONTEXT_LOCK:
         previous = _ACTIVE_CONTEXT
         _ACTIVE_CONTEXT = context
@@ -139,6 +142,7 @@ def activate_runtime_context(
             _ACTIVE_CONTEXT = previous
             if legacy is not None:
                 sync_legacy_runtime(legacy, previous)
+        _OPERATION_LOCK.release()
 
 
 __all__ = [

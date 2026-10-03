@@ -1,0 +1,65 @@
+"""Normal application UI audit using retained real task data; no new ASR."""
+from __future__ import annotations
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--project', type=Path, required=True)
+    parser.add_argument('--report', type=Path, required=True)
+    parser.add_argument('--exe', type=Path)
+    parser.add_argument('--log', type=Path)
+    parser.add_argument('--scale', default='1')
+    args = parser.parse_args()
+    output = args.output.resolve()
+    if not output.is_relative_to(ROOT/'tmp') or output.exists():
+        raise ValueError('Choose a fresh output directory under repository tmp')
+    for source in (args.project, args.report):
+        if not source.is_file():
+            parser.error('Real project and report must exist')
+    output.mkdir(parents=True)
+    fixture = output/'retained-real-task'
+    fixture.mkdir()
+    project = fixture/args.project.name
+    report = fixture/args.report.name
+    shutil.copy2(args.project, project)
+    shutil.copy2(args.report, report)
+    if args.log:
+        shutil.copy2(args.log, fixture/'retained-run.log')
+    (output/'input.json').write_text(json.dumps(dict(project=str(project), report=str(report),
+        source_project=str(args.project.resolve()), source_report=str(args.report.resolve()),
+        verification_scope='Retained real terminal replay through normal quick_start; structural state coverage separately labeled; no new ASR or provider call'),
+        ensure_ascii=False, indent=2), 'utf8')
+    os.environ['TWOBYTEASR_TEST_ROOT'] = str(output)
+    from twobyteasr.test_isolation import install
+    install()
+    env = os.environ.copy()
+    for key in ('TWOBYTEASR_STARTUP_OPEN_STUDIO', 'TWOBYTEASR_STARTUP_EXIT_AFTER_INTERACTIVE',
+                'TWOBYTEASR_STARTUP_LEAVE_STUDIO', 'TWOBYTEASR_STARTUP_PROJECT'):
+        env.pop(key, None)
+    env.update(TWOBYTEASR_ACCEPTANCE_DIR=str(output), TWOBYTEASR_ACCEPTANCE_SCENARIO='completion-real',
+        TWOBYTEASR_STARTUP_PROJECT=str(project), TWOBYTEASR_INVOKER_CWD=str(ROOT), QT_QPA_PLATFORM='windows', QT_SCALE_FACTOR=args.scale,
+        TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONUTF8='1')
+    from isolated_windows_desktop import run_on_desktop
+    command = [str(args.exe.resolve())] if args.exe else [sys.executable, '-B', str(ROOT/'quick_start.py')]
+    code = run_on_desktop(command, cwd=ROOT, env=env, output=output/'process', timeout=240)
+    result_path = output/'result.json'
+    result = json.loads(result_path.read_text('utf8')) if result_path.is_file() else {'passed': False, 'error': 'No GUI receipt'}
+    result['process_exit'] = code
+    result['passed'] = bool(result.get('passed') and result.get('gui_shutdown') and code == 0)
+    result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), 'utf8')
+    print(json.dumps(dict(passed=result['passed'], error=result.get('error'), output=str(output)), ensure_ascii=False))
+    return 0 if result['passed'] else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
