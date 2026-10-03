@@ -1,6 +1,6 @@
 # 打包 / 安装 / 运行环境架构
 
-2026-10-03安装包链：Windows直接从已验日常修复版清单复制准确载荷，不将后生webpack/pyc缓存收入Setup；同机AUDIT隔离安装后核SHA、真实正常GUI新建/保存重开及卸载。Mac准确私有源码新增DMG链，只从实际原生.app创建UDZO镜像，只读挂载后ditto到隔离Unicode安装目录，逐内容/权限/链接/身份/签名回读并finally卸载；安装副本运行36项空工程正常GUI。DMG、空工程、既有搬移/启动及请求的CPU主流程均是最终强制门。只上传DMG与浅层诊断，不回退上传应用ZIP；workflow/collector均硬限600MiB/1天，当前原生CI待最终结果。[活计划](../exec-plans/active/2026-10-03-blank-project-windows-macos-setup.md)
+2026-10-03安装包链：Windows按已验日常清单复制17,067准确载荷，不将后生webpack/pyc缓存收入Setup；实际AUDIT隔离安装/36项GUI/BuildTruth及卸载通过。Mac准确私有源10e26156新增真实UDZO DMG，只读挂载后ditto到隔离Unicode安装目录，逐18,739条内容/权限/链接/身份/签名回读并finally正常卸载；安装副本36项空工程GUI通过。同一built.app的ZIP解压搬移副本独立验证CPU/Home/Studio/重启/导出；不把该入口写成DMG安装目录执行。DMG、空工程、搬移启动和请求CPU主流程均为最终强制门，实际CI37109978524全部通过。只上传DMG与浅层诊断，不回退上传应用ZIP；workflow/collector硬限600MiB/1天，实际135选入文件541,260,253bytes，两官方ZIP/137成员CRC/SHA及最终DMG通过。完整私有源bundle与传输/失败证据本地保全，日常/用户数据/预算/远端发布保持。[完成计划](../exec-plans/completed/2026-10-03-blank-project-windows-macos-setup.md)
 
 2026-10-03 空工程修复日常包：dist/2ByteASR 已提升为0.5.0/local-blank-project-fix-20261003，EXE SHAac814b9e…4b5ff，SourceSHA75f9d61c…42e73。根EXE/BAT路径不改；根启动器实际子进程36项GUI/正常exit0通过。17,067固定载荷文件提升前后全SHA相同，Build Truth981/964/502/7及8资源零差异；不可变身份标准文件为2byteasr_build.json。上一日常完整目录保存在releases/0.5.0-blank-project-fix-20261003/previous-daily/2ByteASR，不改用户数据。旧Setup仍是其原配对版本，本轮未更新安装包。见[交付与回退](../../releases/0.5.0-blank-project-fix-20261003/README.zh-CN.md)。
 

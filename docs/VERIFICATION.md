@@ -1,5 +1,7 @@
 # 验证方法与测试约定
 
+2026-10-03双平台Setup验收：Windows从准确载荷生成Setup981d62c8…cdf1ea，真实AUDIT隔离安装/17,067逐SHA/安装EXE36项空工程GUI/BuildTruth零差异/正常退出/实际卸载全部通过，日常17,118文件保持。同机隔离安装不是清洁VM。Mac实际标准macos-15 arm64单场37109978524/10e2615652fe6395972329df6699364608cb66b0严格success（17m27s）；154项原生定向测试152通过/2明确平台skip。DMG安装副本36项空工程通过，同built.app的ZIP搬移副本真实CPU/Studio35项/重启新媒体/四字幕格式/12秒640×360 H.264+AAC360帧全解码及中文、真帧/硬件均通过，实际PNG已读图；不是把两入口混为同一个执行路径。DMG完整18,739条内容/模式/链接/签名回读、只读mount正常detach；两官方ZIP/137成员CRC/SHA、135选入文件541,260,253bytes和最终520,628,566bytes DMG SHA2c3d8a19…3aeaf均核验，总verification passed=true。首次sandbox/短暂API只读失败、单流partial与验证后的Range续传保留，CI仅attempt1。本机75定向回归与原生回归有重叠不相加；Mac15+/arm64、ad hoc未DeveloperID/公证，整模型MPS/IME/听感/长任务/完整布局未验。证据见[本地交付](../releases/0.5.0-blank-project-setup-20261003/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-03-blank-project-windows-macos-setup.md)。
+
 ## 2026-10-03 新建空工程与日常冻结入口
 
 `tests/test_blank_project_projection.py`验证合法零时长工程构造/validate/save-load、timeline/source投影、零时长组保留及真实变速剃刀合并；与razor_caption_conservation/studio_clip_edit/studio_project_controller按文件独立offscreen、隔离配置执行共49项通过。
