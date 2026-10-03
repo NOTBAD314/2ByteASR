@@ -1,5 +1,7 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-10-03安装包链：Windows直接从已验日常修复版清单复制准确载荷，不将后生webpack/pyc缓存收入Setup；同机AUDIT隔离安装后核SHA、真实正常GUI新建/保存重开及卸载。Mac准确私有源码新增DMG链，只从实际原生.app创建UDZO镜像，只读挂载后ditto到隔离Unicode安装目录，逐内容/权限/链接/身份/签名回读并finally卸载；安装副本运行36项空工程正常GUI。DMG、空工程、既有搬移/启动及请求的CPU主流程均是最终强制门。只上传DMG与浅层诊断，不回退上传应用ZIP；workflow/collector均硬限600MiB/1天，当前原生CI待最终结果。[活计划](../exec-plans/active/2026-10-03-blank-project-windows-macos-setup.md)
+
 2026-10-03 空工程修复日常包：dist/2ByteASR 已提升为0.5.0/local-blank-project-fix-20261003，EXE SHAac814b9e…4b5ff，SourceSHA75f9d61c…42e73。根EXE/BAT路径不改；根启动器实际子进程36项GUI/正常exit0通过。17,067固定载荷文件提升前后全SHA相同，Build Truth981/964/502/7及8资源零差异；不可变身份标准文件为2byteasr_build.json。上一日常完整目录保存在releases/0.5.0-blank-project-fix-20261003/previous-daily/2ByteASR，不改用户数据。旧Setup仍是其原配对版本，本轮未更新安装包。见[交付与回退](../../releases/0.5.0-blank-project-fix-20261003/README.zh-CN.md)。
 
 2026-10-02 日常入口与清理：用户明确授权后，已验工程36修复载荷整体提升到 dist/2ByteASR（0.5.0/local-project36-repair-20261002，EXE SHA6f649ff1…d659，SourceSHA41a637d6…ba79d）。根C#启动器及BAT不重建，两个开始菜单链接均指向根启动器；临时安装的三个过期卸载登记先导出再清除。17,260文件提升前后/旧目录清理后全SHA一致，Build Truth零差异；根入口清理前后各17项真实GUI检查通过。原dist/tmp旧路径的有用材料统一进入[本地归档](../../releases/local-archives/2026-10-02-dist-tmp/README.zh-CN.md)，原路径索引/内容SHA/恢复工具及外部发行依赖清单齐全；旧安装通用依赖、测试缓存及可丢弃VM删除。完整旧日常包和原VM备份直接保留，被Windows字体缓存占用的少量残留移动归档。下方历史tmp/dist路径按此次清单查询恢复，历史日期的版本和验收结论不改写成当前默认身份。现有Setup和用户数据契约不变。

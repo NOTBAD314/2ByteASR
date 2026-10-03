@@ -14,11 +14,11 @@
 - 所有产物本地保全并核对SHA/传输/成员完整性，记录精确构建输入及验收证据；文档更新、计划收口并提交本轮增量。
 
 ## Current state
-Windows Setup已从17,067文件准确载荷生成，正在隔离真实安装/GUI验收。Mac已从准确cfe9b13d私有bundle建立隔离源码，按SHA同步本轮修复，新增DMG/安装回读及36项空工程正常GUI门；既有Mac平台/runtime/画布修复逐差异复核保留。额度已从认证页面确认，准备单场24分钟标准原生CI；尚未派发。
+Windows Setup已从17,067文件准确载荷生成，真实隔离安装/36项GUI/BuildTruth及卸载全部通过，日常17,118文件和缓存保持。Mac已从准确cfe9b13d私有bundle建立隔离源码，按SHA同步本轮修复，新增DMG/安装回读及36项空工程正常GUI门；既有Mac平台/runtime/画布修复逐差异复核保留。单场24分钟标准原生CI37109978524已派发，等待实际Mac结果。
 
 ## Tasks
 - [x] 固定Windows载荷与Mac准确源码、确认原生构建/计费边界。
-- [ ] 制作并实际隔离安装验证Windows Setup。
+- [x] 制作并实际隔离安装验证Windows Setup。
 - [x] 在隔离Mac源码中加入DMG打包/安装回读与空工程原生门，跑必要本机定向验证。
 - [ ] 运行原生Mac构建，下载/保全并核验真实安装包与原生证据。
 - [ ] 整理双平台交付与限制、更新文档、核对验收并提交。
@@ -43,6 +43,7 @@ Mac默认延续已验证的Apple Silicon arm64目标；Windows复用已验载荷
 - 2026-10-03：收到双平台安装包授权；Windows Setup和Mac基线调查并行启动，计划已建立。
 - 2026-10-03：Windows Setup已生成，SHA981d62c8…cdf1ea；干净载荷逐SHA与promoted清单一致。Mac准确输入/依赖保留、DMG和空工程原生门集成，认证额度/预算观察封存在tmp/blank-project-setup-20261003/billing-observation.json。
 - 2026-10-03：Mac75项本机回归、AST/YAML和差异审查通过，10e26156隔离里程碑已提交。Windows实际安装后的36项空工程GUI及BuildTruth通过，待最终卸载/交付封存。
+- 2026-10-03：run37109978524/job111165819140/attempt1已在准确私有source/workflow10e26156运行，只有这一场。Windows Setup1,004,739,914bytes，实际安装/逐SHA/36项GUI/正常退出/卸载和用户数据边界通过；windows/verification.json与evidence已封存，首轮审计PATH前提错误保留。
 
 ## Blockers
 无；原生CI与额度状态正在确认。
