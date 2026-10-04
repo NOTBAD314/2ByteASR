@@ -1,0 +1,15 @@
+# ADR 0085：原生身份、独立字幕时间及实例输出
+
+Status: accepted — 2026-10-04
+
+本轮用户工作流以关闭锁定V1保留底稿、V2剪辑、字幕同步波纹为边界。旧speaker独立开关、V1字幕投影和只按track去重音源违反这一边界。
+
+新识别任务只使用所选主ASR此次返回的原生身份，MOSS不作为第二后端再调用。旧识别single不会自动合新轨；人工组织与导出选择保持独立。参数快照与Home卡片共用实际主ASR。
+
+Studio字幕以project.cues的工程毫秒时钟为编辑真值。旧projected时间只在工程载入模型前幂等固化一次，既有studio_state.caption_timeline.source_archive保全原cue、source references、word evidence，render_settings._cue_domain标记timeline，不增工程schema版本。V1锁定只管V1编辑；字幕自己锁定或参与波纹。统一半开区间一次事务映射参加对象，字面以可信word范围或保守边界处理，不按比例猜字。
+
+音频以(video_track_id,clip_id)及关联身份为单位确定输出许可，再按实例混音。归属video track/clip禁用过滤随片音频；解除关联/独立音频只按本身状态。没有启用音源输出静音，mpv的原生audio保持关闭，图增量变更使transport计划失效。Preview和export共用audio_graph及过渡曲线。
+
+转场存既有studio_state.clip_transitions，固定实例owner、工程时间区域、合法source handles和duration；视频线性alpha溶解、音频equal-power sin/cos增益，预览和生产压制消费同一对象。不会改后方timeline或破坏原有opacity/gain keyframes。编辑操作维护实例引用及边界，撤销和重开保存完整状态。
+
+代价：旧工程首次载入增加可追溯时间域记录；转场视频采用统一多轨raster合成而不走不具备该定义的直接FFmpeg快路径。既存user data不在本轮写回；正常保存才固化工程副本。详细代码与验证见本轮plan。
