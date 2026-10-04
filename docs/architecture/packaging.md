@@ -1,5 +1,8 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-10-04 完成页居中日常补充：不可变build-r1冻结0.5.0/local-completion-centered-20261004，SourceSHAd4e3b6b5…f508、EXE337030dc…ad83。BuildTruth1002输入/985原文件/518编译模块零差异，冻结正常/放大原生完成页各51项通过后全包换入dist/2ByteASR；上一完整日常另保留releases/local-completion-centered-20261004/previous-daily/2ByteASR，前一交付及其备份不覆盖。根启动器保持原SHA，实际根与准确daily GUIexit0、51项通过、宽窄中心delta0。只回放保全真实任务终态，不调用ASR/模型；没有重建Setup或发布远端。[交付与回退](../../releases/local-completion-centered-20261004/README.zh-CN.md)
+
+
 2026-10-04 完成页/真实规范词修复：当前工作区不可变build-r3冻结为0.5.0/local-completion-valorant-20261004，SourceSHA0b242a9f698f1258331b9e492811471731ec1decf0e9de51b50d16d02782b771，EXEf78e4474…5ece。985原文件/518编译模块及真实worker文件与source一致；未启动新ASR worker。候选正常/放大原生完成页、词库两进程恢复、真实回复Studio回放通过后整体复制换入dist/2ByteASR，旧整包保留releases/local-completion-valorant-20261004/previous-daily/2ByteASR。根C#启动器不重建，实际root与daily GUI各exit0、同SourceSHA；完整已实测模型回复在冻结与根入口离线回放，不追加API。build-r1源在并行准备中变化而中止，r2因最终省略视觉修正主动终止，均保留；未生成Setup/发布远端。见[本地交付](../../releases/local-completion-valorant-20261004/README.zh-CN.md)。
 
 

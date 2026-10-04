@@ -1,5 +1,10 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-04，完成页按钮居中与公开资料）：按当前词库重新校对/更多操作组成紧凑中心组，独立左右等权区域保证与打开字幕工作台中卡中心一致；窄窗分三行、中心居中/返回右对齐。11项定向Qt测试及源码、冻结正常/放大、实际根日常入口各51项原生检查通过（相同覆盖不累加），宽/窄中心delta0；根与子GUIexit0，保全真实终态回放，无新ASR或AI请求。日常0.5.0/local-completion-centered-20261004，SourceSHAd4e3b6b5fd9946b4c20497a1843be4b3b2362823cf5f1104f879583a1fd8f508、EXE337030dc50158ccba91d4df8433b16c4f5146d103e46913b33d5df4c2581ad83；BuildTruth1002输入/985原文件/518编译模块零差异。完整上一包保留releases/local-completion-centered-20261004/previous-daily/2ByteASR，根启动器和用户数据保持；布局组件提交0bde6081，本轮准确脏基线增量与不可变源另存。
+
+公开核验按用户确认仅选手/比赛：官方B站回放确认2026-09-27 JDG对FUT及图一亚海悬城，Riot赛事/可信VLR具体比赛交叉确认A组首轮JDG0–2FUT；VLR身份确认BerLIN張柏霖/JDG/7857、s0pp Efe Tur/FUT/39357、zhe牛哲/JDG/49476，S0pp中0为数字。站点小写s0pp/zhe与用户规范S0pp/Zhe分列，后者保持；没有新增别名/用户库写入/把31条改为联网已核验，折/So原音仍未知。10直接来源/原文SHA/读取限制/未应用候选与日常原生图见[本地交付](../releases/local-completion-centered-20261004/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-04-completion-center-webcheck.md)。
+
+
 当前任务（2026-10-04，完成页与瓦罗兰特真实链）：生产PySide6完成页已重排并更新日常dist/2ByteASR，0.5.0/local-completion-valorant-20261004；根启动器保持，实际根入口与子GUI均exit0。主题accent等权三卡、窄窗中间省略、状态维度/31处理记录与32最终字幕、独立初始折叠/惰性日志、更多菜单及真实操作通过源码/冻结/日常原生验证；常规DPR1.75、放大2.625。完成页为保全真实终态回放，成功/失败/取消/多文件结构另记，未冒称新ASR。self-canonical重输大小写不再被casefold忽略，用户明确BerLIN/S0pp/Zhe三记录已原子修正rev43→46，其余157映射/81目标及库保持。
 
 实际31原ASR与正常Studio32cue按钮分别2次现有DeepSeek/deepseek-v4-pro HTTP200（共4次，81规范/零答案别名、0fallback）：Borlin及Sop/sop五处修正为BerLIN/S0pp；模型另7项不安全建议保留原文并待审，折/So未听音确认。完整Latin候选/op边界与确认ID安全准入已修，真实return/accepted/rejected分列；旧快照缓存复用、新大小写/别名使校对失效而ASR签名不变。Studio新文字job固定原始稿/词库/模型、预览版本围栏、运行互斥及单次撤销/lineage；保存重开及合并/四轨SRT一致。第一31段请求精确全文漏采，保留解析/SHA/usage；第二UI请求完整SSE留存，不追加修日志请求。
