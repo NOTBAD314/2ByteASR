@@ -10,6 +10,19 @@ from urllib.parse import urlsplit, urlunsplit
 
 GROUP_PROMPT_VERSION = "numeric-boundaries-v2-cohesion"
 GROUP_CACHE_VERSION = "snapshot-validated-grouped-v2-fidelity"
+POLISH_PROMPT_VERSION = "correction-edits-v6-short-id-evidence"
+
+
+def _numeric_rule_version():
+    # Pure policy modules are imported only when constructing a snapshot;
+    # importing polishing here would reopen the subtitle_core facade cycle.
+    from .number_fidelity import RULE_VERSION
+    return RULE_VERSION
+
+
+def _terminology_rule_version():
+    from .terminology_retrieval import RULE_VERSION
+    return RULE_VERSION
 
 
 def digest(value: Any) -> str:
@@ -55,7 +68,10 @@ class ProviderSnapshot:
     speaker_source: str = "single"
     prefer_arabic_numbers: bool = True
     timeout_policy: TimeoutPolicy = field(default_factory=TimeoutPolicy)
-    prompt_versions: tuple[tuple[str, str], ...] = (("polished", "correction-edits-v3-coverage"), ("grouped", GROUP_PROMPT_VERSION))
+    prompt_versions: tuple[tuple[str, str], ...] = field(default_factory=lambda: (
+        ("polished", POLISH_PROMPT_VERSION), ("grouped", GROUP_PROMPT_VERSION)))
+    numeric_rules: str = field(default_factory=_numeric_rule_version)
+    terminology_retrieval_rules: str = field(default_factory=_terminology_rule_version)
     _endpoint: tuple[tuple[str, str], ...] = field(default=(), repr=False, compare=False)
 
     @property
@@ -70,7 +86,8 @@ class ProviderSnapshot:
                 "capabilities": self.capabilities, "timeout_policy": asdict(self.timeout_policy),
                 "prompt_versions": dict(self.prompt_versions), "role": self.role,
                 "configuration_source": self.configuration_source, "speaker_source": self.speaker_source,
-                "numeric_rules": 'numeric-events-v1', "prefer_arabic_numbers": self.prefer_arabic_numbers}
+                "numeric_rules": self.numeric_rules, "terminology_retrieval_rules": self.terminology_retrieval_rules,
+                "prefer_arabic_numbers": self.prefer_arabic_numbers}
 
     def public_identity(self) -> dict:
         return {**self.cache_identity(), "fingerprint": self.fingerprint}

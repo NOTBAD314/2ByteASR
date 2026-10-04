@@ -1,0 +1,138 @@
+{
+  "provenance": "read-only current production project 1599b398... run 2026-10-04 14:00:51-14:03:19",
+  "source_project_sha256": "1278a1ff8320347e962b8bd03bf9b43732a5c0a45b6d67195fa84dd3bc39fc55",
+  "canonical_terms": [
+    "Zhe",
+    "S0pp"
+  ],
+  "rows": [
+    {
+      "id": 6,
+      "text": "折也没有了",
+      "start": 9.91,
+      "end": 11.05,
+      "confidence": 0.78,
+      "primary_source": "moss-host",
+      "moss_text": "折也没有了",
+      "firered_text": "折也没有了",
+      "qwen_asr_text": "这也没有了",
+      "production_returned_edits": [],
+      "production_rejected_edits": []
+    },
+    {
+      "id": 7,
+      "text": "折马了",
+      "start": 11.36,
+      "end": 12.39,
+      "confidence": 0.64,
+      "primary_source": "moss-host",
+      "moss_text": "折马了",
+      "firered_text": "折断了",
+      "qwen_asr_text": "折打了",
+      "production_returned_edits": [],
+      "production_rejected_edits": []
+    },
+    {
+      "id": 8,
+      "text": "So了还在往里走",
+      "start": 12.41,
+      "end": 13.65,
+      "confidence": 0.64,
+      "primary_source": "moss-host+local-consensus",
+      "moss_text": "Sop还在往里走",
+      "firered_text": "了还在往里走满血",
+      "qwen_asr_text": "折打了还在往里走",
+      "production_returned_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "So了",
+          "to": "S0pp"
+        }
+      ],
+      "production_rejected_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "So了",
+          "rejected_at": "local_correction_safety",
+          "to": "S0pp"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "text": "要终结比赛了sop",
+      "start": 14.23,
+      "end": 16.52,
+      "confidence": 0.78,
+      "primary_source": "moss-host+local-consensus",
+      "moss_text": "要终结比赛了Sop",
+      "firered_text": "要终结比赛了sou",
+      "qwen_asr_text": "要终结比赛了so一",
+      "production_returned_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "sop",
+          "to": "S0pp"
+        }
+      ],
+      "production_rejected_edits": []
+    },
+    {
+      "id": 13,
+      "text": "Sop这个多杀",
+      "start": 24.11,
+      "end": 25.8,
+      "confidence": 0.78,
+      "primary_source": "moss-host",
+      "moss_text": "Sop这个多杀",
+      "firered_text": "oul这个多杀",
+      "qwen_asr_text": "0pp这个多杀",
+      "production_returned_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "to": "S0pp"
+        }
+      ],
+      "production_rejected_edits": []
+    },
+    {
+      "id": 22,
+      "text": "这确实是Sop的风格",
+      "start": 42.48,
+      "end": 43.89,
+      "confidence": 0.78,
+      "primary_source": "moss-host",
+      "moss_text": "这确实是Sop的风格",
+      "firered_text": "这确实是sof的风格",
+      "qwen_asr_text": "这确实是s0pp的风",
+      "production_returned_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "to": "S0pp"
+        }
+      ],
+      "production_rejected_edits": []
+    },
+    {
+      "id": 24,
+      "text": "就Sop的反应不是说",
+      "start": 46.49,
+      "end": 47.77,
+      "confidence": 0.78,
+      "primary_source": "moss-host",
+      "moss_text": "就Sop的反应不是说",
+      "firered_text": "就sof的反应不是说",
+      "qwen_asr_text": "就s0pp的反应不是说",
+      "production_returned_edits": [
+        {
+          "basis": "glossary+context",
+          "from": "Sop",
+          "to": "S0pp"
+        }
+      ],
+      "production_rejected_edits": []
+    }
+  ]
+}

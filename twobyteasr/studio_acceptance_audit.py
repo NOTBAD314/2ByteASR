@@ -34,7 +34,7 @@ def audit_directory() -> Path | None:
 def isolate_acceptance_settings() -> None:
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'blank-project':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'blank-project', 'overlap-review-real'}:
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks', 'data-roots'}:
@@ -143,6 +143,11 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'overlap-review-real':
+        from .overlap_review_real_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'blank-project':
         from .blank_project_audit import start
         output = audit_directory()

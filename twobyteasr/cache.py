@@ -455,10 +455,18 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
             }
         )
     elif stage == "polished":
-        from .asr_provider_snapshot import task_provider_snapshot
+        from .asr_provider_snapshot import task_provider_snapshot, POLISH_PROMPT_VERSION
+        from .terminology import runtime_snapshot
+        from .terminology_retrieval import RULE_VERSION as TERM_RETRIEVAL_VERSION
+        from .number_fidelity import RULE_VERSION as NUMBER_RULE_VERSION, preference
         snapshot = provider_snapshot or task_provider_snapshot('polish')
         endpoint = snapshot.endpoint()
+        vocabulary_snapshot = runtime_snapshot()
+        frozen_vocabulary = getattr(runtime_context, 'glossary_snapshot', None) is not None
         base['provider_snapshot'] = snapshot.cache_identity()
+        base.update(glossary_snapshot_digest=vocabulary_snapshot.digest,
+            terminology_retrieval_rules=TERM_RETRIEVAL_VERSION, correction_protocol=POLISH_PROMPT_VERSION,
+            number_rules=NUMBER_RULE_VERSION, prefer_arabic_numbers=preference())
         base.update(
             {
                 "provider": endpoint["provider"],
@@ -466,21 +474,23 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
                 "base_url": endpoint["base_url"],
                 "domain": CONTENT_DOMAIN_HINT,
                 "glossary": file_digest(GLOSSARY_PATH),
-                "game_profiles": file_digest(GAME_PROFILES_PATH),
+                "game_profiles": (vocabulary_snapshot.digest if frozen_vocabulary
+                                  else file_digest(GAME_PROFILES_PATH)),
                 "game_lexicons": (
-                    enabled_game_lexicon_signature()
+                    {library.id: library.revision for library in vocabulary_snapshot.libraries}
+                    if frozen_vocabulary else enabled_game_lexicon_signature()
                     if runtime_context.enable_domain_terms
                     else {}
                 ),
                 "logic": POLISH_LOGIC_VERSION,
                 "runtime_profile": runtime_content_profile_signature(),
                 "verified_terms": (
-                    file_digest(GAME_PROFILES_PATH)
+                    vocabulary_snapshot.digest if frozen_vocabulary else file_digest(GAME_PROFILES_PATH)
                     if runtime_context.enable_domain_terms
                     else ""
                 ),
                 "learned_terms": (
-                    file_digest(LEARNED_TERMS_PATH)
+                    vocabulary_snapshot.digest if frozen_vocabulary else file_digest(LEARNED_TERMS_PATH)
                     if runtime_context.enable_domain_terms
                     else ""
                 ),
@@ -507,7 +517,13 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
     elif stage == "firered_primary":
         # 主播人数直接决定哪些 MOSS 标签进入成片。必须进入缓存签名，
         # 否则同一素材先按两人运行后再改成三人仍会命中旧的两人主稿。
-        base.update({"runtime_profile": runtime_content_profile_signature()})
+        # This is the uncorrected ASR/speaker assembly. Its producer never
+        # reads terminology or number preferences; changes to those affect
+        # downstream correction only and must reuse the same ASR evidence.
+        base.update({"speaker_selection": {
+            "expected_speakers": int(runtime_context.expected_speakers),
+            "dialogue_coverage_mode": str(runtime_context.dialogue_coverage_mode),
+        }})
     elif stage == "final_timing":
         from .number_fidelity import RULE_VERSION, preference
         base.update({"logic": TIMING_LOGIC_VERSION, 'fidelity_rules': RULE_VERSION,

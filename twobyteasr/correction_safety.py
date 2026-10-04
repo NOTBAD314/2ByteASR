@@ -768,6 +768,9 @@ def apply_correction_edits(
     approved_global_mappings=(),
     verified_terms=(),
     independent_sources,
+    contextual_term_candidates=(),
+    cue_id=None,
+    moss_text='',
 ):
     """只执行 Qwen 明确指出的唯一局部替换；每个补丁单独过安全门。
 
@@ -799,6 +802,11 @@ def apply_correction_edits(
             continue
         source = clean_subtitle_text(edit.get("from", ""))
         target = clean_subtitle_text(edit.get("to", ""))
+        canonical_spellings = {row['canonical'] for row in contextual_term_candidates
+            if row.get('status') == 'confirmed' and not row.get('ambiguous')
+            and row.get('canonical', '').casefold() == target.casefold()}
+        if len(canonical_spellings) == 1:
+            target = next(iter(canonical_spellings))
         if not source or not target or content_only(source) == content_only(target):
             continue
         if protect_primary_speaker:
@@ -815,6 +823,14 @@ def apply_correction_edits(
         candidate_preview = clean_subtitle_text(text[:start] + target + text[end:])
         source_content = content_only(source)
         target_content = content_only(target)
+        from .terminology_retrieval import (contextual_patch_supported, latin_identifier_patch_supported,
+                                           short_latin_identifier_patch_supported)
+        short_latin_supported = short_latin_identifier_patch_supported(source, target,
+            str(edit.get('basis') or ''), contextual_term_candidates, cue_id, text, moss_text)
+        context_supported = contextual_patch_supported(source, target,
+            str(edit.get('basis') or ''), contextual_term_candidates, independent_sources, cue_id, text) or short_latin_supported
+        latin_term_supported = latin_identifier_patch_supported(source, target,
+            str(edit.get('basis') or ''), contextual_term_candidates, cue_id, text) or short_latin_supported
         verified_contents = {
             content_only(term) for term in verified_terms if content_only(term)
         }
@@ -829,6 +845,13 @@ def apply_correction_edits(
             (content_only(item.get("from", "")), content_only(item.get("to", "")))
             for item in approved_global_mappings
         }
+        if (any(row.get('canonical') == target for row in contextual_term_candidates)
+                and not context_supported and exact_target_support < 2 and not approved_pair):
+            # An unsupported catalog suggestion cannot fall through a looser
+            # legacy multi-character phonetic gate. The recall row itself
+            # never proves that this ordinary phrase is a proper name.
+            print(f"   [拦截补丁] 已召回词条缺少唯一语境与独立支持：{source} -> {target}")
+            continue
         if (
             len(source_content) == 1
             and len(target_content) == 1
@@ -853,6 +876,7 @@ def apply_correction_edits(
             and not target_is_verified
             and exact_target_support < 2
             and not approved_pair
+            and not context_supported
         ):
             print(
                 "   [拦截补丁] 普通单字差异缺少两套精确支持："
@@ -864,6 +888,7 @@ def apply_correction_edits(
             and not target_is_verified
             and exact_target_support < 2
             and not approved_pair
+            and not context_supported
         ):
             print(
                 "   [拦截补丁] 增删字缺少两套精确支持："
@@ -882,7 +907,8 @@ def apply_correction_edits(
             len(source_content) >= 2
             and source_content[-1:] in GLOBAL_DOMAIN_TERM_SUFFIXES
         )
-        if (protected_hit or source_looks_like_domain_term) and not approved_pair:
+        if (protected_hit or source_looks_like_domain_term) and not approved_pair and not (
+                context_supported and protected_hit not in verified_terms):
             protected_label = protected_hit or source
             print(
                 f"   [拦截补丁] 专名“{protected_label}”只能由联网全文表决修改："
@@ -890,8 +916,13 @@ def apply_correction_edits(
             )
             continue
         cue_length = display_length(text)
-        from .number_fidelity import numeric_event_values
-        if numeric_event_values(text) != numeric_event_values(candidate_preview):
+        from .number_fidelity import numeric_events
+        # Digits inside a validated complete canonical ID are spelling, not
+        # a newly spoken quantity. Every numeric event outside this token
+        # still has to retain its value and order.
+        numeric_protection = (source, target) if latin_term_supported else ()
+        if (tuple(x.value for x in numeric_events(text, protected_terms=numeric_protection)) !=
+                tuple(x.value for x in numeric_events(candidate_preview, protected_terms=numeric_protection))):
             record_run_event('numeric_edit_rejected', source=text, proposed=candidate_preview,
                              reason='ordered_numeric_events_changed')
             continue
@@ -956,6 +987,8 @@ def apply_correction_edits(
             target,
             independent_alternates,
         )
+        if latin_term_supported:
+            unsupported_numerals = set()
         if unsupported_numerals and contextual_quantity_change_is_supported(
             text,
             candidate_preview,
@@ -992,11 +1025,11 @@ def apply_correction_edits(
             )
             continue
         source_digits = re.findall(r"\d+", source)
-        if source_digits and any(value not in target for value in source_digits):
+        if source_digits and any(value not in target for value in source_digits) and not latin_term_supported:
             print(f"   [拦截补丁] 不得改写已有数字：{source} -> {target}")
             continue
         source_latin = re.findall(r"[A-Za-z]+", source)
-        if source_latin and any(
+        if source_latin and not latin_term_supported and any(
             value.lower() not in target.lower() for value in source_latin
         ):
             print(f"   [拦截补丁] 不得改写已有英文/缩写：{source} -> {target}")
@@ -1020,6 +1053,7 @@ def apply_correction_edits(
             and not broad_consensus
             and not quantity_hint_supported
             and not domain_hint_supported
+            and not latin_term_supported
         ):
             print(
                 f"   [拦截补丁] 局部读音差距过大（{local_sound_distance:.2f}）："
@@ -1042,6 +1076,9 @@ def apply_correction_edits(
         elif not safe and domain_hint_supported:
             safe = True
             reason = "Qwen采纳强抽卡语境候选"
+        elif not safe and latin_term_supported:
+            safe = True
+            reason = "模型采纳本批已确认规范词，完整 Latin ID 的有限近形补丁；未核验原音"
         if not safe:
             print(f"   [拦截补丁] {source} -> {target}：{reason}")
             continue
@@ -1050,8 +1087,17 @@ def apply_correction_edits(
             {
                 "from": source,
                 "to": target,
+                **({'model_to': clean_subtitle_text(edit.get('to', ''))}
+                   if target != clean_subtitle_text(edit.get('to', '')) else {}),
                 "basis": clean_subtitle_text(edit.get("basis", "")) or "未说明",
                 "reason": reason,
+                **({'terminology_evidence': {'status': next(x['status'] for x in contextual_term_candidates
+                    if x.get('canonical') == target), 'basis': (
+                        'model_glossary_context_and_same_cue_moss_repeated_ids' if short_latin_supported
+                        else 'model_glossary_context_and_bounded_latin_token' if latin_term_supported
+                        else 'model_glossary_context_and_independent_phonetic_asr'),
+                    'acoustic_verified': False}}
+                   if context_supported else {}),
             }
         )
     return text, applied
