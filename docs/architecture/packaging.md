@@ -1,5 +1,12 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-05 完成页修订与最终 r2 日常整包
+
+0.5.0/local-completion-status-20261005，SourceSHA6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c/1027，日常EXE4d762ec19bdc904cfc7489760ddbab8582cc341c75cf714b83bf01dbf65cb943。独立封存source→PyInstaller整包→候选真实Qt→whole-tree比对→保全旧整包→完整提升→实际根launcher与准确GUI接力，自有child父PID/image/OSexit必须核对；根启动器0不能代替GUI自然退出。源码与候选、实际根普通DPR1.75/额外DPR2.625均371门通过，最终root+GUI均0且Source/EXE身份一致。
+
+候选及SEALEDsource验证daily BuildTruth1010 raw/532 compiled/7 build inputs/8 assets零差异；17305文件/1945975515bytes候选→daily全相对路径/bytes/SHA一致。旧17350文件完整previous-daily与r1中间17305文件分别保全逐SHA，不混合DLL。构建时git f77e6d02/dirty=true，完整sourceSHA固定实际dirty代码，后续文档提交不代替该封存身份。原用户数据、launcher及配置保护，前期startup-trace只追加诊断221行/原前缀保持，严格originals_unchanged=false单列；后续所有审计显式tmp trace。未修改Setup、注册表关联或远端发布。见[交付](../../releases/local-completion-status-20261005/README.zh-CN.md)与[完成计划](../exec-plans/completed/2026-10-04-completion-status-search.md)。
+
+
 2026-10-04 最新日常续验：当前完整onedir为0.5.0/local-completion-current-20261004，SourceSHA a583d48f…b6c615、EXE a5dc9e8d…c4628。不可变build-r1的1004输入/987原文件/519编译模块及真实worker来源BuildTruth零差异；先验候选DPR2.625，整体换入dist/2ByteASR，完整旧包保存在releases/local-completion-current-20261004/previous-daily/2ByteASR，不混复制单模块。根启动器不改，真实rootPID56088→GUI17204双exit0，当前35cue终态/宽窄/状态/生产操作原生验收通过；独立两处校对副本另由root39344→GUI45756双exit0验证五SRT。新日常词库输入/编辑/保存与新进程恢复通过，无新ASR或额外模型调用。用户数据/凭据保持，未重建Setup或发布远端；UI/core已有dirty依赖不整体暂存，本轮精确增量和不可变源另保全。[当前交付](../../releases/local-completion-current-20261004/README.zh-CN.md)
 
 

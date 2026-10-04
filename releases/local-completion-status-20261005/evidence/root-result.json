@@ -1,0 +1,4725 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "real-normal: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 1284,
+        "page_width": 1284,
+        "content_width": 1120,
+        "minimum_hint": 248
+      }
+    },
+    {
+      "name": "real-normal: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "real-normal",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "real-normal: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "real-normal",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "real-normal: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 导出字幕",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-normal: equal theme emphasis 导出字幕",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-normal: equal theme emphasis 打开字幕工作台",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-normal: equal theme emphasis 完成并返回主菜单",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-normal: readable secondary click target 开始优先审核",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: readable secondary click target 按当前词库重新校对…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-normal: readable secondary click target 更多操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-report: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "completed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "name": "real-report: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成",
+        "expected": "字幕已生成"
+      }
+    },
+    {
+      "name": "real source count matches project",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real core and text proofread remain completed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real search unavailable remains separate",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "unsupported search does not show retry control",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real review remains visible outside collapsed logs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "single input uses concise filename with full tooltip",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real history card keeps completed result and true quality counts",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real history detail separates core, proofread and search status",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 打开识别结果",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "history detail opens completion through normal result callback",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-history-reopened-completion: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "completed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "name": "real-history-reopened-completion: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成",
+        "expected": "字幕已生成"
+      }
+    },
+    {
+      "name": "whole-card keyboard focus reaches export",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 2158,
+        "page_width": 2158,
+        "content_width": 1120,
+        "minimum_hint": 353
+      }
+    },
+    {
+      "name": "real-maximized: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "real-maximized",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 2194,
+          "height": 1194
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 2158,
+          "height": 1064
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 2158,
+          "height": 1064
+        },
+        "content": {
+          "x": 519,
+          "y": 22,
+          "width": 1120,
+          "height": 1020
+        },
+        "cards": [
+          {
+            "x": 519,
+            "y": 405,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 896,
+            "y": 405,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 1274,
+            "y": 405,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 519,
+          "y": 405,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.4699248120300752,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "real-maximized: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "real-maximized",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 2194,
+          "height": 1194
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 2158,
+          "height": 1064
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 2158,
+          "height": 1064
+        },
+        "content": {
+          "x": 519,
+          "y": 22,
+          "width": 1120,
+          "height": 1020
+        },
+        "cards": [
+          {
+            "x": 519,
+            "y": 405,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 896,
+            "y": 405,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 1274,
+            "y": 405,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 519,
+          "y": 405,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.4699248120300752,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "real-maximized: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 导出字幕",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 导出字幕",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 打开字幕工作台",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 完成并返回主菜单",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "real-maximized: readable secondary click target 开始优先审核",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: readable secondary click target 按当前词库重新校对…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real-maximized: readable secondary click target 更多操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "task output expands with bounded scrolling",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "details preserve distinct real statistical units",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "details retain optional search reason",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "logs remain saved and readable in bounded region",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real history log body contrast is readable",
+      "passed": true,
+      "detail": {
+        "foreground": "#fff1f6",
+        "background": "#120e16",
+        "contrast": 17.420715491659035
+      }
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 0",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 1",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 2",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 1284,
+        "page_width": 1284,
+        "content_width": 1120,
+        "minimum_hint": 353
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "after-three-expansion-cycles",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "after-three-expansion-cycles",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 导出字幕",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 导出字幕",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 打开字幕工作台",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 完成并返回主菜单",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 开始优先审核",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 按当前词库重新校对…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 更多操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 696,
+        "page_width": 696,
+        "content_width": 638,
+        "minimum_hint": 353
+      }
+    },
+    {
+      "name": "narrow-low-window: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 导出字幕",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 590,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 590,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 导出字幕",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 590,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 590,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 打开字幕工作台",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 590,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 590,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 完成并返回主菜单",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 开始优先审核",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 按当前词库重新校对…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 更多操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow cards wrap without tiny text",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow low height scrolls naturally",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "narrow third action can be scrolled into view",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 1284,
+        "page_width": 1284,
+        "content_width": 1120,
+        "minimum_hint": 450
+      }
+    },
+    {
+      "name": "language-en: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "language-en",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-en: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "language-en",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-en: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: keyboard focus enabled Export subtitles",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Export subtitles",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-en: equal theme emphasis Export subtitles",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-en: keyboard focus enabled Open subtitle workbench",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Open subtitle workbench",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-en: equal theme emphasis Open subtitle workbench",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-en: keyboard focus enabled Finish and return to main menu",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Finish and return to main menu",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-en: equal theme emphasis Finish and return to main menu",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-en: readable secondary click target Start priority review",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: readable secondary click target Correct with current glossary…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: readable secondary click target More actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: static copy translated primary title 0 导出字幕",
+      "passed": true,
+      "detail": {
+        "raw": "导出字幕",
+        "actual": "Export subtitles",
+        "expected": "Export subtitles"
+      }
+    },
+    {
+      "name": "language-en: static copy translated primary description 0 保存 SRT、ASS、TXT 等字幕文件",
+      "passed": true,
+      "detail": {
+        "raw": "保存 SRT、ASS、TXT 等字幕文件",
+        "actual": "Save SRT, ASS, TXT subtitle files",
+        "expected": "Save SRT, ASS, TXT subtitle files"
+      }
+    },
+    {
+      "name": "language-en: static copy translated primary title 1 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "raw": "打开字幕工作台",
+        "actual": "Open subtitle workbench",
+        "expected": "Open subtitle workbench"
+      }
+    },
+    {
+      "name": "language-en: static copy translated primary description 1 检查字幕、调整时间轴与字幕样式",
+      "passed": true,
+      "detail": {
+        "raw": "检查字幕、调整时间轴与字幕样式",
+        "actual": "Review subtitles, timing and style",
+        "expected": "Review subtitles, timing and style"
+      }
+    },
+    {
+      "name": "language-en: static copy translated primary title 2 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "raw": "完成并返回主菜单",
+        "actual": "Finish and return to main menu",
+        "expected": "Finish and return to main menu"
+      }
+    },
+    {
+      "name": "language-en: static copy translated primary description 2 确认结果已保存，返回主菜单",
+      "passed": true,
+      "detail": {
+        "raw": "确认结果已保存，返回主菜单",
+        "actual": "Confirm saved results and return to the main menu",
+        "expected": "Confirm saved results and return to the main menu"
+      }
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 开始优先审核",
+      "passed": true,
+      "detail": {
+        "raw": "开始优先审核",
+        "actual": "Start priority review",
+        "expected": "Start priority review"
+      }
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 按当前词库重新校对…",
+      "passed": true,
+      "detail": {
+        "raw": "按当前词库重新校对…",
+        "actual": "Correct with current glossary…",
+        "expected": "Correct with current glossary…"
+      }
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 更多操作",
+      "passed": true,
+      "detail": {
+        "raw": "更多操作",
+        "actual": "More actions",
+        "expected": "More actions"
+      }
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 任务与输出",
+      "passed": true,
+      "detail": {
+        "raw": "任务与输出",
+        "actual": "Task and outputs",
+        "expected": "Task and outputs"
+      }
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": {
+        "raw": "运行日志 · 本次报告事件",
+        "actual": "Run log · This report’s events",
+        "expected": "Run log · This report’s events"
+      }
+    },
+    {
+      "name": "language-en: static copy translated current glossary tooltip 打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+      "passed": true,
+      "detail": {
+        "raw": "打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+        "actual": "Open this project, preview differences and choose edits to apply. The original task glossary snapshot is preserved.",
+        "expected": "Open this project, preview differences and choose edits to apply. The original task glossary snapshot is preserved."
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 打开报告目录",
+      "passed": true,
+      "detail": {
+        "raw": "打开报告目录",
+        "actual": "Open report folder",
+        "expected": "Open report folder"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 打开字幕目录",
+      "passed": true,
+      "detail": {
+        "raw": "打开字幕目录",
+        "actual": "Open subtitle folder",
+        "expected": "Open subtitle folder"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 恢复已有识别结果…",
+      "passed": true,
+      "detail": {
+        "raw": "恢复已有识别结果…",
+        "actual": "Recover recognition results…",
+        "expected": "Recover recognition results…"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 复制输出路径",
+      "passed": true,
+      "detail": {
+        "raw": "复制输出路径",
+        "actual": "Copy output paths",
+        "expected": "Copy output paths"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 复制完整运行日志",
+      "passed": true,
+      "detail": {
+        "raw": "复制完整运行日志",
+        "actual": "Copy full run log",
+        "expected": "Copy full run log"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu 重试联网核验",
+      "passed": true,
+      "detail": {
+        "raw": "重试联网核验",
+        "actual": "Retry web verification",
+        "expected": "Retry web verification"
+      }
+    },
+    {
+      "name": "language-en: static copy translated completion menu AI 模型与密钥…",
+      "passed": true,
+      "detail": {
+        "raw": "AI 模型与密钥…",
+        "actual": "AI models and keys…",
+        "expected": "AI models and keys…"
+      }
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: output path prefix follows current language 工程",
+      "passed": true,
+      "detail": {
+        "label": "工程",
+        "expected": "Project"
+      }
+    },
+    {
+      "name": "language-en: output path prefix follows current language JSON 报告",
+      "passed": true,
+      "detail": {
+        "label": "JSON 报告",
+        "expected": "JSON report"
+      }
+    },
+    {
+      "name": "language-en: output path prefix follows current language 报告",
+      "passed": true,
+      "detail": {
+        "label": "报告",
+        "expected": "Report"
+      }
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-en: translated details collapse restores geometry",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 1284,
+        "page_width": 1284,
+        "content_width": 1120,
+        "minimum_hint": 437
+      }
+    },
+    {
+      "name": "language-ja: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "language-ja",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-ja: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "language-ja",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-ja: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 字幕を書き出し",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 字幕を書き出し",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-ja: equal theme emphasis 字幕を書き出し",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 字幕ワークベンチを開く",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 字幕ワークベンチを開く",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-ja: equal theme emphasis 字幕ワークベンチを開く",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 完了してメインメニューへ",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 完了してメインメニューへ",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-ja: equal theme emphasis 完了してメインメニューへ",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-ja: readable secondary click target 優先レビューを開始",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: readable secondary click target 現在の用語集で再校正…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: readable secondary click target その他の操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: static copy translated primary title 0 导出字幕",
+      "passed": true,
+      "detail": {
+        "raw": "导出字幕",
+        "actual": "字幕を書き出し",
+        "expected": "字幕を書き出し"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated primary description 0 保存 SRT、ASS、TXT 等字幕文件",
+      "passed": true,
+      "detail": {
+        "raw": "保存 SRT、ASS、TXT 等字幕文件",
+        "actual": "SRT・ASS・TXT形式などで字幕を保存",
+        "expected": "SRT・ASS・TXT形式などで字幕を保存"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated primary title 1 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "raw": "打开字幕工作台",
+        "actual": "字幕ワークベンチを開く",
+        "expected": "字幕ワークベンチを開く"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated primary description 1 检查字幕、调整时间轴与字幕样式",
+      "passed": true,
+      "detail": {
+        "raw": "检查字幕、调整时间轴与字幕样式",
+        "actual": "字幕を確認し、タイミングとスタイルを調整",
+        "expected": "字幕を確認し、タイミングとスタイルを調整"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated primary title 2 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "raw": "完成并返回主菜单",
+        "actual": "完了してメインメニューへ",
+        "expected": "完了してメインメニューへ"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated primary description 2 确认结果已保存，返回主菜单",
+      "passed": true,
+      "detail": {
+        "raw": "确认结果已保存，返回主菜单",
+        "actual": "結果の保存を確認してメインメニューへ",
+        "expected": "結果の保存を確認してメインメニューへ"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 开始优先审核",
+      "passed": true,
+      "detail": {
+        "raw": "开始优先审核",
+        "actual": "優先レビューを開始",
+        "expected": "優先レビューを開始"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 按当前词库重新校对…",
+      "passed": true,
+      "detail": {
+        "raw": "按当前词库重新校对…",
+        "actual": "現在の用語集で再校正…",
+        "expected": "現在の用語集で再校正…"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 更多操作",
+      "passed": true,
+      "detail": {
+        "raw": "更多操作",
+        "actual": "その他の操作",
+        "expected": "その他の操作"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 任务与输出",
+      "passed": true,
+      "detail": {
+        "raw": "任务与输出",
+        "actual": "タスクと出力",
+        "expected": "タスクと出力"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 运行日志 · 本次报告事件",
+      "passed": true,
+      "detail": {
+        "raw": "运行日志 · 本次报告事件",
+        "actual": "実行ログ · このレポートのイベント",
+        "expected": "実行ログ · このレポートのイベント"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated current glossary tooltip 打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+      "passed": true,
+      "detail": {
+        "raw": "打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+        "actual": "現在のプロジェクトで差分を確認し、適用する変更を選びます。元のタスクの用語集スナップショットは保持します。",
+        "expected": "現在のプロジェクトで差分を確認し、適用する変更を選びます。元のタスクの用語集スナップショットは保持します。"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 打开报告目录",
+      "passed": true,
+      "detail": {
+        "raw": "打开报告目录",
+        "actual": "レポートフォルダーを開く",
+        "expected": "レポートフォルダーを開く"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 打开字幕目录",
+      "passed": true,
+      "detail": {
+        "raw": "打开字幕目录",
+        "actual": "字幕フォルダーを開く",
+        "expected": "字幕フォルダーを開く"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 恢复已有识别结果…",
+      "passed": true,
+      "detail": {
+        "raw": "恢复已有识别结果…",
+        "actual": "認識結果を復元…",
+        "expected": "認識結果を復元…"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 复制输出路径",
+      "passed": true,
+      "detail": {
+        "raw": "复制输出路径",
+        "actual": "出力パスをコピー",
+        "expected": "出力パスをコピー"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 复制完整运行日志",
+      "passed": true,
+      "detail": {
+        "raw": "复制完整运行日志",
+        "actual": "実行ログ全体をコピー",
+        "expected": "実行ログ全体をコピー"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 重试联网核验",
+      "passed": true,
+      "detail": {
+        "raw": "重试联网核验",
+        "actual": "Web検証を再試行",
+        "expected": "Web検証を再試行"
+      }
+    },
+    {
+      "name": "language-ja: static copy translated completion menu AI 模型与密钥…",
+      "passed": true,
+      "detail": {
+        "raw": "AI 模型与密钥…",
+        "actual": "AIモデルとキー…",
+        "expected": "AIモデルとキー…"
+      }
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: output path prefix follows current language 工程",
+      "passed": true,
+      "detail": {
+        "label": "工程",
+        "expected": "プロジェクト"
+      }
+    },
+    {
+      "name": "language-ja: output path prefix follows current language JSON 报告",
+      "passed": true,
+      "detail": {
+        "label": "JSON 报告",
+        "expected": "JSONレポート"
+      }
+    },
+    {
+      "name": "language-ja: output path prefix follows current language 报告",
+      "passed": true,
+      "detail": {
+        "label": "报告",
+        "expected": "レポート"
+      }
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-ja: translated details collapse restores geometry",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: exactly three visible primary cards",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: return is third full primary card",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: equal card heights",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: equal widths",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: maximum centered content width",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: no horizontal scrollbar",
+      "passed": true,
+      "detail": {
+        "maximum": 0,
+        "viewport_width": 1284,
+        "page_width": 1284,
+        "content_width": 1120,
+        "minimum_hint": 353
+      }
+    },
+    {
+      "name": "language-zh: no duplicate small return button",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: no render operation on completion",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: three cards centered in usable content (45%-58%)",
+      "passed": true,
+      "detail": {
+        "phase": "language-zh",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-zh: primary actions fully visible",
+      "passed": true,
+      "detail": {
+        "phase": "language-zh",
+        "window": {
+          "x": 0,
+          "y": 0,
+          "width": 1320,
+          "height": 850
+        },
+        "viewport": {
+          "x": 0,
+          "y": 0,
+          "width": 1284,
+          "height": 720
+        },
+        "viewport_in_window": {
+          "x": 18,
+          "y": 116,
+          "width": 1284,
+          "height": 720
+        },
+        "content": {
+          "x": 82,
+          "y": 22,
+          "width": 1120,
+          "height": 676
+        },
+        "cards": [
+          {
+            "x": 82,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          },
+          {
+            "x": 459,
+            "y": 319,
+            "width": 366,
+            "height": 190
+          },
+          {
+            "x": 837,
+            "y": 319,
+            "width": 365,
+            "height": 190
+          }
+        ],
+        "primary_union": {
+          "x": 82,
+          "y": 319,
+          "width": 1120,
+          "height": 190
+        },
+        "center_ratio": 0.575,
+        "columns": 3,
+        "dpr": 1.75,
+        "scroll_max": 0,
+        "scroll_value": 0
+      }
+    },
+    {
+      "name": "language-zh: details independently collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: compact details under summary and above main actions",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 导出字幕",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-zh: equal theme emphasis 导出字幕",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 打开字幕工作台",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 318,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 318,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-zh: equal theme emphasis 打开字幕工作台",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true,
+      "detail": {
+        "title_height": 30,
+        "description_height": 19,
+        "icon_rect": {
+          "x": 24,
+          "y": 22,
+          "width": 32,
+          "height": 32
+        },
+        "title_rect": {
+          "x": 24,
+          "y": 65,
+          "width": 317,
+          "height": 58
+        },
+        "description_rect": {
+          "x": 24,
+          "y": 130,
+          "width": 317,
+          "height": 47
+        }
+      }
+    },
+    {
+      "name": "language-zh: equal theme emphasis 完成并返回主菜单",
+      "passed": true,
+      "detail": "#a83e60"
+    },
+    {
+      "name": "language-zh: readable secondary click target 开始优先审核",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: readable secondary click target 按当前词库重新校对…",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "language-zh: readable secondary click target 更多操作",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 导出字幕",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "primary export opens production dialog for retained project",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real export creates combined and speaker SRTs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt"
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt"
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt"
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt"
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt"
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true,
+      "detail": "【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt"
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled queued action 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "Studio card opens correct saved project",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "normal-completed: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "completed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "name": "normal-completed: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成",
+        "expected": "字幕已生成"
+      }
+    },
+    {
+      "name": "normal-completed: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "normal-completed: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "quality-warning: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "completed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "name": "quality-warning: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成",
+        "expected": "字幕已生成"
+      }
+    },
+    {
+      "name": "quality-warning: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "quality-warning: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "partial-ai-proofread: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "partial",
+        "outcome": "partial"
+      }
+    },
+    {
+      "name": "partial-ai-proofread: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成 · 部分AI校对未完成",
+        "expected": "字幕已生成 · 部分AI校对未完成"
+      }
+    },
+    {
+      "name": "partial-ai-proofread: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "partial-ai-proofread: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "partial-ai-proofread: true issue remains outside logs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "core-failed: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "failed",
+        "outcome": "failed"
+      }
+    },
+    {
+      "name": "core-failed: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "识别未完成",
+        "expected": "识别未完成"
+      }
+    },
+    {
+      "name": "core-failed: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "core-failed: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "core-failed: true issue remains outside logs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "save-failed: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "failed",
+        "outcome": "failed"
+      }
+    },
+    {
+      "name": "save-failed: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "识别未完成",
+        "expected": "识别未完成"
+      }
+    },
+    {
+      "name": "save-failed: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "save-failed: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "save-failed: true issue remains outside logs",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "cancelled: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "cancelled",
+        "outcome": "cancelled"
+      }
+    },
+    {
+      "name": "cancelled: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "任务已取消",
+        "expected": "任务已取消"
+      }
+    },
+    {
+      "name": "cancelled: details begin collapsed",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "cancelled: usable-result actions follow real core result",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "failed-then-retried-success: history and shared outcome agree",
+      "passed": true,
+      "detail": {
+        "record": "completed",
+        "outcome": "completed"
+      }
+    },
+    {
+      "name": "failed-then-retried-success: completion title agrees with shared outcome",
+      "passed": true,
+      "detail": {
+        "actual": "字幕已生成",
+        "expected": "字幕已生成"
+      }
+    },
+    {
+      "name": "multi result has compact selector",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "multi selection updates report and project identity",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled queued action 打开字幕工作台",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "multi second Studio callback targets second project",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "multi selection restores first project identity",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "mixed selection disables unavailable export and Studio",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "history recovery reopens actual saved project",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "return prevents silent loss when saved project cannot be read",
+      "passed": true,
+      "detail": [
+        [
+          "无法完成并返回",
+          "结果尚未安全保存，请先恢复已有识别结果。\ncould not read project C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\save-check-copy.2byteproj: Expecting property name enclosed in double quotes: line 1 column 3 (char 2)"
+        ]
+      ]
+    },
+    {
+      "name": "return does not require exported SRT",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "visible enabled action 完成并返回主菜单",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "third primary card explicitly returns to main menu",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "real input report and project sources remain byte-identical",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "normal copy saves preserve cue text identity speaker start and only recorded existing overlap clamp",
+      "passed": true,
+      "detail": {
+        "scope": "Normal Save of disposable Studio copy only; real source bytes remain unchanged",
+        "cue_count_before": 32,
+        "cue_count_after": 32,
+        "deltas": [
+          {
+            "index": 18,
+            "changes": {
+              "end_ms": [
+                35717,
+                35600
+              ]
+            }
+          }
+        ],
+        "limitation": "Existing Studio Save clamps one cue end from 35717ms to the following same-lane start35600ms; no Studio rule changed in this task"
+      }
+    }
+  ],
+  "screenshots": [
+    "01-real-completion-whole-window.png",
+    "01c-real-history-whole-window.png",
+    "01d-real-history-detail-whole-dialog.png",
+    "01b-keyboard-focus.png",
+    "02-maximized-whole-window.png",
+    "03-details-and-log-expanded-whole-window.png",
+    "04-narrow-top-whole-window.png",
+    "04b-narrow-bottom-whole-window.png",
+    "05-language-en-whole-window.png",
+    "05b-language-en-details-whole-window.png",
+    "05-language-ja-whole-window.png",
+    "05b-language-ja-details-whole-window.png",
+    "05-language-zh-whole-window.png",
+    "coverage-normal-completed-whole-window.png",
+    "review-generic-completion-whole-window.png",
+    "coverage-quality-warning-whole-window.png",
+    "coverage-partial-ai-proofread-whole-window.png",
+    "coverage-core-failed-whole-window.png",
+    "coverage-save-failed-whole-window.png",
+    "coverage-cancelled-whole-window.png",
+    "coverage-save-validation-blocks-return-whole-window.png"
+  ],
+  "geometry": [
+    {
+      "phase": "real-normal",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 850
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 720
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 1284,
+        "height": 720
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 676
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 459,
+          "y": 319,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 837,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 82,
+        "y": 319,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.575,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    },
+    {
+      "phase": "real-maximized",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 2194,
+        "height": 1194
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 2158,
+        "height": 1064
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 2158,
+        "height": 1064
+      },
+      "content": {
+        "x": 519,
+        "y": 22,
+        "width": 1120,
+        "height": 1020
+      },
+      "cards": [
+        {
+          "x": 519,
+          "y": 405,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 896,
+          "y": 405,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 1274,
+          "y": 405,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 519,
+        "y": 405,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.4699248120300752,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    },
+    {
+      "phase": "after-three-expansion-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 850
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 720
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 1284,
+        "height": 720
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 676
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 459,
+          "y": 319,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 837,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 82,
+        "y": 319,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.575,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    },
+    {
+      "phase": "narrow-low-window",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 740,
+        "height": 620
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 696,
+        "height": 490
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 696,
+        "height": 490
+      },
+      "content": {
+        "x": 29,
+        "y": 22,
+        "width": 638,
+        "height": 905
+      },
+      "cards": [
+        {
+          "x": 29,
+          "y": 275,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 477,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 679,
+          "width": 638,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 29,
+        "y": 275,
+        "width": 638,
+        "height": 594
+      },
+      "center_ratio": 1.1673469387755102,
+      "columns": 1,
+      "dpr": 1.75,
+      "scroll_max": 459,
+      "scroll_value": 0
+    },
+    {
+      "phase": "language-en",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 850
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 720
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 1284,
+        "height": 720
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 676
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 459,
+          "y": 319,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 837,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 82,
+        "y": 319,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.575,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    },
+    {
+      "phase": "language-ja",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 850
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 720
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 1284,
+        "height": 720
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 676
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 459,
+          "y": 319,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 837,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 82,
+        "y": 319,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.575,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    },
+    {
+      "phase": "language-zh",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 850
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 720
+      },
+      "viewport_in_window": {
+        "x": 18,
+        "y": 116,
+        "width": 1284,
+        "height": 720
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 676
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        },
+        {
+          "x": 459,
+          "y": 319,
+          "width": 366,
+          "height": 190
+        },
+        {
+          "x": 837,
+          "y": 319,
+          "width": 365,
+          "height": 190
+        }
+      ],
+      "primary_union": {
+        "x": 82,
+        "y": 319,
+        "width": 1120,
+        "height": 190
+      },
+      "center_ratio": 0.575,
+      "columns": 3,
+      "dpr": 1.75,
+      "scroll_max": 0,
+      "scroll_value": 0
+    }
+  ],
+  "inputs": {
+    "project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.2byteproj",
+    "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_字幕任务报告.json",
+    "source_project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\real-inputs\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.2byteproj",
+    "source_report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\real-inputs\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_字幕任务报告.json",
+    "verification_scope": "Retained real terminal replay through normal quick_start; structural state coverage separately labeled; no new ASR or provider call"
+  },
+  "scope": "Retained real terminal replay through normal quick_start; structural state coverage separately labeled; no new ASR or provider call",
+  "terminal_origin": "Retained real report replay; no new ASR or provider request",
+  "identity": {
+    "app_version": "0.5.0",
+    "git_sha": "f77e6d02bb10eae8369b427b18f590dae35f8448",
+    "git_dirty": true,
+    "build_time": "2026-10-04T17:08:09Z",
+    "build_channel": "local-completion-status-20261005",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c",
+    "source_file_count": 1027,
+    "mode": "packaged"
+  },
+  "executable": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe",
+  "pid": 15068,
+  "dpr": 1.75,
+  "pixel_source": "Whole-window native PrintWindow of normal production Qt app",
+  "real_outcome": {
+    "raw_status": "degraded_success",
+    "core_status": "completed",
+    "status_label": "已完成 · 有待检查项",
+    "title": "字幕已生成",
+    "result_usable": true,
+    "polish_status": "completed",
+    "polish_label": "AI文字校对已完成",
+    "search_status": "unsupported",
+    "search_label": "联网核验未执行（当前通道不支持）",
+    "search_reason": "当前 Provider 未配置可验证的联网检索能力。",
+    "search_retryable": false,
+    "polish_retryable": false,
+    "severity_counts": [
+      [
+        "error",
+        0
+      ],
+      [
+        "warning",
+        1
+      ],
+      [
+        "review",
+        10
+      ],
+      [
+        "info",
+        0
+      ],
+      [
+        "debug",
+        0
+      ]
+    ],
+    "problems": [
+      "moss 到 55.64s，FireRedVAD 人声到 56.21s；尾段不自动臆造文字"
+    ],
+    "review_notes": [
+      "检测到多个持续说话人，需要确认。请在说话人管理中试听全部 MOSS 标签并选择主要说话人；自动筛选不代表真人身份。",
+      "校对调用已完成，但近形专名候选尚未采用；请结合上下文或原音确认。",
+      "约 9.2 字/秒",
+      "只显示 0.45 秒",
+      "约 11.4 字/秒",
+      "约 9.9 字/秒",
+      "字幕句首与人声起音候选相差 323ms",
+      "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。"
+    ],
+    "core_errors": [],
+    "processed_records": 31,
+    "final_cues": 32,
+    "success_records": 31,
+    "fallback_records": 0,
+    "accepted_edits": 6,
+    "review_issue_count": 11,
+    "review_affected_cues": null,
+    "review_affected_records": 3,
+    "search_verified_records": 0,
+    "search_unverified_records": 31,
+    "elapsed_seconds": 156.424,
+    "delivery_recovered": false,
+    "original_core_status": "",
+    "historical_core_errors": []
+  },
+  "entry": "frozen",
+  "state_agreement": [
+    {
+      "phase": "real-report",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_字幕任务报告.json",
+      "history": "completed",
+      "completion": "字幕已生成",
+      "normalized": {
+        "raw_status": "degraded_success",
+        "core_status": "completed",
+        "status_label": "已完成 · 有待检查项",
+        "title": "字幕已生成",
+        "result_usable": true,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "unsupported",
+        "search_label": "联网核验未执行（当前通道不支持）",
+        "search_reason": "当前 Provider 未配置可验证的联网检索能力。",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            1
+          ],
+          [
+            "review",
+            10
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [
+          "moss 到 55.64s，FireRedVAD 人声到 56.21s；尾段不自动臆造文字"
+        ],
+        "review_notes": [
+          "检测到多个持续说话人，需要确认。请在说话人管理中试听全部 MOSS 标签并选择主要说话人；自动筛选不代表真人身份。",
+          "校对调用已完成，但近形专名候选尚未采用；请结合上下文或原音确认。",
+          "约 9.2 字/秒",
+          "只显示 0.45 秒",
+          "约 11.4 字/秒",
+          "约 9.9 字/秒",
+          "字幕句首与人声起音候选相差 323ms",
+          "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。"
+        ],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 11,
+        "review_affected_cues": null,
+        "review_affected_records": 3,
+        "search_verified_records": 0,
+        "search_unverified_records": 31,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "real-history-reopened-completion",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_字幕任务报告.json",
+      "history": "completed",
+      "completion": "字幕已生成",
+      "normalized": {
+        "raw_status": "degraded_success",
+        "core_status": "completed",
+        "status_label": "已完成 · 有待检查项",
+        "title": "字幕已生成",
+        "result_usable": true,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "unsupported",
+        "search_label": "联网核验未执行（当前通道不支持）",
+        "search_reason": "当前 Provider 未配置可验证的联网检索能力。",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            1
+          ],
+          [
+            "review",
+            10
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [
+          "moss 到 55.64s，FireRedVAD 人声到 56.21s；尾段不自动臆造文字"
+        ],
+        "review_notes": [
+          "检测到多个持续说话人，需要确认。请在说话人管理中试听全部 MOSS 标签并选择主要说话人；自动筛选不代表真人身份。",
+          "校对调用已完成，但近形专名候选尚未采用；请结合上下文或原音确认。",
+          "约 9.2 字/秒",
+          "只显示 0.45 秒",
+          "约 11.4 字/秒",
+          "约 9.9 字/秒",
+          "字幕句首与人声起音候选相差 323ms",
+          "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。"
+        ],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 11,
+        "review_affected_cues": null,
+        "review_affected_records": 3,
+        "search_verified_records": 0,
+        "search_unverified_records": 31,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "normal-completed",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\normal-completed.json",
+      "history": "completed",
+      "completion": "字幕已生成",
+      "normalized": {
+        "raw_status": "success",
+        "core_status": "completed",
+        "status_label": "完成",
+        "title": "字幕已生成",
+        "result_usable": true,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [],
+        "review_notes": [],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "quality-warning",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\quality-warning.json",
+      "history": "completed",
+      "completion": "字幕已生成",
+      "normalized": {
+        "raw_status": "success",
+        "core_status": "completed",
+        "status_label": "已完成 · 有待检查项",
+        "title": "字幕已生成",
+        "result_usable": true,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            1
+          ],
+          [
+            "review",
+            10
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [
+          "moss 到 55.64s，FireRedVAD 人声到 56.21s；尾段不自动臆造文字"
+        ],
+        "review_notes": [
+          "检测到多个持续说话人，需要确认。请在说话人管理中试听全部 MOSS 标签并选择主要说话人；自动筛选不代表真人身份。",
+          "校对调用已完成，但近形专名候选尚未采用；请结合上下文或原音确认。",
+          "约 9.2 字/秒",
+          "只显示 0.45 秒",
+          "约 11.4 字/秒",
+          "约 9.9 字/秒",
+          "字幕句首与人声起音候选相差 323ms",
+          "检测到多个持续说话人，需要确认；请打开说话人管理恢复候选。"
+        ],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 11,
+        "review_affected_cues": null,
+        "review_affected_records": 3,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "partial-ai-proofread",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\partial-ai-proofread.json",
+      "history": "partial",
+      "completion": "字幕已生成 · 部分AI校对未完成",
+      "normalized": {
+        "raw_status": "success",
+        "core_status": "partial",
+        "status_label": "部分完成",
+        "title": "字幕已生成 · 部分AI校对未完成",
+        "result_usable": true,
+        "polish_status": "partial",
+        "polish_label": "部分AI文字校对未完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": true,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [],
+        "review_notes": [],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 22,
+        "fallback_records": 9,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "core-failed",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\core-failed.json",
+      "history": "failed",
+      "completion": "识别未完成",
+      "normalized": {
+        "raw_status": "failed",
+        "core_status": "failed",
+        "status_label": "失败",
+        "title": "识别未完成",
+        "result_usable": false,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [],
+        "review_notes": [],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 0,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "save-failed",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\save-failed.json",
+      "history": "failed",
+      "completion": "识别未完成",
+      "normalized": {
+        "raw_status": "failed",
+        "core_status": "failed",
+        "status_label": "失败",
+        "title": "识别未完成",
+        "result_usable": false,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [
+          "UI coverage: project save failed"
+        ],
+        "review_notes": [],
+        "core_errors": [
+          "UI coverage: project save failed"
+        ],
+        "processed_records": 31,
+        "final_cues": 0,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "cancelled",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\cancelled.json",
+      "history": "cancelled",
+      "completion": "任务已取消",
+      "normalized": {
+        "raw_status": "cancelled",
+        "core_status": "cancelled",
+        "status_label": "已取消",
+        "title": "任务已取消",
+        "result_usable": false,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [],
+        "review_notes": [],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 0,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    },
+    {
+      "phase": "failed-then-retried-success",
+      "report": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\failed-then-retried.json",
+      "history": "completed",
+      "completion": "字幕已生成",
+      "normalized": {
+        "raw_status": "success",
+        "core_status": "completed",
+        "status_label": "完成",
+        "title": "字幕已生成",
+        "result_usable": true,
+        "polish_status": "completed",
+        "polish_label": "AI文字校对已完成",
+        "search_status": "disabled",
+        "search_label": "联网核验未启用",
+        "search_reason": "",
+        "search_retryable": false,
+        "polish_retryable": false,
+        "severity_counts": [
+          [
+            "error",
+            0
+          ],
+          [
+            "warning",
+            0
+          ],
+          [
+            "review",
+            0
+          ],
+          [
+            "info",
+            0
+          ],
+          [
+            "debug",
+            0
+          ]
+        ],
+        "problems": [],
+        "review_notes": [],
+        "core_errors": [],
+        "processed_records": 31,
+        "final_cues": 32,
+        "success_records": 31,
+        "fallback_records": 0,
+        "accepted_edits": 6,
+        "review_issue_count": 0,
+        "review_affected_cues": null,
+        "review_affected_records": null,
+        "search_verified_records": 0,
+        "search_unverified_records": 0,
+        "elapsed_seconds": 156.424,
+        "delivery_recovered": false,
+        "original_core_status": "",
+        "historical_core_errors": []
+      }
+    }
+  ],
+  "capture_context": [
+    {
+      "name": "01-real-completion-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "01c-real-history-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "01d-real-history-detail-whole-dialog.png",
+      "visible_top_levels": [
+        {
+          "type": "SpringDialog",
+          "object_name": ""
+        },
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": [
+        {
+          "parent_type": "MainWindow",
+          "object_name": "modalBackdrop"
+        }
+      ]
+    },
+    {
+      "name": "01b-keyboard-focus.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "02-maximized-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "03-details-and-log-expanded-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "04-narrow-top-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "04b-narrow-bottom-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "05-language-en-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "05b-language-en-details-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "05-language-ja-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "05b-language-ja-details-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "05-language-zh-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-normal-completed-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "review-generic-completion-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-quality-warning-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-partial-ai-proofread-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-core-failed-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-save-failed-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-cancelled-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    },
+    {
+      "name": "coverage-save-validation-blocks-return-whole-window.png",
+      "visible_top_levels": [
+        {
+          "type": "MainWindow",
+          "object_name": "appRoot"
+        }
+      ],
+      "visible_backdrops": []
+    }
+  ],
+  "last_readiness": {
+    "ready": true,
+    "active": false,
+    "project_state": "open",
+    "project_path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.2byteproj",
+    "profile": {
+      "kind": "warm",
+      "stages_ms": {
+        "读取工程": 373.218,
+        "建立时间轴": 633.976,
+        "准备字幕": 678.29,
+        "首屏绘制": 681.893,
+        "准备播放器": 1252.387,
+        "准备音频": 1253.997
+      },
+      "gui_gaps_ms": [
+        37.975,
+        28.17,
+        10.226,
+        7.453,
+        9.449,
+        13.107,
+        8.647,
+        7.837,
+        12.186,
+        7.958,
+        9.873,
+        11.44,
+        8.593,
+        9.961,
+        12.339,
+        7.801,
+        11.732,
+        8.178,
+        11.361,
+        9.319,
+        9.787,
+        9.987,
+        11.968,
+        8.015,
+        57.424,
+        29.774,
+        4.794,
+        9.045,
+        71.763,
+        48.054,
+        13.252,
+        13.673,
+        55.359,
+        45.669,
+        73.732,
+        49.066,
+        31.966,
+        18.292,
+        8.11,
+        19.835,
+        0.486,
+        9.349,
+        10.085,
+        11.336,
+        8.75,
+        9.764,
+        10.064,
+        9.948,
+        10.049,
+        9.948,
+        9.922,
+        10.007,
+        10.105,
+        9.916,
+        10.334,
+        9.685,
+        9.956,
+        9.986,
+        20.328,
+        9.803,
+        10.543,
+        9.563,
+        9.889,
+        10.018,
+        10.038,
+        9.94,
+        12.767,
+        7.251,
+        10.219,
+        23.893,
+        23.394,
+        31.161,
+        5.903,
+        5.599,
+        39.186
+      ],
+      "total_ms": 1255.642,
+      "open_phases": {
+        "工程反序列化": 0.00502260000212118,
+        "界面与时间轴构建": 0.20619230000011157,
+        "ASS 后台调度": 2.7999994927085936e-06,
+        "mpv 初始化与媒体解析": 0.007319600001210347,
+        "波形缓存调度": 0.0016025000004447065,
+        "窗口打开总计": 0.22036200000002282
+      }
+    }
+  },
+  "owned_save_dialogs": [
+    {
+      "message": "打开工程前是否保存当前工程修改？",
+      "project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\retained-real-task\\【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.2byteproj",
+      "scope": "Only disposable audit output project"
+    },
+    {
+      "message": "打开工程前是否保存当前工程修改？",
+      "project": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\root-audit-r2\\ui-state-coverage\\second-result.2byteproj",
+      "scope": "Only disposable audit output project"
+    }
+  ],
+  "retained_save_normalization": {
+    "scope": "Normal Save of disposable Studio copy only; real source bytes remain unchanged",
+    "cue_count_before": 32,
+    "cue_count_after": 32,
+    "deltas": [
+      {
+        "index": 18,
+        "changes": {
+          "end_ms": [
+            35717,
+            35600
+          ]
+        }
+      }
+    ],
+    "limitation": "Existing Studio Save clamps one cue end from 35717ms to the following same-lane start35600ms; no Studio rule changed in this task"
+  },
+  "elapsed_seconds": 32.89,
+  "provider_calls": 0,
+  "external_connections_blocked": [],
+  "gui_shutdown": true,
+  "process_exit": 0
+}

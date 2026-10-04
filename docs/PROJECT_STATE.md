@@ -1,5 +1,18 @@
 # 项目当前状态（唯一事实源）
 
+**当前最新日常（2026-10-05，完成页与 DeepSeek 状态，最终 r2 已闭环）**：根 `2ByteASR.exe` 实际正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-status-20261005；Source SHA `6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c` /1027 输入，EXE SHA `4d762ec19bdc904cfc7489760ddbab8582cc341c75cf714b83bf01dbf65cb943`。候选/日常 Build Truth 1010 原文件/532 模块/7 构建输入/8 主题资源零差异；17305 文件/1945975515 bytes 与候选全树 SHA 一致。原旧日常17350文件与 r1 中间整包完整保全，根 launcher SHA53772f41…c525 保持。构建时 git f77e6d02、dirty=true，完整源指纹与封存源共同保全本轮所有代码。
+
+唯一基线是本轮2026-10-04 23:33:59 DeepSeek/deepseek-v4-pro报告。确认根因：history将可选domain_term_search_failed升级error1、覆盖degraded_success；成功文字缓存又被嵌套术语失败判fallback。共享recognition_outcome使完成页/历史/详情/报告摘要一致：核心完成、文字校对完成31记录/0回退、32cue、6处采纳、156.424秒；搜索unsupported且未执行、已核验0/未核验31记录。原error0 warning1 review10保持，11是问题项而非11条错误字幕；尾段覆盖、说话人及阅读/时长问题继续人工检查。
+
+结果摘要→并排默认收起任务/日志→有限宽度等权三卡（导出、Studio、完成返回）→居中次操作。完成页全部分支/菜单移除压制，Studio视频导出保持；返回显式主页、不要求SRT、脏/恢复工程先实际保存验证，失败常驻。原处理ID/报告路径同步多素材与重试目标。本地确认词库独立可用，可选搜索前置能力检查，默认关闭、不加持久settings字段；成功文字缓存不依赖搜索状态。失败文字/搜索分别按原范围/冻结快照进入Studio差异预览，人工保护、取消、过期和单undo通过，不重跑ASR或自动应用。
+
+125个去重定向回归通过；最终source/候选/实际root普通与额外scale1.5分别371门通过，相同覆盖不累加。实际root launcher与自有正确dist GUI均OSexit0、provider0。正常DPR1.75中心57.50%/最大化46.99%，DPR2.625为55.82%/53.30%；窄窗自然滚动、三语实际译文/键盘/折叠三轮/全窗截图、组合及四轨SRT/正确Studio/保存返回通过。真实31成功文字cache write+hit六门通过，无ASR/API调用。
+
+5586固定保护项：5583相同、2项预期产品更新；原报告/工程/人工字幕/配置/词库/密钥/登录SHA保持。仅仓库reports/startup-trace.jsonl前期诊断追加28901bytes/221行，旧前缀SHA保持；strict originals_unchanged=false单列，后续trace全隔离tmp。原grouped child缓存用例before同样失败；审计副本普通Save第19条end35717→35600ms的既有归一化单列，原工程不改。不声明全仓库测试绿、逐字正确或声部恢复；未改用户数据契约、未Setup/远端发布。既有dirty修改保全，仅安全隔离里程碑提交，精确increments与固定source封存。产品源码/构建依赖ZIP17632允许成员CRC/逐SHA通过，排除1历史响应与15运行缓存，原封存文件保持。
+
+[本轮交付/整窗前后图/身份/证据](../releases/local-completion-status-20261005/README.zh-CN.md)；[完成计划](exec-plans/completed/2026-10-04-completion-status-search.md)；[ADR0086](adr/0086-recognition-outcomes-and-optional-search.md)。**下文各轮旧日常身份、旧任务事实与未完成事项继续保留，不覆盖本段当前日常身份。**
+
+
 **当前最新日常（2026-10-04，本轮洛克工程／原生说话人与Studio剪辑，已闭环）**：根`2ByteASR.exe`正常转发新`dist/2ByteASR`，0.5.0/local-studio-workflow-20261004；SourceSHA `deb63de8524ab5f689930365f97aaf73671edc57d33b411c8e04c13bab5614d3`/1023输入，EXE `b648bca7d74432b982efbd5619fd5b6c701db18a2268e3eefb8f0e3b47591833`。候选/日常BuildTruth1006原文件/529模块/7构建输入/8资源零差异；新17301文件/1945841989bytes、旧17288文件/2087904169bytes提升前后全SHA相同，旧整包保全`releases/local-studio-workflow-20261004/previous-daily/2ByteASR`，启动器字节保持。
 
 新主ASR原生身份策略移除旧独立第四角色/两行；MOSS只运行主转写此次，不另跑speaker、不强换其它ASR，手改方案标本地化custom。原生/人工组织/export互独立，旧人工工程不重分轨。本轮洛克103cue缓存实为一位S01；另用本机短对话新MOSS9行/2身份与洛克5cue/1身份，经实际合块/断句/保存/分轨保持。不是此前瓦罗兰特数据或缺失叠话恢复结论。

@@ -1,0 +1,45 @@
+{
+  "report_sha256_before": "a6c68be2929c67ee70c288bf8c59d8e5932f04c07d28774a80bfbca1d36e0cfd",
+  "report_sha256_after": "a6c68be2929c67ee70c288bf8c59d8e5932f04c07d28774a80bfbca1d36e0cfd",
+  "started_at": "2026-10-04T23:33:59+0800",
+  "old": {
+    "raw_status": "degraded_success",
+    "status_label": "失败",
+    "severity_counts": {
+      "error": 1,
+      "warning": 1,
+      "review": 10,
+      "info": 0,
+      "debug": 0
+    }
+  },
+  "current": {
+    "raw_status": "degraded_success",
+    "core_status": "completed",
+    "status_label": "已完成 · 有待检查项",
+    "polish_status": "completed",
+    "search_status": "unsupported",
+    "severity_counts": {
+      "error": 0,
+      "warning": 1,
+      "review": 10,
+      "info": 0,
+      "debug": 0
+    },
+    "processed_records": 31,
+    "final_cues": 32,
+    "accepted_edits": 6,
+    "success_records": 31,
+    "fallback_records": 0,
+    "elapsed_seconds": 156.424,
+    "search_retryable": false,
+    "polish_retryable": false,
+    "review_issue_count": 11
+  },
+  "loader_statuses": [
+    "completed"
+  ],
+  "loader_errors": [],
+  "root_cause": "old _severity_summary classified domain_term_search_failed event as an operational error; parse_recognition_report promoted error count to whole-task failure",
+  "passed": true
+}

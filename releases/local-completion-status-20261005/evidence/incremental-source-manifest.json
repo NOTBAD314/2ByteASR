@@ -1,0 +1,152 @@
+{
+  "scope": "Exact captured task-start file bytes versus final workspace; prior unrelated dirty work remains in workspace and is preserved separately",
+  "files": [
+    {
+      "path": "docs/architecture/packaging.md",
+      "before_sha256": "e605b41d7b40967a7d3438250522601fc72035e689d61cd3b5aa3c48406eefc7",
+      "after_sha256": "25cc18d6e1a04a2187e29ac3b04a33b1853893a1b9ac9ad5287bca4267f7cce2",
+      "before_bytes": 88582,
+      "after_bytes": 89980
+    },
+    {
+      "path": "docs/architecture/recognition.md",
+      "before_sha256": "80c3ad332dea01b78ecc5510be5fe7c85e490b221078f726f4a7acc88eeb4c46",
+      "after_sha256": "10bafd24732cab4b2c81688a956085d3d1d7ac50dd0567ba95477ce931d5c3ae",
+      "before_bytes": 47921,
+      "after_bytes": 49542
+    },
+    {
+      "path": "docs/PROJECT_STATE.md",
+      "before_sha256": "cb594c4845e5eda64e82e9eceb28fb80dbfe243355f8db78293c862ecd1a09f3",
+      "after_sha256": "47b3c52bc2980218c4af8df1570599489c0a9014336c9a3950aeca8e480982f2",
+      "before_bytes": 403946,
+      "after_bytes": 407542
+    },
+    {
+      "path": "moss_firered_pipeline.py",
+      "before_sha256": "ee1023b4bc3c7299d68db69725580cc3823b6d8da2e55037c583647f6d01bd3b",
+      "after_sha256": "5f4dd6e5008d6c87f9b53ee0bcbf8784f4e32ba8f300c94bc4bc858476ed872b",
+      "before_bytes": 202979,
+      "after_bytes": 203209
+    },
+    {
+      "path": "tests/test_cli_login_pipeline_coverage.py",
+      "before_sha256": "5b35ed269dad05a109b061ad4068c57e12d91f90fe0f77ff2317e929f4d857b3",
+      "after_sha256": "5d2336a6e5cfbd780f29adaf6fcb72d21b5e5f69f6948a528549f33b8e07b24e",
+      "before_bytes": 10830,
+      "after_bytes": 10888
+    },
+    {
+      "path": "tests/test_completion_actions.py",
+      "before_sha256": "1431f498ba679739e81894883bb579b1fd11e0e1186a463b0a305060ba806f6d",
+      "after_sha256": "981393e6c35256da9e83915e16b4aa276960a55dbe1da514655d069324ebe7a3",
+      "before_bytes": 12098,
+      "after_bytes": 14326
+    },
+    {
+      "path": "tests/test_recognition_history.py",
+      "before_sha256": "f2001b49868fe4709cfd52cf7e7daa7913dc738d062d300c67cd951a239fef46",
+      "after_sha256": "b51324b6e9f57560f34e7d5f9850e1614c4e92d5401bd5099891c139c320d2e5",
+      "before_bytes": 17083,
+      "after_bytes": 19338
+    },
+    {
+      "path": "tests/test_settings_and_reporting.py",
+      "before_sha256": "133e8b267c45f0419ec379cc3d40629b4c6ed3dfe3ebf5595f32f84ee3c97cf9",
+      "after_sha256": "9876aea6a348466fc27c9b29a7c53b6b5bf712204e0dfacbdb912d22f74aa97c",
+      "before_bytes": 14293,
+      "after_bytes": 14583
+    },
+    {
+      "path": "tests/test_terminology_polish_budget.py",
+      "before_sha256": "efc990bea0b687f584891be8a99adb6ceec0b86051361046af572937290525e3",
+      "after_sha256": "20b7c7bbc71a2b271e44f880cc92cd16c18542f240d02a33396c9c5b36963f21",
+      "before_bytes": 11586,
+      "after_bytes": 11818
+    },
+    {
+      "path": "twobyteasr/cache.py",
+      "before_sha256": "1aeb23e5b2529e30c732d0a2aa4fff5cf260fe1bf00893ed53dab48aff5e38ed",
+      "after_sha256": "f83ad8a377693204492010aa119cc8070751429265edbef0c7eeed4b7f8a7454",
+      "before_bytes": 38947,
+      "after_bytes": 39001
+    },
+    {
+      "path": "twobyteasr/completion_real_audit.py",
+      "before_sha256": "01ebf2b897b63abbd42e02f324e578e237f0e04f364bdb4c5eda96eba57164ba",
+      "after_sha256": "d2d42024e1235821083e764213d005a896ac488eb1fbe5ace83850ba7c847d15",
+      "before_bytes": 27397,
+      "after_bytes": 42734
+    },
+    {
+      "path": "twobyteasr/completion_widgets.py",
+      "before_sha256": "5e527fe2c86cf9d23fddfe81afad44e9b9cc313e9547d349716d306b6d758159",
+      "after_sha256": "d83909440a3eaf0a281bf6faa581ef85236c0c3207b17f187a357fcaee11fe84",
+      "before_bytes": 7642,
+      "after_bytes": 9411
+    },
+    {
+      "path": "twobyteasr/domain_terms.py",
+      "before_sha256": "1382a2b4e4de1cae7beed0036ab91fe00b3e2e020b0270416ca19edb9ef5e8a1",
+      "after_sha256": "0766e5c42c8db37578b6b2537fe67b06c4303167950fb6f1006f7daff3479a5a",
+      "before_bytes": 46448,
+      "after_bytes": 55831
+    },
+    {
+      "path": "twobyteasr/i18n_catalog.py",
+      "before_sha256": "9a8e5cd0f8e50e6a7c69f25d9909b4b7a2eb8583897eb8ba29612584617c2952",
+      "after_sha256": "6f1d775426be53d6135514b1fb27257ef6d2db3e40511fa10c3c16706a5402e2",
+      "before_bytes": 589015,
+      "after_bytes": 606012
+    },
+    {
+      "path": "twobyteasr/main_ui_helpers.py",
+      "before_sha256": "1aa5efc86858338937330ca8e86edb032801206833ad73045d7d5bc7b1e5132f",
+      "after_sha256": "56beec49af5af7c5adcf765ea779a518bfa354ef3a2f348544eda11ffec16d28",
+      "before_bytes": 6718,
+      "after_bytes": 6381
+    },
+    {
+      "path": "twobyteasr/polishing.py",
+      "before_sha256": "7a2596c75c8ead4f2105bb897e6b247db66cbcc0340bd9d530f9abe0b4161d3f",
+      "after_sha256": "77139dbc5be7f4535da47e5b88429f1e80630d373a265a707e06059c425a371e",
+      "before_bytes": 71240,
+      "after_bytes": 75334
+    },
+    {
+      "path": "twobyteasr/recognition_history.py",
+      "before_sha256": "8c29ca5d0278d8d69692cb49620dade6a9234dcbc5e0941221d5285f266ad3f0",
+      "after_sha256": "3342e03a3db8323b78b987652af41c8735e3b6bd1910fd83b25f996230cab8e1",
+      "before_bytes": 57751,
+      "after_bytes": 57666
+    },
+    {
+      "path": "twobyteasr/reporting.py",
+      "before_sha256": "f29091d4767952963449d3687e9fd1d9fb87409d1571ca78bc6ac64160c8d6bb",
+      "after_sha256": "7b48367e5c2b12931f7f39b14c928af213f2f7fed8915d9b3086c8243e60ab1e",
+      "before_bytes": 17312,
+      "after_bytes": 16385
+    },
+    {
+      "path": "twobyteasr/runtime.py",
+      "before_sha256": "83403264ca3bc55bef6f904afae49de56cfb9a5953e015bd3177cb9571ed9c15",
+      "after_sha256": "c00cc1718f2c925581e59b1c5279bc66b19ec58c0f7fd79c6eac5f231989fec3",
+      "before_bytes": 7051,
+      "after_bytes": 7322
+    },
+    {
+      "path": "twobyteasr/service.py",
+      "before_sha256": "fa8d2ae98c729651a40c448769b5f091d09b46d5004dd5c0ad345272d4493887",
+      "after_sha256": "5e0f63dc55149c6677061787ca3aad25047a82e55b0922e1319aa1f0642a8db8",
+      "before_bytes": 32921,
+      "after_bytes": 33178
+    },
+    {
+      "path": "twobyteasr/ui.py",
+      "before_sha256": "ae72a5fcc4561627c0223b9736be017badc646897e83b1ec823e34b889d0a5fc",
+      "after_sha256": "c5fa1eafc31496926c6e9dc663224f6f3549b2b181a0aea0292eaa1194294752",
+      "before_bytes": 534758,
+      "after_bytes": 540780
+    }
+  ]
+}

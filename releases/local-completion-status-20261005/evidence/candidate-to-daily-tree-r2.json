@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "expected_root": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\completion-status-20261004\\build-r2\\payload\\2ByteASR",
+  "actual_root": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR",
+  "expected_file_count": 17305,
+  "actual_file_count": 17305,
+  "added": [],
+  "missing": [],
+  "changed": []
+}
