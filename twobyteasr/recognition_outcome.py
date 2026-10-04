@@ -204,9 +204,15 @@ def _normalize_report_outcome(payload: dict[str, Any] | None) -> RecognitionOutc
     }
     # A structured model answer or its generated URLs do not prove retrieval.
     receipts = _rows(search.get("search_evidence"))
-    evidence_verified = bool(search.get("evidence_verified")) and bool(receipts) and all(
-        row.get("tool") in {"web_search", "search_web", "dashscope_web_search"}
-        and (row.get("urls") or row.get("step_index") is not None) for row in receipts
+    search_tools = {"web_search", "search_web", "dashscope_web_search"}
+    def returned_sources(row):
+        return [url for url in (row.get("urls") if isinstance(row.get("urls"), list) else ())
+                if isinstance(url, str) and url.startswith("https://")]
+    evidence_verified = bool(search.get("evidence_verified")) and bool(receipts) and (
+        any(row.get("tool") in search_tools for row in receipts)
+        and all(row.get("tool") in search_tools | {"https_source_fetch"}
+                and (returned_sources(row) or type(row.get("step_index")) is int) for row in receipts)
+        and any(returned_sources(row) for row in receipts)
     )
     unproved_search = search_status in {"completed", "partial"} and not evidence_verified
     if unproved_search:

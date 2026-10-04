@@ -213,3 +213,20 @@ def test_verified_recovery_is_a_separate_delivery_and_does_not_rewrite_failure()
         normalize_recognition_outcome(report, delivery_witness=invalid)
     with pytest.raises(TypeError):
         normalize_recognition_outcome(report, delivery_witness={'verified_saved_project': True})
+
+
+@pytest.mark.parametrize("receipts,expected", [
+    ([{"tool": "search_web", "step_index": 3}], "unknown"),
+    ([{"tool": "search_web", "step_index": 3},
+      {"tool": "https_source_fetch", "urls": ["https://example.test/official"],
+       "verification": "target_present_in_fetched_body"}], "completed"),
+    ([{"tool": "https_source_fetch", "urls": ["https://example.test/official"]}], "unknown"),
+    ([{"tool": "web_search", "urls": ["http://example.test/insecure"]}], "unknown"),
+])
+def test_search_coverage_requires_execution_and_returned_https_sources(receipts, expected):
+    report = current_report()
+    report["terminology_summary"] = {"status": "completed", "verified_count": 31,
+        "evidence_verified": True, "search_evidence": receipts}
+    outcome = normalize_recognition_outcome(report)
+    assert outcome.search_status == expected
+    assert outcome.search_verified_records == (31 if expected == "completed" else 0)
