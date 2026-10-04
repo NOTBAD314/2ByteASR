@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
-from PySide6.QtWidgets import (QBoxLayout, QComboBox, QGridLayout, QLayout, QPushButton,
+from PySide6.QtWidgets import (QComboBox, QGridLayout, QLayout, QPushButton,
     QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QWidget)
 
 from .i18n import current_language, translate
@@ -131,12 +131,47 @@ class CompletionActionGrid(QWidget):
 
 
 class CompletionSecondaryBar(QWidget):
+    """Keep the middle actions centered independently of either side's width."""
+
+    def __init__(self, left, center, right, parent=None):
+        super().__init__(parent)
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        groups = []
+        for layout in (left, center, right):
+            group = QWidget(self)
+            layout.setContentsMargins(0, 0, 0, 0)
+            group.setLayout(layout)
+            groups.append(group)
+        self.left_group, self.center_group, self.right_group = groups
+        self.wide = None
+        self._arrange(False)
+
+    def _arrange(self, wide):
+        if wide == self.wide:
+            return
+        while self.grid.count():
+            self.grid.takeAt(0)
+        for column, stretch in enumerate((1, 0, 1)):
+            self.grid.setColumnStretch(column, stretch)
+        if wide:
+            self.grid.addWidget(self.left_group, 0, 0)
+            self.grid.addWidget(self.center_group, 0, 1, Qt.AlignmentFlag.AlignHCenter)
+            self.grid.addWidget(self.right_group, 0, 2)
+        else:
+            self.grid.addWidget(self.left_group, 0, 0, 1, 3)
+            self.grid.addWidget(self.center_group, 1, 0, 1, 3, Qt.AlignmentFlag.AlignHCenter)
+            self.grid.addWidget(self.right_group, 2, 0, 1, 3)
+        self.wide = wide
+        self.updateGeometry()
+
     def minimumSizeHint(self):
         return QSize(0, 0)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        if self.layout() is not None:
-            self.layout().setDirection(QBoxLayout.Direction.LeftToRight if self.width() >= 1120
-                                      else QBoxLayout.Direction.TopToBottom)
-            self.updateGeometry()
+        side_width = max(self.left_group.sizeHint().width(), self.right_group.sizeHint().width())
+        required = self.center_group.sizeHint().width() + 2 * side_width + 24
+        self._arrange(self.width() >= max(1120, required))

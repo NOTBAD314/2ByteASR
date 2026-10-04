@@ -5,12 +5,12 @@ import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QTextEdit, QWidget
+from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
-from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionTaskSelector
+from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionSecondaryBar, CompletionTaskSelector
 from twobyteasr.main_ui_helpers import completion_stage_evidence, polishing_completion_details
 from twobyteasr.service import RunOptions
 from twobyteasr.ui import MainWindow, append_log_html_keep_left
@@ -141,3 +141,53 @@ def test_task_selector_paints_middle_ellipsis_without_changing_selection():
     assert selector.itemData(0, Qt.ItemDataRole.ToolTipRole) == complete
     assert selector.toolTip() == complete
     selector.close()
+
+
+@pytest.mark.parametrize('side_widths', [(350, 90), (90, 350)])
+def test_secondary_middle_actions_stay_under_middle_card_with_unequal_sides(side_widths):
+    page = QWidget()
+    layout = QVBoxLayout(page)
+    cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
+             for title in ('导出字幕', '打开字幕工作台', '压制字幕视频')]
+    grid = CompletionActionGrid(cards)
+    layout.addWidget(grid)
+    groups = [QHBoxLayout() for _ in range(3)]
+    left, repolish, more, home = [QPushButton(title) for title in ('审核', '按当前词库重新校对…', '更多操作', '返回主菜单')]
+    left.setFixedWidth(side_widths[0])
+    home.setFixedWidth(side_widths[1])
+    repolish.setFixedWidth(220)
+    more.setFixedWidth(80)
+    groups[0].addWidget(left)
+    groups[0].addStretch(1)
+    groups[1].addWidget(repolish)
+    groups[1].addWidget(more)
+    groups[2].addStretch(1)
+    groups[2].addWidget(home)
+    bar = CompletionSecondaryBar(*groups)
+    layout.addWidget(bar)
+    layout.addStretch(1)
+    page.resize(1320, 700)
+    page.show()
+    APP.processEvents()
+
+    def x(widget):
+        return widget.mapTo(page, QPoint()).x()
+
+    def assert_centered():
+        actual = (x(repolish) + x(more) + more.width()) / 2
+        expected = x(cards[1]) + cards[1].width() / 2
+        assert abs(actual - expected) <= 1
+        assert abs(x(home) + home.width() - x(bar) - bar.width()) <= 1
+
+    assert bar.wide and grid.columns == 3
+    assert_centered()
+    page.resize(740, 700)
+    APP.processEvents()
+    assert not bar.wide and grid.columns == 1
+    assert_centered()
+    assert left.mapTo(page, QPoint()).y() < repolish.mapTo(page, QPoint()).y() < home.mapTo(page, QPoint()).y()
+    page.resize(1320, 700)
+    APP.processEvents()
+    assert bar.wide and grid.columns == 3
+    assert_centered()
+    page.close()
