@@ -28,9 +28,9 @@ def capture_audio_graph(project):
     associated = {g.video_track_id for g in project.av_track_groups}
     linked = {g.video_track_id:g.audio_track_id for g in project.av_track_groups if g.linked}
     audio = {a.id:a for a in project.audio_tracks}
-    detached_tracks = {g.audio_track_id for g in project.av_track_groups if not g.linked}
-    detached_clip_ids = {c.linked_video_clip_id for t in project.audio_tracks if t.id in detached_tracks
-                         for c in t.clips if c.linked_video_clip_id}
+    detached_owners = {(g.video_track_id, c.linked_video_clip_id)
+                       for g in project.av_track_groups if not g.linked
+                       for c in getattr(audio.get(g.audio_track_id), 'clips', ()) if c.linked_video_clip_id}
     from .studio_transitions import transition_windows, transition_records
     windows = transition_windows(project, 'audio')
     layers = []
@@ -65,7 +65,7 @@ def capture_audio_graph(project):
             continue
         owned = {c.linked_video_clip_id:c for c in sound.clips if c.linked_video_clip_id} if track.id in linked else {}
         for clip in track.clips:
-            if track.id in linked and clip.id in detached_clip_ids:
+            if (track.id, clip.id) in detached_owners:
                 continue
             linked_clip = owned.get(clip.id) if track.id in linked else clip
             if linked_clip is not None:

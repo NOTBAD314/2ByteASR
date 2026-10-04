@@ -171,3 +171,14 @@ def test_real_equal_power_transition_preview_export_and_seek(project,tmp_path,ra
     reopened=load_project(save_project(p,tmp_path/'transition.2byteproj'))
     assert reopened.studio_state['clip_transitions']==p.studio_state['clip_transitions']
     assert capture_audio_graph(reopened)['segments']==graph['segments']
+
+
+def test_detached_clip_id_on_other_track_cannot_suppress_linked_instance(project):
+    p=project
+    p.video_tracks[1].clips[0].id=p.video_tracks[0].clips[0].id
+    sync_linked_av_contract(p)
+    p.av_track_groups[0].linked=False
+    p.audio_tracks[0].muted=True
+    layers=preview_audio_layers(capture_audio_graph(p),1000)
+    assert len(layers)==1 and layers[0]['track_id']=='V2'
+    assert layers[0]['audio_track_id']=='A2'
