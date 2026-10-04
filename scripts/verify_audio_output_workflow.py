@@ -53,8 +53,10 @@ def main():
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',TWOBYTEASR_STARTUP_OPEN_STUDIO='1',QT_QPA_PLATFORM='windows',
         TWOBYTEASR_AUDIO_CASES='[["V2-visible",1,10]]',PYTHONUTF8='1',PYTHONIOENCODING='utf8')
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
-    from isolated_windows_desktop import run_on_desktop
-    code=run_on_desktop(command+[str(project)],cwd=root,env=env,output=out,timeout=190)
+    from audit_launch_bridge import run_audit_on_desktop
+    code=run_audit_on_desktop(command+[str(project)],cwd=root,env=env,output=out,timeout=190,
+        receipt=out/('result.json' if args.before else 'audio-workflow-result.json'),
+        passed_field='completed' if args.before else 'passed')
     receipt = json.loads((out/('result.json' if args.before else 'audio-workflow-result.json')).read_text('utf8'))
     passed = code == 0 and (receipt.get('completed') if args.before else receipt.get('passed'))
     print(json.dumps(dict(exit_code=code,passed=bool(passed),output=str(out),before=args.before,error=receipt.get('error'))))
