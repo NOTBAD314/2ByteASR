@@ -14,6 +14,7 @@ from time import perf_counter
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QTimer, Qt, Signal
 from PySide6.QtGui import (
     QColor,
+    QCursor,
     QFont,
     QFontMetrics,
     QKeyEvent,
@@ -202,6 +203,10 @@ class WaveformTimeline(QWidget):
     interaction_changed = Signal(bool)
     subtitle_visibility_changed = Signal(str, bool)
     snap_changed = Signal(bool)
+    group_move_committed = Signal(object, int)
+    selection_count_changed = Signal(int)
+    transition_selected = Signal(str)
+    subtitle_lock_changed = Signal()
 
     TRACK_HEADER_WIDTH = 228
     RULER_HEIGHT = 34
@@ -268,6 +273,16 @@ class WaveformTimeline(QWidget):
         self._timing_frame_timer.setInterval(0)
         self._timing_frame_timer.timeout.connect(self._flush_timing_preview)
         self.timing_preview_metrics = []
+        self.selected_audio_clip_ids: set[str] = set()
+        self._unified_selection = False
+        self._group_drag = None
+        self.selection_feedback_metrics = []
+        self._selection_feedback_pending = None
+        self._marquee_base = None
+        self._marquee_modifiers = Qt.NoModifier
+        self._marquee_candidates = []
+        self.selected_transition_id = ""
+        self.selected_clip_edge = None
         self._marquee_origin: QPoint | None = None
         self._marquee_rect: QRectF | None = None
         self.tool_mode = "selection"
@@ -1050,7 +1065,7 @@ class WaveformTimeline(QWidget):
 
     def set_tool_mode(self, mode: str) -> None:
         self.selected_gap = None
-        normalized = mode if mode in {"razor", "merge"} else "selection"
+        normalized = mode if mode in {"razor", "merge", "track_forward"} else "selection"
         if normalized == self.tool_mode:
             return
         had_preview_state = (
@@ -1065,14 +1080,25 @@ class WaveformTimeline(QWidget):
         cursor = (
             Qt.CursorShape.CrossCursor if normalized == "razor"
             else Qt.CursorShape.PointingHandCursor if normalized == "merge"
+            else Qt.CursorShape.SizeHorCursor if normalized == "track_forward"
             else Qt.CursorShape.ArrowCursor
         )
-        self.setCursor(cursor)
+        if normalized=='track_forward':
+            pixmap=QPixmap(30,22);pixmap.fill(Qt.transparent)
+            painter=QPainter(pixmap);painter.setRenderHint(QPainter.Antialiasing)
+            path=QPainterPath();path.moveTo(2,11);path.lineTo(23,11);path.moveTo(15,4);path.lineTo(23,11);path.lineTo(15,18)
+            painter.setPen(QPen(QColor('#17121d'),6,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path)
+            painter.setPen(QPen(QColor('#FFD8F0'),3,Qt.SolidLine,Qt.RoundCap,Qt.RoundJoin));painter.drawPath(path);painter.end()
+            self._forward_cursor=QCursor(pixmap,2,11);self.setCursor(self._forward_cursor)
+        else:self.setCursor(cursor)
         if had_preview_state:
             # Clear any leftover cut line / anchor highlight from the tool.
             self.update()
 
     def set_project(self, project: SubtitleProject | None) -> None:
+        if project is not None:
+            from .studio_caption_timeline import ensure_independent_captions
+            ensure_independent_captions(project)
         self._page_tail_start_ms = 0
         self.selected_gap = None
         if project is not self.project:self.selected_track_header=None
@@ -1082,6 +1108,16 @@ class WaveformTimeline(QWidget):
             self._thumbnails.updated.connect(lambda _key:self.update())
         self.cancel_timing_edit()
         if project is not self.project:
+            self._unified_selection = False
+            self.selected_audio_clip_ids.clear()
+            self.selected_segment_ids.clear()
+            self.selected_ids.clear()
+            self.selected_segment_id = self.selected_id = ""
+            self.selected_transition_id = ""
+            self.selected_clip_edge = None
+            self._group_drag = None
+            self._marquee_origin = self._marquee_rect = None
+            self.selection_count_changed.emit(0)
             self.cache = None
             self.waveform_caches.clear()
             self.waveform_clip_keys.clear()
@@ -1093,6 +1129,7 @@ class WaveformTimeline(QWidget):
         self._clip_drag = None
         self._clip_scroll_timer.stop()
         self.project = project
+        self.locked_speakers=set(project.studio_state.get("locked_speakers",[])) if project else set()
         self.filmstrip_visible = bool(project.studio_state.get('video_thumbnails_visible', True)) if project else True
         self.snap_enabled = bool(project.studio_state.get("timeline_snap_enabled", True)) if project else True
         self.thumbnail_requests_enabled = True
@@ -1400,7 +1437,7 @@ class WaveformTimeline(QWidget):
         bodies = []
         for cue in ordered:
             track = speaker_rects.get(cue.speaker_id)
-            if not track or cue.speaker_id in self.hidden_speakers or not track.contains(point):
+            if not track or not track.contains(point):
                 continue
             left = self._time_to_x(cue.start_ms)
             right = self._time_to_x(cue.end_ms)
@@ -2053,6 +2090,15 @@ class WaveformTimeline(QWidget):
             row["input_to_paint_ms"] = (perf_counter() - received) * 1000
             row["paint_ms"] = (perf_counter() - started) * 1000
             self._timing_paint_input = None
+        feedback=getattr(self,"_selection_feedback_pending",None)
+        if feedback is not None:
+            now=perf_counter();feedback["input_to_paint_ms"]=(now-feedback.pop("received"))*1000
+            feedback["paint_ms"]=(now-started)*1000
+            last=getattr(self,"_last_selection_feedback_paint",None)
+            feedback["update_interval_ms"]=(now-last)*1000 if last is not None else None
+            self._last_selection_feedback_paint=now
+            rows=getattr(self,"selection_feedback_metrics",[]);rows.append(feedback)
+            self.selection_feedback_metrics=rows[-128:];self._selection_feedback_pending=None
 
     def _paint_timeline(self, event):
         palette = self._timeline_palette()
@@ -2586,7 +2632,7 @@ class WaveformTimeline(QWidget):
                             available * max_lines,
                         )
                 painter.drawText(inner, flags, label)
-                if selected:
+                if selected and block.width() >= 32 and (self._resize_hover and self._resize_hover[0] == cue.id):
                     painter.setPen(QPen(QColor(palette.handle_dot_border), 1))
                     painter.setBrush(QColor(palette.handle_dot_fill))
                     for handle_x in (block.left(), block.right()):
@@ -2625,9 +2671,13 @@ class WaveformTimeline(QWidget):
         painter.restore()
 
         if not timing_only:self._paint_linked_audio_tracks(painter, palette)
+        self._paint_selection_feedback(painter,palette)
+        self._paint_transitions(painter,palette)
         if self._marquee_rect is not None:
-            painter.setPen(QPen(QColor(palette.selection_rect), 1.3, Qt.PenStyle.DashLine))
-            painter.setBrush(rgba_color(palette.selection_fill))
+            color=mix(QColor(palette.clip_selected_border),QColor("white"),.42)
+            painter.setPen(QPen(color, 2.2, Qt.PenStyle.SolidLine))
+            color.setAlpha(48)
+            painter.setBrush(color)
             painter.drawRect(self._marquee_rect)
         if self.tool_mode == "razor":
             self._paint_razor_preview(painter, palette)
@@ -2975,8 +3025,153 @@ class WaveformTimeline(QWidget):
         )
 
     @measured('mouse_press')
+    def clip_selection(self):
+        from .studio_selection import ClipSelection
+        return ClipSelection(set(self.selected_segment_ids),set(self.selected_audio_clip_ids),set(self.selected_ids))
+
+    def _publish_clip_selection(self, selection):
+        feedback_started=perf_counter()
+        self._unified_selection = True
+        self.selected_gap = None
+        self.selected_track_header = None
+        self.selected_segment_ids = set(selection.video_ids)
+        self.selected_audio_clip_ids = set(selection.audio_ids)
+        self.selected_ids = set(selection.cue_ids)
+        self.selected_segment_id = next(iter(sorted(selection.video_ids)), '')
+        self.selected_id = next(iter(sorted(selection.cue_ids)), '')
+        self.selection_scope = SelectionScope.explicit(selection.cue_ids,self.selected_id)
+        # Notify list selection without the single-cue/video callbacks, which
+        # intentionally replace selection when users edit a single object.
+        self.selection_changed.emit(set(selection.cue_ids))
+        # Empty-list cancellation can mirror an empty cue scope; restore the
+        # exact cross-track set after the controller has handled the signal.
+        self.selected_ids = set(selection.cue_ids)
+        self.selected_id = next(iter(sorted(selection.cue_ids)), '')
+        self.selection_scope = SelectionScope.explicit(selection.cue_ids,self.selected_id)
+        self.selection_count_changed.emit(selection.count)
+        self._selection_feedback_pending={"received":feedback_started,"dispatch_ms":(perf_counter()-feedback_started)*1000}
+        self.update()
+
+    def _transition_rects(self):
+        if not self.project:return []
+        from .studio_transitions import transition_records
+        video=self._video_track_rects();audio=self._audio_track_rects()
+        result=[]
+        for item in transition_records(self.project):
+            row=(video if item['media']=='video' else audio).get(item['track_id'])
+            if row is None:continue
+            start=item.get('start_ms',0);end=item.get('end_ms',start)
+            if end<self.visible_start_ms or start>self.visible_start_ms+self.visible_duration_ms:continue
+            result.append((item,QRectF(self._time_to_x(start),row.top()+3,
+                max(2,self._time_to_x(end)-self._time_to_x(start)),min(14,row.height()-6))))
+        return result
+
+    def _transition_at(self,point):
+        return next((t for t,rect in self._transition_rects() if rect.contains(point)),None)
+
+    def _paint_transitions(self,painter,palette):
+        painter.save()
+        for item,rect in self._transition_rects():
+            selected=item['id']==self.selected_transition_id
+            color=QColor('#FFD078' if item['media']=='video' else '#79DCCC')
+            painter.setPen(QPen(color,2.2 if selected else 1.2))
+            fill=QColor(color);fill.setAlpha(125 if selected else 65)
+            painter.setBrush(fill);painter.drawRect(rect)
+            painter.drawLine(rect.topLeft(),rect.bottomRight())
+            painter.drawLine(rect.bottomLeft(),rect.topRight())
+        painter.restore()
+
+    def _selection_items(self):
+        if not self.project:
+            return []
+        from .studio_clip_edit import video_track_locked
+        result=[]
+        for kind,tracks,rects in (('video',self.project.video_tracks,self._video_track_rects()),
+                                  ('audio',self.project.audio_tracks,self._audio_track_rects())):
+            for track in tracks:
+                if track.locked or (kind=='video' and video_track_locked(self.project,track)):
+                    continue
+                row=rects.get(track.id)
+                if row is None:
+                    continue
+                for clip in track.clips:
+                    if clip.timeline_out_ms < self.visible_start_ms or clip.timeline_in_ms > self.visible_start_ms+self.visible_duration_ms:
+                        continue
+                    result.append((kind,clip.id,QRectF(self._time_to_x(clip.timeline_in_ms),row.top()+4,
+                        max(1.,self._time_to_x(clip.timeline_out_ms)-self._time_to_x(clip.timeline_in_ms)),row.height()-8)))
+        rows,_,_=self._track_layout()
+        for cue in self.visible_cues():
+            row=rows.get(cue.speaker_id)
+            if row is not None and cue.speaker_id not in self.locked_speakers:
+                result.append(('subtitle',cue.id,QRectF(self._time_to_x(cue.start_ms),row.top()+5,max(1.,self._time_to_x(cue.end_ms)-self._time_to_x(cue.start_ms)),row.height()-10)))
+        return result
+
+    def _selection_at_rect(self, rect):
+        from .studio_selection import ClipSelection, expand_linked_selection
+        result=ClipSelection()
+        for kind,key,bounds in self._marquee_candidates:
+            if bounds.intersects(rect):
+                getattr(result,{'video':'video_ids','audio':'audio_ids','subtitle':'cue_ids'}[kind]).add(key)
+        if self._marquee_base is not None:
+            for name in ('video_ids','audio_ids','cue_ids'):
+                hits=getattr(result,name)
+                base=getattr(self._marquee_base,name)
+                if self._marquee_modifiers & Qt.ControlModifier:
+                    setattr(result,name,hits ^ base)
+                elif self._marquee_modifiers & Qt.ShiftModifier:
+                    hits.update(base)
+        return expand_linked_selection(self.project,result)
+
+    def _lane_and_item_at(self, point):
+        time=self._x_to_time(point.x())
+        video=self._video_track_at(point)
+        if video:
+            clip=self._video_clip_at(video,time)
+            return ('video',video),clip.id if clip else '',clip.timeline_in_ms if clip else time
+        audio=self._audio_track_at(point)
+        if audio:
+            track=next(t for t in self.project.audio_tracks if t.id==audio)
+            clip=next((c for c in track.clips if c.timeline_in_ms<=time<c.timeline_out_ms),None)
+            return ('audio',audio),clip.id if clip else '',clip.timeline_in_ms if clip else time
+        cue,_=self._cue_at(point)
+        speaker=self._speaker_at(point)
+        return ('subtitle',speaker),cue.id if cue else '',cue.start_ms if cue else time
+
+    def _begin_group_drag(self,event):
+        selection=self.clip_selection()
+        times=[c.timeline_in_ms for t in self.project.video_tracks for c in t.clips if c.id in selection.video_ids]
+        times += [c.timeline_in_ms for t in self.project.audio_tracks for c in t.clips if c.id in selection.audio_ids]
+        times += [c.start_ms for c in self._cues_by_start if c.id in selection.cue_ids]
+        self._group_drag=dict(minimum=min(times,default=0),origin_ms=self._x_to_time(event.position().x()),
+            origin=QPointF(event.position()),delta=0,moved=False,selection=self.clip_selection())
+        self.interaction_changed.emit(True)
+
+    @staticmethod
+    def _selection_highlight_rect(rect):
+        rect=QRectF(rect)
+        if rect.width()<3:rect.setWidth(3)
+        return rect.adjusted(.5,.5,-.5,-.5)
+
+    def _paint_selection_feedback(self,painter,palette):
+        color=mix(QColor(palette.clip_selected_border),QColor('white'),.42)
+        fill=QColor(color);fill.setAlpha(58)
+        selection=self.clip_selection()
+        drag=self._group_drag
+        delta=drag['delta'] if drag else 0
+        offset=self._time_to_x(delta)-self._time_to_x(0)
+        painter.save()
+        painter.setPen(QPen(color,2.2,Qt.SolidLine))
+        painter.setBrush(fill)
+        for kind,key,rect in self._selection_items():
+            ids=getattr(selection,{'video':'video_ids','audio':'audio_ids','subtitle':'cue_ids'}[kind])
+            if key in ids:
+                if drag:rect=rect.translated(offset,0)
+                painter.drawRect(self._selection_highlight_rect(rect))
+        painter.restore()
+
     def mousePressEvent(self, event: QMouseEvent):
         self._thumbnails.note_activity()
+        self._selection_before_press = self.clip_selection()
         self.selected_gap = None
         point = event.position().toPoint()
         # 2026-09-18 VIII：泳道分界线拖动调轨高（优先于其它命中）。
@@ -2997,6 +3192,52 @@ class WaveformTimeline(QWidget):
             self.setCursor(Qt.CursorShape.SizeVerCursor)
             event.accept()
             return
+        if self.project and event.button()==Qt.LeftButton and point.x()>=self.TRACK_HEADER_WIDTH and point.y()>=self.RULER_HEIGHT:
+            transition=self._transition_at(point)
+            if transition and self.tool_mode=='selection':
+                self.selected_transition_id=transition['id']
+                self.transition_selected.emit(transition['id'])
+                self.update();event.accept();return
+            self.selected_transition_id=''
+            lane,key,start=self._lane_and_item_at(point)
+            self.selected_clip_edge=None
+            if key and lane[0] in ('video','audio'):
+                tracks=self.project.video_tracks if lane[0]=='video' else self.project.audio_tracks
+                clip=next((c for t in tracks if t.id==lane[1] for c in t.clips if c.id==key),None)
+                if clip:
+                    distance,edge=min((abs(point.x()-self._time_to_x(clip.timeline_in_ms)),'in'),
+                                      (abs(point.x()-self._time_to_x(clip.timeline_out_ms)),'out'))
+                    if distance<=5:self.selected_clip_edge=(lane[0],lane[1],key,edge)
+            if self.tool_mode=='track_forward':
+                from .studio_selection import forward_selection
+                single=lane if event.modifiers() & Qt.ShiftModifier else None
+                self.selected_video_track_id=lane[1] if lane[0]=='video' else self.selected_video_track_id
+                self._publish_clip_selection(forward_selection(self.project,start,lane=single,locked_speakers=self.locked_speakers))
+                self.setFocus(Qt.MouseFocusReason)
+                if key:self._begin_group_drag(event)
+                event.accept()
+                return
+            if self._unified_selection and key and key in (self.selected_segment_ids|self.selected_audio_clip_ids|self.selected_ids):
+                if event.modifiers() & Qt.ControlModifier:
+                    selection=self.clip_selection()
+                    from .studio_selection import remove_linked_selection
+                    remove_linked_selection(self.project,selection,lane[0],key)
+                    self._publish_clip_selection(selection)
+                else:
+                    self._begin_group_drag(event)
+                event.accept()
+                return
+        if self.project and event.button()==Qt.LeftButton and point.x()>=self.TRACK_HEADER_WIDTH and self._audio_track_at(point):
+            lane,key,_=self._lane_and_item_at(point)
+            if key and self.tool_mode=='selection':
+                from .studio_selection import ClipSelection,expand_linked_selection
+                self.selected_audio_track_id=lane[1]
+                self._publish_clip_selection(expand_linked_selection(self.project,ClipSelection(audio_ids={key})))
+                self.setFocus(Qt.MouseFocusReason);self._begin_group_drag(event)
+                event.accept();return
+        self._unified_selection=False
+        self.selected_audio_clip_ids.clear()
+        self.selection_count_changed.emit(0)
         cue, _mode = self._cue_at(point)
         ruler_area = (
             event.button() == Qt.MouseButton.LeftButton
@@ -3106,6 +3347,12 @@ class WaveformTimeline(QWidget):
                     return
                 gap = lane_gap(self.project, track_id, click_ms)
                 self.selected_gap = (track_id, *gap) if gap and self.tool_mode == 'selection' else None
+                if self.tool_mode == "selection":
+                    self._marquee_origin=point
+                    self._marquee_rect=QRectF(point,point)
+                    self._marquee_base=self._selection_before_press
+                    self._marquee_modifiers=event.modifiers()
+                    self._marquee_candidates=self._selection_items()
                 if self.selected_gap:
                     self.edit_blocked.emit(f'已选择 {track_id} 空白：Delete 闭合此轨及关联音频；其他轨道保持原位')
                 self.update()
@@ -3172,6 +3419,8 @@ class WaveformTimeline(QWidget):
                         self.subtitle_visibility_changed.emit(speaker_id, visible)
                     elif action_at('subtitle', point.x(), point.y(), rect) == 'lock':
                         (self.locked_speakers.remove if speaker_id in self.locked_speakers else self.locked_speakers.add)(speaker_id)
+                        if self.project:self.project.studio_state["locked_speakers"]=sorted(self.locked_speakers)
+                        self.subtitle_lock_changed.emit()
                     elif action_at('subtitle', point.x(), point.y(), rect) == 'more':
                         self.track_delete_requested.emit('subtitle',speaker_id)
                     self.update()
@@ -3259,6 +3508,9 @@ class WaveformTimeline(QWidget):
                     self.update()
                     return
             self._marquee_origin = point
+            self._marquee_base = self._selection_before_press
+            self._marquee_modifiers = event.modifiers()
+            self._marquee_candidates = self._selection_items()
             self._marquee_rect = QRectF(point, point)
             self.interaction_changed.emit(True)
         self.update()
@@ -3406,6 +3658,20 @@ class WaveformTimeline(QWidget):
 
     @measured('mouse_move')
     def mouseMoveEvent(self, event: QMouseEvent):
+        if self._group_drag is not None:
+            drag=self._group_drag
+            moved=(event.position()-drag['origin']).manhattanLength()>=QApplication.startDragDistance()
+            if moved and not drag['moved']:
+                from .studio_selection import expand_linked_selection
+                selection=expand_linked_selection(self.project,drag['selection'])
+                drag['selection']=selection
+                self._publish_clip_selection(selection)
+            drag['delta']=max(-drag['minimum'],self._x_to_time(event.position().x())-drag['origin_ms'])
+            drag['moved']=moved
+            self.setCursor(Qt.ClosedHandCursor)
+            self.update()
+            event.accept()
+            return
         if self._track_resize_drag is not None:
             drag = self._track_resize_drag
             delta = drag["start_y"] - event.globalPosition().y()  # 上拖=调高
@@ -3543,6 +3809,7 @@ class WaveformTimeline(QWidget):
         if self._marquee_origin is not None and not self._drag:
             current = event.position().toPoint()
             self._marquee_rect = QRectF(self._marquee_origin, current).normalized()
+            self._publish_clip_selection(self._selection_at_rect(self._marquee_rect))
             self.update()
             return
         if not self._drag:
@@ -3690,6 +3957,11 @@ class WaveformTimeline(QWidget):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self.selected_gap = None
+            self._group_drag=None
+            if self._marquee_origin is not None:
+                if self._marquee_base is not None:self._publish_clip_selection(self._marquee_base)
+                self._marquee_origin=self._marquee_rect=None
+                self.interaction_changed.emit(False)
             if self._clip_drag:
                 self._clip_drag = None
                 self._clip_scroll_timer.stop()
@@ -3737,6 +4009,16 @@ class WaveformTimeline(QWidget):
 
     @measured('mouse_release')
     def mouseReleaseEvent(self, event: QMouseEvent):
+        if event.button()==Qt.LeftButton and self._group_drag is not None:
+            drag,self._group_drag=self._group_drag,None
+            self.interaction_changed.emit(False)
+            self.set_tool_mode(self.tool_mode)
+            self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
+            if drag['moved'] and drag['delta']:
+                self.group_move_committed.emit(drag['selection'],drag['delta'])
+            self.update()
+            event.accept()
+            return
         if event.button() == Qt.MouseButton.LeftButton and self._track_resize_drag is not None:
             self._track_resize_drag = None
             self.interaction_changed.emit(False)
@@ -3897,53 +4179,9 @@ class WaveformTimeline(QWidget):
                 self.set_selected('')
                 self.selection_changed.emit(set())
             elif self.project:
-                start_ms = self._x_to_time(rect.left())
-                end_ms = self._x_to_time(rect.right())
-                sequence = sequence_of(self.project)
-                video_selected = {
-                    segment.id
-                    for segment in runtime_of(self.project).visible_segments(
-                        min(start_ms, end_ms), max(start_ms, end_ms) + 1,
-                    )
-                    if rect.intersects(self._video_track_rect())
-                    and segment.timeline_out_ms > min(start_ms, end_ms)
-                    and segment.timeline_in_ms < max(start_ms, end_ms) + 1
-                }
-                if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-                    video_selected ^= self.selected_segment_ids
-                if video_selected:
-                    self.selected_segment_ids = video_selected
-                    self.selected_segment_id = next(iter(video_selected))
-                    self.segment_selected.emit(self.selected_segment_id)
-                    self.segment_selection_changed.emit(set(video_selected))
-                selected = set()
-                speaker_rects, _translation, _waveform = self._track_layout()
-                track_viewport = self._track_viewport()
-                hit_rect = rect.adjusted(0, -4, 0, 4)
-                horizontal_range = rect.height() < QApplication.startDragDistance()
-                for cue in self._cues_intersecting(min(start_ms, end_ms), max(start_ms, end_ms) + 1):
-                    track = speaker_rects.get(cue.speaker_id)
-                    if (
-                        track is None
-                        or not track.intersects(track_viewport)
-                        or (not horizontal_range and not track.intersects(hit_rect))
-                    ):
-                        continue
-                    selected.add(cue.id)
-                if event.modifiers() & Qt.KeyboardModifier.ControlModifier:
-                    selected ^= set(
-                        self.selection_scope.materialize(
-                            [item.id for item in self._cues_by_start]
-                        )
-                    )
-                self.selected_ids = selected
-                self.selected_id = next(iter(sorted(selected)), '')
-                self.selection_scope = SelectionScope.explicit(
-                    selected, self.selected_id
-                )
-                self.selection_changed.emit(set(selected))
-                if self.selected_id:
-                    self.cue_selected.emit(self.selected_id)
+                self._publish_clip_selection(self._selection_at_rect(rect))
+            self._marquee_base=None
+            self._marquee_candidates=[]
             self.update()
             event.accept()
             return

@@ -482,7 +482,8 @@ class VideoCompositionScene(QWidget):
         default_transform = dict(position_x=.5, position_y=.5, scale_x=1., scale_y=1.,
                                  rotation=0., opacity=1., anchor_x=.5, anchor_y=.5, fit_mode="contain")
         self._composes_base = bool(
-            any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
+            any(layer.get("transition_active") for layer in all_layers)
+            or any((layer.get("effects") or {}).get("blendMode", "normal") != "normal" for layer in all_layers)
             or (base_effects.get("chromaKey") or {}).get("enabled")
             or any(base_transform.get(key, value) != value for key, value in default_transform.items())
         )

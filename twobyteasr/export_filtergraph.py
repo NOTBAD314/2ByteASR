@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 def simple_video_clips(graph):
-    if not graph or graph.get('audio_mix') is None:
+    if not graph or graph.get('audio_mix') is None or any(t.get('media') == 'video' for t in graph.get('clip_transitions', [])):
         return None
     clips = [c for t in graph.get('video_tracks', []) if t.get('enabled', True)
              for c in t.get('clips', []) if c.get('enabled', True)]

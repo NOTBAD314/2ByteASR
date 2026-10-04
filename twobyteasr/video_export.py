@@ -34,6 +34,7 @@ def capture_video_graph(project) -> dict:
     validate_media_graph(project)
     return dict(media_pool=[asdict(x) for x in project.media_pool],
                 audio_mix=capture_audio_mix(project),
+                clip_transitions=__import__("copy").deepcopy(project.studio_state.get("clip_transitions", [])),
                 video_tracks=[asdict(x) for x in project.video_tracks],
                 audio_tracks=[asdict(x) for x in project.audio_tracks],
                 width=project.media.width or 1920, height=project.media.height or 1080,
@@ -102,9 +103,12 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     duration = float(job.duration_seconds or max(.001, graph["duration_ms"] / 1000 - start))
     frame_count = max(1, math.ceil(duration * fps - 1e-8))
     assets = {x["asset_id"]: x for x in graph["media_pool"]}
-    clips = [c for t in sorted(graph["video_tracks"], key=lambda t: (t.get("z_index", 0), t["id"]))
+    clips = [dict(c,track_id=t["id"]) for t in sorted(graph["video_tracks"], key=lambda t: (t.get("z_index", 0), t["id"]))
              if t.get("enabled", True) for c in t.get("clips", []) if c.get("enabled", True)
              and (assets[c["asset_id"]].get("video_metadata") or {}).get("has_video") is not False]
+    from .studio_transitions import transition_windows, transition_gain
+    windows = transition_windows(graph, "video")
+    clips = [dict(c, **{k:v for k,v in windows.get((c["track_id"],c["id"]),windows.get(c["id"], {})).items() if k != "id"}) for c in clips]
     command = [str(ffmpeg), "-hide_banner", "-loglevel", "error", "-y", "-nostdin",
                "-f", "rawvideo", "-pix_fmt", "bgra", "-s", f"{width}x{height}",
                "-r", f"{fps:.9f}", "-i", "pipe:0", *_audio_arguments(ffmpeg, job),
@@ -161,7 +165,9 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                         receipts.write(json.dumps(receipt)+'\n')
                         layer = QImage(pixels, fw, fh, fw * 4,
                                        QImage.Format.Format_ARGB32)
-                        paint_layer(painter, width, height, layer, clip)
+                        sampled = dict(clip, transform=dict(clip.get("transform") or {}))
+                        sampled["transform"]["opacity"] = float(sampled["transform"].get("opacity",1.)) * transition_gain(clip.get("envelopes",[]),timeline_ms)
+                        paint_layer(painter, width, height, layer, sampled)
                 finally:
                     painter.end()
                 process.stdin.write(image.constBits())
@@ -215,7 +221,7 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
         diagnostic=Path(job.output_path).with_suffix('.diagnostic.json')
         diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
         raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
-    if identity_video_graph(job.video_graph,job.media_path):
+    if not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
         return

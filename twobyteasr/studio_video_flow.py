@@ -37,6 +37,7 @@ class StudioVideoFlowMixin:
             self.save_state.setToolTip(str(exc))
             return False
         self.undo_stack.push(command)
+        self._last_clip_edit_skipped_captions=bool(getattr(command,"skipped_caption_speakers",()))
         return True
 
     def _razor_video_at(self, milliseconds: int) -> None:
@@ -75,7 +76,8 @@ class StudioVideoFlowMixin:
     def _delete_timeline_gap(self):
         gap = self.timeline.selected_gap
         if gap and self._commit_clip_edit(gap[0], 'gap', start=gap[1], end=gap[2]):
-            bind_text(self.save_state, '已闭合 {value0} 空白及关联音频（其他轨道保持原位）', value0=gap[0])
+            if not getattr(self,'_last_clip_edit_skipped_captions',False):
+                bind_text(self.save_state, '已闭合空白，参与波纹的轨道与字幕已同步')
 
     # -------------------------------------------- 自动剪口播气口（四十四轮）
 
@@ -539,6 +541,12 @@ class StudioVideoFlowMixin:
         self._video_effects_control_committed()
 
     def _refresh_video_transform_panel(self) -> None:
+        if getattr(self,"_transition_defaults_project",None) is not self.project:
+            self._transition_defaults_project=self.project
+            for media,fallback in (("video",500),("audio",300)):
+                spin=getattr(self,"default_"+media+"_transition_duration",None)
+                if spin is not None:
+                    spin.setValue(int(self.project.studio_state.get("default_"+media+"_transition_ms",fallback)) if self.project else fallback)
         if not hasattr(self, "video_transform_controls"):
             return
         track, clip = self._selected_video_clip()
@@ -1354,6 +1362,8 @@ class StudioVideoFlowMixin:
             primary_video_track_id,
         )
 
+        from .studio_transitions import transition_windows, transition_gain
+        windows = transition_windows(project, "video")
         primary_id = primary_video_track_id(project)
         layers: list[dict[str, object]] = []
         for track, clip in active_video_clips(project, timeline_ms):
@@ -1396,7 +1406,7 @@ class StudioVideoFlowMixin:
                     asset=asset,
                     force=False,
                 )
-            if primary_route:
+            if primary_route and (track.id,clip.id) not in windows:
                 mapped = timeline_to_source(sequence_of(project), int(timeline_ms))
                 if mapped is not None:
                     source_ms = mapped.source_ms
@@ -1404,6 +1414,9 @@ class StudioVideoFlowMixin:
             transform.update(
                 self._video_transform_preview_overrides.get(clip.id, {})
             )
+            envelopes = windows.get((track.id,clip.id),windows.get(clip.id, {})).get("envelopes", [])
+            transition_active = any(e["start_ms"] <= timeline_ms < e["end_ms"] for e in envelopes)
+            transform["opacity"] = float(transform.get("opacity", 1.)) * transition_gain(envelopes, timeline_ms)
             effects = dict(getattr(clip, "effects", {}) or {})
             effects.update(self._video_effects_preview_overrides.get(clip.id, {}))
             layers.append({
@@ -1426,6 +1439,7 @@ class StudioVideoFlowMixin:
                 "primary_media": bool(primary_route),
                 "transform": transform,
                 "effects": effects,
+                "transition_active": transition_active,
                 "audio_enabled": bool(clip.audio_enabled),
                 "track_muted": bool(track.muted),
             })

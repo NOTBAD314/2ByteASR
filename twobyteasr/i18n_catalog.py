@@ -3254,3 +3254,48 @@ STRINGS.update({
     '{value0}候选 {value1} · 保留其他方向': ('{value0}: candidate {value1} · Other directions preserved', '{value0}：候補{value1} · 他の方向性は保持'),
     '{value0}；已应用主题保留': ('{value0}; the applied theme is preserved', '{value0}。適用済みテーマは保持されます'),
 })
+
+
+# 2026-10-04 independent timeline selection and saved clip transitions.
+STRINGS.update({
+    '轨道向前选择': ('Track Select Forward', 'トラックの前方選択'),
+    '轨道向前选择 (A) · Shift 单轨': ('Track Select Forward (A) · Shift: one track', 'トラックの前方選択 (A) · Shift: 単一トラック'),
+    '应用默认视频转场': ('Apply Default Video Transition', 'デフォルトの映像トランジションを適用'),
+    '应用默认音频转场': ('Apply Default Audio Transition', 'デフォルトの音声トランジションを適用'),
+    '转场 · Ctrl+D 视频 / Ctrl+Shift+D 音频': ('Transitions · Ctrl+D video / Ctrl+Shift+D audio', 'トランジション · Ctrl+D 映像 / Ctrl+Shift+D 音声'),
+    '已选 {count} 个片段': ('{count} clips selected', '{count} 個のクリップを選択'),
+    '转场': ('Transition', 'トランジション'),
+    '交叉溶解': ('Cross Dissolve', 'クロスディゾルブ'),
+    '恒定功率交叉淡化': ('Constant Power Crossfade', 'コンスタントパワークロスフェード'),
+    '接缝': ('Cut', '編集点'),
+    '淡入': ('Fade In', 'フェードイン'),
+    '淡出': ('Fade Out', 'フェードアウト'),
+    '作用端': ('Edge', '対象の端'),
+    '持续时间': ('Duration', '長さ'),
+    '默认转场时长': ('Default Transition Duration', 'デフォルトのトランジション長'),
+    '应用默认转场': ('Apply Default Transition', 'デフォルトのトランジションを適用'),
+    '应用视频转场': ('Apply Video Transition', '映像トランジションを適用'),
+    '应用音频转场': ('Apply Audio Transition', '音声トランジションを適用'),
+    '调整转场时长': ('Change Transition Duration', 'トランジションの長さを変更'),
+    '删除转场': ('Delete Transition', 'トランジションを削除'),
+    '已应用 {count} 个转场': ('Applied {count} transitions', '{count} 個のトランジションを適用'),
+    '请选择一个片段，再指定淡入或淡出': ('Select one clip, then choose Fade In or Fade Out.', 'クリップを一つ選択してからフェードインまたはフェードアウトを指定してください'),
+    '请选择接缝或在目标轨剪辑点放置播放头': ('Select an edge or place the playhead exactly at a cut on the target track.', '端を選択するか、対象トラックの編集点に再生ヘッドを合わせてください'),
+    '请选择同轨相邻片段的接缝': ('Select a cut between adjacent clips on one track.', '同じトラック上の隣接クリップの編集点を選択してください'),
+    '接缝素材余量不足，请选择片段边缘淡入或淡出': ('Not enough source handles at this cut. Select a clip edge for Fade In or Fade Out.', '編集点の素材余裕が不足しています。クリップの端でフェードインまたはフェードアウトを選択してください'),
+    '转场关联片段已不存在': ('A clip referenced by this transition no longer exists.', 'トランジションが参照するクリップが存在しません'),
+    '转场仅适用于视频或音频': ('Transitions apply to video or audio clips.', 'トランジションは映像または音声クリップに適用できます'),
+    '目标轨道已锁定或不存在': ('The target track is locked or missing.', '対象トラックがロックされているか存在しません'),
+    '请选择片段首端或尾端': ('Select the start or end of a clip.', 'クリップの開始端または終了端を選択してください'),
+    '没有可移动的未锁定片段': ('No unlocked clips can be moved.', '移動できる未ロックのクリップがありません'),
+    '移动选中片段': ('Move Selected Clips', '選択したクリップを移動'),
+    '删除选中片段': ('Delete Selected Clips', '選択したクリップを削除'),
+    '跟随波纹编辑': ('Follow Ripple Edits', 'リップル編集に追従'),
+    '已闭合空白，参与波纹的轨道与字幕已同步': ('Gap closed; participating tracks and captions are synchronized.', '空白を閉じ、リップル対象トラックと字幕を同期しました'),
+    '新增快捷键与已有自定义绑定冲突，已保留原绑定；请在快捷键设置中改绑': ('New shortcuts conflict with existing custom bindings. Existing bindings were kept; assign the new commands in Shortcut Settings.', '新しいショートカットが既存のカスタム設定と競合しています。既存の設定は維持しました。ショートカット設定で新しいコマンドを割り当ててください'),
+})
+
+STRINGS.update({
+    '轨道向前选择 ({key}) · Shift 单轨': ('Track Select Forward ({key}) · Shift: one track', 'トラックの前方選択 ({key}) · Shift: 単一トラック'),
+    '未绑定': ('Unassigned', '未割り当て'),
+})

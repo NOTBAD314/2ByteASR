@@ -715,3 +715,16 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 `studio_clip_edit.ripple_ranges_command` 对合并后的半开范围从后向前应用；Q/W 从有效可编辑目标视频片段解析一个范围，同一范围应用于参与的未锁视频、关联音频和字幕，每次仅一个编辑事务。普通 Delete 保留独立字幕。字幕默认跟随，自己的 `locked_speakers` 或 `caption_ripple_disabled_speakers` 才能跳过，并显示简短状态；输出隐藏不构成编辑锁。ClipEditCommand 的快照包括媒体图、字幕、时间域与修改过的 studio_state 数据，undo/redo 和 autosave 同步恢复；关联 A 按 clip 实例同步几何，转场 reconciliation 在 finalization 后处理悬空与新接缝。
 
 独立字幕预览使用现有 CaptionScene 的工程时钟单一 bitmap 前景，包括冷打开的第一条普通字幕。原生 ASS 事件不承载独立字幕，因为 mpv 当前源时钟不能唯一表示同源多实例或被关闭的 V1；失败恢复也不退回该源时钟。字幕导出直接消费规范工程时间，与保存和重开保持一致。源码正常入口私有桌面验收 `caption-source-r3` 已通过 36 项：真实 Q/W、linked A2、整事务 undo/redo、精确重复数字、自身锁提示、保存冷重开、mpv 字面截图、SRT 合并/分轨和实际用户工程副本迁移；source archive/原 ASR/身份与原副本 SHA 保持。冻结 EXE 的同场景验收由本轮总计划继续记录。
+
+
+## 2026-10-04 持久多选、A 工具与保存式转场
+
+`studio_selection.ClipSelection` 同时记录视频、实际音频 clip 实例和独立字幕 cue 的稳定 ID 集合。框选期间与松开后使用同一几何命中结果，实体边界采用实色描边与半透明填充；窄对象高亮有效宽度至少 2 个逻辑像素，不扩大实际时间命中范围。A 工具按当前对象起点/空白点击位置选择跨越该时刻及其右侧全部未锁定对象，包括离屏项；Shift 只选当前轨。输出隐藏、静音不等于编辑锁；链接 AV 移动/取消选择是同一可编辑单元，拖动开始时同步显示需要移动的关联对象。跨轨组移动保留同一个 delta，沿用碰撞、时间下界和 ClipEditCommand 单事务撤销；不会对每个成员另开一次波纹剪切。工程切换清除临时选择，不改识别或工程 schema。
+
+`studio_state['clip_transitions']` 保存列表，每项有 `id/media/track_id/left_clip_id/right_clip_id/edge/duration_ms/start_ms/end_ms/type`，音频另留关联 video ID 以便 Razor 后重连。媒体分为 video/audio，edge 为 seam/in/out；重复应用同一接缝更新原 ID，删除只删该对象。`default_video_transition_ms/default_audio_transition_ms` 为已有 studio_state 中的可保存设置，默认 500/300ms。接缝只接受同轨相邻片段，时长受两端片段及源素材 handles 约束；余量不足明确提示改用片段首尾淡入/淡出，不移动下游片段或字幕。片段 split/move/delete/Q/W 后在统一 finalization 内 reconcile 端点后代、重新计算范围并移除悬空引用。
+
+`studio_transitions.transition_windows` 的权威索引为 `(track_id, clip_id)`，仅全媒体图唯一 ID 才提供旧 clip_id alias；输出几何临时扩展素材 handles，工程片段边界不被修改。预览 active layers 和视频 export 同按工程时间调用 `transition_gain`，与已有 opacity 相乘。交叉溶解将 outgoing 保持为 SourceOver 底层、incoming 线性渐入；单端淡出/淡入使用同曲线，转场时原生底层加入 raster composition。带视频转场的输出禁止 direct passthrough，实际导出由生产 compositor 渲染；无转场普通重叠仍保留旧 topmost clip 规则。音频 equal-power 两侧逐样本 sin/cos 包络由 audio graph 共用同窗口，遵守实际 contributor 路由。
+
+A、Ctrl+D、Ctrl+Shift+D 进入现有快捷键设置。已明确清空的绑定保持清空；新默认与旧用户自定义键冲突时保留旧绑定，新命令待改绑并提示。编辑器、搜索和 IME preedit 不分发时间轴命令。工具栏按编辑/播放/视图三个组的真实 sizeHint 换行，保留完整时间码、速度、声音诊断和视图控件命中区域。
+
+正常 source 入口私有桌面验收以 `verify_selection_transitions_workflow.py` 驱动真实鼠标/键盘、原生 HWND 截图、mpv 实际画面、生产最终 MP4 解码采样及保存重开。HiDPI r4 40 项通过：实际 DPR 3.0625 工具栏零几何重叠，约 2.097px 字幕高亮 2px，A 包含 3 video + 3 audio + 4 cue。16 次真实拖拽反馈 input-to-paint p95/max 64.21/76.29ms；15 次绘制更新间隔 p95/max 124.20/127.48ms，包含 50ms 审计节拍，不能据此声称所有工程的帧率。冻结入口、三语实际控件与最终交付证据继续记录于本轮计划。

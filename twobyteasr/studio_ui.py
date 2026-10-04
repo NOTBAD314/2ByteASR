@@ -806,7 +806,7 @@ class SubtitleStudioPage(
         except (OSError, ValueError, TypeError):
             values = {}
         loaded = {
-            command_id: str(values.get(command_id) or default)
+            command_id: str(values[command_id]) if command_id in values else default
             for command_id, (_label, default) in STUDIO_COMMANDS.items()
         }
         # 2026-09-03：合并工具默认键 M→B（用户指定，B 与 V/C 相邻）。设置对话框
@@ -820,6 +820,17 @@ class SubtitleStudioPage(
             loaded["reasr_review"] = STUDIO_COMMANDS["reasr_review"][1]
         if loaded.get("toggle_review", "").strip().upper() == "SHIFT+R":
             loaded["toggle_review"] = STUDIO_COMMANDS["toggle_review"][1]
+        # New defaults never steal an existing custom binding. Leave the new
+        # command unbound and make the conflict visible in shortcut settings.
+        conflicts=[]
+        for command in ('track_forward_tool','video_transition','audio_transition'):
+            if command in values:continue
+            key=QKeySequence(loaded[command]).toString(QKeySequence.PortableText)
+            owners=[name for name,value in loaded.items() if name!=command and name in values
+                    and QKeySequence(value).toString(QKeySequence.PortableText)==key]
+            if owners:
+                loaded[command]='';conflicts.append(command)
+        self._new_shortcut_conflicts=conflicts
         return loaded
 
     def _studio_trace(self, event: str, **fields: object) -> None:
@@ -930,6 +941,9 @@ class SubtitleStudioPage(
         self._command_callbacks = {
             "play_pause": self._toggle_playback,
             "selection_tool": lambda: self._set_timeline_tool("selection"),
+            "track_forward_tool": lambda: self._set_timeline_tool("track_forward"),
+            "video_transition": lambda: self._apply_default_transition("video"),
+            "audio_transition": lambda: self._apply_default_transition("audio"),
             "razor_tool": lambda: self._set_timeline_tool("razor"),
             "split_at_playhead": self._split_video_at_playhead,
             "merge_tool": lambda: self._set_timeline_tool("merge"),
@@ -967,6 +981,11 @@ class SubtitleStudioPage(
             "add_subtitle": self._add_subtitle_at_playhead,
             "track_gain": self._show_track_gain,
         }
+        if getattr(self,'_new_shortcut_conflicts',None):
+            bind_text(self.save_state,'新增快捷键与已有自定义绑定冲突，已保留原绑定；请在快捷键设置中改绑')
+        if hasattr(self,'track_forward_tool_button'):
+            binding=self._shortcut_values.get('track_forward_tool','')
+            bind_text(self.track_forward_tool_button,'轨道向前选择 ({key}) · Shift 单轨',property='toolTip',key=binding or tr('未绑定'))
         self._shortcut_lookup.clear()
         for command_id in self._command_callbacks:
             sequence = self._shortcut_values.get(command_id, "")
@@ -1016,6 +1035,7 @@ class SubtitleStudioPage(
         QEvent.Type.MouseButtonDblClick,
         QEvent.Type.MouseButtonPress,
         QEvent.Type.InputMethodQuery,
+        QEvent.Type.InputMethod,
         QEvent.Type.ShortcutOverride,
         QEvent.Type.KeyPress,
         QEvent.Type.Wheel,
@@ -1031,6 +1051,9 @@ class SubtitleStudioPage(
 
     def eventFilter(self, watched, event) -> bool:
         event_type = event.type()
+        if event_type == QEvent.Type.InputMethod:
+            self._studio_ime_composing=bool(event.preeditString())
+            return False
         scroll = getattr(self, 'project_library_scroll', None)
         if scroll is not None and watched is scroll.viewport() and event_type == QEvent.Type.Resize:
             if self.project is None and hasattr(self, '_hub_card_widgets'):
@@ -1228,6 +1251,8 @@ class SubtitleStudioPage(
         self._performance_dialog.activateWindow()
 
     def _dispatch_shortcut_sequence(self, sequence: str) -> bool:
+        if self._editing_has_focus() or getattr(self,"_studio_ime_composing",False):
+            return False
         if sequence.casefold() == "ctrl+shift+p":
             self._show_performance_panel()
             return True
@@ -1937,10 +1962,11 @@ class SubtitleStudioPage(
         return self.cue_controller.nudge(delta)
 
     def _set_timeline_tool(self, mode: str) -> None:
-        mode = mode if mode in {"razor", "merge"} else "selection"
+        mode = mode if mode in {"razor", "merge", "track_forward"} else "selection"
         self.timeline.set_tool_mode(mode)
         self.selection_tool_button.setChecked(mode == "selection")
         self.razor_tool_button.setChecked(mode == "razor")
+        self.track_forward_tool_button.setChecked(mode == "track_forward")
         merge_button = getattr(self, "merge_tool_button", None)
         if merge_button is not None:
             merge_button.setChecked(mode == "merge")
@@ -1985,7 +2011,30 @@ class SubtitleStudioPage(
     def _merge_next(self) -> None:
         return self.cue_controller.merge_next()
 
+    def _apply_default_transition(self,media):
+        from .studio_transition_ui import apply_default
+        apply_default(self,media)
+
+    def _move_selected_clip_group(self,selection,delta):
+        from .studio_selection import move_selection_command
+        try:command=move_selection_command(self.project,selection,delta,page=self,locked_speakers=self.timeline.locked_speakers)
+        except (ValueError,KeyError) as exc:
+            self.save_state.setText(tr(str(exc)));return
+        self.undo_stack.push(command)
+
     def _delete_current(self) -> None:
+        if self._editing_has_focus():return
+        from .studio_transition_ui import delete_selected
+        if delete_selected(self):return
+        if self.timeline._unified_selection and self.timeline.clip_selection().count:
+            from .studio_selection import delete_selection_command
+            try:command=delete_selection_command(self.project,self.timeline.clip_selection(),page=self,locked_speakers=self.timeline.locked_speakers)
+            except (ValueError,KeyError) as exc:
+                self.save_state.setText(tr(str(exc)));return
+            self.undo_stack.push(command)
+            from .studio_selection import ClipSelection
+            self.timeline._publish_clip_selection(ClipSelection())
+            return
         from .studio_track_delete import delete_current
         return delete_current(self)
 

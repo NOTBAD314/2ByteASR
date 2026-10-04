@@ -840,14 +840,22 @@ class StudioWorkspaceBuilder:
             'fa5s.closed-captioning', '新建字幕轨 · 按 T 在此轨添加字幕', lambda: add_subtitle_track(page))
         timeline_toolbar.addWidget(page.add_subtitle_track_button)
         page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
+        page.track_forward_tool_button = page._tool_button("fa5s.arrow-right", "轨道向前选择 (A) · Shift 单轨", lambda: page._set_timeline_tool("track_forward"))
         page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)——按住拖动选切分点，松开切开", lambda: page._set_timeline_tool("razor"))
         # 2026-09-03（用户需求重做）：合并工具点选字幕后按住向左/右拖动即定向
         # 合并；再点击另一条字幕则两点配对。不再拿播放头处的旧选中当合并对象。
         page.merge_tool_button = page._tool_button("fa5s.link", "合并工具 (B)——点选字幕后拖动方向合并", lambda: page._set_timeline_tool("merge"))
-        for button in (page.selection_tool_button, page.razor_tool_button, page.merge_tool_button):
+        for button in (page.selection_tool_button, page.track_forward_tool_button, page.razor_tool_button, page.merge_tool_button):
             button.setCheckable(True)
             timeline_toolbar.addWidget(button)
         page.selection_tool_button.setChecked(True)
+        from .studio_transition_ui import menu as transition_menu
+        transition_button=page._tool_button('fa5s.adjust','转场 · Ctrl+D 视频 / Ctrl+Shift+D 音频',lambda:None)
+        transition_button.setPopupMode(QToolButton.InstantPopup)
+        transition_button.setMenu(transition_menu(page))
+        timeline_toolbar.addWidget(transition_button)
+        page.clip_selection_count=QLabel('')
+        timeline_toolbar.addWidget(page.clip_selection_count)
         timeline_toolbar.addWidget(page._toolbar_divider())
         timeline_toolbar.addWidget(page._tool_button("fa5s.cut", "拆分当前字幕 (Ctrl+Shift+S)", page._split_current))
         timeline_toolbar.addWidget(page._tool_button("fa5s.link", "与下一条合并 (Ctrl+Shift+M)", page._merge_next))
@@ -866,7 +874,8 @@ class StudioWorkspaceBuilder:
         for button in (page.ai_optimize_button, page.reasr_button, page.cue_more_button):
             timeline_toolbar.addWidget(button)
         timeline_toolbar.addWidget(page._toolbar_divider())
-        timeline_toolbar.addWidget(page._tool_button("fa5s.step-backward", "上一帧 (Left)", lambda: page._frame_step(True)))
+        transport_start = page._tool_button("fa5s.step-backward", "上一帧 (Left)", lambda: page._frame_step(True))
+        timeline_toolbar.addWidget(transport_start)
         page.play_button = page._tool_button("fa5s.play", "播放或暂停 (Space)", page._toggle_playback)
         timeline_toolbar.addWidget(page.play_button)
         timeline_toolbar.addWidget(page._tool_button("fa5s.step-forward", "下一帧 (Right)", lambda: page._frame_step(False)))
@@ -906,7 +915,8 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page.volume_slider)
         timeline_toolbar.addStretch(1)
         timeline_toolbar.addWidget(page._toolbar_divider())
-        timeline_toolbar.addWidget(page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25)))
+        view_start = page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25))
+        timeline_toolbar.addWidget(view_start)
         timeline_toolbar.addWidget(page._tool_button("fa5s.search-plus", "放大时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(0.8)))
         fit_button = QPushButton("适应窗口")
         fit_button.setObjectName("studioButton")
@@ -985,13 +995,20 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.setSpacing(4)
         page.waveform_toggle.setText('波形')
         page.follow_playhead_toggle.setText('跟随')
+        from .studio_toolbar_layout import install_command_groups
+        install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start)
         page.timeline = WaveformTimeline()
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging
         )
         page.timeline.cue_selected.connect(page._timeline_cue_clicked)
         page.timeline.subtitle_visibility_changed.connect(page._subtitle_visibility_changed)
+        page.timeline.subtitle_lock_changed.connect(page._schedule_autosave)
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
+        page.timeline.group_move_committed.connect(page._move_selected_clip_group)
+        page.timeline.selection_count_changed.connect(lambda n:bind_text(page.clip_selection_count,'已选 {count} 个片段',count=n) if n else page.clip_selection_count.clear())
+        from .studio_transition_ui import show_properties
+        page.timeline.transition_selected.connect(lambda key:show_properties(page,key))
         from .timeline_scrub import TimelineScrub
         page._timeline_scrub = TimelineScrub(page)
         page.timeline.seek_requested.connect(page._timeline_scrub.request)
@@ -1580,6 +1597,8 @@ class StudioWorkspaceBuilder:
         page.video_transform_selection_label.setObjectName("videoSelectionSummary")
         page.video_transform_selection_label.setWordWrap(True)
         layout.addWidget(page.video_transform_selection_label)
+        from .studio_transition_ui import create_inspector
+        create_inspector(page,layout)
 
         motion_box = QGroupBox("运动")
         motion_box.setObjectName("videoInspectorSection")

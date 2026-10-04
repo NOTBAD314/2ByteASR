@@ -58,8 +58,7 @@ class StudioCueController:
         visibility = getattr(page, '_subtitle_track_visibility', {})
         def eligible(cue):
             return (cue.id in runtime.cue_by_id and cue.end_ms > cue.start_ms
-                    and cue.speaker_id not in hidden and cue.speaker_id not in locked
-                    and visibility.get(cue.speaker_id, True))
+                    and cue.speaker_id not in locked)
         header = getattr(timeline, 'selected_track_header', None)
         speaker = (header[1] if header and header[0] == 'subtitle'
                    else self.session.preferred_subtitle_speaker)
@@ -91,6 +90,8 @@ class StudioCueController:
     def _mirror_clock_selection(self, cue_id: str) -> None:
         """Lightweight selection only: no editor hydration, focus, seek or dirty state."""
         page = self.page
+        if getattr(page.timeline,"_unified_selection",False) and page.timeline.clip_selection().count:
+            return
         self.session.selected_cue_id = cue_id
         page._manual_selection_hold = False
         scope = SelectionScope.explicit((cue_id,), cue_id) if cue_id else SelectionScope.empty()
@@ -361,6 +362,10 @@ class StudioCueController:
         if getattr(page, '_canvas_editor', None) is not None:
             hydrate = False
         previous_id = self.session.selected_cue_id
+        if hasattr(page,"timeline"):
+            page.timeline._unified_selection=False
+            page.timeline.selected_audio_clip_ids.clear()
+            page.timeline.selection_count_changed.emit(0)
         cue_id = str(cue_id or "")
         if not cue_id:
             page._manual_selection_hold = False
