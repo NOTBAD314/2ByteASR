@@ -1,5 +1,12 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-04，瓦罗兰特人名与重叠短发言，部分闭环）：有界S0pp安全准入已修，用户确认的Zhe/S0pp进入独立32cue副本，人工保护与原31段ASR证据分列。源码正常Studio入口93项原生检查通过、GUI退出0、provider调用0；10/12/12.45/13.7秒实际mpv合成图及HWND图、已有双cue显示、保存重开、合并及四轨SRT文本一致。副本新增cue/时间/说话人变更均0，尚未补回缺失第二声部；冻结候选和根日常入口也各通过93项同场景检查，实际根/GUI均exit0（重复覆盖不累加）。见[源码验收](../tmp/valorant-overlap-20261004/studio-source-r3/result.json)、[副本准备](../tmp/valorant-overlap-20261004/corrected-copy-prep-r1/preparation-receipt.json)。
+
+最早缺口在原MOSS主骨架：10秒无第二声部独立行，12秒原区间串行；host_filter未删标签，桌面32条与工程一致。5种本地ASR完成35个短窗/分离输入，另2个无文字提示的MOSS声学参考拼接，共37个ASR输入job；Nemotron对实际56.2133125秒统一音频完成一次独立活动推理。12秒双匿名通道在≥.5连续11.52–12.53秒、≥.75连续11.69–12.51秒，与新MOSS窄窗.93秒重叠相互支持，但文字及原身份归属未可靠建立；10秒未可靠检出原S03参考关联通道，此结果不证明用户描述女性声音不存在。“对/哇”不作为补回第二声部采纳，未猜写字幕。原音/模型/用户数据保持，活动计划仍active，缺失重叠恢复未完成。见[逐阶段保全](../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)、[最终证据](../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.md)、[活动计划](exec-plans/active/2026-10-04-valorant-overlap-and-names.md)。
+
+日常已提升0.5.0/local-valorant-overlap-review-20261004，SourceSHA ff1e449113d8d2397e2ca1b7cc1b7bf6ba3d8bd6419f93bde85302f8b6ac2aa8、EXE SHA 8fef1c74c356844d2001ba4aa747c61344c2c00d1823a3d619ef4e65e4052d37；BuildTruth 1004输入/987原文件/519编译模块零差异。新日常17283文件/1945516263bytes提升前后SHA相同；完整旧包17330文件保留在releases/local-valorant-overlap-20261004/previous-daily/2ByteASR。原桌面4SRT、原工程及3报告共8份逐SHA保持，未覆盖用户库/配置；交付请打开[新校正副本与五SRT](../releases/local-valorant-overlap-20261004/README.zh-CN.md)。97项相关回归通过，既有grouped子缓存失败在精确before同样复现，未宣称全套绿。真实37个本地ASR输入与一次Nemotron活动推理不等于文本API或联网搜索；本轮文本供应商调用0，短ID实际原提案只离线回放。限定安全门与实际native验收已提交1ea65780；缺失两段原文仍未可靠恢复，计划保持active。
+
+
 当前任务（2026-10-04，瓦罗兰特全部31条重核验）：复用保全31段与现有DeepSeek/deepseek-v4-pro，两次真实HTTP200/SSE逐条checked_ids覆盖31、0fallback；5条选手名重新采纳，用户整句确认segment8为“S0pp还在往里走”，另按官网/实际回放标志/FireRed修正万事达卡及同场FUT/JDG大小写。最终独立32cue副本修正9cue＝AI5＋human1＋公开专名审阅3（8段）；两处模型安全拒绝原receipt保持，公开编辑不算模型采纳或听音。14公开来源与1实际帧检查独立于原生unsupported_search31/verified0；折/Zhe、回合/汇合、劣势/猎手等仍待原音。本轮无新ASR、供应商切换、全局so别名或源码修改。
 
 实际根日常入口32项原生检查通过，人工4cue保护、预览/取消/过期/一次撤销重做、保存重开、合并及四轨SRT解析与精确文本一致；root与GUI exit0。31→32原文owner/span逐项验证、结构/schema/原ASR保持，9cue字戳为派生映射；模型原完整SSE/答案已按内容SHA纠正并行采集编号关联，原回执不改。原11工程/报告/SRT、当前用户词库/配置/加密凭据及日常EXE保持；日常仍local-completion-centered-20261004/SourceSHAd4e3b6b5…f508/EXE337030dc…ad83，不重建Setup或远端发布。计划里程碑718545b1；[工程/五SRT/逐条表与证据](../releases/local-valorant-all31-20261004/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。下方仅查选手/比赛与So未知的前轮范围由本条更新。

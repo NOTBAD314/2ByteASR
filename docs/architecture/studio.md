@@ -1,5 +1,12 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+### 2026-10-04 实际工程重叠与短 ID 复核
+
+任务副本保留原 31 段 ASR 与完整 32 cue 时间轴，人工本片确认的 Zhe、S0pp 及公开资料支持的队名/品牌修改带独立来源边车；没有新增缺失台词。普通中文“折”不做全局替换，完整单字分词音译仅作为弱候选保留待检查。短 Latin ID 的模型补丁只有在同 cue 有界 MOSS 完整名字和至少两条邻段重复同 ID 支持时才可采用；若删除名字后的“了”，必须与仅规范 ID 后的 MOSS 全句相同。跨说话人主稿保护与 USER_EDIT 保护继续生效。
+
+正常 Studio 入口的 opt-in `overlap-review-real` 验收只读取外部 data plan 与任务副本，QTest 输入 10/12/12.45/13.7 秒，检查实际 mpv 时刻和活跃集合分别为 6、7、7+8、8+9，重叠场景核对每条 rendered ID 与真实合成截图；使用 HWND PrintWindow 和 mpv window 截图保留像素，不依赖私有 desktop 的 WGC。随后实际保存、重开、验证原 ASR/人工文本不变，并通过生产导出器核验合并与四份分轨 SRT。源码 r3 已通过 93 项检查和正常 GUI 退出；冻结候选和根日常入口分别也通过93项检查，各自正常GUI退出；根入口另保存启动器与实际GUI的独立exit0。
+
+
 2026-10-04 31→32真实副本验收：按original_text精确owner/span将31段结果映射32cue（segment12拆两cue），邻接evidence_refs不作文字归属。任务人工/公开编辑先用既有BatchReplaceTextCommand词映射＋SetCueFieldsCommand(USER_EDIT、无learning observer)组成独立撤销宏，来源sidecar区分human/agent；实际正常日常入口再仅回放5个实测AI采纳补丁，4个既有人工文字不被无编辑原稿覆盖。32项原生检查和完整32cue/五SRT只读核对通过，schema/时间/说话人/原ASR保持，9cue词戳为派生；无需新32cue调用、生产代码或工程契约变更。见[完成计划](../exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。
 
 

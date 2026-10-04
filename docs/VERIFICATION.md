@@ -1,5 +1,16 @@
 # 验证方法与测试约定
 
+## 2026-10-04 实际 32 cue 重叠、保存与分轨导出
+
+`scripts/verify_overlap_review_real.py --plan <tmp/review-plan.json> --output <全新tmp目录> [--exe <候选或日常dist绝对路径>]` 使用正常 source/EXE、隐藏私有 Windows desktop 和隔离用户数据。输入是已保全原 31 段 ASR 的实际工程副本与媒体 SHA，不构造 cue、不调用模型/ASR、不宣称缺失台词恢复。QTest 精确输入 10000/12000/12450/13700ms；实际时间、active IDs、重叠 rendered IDs、mpv 合成字幕 PNG 与 HWND PrintWindow 均保留。保存后重开要重新进入暂停，再精确 seek；可选 mpv 属性不可用仅记诊断，不放宽媒体时刻或字幕门。
+
+源码 r3 为 93 项通过、32 cue/原 31 ASR/6 USER_EDIT 文本保持、5 份生产 SRT 解析与逐文本投影通过、provider 0/外网 0、GUI 正常退出。候选包和日常 dist 使用同一个已审计划分别运行；各自必须 `passed`、`gui_shutdown` 和实际 GUI exit 0。
+
+根 `2ByteASR.exe` 会先退出。任务 tmp 的 `root-verifier-prep-r1/verify_daily_root.py` 包装现有 driver，保持私有 desktop 至真实 daily GUI 结束，并用实际 Windows 句柄核对 GUI 路径、PID 与退出码；`root-entry-result.json` 单列根与 GUI exit、Build Identity、EXE/receipt SHA。只看根启动器 exit 0 不能认定 GUI 通过。本轮 source r1 的可选诊断失败与 r2 重开后继续播放导致 seek 超时证据保持，不能替换成 r3 成功回执。
+
+本轮最终冻结候选studio-candidate-r1及根日常studio-root-final-r1均93门/完整退出通过，实际mpv双字幕图已直接读图。agy读图调用因未登录失败，保留输出并使用技能允许的直接图像兜底，没有宣称agy成功。BuildTruth与完整载荷SHA守恒通过；这些检查只证明现有32cue和人名校正副本显示/输出正确，缺失第二声部文字仍开放。
+
+
 ## 2026-10-04 完成页与真实规范词链
 
 本轮固定四份用户 SRT、32-cue 工程及31原始ASR处理记录于 `tmp/completion-valorant-20261003/original`。`scripts/verify_valorant_real_ai_chain.py` 仅现有角色配置、最多2 HTTP；规范词测试必须剥离别名，不能预埋错词答案。另将明确映射离线和实际响应离线重放分列。

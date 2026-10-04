@@ -1,5 +1,14 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-10-04 瓦罗兰特重叠缺失追踪（仍开放）：当前原工程1599b398保全31段/32cue。原MOSS在10秒未建立第二声部独立行，12秒11.36–12.39与12.41–13.65串行；host_filter保留四标签，桌面SRT与工程一致。生产建段沿MOSS骨架逐行建立，FireRed `best_alternate_window`及`attach_qwen_review_evidence`只给既有段附着局部候选；其context中的“对/哇”没有独立speaker/时间行。原MOSS词时间为均分派生；FireRed邻域窗口clip到MOSS边界±80ms，不能仅以其交叠证明独立同时发声。见[原始阶段证据](../../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)。
+
+MOSS/FireRed/Qwen/Whisper/SenseVoice分别对3个原混音窗和4个SepFormer流真实推理，共35个ASR输入job；另2个MOSS声学参考拼接（文字/性别/身份提示0），合计37job。原始返回、PCM SHA、连续原音与人工拼接时间域分列。新MOSS12秒窄窗有.93秒重叠，拼接复验仍出现身份合并；5模型词面不一致，ECAPA对原8参考的短流排名不稳定，没有可靠缺失台词。见[35输入对照](../../tmp/valorant-overlap-20261004/local-window-comparison-r1.json)、[37输入及活动结论](../../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.json)。
+
+Nemotron使用固定权重f667ed73/Transformers4b28d51：已有缓存5.18.0.dev0、hub1.32、tokenizers.23.1复制任务tmp三包overlay，不安装或覆盖venv；初次5.14不兼容失败保留。正确运行消费原实际56.2133125秒音频、无补尾，5620个10ms有效帧，78流式块保持speaker_cache，末213samples未评分，socket封网0尝试。12秒channel0/1≥.5连续11.52–12.53、≥.75连续11.69–12.51，支持重叠活动。两原S03参考共同dominant channel2，但10秒该通道低；channel0又同时覆盖S01/S04参考，匿名通道不能直接绑定原Sxx、性别或文字。短“对/哇”各自只有一高活动通道，未建立可靠独立身份，均未新增cue。见[活动逐帧](../../tmp/valorant-overlap-20261004/nemotron-full-r2/activity-analysis-r1.json)、[固定运行回执](../../tmp/valorant-overlap-20261004/nemotron-full-r2/nemotron-receipt.json)、[最终限制](../../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.md)。
+
+短ID准入为glossary-context-recall-v5-short-id-evidence / correction-edits-v6-short-id-evidence：模型必须向本次已发送的已确认无歧义规范词提案，同cue有完整有界MOSS名字及两条不同邻段重复ID；So了删除了后须全句精确等于仅规范ID后的MOSS原文。普通so/中文复词负例及跨speaker保护保留，单中文折→Zhe仅review_only/.50弱召回，当前两cue依用户确认进入人工保护副本。原真实DeepSeek提案经生产API解析/最终保护离线重放通过；没有新的线上成功返回声明。版本纳入已有polished键，ASR键不失效，97项回归通过。
+
+
 2026-10-04 全31条追加验证：保全31段原ASR经相同DeepSeek角色真实两次校对，外部已读公开事实通过现有load_content_context→project_context输入任务上下文，独立于provider原生搜索；native unsupported_search31保持。So→S0pp只在任务私有快照由用户确认，整句删除了单列human编辑，品牌名/队名大小写单列公开专名审阅，不改模型安全拒绝或实际用户库。5项真实AI采纳、31逐条检查与32cue派生副本分列，未做新ASR/听音/源码变更。并行审计采集的请求/答案序号按消息结构/checked IDs/SHA关联，不假设同号。见[完成计划](../exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。
 
 

@@ -1,5 +1,14 @@
 # 已知问题与技术债（活清单）
 
+## 开放：瓦罗兰特10/12秒缺失重叠发言恢复（2026-10-04）
+
+状态：`overlap-recovery unresolved`。原MOSS主骨架未保留10秒第二声部及12秒真实重叠边界；FireRed/Qwen参考附着既有段，当前未新增缺失独立发言。host_filter没有删除标签，源码正常Studio93门通过，已有双cue显示/保存重开/五份SRT一致；这不完成缺失台词恢复。
+
+5种ASR35短窗/分离输入及2个MOSS无文字提示声学拼接仍未获得稳定缺失文字和原说话人归属。Nemotron独立支持12秒同时发声（≥.5连续11.52–12.53秒），10秒未可靠检出原S03参考关联活动；匿名通道及此阴性结果不能认定真人性别或证明女性声音不存在。“对/哇”和“不抓紧”等候选均未猜写为新增第二声部。副本仍32cue，新增cue/改时间/改speaker均0，用户确认人名单独保护。
+
+下一门：缺失原文、原身份与有效时间获得可靠独立证据，随后验证工程保存重开、native同时显示及合并/分轨守恒。活动计划保持active。见[最终证据](../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.md)、[逐层追踪](../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)、[活动计划](exec-plans/active/2026-10-04-valorant-overlap-and-names.md)。
+
+
 > 维护规则：新发现的 bug/债务记到这里（或 active plan），解决后在条目上标 `[已解决 日期 证据]` 而不是直接删。
 > 分级：🔴 风险级 / 🟡 应还债 / ⚪ 待确认。
 
