@@ -1216,6 +1216,9 @@ class SubtitleStudioPage(
                 and not watched_is_editor
                 and not self._editing_has_focus()
             ):
+                if event.key() == Qt.Key.Key_Escape and self.timeline.cancel_selection_gesture():
+                    event.accept()
+                    return True
                 if self._review_mode and event.key() == Qt.Key.Key_Escape:
                     self._exit_review()
                     event.accept()
@@ -2445,6 +2448,9 @@ class SubtitleStudioPage(
         self._set_major_panel_visible("cue_list", not self.cue_list_panel.isVisible())
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key.Key_Escape and not self._editing_has_focus() and self.timeline.cancel_selection_gesture():
+            event.accept()
+            return
         if self._review_mode and event.key() == Qt.Key.Key_Escape:
             self._exit_review()
             event.accept()
