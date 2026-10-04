@@ -1,5 +1,8 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-10-04 全31条追加验证：保全31段原ASR经相同DeepSeek角色真实两次校对，外部已读公开事实通过现有load_content_context→project_context输入任务上下文，独立于provider原生搜索；native unsupported_search31保持。So→S0pp只在任务私有快照由用户确认，整句删除了单列human编辑，品牌名/队名大小写单列公开专名审阅，不改模型安全拒绝或实际用户库。5项真实AI采纳、31逐条检查与32cue派生副本分列，未做新ASR/听音/源码变更。并行审计采集的请求/答案序号按消息结构/checked IDs/SHA关联，不假设同号。见[完成计划](../exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。
+
+
 2026-10-04 完成页居中补充：CompletionSecondaryBar 将审核左组、当前词库/更多中组、返回右组分别托管；宽栏两侧等stretch，中组紧凑居中，宽度门槛取较大侧组保证不挤压。窄栏左/中/右分行，中组中心继续对齐中间主卡、返回右对齐；不改变信号/菜单/显隐/任务状态。实际源码/冻结/根入口宽窄中心delta0、正常/放大原生验收通过。外部选手/比赛公开核验与原任务逐条网络结果分开，本轮0ASR/AI，31条历史未核验状态保持。[本轮计划](../exec-plans/completed/2026-10-04-completion-center-webcheck.md)
 
 

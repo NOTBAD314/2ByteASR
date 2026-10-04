@@ -1,5 +1,10 @@
 # 项目当前状态（唯一事实源）
 
+当前任务（2026-10-04，瓦罗兰特全部31条重核验）：复用保全31段与现有DeepSeek/deepseek-v4-pro，两次真实HTTP200/SSE逐条checked_ids覆盖31、0fallback；5条选手名重新采纳，用户整句确认segment8为“S0pp还在往里走”，另按官网/实际回放标志/FireRed修正万事达卡及同场FUT/JDG大小写。最终独立32cue副本修正9cue＝AI5＋human1＋公开专名审阅3（8段）；两处模型安全拒绝原receipt保持，公开编辑不算模型采纳或听音。14公开来源与1实际帧检查独立于原生unsupported_search31/verified0；折/Zhe、回合/汇合、劣势/猎手等仍待原音。本轮无新ASR、供应商切换、全局so别名或源码修改。
+
+实际根日常入口32项原生检查通过，人工4cue保护、预览/取消/过期/一次撤销重做、保存重开、合并及四轨SRT解析与精确文本一致；root与GUI exit0。31→32原文owner/span逐项验证、结构/schema/原ASR保持，9cue字戳为派生映射；模型原完整SSE/答案已按内容SHA纠正并行采集编号关联，原回执不改。原11工程/报告/SRT、当前用户词库/配置/加密凭据及日常EXE保持；日常仍local-completion-centered-20261004/SourceSHAd4e3b6b5…f508/EXE337030dc…ad83，不重建Setup或远端发布。计划里程碑718545b1；[工程/五SRT/逐条表与证据](../releases/local-valorant-all31-20261004/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。下方仅查选手/比赛与So未知的前轮范围由本条更新。
+
+
 当前任务（2026-10-04，完成页按钮居中与公开资料）：按当前词库重新校对/更多操作组成紧凑中心组，独立左右等权区域保证与打开字幕工作台中卡中心一致；窄窗分三行、中心居中/返回右对齐。11项定向Qt测试及源码、冻结正常/放大、实际根日常入口各51项原生检查通过（相同覆盖不累加），宽/窄中心delta0；根与子GUIexit0，保全真实终态回放，无新ASR或AI请求。日常0.5.0/local-completion-centered-20261004，SourceSHAd4e3b6b5fd9946b4c20497a1843be4b3b2362823cf5f1104f879583a1fd8f508、EXE337030dc50158ccba91d4df8433b16c4f5146d103e46913b33d5df4c2581ad83；BuildTruth1002输入/985原文件/518编译模块零差异。完整上一包保留releases/local-completion-centered-20261004/previous-daily/2ByteASR，根启动器和用户数据保持；布局组件提交0bde6081，本轮准确脏基线增量与不可变源另存。
 
 公开核验按用户确认仅选手/比赛：官方B站回放确认2026-09-27 JDG对FUT及图一亚海悬城，Riot赛事/可信VLR具体比赛交叉确认A组首轮JDG0–2FUT；VLR身份确认BerLIN張柏霖/JDG/7857、s0pp Efe Tur/FUT/39357、zhe牛哲/JDG/49476，S0pp中0为数字。站点小写s0pp/zhe与用户规范S0pp/Zhe分列，后者保持；没有新增别名/用户库写入/把31条改为联网已核验，折/So原音仍未知。10直接来源/原文SHA/读取限制/未应用候选与日常原生图见[本地交付](../releases/local-completion-centered-20261004/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-04-completion-center-webcheck.md)。

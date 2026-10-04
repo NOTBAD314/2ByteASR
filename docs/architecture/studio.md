@@ -1,5 +1,8 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+2026-10-04 31→32真实副本验收：按original_text精确owner/span将31段结果映射32cue（segment12拆两cue），邻接evidence_refs不作文字归属。任务人工/公开编辑先用既有BatchReplaceTextCommand词映射＋SetCueFieldsCommand(USER_EDIT、无learning observer)组成独立撤销宏，来源sidecar区分human/agent；实际正常日常入口再仅回放5个实测AI采纳补丁，4个既有人工文字不被无编辑原稿覆盖。32项原生检查和完整32cue/五SRT只读核对通过，schema/时间/说话人/原ASR保持，9cue词戳为派生；无需新32cue调用、生产代码或工程契约变更。见[完成计划](../exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。
+
+
 2026-10-04 当前词库 AI 预览：FindReplaceDialog「应用术语库」复用 production correction API、ProviderSnapshot 与确认词安全裁决，读取 original_text/ASR evidence，独立文字 job 不重跑 ASR 或联网搜索。后台线程携固定工程副本/选择/词库/角色配置，关闭时取消并等待结束；完成和应用均检查 PreviewBinding 与当前 snapshot digest。人工改后无结果的原始稿不能作为回退覆盖编辑。一次 BatchReplaceTextCommand 同步派生词映射和 review lineage，undo/redo/save/reopen 保留；全局 RuntimeContext 互斥拥有，防止不同工程任务交错。见[ADR0082](../adr/0082-current-glossary-review-jobs.md)。
 
 
