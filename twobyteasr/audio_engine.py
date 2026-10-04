@@ -325,7 +325,9 @@ class _PcmRingDevice(QIODevice):
 
     def set_gains(self, gains):
         with self._condition:
-            self._mix_gains = np.array([gains.get(key,1.) for key in self._mix_ids],dtype=np.float32)
+            values = [gains.get(key,1.) for key in self._mix_ids] if isinstance(gains, Mapping) else list(gains)
+            if len(values) == len(self._mix_ids):
+                self._mix_gains = np.array(values,dtype=np.float32)
 
     def _mix_output(self, payload):
         spec = self._mix_spec
@@ -1094,7 +1096,9 @@ class _AudioEngineWorker(QObject):
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
             mix_layers = tuple(request.get("mix_layers") or ())
-            mix_identity = tuple((item.get("clip_id"), item.get("source_path"), item.get("playback_rate", 1.0), item.get("source_out_ms"))
+            mix_identity = tuple((item.get("track_id"), item.get("audio_track_id"), item.get("clip_id"),
+                                  item.get("audio_clip_id"), item.get("source_path"),
+                                  item.get("playback_rate", 1.0), item.get("source_out_ms"))
                                  for item in mix_layers)
             discontinuity = discontinuity or mix_identity != self._mix_identity
             self._mix_layers, self._mix_identity = mix_layers, mix_identity
@@ -1107,7 +1111,7 @@ class _AudioEngineWorker(QObject):
             if self.device is not None:
                 from .studio_track_gain import gain_amplitude
                 inputs = mix_layers or (request,)
-                self.device.set_gains({x.get('audio_track_id') or x.get('track_id',''):gain_amplitude(x.get('gain_db',0.)) for x in inputs})
+                self.device.set_gains([gain_amplitude(x.get('gain_db',0.)) for x in inputs])
             source_path = str(request.get("source_path") or "")
             audible = bool(request.get("audible", False) and source_path)
             self._paused = bool(request.get("paused", True))
@@ -1424,9 +1428,12 @@ class StudioAudioEngine(QObject):
         self._draining = False
         now = time.monotonic()
         target = int(payload.get('source_ms') or 0)
-        identity = (str(payload.get('source_path') or ''), str(payload.get('clip_id') or ''),
+        identity = (str(payload.get('source_path') or ''), str(payload.get('track_id') or ''),
+                    str(payload.get('audio_track_id') or ''), str(payload.get('clip_id') or ''),
+                    str(payload.get('audio_clip_id') or ''),
                     payload.get('source_out_ms'),
-                    tuple((item.get('clip_id'), item.get('source_out_ms'))
+                    tuple((item.get('track_id'), item.get('audio_track_id'), item.get('clip_id'),
+                           item.get('audio_clip_id'), item.get('source_out_ms'))
                           for item in payload.get('mix_layers', ())))
         effective_rate = float(payload.get('playback_rate') or 1.) * float(transport_rate)
         previous = self._last_source_request
