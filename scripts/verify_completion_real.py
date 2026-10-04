@@ -27,6 +27,8 @@ def main():
         if not source.is_file():
             parser.error('Real project and report must exist')
     output.mkdir(parents=True)
+    # PROCESS_START runs before app-level test isolation can redirect storage.
+    os.environ['TWOBYTEASR_STARTUP_TRACE'] = str(output/'startup-trace.jsonl')
     fixture = output/'retained-real-task'
     fixture.mkdir()
     project = fixture/args.project.name

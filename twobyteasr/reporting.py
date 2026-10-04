@@ -8,6 +8,8 @@ import threading
 from collections import Counter
 from pathlib import Path
 
+from .recognition_outcome import normalize_recognition_outcome
+
 
 _active_report = None
 _REPORT_LOCK = threading.RLock()
@@ -229,10 +231,13 @@ def _write_report(report):
     elapsed_seconds = float(result.get("elapsed_seconds", 0) or 0)
     audio_seconds = float(result.get("audio_seconds", 0) or 0)
     realtime_ratio = elapsed_seconds / audio_seconds if audio_seconds > 0 else 0.0
+    outcome = normalize_recognition_outcome(report)
     performance = report.get("settings", {}).get("performance", {})
     lines = [
         "2ByteASR 字幕任务报告",
         f"状态：{report['status']}",
+        f"处理结果：{outcome.status_label}",
+        *outcome.detail_lines,
         f"素材：{report['media']['name']}",
         f"开始：{report['started_at']}",
         f"结束：{report.get('finished_at', '')}",
@@ -292,64 +297,24 @@ def _write_report(report):
                 f"- {source} -> {info.get('label')} {info.get('name')} "
                 f"（相似度 {info.get('score')}，余量 {info.get('margin')}）"
             )
-    if report["status"] in {"success", "degraded_success"}:
-        correction_count = sum(
-            len(event.get("edits", []))
-            for event in report["events"]
-            if event.get("event") == "cloud_correction_applied"
-        )
-        term_started = [
-            event for event in report["events"]
-            if event.get("event") == "domain_term_search_started"
-        ]
-        term_completed = [
-            event for event in report["events"]
-            if event.get("event") == "domain_term_search_completed"
-        ]
-        term_failed = [
-            event for event in report["events"]
-            if event.get("event") == "domain_term_search_failed"
-        ]
-        term_applied = sum(
-            int(event.get("count", 0) or 0)
-            for event in report["events"]
-            if event.get("event") in {
-                "domain_term_mapping_applied",
-                "profile_term_mapping_applied",
-            }
-        )
-        verification=report.get('terminology_summary',{})
-        if verification:
-            status=verification.get('status')
-            term_status={'success':'核验成功','partial':'核验部分成功，仍有候选未核验',
-                         'failed':'核验未执行或失败，本次不更新术语','not_run':'核验未执行'}.get(status,'核验状态未知')
-            term_status+=f"；已核验 {verification.get('verified_count',0)} / {verification.get('candidate_count',0)} 条证据"
-        elif term_completed:
-            term_status = (
-                f"已检索 {term_started[-1].get('candidate_count', 0)} 条候选，"
-                f"采纳 {term_completed[-1].get('accepted_count', 0)} 组，"
-                f"实际应用 {term_applied} 处"
-            )
-        elif term_failed:
-            term_status = "联网检索失败，未自动修改专名（详情见 JSON 报告）"
-        elif (
-            report.get("settings", {}).get("content_profile", {}).get("domain_terms")
-            and "polished" in report.get("cache", {}).get("hits", [])
-        ):
-            term_status = "命中校对缓存，沿用上次已核验术语结果"
-        else:
-            term_status = "未执行或没有可检索正文"
+    if outcome.result_usable and outcome.core_status in {"completed", "partial"}:
+        correction_count = outcome.accepted_edits
+        term_status = outcome.search_label
+        if outcome.search_reason:
+            term_status += "；" + outcome.search_reason
+        if outcome.search_verified_records or outcome.search_unverified_records:
+            term_status += f"；已核验 {outcome.search_verified_records} / 未核验 {outcome.search_unverified_records} 条处理记录"
         summary=report.get('polishing_summary',{})
         if summary:
             lines.extend(['','校对结果：',
-                f"- 成功：{summary.get('success_batches',0)} 批 / {summary.get('success_cues',0)} 条字幕",
-                f"- ASR 原文回退：{summary.get('fallback_batches',0)} 批 / {summary.get('fallback_cues',0)} 条字幕",
+                f"- 成功：{summary.get('success_batches',0)} 批 / {summary.get('success_cues',0)} 条处理记录",
+                f"- ASR 原文回退：{summary.get('fallback_batches',0)} 批 / {summary.get('fallback_cues',0)} 条处理记录",
                 '- 失败分类：'+json.dumps(summary.get('failure_categories',{}),ensure_ascii=False),
-                '- 可在识别记录中重试失败项；保留已成功校对子批次缓存。'])
+                *(['- 可重试失败文字校对；保留已成功校对子批次缓存。'] if outcome.polish_retryable else [])])
         lines.extend([
             "",
             *(["降级说明：AI 校对或断句部分回退到本地，请查看待复核项和 JSON 事件。", ""]
-              if report["status"] == "degraded_success" else []),
+              if outcome.polish_status == "partial" or any(item.get("category") == "断句回退" for item in report.get("review_items", [])) else []),
             *(
                 [item.get("message", "") for item in report.get("review_summary", [])]
                 + ([""] if report.get("review_summary") else [])
@@ -362,8 +327,8 @@ def _write_report(report):
                 f"{key} {report.get('review_severity_counts', {}).get(key, 0)}"
                 for key in ("error", "warning", "review", "info", "debug")
             ),
-            f"TXT：{result.get('outputs', {}).get('txt', '')}",
-            f"SRT：{result.get('outputs', {}).get('srt', '')}",
+            *[f"{key.upper()}：{result.get('outputs', {}).get(key)}" for key in ("txt", "srt") if result.get("outputs", {}).get(key)],
+            *([f"工程：{result['outputs']['project']}"] if result.get("outputs", {}).get("project") else []),
         ])
     else:
         lines.extend(["", f"错误：{result.get('error', '')}"])

@@ -12,7 +12,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
-from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionSecondaryBar, CompletionTaskSelector
+from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionSecondaryGroup, CompletionTaskSelector
 from twobyteasr.main_ui_helpers import completion_stage_evidence, polishing_completion_details
 from twobyteasr.service import MediaResult, QueueResult, RunOptions
 from twobyteasr.ui import MainWindow, append_log_html_keep_left
@@ -57,7 +57,7 @@ def test_success_then_startup_failure_does_not_restore_previous_counts_or_direct
     shell = completion_shell
     shell._handle_result(QueueResult((MediaResult('previous.mp4', 'success', project_path=str(project_path),
         report_json_path=str(report_path), srt_path=str(srt_path)),), 1.0))
-    assert '2' in shell.result_review_summary.text()
+    assert '2 条字幕' in shell.result_summary.text()
     assert shell.open_subtitle_result_button.isEnabled()
 
     shell._handle_unexpected_error('new worker failed to start')
@@ -69,7 +69,8 @@ def test_success_then_startup_failure_does_not_restore_previous_counts_or_direct
     assert shell._last_srt_dir == ''
     assert not shell.open_subtitle_result_button.isEnabled()
     assert not shell._last_studio_project
-    assert all(not card.isEnabled() for card in shell.result_action_grid.cards)
+    assert not shell.export_result_button.isEnabled() and not shell.open_studio_result_button.isEnabled()
+    assert shell.result_return_button.isEnabled()
     assert 'new worker failed to start' in shell.result_exception_summary.text()
     assert not shell.result_files_toggle.isChecked() and not shell.result_log_toggle.isChecked()
 
@@ -90,7 +91,8 @@ def test_unavailable_result_project_keeps_actionable_reason_outside_folded_detai
     assert not shell.result_task_summary.isHidden()
     assert not shell._last_studio_project
     assert shell._last_recognition_report == str(report_path)
-    assert all(not card.isEnabled() for card in shell.result_action_grid.cards)
+    assert not shell.export_result_button.isEnabled() and not shell.open_studio_result_button.isEnabled()
+    assert shell.result_return_button.isEnabled()
     assert not shell.result_files_toggle.isChecked() and not shell.result_log_toggle.isChecked()
 
 
@@ -109,13 +111,14 @@ def test_web_failure_is_not_text_polishing_failure():
         'terminology_summary': {'status': 'failed', 'verified_count': 0,
         'unverified_count': 31, 'failure_categories': {'unsupported_search': 31}}}
     evidence = completion_stage_evidence(report)
-    assert evidence['retry_stages'] == ('terminology',)
+    assert evidence['retry_stages'] == ()
+    assert evidence['verification_incomplete']
     assert not evidence['polish_incomplete']
     assert evidence['search_unsupported']
     lines, retry = polishing_completion_details(report)
-    assert retry and '未核验 31' in '\n'.join(lines)
-    assert any('输入记录' in line and '32' in line for line in lines)
-    assert any('原任务配置与词库快照' in line for line in lines)
+    assert not retry and '31' in '\n'.join(lines)
+    assert any('处理记录 31' in line and '最终字幕 32' in line for line in lines)
+    assert any('当前通道不支持' in line for line in lines)
 
 
 @pytest.mark.parametrize('key', ['warm', 'grape', 'charcoal'])
@@ -123,19 +126,19 @@ def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
     import twobyteasr.completion_widgets as controls
     monkeypatch.setattr(controls, 'theme_key', lambda: key)
     cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
-             for title in ('导出字幕', '打开字幕工作台', '压制字幕视频')]
+             for title in ('导出字幕', '打开字幕工作台', '完成并返回主菜单')]
     grid = CompletionActionGrid(cards)
-    grid.resize(1100, 124)
+    grid.resize(1100, 190)
     grid.show()
     APP.processEvents()
     assert grid.columns == 3
     assert len({card.width() for card in cards}) <= 2
-    assert {card.height() for card in cards} == {124}
+    assert {card.height() for card in cards} == {190}
     for card in cards:
         monkeypatch.setattr(card, 'underMouse', lambda: False)
         image = card.grab().toImage()
         assert image.pixelColor(card.width()-25, card.height()-25) == QColor(theme_definition(key).accent)
-    grid.resize(700, 400)
+    grid.resize(700, 600)
     APP.processEvents()
     assert grid.columns == 1
     assert all(card.width() <= grid.width() for card in cards)
@@ -227,51 +230,69 @@ def test_task_selector_paints_middle_ellipsis_without_changing_selection():
     selector.close()
 
 
-@pytest.mark.parametrize('side_widths', [(350, 90), (90, 350)])
-def test_secondary_middle_actions_stay_under_middle_card_with_unequal_sides(side_widths):
+def test_secondary_actions_are_one_readable_group_and_wrap_when_narrow():
     page = QWidget()
     layout = QVBoxLayout(page)
-    cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
-             for title in ('导出字幕', '打开字幕工作台', '压制字幕视频')]
-    grid = CompletionActionGrid(cards)
-    layout.addWidget(grid)
-    groups = [QHBoxLayout() for _ in range(3)]
-    left, repolish, more, home = [QPushButton(title) for title in ('审核', '按当前词库重新校对…', '更多操作', '返回主菜单')]
-    left.setFixedWidth(side_widths[0])
-    home.setFixedWidth(side_widths[1])
-    repolish.setFixedWidth(220)
-    more.setFixedWidth(80)
-    groups[0].addWidget(left)
-    groups[0].addStretch(1)
-    groups[1].addWidget(repolish)
-    groups[1].addWidget(more)
-    groups[2].addStretch(1)
-    groups[2].addWidget(home)
-    bar = CompletionSecondaryBar(*groups)
+    buttons = [QPushButton(title) for title in ('开始优先审核', '按当前词库重新校对…', '更多操作')]
+    bar = CompletionSecondaryGroup(buttons)
     layout.addWidget(bar)
-    layout.addStretch(1)
-    page.resize(1320, 700)
+    page.resize(1000, 220)
     page.show()
     APP.processEvents()
-
-    def x(widget):
-        return widget.mapTo(page, QPoint()).x()
-
-    def assert_centered():
-        actual = (x(repolish) + x(more) + more.width()) / 2
-        expected = x(cards[1]) + cards[1].width() / 2
-        assert abs(actual - expected) <= 1
-        assert abs(x(home) + home.width() - x(bar) - bar.width()) <= 1
-
-    assert bar.wide and grid.columns == 3
-    assert_centered()
-    page.resize(740, 700)
+    assert all(button.height() >= 40 for button in buttons)
+    assert len({button.y() for button in buttons}) == 1
+    page.resize(240, 300)
     APP.processEvents()
-    assert not bar.wide and grid.columns == 1
-    assert_centered()
-    assert left.mapTo(page, QPoint()).y() < repolish.mapTo(page, QPoint()).y() < home.mapTo(page, QPoint()).y()
-    page.resize(1320, 700)
-    APP.processEvents()
-    assert bar.wide and grid.columns == 3
-    assert_centered()
+    assert buttons[0].y() < buttons[1].y() < buttons[2].y()
     page.close()
+
+
+def test_return_requires_saved_project_but_never_requires_srt(completion_shell, monkeypatch, tmp_path):
+    from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
+    from PySide6.QtWidgets import QMessageBox
+    project_path = tmp_path/'saved.2byteproj'
+    save_project(SubtitleProject(media=StudioMedia(path='actual.mp4', duration_ms=1000),
+        cues=[StudioCue('cue', 0, 1000, '已保存')]), project_path)
+    report_path = tmp_path/'report.json'
+    report_path.write_text(json.dumps({'status': 'success', 'result': {'cue_count': 1}}), 'utf8')
+    shell = completion_shell
+    shell._handle_result(QueueResult((MediaResult('actual.mp4', 'success', project_path=str(project_path),
+        report_json_path=str(report_path)),), 1))
+    pages = []
+    monkeypatch.setattr(shell, '_switch_page', pages.append)
+    monkeypatch.setattr(shell, '_refresh_media_summary', lambda: None)
+    monkeypatch.setattr(shell, '_resolve_glossary_binding', lambda: None)
+    shell._return_to_main_menu()
+    assert pages == [0]
+    project_path.write_text('{ broken after completion', 'utf8')
+    warnings = []
+    monkeypatch.setattr(QMessageBox, 'warning', lambda *args: warnings.append(args))
+    shell._return_to_main_menu()
+    assert pages == [0] and warnings
+    assert '尚未安全保存' in shell.result_task_summary.text()
+    assert not shell.result_task_summary.isHidden()
+
+
+def test_completion_report_path_identity_keeps_same_media_tasks_separate(completion_shell, tmp_path):
+    from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
+    tasks = []
+    for index, text in enumerate(('第一份', '第二份')):
+        path = tmp_path/f'{index}.2byteproj'
+        save_project(SubtitleProject(media=StudioMedia(path='same.mp4', duration_ms=1000),
+            cues=[StudioCue(str(index), 0, 1000, text)]), path)
+        report = tmp_path/f'{index}.json'
+        report.write_text(json.dumps({'status':'success','result':{'cue_count':1},
+            'polishing_summary':{'success_cues':index+1,'success_batches':1},
+            'terminology_summary':{'status':'disabled'}}), 'utf8')
+        tasks.append(MediaResult('same.mp4','success',project_path=str(path),report_json_path=str(report)))
+    shell = completion_shell
+    shell._handle_result(QueueResult(tuple(tasks), 2))
+    assert len(shell._completion_task_evidence) == 2
+    shell.result_task_selector.setCurrentIndex(1)
+    assert shell._last_studio_project == tasks[1].project_path
+    assert shell._last_recognition_report == tasks[1].report_json_path
+    assert tasks[1].project_path in shell.result_files.toPlainText()
+    assert tasks[0].project_path not in shell.result_files.toPlainText()
+    assert shell.result_return_button is shell.result_action_grid.cards[2]
+    assert not hasattr(shell, 'burn_subtitle_result_button')
+    assert all('压制' not in action.text() for action in shell.result_more_menu.actions())

@@ -4,7 +4,7 @@ from __future__ import annotations
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QComboBox, QGridLayout, QLayout, QPushButton,
-    QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QWidget)
+    QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QWidget, QLabel)
 
 from .i18n import current_language, translate
 from .theme_manager import theme_key
@@ -35,6 +35,51 @@ class CompletionTaskSelector(QComboBox):
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
 
 
+class CompletionFilename(QLabel):
+    """A single filename never sets the page minimum width."""
+    def set_full_name(self, name):
+        self._full_name = name
+        self.setToolTip(name)
+        self._elide()
+
+    def _elide(self):
+        self.setText(self.fontMetrics().elidedText(getattr(self, '_full_name', ''),
+            Qt.TextElideMode.ElideMiddle, max(0, self.width())))
+
+    def minimumSizeHint(self):
+        return QSize(0, self.fontMetrics().height())
+
+    def sizeHint(self):
+        return QSize(300, self.fontMetrics().height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+
+class CompletionContent(QWidget):
+    """Adapt vertical density to the actual viewport's logical space."""
+    def bind_actions(self, layout, top_stretch, cards):
+        self._action_layout = layout
+        self._top_stretch = top_stretch
+        self._action_cards = tuple(cards)
+        self._adapt_density()
+
+    def _adapt_density(self):
+        if not hasattr(self, '_action_layout'):
+            return
+        compact = self.width() >= 960 and self.height() < 650
+        height = 160 if compact else 190
+        for card in self._action_cards:
+            if card.height() != height:
+                card.setFixedHeight(height)
+        self._action_layout.setStretch(self._top_stretch, 0 if compact else 1)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._adapt_density()
+
+
 class CompletionActionCard(QPushButton):
     """A whole-card button; native keyboard and click semantics stay intact."""
 
@@ -49,7 +94,7 @@ class CompletionActionCard(QPushButton):
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setMinimumWidth(0)
-        self.setFixedHeight(124)
+        self.setFixedHeight(190)
         self.setMouseTracking(True)
         self.refresh_theme_palette()
 
@@ -63,6 +108,14 @@ class CompletionActionCard(QPushButton):
         self._theme = theme_definition(theme_key())
         self._card_icon = themed_icon(self.icon_name, "on_accent", theme=self._theme)
         self.update()
+
+    def content_rects(self):
+        compact = self.height() < 180
+        return (
+            QRectF(24, 18 if compact else 22, 28 if compact else 32, 28 if compact else 32),
+            QRectF(24, 54 if compact else 65, self.width()-48, 50 if compact else 58),
+            QRectF(24, 112 if compact else 130, self.width()-48, self.height()-(124 if compact else 143)),
+        )
 
     def paintEvent(self, event):
         theme = self._theme
@@ -79,20 +132,22 @@ class CompletionActionCard(QPushButton):
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(theme.focus), 2))
             painter.drawRoundedRect(QRectF(self.rect()).adjusted(5, 5, -5, -5), 9, 9)
-        icon_rect = self.rect().adjusted(24, 25, 0, 0)
-        icon_rect.setSize(QSize(30, 30))
+        icon_rect, title_rect, description_rect = self.content_rects()
+        icon_rect = icon_rect.toRect()
         self._card_icon.paint(painter, icon_rect, mode=self._card_icon.Mode.Normal if self.isEnabled() else self._card_icon.Mode.Disabled)
         title_font = QFont(self.font())
         title_font.setPixelSize(20)
         title_font.setWeight(QFont.Weight.Bold)
         painter.setFont(title_font)
         painter.setPen(QColor(foreground))
-        painter.drawText(self.rect().adjusted(66, 23, -20, -62), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text())
+        painter.drawText(title_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self.text())
         description_font = QFont(self.font())
         description_font.setPixelSize(13)
         painter.setFont(description_font)
         description = translate(self.description, current_language())
-        painter.drawText(self.rect().adjusted(24, 69, -20, -18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, description)
+        painter.drawText(description_rect,
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap, description)
 
 
 class CompletionActionGrid(QWidget):
@@ -123,55 +178,47 @@ class CompletionActionGrid(QWidget):
     def minimumSizeHint(self):
         # Parent scroll areas must be able to shrink us *before* resizeEvent
         # switches the grid. A three-column layout minimum would deadlock it.
-        return QSize(230, 124)
+        return QSize(230, self.grid.sizeHint().height())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._arrange(3 if self.width() >= 860 else 1)
+        self._arrange(3 if self.width() >= 960 else 1)
 
 
-class CompletionSecondaryBar(QWidget):
-    """Keep the middle actions centered independently of either side's width."""
-
-    def __init__(self, left, center, right, parent=None):
+class CompletionSecondaryGroup(QWidget):
+    """One readable group below the cards, with wrapping at narrow widths."""
+    def __init__(self, buttons, parent=None):
         super().__init__(parent)
+        self.buttons = tuple(buttons)
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(12)
+        self.grid.setSpacing(10)
         self.grid.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-        groups = []
-        for layout in (left, center, right):
-            group = QWidget(self)
-            layout.setContentsMargins(0, 0, 0, 0)
-            group.setLayout(layout)
-            groups.append(group)
-        self.left_group, self.center_group, self.right_group = groups
-        self.wide = None
-        self._arrange(False)
+        self._columns = 0
+        for button in self.buttons:
+            button.setMinimumHeight(40)
+            button.setStyleSheet('font-size:14px; padding:8px 14px;')
+        self._arrange(4)
 
-    def _arrange(self, wide):
-        if wide == self.wide:
+    def _arrange(self, columns):
+        if columns == self._columns:
             return
         while self.grid.count():
             self.grid.takeAt(0)
-        for column, stretch in enumerate((1, 0, 1)):
-            self.grid.setColumnStretch(column, stretch)
-        if wide:
-            self.grid.addWidget(self.left_group, 0, 0)
-            self.grid.addWidget(self.center_group, 0, 1, Qt.AlignmentFlag.AlignHCenter)
-            self.grid.addWidget(self.right_group, 0, 2)
-        else:
-            self.grid.addWidget(self.left_group, 0, 0, 1, 3)
-            self.grid.addWidget(self.center_group, 1, 0, 1, 3, Qt.AlignmentFlag.AlignHCenter)
-            self.grid.addWidget(self.right_group, 2, 0, 1, 3)
-        self.wide = wide
+        for index, button in enumerate(self.buttons):
+            if columns == 4:
+                self.grid.addWidget(button, 0, index+1)
+            else:
+                self.grid.addWidget(button, index, 1, 1, 4, Qt.AlignmentFlag.AlignHCenter)
+        for column in range(6):
+            self.grid.setColumnStretch(column, 1 if column in (0, 5) else 0)
+        self._columns = columns
         self.updateGeometry()
 
     def minimumSizeHint(self):
-        return QSize(0, 0)
+        return QSize(0, self.grid.minimumSize().height())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        side_width = max(self.left_group.sizeHint().width(), self.right_group.sizeHint().width())
-        required = self.center_group.sizeHint().width() + 2 * side_width + 24
-        self._arrange(self.width() >= max(1120, required))
+        required = sum(button.sizeHint().width() for button in self.buttons if not button.isHidden()) + 30
+        self._arrange(4 if self.width() >= required else 1)
