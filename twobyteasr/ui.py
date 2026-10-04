@@ -3819,6 +3819,7 @@ class MainWindow(QWidget):
                 "2ByteASR · " + translate("智能游戏字幕工作台", code)
             )
         apply_ui_language(self, code)
+        self._refresh_project_profile_combo()
         if hasattr(self, "recognition_plan"):
             self.recognition_plan.retranslate(code)
             self._refresh_asr_summary()
@@ -6479,7 +6480,7 @@ class MainWindow(QWidget):
         )
         self.project_profile_combo.blockSignals(True)
         self.project_profile_combo.clear()
-        self.project_profile_combo.addItem("自定义方案", "")
+        self.project_profile_combo.addItem(tr("自定义方案"), "")
         for profile in self.profile_store.list():
             self.project_profile_combo.addItem(profile.name, profile.id)
         index = self.project_profile_combo.findData(selected_id)

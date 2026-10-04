@@ -57,6 +57,8 @@ def start(window, output):
                 self.capture('home-'+lang+'-before-check')
                 self.check(lang+' primary Home card MOSS','MOSS' in window.recognition_plan.cards['primary'].model_label.text(), {'card':window.recognition_plan.cards['primary'].model_label.text(),'primary':window.primary_asr_backend.currentData(),'runtime':window.legacy.RUNTIME_SETTINGS['models']['primary_asr_backend'],'profile':window.current_project_profile.asr_config})
                 self.check(lang+' modified bookmark retains custom',window.current_project_profile.recognition_plan=='custom')
+                expected={'zh':'自定义方案','en':'Custom plan','ja':'カスタムプラン'}[lang]
+                self.check(lang+' custom bookmark is visibly localized',expected in window.project_profile_combo.currentText(),window.project_profile_combo.currentText())
                 self.capture('home-'+lang)
             self.choose(window.primary_asr_backend,'api');yield .25
             self.check('other recognizer respected',window._asr_values()['primary_asr_backend']=='api')

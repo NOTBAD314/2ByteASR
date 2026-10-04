@@ -3299,3 +3299,5 @@ STRINGS.update({
     '轨道向前选择 ({key}) · Shift 单轨': ('Track Select Forward ({key}) · Shift: one track', 'トラックの前方選択 ({key}) · Shift: 単一トラック'),
     '未绑定': ('Unassigned', '未割り当て'),
 })
+
+STRINGS.update({'自定义方案': ('Custom plan', 'カスタムプラン')})
