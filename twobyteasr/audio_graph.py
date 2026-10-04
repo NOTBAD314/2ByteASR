@@ -31,6 +31,8 @@ def capture_audio_graph(project):
     detached_tracks = {g.audio_track_id for g in project.av_track_groups if not g.linked}
     detached_clip_ids = {c.linked_video_clip_id for t in project.audio_tracks if t.id in detached_tracks
                          for c in t.clips if c.linked_video_clip_id}
+    from .studio_transitions import transition_windows, transition_records
+    windows = transition_windows(project, 'audio')
     layers = []
     tracks = [t for t in project.video_tracks if t.id in linked or t.id not in associated]
 
@@ -38,11 +40,15 @@ def capture_audio_graph(project):
         asset = assets.get(clip.asset_id)
         if asset is None or asset.offline or (asset.audio_metadata or {}).get('has_audio') is False:
             return
+        window = windows.get((sound.id, linked_clip.id), windows.get(linked_clip.id, {}))
+        envelopes = window.get('envelopes', []) if not window.get('track_id') or window['track_id'] == sound.id else []
+        geometry = window if envelopes else {}
         layers.append(dict(track_id=track.id,audio_track_id=linked.get(track.id,track.id),
             track_name=track.name,clip_id=clip.id,asset_id=clip.asset_id,source_path=asset.canonical_source,
             audio_clip_id=linked_clip.id,stream_index=int(getattr(linked_clip,'stream_index',0)),
-            timeline_in_ms=clip.timeline_in_ms,timeline_out_ms=clip.timeline_out_ms,
-            source_in_ms=clip.source_in_ms,source_out_ms=clip.source_out_ms,
+            timeline_in_ms=geometry.get('timeline_in_ms',clip.timeline_in_ms),timeline_out_ms=geometry.get('timeline_out_ms',clip.timeline_out_ms),
+            source_in_ms=geometry.get('source_in_ms',clip.source_in_ms),source_out_ms=geometry.get('source_out_ms',clip.source_out_ms),
+            audio_envelopes=envelopes,
             playback_rate=float(getattr(clip,'playback_rate',1.)),gain_db=track_gain_db(project,track.id) + float(getattr(linked_clip,'gain_db',0.)),
             # A linked waveform is the video's audio component, never a
             # fallback source when its owning video is disabled or has a gap.
@@ -91,9 +97,9 @@ def capture_audio_graph(project):
                 'timeline_in_ms':start,'timeline_out_ms':end})
     return {'version':1,'inputs':layers,'segments':resolved,'solo_track_ids':sorted(solos),
             'mix_order':list(dict.fromkeys(x['track_id'] for x in layers)),
-            'pitch':'preserve','preview_rate_in_graph':False}
+            'pitch':'preserve','preview_rate_in_graph':False,'clip_transitions':transition_records(project, 'audio')}
 
 
 def preview_audio_layers(graph, timeline_ms):
-    return [{**layer,'source_ms':layer['source_in_ms']+round((timeline_ms-layer['timeline_in_ms'])*layer['playback_rate'])}
+    return [{**layer,'project_ms':int(timeline_ms),'source_ms':layer['source_in_ms']+round((timeline_ms-layer['timeline_in_ms'])*layer['playback_rate'])}
             for layer in graph['segments'] if layer['timeline_in_ms']<=timeline_ms<layer['timeline_out_ms']]

@@ -140,3 +140,34 @@ def test_actual_export_gap_and_preview_share_sources(project,tmp_path,background
         ref=run_hidden_subprocess(build_audio_mix_command(FFMPEG,[{**x,'source_out_ms':3000} for x in layers]),purpose='same-source music preview PCM',capture_output=True,check=True,timeout=15)
         expected=np.frombuffer(ref.stdout,'<i2').reshape(-1,2)
         assert np.max(abs(actual[2500*48:3000*48].astype(int)-expected.astype(int)))<=1
+
+
+@pytest.mark.parametrize('rate',[1.,2.])
+def test_real_equal_power_transition_preview_export_and_seek(project,tmp_path,rate):
+    from twobyteasr.studio_project import VideoClip
+    from twobyteasr.studio_transitions import set_transition,transition_gain
+    p=project;t=p.video_tracks[1]
+    t.clips=[VideoClip('left',t.clips[0].asset_id,source_out_ms=2000,timeline_out_ms=2000),
+             VideoClip('right',p.media_pool[0].asset_id,source_in_ms=1000,source_out_ms=3000,timeline_in_ms=2000,timeline_out_ms=4000)]
+    sync_linked_av_contract(p);a=p.audio_tracks[1]
+    a.clips[0].gain_db=-6;a.clips[1].gain_db=-12
+    transition=set_transition(p,'audio',a.id,a.clips[0].id,a.clips[1].id,duration_ms=500)
+    original=copy.deepcopy(t.clips)
+    graph=capture_audio_graph(p);layers=preview_audio_layers(graph,1900)
+    assert len(layers)==2 and t.clips==original
+    assert len({x['audio_clip_id'] for x in layers})==2
+    assert all(x['audio_envelopes'] for x in layers)
+    preview=run_hidden_subprocess(build_audio_mix_command(FFMPEG,[{**x,'source_out_ms':x['source_ms']+300} for x in layers],transport_rate=rate),purpose='transition actual preview PCM',capture_output=True,check=True,timeout=15)
+    reference=np.frombuffer(preview.stdout,'<i2').reshape(-1,2)
+    assert len(reference)==round(300*48/rate)
+    if rate==1:
+        job=SimpleNamespace(start_seconds=1.9,duration_seconds=.3,video_graph={'duration_ms':4000})
+        movie=tmp_path/'transition.mkv'
+        run_hidden_subprocess([str(FFMPEG),'-v','error','-y','-f','lavfi','-i','color=s=160x90:r=10:d=0.3',*audio_mix_arguments(FFMPEG,job,graph['segments']),'-map','0:v','-c:v','ffv1','-t','0.3',str(movie)],purpose='actual transition export',check=True,timeout=15)
+        actual=run_hidden_subprocess([str(FFMPEG),'-v','error','-i',str(movie),'-vn','-ac','2','-ar','48000','-f','s16le','pipe:1'],purpose='actual transition exported samples',capture_output=True,check=True,timeout=15)
+        values=np.frombuffer(actual.stdout,'<i2').reshape(-1,2)
+        assert values.shape==reference.shape and np.max(abs(values.astype(int)-reference.astype(int)))<=2
+    assert transition_gain(layers[0]['audio_envelopes'],2000)==pytest.approx(2**-.5)
+    reopened=load_project(save_project(p,tmp_path/'transition.2byteproj'))
+    assert reopened.studio_state['clip_transitions']==p.studio_state['clip_transitions']
+    assert capture_audio_graph(reopened)['segments']==graph['segments']

@@ -46,6 +46,8 @@ def main():
     from twobyteasr.test_isolation import install
     install()
     project=prepare_fixture(root,out,gap=args.before)
+    import shutil
+    shutil.copy2(project,out/'pristine.2byteproj')
     env=os.environ.copy();env.update(TWOBYTEASR_ACCEPTANCE_SCENARIO='workflow-sustained-audio' if args.before else 'audio-output-workflow',
         TWOBYTEASR_ACCEPTANCE_DIR=str(out),TWOBYTEASR_STARTUP_PROJECT=str(project),TWOBYTEASR_AUDIO_TRACE='1',
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',TWOBYTEASR_STARTUP_OPEN_STUDIO='1',QT_QPA_PLATFORM='windows',
@@ -53,8 +55,10 @@ def main():
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
     from isolated_windows_desktop import run_on_desktop
     code=run_on_desktop(command+[str(project)],cwd=root,env=env,output=out,timeout=190)
-    print(json.dumps(dict(exit_code=code,output=str(out),before=args.before)))
-    return code
+    receipt = json.loads((out/('result.json' if args.before else 'audio-workflow-result.json')).read_text('utf8'))
+    passed = code == 0 and (receipt.get('completed') if args.before else receipt.get('passed'))
+    print(json.dumps(dict(exit_code=code,passed=bool(passed),output=str(out),before=args.before,error=receipt.get('error'))))
+    return 0 if passed else 1
 
 
 if __name__=='__main__':raise SystemExit(main())
