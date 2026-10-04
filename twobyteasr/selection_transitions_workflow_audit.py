@@ -130,6 +130,11 @@ def start(window,output):
             self.check('marquee final set equals real-time set',t.clip_selection()==moving)
             self.shot('02-marquee-persistent')
             point=QPoint(round(t._time_to_x(2300)),round(row.center().y()));before=page.undo_stack.count()
+            interactions=[];t.interaction_changed.connect(interactions.append)
+            QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point);QTest.mouseMove(t,point+QPoint(35,0));yield .1
+            self.key(Qt.Key_Escape);QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,point+QPoint(35,0));yield .1
+            self.check('real Escape cancels group drag before command dispatch and resumes resources',t._group_drag is None and interactions and interactions[-1] is False and page.undo_stack.count()==before and self.signature()==baseline)
+
             QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point);QTest.mouseMove(t,point+QPoint(45,0));QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,point+QPoint(45,0));yield .3
             changed=self.signature();delta=changed['video'][1][2]-baseline['video'][1][2]
             self.check('group drag is one undo command',page.undo_stack.count()==before+1)

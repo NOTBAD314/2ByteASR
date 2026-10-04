@@ -3954,14 +3954,22 @@ class WaveformTimeline(QWidget):
         self.setCursor(Qt.CursorShape.ArrowCursor)
         self.update()
 
+    def cancel_selection_gesture(self) -> bool:
+        busy=self._group_drag is not None or self._marquee_origin is not None
+        if not busy:return False
+        self._group_drag=None
+        if self._marquee_origin is not None and self._marquee_base is not None:
+            self._publish_clip_selection(self._marquee_base)
+        self._marquee_origin=self._marquee_rect=None
+        self.interaction_changed.emit(False)
+        self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
+        self.update()
+        return True
+
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() == Qt.Key.Key_Escape:
             self.selected_gap = None
-            self._group_drag=None
-            if self._marquee_origin is not None:
-                if self._marquee_base is not None:self._publish_clip_selection(self._marquee_base)
-                self._marquee_origin=self._marquee_rect=None
-                self.interaction_changed.emit(False)
+            self.cancel_selection_gesture()
             if self._clip_drag:
                 self._clip_drag = None
                 self._clip_scroll_timer.stop()

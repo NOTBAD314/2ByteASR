@@ -187,3 +187,18 @@ def test_toolbar_wraps_without_overlap_and_narrow_highlight(app):
 def test_normal_overlap_still_uses_topmost_without_transition():
     p=project();p.video_tracks[1].clips.append(VideoClip('overlap',p.media_pool[0].asset_id,1000,2000,2000,3000))
     assert [c.id for _,c in active_video_clips(p,2300)]==['overlap']
+
+
+def test_escape_cancels_group_before_shortcut_dispatch_and_preserves_forward_cursor(app):
+    from types import SimpleNamespace
+    from twobyteasr.studio_ui import SubtitleStudioPage
+    t=WaveformTimeline();t.resize(1200,500);t.set_project(project());t.set_visible_window(0,10000);t.show();app.processEvents()
+    t.set_tool_mode('track_forward');row=t._video_track_rect('V2');point=QPoint(round(t._time_to_x(2000)),round(row.center().y()))
+    state=[];commits=[];t.interaction_changed.connect(state.append);t.group_move_committed.connect(lambda *_:commits.append(True))
+    QTest.mousePress(t,Qt.LeftButton,Qt.NoModifier,point);QTest.mouseMove(t,point+QPoint(35,0))
+    dummy=SimpleNamespace(timeline=t,_editing_has_focus=lambda:False)
+    assert SubtitleStudioPage._dispatch_shortcut_sequence(dummy,'Esc')
+    QTest.mouseRelease(t,Qt.LeftButton,Qt.NoModifier,point+QPoint(35,0))
+    assert t._group_drag is None and not commits and state[-1] is False
+    assert t.tool_mode=='track_forward' and not t.cursor().pixmap().isNull()
+    t.close();t.deleteLater();app.processEvents()

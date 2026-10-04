@@ -1253,6 +1253,8 @@ class SubtitleStudioPage(
     def _dispatch_shortcut_sequence(self, sequence: str) -> bool:
         if self._editing_has_focus() or getattr(self,"_studio_ime_composing",False):
             return False
+        if sequence.casefold() in ("esc","escape") and self.timeline.cancel_selection_gesture():
+            return True
         if sequence.casefold() == "ctrl+shift+p":
             self._show_performance_panel()
             return True
