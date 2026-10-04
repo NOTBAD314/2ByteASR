@@ -744,10 +744,19 @@ def cached_review_risks(project: SubtitleProject | None) -> dict[str, Any]:
     if project is None:
         return {}
     cache = getattr(project, "_review_risks_cache", None)
-    if isinstance(cache, dict):
-        return cache
     legacy = project.studio_state.get("review_risks", {})
-    return legacy if isinstance(legacy, dict) else {}
+    result = dict(cache if isinstance(cache, dict) else legacy if isinstance(legacy, dict) else {})
+    from .studio_edit_sequence import source_cue_id_of
+    receipts = project.studio_state.get('caption_timeline', {}).get('instances', {})
+    current = {c.id for c in project.cues}
+    for cue_id, receipt in receipts.items():
+        if cue_id in current and receipt.get('needs_review'):
+            key = source_cue_id_of(cue_id)
+            row = dict(result.get(key, {}))
+            row.update(level='high', score=max(100, int(row.get('score', 0))))
+            row['reasons'] = list(dict.fromkeys([*row.get('reasons', ()), '波纹边界缺少完整字词映射，请检查保留文字']))
+            result[key] = row
+    return result
 
 
 def cached_qc_result(project: SubtitleProject | None) -> QCResult:

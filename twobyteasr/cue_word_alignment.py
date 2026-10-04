@@ -28,6 +28,14 @@ class AlignedWord:
 def cue_words(project, cue):
     if project is None:
         return (), 'missing_project_evidence'
+    from .studio_caption_timeline import independent_captions, KEY
+    if independent_captions(project) and KEY in project.studio_state:
+        receipt = project.studio_state[KEY].get('instances', {}).get(cue.id, {})
+        if receipt.get('text') == cue.text and receipt.get('words'):
+            rows = receipt['words']
+            return tuple(AlignedWord(**{k: row[k] for k in AlignedWord.__dataclass_fields__})
+                         for row in rows), receipt.get('word_alignment', 'exact_token_text')
+        return (), receipt.get('word_alignment', 'independent_caption_requires_acoustic_alignment')
     from .studio_edit_sequence import source_cue_id_of, projected_cues
     canonical_id = source_cue_id_of(cue.id)
     canonical = next((c for c in project.cues if c.id == canonical_id), cue)

@@ -528,6 +528,10 @@ class StudioProjectController:
                 project.generation_metadata["speaker_recovery"] = load_candidate_snapshot(project)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 project.generation_metadata["speaker_recovery_error"] = str(exc)
+        # Freeze legacy visible captions before models, cue lookups and render
+        # revisions capture them. A later timeline hydration is too late.
+        from .studio_caption_timeline import ensure_independent_captions
+        ensure_independent_captions(project)
         page.project = project
         page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})

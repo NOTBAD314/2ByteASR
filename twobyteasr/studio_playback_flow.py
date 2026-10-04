@@ -638,9 +638,11 @@ class StudioPlaybackFlowMixin:
             and len(self._multitrack_preview_layers(target_ms)) >= 2
             and not canonical_advanced
         )
-        advanced = canonical_advanced or compositor_promotion
+        from .studio_caption_timeline import independent_captions
+        independent = independent_captions(project)
+        advanced = canonical_advanced or compositor_promotion or independent
         self.video.set_native_subtitle_visible(not advanced)
-        if advanced and cue is not None:
+        if advanced and cue is not None and not independent:
             # 2026-09-18 III：跳转目标是 advanced cue 时在 seek 当拍就预约其
             # 视觉渲染——此前要等 playhead tick 链经 ensure_active 才排程，
             # 冷 cue 多付一段 tick+排程空转（用户"跳转后字幕 1-2s 才对"）。

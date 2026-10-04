@@ -704,3 +704,14 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 ## 2026-09-23 工作流修复
 
 媒体加载以真实 file-loaded/path 屏障绑定当前工程最新 ASS，同工程代理换绑保留字幕意图。V2 晋升原生播放层后，compositor 按实际 track/clip/source 三元组去掉重复 secondary 解码。工程库后台 QImage 有界缓存按文件版本失效；旧解码不能覆盖新自定义封面。DesignTarget 冻结投影 cue 与会话，渲染副本使用 timeline 域，原工程仍保存 canonical 数据；成功应用后的重试接受自身样式后状态。具体约定见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。
+
+
+## 2026-10-04 独立字幕工程时间与统一波纹事务
+
+生产工程在模型、会话 cue lookup 和渲染 revision 建立之前，由 `studio_caption_timeline.ensure_independent_captions` 将旧工程当前实际可见投影固化到 `project.cues`，并持久化 `render_settings['_cue_domain']='timeline'`。已有时间域标记的工程直接使用这些对象，保存重开不再次投影。cue ID、speaker_id 对应的字幕轨、文本、样式和人工编辑保持；字幕无新的宿主视频轨，V1 锁定和输出禁用不决定字幕编辑权限。旧 Razor 联合仿射映射仍用于迁移前的可见位置和媒体几何，迁移后 Q/W 不再以 V1 时间重建字幕。
+
+新增 `studio_state['caption_timeline']` version 1 保存完整 `source_archive`（原 cue 全部字段）及按稳定 cue ID 索引的 `instances`。每个实例保留 source_cue_id、原片 source_start_ms/source_end_ms/source_path、evidence_refs 和已验证字词映射；原 ASR evidence 不改。words 使用工程时间，word_base_interval/word_base_words 保留手动纯平移及撤销所需基准。边界缺少完整字词映射时保留一次完整文本，记 needs_review 并进入已有 issue 检查状态；不按字符比例猜裁切，也不复制完整句子到两侧。
+
+`studio_clip_edit.ripple_ranges_command` 对合并后的半开范围从后向前应用；Q/W 从有效可编辑目标视频片段解析一个范围，同一范围应用于参与的未锁视频、关联音频和字幕，每次仅一个编辑事务。普通 Delete 保留独立字幕。字幕默认跟随，自己的 `locked_speakers` 或 `caption_ripple_disabled_speakers` 才能跳过，并显示简短状态；输出隐藏不构成编辑锁。ClipEditCommand 的快照包括媒体图、字幕、时间域与修改过的 studio_state 数据，undo/redo 和 autosave 同步恢复；关联 A 按 clip 实例同步几何，转场 reconciliation 在 finalization 后处理悬空与新接缝。
+
+独立字幕预览使用现有 CaptionScene 的工程时钟单一 bitmap 前景，包括冷打开的第一条普通字幕。原生 ASS 事件不承载独立字幕，因为 mpv 当前源时钟不能唯一表示同源多实例或被关闭的 V1；失败恢复也不退回该源时钟。字幕导出直接消费规范工程时间，与保存和重开保持一致。源码正常入口私有桌面验收 `caption-source-r3` 已通过 36 项：真实 Q/W、linked A2、整事务 undo/redo、精确重复数字、自身锁提示、保存冷重开、mpv 字面截图、SRT 合并/分轨和实际用户工程副本迁移；source archive/原 ASR/身份与原副本 SHA 保持。冻结 EXE 的同场景验收由本轮总计划继续记录。

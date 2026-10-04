@@ -61,6 +61,8 @@ def _commit_mutation(
     selection_after: str | None = None,
     snapshot_cues: bool = True,
 ) -> None:
+    if project.render_settings.get('_cue_domain') == 'timeline' and dirty & DirtyDomain.CUE_TIMING:
+        dirty |= DirtyDomain.PROJECT_METADATA
     state = state_for(project)
     target_ids = tuple(str(item) for item in cue_ids if str(item))
     target_id_set = set(target_ids)
@@ -83,6 +85,11 @@ def _commit_mutation(
             for cue in project.cues
             if cue.id in target_id_set
         }
+        from .studio_caption_timeline import independent_captions, sync_caption_interval_words
+        if independent_captions(project):
+            for cue in project.cues:
+                if cue.id in before_ranges and cue.id in after_ranges and before_ranges[cue.id] != after_ranges[cue.id]:
+                    sync_caption_interval_words(project, cue, before_ranges[cue.id])
         transaction.mark_dirty(
             DirtyDomain.NONE,
             ranges=(*before_ranges.values(), *after_ranges.values()),
@@ -200,7 +207,7 @@ class SetCueFieldsCommand(QUndoCommand):
             self.project,
             action_id=self.text(),
             dirty=_field_domains(values),
-            cue_ids=(self.source_cue_id,),
+            cue_ids=(self.cue_id if self.project.render_settings.get('_cue_domain') == 'timeline' else self.source_cue_id,),
             mutate=mutate,
             changed=self.changed,
         )
@@ -1291,10 +1298,12 @@ class EditCueIntervalsCommand(QUndoCommand):
         # 2026-09-19 P0：values 的键可能是剪辑视图的派生 id（"源id#段id"），
         # 时间是序列域——解析回源 id 并映射回源域；裁边 cue 保持源计时。
         from .studio_edit_sequence import map_timing_to_source, source_cue_id_of
+        from .studio_caption_timeline import independent_captions
+        independent = independent_captions(project)
         source_by_id = {cue.id: cue for cue in project.cues}
         resolved: dict[str, tuple[int, int, str]] = {}
         for key, value in values.items():
-            source_id = source_cue_id_of(str(key))
+            source_id = str(key) if independent else source_cue_id_of(str(key))
             cue = source_by_id.get(source_id)
             if cue is None:
                 raise KeyError(f"edited cue no longer exists: {key}")
@@ -1352,7 +1361,8 @@ class BatchTimingCommand(QUndoCommand):
         # （输入时间本身来自 project.cues 报告，已是源域，不做映射）。
         from .studio_edit_sequence import source_cue_id_of
         self.project, self.changed = project, changed
-        self.after = {source_cue_id_of(str(k)): tuple(map(int, v)) for k, v in values.items()}
+        independent = project.render_settings.get('_cue_domain') == 'timeline'
+        self.after = {(str(k) if independent else source_cue_id_of(str(k))): tuple(map(int, v)) for k, v in values.items()}
         self.before = {cue.id: (cue.start_ms, cue.end_ms) for cue in project.cues if cue.id in self.after}
         if len(self.before) != len(self.after):
             raise KeyError("one or more cues were not found")

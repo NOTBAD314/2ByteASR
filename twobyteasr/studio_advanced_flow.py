@@ -61,7 +61,8 @@ class StudioAdvancedFlowMixin:
         cues = active_cues(self, milliseconds)
         scene = getattr(self, '_caption_scene', None)
         if scene is None:
-            if len(cues) < 2:
+            from .studio_caption_timeline import independent_captions
+            if len(cues) < 2 and not independent_captions(self.project):
                 return False
             scene = self._caption_scene = CaptionScene(self)
         return scene.present(cues, milliseconds)

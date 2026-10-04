@@ -330,7 +330,12 @@ class StudioRevisionStore:
         污染。
         """
         from .studio_edit_sequence import projected_cues, sequence_of
-
+        from .studio_caption_timeline import independent_captions
+        if independent_captions(self.project):
+            # Independent objects are rendered once by CaptionScene against
+            # the project clock. A native source-time event is ambiguous when
+            # the same media is reused or the bottom video lane is disabled.
+            return ()
         if sequence_of(self.project).is_identity():
             return tuple(self._cues)
         return tuple(

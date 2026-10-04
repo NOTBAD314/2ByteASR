@@ -264,7 +264,9 @@ class CaptionScene(QObject):
         page = self.page
         if self.closed or page.project is not self.project:
             return False
-        if not self.active and len(cues) < 2:
+        from .studio_caption_timeline import independent_captions
+        independent = independent_captions(page.project)
+        if not self.active and len(cues) < 2 and not independent:
             return False
         if not self.active:
             self.active = True
@@ -283,7 +285,7 @@ class CaptionScene(QObject):
             # In-flight uploads from the preceding active set are no longer valid.
             page.video._web_live_epoch += 1
         if self.failures.get(token, 0) > 1:
-            page.video.set_native_subtitle_visible(True)
+            page.video.set_native_subtitle_visible(not independent)
             return True
         page.video.set_native_subtitle_visible(False)
         if not cues:
@@ -430,7 +432,8 @@ class CaptionScene(QObject):
                 page._present_caption_scene()
             else:
                 page.video.remove_compositor_overlay(page.video.ADVANCED_OVERLAY_ID, force=True)
-                page.video.set_native_subtitle_visible(True)
+                from .studio_caption_timeline import independent_captions
+                page.video.set_native_subtitle_visible(not independent_captions(page.project))
                 bind_text(page.save_state, '字幕合成暂不可用 · 特效字幕等待恢复')
             return
         cues = active_cues(page, page._caption_sample_ms())
