@@ -1,5 +1,9 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-10-04 本轮原生身份（覆盖历史独立开关描述）：speaker_strategy.resolve以任务冻结models.primary_asr_backend派生MOSS/native。主页与工坊删除独立第四角色及旧两行，旧single/auto/Nemotron/ECAPA选择不控制新任务、不强换主ASR；MOSS只消费这次主转写返回，无额外调用。API/Qwen解析保留实际返回的speaker，未返回时保持合理单轨。任务新主稿cache策略primary-native-identities-v4；原ASR缓存不删除。
+ProjectProfile.asr_config为实际三角色快照，角色摘要同步且手动参数差异标custom，保留方案名字。只有新project constructor运行native lane政策；原有人工合轨/改名不在load时重建。显式organize继续保存cue_origins/original_speakers，导出策略独立。真实MOSS短对话和洛克单人推理、生产合块/断句/保存/分轨导出2/1身份见本轮plan；没有声学确认真人身份声明。
+
+
 2026-10-04 当前35cue续验：`mapping_is_confirmed`统一快照和存储/自动合并对旧人工记录的确认认定，显式false不提升；规范权威由TermResolver优先级结果统一投影到evidence和候选，低优先builtin小写不能覆盖人工写法，同级冲突仍拒绝。当前检索版本为glossary-context-recall-v6-canonical-authority，覆盖下方历史v5描述；仅相应文字缓存失效，ASR键保持。当前MOSS Borlin经独立证据仲裁Berlin→本地BerLIN已正确；另两处Sop/sop已送S0pp但原Grok首批超时，新selected2真实返回并采纳。全35新预览15成功/20回退与selected2成功分列，未据此升级折/So的声学结论。
 
 完成页清空队列/启动失败同步清除旧SRT目录、目录action和i18n摘要属性，语言重绘不会恢复上次统计；工程载入异常在折叠外显示完整原因入口。audit按实际报告31处理段/35最终cue与AI/联网维度读取，不硬编码历史32/联网失败。当前根入口原生三卡/折叠/宽窄/状态/五SRT通过，终态回放而非新ASR；[交付](../../releases/local-completion-current-20261004/README.zh-CN.md)。
@@ -207,3 +211,6 @@ Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_j
 ## 2026-09-23 方案记忆与术语证据
 
 方案选择只记录 last_selected；识别 worker 成功启动后原子记录 last_started 非密钥快照，启动恢复优先使用该配置，端点保存失败不发布新的显示身份。Grok 等适配器的真实 search_receipt 进入术语任务；完整建库按角色目录优先，MediaWiki 保留游戏 API 前缀，逐页发布名称及准确请求 URL，HTTP 回执保存状态和正文哈希。目录核对与页面核对分开；覆盖不足、预算耗尽或来源阻断返回可续跑的部分状态。未核对版本、失败来源、缺失分类可在预览展开查看；无来源或冲突别名不默认采用。见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。
+
+
+本轮原生身份最终验证：正常source/最终frozen/实际root各28项，三语言custom名称与实际三角色/队列同源；真实MOSS新短对话与洛克2/1身份贯穿生产合块、断句、save-load和分轨输出。旧单人缓存不生成第二身份。最终本地daily SourceSHA deb63de…5614d3，详细证据见[本轮交付](../../releases/local-studio-workflow-20261004/README.zh-CN.md)。

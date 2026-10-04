@@ -1,5 +1,18 @@
 # 项目当前状态（唯一事实源）
 
+**当前最新日常（2026-10-04，本轮洛克工程／原生说话人与Studio剪辑，已闭环）**：根`2ByteASR.exe`正常转发新`dist/2ByteASR`，0.5.0/local-studio-workflow-20261004；SourceSHA `deb63de8524ab5f689930365f97aaf73671edc57d33b411c8e04c13bab5614d3`/1023输入，EXE `b648bca7d74432b982efbd5619fd5b6c701db18a2268e3eefb8f0e3b47591833`。候选/日常BuildTruth1006原文件/529模块/7构建输入/8资源零差异；新17301文件/1945841989bytes、旧17288文件/2087904169bytes提升前后全SHA相同，旧整包保全`releases/local-studio-workflow-20261004/previous-daily/2ByteASR`，启动器字节保持。
+
+新主ASR原生身份策略移除旧独立第四角色/两行；MOSS只运行主转写此次，不另跑speaker、不强换其它ASR，手改方案标本地化custom。原生/人工组织/export互独立，旧人工工程不重分轨。本轮洛克103cue缓存实为一位S01；另用本机短对话新MOSS9行/2身份与洛克5cue/1身份，经实际合块/断句/保存/分轨保持。不是此前瓦罗兰特数据或缺失叠话恢复结论。
+
+实例audio graph统一输出许可，禁用V1不以底稿补V2空档、linkedA2同步范围，独立BGM自身状态；独立cue工程时间幂等迁移、source_archive/ASR完整保留、Q/W半开范围一次AV+caption事务，字幕自己锁/跟随。持久实线多选、A/Shift离屏整片、组移动/真实Esc、可改绑视频Ctrl+D/音频Ctrl+Shift+D，保存转场对象共用preview/export曲线及合法source handles。
+
+最终source/frozen/root四工作流同场景各28/43/36/43项通过；每组实际root+GUI OSexit0，GUI image新dist且身份一致。根PCM空段0bytes、成片gapRMS0/BGM2047.4975，equal-power成片38400采样与preview最大误差0；实际mpv视频中点127/0/127与8秒成片7点、冷重开首单caption/SRT/原件副本通过。自然DPR1.75/放大3.0625工具条0相交、窄cue边框2px。103cue副本同SHA源码正常窗口补测17项通过：全视图79/局部19真实列表选择一致、zoom/scroll保持；全input-to-paint p95/max26.82/41.74ms、局部20.42/74.78ms，raw interval含截图等待，非任意大工程FPS。
+
+定向native83/audio76/caption unique127/tools45通过并保留原始日志；4退役Nemotron/MAI旧测试、5release_hygiene基线问题仍失败，不称全套green。原工程/媒体从本轮原始SHA保持；启动器/配置/profile/secret/词库从提升前到全部根审计及补测SHA保持，共16件。2个source ZIP CRC/16580文件解包SHA通过，dirty代码固定源及精确increments共同保全，本轮只提交可安全隔离增量。未重跑整296秒ASR、新云复核、Setup或远端发布，未改全局关联；agy截图外传被自动审批拒绝后已本地读图验收。
+
+[本轮交付与操作/成片证据](../releases/local-studio-workflow-20261004/README.zh-CN.md)；[完成计划](exec-plans/completed/2026-10-04-studio-native-speakers-ripple-tools.md)；[ADR0085](adr/0085-native-identities-independent-timeline-output.md)。**下文旧轮日常SHA/Setup/活动计划仅代表相应历史任务，不覆盖本段当前日常身份；其中未完成叠话/许可/安装事项继续保留。**
+
+
 最新续验（2026-10-04，完成页与当前35条真实链）：现场同名报告已为Grok/grok-4.7＋Nemotron任务8089…，31处理段拆35cue；原AI15成功/16超时回退、联网31已核验，旧32cue/联网失败仅为历史。当前两处sop/Sop已加载、召回、发送S0pp，漏改发生在超时首批，工程→四轨24/4/3/4完全一致。新增共享TermResolver规范权威、旧人工confirmed兼容保护、完成页连续失败清统计/目录与工程载入错误常驻提示；真实用户库rev46三规范已正确，本轮不改用户库。
 
 现有Grok有限3次外部文本提交：全35预览两批为15成功/20超时回退/0建议（passed=false）；单独选中cue12/16一次20.88秒成功，最终为“要终结比赛了S0pp”“S0pp这个多杀”。81规范词/零错词答案别名，折/So未听音。源码正常Studio只回放这两条实测preview，取消/人工过期/撤销重做/保存重开/五SRT一致，GUI0/模型0；独立UUID f582666f…的35cue副本再经实际根日常入口打开导出，root0/GUI0，只改2/保留33、原ASR/时间/说话人保持。原CLI auth/config私有复制结束删除且原SHA保持；早先隔离登录2次失败未派发，不算外部成功。

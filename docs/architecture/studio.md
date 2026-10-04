@@ -705,7 +705,6 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 
 媒体加载以真实 file-loaded/path 屏障绑定当前工程最新 ASS，同工程代理换绑保留字幕意图。V2 晋升原生播放层后，compositor 按实际 track/clip/source 三元组去掉重复 secondary 解码。工程库后台 QImage 有界缓存按文件版本失效；旧解码不能覆盖新自定义封面。DesignTarget 冻结投影 cue 与会话，渲染副本使用 timeline 域，原工程仍保存 canonical 数据；成功应用后的重试接受自身样式后状态。具体约定见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。
 
-
 ## 2026-10-04 独立字幕工程时间与统一波纹事务
 
 生产工程在模型、会话 cue lookup 和渲染 revision 建立之前，由 `studio_caption_timeline.ensure_independent_captions` 将旧工程当前实际可见投影固化到 `project.cues`，并持久化 `render_settings['_cue_domain']='timeline'`。已有时间域标记的工程直接使用这些对象，保存重开不再次投影。cue ID、speaker_id 对应的字幕轨、文本、样式和人工编辑保持；字幕无新的宿主视频轨，V1 锁定和输出禁用不决定字幕编辑权限。旧 Razor 联合仿射映射仍用于迁移前的可见位置和媒体几何，迁移后 Q/W 不再以 V1 时间重建字幕。
@@ -714,7 +713,7 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 
 `studio_clip_edit.ripple_ranges_command` 对合并后的半开范围从后向前应用；Q/W 从有效可编辑目标视频片段解析一个范围，同一范围应用于参与的未锁视频、关联音频和字幕，每次仅一个编辑事务。普通 Delete 保留独立字幕。字幕默认跟随，自己的 `locked_speakers` 或 `caption_ripple_disabled_speakers` 才能跳过，并显示简短状态；输出隐藏不构成编辑锁。ClipEditCommand 的快照包括媒体图、字幕、时间域与修改过的 studio_state 数据，undo/redo 和 autosave 同步恢复；关联 A 按 clip 实例同步几何，转场 reconciliation 在 finalization 后处理悬空与新接缝。
 
-独立字幕预览使用现有 CaptionScene 的工程时钟单一 bitmap 前景，包括冷打开的第一条普通字幕。原生 ASS 事件不承载独立字幕，因为 mpv 当前源时钟不能唯一表示同源多实例或被关闭的 V1；失败恢复也不退回该源时钟。字幕导出直接消费规范工程时间，与保存和重开保持一致。源码正常入口私有桌面验收 `caption-source-r3` 已通过 36 项：真实 Q/W、linked A2、整事务 undo/redo、精确重复数字、自身锁提示、保存冷重开、mpv 字面截图、SRT 合并/分轨和实际用户工程副本迁移；source archive/原 ASR/身份与原副本 SHA 保持。冻结 EXE 的同场景验收由本轮总计划继续记录。
+独立字幕预览使用现有 CaptionScene 的工程时钟单一 bitmap 前景，包括冷打开的第一条普通字幕。原生 ASS 事件不承载独立字幕，因为 mpv 当前源时钟不能唯一表示同源多实例或被关闭的 V1；失败恢复也不退回该源时钟。字幕导出直接消费规范工程时间，与保存和重开保持一致。源码正常入口r4、最终冻结与实际根入口同场景各36项通过：真实Q/W、linkedA2、完整undo/redo、重复数字、自身锁提示、冷首单句、SRT和洛克103cue副本迁移保持；provider0、source archive/原ASR/身份/SHA不变。详见[本轮交付](../../releases/local-studio-workflow-20261004/README.zh-CN.md)。
 
 
 ## 2026-10-04 持久多选、A 工具与保存式转场
@@ -727,4 +726,4 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 
 A、Ctrl+D、Ctrl+Shift+D 进入现有快捷键设置。已明确清空的绑定保持清空；新默认与旧用户自定义键冲突时保留旧绑定，新命令待改绑并提示。编辑器、搜索和 IME preedit 不分发时间轴命令。工具栏按编辑/播放/视图三个组的真实 sizeHint 换行，保留完整时间码、速度、声音诊断和视图控件命中区域。
 
-正常 source 入口私有桌面验收以 `verify_selection_transitions_workflow.py` 驱动真实鼠标/键盘、原生 HWND 截图、mpv 实际画面、生产最终 MP4 解码采样及保存重开。HiDPI r4 40 项通过：实际 DPR 3.0625 工具栏零几何重叠，约 2.097px 字幕高亮 2px，A 包含 3 video + 3 audio + 4 cue。16 次真实拖拽反馈 input-to-paint p95/max 64.21/76.29ms；15 次绘制更新间隔 p95/max 124.20/127.48ms，包含 50ms 审计节拍，不能据此声称所有工程的帧率。冻结入口、三语实际控件与最终交付证据继续记录于本轮计划。
+正常source最终r7、冻结自然/放大、提升后实际根入口各43项通过。DPR1.75/3.0625真实工具条0相交，窄cue高亮2px，A含离屏，Esc从实际eventFilter先取消手势并恢复资源；搜索/IME保护与改绑冲突有回归。实际mpv视频中点127/0/127、生产8秒MP4七点解码及equal-power38400音频采样最大误差0，保存重开一致。补充103cue洛克副本同SHA源码正常窗口17项、全/局部选中79/19与表格一致及滚动缩放保持；全input-to-paint p95/max26.82/41.74ms、局部20.42/74.78ms，raw interval含截图/等待，不称任意大工程FPS。实际根+GUI各OSexit0，[操作与成片证据](../../releases/local-studio-workflow-20261004/README.zh-CN.md)。

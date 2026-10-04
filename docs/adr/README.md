@@ -45,3 +45,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0078 — 播放头编辑目标、命名历史与移除检查页](0078-playhead-edit-target-and-export-affix-history.md)（Accepted；覆盖0077的E手选优先规则）
 
 - [0082 — 当前词库文字校对任务](0082-current-glossary-review-jobs.md)（Accepted；固定快照、预览版本围栏与单次撤销）
+
+- [0085 — 原生身份、独立字幕时间及实例输出](0085-native-identities-independent-timeline-output.md)（Accepted；统一Q/W事务、实例音频和持久转场定义）

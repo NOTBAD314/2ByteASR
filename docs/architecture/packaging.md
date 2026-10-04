@@ -198,3 +198,8 @@ model_root     = 开发机仓库内 models/（persisted；发布版在用户目�
 
 最终清理：451个计划项移除，dist/tmp保留4.26GiB；归档5卷14.24GiB，137,552份唯一内容，完整CRC/SHA及原件集合核验无差异。首轮因字体锁导致的剩余目录经逐文件继续清理，13个锁定字体残余目录移至归档locked-residue，不改变Windows字体服务。用户配置中的所有现存引用继续可达。清理后原根入口43项UI、生产成片全解码及Build Truth再次通过。回退与历史路径恢复见归档README，原清理失败/续作记录不覆盖。
 
+2026-10-04 Studio本轮候选与根入口验收：四个normal-entry audit仅在私有test_isolation目录与Windows desktop运行，真实工程复制，不使用用户配置或进行模型下载。scripts.audit_launch_bridge由EARLY_INSTANCE_OWNER获得实际GUI进程handle，等待OS退出、检查GUIreceipt，再判断entry/root exit；根launcher早退0不等同GUI成功。startuptrace也位于该audit目录。
+新daily只在fresh tmp build_release候选BuildTruth与四工作流验收后提升；旧dist整包移到本轮release previous-daily保全，源和分发完整清单逐SHA核对。root launcher本身保持字节一致，必须最终重新跑root正常入口。全source快照包括既存dirty，git提交仅本轮可隔离增量；依赖baseline上下文无法安全套HEAD的变更另存准确increment patch，不整包stage用户改动。
+
+
+本轮最终提升完成：build-r4/source固定SourceSHA deb63de…5614d3/1023、EXE b648bca7…591833，候选和实际daily BuildTruth raw1006/compiled529/inputs7/assets8零差异。新17301与旧17288文件全部提升前后SHA一致，旧整包保全previous-daily，root launcher保持；四正常root场景各28/43/36/43项及entry+actualGUI各exit0。source ZIP CRC/16580文件解包SHA通过，源码仍dirty，现有第三方对应源码缺口不改。此次不重建Setup或公开发布；[身份、回执与保全](../../releases/local-studio-workflow-20261004/README.zh-CN.md)。
