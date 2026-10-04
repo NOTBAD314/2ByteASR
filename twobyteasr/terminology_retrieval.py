@@ -7,7 +7,7 @@ import re
 
 from .text_similarity import levenshtein, phonetic_text
 
-RULE_VERSION = 'glossary-context-recall-v5-short-id-evidence'
+RULE_VERSION = 'glossary-context-recall-v6-canonical-authority'
 _CONTENT = re.compile(r'[^\w\u4e00-\u9fff]', re.UNICODE)
 _LATIN_TOKEN = re.compile(r'(?<![A-Za-z0-9_])[A-Za-z0-9_]+(?![A-Za-z0-9_])')
 _LATIN_IDENTIFIER = re.compile(r'[A-Za-z0-9_]{3,16}')
@@ -50,12 +50,15 @@ def retrieve_candidates(snapshot, segments, context_before='', context_after='')
     decision. Each row preserves confirmation, catalog source and heard spans.
     No catalog position or first-N prefix determines eligibility.
     """
+    from .terminology import TermResolver
+    spellings = TermResolver(snapshot).canonical_spellings
     catalog = {}
     for library in snapshot.libraries:
         for term in library.terms:
             if not term.canonical:
                 continue
-            row = catalog.setdefault(term.canonical, {'canonical': term.canonical,
+            canonical = spellings.get(term.canonical.casefold(), term.canonical)
+            row = catalog.setdefault(canonical, {'canonical': canonical,
                 'aliases': [], 'status': 'reference', 'sources': [], 'matches': [], 'score': 0.})
             if term.confirmed:
                 row['status'] = 'confirmed'
@@ -68,7 +71,8 @@ def retrieve_candidates(snapshot, segments, context_before='', context_after='')
         for name in library.reference_terms:
             if not name:
                 continue
-            row = catalog.setdefault(name, {'canonical': name, 'aliases': [], 'status': 'reference',
+            canonical = spellings.get(name.casefold(), name)
+            row = catalog.setdefault(canonical, {'canonical': canonical, 'aliases': [], 'status': 'reference',
                 'sources': [], 'matches': [], 'score': 0.})
             source = {'library_id': library.id, 'library_name': library.name,
                 'provenance': 'reference_catalog', 'origin': '参考资料', 'category': 'reference',

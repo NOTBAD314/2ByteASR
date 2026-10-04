@@ -27,6 +27,8 @@ def main():
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--forms', nargs='+', required=True)
     parser.add_argument('--run', action='store_true')
+    parser.add_argument('--studio-preview', action='store_true',
+        help='Use the exact current-glossary Studio backend on the retained project cues')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(root/'tmp') or out.exists():
@@ -50,9 +52,9 @@ def main():
     settings, warnings = settings_module._merge_known_settings(settings_module.DEFAULT_SETTINGS, settings_payload)
     from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
     provider = resolve_provider_snapshot(settings, stage='polish')
-    if provider.kind != 'http':
-        raise ValueError('This validation requires the existing HTTP provider; no replacement is selected')
-    if not provider.endpoint().get('api_key'):
+    if provider.kind not in ('http', 'cli'):
+        raise ValueError('Unsupported saved provider; no replacement is selected')
+    if provider.kind == 'http' and not provider.endpoint().get('api_key'):
         raise ValueError('The saved provider credential could not be read; no request was issued')
 
     out.mkdir(parents=True)
@@ -127,8 +129,9 @@ def main():
     # The production SSE branch intentionally bypasses the legacy sender.
     # Capture at the provider's complete boundary, where both HTTP modes
     # return their exact final public answer, instead of that legacy seam.
-    from twobyteasr.ai_providers import OpenAICompatibleProvider
-    original_complete=OpenAICompatibleProvider.complete
+    from twobyteasr.ai_providers import CLIProvider, OpenAICompatibleProvider
+    adapter_class = CLIProvider if provider.kind == 'cli' else OpenAICompatibleProvider
+    original_complete=adapter_class.complete
     transport_lock=threading.Lock()
     sends=[]
     def measured_complete(adapter, messages, **kwargs):
@@ -141,16 +144,39 @@ def main():
             response=original_complete(adapter,messages,**kwargs)
             (out/f'requests/{sequence:03d}-response.txt').write_text(response,'utf8')
             return response
+        except Exception as error:
+            write(f'requests/{sequence:03d}-failure.json', {
+                'type': type(error).__name__, 'category': getattr(error, 'category', 'unknown'),
+                'message': str(error)})
+            raise
         finally:
             write(f'requests/{sequence:03d}-transport.json',{'seconds':time.perf_counter()-started,
                 'public_diagnostics':kwargs.get('request_diagnostics',{})})
-    OpenAICompatibleProvider.complete=measured_complete
+    adapter_class.complete=measured_complete
     polishing.API_RETRIES=1
     result=dict(passed=False,requests=[],transport_count=0,source_unchanged=False,exception=None)
     started=time.perf_counter()
     try:
         if not args.run:
             result.update(prepared=True,passed=True)
+            return
+        if args.studio_preview:
+            from twobyteasr.studio_project import load_project
+            from twobyteasr.studio_glossary_service import preview_glossary_correction
+            actual_project = load_project(project_path)
+            original_project_data = copy.deepcopy(actual_project.to_dict())
+            preview = preview_glossary_correction(actual_project,
+                [cue.id for cue in actual_project.cues], catalog, settings)
+            write('studio-review-receipt.json', preview.receipt)
+            write('studio-preview-hits.json', [asdict(hit) for hit in preview.hits])
+            write('stage-diff.json', preview.receipt['segments'])
+            result.update(passed=preview.receipt['fallback_cues'] == 0,
+                verification_path='production Studio current-glossary preview backend; no UI in this phase',
+                successful_cues=preview.receipt['successful_cues'],
+                fallback_cues=preview.receipt['fallback_cues'],
+                proposed_cues=preview.receipt['proposed_cues'],
+                structure_preserved=actual_project.to_dict() == original_project_data,
+                provider=preview.receipt['provider'])
             return
         with activate_runtime_context(context,legacy=core):
             final=polishing.polish_subtitles(segments,project['media']['display_name'],

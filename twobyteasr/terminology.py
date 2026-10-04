@@ -25,6 +25,15 @@ def _digest(value: Any) -> str:
         separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def mapping_is_confirmed(mapping: dict[str, Any], *, inferred_manual: bool = False) -> bool:
+    """Preserve legacy manual confirmation without promoting explicit false.
+
+    Callers retain their existing provenance rules. Only records known to have
+    manual authority may infer confirmation when the old field is absent.
+    """
+    return bool(mapping.get("confirmed", inferred_manual))
+
+
 @dataclass(frozen=True)
 class TermEntry:
     canonical: str
@@ -74,23 +83,26 @@ class GlossarySnapshot:
             for x in payload.get("libraries", ())))
 
     def evidence(self) -> dict[str, Any]:
+        spellings = TermResolver(self).canonical_spellings
         aliases, corrections = [], []
         for library in self.libraries:
             for term in library.terms:
                 if not term.confirmed:
                     continue
+                canonical = spellings.get(term.canonical.casefold(), term.canonical)
                 for alias in term.aliases:
-                    if alias != term.canonical:
-                        row = {"alias": alias, "canonical": term.canonical}
+                    if alias != canonical:
+                        row = {"alias": alias, "canonical": canonical}
                         if row not in aliases:
                             aliases.append(row)
-                        correction = {"wrong": alias, "correct": term.canonical,
+                        correction = {"wrong": alias, "correct": canonical,
                             "category": term.category, "origin": term.origin}
                         if correction not in corrections:
                             corrections.append(correction)
         return {"enabled_glossary_ids": [x.id for x in self.libraries],
             "game_or_content_names": [x.name for x in self.libraries],
-            "canonical_terms": list(self.canonical_terms), "aliases": aliases,
+            "canonical_terms": list(dict.fromkeys(
+                spellings.get(name.casefold(), name) for name in self.canonical_terms)), "aliases": aliases,
             "wrong_to_correct_mappings": corrections,
             "snapshot_digest": self.digest,
             "library_revisions": {x.id: x.revision for x in self.libraries}}
@@ -148,7 +160,7 @@ def snapshot_glossaries(legacy: Any, ids: Iterable[str]) -> GlossarySnapshot:
                  "user_manual" in row.get("sources", ()) or
                  _text(row.get("origin")) in {"手动", "批量导入", "用户确认"} or
                  (bool(row.get("confirmed")) and _text(row.get("verification")).startswith("user_"))))
-            confirmed = bool(row.get("confirmed", user)) and (user or provenance == "user_confirmed")
+            confirmed = mapping_is_confirmed(row, inferred_manual=user) and user
             source = _text(row.get("from"))
             aliases = tuple(dict.fromkeys([source, *[_text(x) for x in row.get("aliases", ())]]))
             aliases = tuple(x for x in aliases if x)
@@ -254,6 +266,16 @@ class TermResolver:
         self._conflicts = conflicts
         self.conflicts = tuple(conflicts[x] for x in sorted(conflicts))
         self.effective_term_count = len({target for target, _ in self._rules.values()})
+
+    @property
+    def canonical_spellings(self) -> dict[str, str]:
+        """Unambiguous case spellings from the same resolved priority rules.
+
+        Conflicts and aliases to a different identity are excluded. Consumers
+        may merge case variants for recall without deciding authority again.
+        """
+        return {key: target for key, (target, _) in self._rules.items()
+                if key == target.casefold()}
 
     @staticmethod
     def _compile(keys: Iterable[str]) -> re.Pattern | None:
