@@ -114,6 +114,51 @@ def sync_caption_interval_words(project, cue, previous):
         receipt['word_alignment'] = 'manual_interval_changed_requires_acoustic_alignment'
 
 
+
+def caption_replacement_receipts(project, removed, inserted):
+    """Keep proven token order for structural splits/merges, with local undo data."""
+    if not independent_captions(project) or KEY not in project.studio_state:
+        return None, None
+    from .cue_word_alignment import content_positions
+    receipts=project.studio_state[KEY].get('instances', {})
+    keys={c.id for c in (*removed,*inserted)}
+    before={key:copy.deepcopy(receipts.get(key)) for key in keys}
+    after=copy.deepcopy(before)
+    stream=[];tokens=[];cursor=0
+    for cue in removed:
+        positions=content_positions(cue.text);stream.extend(char for _,char in positions)
+        words,_=_words(project,cue)
+        for word in words:
+            lo=cursor+sum(index<word['char_start'] for index,_ in positions)
+            hi=cursor+sum(index<word['char_end'] for index,_ in positions)
+            tokens.append((lo,hi,word))
+        cursor+=len(positions)
+    wanted=[char for cue in inserted for _,char in content_positions(cue.text)]
+    conserved=wanted==stream and bool(tokens)
+    cursor=0
+    for cue in inserted:
+        positions=content_positions(cue.text);end=cursor+len(positions)
+        rows=[(lo,hi,word) for lo,hi,word in tokens if cursor<=lo<hi<=end]
+        complete=bool(rows) and rows[0][0]==cursor and rows[-1][1]==end and all(
+            b[0]==a[1] for a,b in zip(rows,rows[1:]))
+        words=[]
+        if conserved and complete:
+            for lo,hi,word in rows:
+                item=copy.deepcopy(word)
+                item['char_start']=positions[lo-cursor][0]
+                item['char_end']=positions[hi-cursor-1][0]+1
+                words.append(item)
+        parent=next((c for c in removed if c.id==cue.id),removed[0] if removed else None)
+        receipt=copy.deepcopy(receipts.get(parent.id,{})) if parent else {}
+        ids=list(dict.fromkeys(source for c in removed for source in receipts.get(c.id,{}).get(
+            'source_cue_ids',[receipts.get(c.id,{}).get('source_cue_id',c.id)])))
+        reason='exact_token_text' if words else 'structural_edit_requires_acoustic_alignment'
+        receipt.update(text=cue.text,words=words,word_alignment=reason,
+            word_base_interval=[cue.start_ms,cue.end_ms],word_base_words=copy.deepcopy(words),
+            word_base_alignment=reason,source_cue_ids=ids)
+        after[cue.id]=receipt;cursor=end
+    return before,after
+
 def ripple_caption_range(project, start, end, *, locked=()):
     """Apply one deletion once to all eligible caption tracks.
 

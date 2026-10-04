@@ -474,6 +474,8 @@ class SpliceCuesCommand(QUndoCommand):
             for cue in project.cues[self.index:self.index + self.removed_count]
         ]
         self._after_cues = [copy.deepcopy(cue) for cue in inserted]
+        from .studio_caption_timeline import caption_replacement_receipts
+        self._caption_before, self._caption_after = caption_replacement_receipts(project, self._before_cues, self._after_cues)
         self.changed = changed
         self.origin = MutationOrigin(origin)
         for cue in self._before_cues + self._after_cues:
@@ -491,7 +493,7 @@ class SpliceCuesCommand(QUndoCommand):
         if duplicates:
             raise ValueError(f"duplicate cue id in splice: {', '.join(sorted(duplicates))}")
 
-    def _apply(self, replacing_count: int, inserted_source: list[StudioCue]) -> None:
+    def _apply(self, replacing_count: int, inserted_source: list[StudioCue], caption_receipts=None) -> None:
         start = self.index
         inserted = [copy.deepcopy(cue) for cue in inserted_source]
         after_ids = {cue.id for cue in inserted}
@@ -524,6 +526,12 @@ class SpliceCuesCommand(QUndoCommand):
 
         def mutate() -> None:
             self.project.cues[start:start + replacing_count] = inserted
+            if caption_receipts is not None:
+                from .studio_caption_timeline import KEY
+                receipts=self.project.studio_state[KEY].setdefault('instances', {})
+                for key,value in caption_receipts.items():
+                    if value is None:receipts.pop(key,None)
+                    else:receipts[key]=copy.deepcopy(value)
 
         _commit_mutation(
             self.project,
@@ -546,10 +554,10 @@ class SpliceCuesCommand(QUndoCommand):
         )
 
     def redo(self) -> None:
-        self._apply(self.removed_count, self._after_cues)
+        self._apply(self.removed_count, self._after_cues, self._caption_after)
 
     def undo(self) -> None:
-        self._apply(len(self._after_cues), self._before_cues)
+        self._apply(len(self._after_cues), self._before_cues, self._caption_before)
 
 
 def _splice_split(

@@ -66,9 +66,9 @@ def main():
         TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1',TWOBYTEASR_STARTUP_TRACE=str(out/'startup-trace.jsonl'),
         QT_QPA_PLATFORM='windows',QT_SCALE_FACTOR='1',PYTHONUTF8='1',PYTHONIOENCODING='utf8',
         HF_HUB_OFFLINE='1',TRANSFORMERS_OFFLINE='1')
-    from isolated_windows_desktop import run_on_desktop
+    from audit_launch_bridge import run_audit_on_desktop
     cmd=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(ROOT/'quick_start.py')]
-    code=run_on_desktop(cmd+[str(path)],cwd=ROOT,env=env,output=out/'process',timeout=420)
+    code=run_audit_on_desktop(cmd+[str(path)],cwd=ROOT,env=env,output=out,timeout=420,receipt=out/'caption-workflow-result.json')
     target=out/'caption-workflow-result.json'
     result=json.loads(target.read_text('utf8')) if target.is_file() else {'passed':False,'error':'Missing GUI receipt'}
     result['process_exit']=code

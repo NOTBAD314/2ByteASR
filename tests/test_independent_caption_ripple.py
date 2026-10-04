@@ -214,3 +214,17 @@ def test_design_target_preserves_independent_instance_id():
     project=SimpleNamespace(render_settings={'_cue_domain':'timeline'})
     cue=SimpleNamespace(id='same-source#second-instance')
     assert DesignTarget(project,1,cue,project).canonical_id==cue.id
+
+
+def test_structural_split_merge_preserves_exact_words_and_undo_source_receipts():
+    from twobyteasr.studio_commands import split_cue_command,merge_cues_command
+    p=fixture(words=True);ensure_independent_captions(p);before=p.to_dict()
+    command=split_cue_command(p,'cross',11000,'1122','3344');command.redo()
+    parts=[c for c in p.cues if c.speaker_id=='S2' and c.text in {'1122','3344'}]
+    assert [[w.text for w in cue_words(p,c)[0]] for c in parts]==[['11','22'],['33','44']]
+    merge=merge_cues_command(p,[c.id for c in parts]);merge.redo()
+    merged=next(c for c in p.cues if c.id=='cross')
+    assert [w.text for w in cue_words(p,merged)[0]]==['11','22','33','44']
+    merge.undo();command.undo();assert p.to_dict()==before
+    command.redo();ripple_ranges_command(p,[(10000,12000)]).redo()
+    assert [(c.text,c.start_ms,c.end_ms) for c in p.cues if c.text in {'11','44'}]==[('11',9000,9900),('44',10200,10900)]
