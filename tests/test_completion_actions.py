@@ -3,20 +3,104 @@ from __future__ import annotations
 
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
+import json
+from types import SimpleNamespace
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QPoint, QTimer, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionSecondaryBar, CompletionTaskSelector
 from twobyteasr.main_ui_helpers import completion_stage_evidence, polishing_completion_details
-from twobyteasr.service import RunOptions
+from twobyteasr.service import MediaResult, QueueResult, RunOptions
 from twobyteasr.ui import MainWindow, append_log_html_keep_left
 from twobyteasr.ui_theme import theme_definition
 
 APP = QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def completion_shell(monkeypatch):
+    """Exercise production terminal handlers with actual completion widgets."""
+    shell = MainWindow.__new__(MainWindow)
+    QWidget.__init__(shell)
+    shell._run_in_progress = False
+    shell._ui_language = 'zh'
+    shell._active_stages = set()
+    shell._progress_timer = QTimer(shell)
+    shell.workflow = SimpleNamespace(set_active=lambda *args, **kwargs: None)
+    shell.console_log = QTextEdit(shell)
+    shell._console_lines = ['retained task log']
+    shell._console_fragments = []
+    monkeypatch.setattr(shell, '_release_run_state', lambda: None)
+    monkeypatch.setattr(shell, '_refresh_progress_cards', lambda: None)
+    monkeypatch.setattr(shell, '_switch_page', lambda *args: None)
+    monkeypatch.setattr(shell, '_show_task_notification', lambda *args: None)
+    page = shell._result_page()
+    page.setParent(shell)
+    yield shell
+    shell.deleteLater()
+
+
+def test_success_then_startup_failure_does_not_restore_previous_counts_or_directory(completion_shell, tmp_path):
+    from twobyteasr.i18n import apply_ui_language
+    from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, save_project
+    project_path = tmp_path/'previous.2byteproj'
+    save_project(SubtitleProject(media=StudioMedia(path='previous.mp4', duration_ms=2000), cues=[
+        StudioCue('cue1', 0, 1000, '第一句'), StudioCue('cue2', 1000, 2000, '第二句')]), project_path)
+    report_path = tmp_path/'previous-report.json'
+    report_path.write_text(json.dumps({'result': {'cue_count': 2}, 'review_severity_counts': {'review': 1}}), 'utf8')
+    srt_path = tmp_path/'previous.srt'
+    srt_path.write_text('retained output', 'utf8')
+    shell = completion_shell
+    shell._handle_result(QueueResult((MediaResult('previous.mp4', 'success', project_path=str(project_path),
+        report_json_path=str(report_path), srt_path=str(srt_path)),), 1.0))
+    assert '2' in shell.result_review_summary.text()
+    assert shell.open_subtitle_result_button.isEnabled()
+
+    shell._handle_unexpected_error('new worker failed to start')
+    apply_ui_language(shell, 'en')
+    apply_ui_language(shell, 'zh')
+    assert shell.result_title.text() == '任务未能启动'
+    assert shell.result_review_summary.text() == ''
+    assert shell.result_task_summary.text() == ''
+    assert shell._last_srt_dir == ''
+    assert not shell.open_subtitle_result_button.isEnabled()
+    assert not shell._last_studio_project
+    assert all(not card.isEnabled() for card in shell.result_action_grid.cards)
+    assert 'new worker failed to start' in shell.result_exception_summary.text()
+    assert not shell.result_files_toggle.isChecked() and not shell.result_log_toggle.isChecked()
+
+
+@pytest.mark.parametrize('exists', [True, False])
+def test_unavailable_result_project_keeps_actionable_reason_outside_folded_details(completion_shell, tmp_path, exists):
+    project_path = tmp_path/'unavailable.2byteproj'
+    if exists:
+        project_path.write_text('{ damaged copy', 'utf8')
+    report_path = tmp_path/'retained-report.json'
+    report_path.write_text(json.dumps({'result': {'cue_count': 2}}), 'utf8')
+    shell = completion_shell
+    shell._handle_result(QueueResult((MediaResult('actual.mp4', 'success', project_path=str(project_path),
+        report_json_path=str(report_path)),), 1.0))
+    assert '工程无法载入' in shell.result_task_summary.text()
+    assert '恢复已有识别结果' in shell.result_task_summary.text()
+    assert str(project_path) in shell.result_task_summary.toolTip()
+    assert not shell.result_task_summary.isHidden()
+    assert not shell._last_studio_project
+    assert shell._last_recognition_report == str(report_path)
+    assert all(not card.isEnabled() for card in shell.result_action_grid.cards)
+    assert not shell.result_files_toggle.isChecked() and not shell.result_log_toggle.isChecked()
+
+
+def test_empty_queue_clears_previous_subtitle_directory_action(completion_shell):
+    shell = completion_shell
+    shell._last_srt_dir = 'previous-output'
+    shell.open_subtitle_result_button.setEnabled(True)
+    shell._handle_result(QueueResult((), 0.0))
+    assert shell._last_srt_dir == ''
+    assert not shell.open_subtitle_result_button.isEnabled()
 
 
 def test_web_failure_is_not_text_polishing_failure():

@@ -1,5 +1,10 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+2026-10-04 当前35cue续验：`mapping_is_confirmed`统一快照和存储/自动合并对旧人工记录的确认认定，显式false不提升；规范权威由TermResolver优先级结果统一投影到evidence和候选，低优先builtin小写不能覆盖人工写法，同级冲突仍拒绝。当前检索版本为glossary-context-recall-v6-canonical-authority，覆盖下方历史v5描述；仅相应文字缓存失效，ASR键保持。当前MOSS Borlin经独立证据仲裁Berlin→本地BerLIN已正确；另两处Sop/sop已送S0pp但原Grok首批超时，新selected2真实返回并采纳。全35新预览15成功/20回退与selected2成功分列，未据此升级折/So的声学结论。
+
+完成页清空队列/启动失败同步清除旧SRT目录、目录action和i18n摘要属性，语言重绘不会恢复上次统计；工程载入异常在折叠外显示完整原因入口。audit按实际报告31处理段/35最终cue与AI/联网维度读取，不硬编码历史32/联网失败。当前根入口原生三卡/折叠/宽窄/状态/五SRT通过，终态回放而非新ASR；[交付](../../releases/local-completion-current-20261004/README.zh-CN.md)。
+
+
 2026-10-04 瓦罗兰特重叠缺失追踪（仍开放）：当前原工程1599b398保全31段/32cue。原MOSS在10秒未建立第二声部独立行，12秒11.36–12.39与12.41–13.65串行；host_filter保留四标签，桌面SRT与工程一致。生产建段沿MOSS骨架逐行建立，FireRed `best_alternate_window`及`attach_qwen_review_evidence`只给既有段附着局部候选；其context中的“对/哇”没有独立speaker/时间行。原MOSS词时间为均分派生；FireRed邻域窗口clip到MOSS边界±80ms，不能仅以其交叠证明独立同时发声。见[原始阶段证据](../../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)。
 
 MOSS/FireRed/Qwen/Whisper/SenseVoice分别对3个原混音窗和4个SepFormer流真实推理，共35个ASR输入job；另2个MOSS声学参考拼接（文字/性别/身份提示0），合计37job。原始返回、PCM SHA、连续原音与人工拼接时间域分列。新MOSS12秒窄窗有.93秒重叠，拼接复验仍出现身份合并；5模型词面不一致，ECAPA对原8参考的短流排名不稳定，没有可靠缺失台词。见[35输入对照](../../tmp/valorant-overlap-20261004/local-window-comparison-r1.json)、[37输入及活动结论](../../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.json)。

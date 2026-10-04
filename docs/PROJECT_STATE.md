@@ -1,5 +1,12 @@
 # 项目当前状态（唯一事实源）
 
+最新续验（2026-10-04，完成页与当前35条真实链）：现场同名报告已为Grok/grok-4.7＋Nemotron任务8089…，31处理段拆35cue；原AI15成功/16超时回退、联网31已核验，旧32cue/联网失败仅为历史。当前两处sop/Sop已加载、召回、发送S0pp，漏改发生在超时首批，工程→四轨24/4/3/4完全一致。新增共享TermResolver规范权威、旧人工confirmed兼容保护、完成页连续失败清统计/目录与工程载入错误常驻提示；真实用户库rev46三规范已正确，本轮不改用户库。
+
+现有Grok有限3次外部文本提交：全35预览两批为15成功/20超时回退/0建议（passed=false）；单独选中cue12/16一次20.88秒成功，最终为“要终结比赛了S0pp”“S0pp这个多杀”。81规范词/零错词答案别名，折/So未听音。源码正常Studio只回放这两条实测preview，取消/人工过期/撤销重做/保存重开/五SRT一致，GUI0/模型0；独立UUID f582666f…的35cue副本再经实际根日常入口打开导出，root0/GUI0，只改2/保留33、原ASR/时间/说话人保持。原CLI auth/config私有复制结束删除且原SHA保持；早先隔离登录2次失败未派发，不算外部成功。
+
+最新日常0.5.0/local-completion-current-20261004，SourceSHA a583d48f362947728e7ff9fa05c679fb3c0d1a8056de73c52b937e61c7b6c615、EXE a5dc9e8d3faca241cfcb52313bcef3441822833cd7f10b0f2e37caefb28c4628；BuildTruth1004输入/987原文件/519模块零差异。候选DPR2.625、实际根DPR1.75宽窄/状态/三卡callback通过后整体换入dist/2ByteASR，旧整包在releases/local-completion-current-20261004/previous-daily/2ByteASR，根启动器保持。14原件最终SHA未变；[前后图、阶段/调用证据与独立工程五SRT](../releases/local-completion-current-20261004/README.zh-CN.md)。全35首批超时、折/So原音、新整段ASR、60秒压制与重叠漏字仍未验；前一重叠活动plan仍保持开放。安全组件92d96377已提交，UI/core依赖既存dirty基线，精确增量与不可变源保全，不整体暂存。见[本轮计划](exec-plans/completed/2026-10-04-completion-current-chain-followup.md)。
+
+
 当前任务（2026-10-04，瓦罗兰特人名与重叠短发言，部分闭环）：有界S0pp安全准入已修，用户确认的Zhe/S0pp进入独立32cue副本，人工保护与原31段ASR证据分列。源码正常Studio入口93项原生检查通过、GUI退出0、provider调用0；10/12/12.45/13.7秒实际mpv合成图及HWND图、已有双cue显示、保存重开、合并及四轨SRT文本一致。副本新增cue/时间/说话人变更均0，尚未补回缺失第二声部；冻结候选和根日常入口也各通过93项同场景检查，实际根/GUI均exit0（重复覆盖不累加）。见[源码验收](../tmp/valorant-overlap-20261004/studio-source-r3/result.json)、[副本准备](../tmp/valorant-overlap-20261004/corrected-copy-prep-r1/preparation-receipt.json)。
 
 最早缺口在原MOSS主骨架：10秒无第二声部独立行，12秒原区间串行；host_filter未删标签，桌面32条与工程一致。5种本地ASR完成35个短窗/分离输入，另2个无文字提示的MOSS声学参考拼接，共37个ASR输入job；Nemotron对实际56.2133125秒统一音频完成一次独立活动推理。12秒双匿名通道在≥.5连续11.52–12.53秒、≥.75连续11.69–12.51秒，与新MOSS窄窗.93秒重叠相互支持，但文字及原身份归属未可靠建立；10秒未可靠检出原S03参考关联通道，此结果不证明用户描述女性声音不存在。“对/哇”不作为补回第二声部采纳，未猜写字幕。原音/模型/用户数据保持，活动计划仍active，缺失重叠恢复未完成。见[逐阶段保全](../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)、[最终证据](../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.md)、[活动计划](exec-plans/active/2026-10-04-valorant-overlap-and-names.md)。

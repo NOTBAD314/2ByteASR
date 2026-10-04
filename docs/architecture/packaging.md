@@ -1,5 +1,8 @@
 # 打包 / 安装 / 运行环境架构
 
+2026-10-04 最新日常续验：当前完整onedir为0.5.0/local-completion-current-20261004，SourceSHA a583d48f…b6c615、EXE a5dc9e8d…c4628。不可变build-r1的1004输入/987原文件/519编译模块及真实worker来源BuildTruth零差异；先验候选DPR2.625，整体换入dist/2ByteASR，完整旧包保存在releases/local-completion-current-20261004/previous-daily/2ByteASR，不混复制单模块。根启动器不改，真实rootPID56088→GUI17204双exit0，当前35cue终态/宽窄/状态/生产操作原生验收通过；独立两处校对副本另由root39344→GUI45756双exit0验证五SRT。新日常词库输入/编辑/保存与新进程恢复通过，无新ASR或额外模型调用。用户数据/凭据保持，未重建Setup或发布远端；UI/core已有dirty依赖不整体暂存，本轮精确增量和不可变源另保全。[当前交付](../../releases/local-completion-current-20261004/README.zh-CN.md)
+
+
 2026-10-04 完成页居中日常补充：不可变build-r1冻结0.5.0/local-completion-centered-20261004，SourceSHAd4e3b6b5…f508、EXE337030dc…ad83。BuildTruth1002输入/985原文件/518编译模块零差异，冻结正常/放大原生完成页各51项通过后全包换入dist/2ByteASR；上一完整日常另保留releases/local-completion-centered-20261004/previous-daily/2ByteASR，前一交付及其备份不覆盖。根启动器保持原SHA，实际根与准确daily GUIexit0、51项通过、宽窄中心delta0。只回放保全真实任务终态，不调用ASR/模型；没有重建Setup或发布远端。[交付与回退](../../releases/local-completion-centered-20261004/README.zh-CN.md)
 
 
