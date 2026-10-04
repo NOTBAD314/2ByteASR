@@ -3301,3 +3301,5 @@ STRINGS.update({
 })
 
 STRINGS.update({'自定义方案': ('Custom plan', 'カスタムプラン')})
+
+STRINGS.update({'使用所选主转写模型的原生说话人结果；没有该能力时保留一条字幕轨。本地 Qwen 通常识别更准确，会为每个时间片段增加一份独立文字与词汇证据；API 可选阿里百炼、Groq、OpenAI 或自定义兼容服务，更快且不占本地显存，但需要对应服务的 Key，识别精度和国内可访问性取决于服务商。两者都只提供文字复核；选择字幕时间轴后输出 SRT，关闭时只输出 TXT。': ('Use native speaker results from the selected primary recognizer; without this capability, keep one caption track. Local Qwen adds independent text and vocabulary evidence for each interval. API options include DashScope, Groq, OpenAI and compatible services; speed, accuracy and access depend on the provider and require its key. Both provide text review. Enable a subtitle timeline for SRT; otherwise export TXT.', '選択した主転写モデルのネイティブ話者結果を使用します。この機能がない場合は字幕トラックを一つに保ちます。ローカルQwenは各区間に独立したテキストと語彙の証拠を追加します。APIではDashScope、Groq、OpenAI、互換サービスを選べます。速度、精度、接続性は提供元に依存し、対応するキーが必要です。どちらもテキストの再確認を行います。字幕タイムラインを有効にするとSRT、無効の場合はTXTを出力します。'), '本模型原生说话人任务限2小时；请先选择不超过2小时的识别范围。': ('Native speaker tasks for this model are limited to two hours. Select a recognition range of at most two hours.', 'このモデルのネイティブ話者タスクは2時間以内です。認識範囲を2時間以内にしてください。')})
