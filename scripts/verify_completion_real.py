@@ -19,6 +19,7 @@ def main():
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--log', type=Path)
     parser.add_argument('--scale', default='1')
+    parser.add_argument('--layout-baseline', type=Path)
     args = parser.parse_args()
     output = args.output.resolve()
     if not output.is_relative_to(ROOT/'tmp') or output.exists():
@@ -37,8 +38,10 @@ def main():
     shutil.copy2(args.report, report)
     if args.log:
         shutil.copy2(args.log, fixture/'retained-run.log')
+    layout_baseline = json.loads(args.layout_baseline.read_text('utf8')) if args.layout_baseline else None
     (output/'input.json').write_text(json.dumps(dict(project=str(project), report=str(report),
         source_project=str(args.project.resolve()), source_report=str(args.report.resolve()), requested_scale=args.scale,
+        layout_baseline=layout_baseline,
         verification_scope='Retained real terminal replay through normal quick_start; structural state coverage separately labeled; no new ASR or provider call'),
         ensure_ascii=False, indent=2), 'utf8')
     os.environ['TWOBYTEASR_TEST_ROOT'] = str(output)

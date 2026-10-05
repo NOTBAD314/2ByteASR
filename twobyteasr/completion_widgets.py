@@ -14,8 +14,10 @@ from .ui_theme import theme_definition
 
 COMPLETION_RADIUS_MAIN = 12
 COMPLETION_RADIUS_SMALL = 8
-COMPLETION_SECONDARY_GAP = 40
+COMPLETION_SECONDARY_GAP = 64
 COMPLETION_SECONDARY_HORIZONTAL_GAP = 24
+COMPLETION_SECONDARY_WIDTH = 272
+COMPLETION_SECONDARY_HEIGHT = 50
 
 
 class CompletionTaskSelector(QComboBox):
@@ -113,7 +115,7 @@ QMenu[completionRole="secondary"]::item {{ border-radius:{COMPLETION_RADIUS_SMAL
         for card in self._action_cards:
             if card.height() != height:
                 card.setFixedHeight(height)
-        self._action_layout.setStretch(self._top_stretch, 0 if compact else 1)
+        self._action_layout.setStretch(self._top_stretch, 4)
         if self._summary_layout is not None:
             tight = self.width() >= 960 and available < 680
             self._summary_layout.setContentsMargins(20, 8 if tight else 14, 20, 8 if tight else 14)
@@ -289,26 +291,28 @@ class CompletionActionGrid(QWidget):
 
 
 class CompletionSecondaryGroup(QWidget):
-    """Centered supporting actions with generous spacing and natural wrapping."""
+    """Equal supporting controls in a centered, language-stable action grid."""
     def __init__(self, buttons, parent=None):
         super().__init__(parent)
         self.buttons = tuple(buttons)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.grid = QGridLayout(self)
         self.grid.setContentsMargins(0, 0, 0, 0)
         self.grid.setHorizontalSpacing(COMPLETION_SECONDARY_HORIZONTAL_GAP)
         self.grid.setVerticalSpacing(16)
         self.grid.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
+        self.grid.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop)
         self._columns = 0
         self._visible_signature = None
         self._arranging = False
         for button in self.buttons:
-            button.setMinimumHeight(44)
+            button.setFixedSize(COMPLETION_SECONDARY_WIDTH, COMPLETION_SECONDARY_HEIGHT)
             button.setProperty('completionRole', 'secondary')
             button.setProperty('completionRadius', COMPLETION_RADIUS_SMALL)
             button.setStyleSheet('font-size:14px; padding:10px 20px;')
-            self.grid.addWidget(button, 0, self.grid.count()+1)
+            self.grid.addWidget(button, 0, self.grid.count())
             button.installEventFilter(self)
-        self._arrange(4)
+        self._reflow()
 
     def _arrange(self, columns):
         visible = tuple(button for button in self.buttons if not button.isHidden())
@@ -319,19 +323,11 @@ class CompletionSecondaryGroup(QWidget):
         try:
             while self.grid.count():
                 self.grid.takeAt(0)
-            for column in range(6):
+            for column in range(4):
                 self.grid.setColumnStretch(column, 0)
                 self.grid.setColumnMinimumWidth(column, 0)
-            if columns == 4:
-                self.grid.setColumnStretch(0, 1)
-                self.grid.setColumnStretch(len(visible)+1, 1)
-                for index, button in enumerate(visible):
-                    self.grid.addWidget(button, 0, index+1)
-            else:
-                self.grid.setColumnStretch(0, 1)
-                self.grid.setColumnStretch(2, 1)
-                for index, button in enumerate(visible):
-                    self.grid.addWidget(button, index, 1, Qt.AlignmentFlag.AlignHCenter)
+            for index, button in enumerate(visible):
+                self.grid.addWidget(button, index // columns, index % columns)
             self._columns = columns
             self._visible_signature = signature
         finally:
@@ -342,9 +338,12 @@ class CompletionSecondaryGroup(QWidget):
         if self._arranging:
             return
         visible = [button for button in self.buttons if not button.isHidden()]
-        required = sum(button.sizeHint().width() for button in visible)
-        required += max(0, len(visible)-1)*COMPLETION_SECONDARY_HORIZONTAL_GAP
-        self._arrange(4 if self.width() >= required else 1)
+        count = len(visible)
+        # The usual three controls stay in three identical columns across
+        # languages. A fourth retry control uses a balanced two-by-two grid.
+        columns = 2 if count == 4 else max(1, count)
+        required = columns * COMPLETION_SECONDARY_WIDTH + max(0, columns-1)*COMPLETION_SECONDARY_HORIZONTAL_GAP
+        self._arrange(columns if self.width() >= required else 1)
 
     def event(self, event):
         result = super().event(event)
