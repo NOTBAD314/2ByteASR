@@ -23,6 +23,7 @@ from twobyteasr.runtime import get_runtime_context
 from twobyteasr.service import CancelledError
 from twobyteasr.processes import (
     popen_hidden_subprocess,
+    python_utf8_command,
     sanitized_child_environment,
     stop_process_tree,
 )
@@ -2691,7 +2692,7 @@ def _transcribe_firered_worker(audio, audio_seconds, firered_dir):
         record_run_event('firered_audio_prepared',elapsed_ms=round((time.perf_counter()-segmentation_started)*1000,3),
             chunk_count=len(jobs),audio_seconds=audio_seconds,coverage='full_audio',batch_size=1)
         payload = _run_isolated_asr_worker(
-            [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", firered_dir],
+            python_utf8_command([runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", firered_dir]),
             output, model_id="FIRERED", audio_input="shared_audio", model_path=firered_dir,
             entrypoint="firered_aed_worker.py",
         )
@@ -2733,7 +2734,7 @@ def _transcribe_qwen_worker(audio, chunks, model_path):
             json.dumps({"jobs": jobs}, ensure_ascii=False), encoding="utf-8"
         )
         payload = _run_isolated_asr_worker(
-            [runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", model_path],
+            python_utf8_command([runtime, worker, "--manifest", manifest, "--output", output, "--model-dir", model_path]),
             output, model_id="QWEN3-ASR", audio_input="shared_audio", model_path=model_path,
             entrypoint="qwen_asr_worker.py",
         )

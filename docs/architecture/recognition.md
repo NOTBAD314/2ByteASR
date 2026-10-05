@@ -1,5 +1,17 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+## 2026-10-06 任务身份、来源时间与本地确认词条
+
+识别启动冻结job_id，新Home工程不继承同basename旧媒体/时间轴。完成页消费保存后验证的result reference，ready核对实际project_id、输入指纹、cue摘要与版本；旧/取消/重复信号不改变当前任务。完整输入SHA每job一次，cache与project身份分离；见[ADR0089](../adr/0089-recognition-job-owned-results.md)。
+
+FireRed邻域裁切标记`bounded_search_window`，不能以平均token confidence证明端点或同时发言。来源证据仅归属同speaker，显示尾部/bridge之后检查来源已分开的交接，共用下一条已有帧边界；未验证来源重叠保留待审。每阶段保存边界及monotonic时间，不以并行batch耗时累加冒充总耗时。
+
+Frozen confirmed别名本地落实，英文规范大小写及数字原样，独立于可选联网。文字改长不按字数扩时间；派生ID映射原昵称span并标明非独立英文声学时间。审计分扫描、命中、替换和召回缺口。请求投影保留独立证据，分组批次保护ID、speaker与强制turn切点；正常短完整片段的本地结果标`local_fast`/`mixed`，缓存不冒充AI来源。
+
+可选检索共享45s预算含准备、队列、重试、来源核验及清理预留；超时/晚回/未收终态不标已核验。`unknown_model`是不可重试配置拒绝，本任务同snapshot后批不重复发送；改模型或明确重试建立新预算。源码/冻结正常窗口各117门及实际13s压制通过，真实cold3三本地模型57cue已进入实际Studio；当前CLI/ACP拒绝选择Grok4.7，不能算同质量优化速度，仍由[本轮计划](../exec-plans/active/2026-10-06-recognition-identity-timing-terms-performance.md)记录外部限制。
+
+新Home只在无现有timeline snapshot时依据实际decoded audio/已知video尾建立初始时长，未知video尾保守保留container。异步waveform是向上取整的显示缓存，不扩写已保存有效时长。FireRed/Qwen隔离Python用显式`-X utf8`，不能依赖会被`-I`忽略的编码环境变量；日志与UTF8 JSON分开验证，inprocess空捕获不能作为worker日志正确证明。
+
 ## 2026-10-05 当前完成页次级对称与主体平衡
 
 三个次级按钮统一272×50、24横距、三列864，三语外框精确稳定，窄窗单列、四操作2×2；主次64、内部块距12。summary+两folds+cards+secondary完整主体上4/下5弹性，非滚动完整主体center46%–50%；普通底空162→86减少46.91%，最大化362→261减少27.90%。本轮用户新视觉目标替代上轮仅卡centre45%–58%，不是业务门放宽；状态、原信号/菜单回调、缓存/重试/保存/导出及31记录/32cue/6采纳/error0 warning1 review10保持。audit等待仅在步骤完成后起算；前轮异常不声称已确证因果。agy审美skill未恢复，普通CLI/provider保持。见[本轮交付与实际DPI](../../releases/local-completion-symmetry-20261005/README.zh-CN.md)，下面旧版间距/布局仅是历史。

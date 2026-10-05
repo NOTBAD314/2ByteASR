@@ -47,3 +47,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0082 — 当前词库文字校对任务](0082-current-glossary-review-jobs.md)（Accepted；固定快照、预览版本围栏与单次撤销）
 
 - [0085 — 原生身份、独立字幕时间及实例输出](0085-native-identities-independent-timeline-output.md)（Accepted；统一Q/W事务、实例音频和持久转场定义）
+
+- [0089 — 识别任务拥有独立结果与确切工程引用](0089-recognition-job-owned-results.md)（Accepted；输入SHA、job-owned工程、幂等提交、late callback与实际loaded验证）

@@ -1165,11 +1165,12 @@ class WaveformTimeline(QWidget):
                 self.waveform_caches[target.asset_id] = cache
                 if not target.duration_ms:
                     target.duration_ms = cache.metadata.duration_ms
-            if str(Path(self.project.media.path).resolve()) == source:
-                self.project.media.duration_ms = max(
-                    int(self.project.media.duration_ms or 0),
-                    int(cache.metadata.duration_ms or 0),
-                )
+            if (str(Path(self.project.media.path).resolve()) == source
+                    and int(self.project.media.duration_ms or 0) <= 0):
+                # Waveform buckets round up to their block boundary. They are
+                # display data, not a replacement for the saved media clock.
+                # A late cache must not extend an exact recognition result.
+                self.project.media.duration_ms = int(cache.metadata.duration_ms or 0)
         self.update()
 
     def waveform_cache_for_source(self, source_path: str) -> WaveformCache | None:

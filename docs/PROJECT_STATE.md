@@ -1,5 +1,7 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-06 识别正确性独立候选已验，云端对照待外部条件**：独立job/project/exactref修同名继承10926ms裁入点；来源交接排除FireRed搜索padding，旧工程显式预览/undo；等高槽复用、人工/关键帧保护；confirmed本地alias及昵称span落实、召回缺口诚实；可选联网45s共享预算、受保护批次和任务内型号拒绝抑制。异步waveform不再把67653扩成67664ms，FireRed/Qwen显式UTF8、Qwen记录器窄修。第三真实cold run三个本地模型完成，57cue、6目标别名替换、无cache hit；文件149.283s/driver196.340s，但当前官方CLI/ACP不能选择grok-4.7，不能算632.483s同质量提速，原远端实际型号也未知。原86词快照没有球球/奥特曼映射；两目标用隔离正常UI确认快照验证，不改个人词库。源码/冻结正常窗口各117门/20图/2实际压制帧，原ref→真实57条对象、67.653s/AV入点0、播放/seek/undo/save、四格式及15–28秒MP4通过；原件SHA保持。0.5.0/local-recognition-correctness-20261006，Source3100be73…165e4 /1047，EXE7f22a024…208d；前/运行后BuildTruth errors0。日常入口未替换，无新Setup/远端发布；云端同质量与真人声学听审未验，目录查询自动审批拒绝后未绕过。[候选/实测/截图](../releases/local-recognition-correctness-20261006/README.zh-CN.md)、[活计划](exec-plans/active/2026-10-06-recognition-identity-timing-terms-performance.md)。
+
 **当前最新日常（2026-10-05，完成页次级按钮对称与完整主体垂直平衡）**：根 `2ByteASR.exe` 正常转发完整新版daily；0.5.0/local-completion-symmetry-20261005，Source SHA `99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34` /1027，EXE SHA `f359c940b48cec5c58dea3a44a61e023dd40ad2b85671def4472aee7265e4e73`。本轮仅完成页布局与audit等待起算；业务三层状态、识别/缓存/重试/保存/导出及原功能连接保持。
 
 三次级按钮统一272×50、8圆角、24横距，三列864宽，三语矩形精确不变；窄窗同尺寸单列、四操作对称2×2。主次64，内部块距12；summary+folds+cards+secondary完整主体外侧stretch4:5，去除内部弹性洞。实际root DPR1.75普通主体中心49.1667%/top74/bottom162→86减少46.91%，最大化中心47.7444%/top213/bottom362→261减少27.90%。高DPI实际DPR2.625，普通center49.6069%/bottom99→51，最大化center49.3243%/bottom129→68。

@@ -17,7 +17,11 @@
 ## Current state
 用户report已保全 `tmp/recognition-correctness-20261006/user-report.json`，总632.483s/audio67.653s/48cue/50records。已关联原视频、原缓存、冻结快照及旧工程：该工程job元数据虽更新，project_id与创建时间被沿用，视频/音频source_in均为10926ms。新Home结果建立独立完整媒体图，不继承该裁入点。
 
-源码正常GUI r8为65项/12截图/OS退出0，覆盖旧48cue不静默改动、边界和排版预览/撤销、正常词库保存与两次独立完成页打开。真实cold-r2运行208.916s（文件报告178.3s），但Qwen入口发现导入错误，Grok4.7返回unknown_model：仅为降级诊断，不能算同质量速度改进。Qwen已修且104身份/媒体图相关回归通过；使用原文件名、正常GUI确认别名及全三模型的cold-r3正在执行，冻结包待验。
+源码正常GUI最终r11及冻结r1各117项/20截图/2真实压制解码帧/OS退出0，覆盖旧48cue显式修订、正常词库保存、两次同名独立交付，以及实际cold-r3的原result_ref→正常按钮→57cue对象。有效媒体图67653ms/AV入点0、播放/seek/resize/保存后严格摘要保持。完整13s片段实际压制，规范字面已查看。
+
+cold-r3文件149.283s、含准备/队列driver196.340s、全三本地模型完成、0cache hits；Grok4.7仍被当前CLI/ACP拒绝，云端降级，不能算同质量提速。真实原报告632.483s，第一次预检失败、第二完整尝试的Qwen导入错误均保留；不把失败/降级或GUI回放算质量对照。
+
+已构建0.5.0/local-recognition-correctness-20261006。Source3100be73…165e4 /1047，EXE7f22a024…208d；Build Truth及运行后复核1030原文件/546编译模块/7构建输入/8主题资源errors0。日常入口未替换，完整tmp源码快照保全原dirty工作。交付见[候选与完整证据](../../../releases/local-recognition-correctness-20261006/README.zh-CN.md)。
 
 ## Tasks
 - Root：原件关联/假重叠边界/自动布局、主UI结果引用集成、真实GUI/构建验收。
@@ -36,13 +40,15 @@
 - 原632.483s是实测；group batch耗时累加583.072不等于stage160.04，不能减法冒充优化实测；最新离线50段规划22→5请求、prompt20180→17916字符，仅协议与规划证据。
 - 新Home默认时长取实际解码音频与已知video stream结束的较大值。真实只读副本persist replay得到67653ms、video/audio入点0与出点67653；原live2工程SHA不变。较长真实视频保留，未知video stream结束时保守保留container，不更改旧工程的用户裁切。
 - MOSS解码与共享PCM均1082453样本；波形差异是mono downmix增益约1/√2和s16量化，zero-lag cosine .9999999952，扣除增益后mean/max误差7.63e-6/1.53e-5。没有2.533s偏移证据，不修改decoder补偿。
+- 正常GUI r9/r10严格exactref暴露异步波形bucket67.664s回写媒体67.653s，AV clip/sequence仍旧导致图失配；已禁止波形display cache扩写已知有效时长，只补未知值。42项waveform/cache/zoom/exactref通过，最终源码/冻结actual57加载与after-play严格图一致。
+- 原FireRed stdout4000字中134个替代字符，stderr及50保存FireRed refs/5report例子为0；GBK→UTF8投影样本吻合，原rawworker输出未保全，不能全byte复原。当前-I忽略env编码明确存在，FireRed/Qwen两worker用显式-Xutf8修，真实无模型子进程及9其它门共11pass。新r3是inprocess FireRed，空捕获不能当isolated日志修好证据。
 
 ## Decisions
 - 最新用户请求覆盖范围；尚未验的社区/更新UI不接入真实软件。
 - 不因短重叠阈值剪真实插话；先追声学与显示边界。
 
 ## Blockers
-- 当前所选grok-4.7被真实服务以unknown_model终态拒绝。同素材全功能运行仍执行本地三模型和已确认映射，但不能完成同质量云端前后对照。未切换模型冒充同条件结果。
+- 当前所选grok-4.7被官方CLI/ACP以unknown_model终态拒绝，不能推断服务端停售。同素材全功能运行仍执行本地三模型和已确认映射，但不能完成同质量云端前后对照。原远端实际型号也未提供；未切换模型冒充同条件结果。
 - 自动审批拒绝了独立的当前Grok模型目录查询：理由为尚无使用现有登录凭据联系该外部目录的明确授权。已停止该查询并删除临时凭据；本轮保留其限制，不绕过审批。现有识别任务使用独立短期access副本、无refresh，finally删除；原auth/config SHA校验保持。
 
 ## Progress
@@ -52,3 +58,10 @@
 - 源码GUI r8实测：65项、12张PrintWindow窗口截图、provider_calls=0、blocked_external=0、原项目/媒体/配置/词库摘要保持；为原记录重放与真实控件事务，不是新推理/试听。检查副本新增confirmed映射6次落实并保持原昵称时间span。
 - 真实cold-r2首次完整服务运行记录Qwen导入bug与Grok终态配置拒绝；导入已窄修，unknown_model本任务按snapshot锁住后续无效发送，跨模型/新预算不永久关闭。
 - cold-r3：同原media SHA、原basename/title、本轮正常术语UI确认的两目标映射、全三模型、联网补充开、全新隔离cache；启动前生产冻结，结果/源码/冻结GUI和计时继续核对。
+- cold-r3实际完成：job75ce2121…6f775/project131b0642…998bf5/57cue/6本地别名修改，原个人词库未改。文件149.283、driver196.340；两完整尝试加一次预检失败明确分列。新增边界六阶段实数据见e2e/final-timing-and-terms.json。
+- 正常源码r11与冻结r1均117项/20PrintWindow图/2编码后抽帧；冻结35.812s/gui shutdown+OSexit0/0provider calls，实际15–28s MP4正常按钮压制、SRT/ASS/TXT/JSON各57valid。原媒体、旧保全副本、真实live项目及receipt SHA保持；源/包业务、字幕摘要与图同源。
+- 76最终跨功能/42异步时钟/10Qwen schema与输入观测/11实际worker编码通过，suite有交叉不求和；前轮开关/数据安全与未扩展社区更新器范围保持。
+- Git里程碑170b9546/dcdc4e0d仅本轮指定新文件及与基线分离的干净增量，未add-all原500余dirty文件；冲突增量/基线和完整构建源码在tmp保全。
+
+## Acceptance audit
+1–5的生产修订、边界来源、正常UI事务及相关保护回归已完成上述验证；词库两目标是隔离副本正常UI保存→真实cold3→实际Studio→导出/压制，原个人库真实缺项如实告知、不偷偷补写。6中的源推理/真实Windows包UI与压制已验证，成功云端同质量速度及真人声学听审未验；模型目录授权问询待用户答复，plan保持active，不虚报全部完成。
