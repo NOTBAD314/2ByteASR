@@ -1,0 +1,175 @@
+{
+  "provenance": {
+    "project_sha256": "a2f3732e9a9b221f8d36ea75ea789c2b3258038619e4f85599484a0aada421fd",
+    "project_current_cue_count": 43,
+    "note": "Only the real shared style and its recipe are copied; times/text/identity evidence are excluded."
+  },
+  "style": {
+    "alignment": 2,
+    "back_color": "#000000",
+    "bold": false,
+    "border_style": 1,
+    "font_face_index": 0,
+    "font_family": "思源黑体 Heavy",
+    "font_file": "",
+    "font_size": 90.0,
+    "font_style_name": "Heavy",
+    "font_weight": 900,
+    "id": "user-e48744a01f55",
+    "italic": false,
+    "margin_l": 40,
+    "margin_r": 40,
+    "margin_v": 42,
+    "name": "北极熊正式",
+    "outline2_color": "",
+    "outline2_width": 0.0,
+    "outline_color": "#FF000000",
+    "outline_width": 7.9,
+    "position_x": 938,
+    "position_y": 1044,
+    "primary_color": "#FFFFFFFF",
+    "scale_x": 100.0,
+    "scale_y": 100.0,
+    "shadow": 8.0,
+    "spacing": 0.0,
+    "underline": false
+  },
+  "recipe": {
+    "ass": {
+      "enabled": false,
+      "tags": []
+    },
+    "background": {
+      "color": "#000000",
+      "enabled": false
+    },
+    "colors": {
+      "background": "#000000",
+      "fill": "#FFFFFFFF",
+      "outline": "#FF000000"
+    },
+    "effects": {
+      "glow": {
+        "blur": 0.0,
+        "color": "#FFFFFFFF",
+        "enabled": false,
+        "intensity": 1.0,
+        "opacity": 0.0,
+        "radius": 0.0,
+        "spread": 0.0,
+        "strength": 0.0
+      }
+    },
+    "engine": "remotion",
+    "layout": {
+      "alignment": 2,
+      "marginL": 40,
+      "marginR": 40,
+      "marginV": 42,
+      "positionX": 938,
+      "positionY": 1044
+    },
+    "motion": {
+      "mode": "none",
+      "origin": "none"
+    },
+    "name": "北极熊正式",
+    "outline": {
+      "color": "#FF000000",
+      "shadow": {
+        "blur": 6.0,
+        "blur_radius": 6.0,
+        "color": "#FF000000",
+        "enabled": true,
+        "offset_x": 2.83,
+        "offset_y": 2.83,
+        "opacity": 0.57,
+        "spread": 8.0,
+        "strength": 8.0
+      },
+      "width": 7.9
+    },
+    "typography": {
+      "bold": false,
+      "fontFaceIndex": 0,
+      "fontFamily": "思源黑体 Heavy",
+      "fontFile": "",
+      "fontSize": 90.0,
+      "fontStyleName": "Heavy",
+      "fontWeight": 900,
+      "italic": false,
+      "scaleX": 100.0,
+      "scaleY": 100.0,
+      "spacing": 0.0,
+      "underline": false
+    },
+    "visualGraph": {
+      "decorationLayers": [],
+      "effectLayers": [],
+      "motionGraph": {
+        "durationMs": 2400,
+        "staggerMs": 0,
+        "tracks": []
+      },
+      "name": "北极熊正式",
+      "panelLayer": {
+        "id": "panel",
+        "params": {
+          "color": "#000000",
+          "enabled": false
+        },
+        "primitive": "NONE"
+      },
+      "schema": "2byte.visual-design-graph",
+      "seed": 0,
+      "textLayer": {
+        "alignment": 2,
+        "emphasis": {},
+        "fill": {
+          "color": "#FFFFFFFF",
+          "type": "solid"
+        },
+        "font": {
+          "family": "思源黑体 Heavy",
+          "italic": false,
+          "size": 90.0,
+          "weight": 400
+        },
+        "glow": {
+          "blur": 0.0,
+          "color": "#FFFFFFFF",
+          "enabled": false,
+          "intensity": 1.0,
+          "opacity": 0.0,
+          "radius": 0.0,
+          "spread": 0.0,
+          "strength": 0.0
+        },
+        "id": "text",
+        "letterSpacing": 0.0,
+        "lineSpacing": 1.0,
+        "shadow": {
+          "blur": 6.0,
+          "blur_radius": 6.0,
+          "color": "#FF000000",
+          "enabled": true,
+          "offset_x": 2.83,
+          "offset_y": 2.83,
+          "opacity": 0.57,
+          "spread": 8.0,
+          "strength": 8.0
+        },
+        "strokes": [
+          {
+            "alignment": "OUTSIDE",
+            "color": "#FF000000",
+            "opacity": 1.0,
+            "width": 7.9
+          }
+        ]
+      },
+      "version": 1
+    },
+    "wordHighlight": {}
+  }
+}

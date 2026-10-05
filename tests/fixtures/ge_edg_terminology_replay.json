@@ -1,0 +1,2535 @@
+{
+  "provenance": {
+    "job_id": "a2e629cc440647d49657f1df7d3aa432",
+    "report_cues": 48,
+    "segments": 50,
+    "project_id": "37b5582e5eb645778e8e54b8dfc7f98f",
+    "current_cues": 43,
+    "snapshot_revision": 51,
+    "manual_text": {
+      "12": "而且CHICHOO能奶自己"
+    }
+  },
+  "snapshot": {
+    "libraries": [
+      {
+        "found": true,
+        "id": "瓦罗兰特",
+        "name": "瓦罗兰特",
+        "profile_json": "{}",
+        "reference_terms": [],
+        "revision": "51",
+        "terms": [
+          {
+            "aliases": [
+              "BerLIN"
+            ],
+            "canonical": "BerLIN",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "Zhe"
+            ],
+            "canonical": "Zhe",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "S0pp"
+            ],
+            "canonical": "S0pp",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "ko"
+            ],
+            "canonical": "ko",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "kayo"
+            ],
+            "canonical": "ko",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "机器人"
+            ],
+            "canonical": "ko",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "不死鸟"
+            ],
+            "canonical": "不死鸟",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "phoenix"
+            ],
+            "canonical": "不死鸟",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "火男"
+            ],
+            "canonical": "不死鸟",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "壹决"
+            ],
+            "canonical": "壹决",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "iso"
+            ],
+            "canonical": "壹决",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "一决"
+            ],
+            "canonical": "壹决",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "夜露"
+            ],
+            "canonical": "夜露",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "yoru"
+            ],
+            "canonical": "夜露",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "约鲁"
+            ],
+            "canonical": "夜露",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "奇乐"
+            ],
+            "canonical": "奇乐",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "killjoy"
+            ],
+            "canonical": "奇乐",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "kj"
+            ],
+            "canonical": "奇乐",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "尚勃勒"
+            ],
+            "canonical": "尚勃勒",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "chamber"
+            ],
+            "canonical": "尚勃勒",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "钱博尔"
+            ],
+            "canonical": "尚勃勒",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "幽影"
+            ],
+            "canonical": "幽影",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "omen"
+            ],
+            "canonical": "幽影",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "欧门"
+            ],
+            "canonical": "幽影",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "捷风"
+            ],
+            "canonical": "捷风",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "jett"
+            ],
+            "canonical": "捷风",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "风男"
+            ],
+            "canonical": "捷风",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "捷提"
+            ],
+            "canonical": "捷风",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "斯凯"
+            ],
+            "canonical": "斯凯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "skye"
+            ],
+            "canonical": "斯凯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "鸟姐"
+            ],
+            "canonical": "斯凯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "星礈"
+            ],
+            "canonical": "星礈",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "astra"
+            ],
+            "canonical": "星礈",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "阿斯特拉"
+            ],
+            "canonical": "星礈",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "暮蝶"
+            ],
+            "canonical": "暮蝶",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "clove"
+            ],
+            "canonical": "暮蝶",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "克洛芙"
+            ],
+            "canonical": "暮蝶",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "海神"
+            ],
+            "canonical": "海神",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "harbor"
+            ],
+            "canonical": "海神",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "哈泊"
+            ],
+            "canonical": "海神",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "炼狱"
+            ],
+            "canonical": "炼狱",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "brimstone"
+            ],
+            "canonical": "炼狱",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "布史东"
+            ],
+            "canonical": "炼狱",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "猎枭"
+            ],
+            "canonical": "猎枭",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "sova"
+            ],
+            "canonical": "猎枭",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "索瓦"
+            ],
+            "canonical": "猎枭",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "盖可"
+            ],
+            "canonical": "盖可",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "gekko"
+            ],
+            "canonical": "盖可",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "维斯"
+            ],
+            "canonical": "维斯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "vyse"
+            ],
+            "canonical": "维斯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "女铁"
+            ],
+            "canonical": "维斯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "芮娜"
+            ],
+            "canonical": "芮娜",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "reyna"
+            ],
+            "canonical": "芮娜",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蕾娜"
+            ],
+            "canonical": "芮娜",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "女王"
+            ],
+            "canonical": "芮娜",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蝰蛇"
+            ],
+            "canonical": "蝰蛇",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "viper"
+            ],
+            "canonical": "蝰蛇",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "毒瘤"
+            ],
+            "canonical": "蝰蛇",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蛇女"
+            ],
+            "canonical": "蝰蛇",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "贤者"
+            ],
+            "canonical": "贤者",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "sage"
+            ],
+            "canonical": "贤者",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "圣祈"
+            ],
+            "canonical": "贤者",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "奶妈"
+            ],
+            "canonical": "贤者",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "钢锁"
+            ],
+            "canonical": "钢锁",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "deadlock"
+            ],
+            "canonical": "钢锁",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "铁臂"
+            ],
+            "canonical": "铁臂",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "breach"
+            ],
+            "canonical": "铁臂",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "布雷奇"
+            ],
+            "canonical": "铁臂",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "雷兹"
+            ],
+            "canonical": "雷兹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "raze"
+            ],
+            "canonical": "雷兹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "炸弹妹"
+            ],
+            "canonical": "雷兹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "霓虹"
+            ],
+            "canonical": "霓虹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "neon"
+            ],
+            "canonical": "霓虹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "电妹"
+            ],
+            "canonical": "霓虹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "黑梦"
+            ],
+            "canonical": "黑梦",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "fade"
+            ],
+            "canonical": "黑梦",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "菲德"
+            ],
+            "canonical": "黑梦",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "先锋"
+            ],
+            "canonical": "先锋",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "发起者"
+            ],
+            "canonical": "先锋",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "信息位"
+            ],
+            "canonical": "先锋",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "initiator"
+            ],
+            "canonical": "先锋",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "决斗"
+            ],
+            "canonical": "决斗",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "决斗者"
+            ],
+            "canonical": "决斗",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "duelist"
+            ],
+            "canonical": "决斗",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "剃刀藤蔓"
+            ],
+            "canonical": "剃刀藤蔓",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "razorvine"
+            ],
+            "canonical": "剃刀藤蔓",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "哨卫"
+            ],
+            "canonical": "哨卫",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "守卫者"
+            ],
+            "canonical": "哨卫",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "道具位"
+            ],
+            "canonical": "哨卫",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "sentinel"
+            ],
+            "canonical": "哨卫",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "控场"
+            ],
+            "canonical": "控场",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "控场者"
+            ],
+            "canonical": "控场",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "烟位"
+            ],
+            "canonical": "控场",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "controller"
+            ],
+            "canonical": "控场",
+            "category": "机制",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "绝对屏障"
+            ],
+            "canonical": "绝对屏障",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "contingency"
+            ],
+            "canonical": "绝对屏障",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "虹吸"
+            ],
+            "canonical": "虹吸",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "pickmeup"
+            ],
+            "canonical": "虹吸",
+            "category": "技能",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "冥驹"
+            ],
+            "canonical": "冥驹",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "operator"
+            ],
+            "canonical": "冥驹",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "大狙"
+            ],
+            "canonical": "冥驹",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "op"
+            ],
+            "canonical": "冥驹",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "间谍"
+            ],
+            "canonical": "冥驹",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "幻影"
+            ],
+            "canonical": "幻影",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "phantom"
+            ],
+            "canonical": "幻影",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "m4"
+            ],
+            "canonical": "幻影",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "幻象"
+            ],
+            "canonical": "幻影",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "狂徒"
+            ],
+            "canonical": "狂徒",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "vandal"
+            ],
+            "canonical": "狂徒",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "ak"
+            ],
+            "canonical": "狂徒",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "暴徒"
+            ],
+            "canonical": "狂徒",
+            "category": "装备",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "深窟幽境"
+            ],
+            "canonical": "深窟幽境",
+            "category": "地点",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "abyss"
+            ],
+            "canonical": "深窟幽境",
+            "category": "地点",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "深渊"
+            ],
+            "canonical": "深窟幽境",
+            "category": "地点",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "KAY/O"
+            ],
+            "canonical": "KAY/O",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "亞星卓"
+            ],
+            "canonical": "亞星卓",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "叛奇"
+            ],
+            "canonical": "叛奇",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "夜戮"
+            ],
+            "canonical": "夜戮",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "妮虹"
+            ],
+            "canonical": "妮虹",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "婕提"
+            ],
+            "canonical": "婕提",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "布史東"
+            ],
+            "canonical": "布史東",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "愷宙"
+            ],
+            "canonical": "愷宙",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "戴侯"
+            ],
+            "canonical": "戴侯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "歐門"
+            ],
+            "canonical": "歐門",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "珂樂芙"
+            ],
+            "canonical": "珂樂芙",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "瑟符"
+            ],
+            "canonical": "瑟符",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "米克什"
+            ],
+            "canonical": "米克什",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "絲凱"
+            ],
+            "canonical": "絲凱",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "維托"
+            ],
+            "canonical": "維托",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "維蕾"
+            ],
+            "canonical": "維蕾",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "聖祈"
+            ],
+            "canonical": "聖祈",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "芮茲"
+            ],
+            "canonical": "芮茲",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "菲尼克斯"
+            ],
+            "canonical": "菲尼克斯",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蒂羅"
+            ],
+            "canonical": "蒂羅",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蓋克"
+            ],
+            "canonical": "蓋克",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "薇絲"
+            ],
+            "canonical": "薇絲",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "薇蝮"
+            ],
+            "canonical": "薇蝮",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "蘇法"
+            ],
+            "canonical": "蘇法",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "錢博爾"
+            ],
+            "canonical": "錢博爾",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "離索"
+            ],
+            "canonical": "離索",
+            "category": "角色",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "制式手槍"
+            ],
+            "canonical": "制式手槍",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "刺針"
+            ],
+            "canonical": "刺針",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "奧丁"
+            ],
+            "canonical": "奧丁",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "惡靈"
+            ],
+            "canonical": "惡靈",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "戰神"
+            ],
+            "canonical": "戰神",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "戰術小刀"
+            ],
+            "canonical": "戰術小刀",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "捍衛者"
+            ],
+            "canonical": "捍衛者",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "狂弒"
+            ],
+            "canonical": "狂弒",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "盜賊"
+            ],
+            "canonical": "盜賊",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "短管"
+            ],
+            "canonical": "短管",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "神射"
+            ],
+            "canonical": "神射",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "警長"
+            ],
+            "canonical": "警長",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "逃犯"
+            ],
+            "canonical": "逃犯",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "重砲"
+            ],
+            "canonical": "重砲",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "間諜"
+            ],
+            "canonical": "間諜",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "鬥牛犬"
+            ],
+            "canonical": "鬥牛犬",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "鬼魅"
+            ],
+            "canonical": "鬼魅",
+            "category": "物品",
+            "confirmed": true,
+            "origin": "AI 联网检索用户确认",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "UdoTan"
+            ],
+            "canonical": "UdoTan",
+            "category": "选手 ID",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "CHICHOO"
+            ],
+            "canonical": "CHICHOO",
+            "category": "选手 ID",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "EDG"
+            ],
+            "canonical": "EDG",
+            "category": "选手 ID",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "nobody"
+            ],
+            "canonical": "nobody",
+            "category": "选手 ID",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          },
+          {
+            "aliases": [
+              "Stew"
+            ],
+            "canonical": "Stew",
+            "category": "选手 ID",
+            "confirmed": true,
+            "origin": "手动",
+            "priority": 20,
+            "provenance": "user_confirmed"
+          }
+        ]
+      }
+    ],
+    "version": 1
+  },
+  "segments": [
+    {
+      "segment_id": 1,
+      "start": 0.03,
+      "end": 1.23,
+      "text": "点做了一个重防",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "点做了一个重防",
+      "firered_text": "点做了个重防其",
+      "qwen_asr_text": "点做了个重防其",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 2,
+      "start": 1.25,
+      "end": 2.55,
+      "text": "其实想的是对面来提B",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "其实想的是对面来提B",
+      "firered_text": "其实想的是对面来提b",
+      "qwen_asr_text": "其实想的是对面来提币",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 3,
+      "start": 2.57,
+      "end": 3.59,
+      "text": "然后直接打一波",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "然后直接打一波",
+      "firered_text": "然后直接打一波",
+      "qwen_asr_text": "然后直接打一波",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 4,
+      "start": 5.58,
+      "end": 7.12,
+      "text": "但看上去进攻方还是在等",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "但看上去进攻方还是在等",
+      "firered_text": "但看上去进攻方还是在等",
+      "qwen_asr_text": "但看上去进攻方还是在等",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 5,
+      "start": 7.14,
+      "end": 8.68,
+      "text": "还是在等奥特曼出结果",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "还是在等奥特曼出结果",
+      "firered_text": "还是在等奥特曼出结果",
+      "qwen_asr_text": "还是在等ultima",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 6,
+      "start": 8.99,
+      "end": 10.78,
+      "text": "我觉得后点的人要帮忙勾一下",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "我觉得后点的人要帮忙勾一下",
+      "firered_text": "我觉得后点的人要帮忙勾一下",
+      "qwen_asr_text": "我觉得后点的人要帮忙勾一下",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 7,
+      "start": 11.65,
+      "end": 12.21,
+      "text": "没搜",
+      "confidence": 0.64,
+      "speaker": "S02",
+      "moss_text": "没搜",
+      "firered_text": "没松",
+      "qwen_asr_text": "没搜",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 8,
+      "start": 12.91,
+      "end": 13.79,
+      "text": "这个背身",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "这个背身",
+      "firered_text": "这个背身",
+      "qwen_asr_text": "这个背身",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 9,
+      "start": 15.01,
+      "end": 16.45,
+      "text": "非常尴尬的一幕",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "非常尴尬的一幕",
+      "firered_text": "非常尴尬的一个",
+      "qwen_asr_text": "啊非常尴尬的一",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 10,
+      "start": 15.67,
+      "end": 17.11,
+      "text": "好亏啊 但能拉",
+      "confidence": 0.64,
+      "speaker": "S01",
+      "moss_text": "好亏啊 但能拉",
+      "firered_text": "的一个但能拉",
+      "qwen_asr_text": "的一秒但能拉",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 11,
+      "start": 17.13,
+      "end": 18.25,
+      "text": "要不要考虑拉一手",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "要不要考虑拉一手",
+      "firered_text": "要不要考虑拉一手",
+      "qwen_asr_text": "要不要考虑拉一手",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 12,
+      "start": 18.38,
+      "end": 20.42,
+      "text": "我觉得点里掉了把枪 可以找",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "我觉得点里掉了把枪 可以找",
+      "firered_text": "我觉得地地点里掉了把枪可",
+      "qwen_asr_text": "得第第典礼掉了把枪可以找",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 13,
+      "start": 20.44,
+      "end": 21.32,
+      "text": "拉一手",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "拉一手",
+      "firered_text": "拉一手",
+      "qwen_asr_text": "拉一手",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 14,
+      "start": 21.34,
+      "end": 22.46,
+      "text": "而且球球能奶自己",
+      "confidence": 0.78,
+      "speaker": "S03",
+      "moss_text": "而且球球能奶自己",
+      "firered_text": "而且球球能奶自己",
+      "qwen_asr_text": "而且这时候能奶自己",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 15,
+      "start": 22.48,
+      "end": 23.76,
+      "text": "关键要看A小",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "关键要看A小",
+      "firered_text": "关键要看a小",
+      "qwen_asr_text": "关键要奶一找",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 16,
+      "start": 24.07,
+      "end": 25.09,
+      "text": "宇宙分裂连接了",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "宇宙分裂连接了",
+      "firered_text": "宇宙分裂连接了",
+      "qwen_asr_text": "宇宙分裂连接了",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 17,
+      "start": 25.11,
+      "end": 25.81,
+      "text": "不一定会真打",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "不一定会真打",
+      "firered_text": "不一定会真打",
+      "qwen_asr_text": "不一定会真打",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 18,
+      "start": 25.83,
+      "end": 27.27,
+      "text": "奥特曼这个位置不一定会真打",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "奥特曼这个位置不一定会真打",
+      "firered_text": "奥特曼这个位置不一定会真打",
+      "qwen_asr_text": "tom这个位置不一定会真打",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 19,
+      "start": 27.39,
+      "end": 28.41,
+      "text": "A小有反馈",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "A小有反馈",
+      "firered_text": "a小有反馈",
+      "qwen_asr_text": "a小有反馈",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 20,
+      "start": 28.43,
+      "end": 29.65,
+      "text": "所以EDG是有预警的",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "所以EDG是有预警的",
+      "firered_text": "所以edg是有预警的",
+      "qwen_asr_text": "所以edg是有预警的",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 21,
+      "start": 29.67,
+      "end": 30.47,
+      "text": "小地图上能看到",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "小地图上能看到",
+      "firered_text": "小地图上能看到",
+      "qwen_asr_text": "小地图上能看到",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 22,
+      "start": 30.49,
+      "end": 32.28,
+      "text": "大部队已经再往A点退防了",
+      "confidence": 0.64,
+      "speaker": "S02",
+      "moss_text": "大部队已经再往A点退防了",
+      "firered_text": "大部队已经在往a包里快跑",
+      "qwen_asr_text": "大部队已经再往a小推防了",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 23,
+      "start": 32.3,
+      "end": 33.74,
+      "text": "叶林直接笼罩点内",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "叶林直接笼罩点内",
+      "firered_text": "夜里直接笼罩点内",
+      "qwen_asr_text": "dy现在笼罩点内",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 24,
+      "start": 34.05,
+      "end": 35.27,
+      "text": "nobody只能往后退",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "nobody只能往后退",
+      "firered_text": "nobody只能往后退",
+      "qwen_asr_text": "nobody只能往后退",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 25,
+      "start": 35.3,
+      "end": 35.74,
+      "text": "先保命",
+      "confidence": 0.5,
+      "speaker": "S01",
+      "moss_text": "先保命",
+      "firered_text": "",
+      "qwen_asr_text": "血保命",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 26,
+      "start": 35.76,
+      "end": 36.46,
+      "text": "二十一滴血",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "二十一滴血",
+      "firered_text": "二十一滴血",
+      "qwen_asr_text": "二十一滴血",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 27,
+      "start": 36.48,
+      "end": 36.92,
+      "text": "保命吧",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "保命吧",
+      "firered_text": "保命吧",
+      "qwen_asr_text": "保命",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 28,
+      "start": 36.94,
+      "end": 37.5,
+      "text": "极限存活了下来",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "极限存活了下来",
+      "firered_text": "极限存活了下来",
+      "qwen_asr_text": "命了存活了下来",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 29,
+      "start": 37.52,
+      "end": 38.96,
+      "text": "反手还能再推叶林",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "反手还能再推叶林",
+      "firered_text": "反手还能再推叶琳",
+      "qwen_asr_text": "反手还能再推夜灵",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 30,
+      "start": 39.18,
+      "end": 39.74,
+      "text": "等一下队友",
+      "confidence": 0.78,
+      "speaker": "S03",
+      "moss_text": "等一下队友",
+      "firered_text": "等一下队友",
+      "qwen_asr_text": "等一下队友",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 31,
+      "start": 39.76,
+      "end": 40.56,
+      "text": "我就在等一下队友",
+      "confidence": 0.78,
+      "speaker": "S03",
+      "moss_text": "我就在等一下队友",
+      "firered_text": "我就得等一下队友",
+      "qwen_asr_text": "我觉得等一下队友",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 32,
+      "start": 40.58,
+      "end": 41.51,
+      "text": "对 等队友到",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "对 等队友到",
+      "firered_text": "对等队友到",
+      "qwen_asr_text": "对等队友到",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 33,
+      "start": 41.53,
+      "end": 42.19,
+      "text": "然后再推着打着",
+      "confidence": 0.64,
+      "speaker": "S01",
+      "moss_text": "然后再推着打着",
+      "firered_text": "然后再推甚至可",
+      "qwen_asr_text": "然后再推甚至可",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 34,
+      "start": 41.77,
+      "end": 44.08,
+      "text": "甚至可以等对面的宇宙分裂散去",
+      "confidence": 0.78,
+      "speaker": "S03",
+      "moss_text": "甚至可以等对面的宇宙分裂散去",
+      "firered_text": "甚至可以等对面的宇宙分裂散去",
+      "qwen_asr_text": "甚至可以等对面的宇宙分裂散去",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 35,
+      "start": 44.66,
+      "end": 45.68,
+      "text": "叶林直接推了",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "叶林直接推了",
+      "firered_text": "叶琳直接推了",
+      "qwen_asr_text": "叶麟直接推了",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 36,
+      "start": 45.99,
+      "end": 47.33,
+      "text": "孩子想先去抢位置",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "孩子想先去抢位置",
+      "firered_text": "还是想先去抢位置",
+      "qwen_asr_text": "孩子想先去抢位置",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 37,
+      "start": 47.35,
+      "end": 48.79,
+      "text": "stu点掉了一个",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "stu点掉了一个",
+      "firered_text": "stw点掉了一个",
+      "qwen_asr_text": "stu点掉了一个",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 38,
+      "start": 48.81,
+      "end": 49.79,
+      "text": "panda也收掉了stu",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "panda也收掉了stu",
+      "firered_text": "padman也收掉了st",
+      "qwen_asr_text": "pandaman也收掉了",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 39,
+      "start": 49.81,
+      "end": 52.47,
+      "text": "但现在人数的对比还是三对三",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "但现在人数的对比还是三对三",
+      "firered_text": "但现在人数的对比还是三v三",
+      "qwen_asr_text": "但现在人数的对比还是三v三",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 40,
+      "start": 53.05,
+      "end": 53.85,
+      "text": "smo给交出了建议",
+      "confidence": 0.64,
+      "speaker": "S02",
+      "moss_text": "smo给交出了建议",
+      "firered_text": "怎么给交出了建议",
+      "qwen_asr_text": "三怎么给交出了建议",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 41,
+      "start": 53.87,
+      "end": 55.41,
+      "text": "两个人要进行会合补枪了",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "两个人要进行会合补枪了",
+      "firered_text": "两个人要进行会合补枪了",
+      "qwen_asr_text": "议两个人要进行汇合补强",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 42,
+      "start": 56.25,
+      "end": 57.05,
+      "text": "球球被挡住",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "球球被挡住",
+      "firered_text": "球球被挡住",
+      "qwen_asr_text": "球球被挡住",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 43,
+      "start": 57.07,
+      "end": 58.29,
+      "text": "球球完全帮不到",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "球球完全帮不到",
+      "firered_text": "球球完全帮不到",
+      "qwen_asr_text": "球球完全帮不到",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 44,
+      "start": 58.31,
+      "end": 59.19,
+      "text": "有个御城",
+      "confidence": 0.78,
+      "speaker": "S02",
+      "moss_text": "有个御城",
+      "firered_text": "有个玉城",
+      "qwen_asr_text": "有个玉成",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 45,
+      "start": 59.21,
+      "end": 60.43,
+      "text": "对 我觉得太脱节了",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "对 我觉得太脱节了",
+      "firered_text": "对我觉得太脱节了",
+      "qwen_asr_text": "对我觉得太脱节了",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 46,
+      "start": 59.65,
+      "end": 61.54,
+      "text": "点内托尔索也在闪身看",
+      "confidence": 0.64,
+      "speaker": "S02",
+      "moss_text": "点内托尔索也在闪身看",
+      "firered_text": "得太脱节了也在闪身看",
+      "qwen_asr_text": "得太脱节了也在闪身看",
+      "primary_source": "moss-dialogue",
+      "overlapping_speaker_conflict": true
+    },
+    {
+      "segment_id": 47,
+      "start": 61.56,
+      "end": 62.84,
+      "text": "太脱节了",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "太脱节了",
+      "firered_text": "太脱节了",
+      "qwen_asr_text": "太脱节了",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 48,
+      "start": 62.86,
+      "end": 64.65,
+      "text": "这分其实完全没有商量好",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "这分其实完全没有商量好",
+      "firered_text": "这分其实完全没有商量好",
+      "qwen_asr_text": "这分其实完全没有商量好",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 49,
+      "start": 64.67,
+      "end": 65.79,
+      "text": "球球到了一个什么样的位置",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "球球到了一个什么样的位置",
+      "firered_text": "球球到了一个什么样的位置",
+      "qwen_asr_text": "球球到了一个什么样的位置",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    },
+    {
+      "segment_id": 50,
+      "start": 65.81,
+      "end": 67.6,
+      "text": "他会遇到一个什么样的情况",
+      "confidence": 0.78,
+      "speaker": "S01",
+      "moss_text": "他会遇到一个什么样的情况",
+      "firered_text": "他会遇到一个什么样的情况",
+      "qwen_asr_text": "他会遇到一个什么样的情况",
+      "primary_source": "moss-host",
+      "overlapping_speaker_conflict": false
+    }
+  ],
+  "words37": [
+    {
+      "start": 47.35,
+      "end": 47.53,
+      "text": "s",
+      "probability": 0.78
+    },
+    {
+      "start": 47.53,
+      "end": 47.71,
+      "text": "t",
+      "probability": 0.78
+    },
+    {
+      "start": 47.71,
+      "end": 47.89,
+      "text": "u",
+      "probability": 0.78
+    },
+    {
+      "start": 47.89,
+      "end": 48.07,
+      "text": "点",
+      "probability": 0.78
+    },
+    {
+      "start": 48.07,
+      "end": 48.25,
+      "text": "掉",
+      "probability": 0.78
+    },
+    {
+      "start": 48.25,
+      "end": 48.43,
+      "text": "了",
+      "probability": 0.78
+    },
+    {
+      "start": 48.43,
+      "end": 48.61,
+      "text": "一",
+      "probability": 0.78
+    },
+    {
+      "start": 48.61,
+      "end": 48.79,
+      "text": "个",
+      "probability": 0.78
+    }
+  ],
+  "returned_edits": {
+    "22": [
+      {
+        "from": "再往",
+        "to": "在往",
+        "basis": "moss+qwen3+context"
+      }
+    ],
+    "37": [
+      {
+        "from": "stu",
+        "to": "Stew",
+        "basis": "glossary+context"
+      }
+    ],
+    "38": [
+      {
+        "from": "stu",
+        "to": "Stew",
+        "basis": "glossary+context"
+      }
+    ]
+  }
+}
