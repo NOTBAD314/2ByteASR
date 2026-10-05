@@ -6,6 +6,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from functools import lru_cache
 import json
+import hashlib
 import os
 import subprocess
 from pathlib import Path
@@ -89,6 +90,7 @@ class ExportRunLog:
             self._serial += 1
             identity = f'{self._serial:03d}'
         argv = [str(x) for x in command]
+        filter_scripts = self._capture_filter_scripts(argv, identity, getattr(process, 'pid', None), cwd)
         # This receives the exact list passed to Popen, after preview/script rewrites.
         encoder = argv[argv.index('-c:v') + 1] if '-c:v' in argv else None
         encoding = dict(actual_encoder=encoder,
@@ -102,7 +104,8 @@ class ExportRunLog:
             purpose=purpose, argv=_safe_command(argv), command=_safe_command(argv), cwd=str(cwd or Path.cwd()),
             stdout_payload_logged=capture_stdout, stderr_merged_with_stdout=stderr_merged,
             stdout_log=f'{identity}.stdout.log' if capture_stdout else None,
-            stderr_log=f'{identity}.stdout.log' if stderr_merged else f'{identity}.stderr.log', **encoding))
+            stderr_log=f'{identity}.stdout.log' if stderr_merged else f'{identity}.stderr.log',
+            filter_scripts=filter_scripts, **encoding))
         final_encoders = {'libx264', 'libx265', 'libaom-av1', 'libsvtav1', 'h264_nvenc', 'hevc_nvenc',
             'av1_nvenc', 'h264_qsv', 'hevc_qsv', 'av1_qsv', 'h264_amf', 'hevc_amf', 'av1_amf'}
         if encoder in final_encoders and purpose in {'ffmpeg studio render', 'advanced preview/render child'}:
@@ -110,6 +113,41 @@ class ExportRunLog:
             self.job.completion_metadata.update(actual_encoder=encoder, actual_rate_control=encoding['rate_control'])
             self._save_manifest()
         return ProcessLog(self, identity, redirected or {}, capture_stdout)
+
+    def _capture_filter_scripts(self, argv, identity, pid, cwd):
+        """Retain only files referenced by the actual FFmpeg launch arguments."""
+        from .provider_diagnostics import redact_diagnostics
+        evidence = []
+        for index, option in enumerate(argv):
+            if option not in {'-/filter_complex', '-filter_complex_script'}:
+                continue
+            argument = argv[index + 1] if index + 1 < len(argv) else None
+            record = dict(option=option, argument=argument)
+            evidence.append(record)
+            if argument is None:
+                record['read_error'] = 'Missing filter script argument'
+                continue
+            try:
+                source = Path(argument)
+                if not source.is_absolute():
+                    source = Path(cwd or Path.cwd()) / source
+                source = source.resolve()
+                record['resolved_path'] = str(source)
+                raw = source.read_bytes()
+                record.update(source_sha256=hashlib.sha256(raw).hexdigest(), source_bytes=len(raw))
+                saved = redact_diagnostics(raw.decode('utf-8', errors='replace')).encode('utf-8')
+                # All writes stay in the job-owned diagnostics directory, regardless of argv paths.
+                stem = str(pid) if isinstance(pid, int) and pid >= 0 else f'process-{identity}'
+                suffix = '' if len(evidence) == 1 else f'.{len(evidence)}'
+                destination = self.path / f'{stem}{suffix}.filter_complex.txt'
+                if destination.exists():
+                    destination = self.path / f'{stem}.{identity}{suffix}.filter_complex.txt'
+                destination.write_bytes(saved)
+                record.update(saved_path=str(destination), saved_sha256=hashlib.sha256(saved).hexdigest(),
+                    saved_bytes=len(saved), text_encoding='utf-8', redacted=True)
+            except (OSError, ValueError) as error:
+                record['read_error'] = f'{type(error).__name__}: {error}'
+        return evidence
 
     def finish(self, error=None):
         self.note('job_finished', dict(error_type=type(error).__name__ if error else None,

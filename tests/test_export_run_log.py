@@ -1,7 +1,9 @@
 import io
 import json
+import hashlib
 import threading
 from pathlib import Path
+import pytest
 
 from twobyteasr import processes, export_run_log
 from twobyteasr.studio_render import RenderJob, RenderSettings
@@ -40,6 +42,7 @@ def test_actual_launch_and_full_pipe_output_survive_drain_thread_and_session(tmp
     records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text(encoding='utf-8').splitlines()]
     started = next(x['payload'] for x in records if x['event']=='process_started')
     assert started['argv'] == child._process.command
+    assert started['filter_scripts'] == []  # Inline graphs are not file references.
     assert started['purpose'] == 'ffmpeg studio render'
     assert started['rate_control'] == 'target'
     assert (logger.path/'001.stderr.log').read_text(encoding='utf-8') == 'x264: rc=abr bitrate=10000\nlast stderr\n'
@@ -59,6 +62,85 @@ def test_thumbnail_encoder_cannot_replace_final_video_identity(tmp_path, monkeyp
             child.communicate()
         assert job.completion_metadata['actual_encoder'] == 'libx264'
         assert logger.manifest['last_encoding']['actual_encoder'] == 'libx264'
+    finally:
+        export_run_log.end_export_log(logger, token)
+
+
+@pytest.mark.parametrize('option', ['-/filter_complex', '-filter_complex_script'])
+def test_actual_filter_script_is_preserved_before_relative_cwd_temp_cleanup(tmp_path, monkeypatch, option):
+    monkeypatch.setenv('TWOBYTEASR_EXPORT_LOG_ROOT', str(tmp_path/'logs'))
+    monkeypatch.setattr(export_run_log, '_version', lambda *args:'v')
+    work = tmp_path/'中文 临时合成'; work.mkdir()
+    source = work/'captions.ffgraph'
+    original = '[0:a]volume=0.7[a];[a][1:a]amix=inputs=2:normalize=0[out]\n'.encode('utf-8')
+    source.write_bytes(original)
+    job = RenderJob('', '', str(tmp_path/'final.mp4'))
+    logger, token = export_run_log.begin_export_log(tmp_path/'ffmpeg.exe', job)
+    argv = ['ffmpeg.exe', option, source.name, '-c:v', 'libx264', '-b:v', '10000k', 'out.mp4']
+    try:
+        # This is the same actual-boundary method used by Popen, without launching a child.
+        logger.process_started(argv, 'ffmpeg studio render', FakeProcess(argv), cwd=work)
+        source.unlink(); work.rmdir()
+        records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text(encoding='utf-8').splitlines()]
+        started = next(x['payload'] for x in records if x['event']=='process_started')
+        assert started['argv'] == argv
+        script, = started['filter_scripts']
+        assert script['option'] == option and script['argument'] == 'captions.ffgraph'
+        assert script['resolved_path'] == str(source.resolve())
+        assert script['source_sha256'] == hashlib.sha256(original).hexdigest()
+        saved = Path(script['saved_path'])
+        assert saved.parent == logger.path and saved.name == '123.filter_complex.txt'
+        assert saved.read_bytes() == original
+        assert script['saved_sha256'] == hashlib.sha256(saved.read_bytes()).hexdigest()
+        assert script['source_bytes'] == script['saved_bytes'] == len(original)
+        assert 'read_error' not in script
+    finally:
+        export_run_log.end_export_log(logger, token)
+
+
+def test_missing_filter_script_records_error_without_reconstructing_graph(tmp_path, monkeypatch):
+    monkeypatch.setenv('TWOBYTEASR_EXPORT_LOG_ROOT', str(tmp_path/'logs'))
+    monkeypatch.setattr(export_run_log, '_version', lambda *args:'v')
+    work = tmp_path/'cwd'; work.mkdir()
+    job = RenderJob('', '', str(tmp_path/'final.mp4'))
+    logger, token = export_run_log.begin_export_log(tmp_path/'ffmpeg.exe', job)
+    argv = ['ffmpeg.exe', '-/filter_complex', 'missing.ffgraph']
+    try:
+        logger.process_started(argv, 'ffmpeg studio render', FakeProcess(argv), cwd=work)
+        records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text(encoding='utf-8').splitlines()]
+        script, = next(x['payload']['filter_scripts'] for x in records if x['event']=='process_started')
+        assert script['argument'] == 'missing.ffgraph'
+        assert script['resolved_path'] == str((work/'missing.ffgraph').resolve())
+        assert script['read_error'].startswith('FileNotFoundError:')
+        assert 'saved_path' not in script and 'source_sha256' not in script
+        assert not list(logger.path.glob('*.filter_complex.txt'))
+    finally:
+        export_run_log.end_export_log(logger, token)
+
+
+def test_filter_script_copy_is_redacted_with_separate_source_and_saved_hashes(tmp_path, monkeypatch):
+    monkeypatch.setenv('TWOBYTEASR_EXPORT_LOG_ROOT', str(tmp_path/'logs'))
+    monkeypatch.setattr(export_run_log, '_version', lambda *args:'v')
+    source = tmp_path/'actual.ffgraph'
+    original = ('movie=https://person:private-password@example.org/video?token=private-token[v];\n'
+                '# Authorization: Bearer private-bearer\n[0:a]volume=0.7[a]\n').encode('utf-8')
+    source.write_bytes(original)
+    job = RenderJob('', '', str(tmp_path/'final.mp4'))
+    logger, token = export_run_log.begin_export_log(tmp_path/'ffmpeg.exe', job)
+    argv = ['ffmpeg.exe', '-filter_complex_script', str(source)]
+    try:
+        logger.process_started(argv, 'ffmpeg studio render', FakeProcess(argv), cwd=tmp_path)
+        records = [json.loads(x) for x in (logger.path/'processes.jsonl').read_text(encoding='utf-8').splitlines()]
+        script, = next(x['payload']['filter_scripts'] for x in records if x['event']=='process_started')
+        saved = Path(script['saved_path']).read_bytes()
+        assert script['source_sha256'] == hashlib.sha256(original).hexdigest()
+        assert script['saved_sha256'] == hashlib.sha256(saved).hexdigest()
+        assert script['source_sha256'] != script['saved_sha256']
+        assert source.read_bytes() == original
+        assert b'volume=0.7' in saved and b'[REDACTED]' in saved
+        all_evidence = b''.join(path.read_bytes() for path in logger.path.iterdir() if path.is_file())
+        for credential in (b'private-password', b'private-token', b'private-bearer'):
+            assert credential not in all_evidence
     finally:
         export_run_log.end_export_log(logger, token)
 

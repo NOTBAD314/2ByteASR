@@ -79,6 +79,7 @@ def main():
     parser.add_argument('--copy-source', action='store_true')
     parser.add_argument('--old-output', type=Path, help='Hash protection only; never overwritten')
     parser.add_argument('--scope', choices=('controls', 'short', 'full', 'queue', 'edges'), default='controls')
+    parser.add_argument('--encoder-plan', choices=('mixed', 'software', 'auto'), default='mixed')
     parser.add_argument('--variant', choices=('authored', 'native', 'alpha'), default='authored')
     parser.add_argument('--audio', choices=('aac', 'copy', 'none'), default='aac')
     parser.add_argument('--start', type=float, default=20.)
@@ -129,6 +130,7 @@ def main():
     project_path.write_text(json.dumps(variant, ensure_ascii=False, indent=2), encoding='utf-8')
     inputs = dict(project=str(project_path), source=str(source), original_project=str(original_copy),
         original_files=originals, scope=args.scope, variant=args.variant, audio=args.audio,
+        encoder_plan=args.encoder_plan,
         start_seconds=args.start, short_seconds=args.seconds, full_seconds=full_seconds,
         source_container_seconds=extent['source_container_ms']/1000, timeline_extent=extent,
         expected_fps=args.expected_fps, width=payload['media']['width'], height=payload['media']['height'],

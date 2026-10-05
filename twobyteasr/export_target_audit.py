@@ -22,6 +22,42 @@ def content_hash(value):
         separators=(',', ':')).encode('utf-8')).hexdigest()
 
 
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open('rb') as stream:
+        for block in iter(lambda: stream.read(1024*1024), b''):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def short_target_cases(encoder_plan='mixed'):
+    if encoder_plan not in {'mixed', 'software', 'auto'}:
+        raise ValueError('Unknown encoder plan')
+    encoders = ('libx264', 'libx264', 'auto') if encoder_plan == 'mixed' else (
+        ('libx264',)*3 if encoder_plan == 'software' else ('auto',)*3)
+    return tuple((target, encoder, blur) for (target, blur), encoder in zip(
+        ((5000, False), (10000, True), (20000, False)), encoders))
+
+
+def active_main_encoding(directory):
+    """Read actual Popen lifecycle events; preparation and finished encodes fail."""
+    if not directory:
+        return None
+    try:
+        records = [json.loads(line) for line in (Path(directory)/'processes.jsonl').read_text('utf-8').splitlines() if line]
+    except (OSError, ValueError, TypeError):
+        return None
+    exited = {row.get('payload', {}).get('process_id') for row in records if row.get('event') == 'process_exited'}
+    for row in reversed(records):
+        payload = row.get('payload', {})
+        if (row.get('event') == 'process_started' and payload.get('process_id') not in exited
+                and payload.get('pid') and payload.get('purpose') in
+                {'ffmpeg studio render', 'advanced preview/render child'}
+                and payload.get('actual_encoder') == 'libx264'):
+            return payload
+    return None
+
+
 def prepare_variant(payload, variant):
     """Render-route fixtures preserve all authored speech and source evidence."""
     result = copy.deepcopy(payload)
@@ -508,7 +544,7 @@ def start(window, output):
                 self.shot('controls-target')
                 yield from self.preset_roundtrip()
             elif scope == 'short':
-                for target, encoder, blur in ((5000, 'libx264', False), (10000, 'libx264', True), (20000, 'auto', False)):
+                for target, encoder, blur in short_target_cases(inputs.get('encoder_plan', 'mixed')):
                     yield from self.direct(target, encoder, blur, inputs['short_seconds'], f'short-{target}-{encoder}')
             elif scope == 'full':
                 inputs['start_seconds'] = 0
@@ -518,18 +554,34 @@ def start(window, output):
                 yield from self.queued()
             elif scope == 'edges':
                 yield from self.direct(10000, 'libx264', False, inputs['short_seconds'], 'same-name')
+                existing = Path(self.ui._last_job.output_path)
+                existing_sha = file_sha256(existing)
                 self.destination('same-name')
                 self.settings(10000, 'libx264', blur=True)
                 self.click(self.ui.export_button)
                 yield .1
                 self.check('same-name protection refuses existing product',
                     not self.ui._running and self.ui.pages.currentWidget() == self.ui.failure_page)
+                self.check('same-name protection preserves original product bytes',
+                    existing.is_file() and file_sha256(existing) == existing_sha,
+                    dict(path=str(existing), sha256_before=existing_sha,
+                         sha256_after=file_sha256(existing) if existing.is_file() else None))
                 self.ui._return_to_settings()
                 self.destination('cancelled')
                 self.set_range(inputs['start_seconds'], inputs['short_seconds'])
                 self.settings(10000, 'libx264', blur=False)
                 self.click(self.ui.export_button)
                 yield lambda: self.ui._running
+                def encoding():
+                    context = getattr(self.ui._last_job, 'export_context', {})
+                    return self.ui._running and active_main_encoding(context.get('diagnostics_path')) is not None
+                yield (encoding, inputs['job_timeout'])
+                context = self.ui._last_job.export_context
+                self.result['cancellation'] = dict(job_id=context.get('job_id'),
+                    diagnostics_path=context.get('diagnostics_path'),
+                    actual_started_process=active_main_encoding(context.get('diagnostics_path')))
+                self.check('cancel waits for actual active main encoding process',
+                    self.result['cancellation']['actual_started_process'] is not None, self.result['cancellation'])
                 yield .25
                 cancel = next(b for b in self.ui.exporting_page.findChildren(QPushButton) if '取消' in b.text())
                 QTest.mouseClick(cancel, Qt.LeftButton)

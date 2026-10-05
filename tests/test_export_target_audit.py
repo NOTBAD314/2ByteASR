@@ -4,7 +4,8 @@ import importlib.util
 from pathlib import Path
 import pytest
 
-from twobyteasr.export_target_audit import prepare_variant, validate_video_receipt, validate_process_diagnostics
+from twobyteasr.export_target_audit import (prepare_variant, validate_video_receipt,
+    validate_process_diagnostics, short_target_cases, active_main_encoding, file_sha256)
 
 
 def _receipt():
@@ -193,3 +194,40 @@ def test_actual_crf_or_missing_full_stderr_cannot_pass_target_diagnostics(tmp_pa
     assert not checked['checks']['actual_target_command_excludes_quality_control']
     (tmp_path/'001.stderr.log').unlink()
     assert not validate_process_diagnostics(tmp_path, context, 10000)['checks']['complete_encoder_stderr_retained']
+
+
+def test_encoder_plans_cover_the_same_three_targets_and_keep_mixed_compatibility():
+    assert short_target_cases() == ((5000, 'libx264', False), (10000, 'libx264', True), (20000, 'auto', False))
+    for plan, encoder in [('software', 'libx264'), ('auto', 'auto')]:
+        assert short_target_cases(plan) == ((5000, encoder, False), (10000, encoder, True), (20000, encoder, False))
+    with pytest.raises(ValueError):
+        short_target_cases('unknown')
+
+
+def test_cancel_gate_needs_actual_main_popen_and_not_preparation_probe_or_finished_encode(tmp_path):
+    import json
+    log = tmp_path/'processes.jsonl'
+    assert active_main_encoding(tmp_path) is None
+    def started(purpose, encoder='libx264', pid=123):
+        return dict(event='process_started', payload=dict(process_id='001', purpose=purpose,
+            actual_encoder=encoder, pid=pid))
+    for row in [started('ffmpeg capability probe'), started('advanced preview/render child', 'ffv1'),
+                started('ffmpeg studio render', pid=None), dict(event='job_started', payload={})]:
+        log.write_text(json.dumps(row), 'utf-8')
+        assert active_main_encoding(tmp_path) is None
+    actual = started('advanced preview/render child')
+    log.write_text(json.dumps(actual), 'utf-8')
+    assert active_main_encoding(tmp_path) == actual['payload']
+    with log.open('a', encoding='utf-8') as stream:
+        stream.write('\n'+json.dumps(dict(event='process_exited', payload=dict(process_id='001', returncode=0))))
+    assert active_main_encoding(tmp_path) is None
+
+
+def test_same_name_sha_distinguishes_overwrite_even_if_size_is_unchanged(tmp_path):
+    product = tmp_path/'existing.mp4'
+    product.write_bytes(b'original product')
+    original = file_sha256(product)
+    assert file_sha256(product) == original
+    product.write_bytes(b'replaced product')
+    assert product.stat().st_size == len(b'original product')
+    assert file_sha256(product) != original
