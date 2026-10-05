@@ -304,6 +304,20 @@ def test_real_new48_normal_open_hydration_preserves_partial_word_scope_and_tail_
     assert [(name, cue.id) for name, cue in _review_cases(reopened)] == [(name, cue.id) for name, cue in _review_cases(p)]
 
 
+def test_real_new48_missing_qwen_confidence_is_not_a_zero_percent_qc_risk():
+    from twobyteasr.studio_caption_timeline import ensure_independent_captions
+    p = _real_new48_tail_project()
+    row = p.asr_evidence['segment:50']
+    assert row['qwen_confidence'] == 0 and 'qwen_confidence_available' not in row
+    ensure_independent_captions(p)
+    cue = next(c for c in p.cues if c.id == '48')
+    aggregate = ReviewEvidenceAggregator().aggregate(p, cue)
+    assert aggregate.requires_review and aggregate.source_coverage['current_text_supported'] is False
+    assert {r['model'] for r in aggregate.hypotheses} == {'moss', 'firered', 'qwen3-asr'}
+    assert all(r['confidence'] is None for r in aggregate.hypotheses)
+    assert not any(issue.issue_type == 'low_confidence' for issue in SubtitleQCEngine().analyze(p).for_cue(cue.id))
+
+
 def test_real_new48_independent_move_and_ripple_preserve_original_tail_scope(tmp_path):
     from twobyteasr.studio_caption_timeline import ensure_independent_captions, shift_caption, ripple_caption_range
     p = _real_new48_tail_project()

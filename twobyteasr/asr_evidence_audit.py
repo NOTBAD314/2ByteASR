@@ -36,7 +36,7 @@ def _review_cases(project):
 def review_ui_checks(page, output):
     """Generator: yield UI-settle delays; return real-widget receipts."""
     from .blank_project_audit import _capture
-    from .studio_review import ReviewEvidenceAggregator
+    from .studio_review import ReviewEvidenceAggregator, cached_qc_result
     from .studio_qc import review_candidates
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
@@ -66,9 +66,15 @@ def review_ui_checks(page, output):
                     if partial_or_unknown else not item.requires_review and '3 路独立来源' in headline)
                 passed = len(candidates) == 1 and {'MOSS', 'FireRed', 'Qwen'}.issubset(set(candidates[0].sources)) and item.models_agree_text and honest_headline
             elif case == 'tail-projection':
+                reason_text = page.review_reason_label.text()
+                low_confidence = [issue for issue in cached_qc_result(project).for_cue(cue.id)
+                    if issue.issue_type == 'low_confidence']
+                no_placeholder_zero = (all(row.get('confidence') is None for row in item.hypotheses)
+                    and not any(e.confidence == 0 for issue in low_confidence for e in issue.evidence)
+                    and '置信度约0%' not in reason_text.replace(' ', ''))
                 passed = (item.requires_review and not item.models_agree_text
                     and item.source_coverage.get('partial') and not item.source_coverage.get('conflict')
-                    and len(candidates) == 2 and '差异' in headline)
+                    and len(candidates) == 2 and '差异' in headline and no_placeholder_zero)
             else:
                 passed = item.source_coverage.get('conflict') and item.requires_review and not item.models_agree_text and '差异' in headline
             screenshot = output/f'review-{case}.png'
@@ -76,6 +82,10 @@ def review_ui_checks(page, output):
             rows.append(dict(name='real review '+case, passed=passed, cue_id=cue.id,
                 text=cue.text, headline=headline, sources=[list(c.sources) for c in candidates],
                 coverage=item.source_coverage, screenshot=str(screenshot)))
+            if case == 'tail-projection':
+                rows[-1].update(qc_hint_widget='review_reason_label', qc_hint_text=reason_text,
+                    low_confidence_issues=[issue.to_dict() for issue in low_confidence],
+                    no_placeholder_zero_confidence=no_placeholder_zero)
             if not passed:
                 raise AssertionError(rows[-1])
     finally:
