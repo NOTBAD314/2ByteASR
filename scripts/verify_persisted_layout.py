@@ -28,6 +28,8 @@ def main():
     sha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()
     protected={str(original):sha(original),str(media):sha(media)}
     out.mkdir(parents=True);(out/'real-ge.2byteproj').write_bytes(original.read_bytes())
+    # PROCESS_START is emitted during imports, before app-level isolation.
+    os.environ['TWOBYTEASR_STARTUP_TRACE']=str(out/'startup-trace.jsonl')
     os.environ['TWOBYTEASR_TEST_ROOT']=str(out)
     from twobyteasr.test_isolation import install
     install()
