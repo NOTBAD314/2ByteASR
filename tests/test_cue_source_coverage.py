@@ -155,7 +155,10 @@ def test_ripple_edited_caption_uses_immutable_source_refs_not_current_video_cloc
     assert {o['reference'] for o in observations} == {'r'}
     assert {o['model'] for o in observations} == {'moss','firered','qwen3-asr'}
     assert all(o['source_start_ms'] >= 47350 for o in observations)
-    assert all(o['start_ms'] == 36491 and o['end_ms'] == 37891 for o in observations)
+    assert all(o['start_ms'] == 36491 and o['end_ms'] == 37864 for o in observations)
+    # The retained last word ends 27ms before the cue; moving the caption
+    # does not turn that blank tail into additional model coverage.
+    assert coverage_summary(observations)['partial']
     from twobyteasr.cue_evidence_slice import cue_evidence
     assert cue_evidence(p,cue,'firered_text') == 'stw点掉了一个'
     assert coverage_summary(observations)['conflict']
@@ -179,7 +182,10 @@ def test_real_ge_edg_saved_cues_keep_three_sources_after_cut_and_roundtrip(tmp_p
         hypotheses = cue_source_hypotheses(p,cue)
         assert {row['reference'] for row in hypotheses} == {expected_ref}
         assert {row['model'] for row in hypotheses} == {'moss','firered','qwen3-asr'}
-        assert coverage_summary(hypotheses)['minimum_count'] == 3
+        coverage = coverage_summary(hypotheses)
+        assert coverage['known_count'] == coverage['maximum_count'] == 3
+        assert coverage['minimum_count'] == 0 and coverage['partial']
+        assert all(row['end_ms'] == cue.end_ms-27 for row in hypotheses)
         assert all(row['source_start_ms'] > row['start_ms']+10000 for row in hypotheses)
         assert ReviewEvidenceAggregator().aggregate(p,cue).requires_review
     reopened = load_project(save_project(p,tmp_path/'ge-roundtrip.2byteproj'))
@@ -275,3 +281,45 @@ def test_legacy_serialized_confident_statistics_are_not_reused_for_tail_projecti
     store_review_risks(p)
     assert cached_review_risks(p)['48']['level'] != 'confident'
     assert p.studio_state['review_risks'] == legacy
+
+
+def test_real_new48_normal_open_hydration_preserves_partial_word_scope_and_tail_review(tmp_path):
+    from twobyteasr.studio_caption_timeline import ensure_independent_captions
+    from twobyteasr.asr_evidence_audit import _review_cases
+    p = _real_new48_tail_project()
+    raw = deepcopy(p.asr_evidence)
+    before = {cue.id: cue_source_hypotheses(p, cue) for cue in p.cues}
+    assert ensure_independent_captions(p)
+    for cid in ('3', '48'):
+        cue = next(c for c in p.cues if c.id == cid)
+        observations = cue_source_hypotheses(p, cue)
+        assert [(r['model'], r['text'], r['start_ms'], r['end_ms']) for r in observations] == [
+            (r['model'], r['text'], r['start_ms'], r['end_ms']) for r in before[cid]]
+        aggregate = ReviewEvidenceAggregator().aggregate(p, cue)
+        assert aggregate.requires_review and aggregate.source_coverage['partial']
+        assert aggregate.source_coverage['minimum_count'] == 0
+    assert ('tail-projection', '48') in [(name, cue.id) for name, cue in _review_cases(p)]
+    assert p.asr_evidence == raw
+    reopened = load_project(save_project(p, tmp_path/'normal-open-tail.2byteproj'))
+    assert [(name, cue.id) for name, cue in _review_cases(reopened)] == [(name, cue.id) for name, cue in _review_cases(p)]
+
+
+def test_real_new48_independent_move_and_ripple_preserve_original_tail_scope(tmp_path):
+    from twobyteasr.studio_caption_timeline import ensure_independent_captions, shift_caption, ripple_caption_range
+    p = _real_new48_tail_project()
+    raw = deepcopy(p.asr_evidence)
+    cue = next(c for c in p.cues if c.id == '48')
+    original = cue_source_hypotheses(p, cue)
+    ensure_independent_captions(p)
+    cue = next(c for c in p.cues if c.id == '48')
+    shift_caption(p, cue, 5000)
+    ripple_caption_range(p, 10000, 10500)
+    cue = next(c for c in p.cues if c.id == '48')
+    moved = cue_source_hypotheses(p, cue)
+    assert {row['text'] for row in moved} == {'他会遇到一个什么样的'}
+    assert [(r['start_ms'], r['end_ms']) for r in moved] == [(r['start_ms']+4500, r['end_ms']+4500) for r in original]
+    assert all(65817 <= r['source_start_ms'] < r['source_end_ms'] <= 67233 for r in moved)
+    assert ReviewEvidenceAggregator().aggregate(p, cue).requires_review
+    assert p.asr_evidence == raw
+    reopened = load_project(save_project(p, tmp_path/'moved-tail.2byteproj'))
+    assert cue_source_hypotheses(reopened, reopened.cues[-1]) == moved

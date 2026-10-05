@@ -184,30 +184,51 @@ def _timeline_row_observations(project, cue, reference, row, role_models):
             if cursor < high and cursor+size > low:
                 selected_original.append(word)
             cursor += size
-    proven = bool(selected_original)
+    proven = bool(selected_original) and len(selected_original) == len(selected) and all(
+        content(left.get('text') or '').casefold() == content(right.get('text') or '').casefold()
+        for left, right in zip(selected_original, selected))
+    frozen_start = int(receipt.get('source_start_ms', 0) or 0)
+    frozen_end = int(receipt.get('source_end_ms', 0) or 0)
     if proven:
-        source_start = int(selected_original[0]['start_ms'])
-        source_end = int(selected_original[-1]['end_ms'])
-        lo = min(int(word.get('char_start', 0)) for word in selected)
-        hi = max(int(word.get('char_end', 0)) for word in selected)
-        total = max(hi, max((int(word.get('char_end', 0)) for word in words), default=0))
-        timeline_start = int(cue.start_ms) + round((cue.end_ms-cue.start_ms)*lo/max(1, total))
-        timeline_end = int(cue.start_ms) + round((cue.end_ms-cue.start_ms)*hi/max(1, total))
-    else:
-        source_start = int(receipt.get('source_start_ms', 0) or 0)
-        source_end = int(receipt.get('source_end_ms', 0) or 0)
+        base_start, base_end = receipt.get('word_base_interval') or [cue.start_ms, cue.end_ms]
+        delta = int(cue.start_ms)-int(base_start) if cue.end_ms-cue.start_ms == base_end-base_start else 0
+        # The receipt's actual word clock survives independent moves/cuts.
+        # A character proportion inside the cue would stretch word coverage
+        # and pull words beyond its frozen source boundary back into view.
+        anchors = sorted(set((int(original[key]), int(recorded[key])+delta)
+            for original, recorded in zip(selected_original, selected)
+            for key in ('start_ms', 'end_ms')))
+        proven = len(anchors) > 1 and all(
+            right[0] > left[0] and right[1] > left[1]
+            for left, right in zip(anchors, anchors[1:]))
+    if proven:
+        def project_clock(value, reverse=False):
+            points = [(b, a) for a, b in anchors] if reverse else anchors
+            pair = next(((left, right) for left, right in zip(points, points[1:])
+                if left[0] <= value <= right[0]), (points[0], points[1]) if value < points[0][0] else (points[-2], points[-1]))
+            (a, x), (b, y) = pair
+            return round(x+(value-a)*(y-x)/(b-a))
+        source_start = max(anchors[0][0], project_clock(int(cue.start_ms), True))
+        source_end = min(anchors[-1][0], project_clock(int(cue.end_ms), True))
+        if frozen_end > frozen_start:
+            source_start, source_end = max(source_start, frozen_start), min(source_end, frozen_end)
         if source_end <= source_start:
             return []
-        timeline_start, timeline_end = int(cue.start_ms), int(cue.end_ms)
+    else:
+        source_start, source_end = frozen_start, frozen_end
+        if source_end <= source_start:
+            return []
+        def project_clock(value):
+            return int(cue.start_ms) + round((value-source_start)*(cue.end_ms-cue.start_ms)/(source_end-source_start))
     source_cue = SimpleNamespace(start_ms=source_start, end_ms=source_end, text=cue.text)
     observations = project_row_observations(reference, row, source_cue, role_models=role_models)
     for observation in observations:
         a, b = observation['start_ms'], observation['end_ms']
         observation['source_start_ms'], observation['source_end_ms'] = a, b
-        observation['start_ms'] = timeline_start + round((a-source_start)*(timeline_end-timeline_start)/max(1, source_end-source_start))
-        observation['end_ms'] = timeline_start + round((b-source_start)*(timeline_end-timeline_start)/max(1, source_end-source_start))
+        observation['start_ms'] = max(int(cue.start_ms), project_clock(a))
+        observation['end_ms'] = min(int(cue.end_ms), project_clock(b))
         observation['cue_start_ms'], observation['cue_end_ms'] = int(cue.start_ms), int(cue.end_ms)
-        observation['projection_basis'] = 'existing_caption_receipt_text_alignment' if proven else 'frozen_caption_source_interval'
+        observation['projection_basis'] = 'existing_caption_receipt_word_clock' if proven else 'frozen_caption_source_interval'
         observation['coverage_unknown'] = observation['coverage_unknown'] or not proven
     return observations
 
