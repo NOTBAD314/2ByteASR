@@ -19,6 +19,8 @@ def _evidence_points(project,cue,keys):
     points=[]
     for ref in cue.evidence_refs:
         row=project.asr_evidence.get(ref,{})
+        if row.get('speaker_id') and row['speaker_id'] != cue.speaker_id:
+            continue
         for key in keys:
             for item in row.get(key,[]) if isinstance(row.get(key),list) else []:
                 if not isinstance(item,dict):continue
@@ -57,39 +59,14 @@ def project_display_tail_plan(project):
                     display_labels=[next((s.name or s.id for s in project.speakers if s.id==c.speaker_id),c.speaker_id) for c in (left,right)],
                     cue_before=[[left.start_ms,left.end_ms],[right.start_ms,right.end_ms]],frame_ms=frame,
                     independently_verified=independent_overlap_verified(project,left,right))
-        if pair['classification']!='acoustic' or pair['independently_verified']:
-            continue
-        words_left=_evidence_points(project,left,('word_timestamps','words','tokens','alignment'))
-        words_right=_evidence_points(project,right,('word_timestamps','words','tokens','alignment'))
-        token_durations=[b-a for a,b in words_left+words_right]
-        if not token_durations:
-            token_durations=[(c.end_ms-c.start_ms)/max(1,len(re.sub(r'\W','',c.text))) for c in (left,right)]
-        # Boundary uncertainty scales with frame cadence and local token/turn
-        # duration, not a universal 200ms cutoff or a voiceprint threshold.
-        uncertainty=max(2*frame,min(statistics.median(token_durations),
-                        .15*min(left.end_ms-left.start_ms,right.end_ms-right.start_ms)))
-        pair['handoff_uncertainty_ms']=round(uncertainty,3)
-        if pair['overlap_ms']>uncertainty:
-            pair['classification']='unverified_long_overlap'
-            pair['review_required']=True
-            continue
-        vad=_evidence_points(project,left,('speech_regions','vad','regions'))+_evidence_points(project,right,('speech_regions','vad','regions'))
-        vad += [(round(x['start']*1000),round(x['end']*1000)) for x in project.generation_metadata.get('speaker_recovery',{}).get('vad_intervals',[])
-                if isinstance(x,dict) and 'start' in x and 'end' in x]
-        window_start=max(left.start_ms+50,right.start_ms-uncertainty)
-        candidates=[(end,'word_end') for _start,end in words_left if window_start<=end<=right.start_ms]
-        candidates += [(start,'word_start') for start,_end in words_right if window_start<=start<=right.start_ms]
-        candidates += [(point,'vad_boundary') for span in vad for point in span if window_start<=point<=right.start_ms]
-        boundary,reason=min(candidates,key=lambda x:abs(x[0]-right.start_ms)) if candidates else (right.start_ms,'incoming_cue_frame_boundary')
-        snapped=min(boundary,round(math.floor((boundary+.5)/frame)*frame))
-        if snapped-left.start_ms<50:continue
-        changes[left.id]=min(changes.get(left.id,left.end_ms),snapped)
-        pair.update(classification='handoff_boundary_error',boundary_ms=snapped,boundary_source=reason,
-                    nearby_word_intervals=words_left+words_right,nearby_vad_boundaries=[p for span in vad for p in span if abs(p-right.start_ms)<1000])
-    report=dict(policy_version=2,status='applied',pairs_before=audit,changed_ends=changes,
+        if pair['classification'] == 'acoustic' and not pair['independently_verified']:
+            pair.update(classification='source_overlap_unverified', review_required=True)
+        if left.id in changes:
+            pair.update(boundary_ms=changes[left.id], boundary_source='incoming_cue_shared_frame_boundary')
+    report=dict(policy_version=3,status='applied',pairs_before=audit,changed_ends=changes,
                 counts={name:sum(p['classification']==name for p in audit) for name in
-                        ('display_compensation','acoustic','uncertain','handoff_boundary_error','unverified_long_overlap')},
-                source='source intervals + independent overlap evidence + frame/token/VAD handoff boundary')
+                        ('display_compensation','acoustic','uncertain','source_overlap_unverified')},
+                source='speaker-owned source intervals; search padding excluded; unknown overlap retained')
     return changes,report
 
 
@@ -130,11 +107,21 @@ def project_acoustics(project, cue):
     spans = []
     for ref in cue.evidence_refs:
         row = project.asr_evidence.get(ref, {})
+        # Evidence refs include temporally nearby turns from other speakers.
+        # Those turns cannot become the selected cue's acoustic interval.
+        if row.get('speaker_id') and row['speaker_id'] != cue.speaker_id:
+            continue
+        if row.get('speaker_independent') is True:
+            independent = _evidence_points(project, cue, ('independent_speech_intervals',))
+            if independent:
+                spans.extend(independent)
+                continue
         if "acoustic_start_ms" in row and "acoustic_end_ms" in row:
             a, b = row["acoustic_start_ms"], row["acoustic_end_ms"]
         elif (row.get("firered_end", 0) > row.get("firered_start", 0)
               and row.get("firered_alignment_confidence", 0) >= 0.65
-              and "degraded" not in str(row.get("final_timing_owner", "")).lower()):
+              and "degraded" not in str(row.get("final_timing_owner", "")).lower()
+              and not bounded_search_window(row)):
             a, b = round(row["firered_start"]*1000), round(row["firered_end"]*1000)
         elif row.get("moss_end", 0) > row.get("moss_start", 0):
             a, b = round(row["moss_start"]*1000), round(row["moss_end"]*1000)
@@ -143,6 +130,24 @@ def project_acoustics(project, cue):
         if b > a:
             spans.append((a, b))
     return sorted(set(spans))
+
+
+def bounded_search_window(row):
+    """A neighbourhood-clipped window is not independent word evidence.
+
+    Older results did not name this provenance. Their exact ±80ms clipping
+    signature can identify it without assuming every FireRed result is padded.
+    """
+    get = row.get if isinstance(row, dict) else lambda key, default=0: getattr(row, key, default)
+    metadata = get('caption_arbitration', {}) or {}
+    if metadata.get('timing_evidence', {}).get('kind') == 'bounded_search_window':
+        return True
+    try:
+        a, b = float(get('moss_start', 0)), float(get('moss_end', 0))
+        fa, fb = float(get('firered_start', 0)), float(get('firered_end', 0))
+        return b > a and abs(fa - max(0, a - .08)) < .001 and abs(fb - b - .08) < .001
+    except (TypeError, ValueError):
+        return False
 
 
 def protect_project_display_tails(project):
@@ -167,13 +172,19 @@ def protect_runtime_display_tails(cues, segments):
                 continue
             firered = (getattr(segment, "firered_alignment_confidence", 0) >= .65
                        and "degraded" not in str(getattr(segment, "final_timing_owner", "")).lower()
-                       and getattr(segment, "firered_end", 0) > getattr(segment, "firered_start", 0))
+                       and getattr(segment, "firered_end", 0) > getattr(segment, "firered_start", 0)
+                       and not bounded_search_window(segment))
             a = getattr(segment, "firered_start", 0) if firered else getattr(segment, "moss_start", 0)
             b = getattr(segment, "firered_end", 0) if firered else getattr(segment, "moss_end", 0)
             if b > a:
                 spans.append((round(a*1000), round(b*1000)))
         acoustic[str(cue.cue_id)] = spans
     changes, audit = protect_intervals(rows, acoustic)
+    for pair in audit:
+        # Mono source boundaries alone do not prove simultaneous speakers.
+        if pair['classification'] == 'acoustic':
+            pair.update(classification='source_overlap_unverified', review_required=True)
+        pair['evidence_kind'] = 'source_intervals_without_editorial_or_search_padding'
     for cue in cues:
         if str(cue.cue_id) in changes:
             cue.end = changes[str(cue.cue_id)] / 1000

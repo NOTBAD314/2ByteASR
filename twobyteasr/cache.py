@@ -24,6 +24,7 @@ from twobyteasr.runtime import get_runtime_context
 _EVENT_LOG_LOCK = threading.Lock()
 _EVENT_OBSERVER_LOCK = threading.RLock()
 _EVENT_OBSERVERS = []
+_VALIDATED_GROUP_PRODUCERS = frozenset({"ai", "mixed", "local_fast"})
 
 __all__ = [
     'stable_digest',
@@ -181,6 +182,10 @@ def run_event_observer(callback):
 
 
 def record_run_event(event, **payload):
+    payload.setdefault("monotonic_seconds", time.monotonic())
+    context = get_runtime_context()
+    if context.identity_task_active:
+        payload.setdefault("job_id", context.job_id)
     safe_payload = {
         key: _redact_runtime_payload(value)
         for key, value in payload.items()
@@ -211,12 +216,9 @@ def record_run_event(event, **payload):
 
 
 def media_cache_context(media_path):
-    stat = os.stat(media_path)
-    identity = {
-        "path": os.path.normcase(os.path.abspath(media_path)),
-        "size": int(stat.st_size),
-        "mtime_ns": int(stat.st_mtime_ns),
-    }
+    from .recognition_result import media_identity_for_task
+    context = get_runtime_context()
+    identity = media_identity_for_task(media_path, context if context.identity_task_active else None)
     cache_key = stable_digest(identity)[:24]
     cache_dir = os.path.join(CACHE_ROOT, cache_key)
     os.makedirs(cache_dir, exist_ok=True)
@@ -602,7 +604,7 @@ def run_cached_stage(
             reasons.append("upstream_hash_mismatch" if payload.get("dependency_hash") else "missing_dependency")
         if api_stage_force_refresh(stage):
             reasons.append("force_refresh")
-        if stage == "grouped" and (payload.get("producer") != "ai" or payload.get("validation") != "exact_text_and_boundaries"):
+        if stage == "grouped" and (payload.get("producer") not in _VALIDATED_GROUP_PRODUCERS or payload.get("validation") != "exact_text_and_boundaries"):
             reasons.append("legacy_or_unvalidated_grouped")
         if stage == "grouped" and not reasons and not _grouped_stage_text_valid(decoder(payload.get("data")), extra_signature):
             reasons.append("text_mismatch")
@@ -625,7 +627,11 @@ def run_cached_stage(
             print(f"   [缓存命中] {stage}，跳过重复计算。")
             record_run_event("CACHE_ACCEPTED", stage=stage, path=cache_path, reason="fingerprint_match,model_hash_match,upstream_hash_match,schema_match")
             record_run_event("cache_hit", stage=stage, path=cache_path)
-            return decoder(payload.get("data"))
+            decoded = decoder(payload.get("data"))
+            if stage == "grouped":
+                from .asr_provider_snapshot import GroupedBatchResult
+                return GroupedBatchResult(decoded, origin=payload["producer"], validated=True, cache_hit=True)
+            return decoded
         rejected_reason = ",".join(reasons) or rejected_reason
         record_run_event("CACHE_REJECTED", stage=stage, path=cache_path, reason=rejected_reason)
     except (OSError, ValueError, TypeError):
@@ -642,7 +648,7 @@ def run_cached_stage(
     if stage=='polished' and (getattr(owner,'terminology_status',{}) or {}).get('status') in {'failed','partial'}:
         used_fallback=True
     verified_group = stage != "grouped" or (
-        getattr(value, "origin", None) == "ai" and getattr(value, "validated", False)
+        getattr(value, "origin", None) in _VALIDATED_GROUP_PRODUCERS and getattr(value, "validated", False)
         and _grouped_stage_text_valid(value, extra_signature))
     if should_cache(value) and not used_fallback and verified_group:
         atomic_write_json(
@@ -653,7 +659,7 @@ def run_cached_stage(
                 "identity": cache_context["identity"],
                 "signature": signature,
                 "dependency_hash": dependency_hash,
-                **({"producer": "ai", "validation": "exact_text_and_boundaries"} if stage == "grouped" else {}),
+                **({"producer": value.origin, "validation": "exact_text_and_boundaries"} if stage == "grouped" else {}),
                 "model_identity": (extra_signature.get("model_identity") if isinstance(extra_signature, dict) else ""),
                 "runtime_version": (extra_signature.get("runtime_version") if isinstance(extra_signature, dict) else "") or PIPELINE_BUILD_ID,
                 "upstream_artifact_hashes": (extra_signature.get("upstream_artifact_hashes") if isinstance(extra_signature, dict) else {}),
@@ -778,6 +784,9 @@ def run_cached_api_batch(
                 **({"provider_fingerprint": provider_snapshot.fingerprint,
                     "cache_version": GROUP_CACHE_VERSION, "producer": "ai",
                     "validation": "exact_text_and_boundaries"} if strict_group else {}),
+                **({"producer": "local_fast", "validation": "exact_text_and_boundaries"}
+                    if stage == "grouped_local" and getattr(value, "origin", "") == "local_fast"
+                    and getattr(value, "validated", False) else {}),
                 "review_items": batch_review_items,
                 "data": encoder(value),
             },

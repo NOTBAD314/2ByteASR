@@ -133,18 +133,44 @@ def project_settings_path(project_root=None):
 
 
 def _migrate_settings_into_stable_root(path):
-    """One-time copy of a legacy settings file into the stable root."""
-    try:
-        if path.is_file():
+    """Idempotently import intact legacy bytes; retain the source as recovery.
+
+    A partial write (for example ENOSPC) must never become a settings file that
+    the next startup mistakes for an empty/default configuration.
+    """
+    if path.is_file():
+        return
+    stable_root = stable_settings_root()
+    for candidate in _legacy_settings_candidates():
+        if not candidate.is_file() or candidate.parent == stable_root:
+            continue
+        temporary = None
+        try:
+            raw = candidate.read_bytes()
+            if not isinstance(json.loads(raw.decode("utf-8-sig")), dict):
+                raise ValueError("settings file root must be a JSON object")
+            stable_root.mkdir(parents=True, exist_ok=True)
+            handle, temporary = tempfile.mkstemp(
+                prefix=f".{path.name}.legacy-", suffix=".tmp", dir=path.parent,
+            )
+            with os.fdopen(handle, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            # Another startup may have completed the same import meanwhile.
+            if not path.exists():
+                os.replace(temporary, path)
             return
-        stable_root = stable_settings_root()
-        stable_root.mkdir(parents=True, exist_ok=True)
-        for candidate in _legacy_settings_candidates():
-            if candidate.is_file() and candidate.parent != stable_root:
-                path.write_bytes(candidate.read_bytes())
-                return
-    except OSError:
-        pass
+        except (OSError, ValueError, UnicodeError) as exc:
+            raise RuntimeError(
+                f"无法迁移旧设置 {candidate} 到 {path}：{exc}。旧设置保留；未写入默认值。"
+            ) from exc
+        finally:
+            if temporary is not None:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
 
 
 def _merge_known_settings(defaults, payload):
@@ -376,7 +402,7 @@ def load_runtime_settings(project_root=None):
     if not path.is_file():
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), ["settings file was not found; defaults were used"]
     try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        payload = json.loads(path.read_text(encoding="utf-8-sig"))
     except (OSError, ValueError) as exc:
         return copy.deepcopy(DEFAULT_SETTINGS), str(path), [f"settings file could not be read: {exc}"]
     settings, warnings = _merge_known_settings(DEFAULT_SETTINGS, payload)

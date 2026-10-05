@@ -12,6 +12,10 @@ def test_late_signal_owner_is_checked_before_any_ui_mutation():
     assert received == []
     assert MainWindow._dispatch_recognition_job(page, 'new', received.append, 'result')
     assert received == ['result']
+    page._committed_job_ids = {'new'}
+    assert not MainWindow._dispatch_recognition_job(page, 'new', received.append, 'late error')
+    assert MainWindow._dispatch_recognition_job(page, 'new', received.append, 'Studio handoff', allow_committed=True)
+    assert received == ['result', 'Studio handoff']
 
 
 def test_result_with_another_job_or_committed_job_is_ignored_before_releasing_worker():

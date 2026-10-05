@@ -2726,12 +2726,10 @@ def _trustworthy_dialogue_text(item, text, speech_overlap, duration, legacy):
 
 
 def _firered_token_window(tokens, start, end):
-    """Return the bounded FireRed token window supporting one MOSS segment.
+    """Return a neighbourhood search window, not a matched acoustic interval.
 
-    FireRed timestamps are word/token evidence, not a second sentence
-    segmenter.  Keep the actual token bounds and confidence while clipping a
-    pathological long token to the configured neighbourhood around the MOSS
-    row.  An empty window means that no independent timing evidence exists.
+    Neighbouring tokens can belong to another speaker. Their pooled confidence
+    does not verify either clipped endpoint or simultaneous speech.
     """
     nearby = [
         token for token in (tokens or [])
@@ -2757,6 +2755,10 @@ def _firered_token_window(tokens, start, end):
         "end": max(max(0.0, window_start) + 0.01, window_end),
         "confidence": sum(confidences) / len(confidences) if confidences else 0.0,
         "token_count": len(nearby),
+        "kind": "bounded_search_window",
+        "independent_acoustic": False,
+        "neighbourhood_seconds": float(MOSS_SPEAKER_PAD_SECONDS),
+        "clipping_seconds": tolerance,
     }
 
 
@@ -2942,6 +2944,8 @@ def build_moss_host_primary_segments(
             ),
             reference_consensus=firered_similarity,
         )
+        if firered_window:
+            segment.caption_arbitration = dict(segment.caption_arbitration or {}, timing_evidence=dict(firered_window))
         if overlap_conflict:
             legacy.add_review_item(
                 start,
@@ -3134,6 +3138,7 @@ def build_alternate_primary_segments(references, timeline_tokens, legacy, backen
                 segment.firered_end = window['end']
                 segment.firered_alignment_confidence = min(window['confidence'], coverage['coverage'])
                 segment.reference_consensus = similarity
+                segment.caption_arbitration = dict(segment.caption_arbitration or {}, timing_evidence=dict(window))
         primary_words_match = bool(row.get('tokens')) and legacy.content_only(''.join(word.text for word in segment.words)) == legacy.content_only(text)
         if legacy.content_only(''.join(word.text for word in segment.words)) != legacy.content_only(text):
             segment.words = _distributed_words(text, start, end, float(row.get('confidence',.76)), legacy)
@@ -3326,6 +3331,7 @@ def restore_qwen_supported_dialogue_segments(
             firered_text=firered_candidate if firered_similarity >= 0.42 else "",
             primary_source="moss-dialogue-qwen-restored",
             reference_consensus=max(qwen_similarity, firered_similarity),
+            caption_arbitration={"timing_evidence": dict(firered_window)} if firered_window else {},
         ))
     if not restored:
         return segments, 0
@@ -3666,6 +3672,12 @@ def process_media(
         from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
         runtime_context.provider_snapshot = resolve_provider_snapshot(legacy.RUNTIME_SETTINGS)
     runtime_context.reset_for_media()
+    runtime_context.media_path = str(media_path)
+    runtime_context.media_index = file_index
+    from twobyteasr.recognition_result import media_identity_for_task
+    runtime_context.media_identity = media_identity_for_task(media_path, runtime_context)
+    if runtime_context.recognition_snapshot:
+        runtime_context.media_identity["fingerprint"] = runtime_context.recognition_snapshot["fingerprint"]
     legacy.reset_review_items()
     started = time.perf_counter()
     base_name = os.path.splitext(os.path.basename(media_path))[0]
@@ -3786,7 +3798,8 @@ def process_media(
     def audit_branch(name):
         legacy.record_run_event("recognition_branch_input", branch=name, input_path=media_path,
             sample_rate=legacy.AUDIO_SAMPLE_RATE, samples=len(shared_audio), start_seconds=0,
-            end_seconds=audio_seconds, fingerprint=getattr(runtime_context,"recognition_snapshot",{}).get("fingerprint",""))
+            end_seconds=audio_seconds, fingerprint=runtime_context.media_identity.get("fingerprint", ""),
+            job_id=runtime_context.job_id, media_sha256=runtime_context.media_identity.get("sha256", ""))
 
     def run_moss_stage():
         audit_branch(primary_backend)

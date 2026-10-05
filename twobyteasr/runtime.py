@@ -40,6 +40,13 @@ class RuntimeContext:
     asr_manifest_key: str = ""
     speaker_recovery: dict[str, Any] = field(default_factory=dict)
     job_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    media_path: str = ""
+    media_index: int = 1
+    media_identity: dict[str, Any] = field(default_factory=dict)
+    media_identities: dict[Any, dict[str, Any]] = field(default_factory=dict, repr=False)
+    media_identity_lock: Any = field(default_factory=threading.RLock, repr=False)
+    committed_result_ref: dict[str, Any] = field(default_factory=dict)
+    identity_task_active: bool = False
     provider_snapshot: Any | None = None
     terminology_status: dict[str, Any] = field(default_factory=dict)
     polishing_summary: dict[str, Any] = field(default_factory=dict)
@@ -52,6 +59,7 @@ class RuntimeContext:
         self.speaker_recovery.clear()
         self.terminology_status.clear()
         self.polishing_summary.clear()
+        self.committed_result_ref.clear()
 
 
 _CONTEXT_LOCK = threading.RLock()

@@ -394,29 +394,101 @@ def remap_words(original: str, text: str, words: Iterable[WordUnit], start: floa
     return result
 
 
+def remap_literal_words(original: str, result: Resolution, words: Iterable[WordUnit],
+                        start: float, end: float, confidence: float = .0) -> tuple[list[WordUnit], list[dict]]:
+    """Map a confirmed spelling to the whole ORIGINAL pronunciation span.
+
+    Explicit literal hit coordinates avoid SequenceMatcher treating characters
+    shared with surrounding text as the nickname's acoustic anchors. The ID is
+    one indivisible token, regardless of its English spelling length. Partial
+    source tokens remain coarse and are never promoted to acoustic alignment.
+    """
+    words = list(words)
+    compact = lambda value: re.sub(r"\s", "", str(value))
+    source = compact(original)
+    if not words or compact("".join(word.text for word in words)).casefold() != source.casefold():
+        return remap_words(original, result.text, words, start, end, confidence), []
+    if original.casefold() == result.text.casefold():
+        return remap_words(original, result.text, words, start, end, confidence), []
+    spans, cursor = [], 0
+    for word in words:
+        count = len(compact(word.text))
+        if count:
+            spans.append((cursor, cursor + count, word))
+        cursor += count
+    mapped, proofs = [], []
+    def unchanged(a, b):
+        for lo, hi, word in spans:
+            left, right = max(a, lo), min(b, hi)
+            if left < right:
+                mapped.append(WordUnit(word.start, word.end, source[left:right], word.probability))
+    cursor = 0
+    for hit in result.hits:
+        a, b = len(compact(original[:hit.start])), len(compact(original[:hit.end]))
+        unchanged(cursor, a)
+        affected = [(lo, hi, word) for lo, hi, word in spans if lo < b and a < hi]
+        precise = bool(affected) and affected[0][0] == a and affected[-1][1] == b
+        audio_start = min(word.start for _, _, word in affected) if affected else start
+        audio_end = max(word.end for _, _, word in affected) if affected else end
+        mapped.append(WordUnit(audio_start, audio_end, hit.canonical,
+                               min(word.probability for _, _, word in affected) if affected else confidence))
+        proofs.append({"source": hit.source, "canonical": hit.canonical,
+                       "source_start": hit.start, "source_end": hit.end,
+                       "audio_start": audio_start, "audio_end": audio_end,
+                       "source_words": [{"text": word.text, "start": word.start, "end": word.end}
+                                        for _, _, word in affected],
+                       "precision": "whole_original_word_span" if precise else "partial_source_token_coarse",
+                       "acoustic_verified_spelling": False})
+        cursor = b
+    unchanged(cursor, len(source))
+    return mapped, proofs
+
+
 def apply_to_segments(segments: list, snapshot: GlossarySnapshot, legacy: Any | None = None) -> list:
     resolver = TermResolver(snapshot)
-    changes = []
+    changes, scanned, matched, word_case_syncs = [], [], 0, []
     for segment in segments:
         result = resolver.resolve(segment.text)
+        matches = [*result.hits, *result.skipped]
+        matched += bool(matches)
+        scanned.append({"segment_id": segment.segment_id, "match_count": len(matches),
+                        "replacement_count": len(result.hits),
+                        "matches": [hit.to_dict() for hit in matches]})
         if not result.hits:
+            words = list(getattr(segment, "words", ()) or ())
+            joined = re.sub(r"\s", "", "".join(word.text for word in words))
+            body = re.sub(r"\s", "", segment.text)
+            if words and joined != body and joined.casefold() == body.casefold():
+                segment.words = remap_words(segment.text, segment.text, words,
+                    segment.start, segment.end, segment.confidence)
+                word_case_syncs.append(segment.segment_id)
             segment.final_text = segment.text
             continue
         original = segment.text
         words = list(getattr(segment, "words", ()) or ())
         aligned = re.sub(r"\s", "", "".join(x.text for x in words)).casefold() == re.sub(r"\s", "", original).casefold()
-        segment.words = remap_words(original, result.text, words, segment.start, segment.end, segment.confidence)
+        segment.words, span_mappings = remap_literal_words(original, result, words,
+            segment.start, segment.end, segment.confidence)
         segment.text = result.text
         segment.final_text = result.text
+        case_only = original.casefold() == result.text.casefold()
+        source_span_mapped = bool(span_mappings) and all(
+            row["precision"] == "whole_original_word_span" for row in span_mappings)
         receipt = {"snapshot_digest": snapshot.digest, "source": original, "result": result.text,
             "hits": [x.to_dict() for x in result.hits],
             "timing": "existing-word-spans" if aligned and words else "segment-only-no-word-alignment",
-            "alignment_provenance": "exact_case_only" if original.casefold() == result.text.casefold() else "term_local_mapping",
-            "requires_acoustic_alignment": original.casefold() != result.text.casefold()}
+            "alignment_provenance": "exact_case_only" if case_only else
+                "derived_term_source_span" if source_span_mapped else "term_local_mapping",
+            "span_mappings": span_mappings, "acoustic_verified_spelling": False,
+            "requires_acoustic_alignment": not case_only and not source_span_mapped}
         segment.caption_arbitration.setdefault("terminology_normalization", []).append(receipt)
         changes.append({"segment_id": segment.segment_id, **receipt})
     if legacy is not None:
         legacy.record_run_event("terminology_applied", snapshot_digest=snapshot.digest,
             segment_count=len(changes), replacement_count=sum(len(x["hits"]) for x in changes),
+            segment_count_kind="changed_segments_legacy", scanned_segment_count=len(segments),
+            matched_segment_count=matched, changed_segment_count=len(changes),
+            word_case_sync_count=len(word_case_syncs), word_case_sync_segment_ids=word_case_syncs,
+            scanned_term_count=len(resolver._rules), matches=scanned,
             conflicts=[x.to_dict() for x in resolver.conflicts], changes=changes)
     return segments

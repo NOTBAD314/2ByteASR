@@ -167,18 +167,35 @@ def contextual_spelling_patch(source, target, basis, cue_text, start):
     return bool(re.search(r'(已经|现在|目前|此时|这时)$', str(cue_text)[:start]))
 
 
-def recall_gaps(segments, candidates):
+def recall_gaps(segments, candidates, snapshot=None):
     """Unmatched ID-like surfaces are review signals, never guessed mappings."""
     output = []
+    # Proper names can be ordinary Chinese spellings rather than Latin IDs or
+    # repeated characters. POS tagging supplies review signals only; it never
+    # guesses a canonical ID or authorizes a replacement.
+    proper = {}
+    if snapshot is not None and snapshot.libraries:
+        from jieba.posseg import cut
+        proper = {segment.segment_id: {token.word for token in cut(str(segment.text), HMM=False)
+            if token.flag in {'nr', 'nrfg', 'nrt', 'nz'} and 2 <= len(token.word) <= 12}
+            for segment in segments}
     for segment in segments:
         surfaces = {m.group() for m in TOKEN.finditer(str(segment.text)) if len(m.group()) >= 3}
         surfaces.update(m.group() for m in re.finditer(r'([\u4e00-\u9fff])\1+', str(segment.text)))
+        surfaces.update(proper.get(segment.segment_id, ()))
         for surface in sorted(surfaces):
             if any(r['canonical'].casefold() == surface.casefold()
                     or surface in r.get('aliases', ())
                     or any(m.get('cue_id') == segment.segment_id and m.get('heard') == surface.casefold()
                            for m in r.get('matches', ())) for r in candidates):
                 continue
+            exact = [{'library_id': library.id, 'revision': library.revision, 'canonical': term.canonical,
+                      'confirmed': term.confirmed, 'matched_alias': surface in term.aliases}
+                     for library in getattr(snapshot, 'libraries', ()) for term in library.terms
+                     if surface.casefold() == term.canonical.casefold()
+                     or any(surface.casefold() == alias.casefold() for alias in term.aliases)]
             output.append({'cue_id': segment.segment_id, 'surface': surface,
-                'state': 'no_recalled_candidate', 'reason': 'missing_alias_or_enabled_term; no canonical inferred'})
+                'state': 'no_recalled_candidate', 'reason': 'missing_alias_or_enabled_term; no canonical inferred',
+                'in_snapshot': bool(exact), 'exact_snapshot_entries': exact,
+                'candidate_recalled': False, 'canonical_inferred': False})
     return output

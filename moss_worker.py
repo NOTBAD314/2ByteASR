@@ -69,6 +69,32 @@ class ModelIntegrityError(RuntimeError):
     pass
 
 
+class AudioInputAudit:
+    """Observe the original processor input without decoding or altering it."""
+
+    def __init__(self, processor, on_input=None):
+        self.processor = processor
+        self.on_input = on_input
+        self.inputs = None
+
+    def __getattr__(self, name):
+        return getattr(self.processor, name)
+
+    def __call__(self, *args, **kwargs):
+        audios = kwargs.get("audio")
+        if audios is not None and self.inputs is None:
+            rate = int(self.processor.feature_extractor.sampling_rate)
+            self.inputs = {
+                "sampling_rate": rate,
+                "sample_counts": [int(len(audio)) for audio in audios],
+                "audio_seconds": [len(audio) / rate for audio in audios],
+                "clock": "decoded_pcm_samples",
+            }
+            if self.on_input is not None:
+                self.on_input(self.inputs)
+        return self.processor(*args, **kwargs)
+
+
 def _vendored_model_root():
     """Registered MODEL_ROOT: 2BYTEASR_MODEL_ROOT env, then runtime_paths.json."""
     override = os.environ.get("2BYTEASR_MODEL_ROOT", "").strip()
@@ -330,11 +356,12 @@ def main():
             )
             continue
         audio_path = str(job["audio"])
-        duration = float(job.get("duration") or media_duration(audio_path))
+        container_duration = media_duration(audio_path)
+        duration = float(job.get("duration") or container_duration)
         max_new_tokens = max(2048, min(8192, int(math.ceil(duration * 12.0))))
         print(
             f"[块 {job_index}/{len(jobs)}] {float(job.get('offset', 0.0)):.1f}s 起，"
-            f"音频 {duration:.1f}s，最多 {max_new_tokens} tokens",
+            f"清单/容器时长 {duration:.1f}s，最多 {max_new_tokens} tokens",
             flush=True,
         )
         chunk_started = time.perf_counter()
@@ -345,10 +372,20 @@ def main():
                 last_report["tokens"] = count
                 print(f"[块 {job_index}/{len(jobs)}] 已生成 {count} tokens", flush=True)
 
+        def report_audio_input(info):
+            print(
+                f"[块 {job_index}/{len(jobs)} 实际输入] "
+                f"{info['sample_counts'][0]} samples @ {info['sampling_rate']} Hz，"
+                f"解码音频 {info['audio_seconds'][0]:.6f}s，"
+                f"容器元数据 {container_duration:.6f}s",
+                flush=True,
+            )
+
+        audited_processor = AudioInputAudit(processor, report_audio_input)
         messages = build_transcription_messages(audio_path, prompt=prompt)
         result = generate_transcription(
             model,
-            processor,
+            audited_processor,
             messages,
             max_new_tokens=max_new_tokens,
             do_sample=False,
@@ -367,7 +404,7 @@ def main():
             last_report["tokens"] = 0
             result = generate_transcription(
                 model,
-                processor,
+                audited_processor,
                 messages,
                 max_new_tokens=retry_tokens,
                 do_sample=False,
@@ -394,11 +431,15 @@ def main():
         segments.sort(key=lambda item: (item["start"], item["end"]))
         if not segments:
             raise RuntimeError(f"MOSS 第 {job_index} 块无法解析为说话人时间段。")
+        actual_duration = (audited_processor.inputs or {}).get("audio_seconds", [duration])[0]
         chunk_result = {
             "chunk_id": int(job.get("chunk_id", job_index)),
             "group_id": str(job.get("group_id", "default")),
             "offset": float(job.get("offset", 0.0)),
-            "duration": duration,
+            "duration": actual_duration,
+            "container_duration": container_duration,
+            "manifest_duration": float(job.get("duration") or 0.0),
+            "audio_input": audited_processor.inputs or {},
             "max_new_tokens": max_new_tokens,
             "prompt_tokens": int(result.get("prompt_len", 0)),
             "generated_tokens": int(result.get("generated_tokens", 0)),
@@ -417,7 +458,9 @@ def main():
         chunk_timings.append(
             {
                 "chunk_id": int(job.get("chunk_id", job_index)),
-                "audio_seconds": round(duration, 3),
+                "audio_seconds": round(actual_duration, 6),
+                "container_seconds": round(container_duration, 6),
+                "audio_input": audited_processor.inputs or {},
                 "elapsed_seconds": round(chunk_elapsed, 3),
             }
         )

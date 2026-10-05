@@ -15,7 +15,9 @@
 6. 相同媒体/方案/功能边界的真实对照与源码/包GUI证据；没有实际推理/平台/听感明确未验。相关测试、源码指纹与资料保护清单齐备。
 
 ## Current state
-用户report已保全 `tmp/recognition-correctness-20261006/user-report.json`，总632.483s/audio67.653s/48cue/50records。原media路径及报告output工程存在（进一步关联中）；截图timeline70.287不能单凭差异断言旧工程。
+用户report已保全 `tmp/recognition-correctness-20261006/user-report.json`，总632.483s/audio67.653s/48cue/50records。已关联原视频、原缓存、冻结快照及旧工程：该工程job元数据虽更新，project_id与创建时间被沿用，视频/音频source_in均为10926ms。新Home结果建立独立完整媒体图，不继承该裁入点。
+
+源码正常GUI r8为65项/12截图/OS退出0，覆盖旧48cue不静默改动、边界和排版预览/撤销、正常词库保存与两次独立完成页打开。真实cold-r2运行208.916s（文件报告178.3s），但Qwen入口发现导入错误，Grok4.7返回unknown_model：仅为降级诊断，不能算同质量速度改进。Qwen已修且104身份/媒体图相关回归通过；使用原文件名、正常GUI确认别名及全三模型的cold-r3正在执行，冻结包待验。
 
 ## Tasks
 - Root：原件关联/假重叠边界/自动布局、主UI结果引用集成、真实GUI/构建验收。
@@ -32,14 +34,21 @@
 - 原媒体SHA46e273ed…1fca2；重新16k解码1082453样本/67.6533125s与原audio cache全bytes一致。AAC首packet PTS=-2.533333、skip samples121600@48k，无解码PTS gap，约70.186头部时长含预滚，不拉伸/补尾。
 - 18.4/25两交接 MOSS 来源分开（18.25→18.38、25.09→25.11），FireRed ±80ms邻域窗口造成伪声学范围；邻近其它speaker refs也不能成为当前cue声学证据。按共用incoming cue帧边界可将9结束18450→18383、13结束25217→25117；不凭短阈值剪来源重叠。
 - 原632.483s是实测；group batch耗时累加583.072不等于stage160.04，不能减法冒充优化实测；最新离线50段规划22→5请求、prompt20180→17916字符，仅协议与规划证据。
+- 新Home默认时长取实际解码音频与已知video stream结束的较大值。真实只读副本persist replay得到67653ms、video/audio入点0与出点67653；原live2工程SHA不变。较长真实视频保留，未知video stream结束时保守保留container，不更改旧工程的用户裁切。
+- MOSS解码与共享PCM均1082453样本；波形差异是mono downmix增益约1/√2和s16量化，zero-lag cosine .9999999952，扣除增益后mean/max误差7.63e-6/1.53e-5。没有2.533s偏移证据，不修改decoder补偿。
 
 ## Decisions
 - 最新用户请求覆盖范围；尚未验的社区/更新UI不接入真实软件。
 - 不因短重叠阈值剪真实插话；先追声学与显示边界。
 
 ## Blockers
-- 首次真实隔离run22.746s在Grok登录preflight停止，0ASR/0云推理、原件SHA不变；正用CLI官方GROK_HOME指定隔离临时登录状态，只读现有短期access token、无refresh、finally删除，原帐号文件不写。
+- 当前所选grok-4.7被真实服务以unknown_model终态拒绝。同素材全功能运行仍执行本地三模型和已确认映射，但不能完成同质量云端前后对照。未切换模型冒充同条件结果。
+- 自动审批拒绝了独立的当前Grok模型目录查询：理由为尚无使用现有登录凭据联系该外部目录的明确授权。已停止该查询并删除临时凭据；本轮保留其限制，不绕过审批。现有识别任务使用独立短期access副本、无refresh，finally删除；原auth/config SHA校验保持。
 
 ## Progress
 - 2026-10-06：最新范围切换，四并行职责建立，报告/输入关联启动。
 - 身份生产16项通过；词库/保真扩大185项通过；Root完成页+词库保存38项、交接布局36项、实际片段边界/数字/有效音频60项通过。UI像素与冻结包待验，不据测试提前声明UI完成。
+- 当前身份/媒体图组合104项与timeline integration另8项通过；图摘要覆盖实际媒体/音轨/映射/持久编辑，运行时预览元数据不制造误拒。原始source参考与普通人工工程入口保留。
+- 源码GUI r8实测：65项、12张PrintWindow窗口截图、provider_calls=0、blocked_external=0、原项目/媒体/配置/词库摘要保持；为原记录重放与真实控件事务，不是新推理/试听。检查副本新增confirmed映射6次落实并保持原昵称时间span。
+- 真实cold-r2首次完整服务运行记录Qwen导入bug与Grok终态配置拒绝；导入已窄修，unknown_model本任务按snapshot锁住后续无效发送，跨模型/新预算不永久关闭。
+- cold-r3：同原media SHA、原basename/title、本轮正常术语UI确认的两目标映射、全三模型、联网补充开、全新隔离cache；启动前生产冻结，结果/源码/冻结GUI和计时继续核对。

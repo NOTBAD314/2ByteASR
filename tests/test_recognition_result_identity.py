@@ -95,6 +95,99 @@ def test_another_job_cannot_overwrite_explicit_target(tmp_path, owned_library):
     assert Path(first["project"]).read_bytes() == before
 
 
+def test_same_job_duplicate_or_conflict_cannot_overwrite_committed_artifacts(tmp_path, owned_library):
+    source = media(tmp_path)
+    txt = tmp_path/"incoming.txt"
+    report = tmp_path/"incoming.json"
+    txt.write_text("首个已提交文稿", "utf8")
+    report.write_text('{"revision":1}', "utf8")
+    identity = media_identity_for_task(source, RuntimeContext())
+    metadata = {"job_id":"artifact-job", "media_identity":identity}
+    def deliver(text="本次字幕"):
+        return create_studio_outputs(source, cues(text), txt_path=str(txt), report_path=str(report), generation_metadata=metadata)
+    first = deliver()
+    parent = Path(first["project"]).parent
+    before = {str(p.relative_to(parent)):(p.read_bytes(), p.stat().st_mtime_ns) for p in parent.rglob("*") if p.is_file()}
+    txt.write_text("晚到文稿不能覆盖首个交付", "utf8")
+    report.write_text('{"revision":2}', "utf8")
+    assert deliver() == first
+    with pytest.raises(ValueError, match="同一识别任务"):
+        deliver("冲突晚到字幕")
+    after = {str(p.relative_to(parent)):(p.read_bytes(), p.stat().st_mtime_ns) for p in parent.rglob("*") if p.is_file()}
+    assert after == before
+
+
+def test_source_changed_between_commit_and_studio_open_is_rejected(tmp_path, owned_library):
+    source = media(tmp_path)
+    result = create(source, "completed-before-replace")
+    source.write_bytes(source.read_bytes()+b"replacement")
+    with pytest.raises(RecognitionResultMismatch, match="媒体文件已改变"):
+        verify_result_reference(result["result_ref_json"])
+
+
+@pytest.mark.parametrize("change", ["trim", "timeline", "source", "stream", "rate", "geometry", "manual_counter"])
+def test_ref_rejects_graph_or_manual_revision_only_changes_but_library_open_remains_valid(tmp_path, owned_library, change):
+    result = create(media(tmp_path), "graph-ref-job")
+    path = Path(result["project"])
+    project = load_project(path)
+    cue_before = [(c.id, c.start_ms, c.end_ms, c.text) for c in project.cues]
+    audio_clip = project.audio_tracks[0].clips[0]
+    from twobyteasr.studio_edit_sequence import sequence_of
+    sequence = sequence_of(project)
+    if change == "trim":
+        sequence.segments[0].source_in_ms += 10
+        sequence.segments[0].timeline_out_ms -= 10
+    elif change == "timeline":
+        sequence.segments[0].timeline_in_ms += 10
+        sequence.segments[0].timeline_out_ms += 10
+    elif change == "source": project.media.path = str(media(tmp_path, "other.wav", 10))
+    elif change == "stream": audio_clip.stream_index += 1
+    elif change == "rate": sequence.segments[0].timeline_out_ms += 10
+    elif change == "geometry": project.media.width += 16
+    else: project.edit_history.append({"command": "manual-adjustment", "revision": 1})
+    save_project(project, path)
+    loaded = load_project(path)
+    assert [(c.id, c.start_ms, c.end_ms, c.text) for c in loaded.cues] == cue_before
+    with pytest.raises(RecognitionResultMismatch, match="映射已改变|已有人工修订"):
+        verify_result_reference(result["result_ref_json"], project=loaded, project_path=path)
+    assert load_project(path).project_id == project.project_id
+
+
+def test_runtime_metadata_refresh_does_not_change_pinned_input_graph(tmp_path, owned_library):
+    result = create(media(tmp_path), "graph-runtime-job")
+    project = load_project(result["project"])
+    project.generation_metadata["preview_status"] = {"time": 999, "ready": True}
+    project.studio_state["preview_playhead_ms"] = 333
+    assert verify_result_reference(result["result_ref_json"], project=project).project_id == project.project_id
+
+
+@pytest.mark.parametrize("decoded,video_end,expected", [(67.6533125, 67576.75, 67653), (60.0, 72000.0, 72000), (67.6533125, 0.0, 70187)])
+def test_home_initial_graph_uses_decoded_duration_but_preserves_real_video_tail(tmp_path, owned_library, monkeypatch, decoded, video_end, expected):
+    from twobyteasr.media_service import GLOBAL_MEDIA_SERVICE, MediaMetadataSnapshot
+    source = media(tmp_path)
+    stat = source.stat()
+    snapshot = MediaMetadataSnapshot(source_path=str(source), source_size=stat.st_size,
+        source_mtime_ns=stat.st_mtime_ns, duration_ms=70187, has_video=True, has_audio=True,
+        video_stream_end_ms=video_end, width=1920, height=1080, fps=60.0, fingerprint="metadata-only")
+    probes = []
+    def probe(path, *, refresh=False):
+        probes.append(refresh)
+        return snapshot
+    monkeypatch.setattr(GLOBAL_MEDIA_SERVICE, "metadata", probe)
+    identity = media_identity_for_task(source, RuntimeContext())
+    result = create_studio_outputs(source, cues(), txt_path="", decoded_audio_seconds=decoded,
+        generation_metadata={"job_id":"valid-duration-job", "media_identity":identity})
+    project = verify_result_reference(result["result_ref_json"])
+    assert probes == [True]
+    assert project.media.duration_ms == expected
+    assert project.edit_sequence["source_duration_ms"] == expected
+    for track in (*project.video_tracks, *project.audio_tracks):
+        for clip in track.clips:
+            assert clip.source_in_ms == clip.timeline_in_ms == 0
+            assert clip.source_out_ms == clip.timeline_out_ms == expected
+    assert project.generation_metadata["input_duration_evidence"]["decoded_audio_ms"] == round(decoded*1000)
+
+
 @pytest.mark.parametrize("change", ["path", "project_id", "job_id", "revision", "media", "text", "time", "count"])
 def test_reference_rejects_wrong_loaded_result(tmp_path, owned_library, change):
     result = create(media(tmp_path), "ref-job")
@@ -191,12 +284,13 @@ def test_same_second_job_reports_have_distinct_paths(tmp_path, monkeypatch):
     from twobyteasr import reporting
     monkeypatch.setattr(reporting, "REPORT_ROOT", tmp_path / "reports")
     path = media(tmp_path)
-    for job in ("first", "second"):
-        context = RuntimeContext(job_id=job, media_path=str(path), identity_task_active=True)
+    for job,index in (("first",1), ("first",2), ("second",1)):
+        context = RuntimeContext(job_id=job, media_path=str(path),media_index=index, identity_task_active=True)
         with activate_runtime_context(context):
             reporting.begin_media_report(path, {"identity": media_identity_for_task(path, context)}, {"models": {
                 "qwen_asr_model": "not-run", "polish_model": "not-run", "group_model": "not-run"}})
             reporting.finish_media_report("success", cue_count=1)
     paths = list((tmp_path / "reports").glob("*_字幕任务报告.json"))
-    assert len(paths) == 2
+    assert len(paths) == 3
     assert {json.loads(p.read_text(encoding="utf-8"))["job_id"] for p in paths} == {"first", "second"}
+    assert {(json.loads(p.read_text('utf8'))['job_id'], json.loads(p.read_text('utf8'))['media_index']) for p in paths} == {('first',1),('first',2),('second',1)}

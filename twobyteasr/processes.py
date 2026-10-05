@@ -579,7 +579,7 @@ def popen_hidden_subprocess(
     )
 
 
-def stop_process_tree(process) -> None:
+def stop_process_tree(process, *, deadline_monotonic=None) -> None:
     """终止整个子进程树（含孙进程）并等待其真正退出；幂等。
 
     Windows 用 ``taskkill /T /F``（按进程树终止）；受限环境下 taskkill
@@ -588,24 +588,35 @@ def stop_process_tree(process) -> None:
     """
     if process.poll() is not None:
         return
-    if os.name == "nt":
-        subprocess.run(
-            ["taskkill", "/PID", str(process.pid), "/T", "/F"],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
-            **hidden_subprocess_kwargs(),
-        )
+    remaining = lambda:max(0., min(3., deadline_monotonic-time.monotonic())) if deadline_monotonic is not None else 3.
+    if os.name == "nt" and remaining() > 0:
+        try:
+            subprocess.run(
+                ["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=remaining(),
+                **hidden_subprocess_kwargs(),
+            )
+        except subprocess.TimeoutExpired:
+            pass
         # 受限环境下 taskkill 可能无法结束根进程；直接 kill 作为立即兜底。
         if process.poll() is None:
             process.kill()
     else:
         process.kill()
     try:
-        process.wait(timeout=3)
+        process.wait(timeout=remaining())
     except subprocess.TimeoutExpired:
         process.kill()
-        process.wait(timeout=3)
+        try:
+            process.wait(timeout=remaining())
+        except subprocess.TimeoutExpired:
+            if deadline_monotonic is None:
+                raise
+            return False
+    return True
 
 
 def run_subprocess_with_tree_kill(command, *, timeout, **kwargs):

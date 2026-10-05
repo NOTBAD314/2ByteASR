@@ -277,9 +277,10 @@ class StudioProjectFlowMixin:
         *,
         skip_dirty_guard: bool = False,
         on_ready=None,
+        expected_result_ref=None,
     ) -> None:
         return self.project_controller.open_project_entry(path,single_shot_fn=QTimer.singleShot,
-            skip_dirty_guard=skip_dirty_guard,on_ready=on_ready)
+            skip_dirty_guard=skip_dirty_guard,on_ready=on_ready,expected_result_ref=expected_result_ref)
 
     def _recovery_choice(self, candidate: Path) -> str:
         return self.project_controller._recovery_choice(candidate)

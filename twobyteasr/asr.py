@@ -2234,6 +2234,8 @@ def transcribe_qwen_reference(
     backend_override=None,
 ):
     """Qwen3-ASR 1.7B 提供第三份中文文字证据，不生成或修改时间戳。"""
+    from twobyteasr.cache import record_run_event
+
     use_qwen = bool(_legacy_runtime_value("USE_QWEN_ASR_REFERENCE", USE_QWEN_ASR_REFERENCE))
     backend = str(
         backend_override
@@ -2393,7 +2395,6 @@ def transcribe_qwen_reference(
                 flush=True,
             )
         elapsed = time.perf_counter() - started
-        from twobyteasr.cache import record_run_event
         record_run_event(
             "QWEN_RUNTIME",
             QWEN_PYTHON_EXECUTABLE=sys.executable,
