@@ -38,7 +38,7 @@ def main():
     if args.log:
         shutil.copy2(args.log, fixture/'retained-run.log')
     (output/'input.json').write_text(json.dumps(dict(project=str(project), report=str(report),
-        source_project=str(args.project.resolve()), source_report=str(args.report.resolve()),
+        source_project=str(args.project.resolve()), source_report=str(args.report.resolve()), requested_scale=args.scale,
         verification_scope='Retained real terminal replay through normal quick_start; structural state coverage separately labeled; no new ASR or provider call'),
         ensure_ascii=False, indent=2), 'utf8')
     os.environ['TWOBYTEASR_TEST_ROOT'] = str(output)
@@ -57,7 +57,7 @@ def main():
     result_path = output/'result.json'
     result = json.loads(result_path.read_text('utf8')) if result_path.is_file() else {'passed': False, 'error': 'No GUI receipt'}
     result['process_exit'] = code
-    result['passed'] = bool(result.get('passed') and result.get('gui_shutdown') and code == 0)
+    result['passed'] = bool(result.get('passed') and result.get('gui_shutdown') and code == 0 and result.get('provider_calls') == 0)
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), 'utf8')
     print(json.dumps(dict(passed=result['passed'], error=result.get('error'), output=str(output)), ensure_ascii=False))
     return 0 if result['passed'] else 1
