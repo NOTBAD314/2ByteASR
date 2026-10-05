@@ -1,0 +1,30 @@
+{
+  "passed": true,
+  "archive": "C:\\Users\\12\\Desktop\\2ByteASR\\releases\\local-completion-symmetry-20261005\\product-source-r1.zip",
+  "archive_bytes": 51178702,
+  "archive_sha256": "6386f2a7e6c6abc4d6297fab86185784613621db1c226c45a81f81c176666b41",
+  "source_sha256": "99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34",
+  "product_input_count": 1027,
+  "member_count": 1027,
+  "member_total_bytes": 78492929,
+  "crc_ok": true,
+  "every_member_matches_sha256": true,
+  "sealed_originals_unchanged": true,
+  "build_identity": {
+    "schema_version": 1,
+    "app_version": "0.5.0",
+    "git_sha": "818d1ab0bfa265c4bee5de746cc6d54ae32db6b6",
+    "git_dirty": true,
+    "build_time": "2026-10-05T08:12:37Z",
+    "build_channel": "local-completion-symmetry-20261005",
+    "source_sha256": "99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34",
+    "source_file_count": 1027
+  },
+  "retained_dependency_base_archive": "C:\\Users\\12\\Desktop\\2ByteASR\\releases\\local-completion-status-20261005\\frozen-source-r2.zip",
+  "retained_dependency_base_bytes": 1075252334,
+  "retained_dependency_base_sha256": "ba5ef1d869d53506454ecdf28d06d41bee866d6092affe6c1d7363e4884279fe",
+  "non_product_build_inputs_reused": 14549,
+  "non_product_build_inputs_all_sha_equal": true,
+  "scope": "Complete fingerprinted product source overlay, excluding repeated node_modules/vendor dependencies. Rebuild uses retained exact prior full-source dependency base plus this overlay; immutable full build source remains separately preserved. This ZIP alone is not a standalone dependency-complete source distribution.",
+  "errors": []
+}

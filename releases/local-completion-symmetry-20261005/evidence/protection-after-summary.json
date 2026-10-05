@@ -1,0 +1,11 @@
+{
+  "checked": 5586,
+  "matched": 5584,
+  "expected_product_changes": 2,
+  "originals_unchanged": true,
+  "protected_user_data_unchanged": true,
+  "diagnostic_appends": [],
+  "unexpected_non_diagnostic_changes": [],
+  "user_image_original_unchanged": true,
+  "user_image_copy_unchanged": true
+}

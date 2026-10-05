@@ -1,6 +1,17 @@
 # 项目当前状态（唯一事实源）
 
-**当前最新日常（2026-10-05，完成页版式统一与agy审美skill移除）**：根 `2ByteASR.exe` 正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-layout-20261005；Source SHA `4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48` /1027，EXE SHA `7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c`。本轮只改完成页：主圆角12/小圆角8、两fold各通栏且独立收起、主次40px留白与24px横向间距/窄窗逐行居中。识别、分项状态、缓存、重试、保存、导出逻辑保持；原31记录/32字幕/6采纳/0回退与error0 warning1 review10保持。
+**当前最新日常（2026-10-05，完成页次级按钮对称与完整主体垂直平衡）**：根 `2ByteASR.exe` 正常转发完整新版daily；0.5.0/local-completion-symmetry-20261005，Source SHA `99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34` /1027，EXE SHA `f359c940b48cec5c58dea3a44a61e023dd40ad2b85671def4472aee7265e4e73`。本轮仅完成页布局与audit等待起算；业务三层状态、识别/缓存/重试/保存/导出及原功能连接保持。
+
+三次级按钮统一272×50、8圆角、24横距，三列864宽，三语矩形精确不变；窄窗同尺寸单列、四操作对称2×2。主次64，内部块距12；summary+folds+cards+secondary完整主体外侧stretch4:5，去除内部弹性洞。实际root DPR1.75普通主体中心49.1667%/top74/bottom162→86减少46.91%，最大化中心47.7444%/top213/bottom362→261减少27.90%。高DPI实际DPR2.625，普通center49.6069%/bottom99→51，最大化center49.3243%/bottom129→68。
+
+仅主卡45%–58%的旧视觉门按用户新目标换为完整主体46%–50%及同尺寸底空减少，业务门保持；三个视觉表达式替换分别涉及主体center、主次64和四操作2×2。audit数字等待从next步骤完成后的after_step起算，限验收模块；前轮异常因果未确证，不声称本轮已经定位该失败。
+
+28定向回归通过，六组source/候选/实际root各1225门、自然exit0/provider0；两个BuildTruth 1010原文件/532模块/7构建输入/8资源 errors0，17305文件候选→daily全树同；旧17305文件整包保全。5586新基线严格保护：5584保持、2产品预期更新、diagnostic append0；原报告/工程/配置/词库/登录/用户图保持。31记录/32字幕/6采纳/0回退、error0 warning1 review10保持，未重跑ASR/API或外部图审。agy审美skill保持前轮已移除，本轮删除0，普通CLI/provider未动。产品覆盖ZIP1027成员CRC/逐SHA闭合，复建依赖保全的完整source ZIP；原dirty正文和精确增量继续保全。
+
+[本轮整窗图/身份/实测/保护](../releases/local-completion-symmetry-20261005/README.zh-CN.md)；[本轮计划](exec-plans/completed/2026-10-05-completion-symmetry-balance.md)。上轮版式与证据原文继续保留，不改写历史。
+
+
+**上轮日常（2026-10-05，完成页版式统一与agy审美skill移除）**：根 `2ByteASR.exe` 正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-layout-20261005；Source SHA `4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48` /1027，EXE SHA `7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c`。本轮只改完成页：主圆角12/小圆角8、两fold各通栏且独立收起、主次40px留白与24px横向间距/窄窗逐行居中。识别、分项状态、缓存、重试、保存、导出逻辑保持；原31记录/32字幕/6采纳/0回退与error0 warning1 review10保持。
 
 28项定向行为回归通过，source/候选/实际root普通与额外倍率各1119门通过；本机root DPR1.75/2.625，root+准确自有GUI自然exit0、provider0。两Build Truth 1010原文件/532模块/7构建输入/8资源 errors0，17305文件候选→daily全树相同；旧17305文件整包保全于`releases/local-completion-layout-20261005/previous-daily/2ByteASR`。5586新基线严格保护：5584保持、2产品预期更新、diagnostic append0，用户原件/登录/配置保持。
 

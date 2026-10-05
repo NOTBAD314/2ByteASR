@@ -1,5 +1,12 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-05 当前完成页对称平衡日常整包
+
+0.5.0/local-completion-symmetry-20261005，SourceSHA `99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34` /1027、日常EXE `f359c940b48cec5c58dea3a44a61e023dd40ad2b85671def4472aee7265e4e73`。source/候选/实际root普通及额外倍率六组各1225门，28行为回归通过；完整主体而非旧主卡center验收，按钮272×50/864/24与主次64、三语矩形精确稳定。实际root父PID/image确认自有GUI与launcher均自然0、provider0；两BuildTruth 1010原文件/532模块/7构建输入/8资源 errors0、17305候选/daily全树SHA一致、旧17305整包完整保全。
+
+5586本轮基线5584保持/2预期产品更新/诊断append0，全部用户原件与登录保持。产品覆盖ZIP1027成员CRC/逐SHA及封存源保持通过，完整依赖复建采用保留的完整source ZIP；此覆盖包不是独立完整依赖分发。audit仅after_step等待起算修正，不把前轮收起异常当因果定位；无新ASR/API/外部图审、Setup或远端发布。agy审美skill保持已移除而非本轮再删除，普通CLI/provider保持。见[本轮交付与回退](../../releases/local-completion-symmetry-20261005/README.zh-CN.md)。
+
+
 ## 2026-10-05 当前完成页版式日常整包
 
 0.5.0/local-completion-layout-20261005，SourceSHA `4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48` /1027，日常EXE `7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c`。独立封存build-r1→候选普通/放大各1119→整包保全旧daily→整体提升→实际root普通/放大各1119，自有GUI父PID/image/自然exit0均核对，启动器单独exit0不代替GUI。候选/日常Build Truth 1010原文件/532模块/7构建输入/8资源 errors0，17305文件全相对路径/bytes/SHA一致，旧17305文件previous-daily完整保全。5586本轮新保护基线严格无append或用户数据变化，仅2预期产品更新。

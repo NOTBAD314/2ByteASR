@@ -1,0 +1,84 @@
+{
+  "passed": true,
+  "reviewed_at_utc": "2026-10-05T08:15:12.645058+00:00",
+  "scope": "Independent read-only AST, exact increment, real source receipts and retained native PNG review; only this review receipt written.",
+  "source_sha256": "99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34",
+  "source_file_count": 1027,
+  "ui": {
+    "changed_MainWindow_functions": [
+      "_result_page"
+    ],
+    "whole_ui_except_result_page_ast_identical": true,
+    "connected_signal_count": 10,
+    "all_connections_ast_identical": true,
+    "menu_callback_count": 8,
+    "all_menu_callbacks_ast_identical": true,
+    "behavior_conclusion": "Toggle handlers, export, Studio, retry, menu callbacks, save and Finish/return behavior remain unchanged."
+  },
+  "audit": {
+    "old_check_expressions": 88,
+    "old_exactly_preserved": 85,
+    "new_check_expressions": 98,
+    "replaced_old_visual_targets": [
+      "phase + ': primary to secondary edge gap is 32-40 logical pixels'",
+      "phase + ': three cards centered in usable content (45%-58%)'",
+      "'controlled partial four-action narrow state wraps naturally'"
+    ],
+    "replacement_targets": [
+      "Primary-to-secondary gap is exactly 64 logical pixels",
+      "Complete body center and same-window bottom-blank reduction replace the former main-card-only center target",
+      "Four visible secondary controls use an equal symmetric two-by-two group"
+    ],
+    "business_gates_preserved": true,
+    "timing_change": "Numeric yield delay and deadline start at after_step, after screenshot/click work; this does not establish the cause of the preceding round failure."
+  },
+  "source_runs": [
+    {
+      "name": "source-r1",
+      "receipt": "source-r1/result.json",
+      "source_sha256": "99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34",
+      "source_file_count": 1027,
+      "passed": true,
+      "checks": 1225,
+      "provider_calls": 0,
+      "process_exit": 0,
+      "dpr": 1.75
+    },
+    {
+      "name": "source-scale150-r1",
+      "receipt": "source-scale150-r1/result.json",
+      "source_sha256": "99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34",
+      "source_file_count": 1027,
+      "passed": true,
+      "checks": 1225,
+      "provider_calls": 0,
+      "process_exit": 0,
+      "dpr": 2.625
+    }
+  ],
+  "native_visual_review": {
+    "passed": true,
+    "images_read": [
+      "source-scale150-r1/05-language-en-whole-window.png",
+      "source-scale150-r1/05-language-ja-whole-window.png",
+      "source-scale150-r1/coverage-four-action-narrow-bottom-whole-window.png",
+      "source-r1/maximized-en-collapsed-whole-window.png"
+    ],
+    "conclusion": "EN/JA full labels, icons and More-actions menu arrow are visible. Three secondary outlines are identical and stable across EN/JA/ZH at 272 by 50 logical pixels, with 24 edge gaps and 64 primary-to-secondary gap. Four-action narrow state keeps all controls visible after natural scrolling in a symmetric two-by-two layout.",
+    "supported_languages": [
+      "en",
+      "ja",
+      "zh"
+    ],
+    "secondary_width": 272,
+    "secondary_height": 50,
+    "horizontal_gap": 24,
+    "primary_secondary_gap": 64,
+    "new_material_risks_found": []
+  },
+  "exact_baseline_to_current_patch_matches": true,
+  "extra_gui_launches": 0,
+  "extra_asr_or_provider_calls": 0,
+  "external_requests": 0,
+  "production_code_docs_or_user_data_writes": 0
+}
