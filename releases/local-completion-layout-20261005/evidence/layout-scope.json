@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "before_source_sha256": "6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c",
+  "source_sha256": "4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48",
+  "source_file_count": 1027,
+  "allowed_product_paths": [
+    "scripts/verify_completion_real.py",
+    "twobyteasr/completion_real_audit.py",
+    "twobyteasr/completion_widgets.py",
+    "twobyteasr/ui.py"
+  ],
+  "changed_product_paths": [
+    "scripts/verify_completion_real.py",
+    "twobyteasr/completion_real_audit.py",
+    "twobyteasr/completion_widgets.py",
+    "twobyteasr/ui.py"
+  ],
+  "unexpected_product_changes": [],
+  "added_product_paths": [],
+  "missing_product_paths": [],
+  "ui_changed_function_ast": [
+    "MainWindow._result_page"
+  ],
+  "ui_added_functions": [],
+  "ui_removed_functions": [],
+  "scope": "Read-only layout scope check. AST lists are evidence for root review; does not claim every edit inside permitted ui.py is semantic-preserving."
+}

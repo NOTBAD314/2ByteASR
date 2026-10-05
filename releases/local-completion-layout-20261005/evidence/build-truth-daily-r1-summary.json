@@ -1,0 +1,22 @@
+{
+  "exe": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe",
+  "bytes": 14648559,
+  "sha256": "7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c",
+  "metadata": {
+    "schema_version": 1,
+    "app_version": "0.5.0",
+    "git_sha": "9df3ca0bdb2beac87ebb8395195e03633cc29244",
+    "git_dirty": true,
+    "build_time": "2026-10-05T02:59:01Z",
+    "build_channel": "local-completion-layout-20261005",
+    "source_sha256": "4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48",
+    "source_file_count": 1027
+  },
+  "current_source_sha256": "4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48",
+  "source_file_count": 1027,
+  "errors": [],
+  "raw_count": 1010,
+  "compiled_count": 532,
+  "build_input_count": 7,
+  "theme_asset_count": 8
+}

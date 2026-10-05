@@ -1,0 +1,14 @@
+{
+  "launcher": "C:\\Users\\12\\Desktop\\2ByteASR\\2ByteASR.exe",
+  "launcher_pid": 77812,
+  "launcher_exit": 0,
+  "child_pid": 76940,
+  "child_parent_pid": 77812,
+  "child_image": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe",
+  "owned_child_verified": true,
+  "desktop": "2ByteASR-verification-c9428172f4b44ad8ba560f705f47b29f",
+  "switched": false,
+  "scope": "Root launcher normal handoff to unchanged daily EXE path, tmp-isolated real task replay",
+  "child_exit": 0,
+  "elapsed_seconds": 86.89
+}

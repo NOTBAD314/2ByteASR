@@ -1,0 +1,5776 @@
+{
+  "passed": true,
+  "checks_count": 1119,
+  "failed_checks": [],
+  "identity": {
+    "app_version": "0.5.0",
+    "git_sha": "11173bff5febb295896b08b413c5c5670642c719",
+    "git_dirty": true,
+    "build_time": "not-built",
+    "build_channel": "testing",
+    "packaged": false,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\.venv-main\\Scripts\\python.exe",
+    "source_sha256": "4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48",
+    "source_file_count": 1027,
+    "mode": "source"
+  },
+  "provider_calls": 0,
+  "process_exit": 0,
+  "gui_shutdown": true,
+  "dpr": 2.625,
+  "requested_scale": "1.5",
+  "pixel_source": "Whole-window native PrintWindow of normal production Qt app",
+  "screenshots": [
+    "01-real-completion-whole-window.png",
+    "01c-real-history-whole-window.png",
+    "01d-real-history-detail-whole-dialog.png",
+    "01b-keyboard-focus.png",
+    "02-maximized-whole-window.png",
+    "03-details-and-log-expanded-whole-window.png",
+    "04-narrow-top-whole-window.png",
+    "04b-narrow-bottom-whole-window.png",
+    "05-language-en-whole-window.png",
+    "05b-language-en-details-whole-window.png",
+    "normal-en-expanded-whole-window.png",
+    "normal-en-collapsed-whole-window.png",
+    "maximized-en-collapsed-whole-window.png",
+    "maximized-en-expanded-whole-window.png",
+    "05-language-ja-whole-window.png",
+    "05b-language-ja-details-whole-window.png",
+    "normal-ja-expanded-whole-window.png",
+    "normal-ja-collapsed-whole-window.png",
+    "maximized-ja-collapsed-whole-window.png",
+    "maximized-ja-expanded-whole-window.png",
+    "05-language-zh-whole-window.png",
+    "normal-zh-expanded-whole-window.png",
+    "normal-zh-collapsed-whole-window.png",
+    "maximized-zh-collapsed-whole-window.png",
+    "maximized-zh-expanded-whole-window.png",
+    "coverage-normal-completed-whole-window.png",
+    "review-generic-completion-whole-window.png",
+    "coverage-quality-warning-whole-window.png",
+    "coverage-partial-ai-proofread-whole-window.png",
+    "coverage-partial-ai-proofread-with-warning-whole-window.png",
+    "coverage-four-action-narrow-top-whole-window.png",
+    "coverage-four-action-narrow-bottom-whole-window.png",
+    "coverage-core-failed-whole-window.png",
+    "coverage-save-failed-whole-window.png",
+    "coverage-cancelled-whole-window.png",
+    "coverage-save-validation-blocks-return-whole-window.png"
+  ],
+  "real_outcome": {
+    "raw_status": "degraded_success",
+    "core_status": "completed",
+    "polish_status": "completed",
+    "search_status": "unsupported",
+    "severity_counts": [
+      [
+        "error",
+        0
+      ],
+      [
+        "warning",
+        1
+      ],
+      [
+        "review",
+        10
+      ],
+      [
+        "info",
+        0
+      ],
+      [
+        "debug",
+        0
+      ]
+    ],
+    "processed_records": 31,
+    "final_cues": 32,
+    "accepted_edits": 6,
+    "fallback_records": 0,
+    "review_issue_count": 11
+  },
+  "geometry": [
+    {
+      "phase": "real-normal",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 393,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 569,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 782,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "real-maximized",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 465,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 641,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 854,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "after-three-expansion-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 393,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 569,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 782,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "narrow-low-window",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 740,
+        "height": 620
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 696,
+        "height": 490
+      },
+      "content": {
+        "x": 29,
+        "y": 22,
+        "width": 638,
+        "height": 970
+      },
+      "cards": [
+        {
+          "x": 29,
+          "y": 308,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 510,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 712,
+          "width": 638,
+          "height": 190
+        }
+      ],
+      "center_ratio": 1.2346938775510203,
+      "columns": 1,
+      "dpr": 2.625,
+      "scroll_max": 524,
+      "secondary_rows": [
+        [
+          {
+            "x": 99,
+            "y": 942,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 275,
+            "y": 942,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 488,
+            "y": 944,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "language-en",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 315,
+            "y": 487,
+            "width": 205,
+            "height": 50
+          },
+          {
+            "x": 544,
+            "y": 487,
+            "width": 262,
+            "height": 50
+          },
+          {
+            "x": 830,
+            "y": 489,
+            "width": 140,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "normal-en-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 315,
+            "y": 487,
+            "width": 205,
+            "height": 50
+          },
+          {
+            "x": 544,
+            "y": 487,
+            "width": 262,
+            "height": 50
+          },
+          {
+            "x": 830,
+            "y": 489,
+            "width": 140,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-en",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 387,
+            "y": 487,
+            "width": 205,
+            "height": 50
+          },
+          {
+            "x": 616,
+            "y": 487,
+            "width": 262,
+            "height": 50
+          },
+          {
+            "x": 902,
+            "y": 489,
+            "width": 140,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-en-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 387,
+            "y": 487,
+            "width": 205,
+            "height": 50
+          },
+          {
+            "x": 616,
+            "y": 487,
+            "width": 262,
+            "height": 50
+          },
+          {
+            "x": 902,
+            "y": 489,
+            "width": 140,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "language-ja",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 351,
+            "y": 487,
+            "width": 195,
+            "height": 50
+          },
+          {
+            "x": 570,
+            "y": 487,
+            "width": 203,
+            "height": 50
+          },
+          {
+            "x": 797,
+            "y": 489,
+            "width": 137,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "normal-ja-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 351,
+            "y": 487,
+            "width": 195,
+            "height": 50
+          },
+          {
+            "x": 570,
+            "y": 487,
+            "width": 203,
+            "height": 50
+          },
+          {
+            "x": 797,
+            "y": 489,
+            "width": 137,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-ja",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 423,
+            "y": 487,
+            "width": 195,
+            "height": 50
+          },
+          {
+            "x": 642,
+            "y": 487,
+            "width": 203,
+            "height": 50
+          },
+          {
+            "x": 869,
+            "y": 489,
+            "width": 137,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-ja-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 423,
+            "y": 487,
+            "width": 195,
+            "height": 50
+          },
+          {
+            "x": 642,
+            "y": 487,
+            "width": 203,
+            "height": 50
+          },
+          {
+            "x": 869,
+            "y": 489,
+            "width": 137,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "language-zh",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 393,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 569,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 782,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "normal-zh-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1320,
+        "height": 766
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1284,
+        "height": 636
+      },
+      "content": {
+        "x": 82,
+        "y": 22,
+        "width": 1120,
+        "height": 592
+      },
+      "cards": [
+        {
+          "x": 82,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 459,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 837,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.5770440251572327,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 393,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 569,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 782,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-zh",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 465,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 641,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 854,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "maximized-zh-after-fold-cycles",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 1463,
+        "height": 796
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 1427,
+        "height": 666
+      },
+      "content": {
+        "x": 154,
+        "y": 22,
+        "width": 1120,
+        "height": 622
+      },
+      "cards": [
+        {
+          "x": 154,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        },
+        {
+          "x": 531,
+          "y": 287,
+          "width": 366,
+          "height": 160
+        },
+        {
+          "x": 909,
+          "y": 287,
+          "width": 365,
+          "height": 160
+        }
+      ],
+      "center_ratio": 0.551051051051051,
+      "columns": 3,
+      "dpr": 2.625,
+      "scroll_max": 0,
+      "secondary_rows": [
+        [
+          {
+            "x": 465,
+            "y": 487,
+            "width": 152,
+            "height": 50
+          },
+          {
+            "x": 641,
+            "y": 487,
+            "width": 189,
+            "height": 50
+          },
+          {
+            "x": 854,
+            "y": 489,
+            "width": 109,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    },
+    {
+      "phase": "controlled-four-action-narrow",
+      "window": {
+        "x": 0,
+        "y": 0,
+        "width": 740,
+        "height": 620
+      },
+      "viewport": {
+        "x": 0,
+        "y": 0,
+        "width": 696,
+        "height": 490
+      },
+      "content": {
+        "x": 29,
+        "y": 22,
+        "width": 638,
+        "height": 1202
+      },
+      "cards": [
+        {
+          "x": 29,
+          "y": 346,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 548,
+          "width": 638,
+          "height": 190
+        },
+        {
+          "x": 29,
+          "y": 750,
+          "width": 638,
+          "height": 190
+        }
+      ],
+      "center_ratio": 1.3122448979591836,
+      "columns": 1,
+      "dpr": 2.625,
+      "scroll_max": 756,
+      "secondary_rows": [
+        [
+          {
+            "x": 210,
+            "y": 980,
+            "width": 276,
+            "height": 50
+          }
+        ],
+        [
+          {
+            "x": 245,
+            "y": 1046,
+            "width": 205,
+            "height": 50
+          }
+        ],
+        [
+          {
+            "x": 217,
+            "y": 1112,
+            "width": 262,
+            "height": 50
+          }
+        ],
+        [
+          {
+            "x": 278,
+            "y": 1178,
+            "width": 140,
+            "height": 46
+          }
+        ]
+      ],
+      "primary_secondary_gap": 40,
+      "main_radius": 12,
+      "small_radius": 8
+    }
+  ],
+  "checks": [
+    {
+      "name": "real-normal: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "real-normal: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "real-normal: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "real-normal: equal widths",
+      "passed": true
+    },
+    {
+      "name": "real-normal: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "real-normal: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "real-normal: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "real-normal: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "real-normal: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "real-normal: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "real-normal: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "real-normal: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "real-normal: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "real-normal: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure owns the entire content row 运行日志",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure title left arrow right and text fits 运行日志",
+      "passed": true
+    },
+    {
+      "name": "real-normal: disclosure keyboard and collapsed arrow 运行日志",
+      "passed": true
+    },
+    {
+      "name": "real-normal: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "real-normal: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "real-normal: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "real-normal: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "real-normal: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "real-normal: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "real-normal: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-normal: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-normal: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-normal: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-normal: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-normal: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-normal: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "real-normal: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "real-normal: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "real-report: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "real-report: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "real source count matches project",
+      "passed": true
+    },
+    {
+      "name": "real retained report baseline keeps 31 records 32 subtitles 6 accepted edits and 0 fallback",
+      "passed": true
+    },
+    {
+      "name": "real core and text proofread remain completed",
+      "passed": true
+    },
+    {
+      "name": "real search unavailable remains separate",
+      "passed": true
+    },
+    {
+      "name": "unsupported search does not show retry control",
+      "passed": true
+    },
+    {
+      "name": "real review remains visible outside collapsed logs",
+      "passed": true
+    },
+    {
+      "name": "single input uses concise filename with full tooltip",
+      "passed": true
+    },
+    {
+      "name": "real history card keeps completed result and true quality counts",
+      "passed": true
+    },
+    {
+      "name": "real history detail separates core, proofread and search status",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 打开识别结果",
+      "passed": true
+    },
+    {
+      "name": "history detail opens completion through normal result callback",
+      "passed": true
+    },
+    {
+      "name": "real-history-reopened-completion: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "real-history-reopened-completion: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "whole-card keyboard focus reaches export",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: equal widths",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "real-maximized: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "task output expands with bounded scrolling",
+      "passed": true
+    },
+    {
+      "name": "details preserve distinct real statistical units",
+      "passed": true
+    },
+    {
+      "name": "details retain optional search reason",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "logs remain saved and readable in bounded region",
+      "passed": true
+    },
+    {
+      "name": "real history log body contrast is readable",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "collapse releases space without persistent layout drift 2",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "after-three-expansion-cycles: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: equal widths",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "narrow-low-window: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "narrow cards wrap without tiny text",
+      "passed": true
+    },
+    {
+      "name": "narrow low height scrolls naturally",
+      "passed": true
+    },
+    {
+      "name": "narrow third action can be scrolled into view",
+      "passed": true
+    },
+    {
+      "name": "narrow secondary controls remain fully reachable by natural scroll",
+      "passed": true
+    },
+    {
+      "name": "language-normal-en: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-en: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-en: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-en: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-en: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "language-en: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "language-en: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "language-en: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "language-en: equal widths",
+      "passed": true
+    },
+    {
+      "name": "language-en: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "language-en: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "language-en: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "language-en: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "language-en: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "language-en: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "language-en: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "language-en: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "language-en: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-en: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure owns the entire content row Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure title left arrow right and text fits Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure keyboard and collapsed arrow Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure owns the entire content row Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure title left arrow right and text fits Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "language-en: disclosure keyboard and collapsed arrow Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "language-en: summary copy fits its real logical text rectangle Subtitles generated",
+      "passed": true
+    },
+    {
+      "name": "language-en: summary copy fits its real logical text rectangle AI text correction compl",
+      "passed": true
+    },
+    {
+      "name": "language-en: summary copy fits its real logical text rectangle Web verification not run",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-en: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "language-en: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "language-en: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "language-en: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "language-en: keyboard focus enabled Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "language-en: equal theme emphasis Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "language-en: keyboard focus enabled Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "language-en: equal theme emphasis Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "language-en: keyboard focus enabled Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "language-en: card title and description fit without clipping Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "language-en: equal theme emphasis Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "language-en: readable secondary click target Start priority review",
+      "passed": true
+    },
+    {
+      "name": "language-en: readable secondary click target Correct with current glossary…",
+      "passed": true
+    },
+    {
+      "name": "language-en: readable secondary click target More actions",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary title 0 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary description 0 保存 SRT、ASS、TXT 等字幕文件",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary title 1 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary description 1 检查字幕、调整时间轴与字幕样式",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary title 2 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated primary description 2 确认结果已保存，返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 更多操作",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated secondary or disclosure 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated current glossary tooltip 打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 打开报告目录",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 打开字幕目录",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 恢复已有识别结果…",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 复制输出路径",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 复制完整运行日志",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu 重试联网核验",
+      "passed": true
+    },
+    {
+      "name": "language-en: static copy translated completion menu AI 模型与密钥…",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "language-en: output path prefix follows current language 工程",
+      "passed": true
+    },
+    {
+      "name": "language-en: output path prefix follows current language JSON 报告",
+      "passed": true
+    },
+    {
+      "name": "language-en: output path prefix follows current language 报告",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "language-en: translated details collapse restores geometry",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure owns the entire content row Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure title left arrow right and text fits Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure keyboard and collapsed arrow Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure owns the entire content row Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure title left arrow right and text fits Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: disclosure keyboard and collapsed arrow Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: summary copy fits its real logical text rectangle Subtitles generated",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: summary copy fits its real logical text rectangle AI text correction compl",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: summary copy fits its real logical text rectangle Web verification not run",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: keyboard focus enabled Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: card title and description fit without clipping Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: equal theme emphasis Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: keyboard focus enabled Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: card title and description fit without clipping Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: equal theme emphasis Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: keyboard focus enabled Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: card title and description fit without clipping Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: equal theme emphasis Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: readable secondary click target Start priority review",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: readable secondary click target Correct with current glossary…",
+      "passed": true
+    },
+    {
+      "name": "normal-en-after-fold-cycles: readable secondary click target More actions",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-en: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-en: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-en: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-en: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-en: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure owns the entire content row Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure title left arrow right and text fits Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure keyboard and collapsed arrow Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure owns the entire content row Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure title left arrow right and text fits Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: disclosure keyboard and collapsed arrow Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: summary copy fits its real logical text rectangle Subtitles generated",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: summary copy fits its real logical text rectangle AI text correction compl",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: summary copy fits its real logical text rectangle Web verification not run",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: keyboard focus enabled Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: card title and description fit without clipping Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: equal theme emphasis Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: keyboard focus enabled Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: card title and description fit without clipping Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: equal theme emphasis Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: keyboard focus enabled Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: card title and description fit without clipping Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: equal theme emphasis Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: readable secondary click target Start priority review",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: readable secondary click target Correct with current glossary…",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: readable secondary click target More actions",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure owns the entire content row Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure title left arrow right and text fits Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure keyboard and collapsed arrow Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure owns the entire content row Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure title left arrow right and text fits Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: disclosure keyboard and collapsed arrow Run log · This report’s events",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: summary copy fits its real logical text rectangle Subtitles generated",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: summary copy fits its real logical text rectangle AI text correction compl",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: summary copy fits its real logical text rectangle Web verification not run",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: keyboard focus enabled Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: card title and description fit without clipping Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: equal theme emphasis Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: keyboard focus enabled Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: card title and description fit without clipping Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: equal theme emphasis Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: keyboard focus enabled Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: card title and description fit without clipping Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: equal theme emphasis Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: readable secondary click target Start priority review",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: readable secondary click target Correct with current glossary…",
+      "passed": true
+    },
+    {
+      "name": "maximized-en-after-fold-cycles: readable secondary click target More actions",
+      "passed": true
+    },
+    {
+      "name": "language-normal-ja: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-ja: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-ja: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-ja: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-ja: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "language-ja: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "language-ja: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "language-ja: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "language-ja: equal widths",
+      "passed": true
+    },
+    {
+      "name": "language-ja: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "language-ja: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "language-ja: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "language-ja: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "language-ja: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "language-ja: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "language-ja: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "language-ja: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "language-ja: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-ja: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure owns the entire content row タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure title left arrow right and text fits タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure keyboard and collapsed arrow タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure owns the entire content row 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure title left arrow right and text fits 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "language-ja: disclosure keyboard and collapsed arrow 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "language-ja: summary copy fits its real logical text rectangle 字幕を生成しました",
+      "passed": true
+    },
+    {
+      "name": "language-ja: summary copy fits its real logical text rectangle AI文字校正が完了しました · 字幕32件 · ",
+      "passed": true
+    },
+    {
+      "name": "language-ja: summary copy fits its real logical text rectangle Web検証は未実行（現在の接続は非対応）",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-ja: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "language-ja: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "language-ja: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "language-ja: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "language-ja: equal theme emphasis 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "language-ja: equal theme emphasis 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "language-ja: keyboard focus enabled 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "language-ja: card title and description fit without clipping 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "language-ja: equal theme emphasis 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "language-ja: readable secondary click target 優先レビューを開始",
+      "passed": true
+    },
+    {
+      "name": "language-ja: readable secondary click target 現在の用語集で再校正…",
+      "passed": true
+    },
+    {
+      "name": "language-ja: readable secondary click target その他の操作",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary title 0 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary description 0 保存 SRT、ASS、TXT 等字幕文件",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary title 1 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary description 1 检查字幕、调整时间轴与字幕样式",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary title 2 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated primary description 2 确认结果已保存，返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 更多操作",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated secondary or disclosure 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated current glossary tooltip 打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 打开报告目录",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 打开字幕目录",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 恢复已有识别结果…",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 复制输出路径",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 复制完整运行日志",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu 重试联网核验",
+      "passed": true
+    },
+    {
+      "name": "language-ja: static copy translated completion menu AI 模型与密钥…",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "language-ja: output path prefix follows current language 工程",
+      "passed": true
+    },
+    {
+      "name": "language-ja: output path prefix follows current language JSON 报告",
+      "passed": true
+    },
+    {
+      "name": "language-ja: output path prefix follows current language 报告",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "language-ja: translated details collapse restores geometry",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure owns the entire content row タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure title left arrow right and text fits タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure keyboard and collapsed arrow タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure owns the entire content row 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure title left arrow right and text fits 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: disclosure keyboard and collapsed arrow 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: summary copy fits its real logical text rectangle 字幕を生成しました",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: summary copy fits its real logical text rectangle AI文字校正が完了しました · 字幕32件 · ",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: summary copy fits its real logical text rectangle Web検証は未実行（現在の接続は非対応）",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: keyboard focus enabled 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: card title and description fit without clipping 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: equal theme emphasis 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: keyboard focus enabled 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: card title and description fit without clipping 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: equal theme emphasis 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: keyboard focus enabled 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: card title and description fit without clipping 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: equal theme emphasis 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: readable secondary click target 優先レビューを開始",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: readable secondary click target 現在の用語集で再校正…",
+      "passed": true
+    },
+    {
+      "name": "normal-ja-after-fold-cycles: readable secondary click target その他の操作",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-ja: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-ja: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-ja: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-ja: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-ja: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure owns the entire content row タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure title left arrow right and text fits タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure keyboard and collapsed arrow タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure owns the entire content row 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure title left arrow right and text fits 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: disclosure keyboard and collapsed arrow 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: summary copy fits its real logical text rectangle 字幕を生成しました",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: summary copy fits its real logical text rectangle AI文字校正が完了しました · 字幕32件 · ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: summary copy fits its real logical text rectangle Web検証は未実行（現在の接続は非対応）",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: keyboard focus enabled 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: card title and description fit without clipping 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: equal theme emphasis 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: keyboard focus enabled 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: card title and description fit without clipping 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: equal theme emphasis 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: keyboard focus enabled 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: card title and description fit without clipping 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: equal theme emphasis 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: readable secondary click target 優先レビューを開始",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: readable secondary click target 現在の用語集で再校正…",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: readable secondary click target その他の操作",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure owns the entire content row タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure title left arrow right and text fits タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure keyboard and collapsed arrow タスクと出力",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure owns the entire content row 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure title left arrow right and text fits 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: disclosure keyboard and collapsed arrow 実行ログ · このレポートのイベント",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: summary copy fits its real logical text rectangle 字幕を生成しました",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: summary copy fits its real logical text rectangle AI文字校正が完了しました · 字幕32件 · ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: summary copy fits its real logical text rectangle Web検証は未実行（現在の接続は非対応）",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: keyboard focus enabled 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: card title and description fit without clipping 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: equal theme emphasis 字幕を書き出し",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: keyboard focus enabled 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: card title and description fit without clipping 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: equal theme emphasis 字幕ワークベンチを開く",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: keyboard focus enabled 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: card title and description fit without clipping 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: equal theme emphasis 完了してメインメニューへ",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: readable secondary click target 優先レビューを開始",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: readable secondary click target 現在の用語集で再校正…",
+      "passed": true
+    },
+    {
+      "name": "maximized-ja-after-fold-cycles: readable secondary click target その他の操作",
+      "passed": true
+    },
+    {
+      "name": "language-normal-zh: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-zh: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-normal-zh: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-zh: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-normal-zh: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "language-zh: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "language-zh: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "language-zh: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "language-zh: equal widths",
+      "passed": true
+    },
+    {
+      "name": "language-zh: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "language-zh: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "language-zh: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "language-zh: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "language-zh: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "language-zh: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "language-zh: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "language-zh: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "language-zh: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-zh: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "language-zh: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "language-zh: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "language-zh: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "language-zh: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "language-zh: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "language-zh: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "language-zh: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "language-zh: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "language-zh: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "language-zh: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "language-zh: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-zh: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-zh: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "language-zh: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "language-zh: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "language-zh: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "normal-zh-after-fold-cycles: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-zh: keyboard reaches primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-zh: Tab traverses to next primary card 0",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-zh: keyboard reaches primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-zh: Tab traverses to next primary card 1",
+      "passed": true
+    },
+    {
+      "name": "language-maximized-zh: keyboard reaches primary card 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: output header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: log header owns expanded body 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: collapse releases both bodies and preserves all layout rectangles 0",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: output header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: log header owns expanded body 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: collapse releases both bodies and preserves all layout rectangles 1",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: output header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: log header owns expanded body 2",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh: collapse releases both bodies and preserves all layout rectangles 2",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: equal widths",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: three cards centered in usable content (45%-58%)",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: primary actions fully visible",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure owns the entire content row 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure title left arrow right and text fits 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure keyboard and collapsed arrow 任务与输出",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure owns the entire content row 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure title left arrow right and text fits 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: disclosure keyboard and collapsed arrow 运行日志 · 本次报告事件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: summary copy fits its real logical text rectangle 字幕已生成",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: summary copy fits its real logical text rectangle AI文字校对已完成 · 32 条字幕 · 本文件",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: summary copy fits its real logical text rectangle 联网核验未执行（当前通道不支持）",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary horizontal edge gap is at least 20 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: fitting secondary controls remain in one centered row",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: keyboard focus enabled 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: card title and description fit without clipping 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: equal theme emphasis 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: keyboard focus enabled 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: card title and description fit without clipping 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: equal theme emphasis 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: keyboard focus enabled 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: card title and description fit without clipping 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: equal theme emphasis 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: readable secondary click target 开始优先审核",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: readable secondary click target 按当前词库重新校对…",
+      "passed": true
+    },
+    {
+      "name": "maximized-zh-after-fold-cycles: readable secondary click target 更多操作",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 导出字幕",
+      "passed": true
+    },
+    {
+      "name": "primary export opens production dialog for retained project",
+      "passed": true
+    },
+    {
+      "name": "real export creates combined and speaker SRTs",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467.srt",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S00.srt",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S01.srt",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S02.srt",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "exported SRT has ordinal and timestamp",
+      "passed": true
+    },
+    {
+      "name": "real SRT preserves text and timeline 【无畏契约上海全球冠军赛】9月27日_JDG_vs_FUT.图一_亚海悬城.42250669220.456-467_S03.srt",
+      "passed": true
+    },
+    {
+      "name": "visible enabled queued action 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "Studio card opens correct saved project",
+      "passed": true
+    },
+    {
+      "name": "normal-completed: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "normal-completed: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "normal-completed: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "normal-completed: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "quality-warning: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "quality-warning: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "quality-warning: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "quality-warning: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread: true issue remains outside logs",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread-with-warning: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread-with-warning: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread-with-warning: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread-with-warning: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "partial-ai-proofread-with-warning: true issue remains outside logs",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: exactly three visible primary cards",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: return is third full primary card",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: equal card heights",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: equal widths",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: maximum centered content width",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: no horizontal scrollbar",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: no duplicate small return button",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: no render operation on completion",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: details independently collapsed",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: stacked full-width details under summary and above main actions",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: all main surfaces share the rendering radius",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: exactly two production accordion headers",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure owns the entire content row Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure title left arrow right and text fits Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure keyboard and collapsed arrow Task and outputs",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure owns the entire content row Run log",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure title left arrow right and text fits Run log",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: disclosure keyboard and collapsed arrow Run log",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: summary copy fits its real logical text rectangle Subtitles generated · So",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: summary copy fits its real logical text rectangle Some AI text correction ",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: summary copy fits its real logical text rectangle Some AI text correction ",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: secondary actions and status use smaller rendering radius",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: every secondary row is centered",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: secondary group has usable visible targets",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: primary to secondary edge gap is 32-40 logical pixels",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: secondary group is centered as a whole",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: secondary controls wrap naturally into individually centered rows",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: secondary layout shares 24 by 16 logical spacing tokens",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: keyboard focus enabled Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: card title and description fit without clipping Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: equal theme emphasis Export subtitles",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: keyboard focus enabled Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: card title and description fit without clipping Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: equal theme emphasis Open subtitle workbench",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: keyboard focus enabled Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: card title and description fit without clipping Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: equal theme emphasis Finish and return to main menu",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: readable secondary click target Retry incomplete AI correction",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: readable secondary click target Start priority review",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: readable secondary click target Correct with current glossary…",
+      "passed": true
+    },
+    {
+      "name": "controlled-four-action-narrow: readable secondary click target More actions",
+      "passed": true
+    },
+    {
+      "name": "controlled partial four-action narrow state wraps naturally",
+      "passed": true
+    },
+    {
+      "name": "controlled partial four-action rows remain fully scrollable",
+      "passed": true
+    },
+    {
+      "name": "core-failed: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "core-failed: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "core-failed: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "core-failed: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "core-failed: true issue remains outside logs",
+      "passed": true
+    },
+    {
+      "name": "save-failed: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "save-failed: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "save-failed: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "save-failed: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "save-failed: true issue remains outside logs",
+      "passed": true
+    },
+    {
+      "name": "cancelled: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "cancelled: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "cancelled: details begin collapsed",
+      "passed": true
+    },
+    {
+      "name": "cancelled: usable-result actions follow real core result",
+      "passed": true
+    },
+    {
+      "name": "failed-then-retried-success: history and shared outcome agree",
+      "passed": true
+    },
+    {
+      "name": "failed-then-retried-success: completion title agrees with shared outcome",
+      "passed": true
+    },
+    {
+      "name": "multi result has compact selector",
+      "passed": true
+    },
+    {
+      "name": "multi selection updates report and project identity",
+      "passed": true
+    },
+    {
+      "name": "visible enabled queued action 打开字幕工作台",
+      "passed": true
+    },
+    {
+      "name": "multi second Studio callback targets second project",
+      "passed": true
+    },
+    {
+      "name": "multi selection restores first project identity",
+      "passed": true
+    },
+    {
+      "name": "mixed selection disables unavailable export and Studio",
+      "passed": true
+    },
+    {
+      "name": "history recovery reopens actual saved project",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "return prevents silent loss when saved project cannot be read",
+      "passed": true
+    },
+    {
+      "name": "return does not require exported SRT",
+      "passed": true
+    },
+    {
+      "name": "visible enabled action 完成并返回主菜单",
+      "passed": true
+    },
+    {
+      "name": "third primary card explicitly returns to main menu",
+      "passed": true
+    },
+    {
+      "name": "real input report and project sources remain byte-identical",
+      "passed": true
+    },
+    {
+      "name": "narrow layout has actual natural secondary-wrap evidence",
+      "passed": true
+    },
+    {
+      "name": "layout replay sends no provider request",
+      "passed": true
+    },
+    {
+      "name": "layout replay attempts no external connection",
+      "passed": true
+    },
+    {
+      "name": "normal copy saves preserve cue text identity speaker start and only recorded existing overlap clamp",
+      "passed": true
+    }
+  ]
+}

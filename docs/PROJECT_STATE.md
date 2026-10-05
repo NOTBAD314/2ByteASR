@@ -1,6 +1,17 @@
 # 项目当前状态（唯一事实源）
 
-**当前最新日常（2026-10-05，完成页与 DeepSeek 状态，最终 r2 已闭环）**：根 `2ByteASR.exe` 实际正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-status-20261005；Source SHA `6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c` /1027 输入，EXE SHA `4d762ec19bdc904cfc7489760ddbab8582cc341c75cf714b83bf01dbf65cb943`。候选/日常 Build Truth 1010 原文件/532 模块/7 构建输入/8 主题资源零差异；17305 文件/1945975515 bytes 与候选全树 SHA 一致。原旧日常17350文件与 r1 中间整包完整保全，根 launcher SHA53772f41…c525 保持。构建时 git f77e6d02、dirty=true，完整源指纹与封存源共同保全本轮所有代码。
+**当前最新日常（2026-10-05，完成页版式统一与agy审美skill移除）**：根 `2ByteASR.exe` 正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-layout-20261005；Source SHA `4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48` /1027，EXE SHA `7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c`。本轮只改完成页：主圆角12/小圆角8、两fold各通栏且独立收起、主次40px留白与24px横向间距/窄窗逐行居中。识别、分项状态、缓存、重试、保存、导出逻辑保持；原31记录/32字幕/6采纳/0回退与error0 warning1 review10保持。
+
+28项定向行为回归通过，source/候选/实际root普通与额外倍率各1119门通过；本机root DPR1.75/2.625，root+准确自有GUI自然exit0、provider0。两Build Truth 1010原文件/532模块/7构建输入/8资源 errors0，17305文件候选→daily全树相同；旧17305文件整包保全于`releases/local-completion-layout-20261005/previous-daily/2ByteASR`。5586新基线严格保护：5584保持、2产品预期更新、diagnostic append0，用户原件/登录/配置保持。
+
+唯一repo agy审美skill已删除，两个全局skills目录无副本，活动流程/ADR明确取消旧图审要求；普通CLI/provider保持，历史评审证据不改。安全组件`9df3ca0b`、流程文档`11173bff`分块提交，原dirty UI/audit四文件准确增量保全；固定产品源码ZIP1027成员CRC/逐SHA通过，重建依赖采用保留的上轮完整source ZIP。本轮无新ASR/API/外部图审、Setup或远端发布，不扩张为新业务修复；文本适配结论限定完成页，既有长文件名省略与全局顶栏保持。
+
+首轮root高DPI英文收起矩形门曾失败，同一未改EXE第二轮1119原门全通过；失败整窗图与静态audit等待起算风险均保留，因果和持续UI缺陷未证明，本轮未修审计时序。
+
+[本轮交付/整页前后图/身份与保护](../releases/local-completion-layout-20261005/README.zh-CN.md)；[本轮计划](exec-plans/completed/2026-10-05-completion-layout-balance.md)。下文旧轮身份、版式与未完成事项继续保留。
+
+
+**上轮日常（2026-10-05，完成页与 DeepSeek 状态，最终 r2 已闭环）**：根 `2ByteASR.exe` 实际正常转发完整新版 `dist/2ByteASR`，0.5.0/local-completion-status-20261005；Source SHA `6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c` /1027 输入，EXE SHA `4d762ec19bdc904cfc7489760ddbab8582cc341c75cf714b83bf01dbf65cb943`。候选/日常 Build Truth 1010 原文件/532 模块/7 构建输入/8 主题资源零差异；17305 文件/1945975515 bytes 与候选全树 SHA 一致。原旧日常17350文件与 r1 中间整包完整保全，根 launcher SHA53772f41…c525 保持。构建时 git f77e6d02、dirty=true，完整源指纹与封存源共同保全本轮所有代码。
 
 唯一基线是本轮2026-10-04 23:33:59 DeepSeek/deepseek-v4-pro报告。确认根因：history将可选domain_term_search_failed升级error1、覆盖degraded_success；成功文字缓存又被嵌套术语失败判fallback。共享recognition_outcome使完成页/历史/详情/报告摘要一致：核心完成、文字校对完成31记录/0回退、32cue、6处采纳、156.424秒；搜索unsupported且未执行、已核验0/未核验31记录。原error0 warning1 review10保持，11是问题项而非11条错误字幕；尾段覆盖、说话人及阅读/时长问题继续人工检查。
 

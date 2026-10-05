@@ -1,0 +1,54 @@
+{
+  "passed": true,
+  "source_sha256": "4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48",
+  "source_file_count": 1027,
+  "exe_sha256": "7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c",
+  "gui_groups": {
+    "source-r3": {
+      "checks": 1119,
+      "dpr": 1.75,
+      "provider_calls": 0,
+      "process_exit": 0
+    },
+    "source-scale150-r2": {
+      "checks": 1119,
+      "dpr": 2.625,
+      "provider_calls": 0,
+      "process_exit": 0
+    },
+    "candidate-r1": {
+      "checks": 1119,
+      "dpr": 1.75,
+      "provider_calls": 0,
+      "process_exit": 0
+    },
+    "candidate-scale150-r1": {
+      "checks": 1119,
+      "dpr": 2.625,
+      "provider_calls": 0,
+      "process_exit": 0
+    },
+    "root-r1": {
+      "checks": 1119,
+      "dpr": 1.75,
+      "provider_calls": 0,
+      "process_exit": 0
+    },
+    "root-scale150-r2": {
+      "checks": 1119,
+      "dpr": 2.625,
+      "provider_calls": 0,
+      "process_exit": 0
+    }
+  },
+  "ui_tests": 28,
+  "strict_originals_unchanged": true,
+  "diagnostic_appends": 0,
+  "protected_count": 5586,
+  "candidate_files": 17305,
+  "previous_daily_files": 17305,
+  "skills_removed": 1,
+  "scope": "Layout-only local delivery. Retained terminal replay, no new ASR/API/remote visual calls. No task inputs/settings/secrets bundled.",
+  "plan_mutated": false,
+  "readme": "C:\\Users\\12\\Desktop\\2ByteASR\\releases\\local-completion-layout-20261005\\README.zh-CN.md"
+}

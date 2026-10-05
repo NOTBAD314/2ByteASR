@@ -1,5 +1,12 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-05 当前完成页版式日常整包
+
+0.5.0/local-completion-layout-20261005，SourceSHA `4cb705226ca9d31d3bc303cb753cf331d20fbc45a2bdb08f42d2e5e4cc6e5e48` /1027，日常EXE `7247493fcacd4a650a286f3cf3c1baa955197713eaf8424b55a4f3c7e31d397c`。独立封存build-r1→候选普通/放大各1119→整包保全旧daily→整体提升→实际root普通/放大各1119，自有GUI父PID/image/自然exit0均核对，启动器单独exit0不代替GUI。候选/日常Build Truth 1010原文件/532模块/7构建输入/8资源 errors0，17305文件全相对路径/bytes/SHA一致，旧17305文件previous-daily完整保全。5586本轮新保护基线严格无append或用户数据变化，仅2预期产品更新。
+
+产品源码覆盖ZIP1027成员CRC/逐SHA及封存源保持通过；完整复建复用已保全上轮完整source依赖ZIP，覆盖包不冒充独立完整分发。无新ASR/API/外部图审/Setup/远端发布；只改完成页，普通Provider/CLI不卸载。见[本轮交付与回退](../../releases/local-completion-layout-20261005/README.zh-CN.md)。
+
+
 ## 2026-10-05 完成页修订与最终 r2 日常整包
 
 0.5.0/local-completion-status-20261005，SourceSHA6db8c2bb3968e52571116ca85b6c62d97f22c56228e1a59e88205209fa5dd36c/1027，日常EXE4d762ec19bdc904cfc7489760ddbab8582cc341c75cf714b83bf01dbf65cb943。独立封存source→PyInstaller整包→候选真实Qt→whole-tree比对→保全旧整包→完整提升→实际根launcher与准确GUI接力，自有child父PID/image/OSexit必须核对；根启动器0不能代替GUI自然退出。源码与候选、实际根普通DPR1.75/额外DPR2.625均371门通过，最终root+GUI均0且Source/EXE身份一致。
