@@ -4,7 +4,7 @@ from types import SimpleNamespace
 from twobyteasr.asr_source_evidence import cue_source_hypotheses, coverage_summary
 from twobyteasr.design.components import format_model_evidence_coverage
 from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, load_project, save_project
-from twobyteasr.studio_qc import review_candidates
+from twobyteasr.studio_qc import SubtitleQCEngine, review_candidates
 from twobyteasr.studio_review import ReviewEvidenceAggregator, review_evidence_coverage
 
 
@@ -185,3 +185,93 @@ def test_real_ge_edg_saved_cues_keep_three_sources_after_cut_and_roundtrip(tmp_p
     reopened = load_project(save_project(p,tmp_path/'ge-roundtrip.2byteproj'))
     assert reopened.asr_evidence == p.asr_evidence
     assert [cue_source_hypotheses(reopened,c) for c in reopened.cues] == [cue_source_hypotheses(p,c) for c in p.cues]
+
+
+def _real_new48_tail_project():
+    import json
+    from pathlib import Path
+    fixture = json.loads((Path(__file__).parent/'fixtures/ge_edg_20261005_new48_tail_evidence.json').read_text(encoding='utf-8'))
+    return SubtitleProject(media=StudioMedia('fixture.mp4', duration_ms=68000),
+        cues=[StudioCue(**row) for row in fixture['cues']], asr_evidence=fixture['asr_evidence'])
+
+
+def test_real_new48_tail_current_full_text_needs_review_without_changing_accepted_text(tmp_path):
+    p = _real_new48_tail_project()
+    cue = next(c for c in p.cues if c.id == '48')
+    p.studio_state['cue_statuses'] = {cue.id: 'done'}
+    p.studio_state['review_confirmations'] = {cue.id: {'text': cue.text}}
+    before = deepcopy(p.asr_evidence)
+    assert cue.text == '他会遇到一个什么样的情况'
+    assert all(value == cue.text for value in p.asr_evidence['segment:50']['caption_arbitration']['independent_input_evidence'].values())
+    rows = cue_source_hypotheses(p, cue)
+    assert {row['text'] for row in rows} == {'他会遇到一个什么样的'}
+    assert {row['model'] for row in rows} == {'moss', 'firered', 'qwen3-asr'}
+    aggregate = ReviewEvidenceAggregator().aggregate(p, cue)
+    assert aggregate.requires_review and not aggregate.models_agree_text
+    assert aggregate.source_coverage['partial']
+    assert not aggregate.source_coverage['conflict'], 'Three raw model observations agree; the missing tail is a projection defect'
+    assert aggregate.source_coverage['minimum_count'] < 3
+    assert aggregate.source_coverage['current_text_supported'] is False
+    assert '完整' not in format_model_evidence_coverage(rows)['headline']
+    candidates = review_candidates(p, cue)
+    assert len(candidates) == 2
+    assert set(candidates[1].sources) == {'MOSS', 'FireRed', 'Qwen'}
+    issues = SubtitleQCEngine().analyze(p).for_cue(cue.id)
+    assert any(issue.issue_type == 'current_projection_difference' for issue in issues)
+    assert not any(issue.issue_type == 'model_disagreement' for issue in issues)
+    assert p.asr_evidence == before and cue.text == '他会遇到一个什么样的情况'
+    reopened = load_project(save_project(p, tmp_path/'new48-tail.2byteproj'))
+    assert reopened.cues[-1].text == cue.text
+    assert reopened.studio_state['cue_statuses'][cue.id] == 'done'
+    assert reopened.asr_evidence == before
+    assert ReviewEvidenceAggregator().aggregate(reopened, reopened.cues[-1]).requires_review
+
+
+def test_real_new48_one_candidate_three_supporters_remains_partial_and_needs_review():
+    p = _real_new48_tail_project()
+    cue = next(c for c in p.cues if c.id == '3')
+    candidates = review_candidates(p, cue)
+    assert len(candidates) == 1
+    assert set(candidates[0].sources) == {'Current', 'MOSS', 'FireRed', 'Qwen'}
+    aggregate = ReviewEvidenceAggregator().aggregate(p, cue)
+    assert aggregate.models_agree_text and aggregate.requires_review
+    assert aggregate.source_coverage['partial'] and aggregate.source_coverage['minimum_count'] == 0
+    assert not aggregate.source_coverage['conflict']
+    assert '局部来源覆盖' in format_model_evidence_coverage(aggregate.hypotheses)['headline']
+
+
+def test_current_text_does_not_vote_in_model_majority_or_acoustic_confidence():
+    cue = SimpleNamespace(id='vote', text='后撤', speaker_id='', start_ms=0, end_ms=1000)
+    rows = [dict(model=model, text=text, start_ms=0, end_ms=1000)
+        for model, text in [('MOSS', '前进'), ('FireRed', '后撤'), ('Qwen', '后撤')]]
+    aggregate = ReviewEvidenceAggregator().aggregate(cue, rows)
+    assert aggregate.model_majority == .667
+    row = evidence(); row.pop('qwen_asr_text'); row.pop('qwen_text'); row['confidence'] = .6
+    p = project(row)
+    candidates = review_candidates(p, p.cues[0])
+    assert set(candidates[0].sources) == {'Current', 'MOSS', 'FireRed'}
+    assert any(issue.issue_type == 'low_confidence' for issue in SubtitleQCEngine().analyze(p).for_cue('cue'))
+
+
+def test_real_gui_audit_selects_partial_same_text_and_actual_tail_projection_difference():
+    from twobyteasr.asr_evidence_audit import _review_cases
+    p = _real_new48_tail_project()
+    cases = _review_cases(p)
+    assert [(name, cue.id) for name, cue in cases] == [('agreement', '3'), ('conflict', '1'), ('tail-projection', '48')]
+    assert ReviewEvidenceAggregator().aggregate(p, cases[0][1]).requires_review
+    assert ReviewEvidenceAggregator().aggregate(p, cases[1][1]).source_coverage['conflict']
+    # The same cue ID and sentence can already have complete projected words
+    # in an edited project. The audit must not invent a tail defect there.
+    p.cues[-1].end_ms = 67600
+    assert 'tail-projection' not in [name for name, cue in _review_cases(p)]
+
+
+def test_legacy_serialized_confident_statistics_are_not_reused_for_tail_projection():
+    from twobyteasr.studio_review import cached_review_risks, store_review_risks
+    p = _real_new48_tail_project()
+    legacy = {'48': {'level': 'confident', 'score': 0, 'reasons': []}}
+    p.studio_state['review_risks'] = deepcopy(legacy)
+    assert cached_review_risks(p) == {}
+    store_review_risks(p)
+    assert cached_review_risks(p)['48']['level'] != 'confident'
+    assert p.studio_state['review_risks'] == legacy

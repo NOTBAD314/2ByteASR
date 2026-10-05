@@ -88,7 +88,9 @@ def _observations(row, role_models=None):
 
 
 def project_row_observations(reference, row, cue, *, role_models=None):
+    from .studio_qc import normalize_spoken_text
     start, end = int(cue.start_ms), int(cue.end_ms)
+    current = normalize_spoken_text(cue.text)
     a, b = int(row.get('start_ms', 0) or 0), int(row.get('end_ms', 0) or 0)
     timed = b > a
     if timed and max(0, min(end, b)-max(start, a)) < min(50, (end-start)*.2):
@@ -128,12 +130,24 @@ def project_row_observations(reference, row, cue, *, role_models=None):
             comparison_source = original.get('primary') or row.get('moss_text') or row.get('text', '')
             comparison = slice_evidence(dict(row, _comparison=comparison_source),
                 selection, '_comparison') if timed else str(cue.text)
+            # Stored word midpoints may omit a displayed suffix even while
+            # the clipped model window covers the cue's entire time range.
+            # Record only a unique textual match; these are normalized text
+            # offsets, never newly inferred acoustic timestamps.
+            normalized_comparison = normalize_spoken_text(comparison)
+            text_start = current.find(normalized_comparison) if normalized_comparison else -1
+            if text_start >= 0 and current.find(normalized_comparison, text_start+1) >= 0:
+                text_start = -1
             payload = dict(model=model, text=text, source=field, reference=reference,
                 start_ms=low, end_ms=high, cue_start_ms=start, cue_end_ms=end,
                 original_start_ms=left, original_end_ms=right,
                 coverage_basis=scope.get('coverage_basis', 'observed_model_window'),
                 coverage_unknown=(not timed and right <= left) or context_only,
                 context_only=context_only,
+                cue_text_length=len(current),
+                cue_text_start=text_start if text_start >= 0 else None,
+                cue_text_end=text_start+len(normalized_comparison) if text_start >= 0 else None,
+                text_projection_basis='unique_normalized_primary_text_match',
                 comparison_text=comparison, speaker_id=str(row.get('speaker_id') or ''),
                 confidence=scope.get('confidence', _confidence(row, model)))
             output.append(payload)
@@ -272,6 +286,29 @@ def coverage_summary(hypotheses):
         maximum = max((span['source_count'] for span in spans), default=0)
     else:
         minimum = maximum = len(present)
+    temporal_minimum = minimum
+    # Keep text ranges distinct from time spans. A full clipped time window
+    # cannot guarantee independent support for words lost during projection.
+    text_intervals = defaultdict(list)
+    text_length = max((int(row.get('cue_text_length') or 0) for row in rows), default=0)
+    for row in rows:
+        left, right = row.get('cue_text_start'), row.get('cue_text_end')
+        if left is not None and right is not None and 0 <= int(left) < int(right) <= text_length:
+            text_intervals[row['model']].append((int(left), int(right)))
+    text_spans = []
+    current_text_supported = None
+    if text_intervals and text_length:
+        points = {0, text_length}
+        points.update(point for ranges in text_intervals.values() for pair in ranges for point in pair)
+        ordered = sorted(points)
+        for left, right in zip(ordered, ordered[1:]):
+            supporting = sorted(model for model, ranges in text_intervals.items()
+                if any(a <= left and right <= b for a, b in ranges))
+            text_spans.append(dict(normalized_char_start=left, normalized_char_end=right,
+                models=supporting, source_count=len(supporting)))
+        text_minimum = min(span['source_count'] for span in text_spans)
+        minimum = min(minimum, text_minimum)
+        current_text_supported = text_minimum > 0
     grouped = defaultdict(list)
     for row in rows:
         grouped[row['model']].append(row)
@@ -283,9 +320,11 @@ def coverage_summary(hypotheses):
     known_texts = [value for value in texts if value]
     conflict = any(left != right for left, right in local_comparisons) if local_comparisons else len(set(known_texts)) > 1
     unknown_coverage = any(row.get('coverage_unknown') for row in rows)
-    partial = bool(spans and minimum < len(present))
+    partial = bool((spans or text_spans) and minimum < len(present))
     return dict(models=sorted(present), known_count=len(present), minimum_count=minimum,
-        maximum_count=maximum, spans=spans, conflict=conflict,
+        maximum_count=maximum, spans=spans, text_spans=text_spans,
+        temporal_minimum_count=temporal_minimum, current_text_supported=current_text_supported,
+        conflict=conflict,
         missing=not present, partial=partial, coverage_unknown=unknown_coverage,
         agreement=bool(present and known_texts and not conflict),
         single_source=bool(minimum == maximum == 1 and not unknown_coverage))

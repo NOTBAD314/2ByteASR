@@ -1,0 +1,227 @@
+{
+  "provenance": "Retained GE vs EDG 20261005 final_timing (48 cues) and polished (50 source segments); production create_studio_outputs; no new inference. Selected cue1 (real model disagreement), cue3 (partial same-text), and cue48 (tail projection) only.",
+  "cues": [
+    {
+      "end_ms": 1250,
+      "evidence_refs": [
+        "segment:1"
+      ],
+      "id": "1",
+      "original_text": "点做了一个重防",
+      "speaker_id": "S01",
+      "start_ms": 100,
+      "text": "点做了一个重防"
+    },
+    {
+      "end_ms": 3683,
+      "evidence_refs": [
+        "segment:3"
+      ],
+      "id": "3",
+      "original_text": "然后直接打一波",
+      "speaker_id": "S01",
+      "start_ms": 2567,
+      "text": "然后直接打一波"
+    },
+    {
+      "end_ms": 67233,
+      "evidence_refs": [
+        "segment:50"
+      ],
+      "id": "48",
+      "original_text": "他会遇到一个什么样的情况",
+      "speaker_id": "S01",
+      "start_ms": 65817,
+      "text": "他会遇到一个什么样的情况"
+    }
+  ],
+  "asr_evidence": {
+    "segment:3": {
+      "end_ms": 3590,
+      "firered_text": "然后直接打一波",
+      "moss_text": "然后直接打一波",
+      "primary_source": "moss-host",
+      "qwen_asr_text": "然后直接打一波",
+      "speaker_id": "S01",
+      "start_ms": 2570,
+      "text": "然后直接打一波",
+      "words": [
+        {
+          "end_ms": 2716,
+          "start_ms": 2570,
+          "text": "然"
+        },
+        {
+          "end_ms": 2861,
+          "start_ms": 2716,
+          "text": "后"
+        },
+        {
+          "end_ms": 3007,
+          "start_ms": 2861,
+          "text": "直"
+        },
+        {
+          "end_ms": 3153,
+          "start_ms": 3007,
+          "text": "接"
+        },
+        {
+          "end_ms": 3299,
+          "start_ms": 3153,
+          "text": "打"
+        },
+        {
+          "end_ms": 3444,
+          "start_ms": 3299,
+          "text": "一"
+        },
+        {
+          "end_ms": 3590,
+          "start_ms": 3444,
+          "text": "波"
+        }
+      ],
+      "caption_arbitration": {
+        "independent_input_evidence": {
+          "firered": "然后直接打一波",
+          "primary": "然后直接打一波",
+          "qwen": "然后直接打一波"
+        }
+      }
+    },
+    "segment:50": {
+      "end_ms": 67600,
+      "firered_text": "他会遇到一个什么样的情况",
+      "moss_text": "他会遇到一个什么样的情况",
+      "primary_source": "moss-host",
+      "qwen_asr_text": "他会遇到一个什么样的情况",
+      "speaker_id": "S01",
+      "start_ms": 65810,
+      "text": "他会遇到一个什么样的情况",
+      "words": [
+        {
+          "end_ms": 65959,
+          "start_ms": 65810,
+          "text": "他"
+        },
+        {
+          "end_ms": 66108,
+          "start_ms": 65959,
+          "text": "会"
+        },
+        {
+          "end_ms": 66258,
+          "start_ms": 66108,
+          "text": "遇"
+        },
+        {
+          "end_ms": 66407,
+          "start_ms": 66258,
+          "text": "到"
+        },
+        {
+          "end_ms": 66556,
+          "start_ms": 66407,
+          "text": "一"
+        },
+        {
+          "end_ms": 66705,
+          "start_ms": 66556,
+          "text": "个"
+        },
+        {
+          "end_ms": 66854,
+          "start_ms": 66705,
+          "text": "什"
+        },
+        {
+          "end_ms": 67003,
+          "start_ms": 66854,
+          "text": "么"
+        },
+        {
+          "end_ms": 67152,
+          "start_ms": 67003,
+          "text": "样"
+        },
+        {
+          "end_ms": 67302,
+          "start_ms": 67152,
+          "text": "的"
+        },
+        {
+          "end_ms": 67451,
+          "start_ms": 67302,
+          "text": "情"
+        },
+        {
+          "end_ms": 67600,
+          "start_ms": 67451,
+          "text": "况"
+        }
+      ],
+      "caption_arbitration": {
+        "independent_input_evidence": {
+          "firered": "他会遇到一个什么样的情况",
+          "primary": "他会遇到一个什么样的情况",
+          "qwen": "他会遇到一个什么样的情况"
+        }
+      }
+    },
+    "segment:1": {
+      "end_ms": 1230,
+      "firered_text": "点做了个重防其",
+      "moss_text": "点做了一个重防",
+      "primary_source": "moss-host",
+      "qwen_asr_text": "点做了个重防其",
+      "speaker_id": "S01",
+      "start_ms": 30,
+      "text": "点做了一个重防",
+      "words": [
+        {
+          "end_ms": 201,
+          "start_ms": 30,
+          "text": "点"
+        },
+        {
+          "end_ms": 373,
+          "start_ms": 201,
+          "text": "做"
+        },
+        {
+          "end_ms": 544,
+          "start_ms": 373,
+          "text": "了"
+        },
+        {
+          "end_ms": 716,
+          "start_ms": 544,
+          "text": "一"
+        },
+        {
+          "end_ms": 887,
+          "start_ms": 716,
+          "text": "个"
+        },
+        {
+          "end_ms": 1059,
+          "start_ms": 887,
+          "text": "重"
+        },
+        {
+          "end_ms": 1230,
+          "start_ms": 1059,
+          "text": "防"
+        }
+      ],
+      "caption_arbitration": {
+        "independent_input_evidence": {
+          "firered": "点做了个重防其",
+          "primary": "点做了一个重防",
+          "qwen": "点做了个重防其"
+        }
+      }
+    }
+  }
+}
