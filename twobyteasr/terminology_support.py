@@ -94,9 +94,13 @@ def enrich_reference_bridges(rows, segments):
                 if normalize(str(segment.text).replace(source, row['canonical'], 1)) != normalize(
                         TOKEN.sub(lambda m: row['canonical'] if m.group().casefold() == heard else m.group(), ref)):
                     continue
+                support, opposition = _current_reference_support(segment, source, row['canonical'], heard)
+                if opposition:
+                    continue
                 evidence = {'cue_id': segment.segment_id, 'asr_source': 'text',
                     'heard': source.casefold(), 'score': match['score'], 'method': 'reference_bridge',
                     'matched_text': segment.text,
+                    'current_reference_support': support,
                     'anchor': {'cue_id': segment.segment_id, 'asr_source': field, 'heard': heard,
                                'primary_text': segment.text, 'reference_text': ref}}
                 if evidence not in row['matches']:

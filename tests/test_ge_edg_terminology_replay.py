@@ -127,6 +127,18 @@ def test_batch_bridge_cannot_override_current_asr_counterevidence(reference):
         38, source[37].text) is None
 
 
+def test_same_cue_bridge_cannot_override_two_explicit_asr_counterexamples():
+    from twobyteasr.terminology_retrieval import retrieve_candidates
+    from twobyteasr.terminology_support import confirmed_patch_evidence
+    source = rows()
+    source[36].moss_text = source[36].qwen_asr_text = 'PatMen点掉了一个'
+    candidates = retrieve_candidates(snapshot(), source)
+    assert confirmed_patch_evidence('stu', 'Stew', 'glossary+context', candidates,
+        37, source[36].text) is None
+    assert confirmed_patch_evidence('stu', 'Stew', 'glossary+context', candidates,
+        38, source[37].text) is None
+
+
 def test_word_remap_keeps_outer_edges_and_marks_derived_spans():
     row = rows()[36]
     words = [WordUnit(**w) for w in data()['words37']]
