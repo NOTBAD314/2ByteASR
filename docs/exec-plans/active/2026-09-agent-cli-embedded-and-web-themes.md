@@ -1,5 +1,7 @@
 # Active Plan — 2026-09 · 内置 Agent CLI 收发 + Web Visual Theme 视觉管线
 
+> 当前视觉验收流程（2026-10-05）：用户已要求删除agy审美skill，后续采用本地真实画面直接审查。下文旧用户引用、已完成图审与CLI/provider诊断保留历史事实；它们不再要求使用agy进行审美评审，普通CLI/provider功能保持。
+
 > 活的工作文件：每个任务完成后更新 Progress；结束时移入 completed/ 并更新 PROJECT_STATE。
 
 ## Goal

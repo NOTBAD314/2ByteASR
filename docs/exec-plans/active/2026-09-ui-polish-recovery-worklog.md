@@ -95,6 +95,8 @@
   6. 旧 `tmp/application_polish_inventory.py` 未注册随包字体；不能沿用它的字体截图推断生产字体命中。
 - **Open issues**: Session 0 的两文件基线测试、5 张 before、CTA effective font 和✅ checkpoint 均未完成。BM-01/02/03 保持 open；BM-04 只更正源码事实，不销号。
 - **Recommended next step**: 修复/恢复审批代理权限并获得沙箱外 Qt/Git 执行许可后，先核对入口副本哈希与当前 diff（保留后来新增的工作），再依次：①两个指定测试分进程隔离运行；②运行新 headed 探针 `--phase before --theme warm`，实际读图并做 agy 评审；③核对选择性补丁并单独 checkpoint commit；④开始 Chunk A。不要将本次静态准备写成 Session 0 完成。
+
+> 当前流程更新（2026-10-05）：用户已要求删除agy审美skill，后续视觉验收采用本地真实画面直接审查。旧session的next-step、评审结果与当时授权仅保留历史事实，不恢复外部图审要求。
 ---
 
 ## Session 3 — 2026-09-06 · Session 0 完成，进入 Chunk A

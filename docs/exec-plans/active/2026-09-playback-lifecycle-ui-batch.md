@@ -73,7 +73,7 @@ project_sort（默认高）/project_search（min-height 36）/view_switcher（32
 - [ ] 时间显示清晰有层级、不抢播放按钮主视觉；tabular 数字。
 - [ ] 工程库 toolbar 三控件同高同基线；两视图图标在四主题可见。
 - [ ] 紧凑列表整行可点进工程；hover/信息层级/次级操作到位；搜索/排序不回归。
-- [ ] 相关回归测试绿；UI 改动过 headed + agy 视觉评审。
+- [ ] 相关回归测试绿；UI 改动过 headed + 本地整页截图/真实动画审查。
 
 ## Tasks / Progress
 

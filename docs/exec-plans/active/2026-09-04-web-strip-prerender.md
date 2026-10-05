@@ -1,5 +1,7 @@
 # Active Plan — 2026-09-04 · 特效字幕条带预渲染（strip record-once → replay）+ 时间轴对齐 + Balatro 草稿落实
 
+> 当前流程更新（2026-10-05）：用户已要求删除agy审美skill；后续视觉验收使用本地整页截图与真实动画直接审查。下文关于固化skill、默认通路及已完成评审的内容仅为历史记录，不再作为后续要求。
+
 > 第二十四轮用户实测反馈（六项）。前情：`2026-09-agent-cli-embedded-and-web-themes.md` 二十三轮。
 
 ## Goal

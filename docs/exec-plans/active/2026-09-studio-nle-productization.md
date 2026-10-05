@@ -626,7 +626,7 @@ QC 增量路由存在（consume_state_delta），但 legacy `changed()` 兼容�
 - [x] 图三：审核模式图标 + 导出字幕 GREEN
 - [x] 图四-A：删「字幕显示」按钮
 - [x] 图四-B：编码感知代理 + 同源强制代理
-- [ ] 测试 + headed 视觉验证 + agy 评审
+- [ ] 测试 + headed 视觉验证 + 本地整页截图/真实动画审查
 - [ ] 文档收尾
 
 ### Verification（2026-09-06）
