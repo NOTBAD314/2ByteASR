@@ -16,7 +16,7 @@
 7. 相关回归、源码与冻结包Build Truth及明确启动入口、脱敏实际prompt、完整截图和数据保护证据，文档更新后逐项签收。
 
 ## Current state
-已读取完整粘贴请求、两份交付说明及当前状态导航。当前文档显示根入口已整合到 recognition-correctness 候选；需要实际构建核对。大量既有dirty工作必须保留。最新任务299.112s、三本地模型/云端校对/5批断句均需读取本轮原始诊断复核，不能继承旧配置拒绝结论。
+完整r4已冻结并通过运行前后Build Truth、17340全包逐SHA、18实际整窗、普通词库两进程链、第三人工名字49门与真实工程下游117门。实际Studio文字复核57/57成功、0fallback、9cue待审、2建议拒绝、AI采纳0；其原全程driver在随后导出目录控件失败，独立正常导出与57cue语义连续性分列通过。旧Home云端失败保留；单次v12公平旧/新对照总减12.83%且校对本身更慢。初始10+追加2应用请求全部用完，无后续外发。真实个人库缺映射未改，正常关联确认路径已可用，历史未入库动作未知。
 
 ## Tasks
 - Root：最新日志/构建/数据路径取证、性能与调度、回归、正常GUI/构建验收与文档整合。
@@ -39,8 +39,7 @@
 - 先保全当前字节与精确增量，禁止add-all继承dirty工作。
 
 ## Blockers
-- 实际对照首次执行被自动审批拒绝，CreateProcess未发生、云端请求0；理由为非公开ASR正文/词库外发缺少明确载荷及Grok接收方授权。用户现已明确回复“授权上述有界验证”：最多10次已选Grok4.7请求（旧/新8+正常Home2），仅文字/已启用词库，不发送原视频或更换服务。
-- 初始10次应用请求已耗尽，用户已另授权正常Studio同素材追加最多2次。r3新审计守卫忽略有效typed ProviderSnapshot、重复解析扁平兼容字段，provider submit之前误报“ASR requires an explicitly selected CLI provider profile”，实测 provider_submissions=[] / actual_cli_model_calls=[]，新增发送0、额度仍2。先窄修审计守卫、定向回归并重新整包r4，不动生产resolver或补丁覆盖r3。历史completion重启后无原RunOptions，现有重试入口不显示；同素材普通Home再Start不能完全复用FireRed/Qwen，不能把它称为零ASR。
+本轮约定范围内无待执行步骤。首次外发自动审批拒绝已由用户明确的初始10次及追加2次授权解决；共12次实际应用请求已用完，未绕过上限。供应方内部网络重试/计费次数无法观测。原冷Home云端失败、最后复核整份driver的导出控件失败、固定120秒预算、9条待审与个人库历史丢失动作未知，均作为明确限制保留，不写成未发生的成功。
 
 ## Progress
 - 2026-10-06：完整要求读取、当前状态导航与职责划分完成；开始最新任务只读取证。
@@ -66,3 +65,24 @@
 - r3 Studio正常复核失败据实保留：UI provider正确grok_oauth/grok_account/grok-4.7，但请求2次本地尝试均在显式CLI profile校验处停止，实际provider/CLI调用均0；57cue全部fallback，不能写成云端成功或验证v13已解决实际模型响应。将修复真实当前词库复核的配置传递后再验，无须再次申请尚未使用的2次授权。
 - 进一步定位上述零发送为验收守卫误判：`LiveGuard.submit`对已有typed `_asr_provider_snapshot`重复resolve，而生产AIClient已经收到有效snapshot.execution_settings，endpoint/transport/identity均支持typed marker。仅审计先尊重typed marker后保留原严格身份/预算检查，不改生产resolver/Studio/提示词。r3显式partial delivery-only正常工程/ref/四格式/13秒真实MP4/人工位置与保存117项通过，provider0、原媒体报告工程保持；原Home失败仍保留。
 - 审计窄修冻结：typed marker优先，provider/model/transport/endpoint/profile_id/revision/fingerprint逐项仍检查，第三提交发送前拒绝；异步完成后0.2s event-loop等待再截真实结果。14项离线回归通过，四个v13生产文件与r3封存逐SHA保持，exact delta/ledger保全。r3整个17340文件在迁移与所有运行后逐SHA完全相同、删改新增0，9个指定原用户文件保持。完整r4将仅纳入审计身份/截图等待修订，不将该问题冒称产品配置缺陷。
+- r4完整构建成功：Source `36a1a6d72f3b0f96dd2bba94aa0b1230fc2763de0bce82efc44a3882c04138b1`/1062、15611构建文件、git3b0086eb/dirty=true/build_time2026-10-06T06:14:09Z；EXE `12a410f082dcaab08fb17c90c1bd141bcb0fc3bb1bf7651dba1b7537da27511c`/16127216bytes。运行前Build Truth1045raw/556compiled/7inputs/8assets/errors=[]。完整1062输入与r3相比仅审计文件改变，产品源码保持；等待整树迁移前SHA完成后再启动正常Studio新增最多2实际请求。
+- r4整树17340文件迁移前SHA完成后才移至 `releases/local-completion-glossary-context-20261006/2ByteASR-r4/2ByteASR.exe`。正常Studio首实际调用1次（非r3误判0发送）total_timeout约109.902s，直到近截止仍有thinking活动，但assistant完整回复/terminal result均0、57fallback；不是optional schema错误或idle超时。120s shared budget的10.218s已用于本地准备，cleanup reserve=0，不能误写固定扣10秒清理。旧自有CLI PID已退出、凭证副本移除，原数据SHA保持。新增授权1次已用、剩余1次，fresh `recheck-frozen-r4-r2`硬上限1、保持正常配置和相同等待预算重试。
+- 当前文字复核无normalUI可调等待选项，`ai_design_*`仅属视觉创作，不用它伪造可调文本预算；外层300/360秒不改变内层120秒。失败审计receipt的提前赋值quality_state不代表成功，交付须以passed=false／57fallback／未收到终态解释，并保留原始字段。r4自然DPI完成页73检查/9整窗/provider0通过。
+
+- 最终r4云端里程碑：第二次真实请求87.444s、TTFT80.062s、有完整响应与成功终态；checked_ids精确1..57，mandatory有效，57success/0fallback。9疑似位置回执完整（4review/1keep/4missing），7疑似待审+2拒绝编辑共9cue待审；AI采纳0，新增御城原文坐标合法待审。本次无坏optional返回，不能冒称真实坏span分支通过。追加2实际请求全部用完（首超时1+成功1），连同初始共12。原full audit passed=false因之后点击隐藏目录按钮，原字节保持；cloud/save阶段独立签收，不重跑云端。
+- 最终下游/界面里程碑：独立r4正常Studio/四格式/13秒MP4/保存/布局117门通过、provider0；实际复核正常保存后与冷Home57条正文/时间/说话人/词证据/50原ASR逐项保持，零AI应用使下游正文连续性可复核。两1920x1080实际编码帧由Root查看、CHIOCHOO/autumn拼写保留。自然DPR1.75与受控1.5各73门/9整窗，总18原图逐张人工检查；默认底边28逻辑px，受控1.5最大行距57逻辑px较松等限制如实保留。
+- 最终词库/构建里程碑：r4正常词库可见关联/保存/启用/关闭重开48+21门通过，revision57/89有效词、真实原件保持。第三人工样本r4差异/应用/undo/redo/正常保存/四导出49门通过、零模型；首次沙箱单实例对话框超时未进入Apply，正常权限重验通过，失败保留。所有GUI退出后运行前后Build Truth1045raw/556compiled/7inputs/8assets errors0，Source36a1a6…4138b1/1062、EXE12a410…27511c；17340文件1948139624bytes逐SHA一致，新增/删改0，10指定原文件SHA保持。
+
+## Final acceptance sign-off
+
+| 标准 | 实现与实际证据 | 签收范围和限制 |
+| --- | --- | --- |
+| AC1 完成页 | r4两组18原图/各73门，frozen-completion-r4-visual-review.json | 默认真实4/6摘要、逻辑高度与28底边；详情需滚动、主动收起空白、极高逻辑高度/窄品牌/部分ENJA中文保留 |
+| AC2 词库链 | glossary-frozen-r4/result.json两进程48+21门；真实冷Home本地4CHIOCHOO/2autumn→Studio/导出；r4第三人工样本49门 | 普通UI保存启用新快照已验证；真实个人库rev51缺映射未改，历史具体丢失动作无证据；第三是人工样本而非ASR |
+| AC3 共用场景 | 实际v12/v13 wire包含瓦罗兰特/启用库元数据/rev57；场景/普通话题/精确别名回归 | 名称规范化独立网络，保原发音span；不声称英文声学对齐或动画词全局替换 |
+| AC4 候选/提示/保护 | actual-v13-cli-prompt.txt与原请求SHA一致；实际57ID/9位置回执，保护器拒绝2/采纳0；局部optional隔离回归 | 9cue待审，不称全部质量通过/准确率提高；真实返回optional合法，坏span仅本地回归 |
+| AC5 快速重新校对 | r4实际Studio复用50原ASR/57当前cue，0ASR/断句/联网；第三49门diff/apply/undo/redo/保存/四格式；预览版本正反25门 | 零建议dialog回执不自动持久；人工变更仍拒绝旧预览；原full driver后置导出失败保留 |
+| AC6 有限实际性能 | 相同rev57/50ASR/v12旧6次189.111→新2次164.851，两分支50/50无fallback/边界通过；正常冷Home三模型及r4文本复核 | 单对总减12.83%、新校对更慢；旧Home50fallback及断句预算降级不计提速；追加2已耗尽 |
+| AC7 回归/构建/文档 | 156指定回归+定向分组（不累加重叠）；前后BuildTruth/17340全树/10原件；README/状态/三架构/KNOWN_ISSUES/ADR0090 | 两fixture失败精确HEAD复现；原根launcher/日常dist未覆盖；r2/r3中间包，明确r4整目录入口 |
+
+证据：[最终交付说明](../../../releases/local-completion-glossary-context-20261006/README.zh-CN.md)，[r4证据清单](../../../releases/local-completion-glossary-context-20261006/evidence/r4/manifest.json)，[云端阶段签收](../../../tmp/completion-glossary-context-20261006/recheck-r4-r2-phase-signoff.json)。未把失败记录改为通过，无额外模型请求。
