@@ -25,7 +25,7 @@
 - [x] Remotion真实依赖审计/拒绝状态/组件清单；新集成载荷及新B最后复核待执行。
 - [x] 保留现有设计的非Remotion最小替代验证及迁移影响；最终冻结Studio合成继续复验。
 - [ ] 修复影响新用户的实际阻塞、定向回归/正常UI。
-- [ ] 冻结完整输入与同源集成onedir。
+- [x] 冻结完整输入与同源集成onedir；新交付副本/最终验收继续执行。
 - [ ] 独立正式环境及A/B/C/host_priority/冷缓存/取消/编辑导出验证。
 - [ ] 配对材料、文档状态与准确分项交付。
 
@@ -59,5 +59,16 @@
 
 - 正常源码窗口最终r11通过177门/exit0/provider0：原ASR证据、人工中文、名称颜色位置、真实8份分轨/组合字幕、保存重开、透明素材1/.7/1.25缩放、实际2.117s/60fps/128帧压制和编码中取消。旧r1至r10失败原值保留，不冒称旧结果已通过。完成页正常11门、工坊正常43门通过；后者SpringDialog自有NonModal exec必须从真实顶层窗口查找，旧audit模态误判已修订，不改生产窗口。最终冻结及同输入推理仍待执行。
 
+- 固定构建：build-r1完整17144输入/1,715,571,567B、runtime source1389/18a092a3703747b4182c42fc19db34671fbf48f23d48a74feb573538bb54d9a8；EXE16377425B/899aa1f63e36568480db505911ac5f2c527c5b03bb0eda1e4a3810668a7803a2。BuildTruth1372raw/588compiled/7inputs/8assets errors0，禁止修改此固定输入。新交付与外置整个程序/源码副本逐SHA准备中。
+- 外置木刻原型自身Node/CDP/Chrome/FFmpeg实际重渲染126帧/60fps/透明MOV通过，所有126PNG与原canonical逐SHA一致，影片同SHA e7233979…d7245。这是本次实际复现结果，保留先前独立浏览器重复125/126一致的微差原值，不泛称全部渲染永久逐字节确定性。仅本轮自有bootstrap-source可恢复改名隔离，原用户素材/环境未动；正式识别环境下一步验证不依赖其安装来源路径。
+
 ## Blockers
+已主集成最小grouping修订及正式optional bootstrap修订：逐文件baseline SHA核对，保留进入dirty。12项重叠/缓存、15项Qwen/人数/context及19项可选模型工程回归分别PASS（范围不累加）；managed边界11门PASS含真实PS5/7子进程。失败缓存CPU14批复放成功、3/7/11批保留完整源句并warning，最终匿名标签显示去碰撞局限仍明确。修订的正式PS准备正在私有profile执行，Diari107包及本地pyannote实际安装已完成，Vibe继续；不把安装当推理成功。之后全新build-r2冻结，再执行同配置完整矩阵。
+
+冻结B r3真实Diari身份分析后，本地断句批次3/14触发“未保持来源正文”并终态FAIL，未保存工程；不得按模型已返回或进入基线也失败豁免。另live CIM发现optional venv基础home指向系统Python312，不能签脱离开发机通过。固定build-r1及失败记录保留，正在独立子任务工作区修订正文保护及正式managed解释器准备；主统一集成到全新build-r2输入，不能修改已冻结r1或拼二进制。新私有optional venv已创建，基础Python为本轮正式managed3.12.13，锁及模型版本不变，推理继续前完成准备核验。
+
+固定源码与新冻结A冷运行均实际终态：各应用/worker/generate=1/1/1、EOS3197tokens、135原始段、163最终cue；最终cue_digest均为0e1203d284f4de8f3fde1a14c67ce39018fd280144affe0358fe05d1c88abe18。均degraded_success（匿名说话人待确认），没有模型失败或error/warning，仍不签声学质量。MOSS/Qwen外层Popen PID与原生os.getpid语义不同；本轮冻结Qwen live CIM证明228732→226628父子关系。旧验收器错误要求PID相等，将保留旧false并另存精确v2，不修改产品固定输入或回填旧PID。
+
+新增交付目录`releases/local-unified-candidate-20261007`完成完整17671项onedir及配对源码/原生增补，原build-r1输入与产物全SHA未变。外置SOURCE-A r3实际完成223.296s任务：本轮MOSS应用/worker/generate=1/1/1、EOS3197tokens、8原生feature块、163最终cue；状态degraded_success且89个review，不能签声学质量。SOURCE-A r1/r2在推理前分别缺完整workbench jieba与source-only speechbrain门，0 MOSS调用，保留失败；按固定requirements-main及明示speechbrain1.0.3补齐正式main后执行r3。源码准备声明缺口另附准确材料，未改固定源或豁免新用户影响。冻结A及其余同配置矩阵执行中。
+
 已知7B参数BF16下限超过当前显存；Mac及人工标注不可由Windows工程测试替代。其他实际发布阻塞待审计。
