@@ -39,10 +39,23 @@
 - 先保全当前字节与精确增量，禁止add-all继承dirty工作。
 
 ## Blockers
-- 暂无；外部服务可用性以本轮真实回执为准。
+- 实际对照首次执行被自动审批拒绝，CreateProcess未发生、云端请求0；理由为非公开ASR正文/词库外发缺少明确载荷及Grok接收方授权。用户现已明确回复“授权上述有界验证”：最多10次已选Grok4.7请求（旧/新8+正常Home2），仅文字/已启用词库，不发送原视频或更换服务。
+- 10次应用请求现已耗尽。新接收器修订后的正常Studio文字复核需另获最多2次授权；未获授权前不继续外发，不重跑三模型。历史completion重启后无原RunOptions，现有重试入口不显示；同素材普通Home再Start不能完全复用FireRed/Qwen，不能把它称为零ASR。
 
 ## Progress
 - 2026-10-06：完整要求读取、当前状态导航与职责划分完成；开始最新任务只读取证。
 - 词库里程碑：7项新草稿/归属/保存失败/编辑/关联冲突/精准诊断/普通话题本地预览通过；原canonical UI+storage13项与Studio preview10项通过。初次sandbox pytest自有temp目录WinError5未运行用例，隔离目录下正常审批重跑通过。正常入口两进程UI验收driver已就绪，headed与真实新ASR/最终Studio链交由Root执行，当前测试不替代正常全流程证据。
 - 正常入口里程碑：glossary-source-r2 两进程保存/启用/恢复通过，revision57、89有效词、两目标及第三自定义名字进入实际快照；真实个人库SHA保持。未做新ASR，不能因此声称最终识别已包含目标。completion-source-natural-r2 经正常quick_start回放本轮50cue终态、默认/详情/收起/最大/窄窗/三语整窗通过，实际provider0。自然DPI最大化摘要间距正常；极端4K逻辑高度不通过拉长行间距填满，字体行距有界，超出真实4/6行容量的空间显式记录为限制。
 - 生产逻辑里程碑：67项场景/召回/保护器/字映射相关回归通过；Root6项完整短素材ID/说话人打包、实际Qwen发送上下文及未知置信度回归通过。泛用packer的32字/行结构成本已正确计入短素材预算，否则50行会意外拆成两批。实际云端和有限Home运行待执行；本地prompt规划12,190字符不能当实际CLI线长实测。
+- 配置修订后glossary-source-r4 正常保存/启用/两进程重启通过，隔离config保留用户当前Grok4.7与三本地模型。早期r2/r3仅词库链成功，driver把实际settings副本放在local路径而非隔离config，实际默认服务不是当前选择；不拿这些证明配置完整。156项指定回归通过，cue_boundary_ownership两fixture缺cue_controller在精确HEAD复现，记录为既存失败。Root group/provider/cache36项通过。第三人工样本驱动早期等待未开Studio、旧QLineEdit假设、紧凑工具栏隐藏按钮失败保留；按真实入口菜单修订后重跑。
+- 源码实际Studio里程碑：glossary-apply-source-r5通过，第三人工样本经可见更多菜单、勾选差异、正常应用、CtrlZ/Y、保存、四格式导出，provider0、原副本词库及保全工程SHA保持。r4发现真实产品问题：差异列表自身select_cue导航递增revision使预览误判过期。修复只在先前有效、仅select_cue事务且完整可编辑文档不变时重绑；25项定向正反测试及实际GUI通过，人工位置/关键帧/时间等仍拒绝旧预览。默认完成页自然DPI与受控1.5源码两组整窗通过。
+- 最终源码协议v12 / content-scene-v2-clause-topic；正常保存r4rev57的50条保留素材规划11,807字符、0.938s冷/0.238s暖、28候选/11疑似。语义矛盾、无对应替换或空依据的疑似词回执保持待审；本地CHIOCHOO不会被已有CHICHOO+两ASR票改回。组合firered_primary缓存398词实际上MOSS派生，已明确拒绝充当独立FireRed词钟；对照两分支均明示缺独立raw词表，不伪造。开始build-r1完整冻结候选，实际云端与新Home仍等待外发授权。
+- 授权后里程碑：build-r1在冻结指纹校验处停止（未进入PyInstaller），保留所有证据并只读定位差异；Home审计增加两请求硬上限，后续请求拒绝时必须记为失败，不能删功能算成功。将使用新build-r2，禁止补丁覆盖r1负载。
+- 定向云端里程碑：授权r2旧/新一对实际完成，source_unchanged=true、private OAuth已移除，8次应用请求，无ASR／联网／缓存。相同UI-r4 rev57快照／保留50记录，旧6次189.111s（校对61.661／断句127.391）、新2次164.851s（校对101.337／断句63.449），总减24.261s／12.83%；新校对更慢，不能宣称普遍提速。两分支50/50校对无fallback、所有AI断句正文／边界通过；最终51与49cue属分段差异，不是正文丢失。新11疑似处理完整（2replace/5keep/3review/1missing），2建议被保护器拒绝、AI采纳0；不能据此宣称准确率提升。真实校对消息内容22133→11828字符，与规划值分开。原299任务快照不同，不纳入公平一对。
+- 冻结r1根因已复算：仅审计实际wire版本检查在metadata→copy之间late修改，1060库存相同，stage逐文件匹配manifest；不是日常版本／混合DLL问题。固定源码后build-r2已通过冻结门，Source2a3cda96143e2f6c42f1221934d7e432127e92d2d7a22e6a46ec631f3d4aa6b3／1060，开始完整PyInstaller；后续仍需包内Build Truth、冻结整窗和一次正常Home三模型／Studio／导出。
+- 冻结r2完成：EXE7ed6c54c…24ff；运行前后BuildTruth均1060源/1043raw/555compiled/7inputs/8assets errors0。普通/最大/详情/主动收起/窄窗/三语的自然DPI与受控1.5两组18整窗通过，10图人工视觉复核；normalUI词库保存启用重启及第三人工样本正常差异勾选/undo/四格式通过。英文/日文只证明布局，部分诊断文案中文；窄窗顶栏品牌文字裁切是保留限制。
+- 真实正常Home be35a8be16774f9ab449ac7cfb955b36：三本地模型完成、cache hits=[]、文件277.693s，实际原50处理记录→57保存cue，本地6处名字规范化；完成卡→同一exactref→Studio及四格式正确。首次Grok成功终态且checked_ids与50输入ID一致（完整body不可恢复、后续编辑保护未执行），但可选new_suspects cue29原“反手还能再推叶林”长度8，模型给[7,9)越界；旧接收器错误地整批JSON repair，第二次剩余17.671s超时，校对120.306s/50fallback。第3次断句请求在提交前被2次硬预算拒绝，local fallback3.407s，不算AI成功或同质量提速。
+- 原Home压制选项键盘驱动错误（disabled标题使Down(index)不等于模型行号）保留失败证据，改审计真实popup item点击。另用严格显式partial delivery-only入口，对同一真实工程在r2完整EXE正常打开/四格式/13s视频/保存copy/布局回归117项通过、两1920×1080压制帧人工复核CHIOCHOO/autumn；源报告/工程/媒体SHA保持、provider0。原失败云端质量未伪装通过。整包17338原文件逐SHA保持，49新增均运行期__pycache__/*.pyc，非payload改写；全树严格相等=false据实保留。
+- 正在窄修可选新增疑似词接收：坏跨度/坏类型/未知ID保留原row和validation_errors、待审元数据；mandatory覆盖/正文/编辑继续严格。已有50定向回归通过。后续整包r3重新构建，不对r2模块补丁覆盖；性能公平对照明确仍属于修订前v12。
+- v13接收器里程碑：52项定向回归通过，包含真实[7,9)坏span与[6,8)正确span、50覆盖/有效邻句编辑、optional类型/未知ID全局review/summary/cache保全、mandatory坏结构在legacy/structured两路径仍失败。exact before/after/patch与prod SHA封存于correction-v13-before-after-ledger.json。未发新云端请求，准备正常Studio当前词库AI复核57最终cue/50原ASR证据；0建议仅dialog回执、不人为注入可保存差异。
+- v13消费方窄修：Studio预览与失败校对重试的receipt显式保留无法归属的flat optional rows、原row/errors、批/source/输入记录来源；无法恢复的merged batch编号明确None，待审状态单列。39项相关回归通过，其中与前组有重复，不累加成独立用例总数。25个provider/cache回归另通过。未改正文应用、0建议保存或UI；新普通Studio验收使用真实config稳定路径，防止仅复制local文件却启动默认服务。新增外发仍0。

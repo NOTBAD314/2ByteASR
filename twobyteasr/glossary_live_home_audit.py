@@ -66,6 +66,12 @@ def start(window, output):
                 endpoint = endpoint_from_settings(dict(settings), stage)
                 with audit.request_lock:
                     number = len(audit.result['requests'])+1
+                    if number > 2:
+                        audit.result['cloud_budget_rejected'] = dict(
+                            requested_number=number, maximum_model_requests=2,
+                            reason='Normal Home share of the explicitly authorized ten-request audit budget exhausted')
+                        audit.write()
+                        raise RuntimeError('Finite normal Home cloud budget exhausted; no extra model request sent')
                     row = dict(number=number, stage=stage, adapter_stage=kwargs.get('_adapter_stage'),
                         submitted_monotonic=time.monotonic(), endpoint={key: endpoint.get(key) for key in ('provider', 'model', 'transport', 'protocol')},
                         message_characters=sum(len(str(message.get('content', ''))) for message in messages),
@@ -192,11 +198,15 @@ def start(window, output):
             self.check('normal export selector visible and enabled', control.isVisible() and control.isEnabled(), control.objectName())
             index = control.findData(value)
             self.check('ordinary export option available: '+value, index >= 0)
-            control.setFocus(); QTest.keyClick(control, Qt.Key.Key_F4); QTest.keyClick(control, Qt.Key.Key_Home)
-            for _ in range(index):
-                QTest.keyClick(control, Qt.Key.Key_Down)
-            QTest.keyClick(control, Qt.Key.Key_Return)
-            self.check('keyboard selected actual export value: '+value, control.currentData() == value)
+            control.showPopup()
+            view = control.view()
+            item = control.model().index(index, control.modelColumn())
+            view.scrollTo(item)
+            QApplication.processEvents()
+            target = view.visualRect(item)
+            self.check('ordinary export popup item is reachable: '+value, target.isValid())
+            QTest.mouseClick(view.viewport(), Qt.MouseButton.LeftButton, pos=target.center())
+            self.check('popup selected actual export value: '+value, control.currentData() == value)
 
         def ready(self):
             page = window.studio_page
@@ -262,7 +272,13 @@ def start(window, output):
                 self.check('actual local model completed: '+name, bool(models.get(name, {}).get('completed')) and not models.get(name, {}).get('failed'), models.get(name), required=False)
             self.check('cloud correction succeeded without fallback', outcome.polish_status == 'completed' and outcome.fallback_records == 0, asdict(outcome), required=False)
             groups = [stage for stage in report.get('stages', []) if '断句' in stage.get('label', '')]
-            self.check('actual AI grouping completed', bool(groups) and groups[-1].get('status') == 'completed', groups, required=False)
+            group_receipts = [event for event in report.get('events', []) if event.get('event') == 'cloud_batch_completed'
+                and event.get('stage') == 'grouped']
+            self.check('actual AI grouping completed without local fallback', bool(groups)
+                and groups[-1].get('status') == 'completed' and bool(group_receipts)
+                and all(row.get('result_origin') == 'ai'
+                    and row.get('validator_result') == 'exact_text_and_boundaries' for row in group_receipts),
+                dict(stages=groups, receipts=group_receipts), required=False)
             self.check('online terminology stage truly not requested', report.get('terminology_summary', {}).get('requested') is False,
                 report.get('terminology_summary'), required=False)
             contexts = [payload for row in self.result['requests'] for payload in row['actual_user_payload_contexts']
