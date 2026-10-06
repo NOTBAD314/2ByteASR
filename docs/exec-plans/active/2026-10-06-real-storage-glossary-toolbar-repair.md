@@ -50,3 +50,9 @@
 - 真缓存scan17941775881B，手动32721对象10204470263B；SQLite SHA/mtime保持、无scanerror。人类批准精确集合，尚未执行；uv独立确认尚待回复，不能沿用此批准。
 - Toolbar before-r1 audit错误点击产品本来隐藏的studio_open_button，未验收完成；修audit用可见project_import_button后before-r2正常观察115门、provider0/exit0/原件保持，布局门false原样保留。旧算法丢stretch/垂直top/粗组，未发现completion全局污染。
 - 真词库source-local-r1初始ready等待超时，checks0/exit1、云0；保留原失败并定向修audit初始入口，不加调用/改门取绿。完成后仍需新EXE正常流程与整窗验收。
+### 2026-10-06 实际执行与正常窗口里程碑
+- 35份旧程序载荷均实际删除，logical69361675067B；每个指定个人配置保留。独立核查35入口不存在及87ba/daily/r4 SHA保持。volume79001735168B仅并发整卷观察，不单归此批。
+- 正常设置窗口 storage-real-approved-r2 11门/exit0/provider0，32720 exact approved文件实际删除10204468789B、失败/等待0；after扫描7737307092B。精确postcheck仅logs/processes-14392.jsonl1474B仍在，消费者状态核实保留。源GUI04截图存在未完成重绘（旧16.71GiB图），不能作为after视觉证据；新只读冻结窗口将验证绘制后的范围。
+- 真48 source-local-r3正常入口53门/exit0/cloud0，现场确认库两条关联r51→r53，5处名字应用、singleundo/redo、保存重开、正文/derived words/native pixels及16个组合/分轨文件4格式生产parser通过。时间/说话人/原ASR证据保持，CHICHOO独立保留。
+- source toolbar-r1因教学提示条42px显隐条件不同，组控件完全相同但panel状态不同，原失败保留。统一通过正常close隐藏提示条后before-r3观察117门、布局false原样，source-r2前5路径与主题恢复均过；实际1000x700窄窗allocated113px小于3行需求132px，最后display/refine组超出，正在按真实QWidget布局补修，不放宽门。
+- 术语预览增量依赖更早未提交的相关Terms/worker/context层；先单独保全经87ba候选与当前总链验证的两文件前置实现（386+/17-），本轮差异另提交，其他dirty保持。

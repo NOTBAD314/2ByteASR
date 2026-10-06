@@ -47,6 +47,7 @@ from .studio_text_tools import (
     scope_cue_ids,
     tidy_occurrences,
     values_from_occurrences,
+    occurrence_conflicts,
 )
 
 from .i18n import bind_text
@@ -234,6 +235,12 @@ def apply_occurrences(
         return 0, 0
     if binding is not None and not binding.matches(page.session.project):
         return 0, 0
+    if occurrence_conflicts(hits):
+        return 0, 0
+    if review_receipt is not None:
+        review_receipt={**copy.deepcopy(review_receipt),'applied_changes':len(hits),
+            'selected_changes':[{'cue_id':hit.cue_id,'span':list(hit.span),'from':hit.original,
+                'to':hit.replacement,'source':hit.source,'default_selected':hit.default_selected} for hit in hits]}
     values = values_from_occurrences(page.session.project, hits)
     if not values:
         return 0, 0
@@ -307,6 +314,8 @@ class FindReplaceDialog(QDialog):
         self.preview.setAlternatingRowColors(True)
         self.preview.setWordWrap(True)
         self.preview.itemClicked.connect(self._preview_item_clicked)
+        self.preview.itemChanged.connect(self._refresh_status)
+        self.preview.currentItemChanged.connect(self._update_association_button)
         results_layout.addWidget(self.preview, 1)
         layout.addWidget(results, 1)
 
@@ -519,6 +528,11 @@ class FindReplaceDialog(QDialog):
         self.project_entities_button = QPushButton(tr('复核本工程已确认实体'))
         self.project_entities_button.clicked.connect(self._do_project_entities_preview)
         layout.addWidget(self.project_entities_button)
+        self.associate_button = QPushButton('确认所选名称关联…')
+        self.associate_button.setObjectName('glossaryAssociateButton')
+        self.associate_button.setEnabled(False)
+        self.associate_button.clicked.connect(self._open_term_association)
+        layout.addWidget(self.associate_button)
         self.terms_libraries.itemChanged.connect(self._invalidate_term_preview)
         self.terms_scope.currentIndexChanged.connect(self._invalidate_term_preview)
         return tab
@@ -533,6 +547,7 @@ class FindReplaceDialog(QDialog):
         if hasattr(self, 'preview'):
             self.preview.clear()
             self.status_label.setText("词库或范围已改变，请重新预览。")
+            self._refresh_status()
 
     def _do_project_entities_preview(self):
         from .project_entity_confirmations import confirmed_entity_occurrences
@@ -564,10 +579,14 @@ class FindReplaceDialog(QDialog):
                     changed = cue.text[:hit.span[0]] + hit.replacement + cue.text[hit.span[1]:]
                     reason = {'case_normalization':'大小写规范化','confirmed_alias':'已确认别名/纠错',
                               'user_confirmed':'用户确认（本工程）'}.get(hit.reason, hit.reason)
-                    item.setText(f"{cue.text} → {changed}\n命中：{hit.original} → {hit.replacement} · {reason}")
+                    state = ('已确认规范化' if hit.source=='local_confirmed' else 'AI 自动通过（已选）') if hit.default_selected else '待确认（默认未选）'
+                    extra = ' · '.join(x for x in (hit.evidence, hit.missing_evidence) if x)
+                    item.setText(f"{cue.text} → {changed}\n命中：{hit.original} → {hit.replacement} · {reason} · {state}" + ('\n'+extra if extra else ''))
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
-            item.setCheckState(Qt.CheckState.Checked)
+            item.setCheckState(Qt.CheckState.Checked if hit.default_selected else Qt.CheckState.Unchecked)
             item.setData(Qt.ItemDataRole.UserRole, hit.cue_id)
+            item.setData(Qt.ItemDataRole.UserRole+1, {'surface':hit.original,'canonical_options':[hit.replacement],
+                'state':'proposal','cue_id':hit.cue_id})
             self.preview.addItem(item)
         if hits:
             bind_text(self.status_label, '找到 {value0} 处', value0=len(hits))
@@ -575,6 +594,89 @@ class FindReplaceDialog(QDialog):
             bind_text(self.status_label, '输入查找文字后显示匹配数量')
         else:
             bind_text(self.status_label, '没有匹配的字幕')
+        self._refresh_status()
+
+    def _show_terms_result(self, result, binding, snapshot, identities):
+        self._fill_preview(list(result.hits), binding)
+        self._preview_library_ids = tuple(identities)
+        self._preview_snapshot_digest = snapshot.digest
+        self._glossary_review_receipt = result.receipt
+        for row in result.receipt.get('pending_rows', ()):
+            title = '缺失名称关联（不会自动修改）' if row['state']=='missing_alias_or_candidate' else '已拒绝无效输出（不会应用）'
+            item = QListWidgetItem(f"{row['original']}\n{title}：{row['surface']} · {row['reason']}")
+            item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
+            item.setData(Qt.ItemDataRole.UserRole, row['cue_id'])
+            item.setData(Qt.ItemDataRole.UserRole+1, row)
+            self.preview.addItem(item)
+        self._update_terms_status()
+        self._refresh_status()
+
+    def _update_terms_status(self):
+        row = self._glossary_review_receipt
+        if not row or row.get('kind')!='current_glossary_text_review':
+            return
+        states = {'request_failed':'调用失败；已保留本地预览', 'library_read_error':'所选词库未找到，请检查',
+            'needs_confirmation':'待确认候选默认未选', 'missing_associations':'请选择缺失名称行并确认关联',
+            'invalid_output':'无效输出已拒绝', 'changes_ready':'请确认所选修改',
+            'no_changes':'已核对当前词库，范围内没有文字变化'}
+        selected=len(self._checked_hits())
+        summary=row['snapshot_summary']
+        revisions='、'.join(f"{x['name']} r{x['revision']}" for x in row['snapshot'].get('libraries',()))
+        self.status_label.setText(f"{revisions} · 有效 {summary['effective_terms']} 个规范词\n"
+            f"已核对 {row.get('checked_cues',0)} 条 · AI 返回 {row.get('successful_cues',0)} 条 · 回退 {row.get('fallback_cues',0)} 条 · "
+            f"自动可选 {row.get('automatic_changes',0)} 处 · 待确认 {row.get('confirmation_changes',0)} 处 · "
+            f"拒绝 {row.get('rejected_changes',0)} 处 · 缺失关联 {row.get('missing_associations',0)} 处 · 当前选中 {selected} 处\n"
+            + states.get(row.get('empty_state'),'请逐项确认')+'；未核验原音。')
+        self.status_label.setToolTip('诊断：'+str(row.get('diagnostic_path',''))+'\n'+'\n'.join(row.get('request_errors',())))
+
+    def _selected_library_ids(self):
+        return tuple(str(self.terms_libraries.item(i).data(Qt.UserRole)) for i in range(self.terms_libraries.count())
+            if self.terms_libraries.item(i).checkState()==Qt.Checked)
+
+    def _read_selected_snapshot(self):
+        import subtitle_core as legacy
+        from .terminology import snapshot_glossaries
+        # A damaged DB must not silently become an empty library or a write target.
+        legacy.load_learned_term_payload(strict=True)
+        identities=self._selected_library_ids()
+        return identities,snapshot_glossaries(legacy,identities)
+
+    def _update_association_button(self, *_args):
+        if not hasattr(self,'associate_button') or not hasattr(self,'preview'):
+            return
+        item=self.preview.currentItem()
+        row=item.data(Qt.ItemDataRole.UserRole+1) if item else None
+        self.associate_button.setEnabled(self.tabs.currentIndex()==3 and bool(row)
+            and row.get('state') in {'proposal','missing_alias_or_candidate'}
+            and bool(row.get('surface')) and bool(self._selected_library_ids())
+            and not (self._glossary_review_worker and self._glossary_review_worker.isRunning()))
+
+    def _open_term_association(self):
+        item=self.preview.currentItem()
+        row=item.data(Qt.ItemDataRole.UserRole+1) if item else None
+        if not row or row.get('state') not in {'proposal','missing_alias_or_candidate'}:
+            return
+        try:
+            identities,snapshot=self._read_selected_snapshot()
+        except (OSError,ValueError) as exc:
+            self.status_label.setText('词库读取失败，未写入：'+str(exc)); return
+        if not identities or (self._preview_snapshot_digest and snapshot.digest!=self._preview_snapshot_digest):
+            self.status_label.setText('词库已改变，请重新预览后确认名称。'); return
+        dialog=TermAssociationDialog(row, snapshot, self)
+        self._association_dialog=dialog
+        dialog.saved.connect(self._term_association_saved)
+        dialog.open()
+
+    def _term_association_saved(self, identity, source, canonical):
+        owner=self._page.window()
+        library=getattr(getattr(owner,'term_library_page',None),'library',None)
+        notify=getattr(library,'_notify_library_changed',None)
+        if callable(notify):notify()
+        else:
+            refresh=getattr(owner,'_refresh_content_choices',None)
+            if callable(refresh):refresh()
+        self._invalidate_term_preview()
+        self._do_preview()
 
     def _preview_item_clicked(self, item: QListWidgetItem) -> None:
         cue_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
@@ -609,7 +711,7 @@ class FindReplaceDialog(QDialog):
         state = Qt.CheckState.Checked if checked else Qt.CheckState.Unchecked
         for index in range(self.preview.count()):
             item = self.preview.item(index)
-            if item is not None:
+            if item is not None and item.flags() & Qt.ItemIsUserCheckable:
                 item.setCheckState(state)
 
     def _queue_live_search(self, *_args) -> None:
@@ -628,6 +730,8 @@ class FindReplaceDialog(QDialog):
         self._preview_library_ids = None
         self._preview_snapshot_digest = None
         self._glossary_review_receipt = None
+        self._refresh_status()
+        self._update_association_button()
         if index == 0:
             self._queue_live_search()
 
@@ -639,8 +743,10 @@ class FindReplaceDialog(QDialog):
         needle = self.find_edit.text()
         enabled = bool(needle) and self._page.session.project is not None
         self.next_button.setEnabled(enabled)
-        self.all_button.setEnabled(True)
+        self.all_button.setEnabled(bool(self._checked_hits()))
+        self._update_association_button()
         if self.tabs.currentIndex() != 0:
+            if self.tabs.currentIndex()==3:self._update_terms_status()
             return
         if not enabled:
             bind_text(self.status_label, '输入查找文字后显示匹配数量')
@@ -719,15 +825,15 @@ class FindReplaceDialog(QDialog):
             bind_text(self.status_label, '请使用「生成 AI 预览」')
             return
         else:
-            from .terminology import snapshot_glossaries
-            import subtitle_core as legacy
-            identities = [str(self.terms_libraries.item(i).data(Qt.UserRole))
-                          for i in range(self.terms_libraries.count())
-                          if self.terms_libraries.item(i).checkState() == Qt.Checked]
-            self._preview_library_ids = tuple(identities)
-            snapshot = snapshot_glossaries(legacy, identities)
-            self._preview_snapshot_digest = snapshot.digest
-            hits = glossary_occurrences(project, cue_ids, glossary_ids=identities, locked_ids=locked, snapshot=snapshot)
+            from .studio_glossary_service import preview_glossary_correction
+            try:
+                identities,snapshot=self._read_selected_snapshot()
+                result=preview_glossary_correction(project,cue_ids,snapshot,{},use_ai=False)
+            except Exception as exc:
+                self._fill_preview([],binding)
+                self.status_label.setText('当前词库本地预览未完成：'+str(exc)); return
+            self._show_terms_result(result,binding,snapshot,identities)
+            return
         self._fill_preview(hits, binding)
         if tab == 3:
             summary = snapshot.summary()
@@ -765,6 +871,9 @@ class FindReplaceDialog(QDialog):
         hits = self._checked_hits()
         if not hits:
             bind_text(self.status_label, '没有可应用的预览')
+            return
+        if occurrence_conflicts(hits):
+            self.status_label.setText('同一位置选中了不同候选，请只保留一个后再应用；本次没有修改字幕。')
             return
         learn_pair = None
         entity_receipt = None
@@ -804,12 +913,12 @@ class FindReplaceDialog(QDialog):
         project = self._page.session.project
         if project is None:
             return
-        from .terminology import snapshot_glossaries
         import subtitle_core as legacy
-        identities = tuple(str(self.terms_libraries.item(i).data(Qt.UserRole))
-            for i in range(self.terms_libraries.count())
-            if self.terms_libraries.item(i).checkState() == Qt.Checked)
-        snapshot = snapshot_glossaries(legacy, identities)
+        try:
+            identities,snapshot=self._read_selected_snapshot()
+        except (OSError,ValueError) as exc:
+            self._fill_preview([])
+            self.status_label.setText('词库读取失败，未调用 AI：'+str(exc)); return
         if not snapshot.canonical_terms:
             self.status_label.setText("请先选择有已确认规范词的词库。")
             return
@@ -836,12 +945,7 @@ class FindReplaceDialog(QDialog):
             if generation != self._review_generation or not binding.matches(self._page.session.project):
                 self.status_label.setText("工程、文字或选择已改变，本次校对结果未应用；请重新预览。")
                 return
-            self._fill_preview(list(result.hits), binding)
-            self._preview_library_ids = identities
-            self._preview_snapshot_digest = snapshot.digest
-            self._glossary_review_receipt = result.receipt
-            summary = result.receipt
-            self.status_label.setText(f"本地名称规范化 {summary.get('local_normalization_count', 0)} 处 · AI 返回 {summary['successful_cues']} 条 · 回退 {summary['fallback_cues']} 条 · 建议修改 {len(result.hits)} 条；未核验原音，请逐项确认。")
+            self._show_terms_result(result,binding,snapshot,identities)
 
         def failed(message):
             if not self._review_close_pending:
@@ -849,8 +953,8 @@ class FindReplaceDialog(QDialog):
 
         def finished():
             self.terms_ai_button.setEnabled(True)
-            self.all_button.setEnabled(True)
             self._glossary_review_worker = None
+            self._refresh_status()
             worker.deleteLater()
             if self._review_close_pending:
                 super(FindReplaceDialog,self).reject()
@@ -896,3 +1000,78 @@ class FindReplaceDialog(QDialog):
         item = self.preview.currentItem()
         if item is not None:
             item.setCheckState(Qt.CheckState.Unchecked)
+
+
+class TermAssociationDialog(QDialog):
+    """Explicit user confirmation in the selected current library, with free canonical input."""
+    saved = Signal(str,str,str)
+
+    def __init__(self,row,snapshot,parent):
+        super().__init__(parent)
+        self.setWindowTitle('确认名称关联')
+        self.setObjectName('termAssociationDialog')
+        self.setMinimumWidth(520)
+        self._snapshot=snapshot
+        self._selected_ids=tuple(library.id for library in snapshot.libraries)
+        layout=QVBoxLayout(self)
+        note=QLabel('将别名保存为当前所选词库中的用户确认映射。可以选择已有规范词，也可以明确新增；字幕随后重新预览。')
+        note.setWordWrap(True);layout.addWidget(note)
+        grid=QGridLayout()
+        self.library_combo=QComboBox();self.library_combo.setObjectName('termAssociationLibrary')
+        for library in snapshot.libraries:self.library_combo.addItem(library.name,library.id)
+        self.alias_edit=QLineEdit(str(row.get('surface','')))
+        self.alias_edit.setObjectName('termAssociationAlias')
+        self.canonical_combo=QComboBox();self.canonical_combo.setEditable(True)
+        self.canonical_combo.setObjectName('termAssociationCanonical')
+        self.canonical_combo.setInsertPolicy(QComboBox.NoInsert)
+        options=list(dict.fromkeys([*row.get('canonical_options',()),*snapshot.canonical_terms]))
+        self.canonical_combo.addItems(options)
+        # A roster is context, not a guessed canonical. Require an explicit value.
+        self.canonical_combo.setCurrentIndex(-1)
+        self.canonical_combo.setEditText('')
+        self.canonical_combo.lineEdit().setPlaceholderText('选择已有规范词，或输入新规范词（保留大小写）')
+        for index,(label,field) in enumerate((('词库',self.library_combo),('当前别名',self.alias_edit),('规范词',self.canonical_combo))):
+            grid.addWidget(QLabel(label),index,0);grid.addWidget(field,index,1)
+        layout.addLayout(grid)
+        self.status=QLabel('');self.status.setWordWrap(True);layout.addWidget(self.status)
+        actions=QHBoxLayout()
+        self.save_button=QPushButton('确认并保存关联');self.save_button.setObjectName('termAssociationSave')
+        self.save_button.clicked.connect(self._save)
+        close=QPushButton('取消');close.clicked.connect(self.reject)
+        actions.addStretch(1);actions.addWidget(self.save_button);actions.addWidget(close);layout.addLayout(actions)
+        self.canonical_combo.editTextChanged.connect(self._update_status)
+        self.alias_edit.textChanged.connect(self._update_status)
+        self.library_combo.currentIndexChanged.connect(self._update_status)
+        self._update_status()
+
+    def _update_status(self,*_args):
+        canonical=self.canonical_combo.currentText().strip()
+        source=self.alias_edit.text().strip()
+        identity=str(self.library_combo.currentData() or '')
+        library=next((library for library in self._snapshot.libraries if library.id==identity),None)
+        targets={term.canonical for term in library.terms} if library else set()
+        existing=canonical in targets
+        self.status.setText(('已存在规范词：' if existing else '将新增规范词：')+canonical if canonical else '请输入并确认规范词；当前没有自动选择。')
+        self.save_button.setEnabled(bool(source and canonical and source!=canonical and library and library.found))
+
+    def _save(self):
+        import subtitle_core as legacy
+        from .terminology import snapshot_glossaries
+        source=self.alias_edit.text().strip();canonical=self.canonical_combo.currentText().strip()
+        identity=str(self.library_combo.currentData() or '')
+        if not self.save_button.isEnabled():return
+        try:
+            legacy.load_learned_term_payload(strict=True)
+            current=snapshot_glossaries(legacy,self._selected_ids)
+            if current.digest!=self._snapshot.digest:
+                raise ValueError('词库已经更新，请关闭此窗口并重新预览')
+            library=next((x for x in current.libraries if x.id==identity and x.found),None)
+            if library is None:raise ValueError('所选词库未找到，未写入')
+            if any(term.canonical.casefold()==source.casefold() and term.canonical.casefold()!=canonical.casefold()
+                    for term in library.terms):
+                raise ValueError('当前别名也是独立规范词；请在术语库明确编辑，不能在此合并身份')
+            legacy.add_learned_mapping(identity,source,canonical,category='选手ID',origin='手动')
+        except (OSError,ValueError,TypeError) as exc:
+            self.status.setText('未保存：'+str(exc));return
+        self.saved.emit(identity,source,canonical)
+        self.accept()

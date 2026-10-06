@@ -35,6 +35,10 @@ class TextOccurrence:
     span: tuple[int, int]
     reason: str = ""
     confidence: float = 1.0
+    default_selected: bool = True
+    source: str = ""
+    evidence: str = ""
+    missing_evidence: str = ""
 
 
 def cue_locked(cue: StudioCue, locked_ids: Iterable[str] | None = None) -> bool:
@@ -185,6 +189,20 @@ def values_from_occurrences(project: SubtitleProject, hits: Iterable[TextOccurre
         if text != cue.text:
             values[cue_id] = text
     return values
+
+
+def occurrence_conflicts(hits: Iterable[TextOccurrence]) -> bool:
+    """Competing proposals for one span require an explicit choice."""
+    grouped = {}
+    for hit in hits:
+        grouped.setdefault(hit.cue_id, []).append(hit)
+    for items in grouped.values():
+        ordered = sorted(items, key=lambda hit: hit.span)
+        for first, second in zip(ordered, ordered[1:]):
+            if (second.span[0] < first.span[1]
+                    or first.span[0] == second.span[0] == first.span[1]):
+                return True
+    return False
 
 
 _CN_PUNCT = str.maketrans({
