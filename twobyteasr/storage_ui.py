@@ -328,9 +328,16 @@ class StoragePanel(QWidget):
         selected=self.tree.currentItem()
         path=selected.data(0,Qt.ItemDataRole.UserRole) if selected else None
         item=next((i for i in self.scan_result.items if i.path==path),None) if self.scan_result else None
+        # A current/saved project's dependency may replace the displayed reason.
+        # That prevents deletion; it must not prevent explicitly preserving the
+        # missing original's known local media copy. The producer rechecks its
+        # ownership, identity and source before copying, and retains the cache.
         if (item and item.category=='media' and item.producer and item.source and
-                Path(item.path).suffix.lower() in {'.mp4','.mkv','.mov','.avi','.webm'} and
-                item.reason.startswith(('原素材不可访问','原素材丢失'))):return item
+                item.rebuild=='local' and item.identity and
+                Path(item.path).suffix.lower() in {'.mp4','.mkv','.mov','.avi','.webm'}):
+            try:
+                if not Path(item.source).is_file():return item
+            except OSError:pass
         return None
 
     def _update_media_controls(self):

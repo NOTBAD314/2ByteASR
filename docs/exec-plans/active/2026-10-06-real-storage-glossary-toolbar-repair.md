@@ -61,3 +61,7 @@
 - source-toolbar-r3 134门通过，五入口/三主题/窄窗132px/恢复宽窗48px、正常播放跳转及快捷键通过。窄窗 PrintWindow 图为空底色，保留原图并增加真实 QWidget.grab 原始像素验收，未以几何通过冒充窄窗视觉正确。
 - H: 原 FLV 清理后通过正常 Home→Studio 原媒体播放、三次 seek、原时间域与两秒软件压制；15门/provider0，原素材身份保持。全长波形、时间戳及代理再生明确不在此次短样本范围。
 - 两个新 Settings 验收驱动早期陷入模态重入，失败记录保留；驱动改为独立于生成器的模态观察/动作，增加原异常与15秒线程栈回执，不扩大超时或修改产品门。
+- 正常只读实际设置 storage-after-source-r2 19门通过；原始整窗已查看，7.21GiB管理范围／1.20GiB活动保护／1.20GiB未知／4.81GiB官方工具范围／14.09GiB模型分列；实际DB、清理回执、配置、库与当前工程SHA/mtime保持。
+- media-relink-source-r3真实暴露：强引用保护覆盖missing-source理由导致另存按钮禁用。产品明确区分另存资产资格与清理资格；15定向回归后source-r4正常全链45门通过，原53KB完整样本单独保存、copy-only仍保护、正常重定位/Save保留剪辑区间与2x速率、native700ms映射900ms、另行确认清理旧53484B、资产和工程保留，provider0。
+- 只读after开发四根新盘点196292665903逻辑B／182.812GiB，local19:04:31–19:05:55，非原子范围并有tmp94errors/4599links skipped；BEFORE证据未覆盖。剩余真实恢复归档57.073GB含VM与materials、源码/依赖/工程素材保持，daily/87ba/r4 EXE SHA再核保持。
+- toolbar-source-r5加强真实Paint与原图非平坦门，05warm整窗Qt仍平坦，但同一窗口实际bar/range原图1114/676颜色且Paint/updatesEnabled/exposed正常；不是已证产品主题空白。保留失败，继续核对抓图顺序，不能按保存PNG成功宣称整窗验收。
