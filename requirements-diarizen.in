@@ -1,0 +1,30 @@
+# Fixed DiariZen fork loaded directly from verified source in the worker.
+# Deliberately exclude training, PESQ and README's old CUDA 12.1 constraints.
+torch==2.11.0+cu128
+torchaudio==2.11.0+cu128
+numpy==1.26.4
+scipy==1.15.3
+librosa==0.11.0
+soundfile==0.13.1
+einops==0.8.1
+toml==0.10.2
+torchinfo==1.8.0
+asteroid-filterbanks==0.4.0
+lightning==2.5.6
+omegaconf==2.3.0
+pyannote.core==5.0.0
+pyannote.database==5.1.3
+pyannote.metrics==3.2.1
+pyannote.pipeline==3.0.1
+pytorch-metric-learning==2.9.0
+rich==14.2.0
+semver==3.0.4
+speechbrain==1.0.3
+tensorboardX==2.6.4
+torch-audiomentations==0.11.2
+torchmetrics==1.6.3
+huggingface-hub==0.36.0
+setuptools==80.9.0
+wheel==0.45.1
+psutil==7.2.2
+accelerate==1.12.0
