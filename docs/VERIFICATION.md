@@ -4,7 +4,7 @@
 
 本机本轮实际已有 `.venv-main`（Python3.10.11/Torch2.11.0+cu128/Transformers4.57.6）和 `.venv-moss`（Python3.12/Torch2.11.0+cu128/Transformers5.14.1），无需重建或升级。下方早期“无现成环境”陈述不作为本机当前事实。官方 processor 30s 特征块是同一生成的内部输入，不能按其数量判断应用转写次数。
 
-工程回归按文件使用 `scripts/run_isolated_tests.py` / `QT_QPA_PLATFORM=offscreen`；本轮最终固定源码14个文件/selector、114项通过，证据 `tmp/moss-full-context-20261006/fixed-regressions-r2/result.json` 记录前后同一源指纹。新 `test_moss_full_context.py` 16项将完整波形运输、原生标签/重叠、180秒旧边界、缓存隔离、取消/任务归属、token/上下文和同输入OOM有限重试分开验证。故障注入不等于实际设备OOM或声学识别质量验收。宽范围旧测试失败与误指定不存在文件的运行记录保留，不声称全仓green。
+工程回归按文件使用 `scripts/run_isolated_tests.py` / `QT_QPA_PLATFORM=offscreen`；本轮最终固定源码14个文件/selector、114项通过，证据 `tmp/moss-full-context-20261006/fixed-regressions-r2/result.json` 记录前后同一源指纹。新 `test_moss_full_context.py` 17项将完整波形运输、原生标签/重叠、180秒旧边界、缓存隔离、取消/任务归属、token/上下文和同输入OOM有限重试分开验证。故障注入不等于实际设备OOM或声学识别质量验收。宽范围旧测试失败与误指定不存在文件的运行记录保留，不声称全仓green。
 
 真实本地推理用 `scripts/verify_moss_full_context.py --audio <素材> --output <全新tmp目录> --pipeline [--exe <准确EXE>]`；关闭云端校对/AI断句，任务报告、缓存、音频副本、运行环境启动器均隔离在tmp。权重仅只读硬链接复用，小配置复制，既有依赖通过.pth复用，不安装或升级。检查真实worker路径/PID、完整样本指纹、一次generate/结束EOS、原输出/解析/最后时间及各阶段speaker分布；缓存命中必须分别显示本轮0worker/0generate和source_execution。
 

@@ -4,6 +4,8 @@
 
 完整新入口为 `releases/local-moss-full-context-20261006/2ByteASR-final/2ByteASR.exe`，当前根启动器/dist日常保留，不能把独立候选冒称日常已更新。固定源码与完整payload同盘移入该目录，不混旧DLL或仅覆盖worker。0.5.0/local-moss-full-context-20261006，Source 1e652727…4269d/1101，EXE8e29cfb6…a9db1；初次BuildTruth1084raw/583compiled/7inputs/8assets errors0。源码、bundle根及workers目录的 `moss_worker.py` SHA均B2F220BA…54AC，真实冻结调用路径还由推理报告确认。
 
+最终1e652727…源码的完整标准 `build_release.py` 流程成功，无手工续行；114项回归和最终EXE的冷推理、缓存重用、正常窗口、前后BuildTruth均已核验。下段113项与手工续行仅描述保留的中间候选，不是最终产物。
+
 标准快照两次因其他并行工作改变输入被拒绝，原日志保留。固定副本的11项任务文件逐SHA相同，pipeline差异为其他optional-model分支，10个MOSS函数AST相同；固定/二级源码指纹一致，113项回归绑定同一固定输入。嵌套标准流程因已有generated licenses/python目录停止后，保留同环境许可和目录，从已一致的完整源码续行相同spec/PyInstaller flags，未修改产品构建脚本。封存源码无原Git历史，因此构建metadata诚实记git_sha=unknown/dirty=true；原快照git1c3d302a…与恢复原因另在fixed-source-manifest保留，不伪造commit身份。
 
 本轮无Setup、Release或远端发布。真实素材与正常窗口验证进度和最终签收以[交付](../../releases/local-moss-full-context-20261006/README.zh-CN.md)与[计划](../exec-plans/completed/2026-10-06-moss-full-context.md)为准；旧日常仍承接下面既有签收。
