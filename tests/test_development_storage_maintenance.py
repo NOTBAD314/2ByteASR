@@ -6,7 +6,8 @@ import zipfile
 import pytest
 
 from scripts import maintain_development_storage as maintenance
-REAL_REFERENCES=maintenance.referenced_paths
+REAL_REFERENCES=maintenance.historical_references
+STRONG_REFERENCES=maintenance.referenced_paths
 
 
 @pytest.fixture
@@ -195,3 +196,56 @@ def test_current_reference_scan_is_exact_and_skips_copied_release_documents(repo
     assert repository/'releases'/'final'/'candidate' in refs
     assert repository/'tmp'/'launcher.exe' in refs and repository/'tmp' not in refs
     assert repository/'tmp'/'should-not-be-protected' not in refs
+    assert not maintenance.referenced_paths(repository)
+
+
+def frozen_fixture(root):
+    import json
+    folder=root/'releases'/'old'/'2ByteASR';folder.mkdir(parents=True)
+    (folder/'2ByteASR.exe').write_bytes(b'MZtest executable')
+    (folder/'2byteasr_build.json').write_text(json.dumps(dict(source_sha256='a'*64,source_file_count=10,build_channel='verified-test')),'utf8')
+    (folder/'python310.dll').write_bytes(b'python')
+    (folder/'PySide6').mkdir();(folder/'PySide6'/'Qt6Core.dll').write_bytes(b'qt')
+    (folder/'raw_source').mkdir();(folder/'raw_source'/'app.py').write_text('frozen source copy','utf8')
+    return folder
+
+
+def test_verified_old_payload_with_weak_readme_link_can_be_approved(repository):
+    folder=frozen_fixture(repository)
+    (repository/'docs'/'PROJECT_STATE.md').write_text('[old](../releases/old/2ByteASR/2ByteASR.exe)','utf8')
+    rel=str(folder.relative_to(repository))
+    default=maintenance.make_plan(repository,[],scopes=[rel])
+    assert default['entries'][0]['protected']
+    plan=maintenance.make_plan(repository,[],scopes=[rel],generated_bundles=[rel])
+    assert plan['entries'][0]['generated_proof'] and not plan['entries'][0]['protected']
+    assert plan['entries'][0]['historical_reference']
+    assert maintenance.execute(approve(plan),repository)['results'][0]['status']=='removed'
+
+
+def test_bundle_declaration_never_overrides_added_real_project_or_changed_identity(repository):
+    folder=frozen_fixture(repository);rel=str(folder.relative_to(repository))
+    plan=maintenance.make_plan(repository,[],scopes=[rel],generated_bundles=[rel])
+    (folder/'personal.2byteproj').write_bytes(b'real user project')
+    result=maintenance.execute(approve(plan),repository)
+    assert result['results'][0]['status']=='skipped' and (folder/'2ByteASR.exe').exists()
+    (folder/'personal.2byteproj').unlink()
+    (folder/'2ByteASR.exe').write_bytes(b'MZdifferent app')
+    assert maintenance.execute(plan,repository)['results'][0]['status']=='skipped'
+
+
+def test_archive_restore_contract_is_a_strong_reference(repository):
+    folder=repository/'releases'/'local-archives'/'retained';folder.mkdir(parents=True)
+    (folder/'external-release-dependencies.json').write_text('{"path":"releases/old/source.py"}','utf8')
+    assert repository/'releases'/'old'/'source.py' in STRONG_REFERENCES(repository)
+
+
+def test_one_user_config_does_not_protect_all_verified_old_payload(repository):
+    folder=frozen_fixture(repository);rel=str(folder.relative_to(repository))
+    config=folder/'2byteasr_settings.json';config.write_bytes(b'preserve exact user settings')
+    plan=maintenance.make_plan(repository,[],scopes=[rel],generated_bundles=[rel])
+    row=plan['entries'][0]
+    assert not row['protected'] and row['retained_asset_paths']==[str(config.relative_to(repository))]
+    result=maintenance.execute(approve(plan),repository)['results'][0]
+    assert result['status']=='generated_payload_removed_assets_retained'
+    assert config.read_bytes()==b'preserve exact user settings'
+    assert not (folder/'2ByteASR.exe').exists()
