@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, QTimer
+from dataclasses import asdict, dataclass
+import hashlib
+import json
+import copy
+
+from PySide6.QtCore import Qt, QTimer, QThread, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -47,6 +52,74 @@ from .studio_text_tools import (
 from .i18n import bind_text
 
 from .i18n import tr
+
+
+@dataclass(frozen=True)
+class PreviewBinding:
+    project: object
+    project_id: str
+    revision: int
+    fingerprint: str
+    document_fingerprint: str
+
+    @staticmethod
+    def _document_fingerprint(project):
+        # asdict reads persisted edit data without to_dict's validate/persist
+        # side effects. Runtime selection/render caches are not dataclass
+        # fields; the following known bookmarks are view state only.
+        payload = asdict(project)
+        payload.pop('updated_at', None)
+        state = payload.get('studio_state', {})
+        for key in ('review_risks', 'last_selected_cue', 'playhead_ms', 'zoom',
+                'scroll_ms', 'bilingual_mode', 'follow_playhead',
+                'timeline_snap_enabled', 'timeline_tool',
+                'timeline_track_heights', 'layout'):
+            state.pop(key, None)
+        return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+            sort_keys=True).encode('utf8')).hexdigest()
+
+    @staticmethod
+    def _fingerprint(project):
+        rows = [(c.id, c.text, c.start_ms, c.end_ms, c.speaker_id) for c in project.cues]
+        # Ordinary previews retain their existing object/revision/text fence;
+        # relinking/replacing source media also invalidates pending decisions.
+        media = (project.media.path, project.media.fingerprint,
+                 [(a.asset_id,a.canonical_source,getattr(a,'fingerprint',''))
+                  for a in project.media_pool])
+        return hashlib.sha256(json.dumps((media,rows), ensure_ascii=False).encode('utf8')).hexdigest()
+
+    @classmethod
+    def capture(cls, project):
+        from .studio_runtime_state import state_for
+        return cls(project, project.project_id, state_for(project).revision,
+            cls._fingerprint(project), cls._document_fingerprint(project))
+
+    def matches(self, project):
+        from .studio_runtime_state import state_for
+        return (project is self.project and project.project_id == self.project_id
+                and state_for(project).revision == self.revision
+                and self._fingerprint(project) == self.fingerprint
+                and self._document_fingerprint(project) == self.document_fingerprint)
+
+
+class _GlossaryReviewThread(QThread):
+    ready = Signal(object)
+    failed = Signal(str)
+
+    def __init__(self, project, cue_ids, snapshot, settings, parent):
+        super().__init__(parent)
+        from .service import CancellationToken
+        self.token = CancellationToken()
+        self.inputs = (project, cue_ids, snapshot, settings)
+
+    def run(self):
+        try:
+            from .service import preview_glossary_correction
+            result = preview_glossary_correction(*self.inputs, cancel_token=self.token)
+            self.token.raise_if_cancelled()
+            self.ready.emit(result)
+        except Exception as exc:
+            self.failed.emit(str(exc))
 
 
 def _locked_ids(page) -> list[str]:
@@ -153,8 +226,13 @@ def apply_occurrences(
     *,
     title: str,
     learn_pair: tuple[str, str] | None = None,
+    binding: PreviewBinding | None = None,
+    glossary_ids=None,
+    review_receipt=None,
 ) -> tuple[int, int]:
     if page.session.project is None or not hits:
+        return 0, 0
+    if binding is not None and not binding.matches(page.session.project):
         return 0, 0
     values = values_from_occurrences(page.session.project, hits)
     if not values:
@@ -175,6 +253,8 @@ def apply_occurrences(
             else None
         ),
         learning_meta=learning_meta,
+        glossary_ids=glossary_ids,
+        review_receipt=review_receipt,
     ))
     return len(hits), len(values)
 
@@ -190,6 +270,13 @@ class FindReplaceDialog(QDialog):
         self.setMinimumSize(680, 540)
         self.resize(800, 640)
         self._preview_hits: list[TextOccurrence] = []
+        self._preview_binding = None
+        self._preview_library_ids = None
+        self._preview_snapshot_digest = None
+        self._glossary_review_receipt = None
+        self._glossary_review_worker = None
+        self._review_close_pending = False
+        self._review_generation = 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(12, 10, 12, 10)
         layout.setSpacing(8)
@@ -201,6 +288,7 @@ class FindReplaceDialog(QDialog):
         self.tabs.addTab(self._find_tab(), "查找 / 替换")
         self.tabs.addTab(self._tidy_tab(), "文本整理")
         self.tabs.addTab(self._ai_tab(), "AI 清理")
+        self.tabs.addTab(self._terms_tab(), "应用术语库")
         layout.addWidget(self.tabs, 0)
 
         results = QFrame()
@@ -264,7 +352,7 @@ class FindReplaceDialog(QDialog):
         combo.addItem("全工程", SCOPE_ALL)
         combo.setCurrentIndex(combo.findData(SCOPE_ALL))
         selected_count = len(self._page.selected_cue_ids()) if self._page is not None else 0
-        if selected_count < 2:
+        if selected_count < 1:
             combo.model().item(combo.findData(SCOPE_SELECTED)).setEnabled(False)
         return combo
 
@@ -311,6 +399,9 @@ class FindReplaceDialog(QDialog):
             box.toggled.connect(self._queue_live_search)
             options.addWidget(box, index // 3, index % 3)
         layout.addLayout(options)
+        self.project_entity_box = QCheckBox(tr('记录为本工程已确认实体'))
+        bind_text(self.project_entity_box, '确认只用于本素材；其它出现位置仍需逐项预览，不写入全局词库。', property='toolTip')
+        layout.addWidget(self.project_entity_box)
         return tab
 
     def _tidy_tab(self) -> QWidget:
@@ -391,14 +482,89 @@ class FindReplaceDialog(QDialog):
 
     def _current_scope(self) -> str:
         tab = self.tabs.currentIndex()
-        combo = self.scope_combo if tab == 0 else (self.tidy_scope if tab == 1 else self.ai_scope)
+        combo = (self.scope_combo, self.tidy_scope, self.ai_scope, self.terms_scope)[tab]
         return str(combo.currentData() or SCOPE_ALL)
 
-    def _fill_preview(self, hits: list[TextOccurrence]) -> None:
+    def _terms_tab(self):
+        tab = QWidget()
+        layout = QVBoxLayout(tab)
+        note = QLabel("使用当前工程词库；预览后可取消个别修改，确认后可一次撤销。")
+        note.setWordWrap(True)
+        layout.addWidget(note)
+        self.terms_scope = self._scope_box()
+        self.terms_scope.setCurrentIndex(self.terms_scope.findData(SCOPE_ALL))
+        layout.addWidget(self.terms_scope)
+        self.terms_libraries = QListWidget()
+        self.terms_libraries.setMaximumHeight(100)
+        project = self._page.session.project
+        if project:
+            import subtitle_core as legacy
+            catalog = getattr(legacy, 'glossary_catalog', lambda: [])()
+            for row in catalog:
+                identity, display = row['id'], row['name']
+                item = QListWidgetItem(display)
+                item.setData(Qt.UserRole, identity)
+                item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked if identity in project.glossary_ids else Qt.Unchecked)
+                self.terms_libraries.addItem(item)
+        if not self.terms_libraries.count():
+            note.setText("尚无词库。请先在术语库中建立规范词或已确认纠错。")
+        elif project and not project.glossary_ids:
+            note.setText("当前工程尚未启用词库。勾选词库并预览，确认应用后保存到本工程。")
+        layout.addWidget(self.terms_libraries)
+        self.terms_ai_button = QPushButton("按当前词库生成 AI 校对预览")
+        self.terms_ai_button.setToolTip("复用原始转写，以当前所选词库和已配置校对模型生成差异；确认后应用，可一次撤销。")
+        self.terms_ai_button.clicked.connect(self._do_terms_ai_preview)
+        layout.addWidget(self.terms_ai_button)
+        self.project_entities_button = QPushButton(tr('复核本工程已确认实体'))
+        self.project_entities_button.clicked.connect(self._do_project_entities_preview)
+        layout.addWidget(self.project_entities_button)
+        self.terms_libraries.itemChanged.connect(self._invalidate_term_preview)
+        self.terms_scope.currentIndexChanged.connect(self._invalidate_term_preview)
+        return tab
+
+    def _invalidate_term_preview(self, *_args):
+        self._review_generation += 1
+        self._preview_binding = None
+        self._preview_hits = []
+        self._preview_library_ids = None
+        self._preview_snapshot_digest = None
+        self._glossary_review_receipt = None
+        if hasattr(self, 'preview'):
+            self.preview.clear()
+            self.status_label.setText("词库或范围已改变，请重新预览。")
+
+    def _do_project_entities_preview(self):
+        from .project_entity_confirmations import confirmed_entity_occurrences
+        project = self._page.session.project
+        if project is None:
+            return
+        self._preview_snapshot_digest = None
+        self._preview_library_ids = tuple(project.glossary_ids)
+        self._glossary_review_receipt = {'kind': 'project_entity_confirmation_review',
+            'source': 'user_confirmed', 'media_fingerprint': project.media.fingerprint,
+            'audio_verified_by_model': False}
+        cue_ids = set(_scope_cue_ids(self._page,self._current_scope()))
+        conflicts = []
+        hits = confirmed_entity_occurrences(project, locked_ids=_locked_ids(self._page),diagnostics=conflicts)
+        self._fill_preview([h for h in hits if h.cue_id in cue_ids],
+            PreviewBinding.capture(project))
+        if conflicts:
+            bind_text(self.status_label, '同一实体有不同确认写法，已跳过：{aliases}。请逐条确认。', aliases='、'.join(conflicts))
+
+    def _fill_preview(self, hits: list[TextOccurrence], binding=None) -> None:
         self._preview_hits = list(hits)
+        self._preview_binding = binding or PreviewBinding.capture(self._page.session.project)
         self.preview.clear()
         for hit in hits:
             item = QListWidgetItem(format_preview_row(hit))
+            if self.tabs.currentIndex() == 3:
+                cue = next((c for c in self._page.session.project.cues if c.id == hit.cue_id), None)
+                if cue is not None:
+                    changed = cue.text[:hit.span[0]] + hit.replacement + cue.text[hit.span[1]:]
+                    reason = {'case_normalization':'大小写规范化','confirmed_alias':'已确认别名/纠错',
+                              'user_confirmed':'用户确认（本工程）'}.get(hit.reason, hit.reason)
+                    item.setText(f"{cue.text} → {changed}\n命中：{hit.original} → {hit.replacement} · {reason}")
             item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             item.setCheckState(Qt.CheckState.Checked)
             item.setData(Qt.ItemDataRole.UserRole, hit.cue_id)
@@ -413,7 +579,23 @@ class FindReplaceDialog(QDialog):
     def _preview_item_clicked(self, item: QListWidgetItem) -> None:
         cue_id = str(item.data(Qt.ItemDataRole.UserRole) or "")
         if cue_id and self._page is not None:
+            binding = self._preview_binding
+            project = self._page.session.project
+            was_current = binding is not None and binding.matches(project)
             self._page.select_cue(cue_id)
+            if not was_current or self._page.session.project is not project:
+                return
+            from .studio_runtime_state import DirtyDomain, state_for
+            runtime = state_for(project)
+            deltas = [delta for delta in runtime.delta_history if delta.revision > binding.revision]
+            navigation = DirtyDomain.CUE_SELECTION | DirtyDomain.TIMELINE_PIXELS | DirtyDomain.TRANSFORM
+            # The TRANSFORM flag retires selection handles here. It never
+            # permits a manual transform: every editable field must match.
+            if (len(deltas) == runtime.revision - binding.revision
+                    and all(delta.action_id == 'select_cue' and not delta.dirty & ~navigation for delta in deltas)
+                    and PreviewBinding._document_fingerprint(project) == binding.document_fingerprint
+                    and PreviewBinding._fingerprint(project) == binding.fingerprint):
+                self._preview_binding = PreviewBinding.capture(project)
 
     def _checked_hits(self) -> list[TextOccurrence]:
         hits = []
@@ -439,10 +621,21 @@ class FindReplaceDialog(QDialog):
             self._do_preview()
 
     def _tab_changed(self, index: int) -> None:
+        self._review_generation += 1
+        self._preview_hits = []
+        self._preview_binding = None
+        self.preview.clear()
+        self._preview_library_ids = None
+        self._preview_snapshot_digest = None
+        self._glossary_review_receipt = None
         if index == 0:
             self._queue_live_search()
 
     def _refresh_status(self, *_args) -> None:
+        if self._glossary_review_worker is not None and self._glossary_review_worker.isRunning():
+            self.next_button.setEnabled(False)
+            self.all_button.setEnabled(False)
+            return
         needle = self.find_edit.text()
         enabled = bool(needle) and self._page.session.project is not None
         self.next_button.setEnabled(enabled)
@@ -475,9 +668,17 @@ class FindReplaceDialog(QDialog):
         project = self._page.session.project
         if project is None:
             return
+        self._preview_snapshot_digest = None
+        self._glossary_review_receipt = None
         tab = self.tabs.currentIndex()
+        if tab == 3 or (tab == 1 and self.glossary_box.isChecked()):
+            prepare = getattr(self._page.window(), '_prepare_glossary_for_task', None)
+            if callable(prepare) and not prepare():
+                self.status_label.setText('词库输入尚未提交，请先保存或放弃输入后重试。')
+                return
         cue_ids = _scope_cue_ids(self._page, self._current_scope())
         locked = _locked_ids(self._page)
+        binding = PreviewBinding.capture(project)
         if tab == 0:
             if not self.find_edit.text().strip():
                 self._fill_preview([])
@@ -500,11 +701,40 @@ class FindReplaceDialog(QDialog):
                 skip_locked=True, locked_ids=locked,
             )
             if self.glossary_box.isChecked():
-                hits.extend(glossary_occurrences(project, cue_ids, locked_ids=locked))
-        else:
+                from .terminology import TermResolver, snapshot_glossaries
+                import subtitle_core as legacy
+                snapshot = snapshot_glossaries(legacy, project.glossary_ids)
+                resolver = TermResolver(snapshot)
+                from .content_scene import resolve_content_scene
+                from types import SimpleNamespace
+                scene = resolve_content_scene(SimpleNamespace(enable_domain_terms=bool(snapshot.libraries),
+                    glossary_snapshot=snapshot, game_name=''), snapshot)
+                tidied = {hit.cue_id: hit.replacement for hit in hits}
+                hits = [TextOccurrence(cue.id, cue.start_ms, cue.text, cleaned,
+                                       (0,len(cue.text)), reason='文本整理与术语规范化')
+                        for cue in project.cues if cue.id in cue_ids and cue.id not in locked
+                        for cleaned in [resolver.resolve(tidied.get(cue.id,cue.text), scene=scene).text]
+                        if cleaned != cue.text]
+        elif tab == 2:
             bind_text(self.status_label, '请使用「生成 AI 预览」')
             return
-        self._fill_preview(hits)
+        else:
+            from .terminology import snapshot_glossaries
+            import subtitle_core as legacy
+            identities = [str(self.terms_libraries.item(i).data(Qt.UserRole))
+                          for i in range(self.terms_libraries.count())
+                          if self.terms_libraries.item(i).checkState() == Qt.Checked]
+            self._preview_library_ids = tuple(identities)
+            snapshot = snapshot_glossaries(legacy, identities)
+            self._preview_snapshot_digest = snapshot.digest
+            hits = glossary_occurrences(project, cue_ids, glossary_ids=identities, locked_ids=locked, snapshot=snapshot)
+        self._fill_preview(hits, binding)
+        if tab == 3:
+            summary = snapshot.summary()
+            warning = ('；冲突映射已跳过，请在词库中处理' if summary['conflicts'] else
+                       '；所选词库无已确认有效词' if not summary['effective_terms'] else
+                       '；范围内无可执行替换（规范词可能已正确，未确认错词不会强制修改）' if not hits else '')
+            self.status_label.setText(f"有效 {summary['effective_terms']} 个规范词 · 命中 {len(hits)} 处 · 修改 {len({h.cue_id for h in hits})} 条字幕{warning}")
 
     def _do_replace_next(self) -> None:
         needle = self.find_edit.text()
@@ -523,33 +753,128 @@ class FindReplaceDialog(QDialog):
         self._do_apply_preview()
 
     def _do_apply_preview(self) -> None:
+        if self._preview_binding is None or not self._preview_binding.matches(self._page.session.project):
+            self.status_label.setText("工程或文字已改变，请重新预览；本次没有修改字幕。")
+            return
+        if self._preview_snapshot_digest is not None:
+            from .terminology import snapshot_glossaries
+            import subtitle_core as legacy
+            if snapshot_glossaries(legacy, self._preview_library_ids or ()).digest != self._preview_snapshot_digest:
+                self.status_label.setText("词库已更新，请按当前词库重新生成预览；本次没有修改字幕。")
+                return
         hits = self._checked_hits()
         if not hits:
             bind_text(self.status_label, '没有可应用的预览')
             return
         learn_pair = None
+        entity_receipt = None
         if self.tabs.currentIndex() == 0 and not self.regex_box.isChecked():
             # Only the plain find & replace tab is manual term evidence;
             # regex patterns, tidy rules and AI cleanup are not corrections.
             needle = self.find_edit.text().strip()
             replacement = self.replace_edit.text().strip()
             if needle and replacement:
-                learn_pair = (needle, replacement)
+                if self.project_entity_box.isChecked():
+                    from .project_entity_confirmations import confirmation_receipt
+                    entity_receipt = confirmation_receipt(self._page.session.project,
+                        needle, replacement, {h.cue_id for h in hits})
+                else:
+                    learn_pair = (needle, replacement)
         total, cue_count = apply_occurrences(
             self._page, hits,
             title=self.find_edit.text() or "字幕文本工具",
             learn_pair=learn_pair,
+            binding=self._preview_binding,
+            glossary_ids=(self._page.session.project.glossary_ids if entity_receipt else
+                self._preview_library_ids if self.tabs.currentIndex() == 3 else None),
+            review_receipt=entity_receipt or (self._glossary_review_receipt if self.tabs.currentIndex() == 3 else None),
         )
         if total:
             self._page._show_studio_hint(tr('已替换 {value0} 处，涉及 {value1} 条字幕（可 Ctrl+Z 一次撤销）', value0=total, value1=cue_count))
         self._do_preview()
         self._refresh_status()
 
+    def _do_terms_ai_preview(self) -> None:
+        if self._glossary_review_worker is not None and self._glossary_review_worker.isRunning():
+            return
+        prepare = getattr(self._page.window(), '_prepare_glossary_for_task', None)
+        if callable(prepare) and not prepare():
+            self.status_label.setText('词库输入尚未提交，请先保存或放弃输入后重试。')
+            return
+        project = self._page.session.project
+        if project is None:
+            return
+        from .terminology import snapshot_glossaries
+        import subtitle_core as legacy
+        identities = tuple(str(self.terms_libraries.item(i).data(Qt.UserRole))
+            for i in range(self.terms_libraries.count())
+            if self.terms_libraries.item(i).checkState() == Qt.Checked)
+        snapshot = snapshot_glossaries(legacy, identities)
+        if not snapshot.canonical_terms:
+            self.status_label.setText("请先选择有已确认规范词的词库。")
+            return
+        binding = PreviewBinding.capture(project)
+        generation = self._review_generation
+        settings = copy.deepcopy(legacy.RUNTIME_SETTINGS)
+        from .studio_project import SubtitleProject
+        copied = SubtitleProject.from_dict(copy.deepcopy(project.to_dict()))
+        cue_ids = _scope_cue_ids(self._page, str(self.terms_scope.currentData() or SCOPE_ALL))
+        self._preview_hits = []
+        self._preview_binding = None
+        self._preview_snapshot_digest = None
+        self._glossary_review_receipt = None
+        self.preview.clear()
+        self.terms_ai_button.setEnabled(False)
+        self.all_button.setEnabled(False)
+        self.status_label.setText("正在按当前词库校对已有转写，完成后显示差异…")
+        worker = _GlossaryReviewThread(copied, cue_ids, snapshot, settings, self)
+        self._glossary_review_worker = worker
+
+        def ready(result):
+            if self._review_close_pending:
+                return
+            if generation != self._review_generation or not binding.matches(self._page.session.project):
+                self.status_label.setText("工程、文字或选择已改变，本次校对结果未应用；请重新预览。")
+                return
+            self._fill_preview(list(result.hits), binding)
+            self._preview_library_ids = identities
+            self._preview_snapshot_digest = snapshot.digest
+            self._glossary_review_receipt = result.receipt
+            summary = result.receipt
+            self.status_label.setText(f"本地名称规范化 {summary.get('local_normalization_count', 0)} 处 · AI 返回 {summary['successful_cues']} 条 · 回退 {summary['fallback_cues']} 条 · 建议修改 {len(result.hits)} 条；未核验原音，请逐项确认。")
+
+        def failed(message):
+            if not self._review_close_pending:
+                self.status_label.setText("当前词库校对未完成：" + message)
+
+        def finished():
+            self.terms_ai_button.setEnabled(True)
+            self.all_button.setEnabled(True)
+            self._glossary_review_worker = None
+            worker.deleteLater()
+            if self._review_close_pending:
+                super(FindReplaceDialog,self).reject()
+
+        worker.ready.connect(ready)
+        worker.failed.connect(failed)
+        worker.finished.connect(finished)
+        worker.start()
+
+    def reject(self) -> None:
+        worker = self._glossary_review_worker
+        if worker is not None and worker.isRunning():
+            self._review_close_pending = True
+            worker.token.cancel()
+            self.status_label.setText("正在取消校对，请稍候…")
+            return
+        super().reject()
+
     def _do_ai_preview(self) -> None:
         project = self._page.session.project
         if project is None:
             return
         options = [key for key, box in self.ai_option_boxes.items() if box.isChecked()]
+        binding = PreviewBinding.capture(project)
         bind_text(self.status_label, '正在调用已配置的 AI…')
         try:
             hits = request_text_cleanup(
@@ -560,7 +885,7 @@ class FindReplaceDialog(QDialog):
         except Exception as exc:
             bind_text(self.status_label, 'AI 清理无法调用：{exc}', exc=exc)
             return
-        self._fill_preview(hits)
+        self._fill_preview(hits, binding)
 
     def _accept_selected(self) -> None:
         item = self.preview.currentItem()
