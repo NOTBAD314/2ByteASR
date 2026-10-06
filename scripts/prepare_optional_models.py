@@ -10,7 +10,7 @@ import sys
 import time
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT))
+sys.path.append(str(ROOT))
 
 def phase(name,**values):
     print('[2BYTEASR_PHASE] '+json.dumps(dict(phase=name,**values)),flush=True)
@@ -33,13 +33,13 @@ def main():
         print(DIARIZEN_NOTICE,flush=True)
         if not consented(ROOT) and not args.accept_diarizen_license:raise RuntimeError('DiariZen license confirmation required; no download started')
     from twobyteasr.repository_download import download_model
-    models=Path(args.models_root or paths.model_root)
+    models=Path(args.models_root or paths.model_root).resolve()
     for model_key in (key,*spec.get('dependencies',())):
         value=component(model_key,ROOT);destination=models/Path(value['path']).name
         phase('downloading',model=model_key,revision=value['revision'],expected_bytes=value['expected_bytes'])
         download_model(model_key=model_key,spec=value,destination=destination,mode=args.source,staging_root=models/'.downloads')
     if args.download_only:return
-    role=spec['runtime_environment'];runtime_root=Path(args.runtime_root or stable_runtime_root(role))
+    role=spec['runtime_environment'];runtime_root=Path(args.runtime_root or stable_runtime_root(role)).resolve()
     python=runtime_python_path(runtime_root);uv=os.environ.get('TWOBYTEASR_OPTIONAL_UV') or shutil.which('uv')
     if not uv:
         contract=json.loads((ROOT/'dependencies.lock.json').read_text('utf8'))
@@ -89,8 +89,10 @@ def main():
             process=run_hidden_subprocess(command,purpose='optional model offline verification',env=env,stdout=stream,stderr=subprocess.STDOUT)
         value.update(elapsed_seconds=time.perf_counter()-started,worker_returncode=process.returncode,log=str(log),output=str(output),
             status='PASS' if process.returncode==0 and output.is_file() else 'FAIL',inference_success=process.returncode==0 and output.is_file())
+        failure=output.with_suffix('.failure.json')
+        if failure.is_file():value.update(json.loads(failure.read_text('utf8')))
     temporary=receipt.with_suffix('.tmp');temporary.write_text(json.dumps(value,indent=2),'utf8');os.replace(temporary,receipt)
-    if value['status']=='FAIL':raise RuntimeError('Offline worker failed; see '+str(value['log']))
+    if value['status'] in ('FAIL','BLOCKED'):raise RuntimeError('Offline worker '+value['status']+'; see '+str(value['log']))
     phase('completed',model=key,inference_success=value['inference_success'])
 
 if __name__=='__main__':main()

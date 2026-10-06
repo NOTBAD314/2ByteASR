@@ -106,7 +106,7 @@ def license_details(root=None):
     meta=metadata(root); lines=[]
     from .settings import load_runtime_settings
     from .speaker_strategy import resolve
-    settings=load_runtime_settings()
+    settings=load_runtime_settings()[0]
     for key,spec in meta['components'].items():
         lines.extend([spec['repository'], 'Author: '+spec.get('author',''), 'revision: '+spec['revision'],
             'Code: '+spec['code_license']+'; weights: '+spec['weights_license'],

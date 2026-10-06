@@ -25,6 +25,7 @@ def diarizen(args,spec,root,audio,rate):
     import torch
     import torchaudio
     import soundfile as sf
+    if args.device=='cuda' and not torch.cuda.is_available():raise RuntimeError('CUDA unavailable; DiariZen CPU execution unverified')
     from unittest.mock import patch
     source=root/'third_party/DiariZen'
     sys.path.insert(0,str(source))
@@ -54,6 +55,7 @@ def diarizen(args,spec,root,audio,rate):
     with patch('torch.load',trusted_load):
         embedding=Model.from_pretrained(str(embedding_dir/'pytorch_model.bin'))
         pipeline=DiariZenPipeline(model_dir,embedding,rttm_out_dir=str(Path(args.output).parent))
+        pipeline.to(torch.device(args.device))
     event('loaded',model=args.model_key,embedding_revision=args.manifest['components']['diarizen_embedding']['revision'])
     wav=Path(args.audio).with_suffix('.diarizen.wav');sf.write(wav,audio,rate,subtype='FLOAT')
     try:
@@ -90,8 +92,20 @@ def vibevoice(args,spec,root,audio,rate):
         free,total=torch.cuda.mem_get_info(); resources=dict(free_vram_bytes=free,total_vram_bytes=total)
         # This is a lower bound based on downloaded BF16 tensor files, not a
         # made-up hardware promise. Activations/KV cache still need headroom.
-        weights=sum(value['size'] for name,value in spec['integrity_provenance']['files'].items() if name.endswith('.safetensors'))
-        if free<weights:raise RuntimeError(f'Insufficient free VRAM even for weight lower bound: free={free}; weights={weights}')
+        weights=0
+        for name in spec['integrity_provenance']['files']:
+            if not name.endswith('.safetensors'):continue
+            with (folder/name).open('rb') as stream:
+                header=json.loads(stream.read(int.from_bytes(stream.read(8),'little')))
+            for tensor_name,tensor in header.items():
+                if tensor_name=='__metadata__':continue
+                if tensor['dtype'] in ('F64','F32','F16','BF16'):
+                    import math
+                    weights+=math.prod(tensor['shape'])*2
+                else:weights+=tensor['data_offsets'][1]-tensor['data_offsets'][0]
+        resources['bf16_tensor_lower_bound_bytes']=weights
+        args.resource_details=resources
+        if free<weights:raise RuntimeError(f'Insufficient free VRAM even for BF16 tensor lower bound: free={free}; weights={weights}')
     event('loading',model=args.model_key,**resources)
     model=VibeVoiceASRForConditionalGeneration.from_pretrained(str(folder),local_files_only=True,
         dtype=torch.bfloat16 if device=='cuda' else torch.float32,attn_implementation='sdpa').to(device).eval()
@@ -101,6 +115,7 @@ def vibevoice(args,spec,root,audio,rate):
         for index,total,text in model.streaming_generate(audio_tensor=torch.from_numpy(audio),tokenizer=processor.tokenizer,
                 chunk_duration=chunk,text_audio_delay=delay,sample_rate=target,max_new_tokens_per_chunk=256,
                 temperature=0.0,context_info=args.context_info or None):
+            if int(index)!=len(chunks):raise RuntimeError('Native streaming chunk sequence is incomplete')
             chunks.append(dict(index=int(index),total=int(total),text=str(text),state='confirmed_chunk'))
             event('confirmed_chunk',model=args.model_key,index=int(index),total=int(total))
     if not chunks or len(chunks)!=chunks[-1]['total']:raise RuntimeError('Incomplete native streaming session')
@@ -118,7 +133,7 @@ def main():
     args=parser.parse_args()
     root=Path(__file__).resolve().parent
     if root.name=='workers':root=root.parent
-    sys.path.insert(0,str(root))
+    sys.path.append(str(root))
     for key in ('HF_HUB_OFFLINE','TRANSFORMERS_OFFLINE','HF_DATASETS_OFFLINE'):os.environ[key]='1'
     # A network request in model inference is an error, not an installation.
     import socket
@@ -135,13 +150,24 @@ def main():
     audio=np.load(args.audio,allow_pickle=False);rate=16000
     if audio.ndim!=1 or not len(audio) or not np.isfinite(audio).all():raise ValueError('Expected finite mono task PCM')
     started=time.perf_counter();event('loading',model=args.model_key,revision=spec['revision'])
-    result=(diarizen if args.model_key=='diarizen' else vibevoice)(args,spec,root,audio,rate)
+    import psutil,shutil
+    memory=psutil.virtual_memory();disk=shutil.disk_usage(Path(args.output).parent)
+    host_resources=dict(free_ram_bytes=memory.available,total_ram_bytes=memory.total,free_disk_bytes=disk.free)
+    try:
+        result=(diarizen if args.model_key=='diarizen' else vibevoice)(args,spec,root,audio,rate)
+    except Exception as exc:
+        failure=dict(model_key=args.model_key,revision=spec['revision'],error=f'{type(exc).__name__}: {exc}',
+            resources=getattr(args,'resource_details',{}),download_success=True,environment_success=True,
+            inference_success=False,status='BLOCKED' if 'Insufficient free VRAM' in str(exc) else 'FAIL',network_disabled=True)
+        Path(args.output).with_suffix('.failure.json').write_text(json.dumps(failure,indent=2),'utf8')
+        raise
     result.update(model_key=args.model_key,revision=spec['revision'],elapsed_seconds=time.perf_counter()-started,
         input_audio_sha256=hashlib.sha256(audio.tobytes()).hexdigest(),input_samples=len(audio),input_sample_rate=rate,
         weights_license=spec['weights_license'],application_sessions=1,network_disabled=True)
     import importlib.metadata
     result['runtime_versions']={name:importlib.metadata.version(name) for name in ('torch','torchaudio','numpy')}
     result['code_revision']=provenance['revision']
+    result.setdefault('resources',{}).update(host_resources,process_rss_bytes=psutil.Process().memory_info().rss)
     output=Path(args.output);temporary=output.with_suffix('.tmp');temporary.write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8');os.replace(temporary,output)
     event('completed',model=args.model_key)
 

@@ -23,6 +23,10 @@ def main(spec_path):
     settings['models'].update(primary_asr_backend=spec['model_key'],speaker_source=spec.get('speaker_source','native'),
         firered_asr_backend='local',qwen_asr_backend='off')
     legacy.adopt_profile_runtime_settings(settings)
+    if spec.get('mode')=='ui':
+        import moss_firered_pipeline as pipeline
+        from .optional_models_headed_audit import run
+        return run(spec,output,legacy,pipeline)
     legacy.CACHE_ROOT=cache.CACHE_ROOT=str(output/'cache');reporting.REPORT_ROOT=output/'reports'
     media=Path(spec['audio']).resolve()
     if not media.is_relative_to(output):raise ValueError('Normal export requires an owned media copy')

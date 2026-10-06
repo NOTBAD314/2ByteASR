@@ -138,6 +138,9 @@ def test_about_uses_retained_license_text_and_original_documents(qtbot,monkeypat
     assert 'CC-BY-NC-4.0' in dialog.findChild(QLabel,'thirdPartyModelLicenseLabel').text()
     assert any('可选模型许可' in b.text() for b in dialog.findChildren(QPushButton))
     assert (ROOT/'licenses/optional-models/diarizen/UPSTREAM_README.md').read_bytes()==(ROOT/'third_party/DiariZen/README.md').read_bytes()
+    from twobyteasr.optional_models import license_details
+    details=license_details(ROOT)
+    assert '60d858b518b4e19d404af3737f848fc185b30177' in details and 'CC-BY-NC-4.0' in details
 
 def test_license_cancel_writes_no_consent(qtbot,monkeypatch,tmp_path):
     from twobyteasr import optional_models as models
@@ -156,3 +159,52 @@ def test_license_confirmation_bound_to_revision_and_repeat_quiet(qtbot,monkeypat
     assert models.confirm_license(None,ROOT) and models.confirm_license(None,ROOT)
     assert len(calls)==1
     assert json.loads((tmp_path/'consent.json').read_text('utf8'))['model']['revision']==models.component('diarizen',ROOT)['revision']
+
+def test_unaligned_streaming_finalization_retains_long_text_and_native_bounds():
+    from types import SimpleNamespace
+    from twobyteasr.optional_timing import finalize_streaming
+    from twobyteasr.models import SpeechSegment,SubtitleCue
+    segment=SpeechSegment(1,0,2.933333,'这是一条超过旧断句显示长度限制但没有可靠字级对齐的完整流式文字',0,[],speaker='S_UNKNOWN',primary_source='vibevoice_1_5b')
+    reviews=[];events=[]
+    legacy=SimpleNamespace(SubtitleCue=SubtitleCue,add_review_item=lambda *a,**kw:reviews.append(a),record_run_event=lambda *a,**kw:events.append((a,kw)))
+    def forbidden(*a):raise AssertionError('Unaligned chunk reached a word-time repair')
+    cues=finalize_streaming([SubtitleCue(1,0,2.933333,segment.text,speaker=segment.speaker)], [segment],[],[],3,30,legacy,forbidden)
+    assert len(cues)==1 and cues[0].text==segment.text and cues[0].end==2.933333
+    assert cues[0].timing_locked and reviews and events[-1][1]['uniform_timestamps_created'] is False
+
+def test_streaming_term_context_keeps_case_digits_and_task_identity(monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr import optional_model_process as bridge,runtime,terminology,cache
+    context=SimpleNamespace(job_id='frozen-job',media_identity={})
+    monkeypatch.setattr(runtime,'get_runtime_context',lambda:context)
+    monkeypatch.setattr(terminology,'runtime_snapshot',lambda:SimpleNamespace(canonical_terms=('Sable7Alias','B650','RTX5070Ti')))
+    seen={}
+    def worker(key,audio,**kwargs):
+        seen.update(key=key,**kwargs)
+        return dict(results=[],revision='pinned',weights_license='MIT',session_complete=True,input_audio_sha256='real-input-test')
+    monkeypatch.setattr(bridge,'run_optional',worker)
+    monkeypatch.setattr(cache,'record_run_event',lambda *a,**kw:None)
+    assert bridge.transcribe('vibevoice_7b',[])==[]
+    assert seen==dict(key='vibevoice_7b',context_info='Sable7Alias, B650, RTX5070Ti',task_id='frozen-job')
+    assert 'vibevoice_7b' in context.media_identity['optional_models']
+
+def test_pending_version_action_chooses_sample_before_preparation(qtbot,monkeypatch,tmp_path):
+    from types import SimpleNamespace
+    from PySide6.QtWidgets import QFileDialog
+    from twobyteasr import optional_models
+    from twobyteasr.model_workshop import ModelWorkshopPage
+    monkeypatch.setattr(optional_models,'readiness',lambda key:'inference_pending')
+    page=ModelWorkshopPage(ROOT,{'models':{'primary_asr_backend':'moss'}});qtbot.addWidget(page)
+    page._view_variant('vibevoice','vibevoice_7b')
+    monkeypatch.setattr(QFileDialog,'getOpenFileName',lambda *a,**kw:('owned-sample.wav',''))
+    dialog=SimpleNamespace(download_keys=('vibevoice_7b',));seen=[]
+    monkeypatch.setattr(page,'download_combination',lambda keys,name:seen.append(keys) or dialog)
+    page._perform_action('vibevoice')
+    assert seen==[['vibevoice_7b']] and dialog.verification_sample=='owned-sample.wav'
+
+def test_fixed_vendor_manifest_is_entirely_in_build_fingerprint():
+    from twobyteasr.build_identity import source_snapshot_files
+    paths={p.relative_to(ROOT).as_posix() for p in source_snapshot_files(ROOT)}
+    for vendor in ('DiariZen','VibeVoice'):
+        provenance=json.loads((ROOT/'third_party'/vendor/'UPSTREAM_SOURCE.json').read_text('utf8'))
+        assert all('third_party/'+vendor+'/'+p in paths for p in provenance['files'])
