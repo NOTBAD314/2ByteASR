@@ -149,7 +149,8 @@ def preview_glossary_correction(project, cue_ids, snapshot, settings, *, cancel_
         detail=details.get(segment.segment_id,{})
         review,invalid=recover_review_edits(cue,segment.text,detail,snapshot,scene)
         cue_candidates=[row for row in candidates if any(m.get('cue_id')==segment.segment_id for m in row['matches'])]
-        review.extend(local_review_candidates(cue,cue.text,cue_candidates,scene))
+        review.extend(local_review_candidates(cue,cue.text,cue_candidates,scene,
+            processing_id=segment.segment_id))
         for hit in review:
             if not any(h.cue_id==hit.cue_id and h.span==hit.span and h.replacement==hit.replacement for h in hits):hits.append(hit)
         for suspect in (row for row in suspects if row['cue_id']==segment.segment_id):

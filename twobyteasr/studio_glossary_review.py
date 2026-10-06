@@ -95,12 +95,17 @@ def recover_review_edits(cue, draft, detail, snapshot, scene):
     return output, invalid
 
 
-def local_review_candidates(cue, draft, candidates, scene):
+def local_review_candidates(cue, draft, candidates, scene, *, processing_id):
     """Near matches remain unselected suggestions; semantic rosters stay choices."""
     from .content_scene import alias_context_conflict
     output = []
+    identifier=lambda char:char.isascii() and (char.isalnum() or char=='_')
     for candidate in candidates:
         for match in candidate.get('matches', ()):
+            # Retrieval rows retain matches from the complete processing batch.
+            # Stable project cue IDs are not processing IDs or numeric indexes.
+            if type(match.get('cue_id')) is not int or match['cue_id'] != processing_id:
+                continue
             a,b=match.get('start'),match.get('end')
             if a is None and b is None and match.get('method')=='single_hanzi_weak':
                 import re
@@ -108,9 +113,16 @@ def local_review_candidates(cue, draft, candidates, scene):
                 if len(positions)==1:a,b=positions[0]
             if (match.get('asr_source') != 'text' or match.get('method') not in
                     {'phonetic','spelling','latin_identifier','single_hanzi_weak'}
-                    or type(a) is not int or type(b) is not int):
+                    or type(a) is not int or type(b) is not int
+                    or not 0 <= a < b <= len(draft)):
                 continue
             source,target=draft[a:b],candidate['canonical']
+            heard=match.get('heard')
+            if not isinstance(heard,str) or source.casefold()!=heard.casefold():
+                continue
+            if match['method']=='latin_identifier' and (not all(identifier(char) for char in source)
+                    or a and identifier(draft[a-1]) or b<len(draft) and identifier(draft[b])):
+                continue
             if not source or source == target or alias_context_conflict(draft,source,target,scene=scene,span=(a,b)):
                 continue
             if any(row['canonical'].casefold()==source.casefold() and row['canonical']!=target for row in candidates):

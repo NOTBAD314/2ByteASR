@@ -68,3 +68,11 @@
 - untouched87ba before-r4使用相同Qt先/PrintWindow后顺序仍在05warm整窗抓图单色，旧新版共同取图限制而非新布局因果。新增过宽theme root non-flat门只对三个明确主题更正为诊断；默认五入口中的实际主题bar/range像素、其余默认入口整窗、窄窗/恢复整窗及所有原几何/交互门保持严格。完整原失败、flat PNG与capture_limitations保留，不宣称三个主题整窗视觉已验。
 - before-r5完整观察177门、layout false原样／driver exit0；同条件source-r6 195门/exit0/provider0，正常整窗、窄窗原Qt像素及三主题bar/range均通过且已实际查看。窄窗完整5组有序3行132px，独立范围栏下一行；已知窄窗全局顶栏及播放器可用区域不属于本轮改动。原工程/报告/素材SHA保持。
 - 新严格通用local服务Borlin→BerLIN与动画反例2门，通过真实快照检索、当前正文分层差异、正常revision应用/一次undo/redo及保存重开；不以mockAI或注入occurrence替代本地检索。
+
+### 2026-10-06 冻结实测与额外实际缺陷
+- 第一次完整冻结为 e6b0bf27… / f45cbe2a… /1093。固定源码 BuildTruth 前后1076raw/577compiled/7inputs/8assets errors0。正常权限 toolbar-frozen-r2 195、storage-after-frozen-r2 19、media-relink-frozen-r1 45均通过；默认沙箱 toolbar-r1 早期单实例拒绝 checks0，固定解释器前 storage-r1 缺Qt准备失败，原记录保留。
+- 人类授权 DeepSeek 真实调用已使用1HTTP/200，48唯一cue validated/success48、fallback0/request_errors[]/failed_cues[]。实际已保存r53及5处canonical保持，16个组合/分轨生产导出通过；只有updated_at和3个正常view splitter尺寸变化。模型returned9全部拒绝，4个其他默认未选建议、8个invalid_output及5缺失关联诚实显示，不能称AI质量全过。
+- 独立审阅发现三个CHICHOO local_review建议的真正跨cue span bug：候选行属于当前cue，但其聚合matches仍含其他cue坐标，切出“而且CHIOCH”/“IOCHOO被挡”等并绕过整规范名保护；勾选会真正改错字。本次未勾选故实际正文保持。按明确processing_id逐match过滤及范围/当前heard核实补修，不以默认未选视为安全；需要新冻结最终包，先前e6明确降为被替代验收对象，不对其宣称最终完成。
+- 13秒5000目标实测5766.358kbps（+15.327%）未过原门。完全相同工程/范围/设置用未改87ba回退复现且两个成片逐SHA相同 b7240dd1…，属于既有短片边界而非本轮导出回归。e6完整真实67.653秒工程正常GUI导出95门通过：视频67.666667秒/4060frames（60fps量化）、1920x1080、目标10000→9645.381kbps。实际autumn/CHIOCHOO烧入帧已查看，原设计/时间/素材/原ASR保持，provider0；短片失败不回填成功。
+- 模型175文件/15131368427B元数据与清理前一致；Main/MOSS固定解释器实际离线导入及锁定版本通过，未load大权重/推理/GPU。FireRedLLM登记11B非PE、Nemotron已登记解释器路径缺失，未运行/未修；批准两集合不覆盖这两路径，不宣称所有ASR环境健康。真实settings/报告与探测前后小文件保持。
+- 跨cue修补完成：2个开始clean且=HEAD的product文件16+/3-；新13例修改前6fail/7pass，修补后13pass。8文件77pass/API0且无旧夹具/断言更改。明确processing ID不是稳定cue.id；每个match只用于其当前processing cue，并核heard、边界与完整Latin token。e6全17373文件/1950399155B运行后新增/删改0，固定源码后验BuildTruth errors0；无活动进程后同盘移回精确tmp/superseded-build-r1，0空间释放，不再作为最终入口。补修后唯一最终包正常local0API复验，已有真实云回执保留，不重复48条请求。
