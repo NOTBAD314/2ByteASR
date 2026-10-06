@@ -112,7 +112,7 @@ def review_coverage(receipt, cue_ids):
 class LiveGuard:
     def __init__(self, output):
         from .glossary_live_resources import BorrowedResources, validate_manifest, MANIFEST_ENV
-        from .asr_provider_snapshot import resolve_provider_snapshot, POLISH_PROMPT_VERSION
+        from .asr_provider_snapshot import resolve_provider_snapshot, snapshot_in_settings, POLISH_PROMPT_VERSION
         from .provider_service import ProviderService
         from .ai_providers import CLIProvider
         from .provider_diagnostics import redact_diagnostics
@@ -135,10 +135,17 @@ class LiveGuard:
         guard = self
 
         def submit(service, selected, stage, messages, **options):
-            identity = resolve_provider_snapshot(selected, stage='polish').public_identity()
+            # Production passes the frozen typed identity through
+            # execution_settings(), not a persisted provider profile. Honor
+            # that same marker as endpoint/transport resolution before
+            # considering a legacy settings migration.
+            selected_snapshot = snapshot_in_settings(selected) or resolve_provider_snapshot(selected, stage='polish')
+            identity = selected_snapshot.public_identity()
             if (stage != 'polish' or options.get('_adapter_stage') != 'polished'
                     or options.get('operation_kind') != 'polish'
-                    or any(identity[key] != guard.provider[key] for key in ('provider', 'model', 'transport', 'endpoint_identity'))):
+                    or any(identity[key] != guard.provider[key] for key in (
+                        'provider', 'model', 'transport', 'endpoint_identity',
+                        'profile_id', 'profile_revision', 'fingerprint'))):
                 raise RuntimeError('Only the unchanged configured Studio text-polish role is permitted')
             row = guard.budget.reserve('submit', dict(stage=stage, adapter_stage=options.get('_adapter_stage'),
                 submitted_monotonic=time.monotonic(), provider=identity,
@@ -411,6 +418,9 @@ def start(window, output):
             self.check('ordinary AI button started the actual review thread', dialog._glossary_review_worker is not None)
             self.shot('04-real-review-in-progress', dialog)
             yield lambda: dialog._glossary_review_worker is None
+            # Let the queued completion label and preview paint before the
+            # result screenshot; worker termination alone is not paint truth.
+            yield .2
             receipt = copy.deepcopy(dialog._glossary_review_receipt)
             self.result['actual_status_label'] = dialog.status_label.text()
             self.result['actual_review_receipt'] = receipt

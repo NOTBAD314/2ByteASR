@@ -106,3 +106,105 @@ def test_unassigned_optional_receipt_rows_keep_zero_edit_success_pending():
     assert result['all_cues_received_without_fallback'] and result['proposed_cues'] == 0
     assert result['pending_cue_count'] == 0 and result['pending_quality']
     assert result['unassigned_new_suspect_rows'] == result['invalid_unassigned_new_suspect_rows'] == 1
+
+
+@pytest.fixture
+def actual_submission_guard(tmp_path, monkeypatch):
+    """Real frozen profile and guard; both dispatch delegates are local fakes."""
+    import json
+    import threading
+    from types import SimpleNamespace
+    import subtitle_core  # noqa: F401 - initialize the existing facade first
+    from twobyteasr import cache, glossary_live_resources
+    from twobyteasr.ai_providers import CLIProvider
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot, snapshot_in_settings
+    from twobyteasr.glossary_live_recheck_audit import LiveGuard
+    from twobyteasr.provider_service import ProviderService
+
+    settings = {'models': {'ai_service': 'grok_account'},
+        'switches': {'unified_glm_processing': True}}
+    for stage in ('group', 'polish'):
+        settings['models'].update({f'{stage}_{key}': value for key, value in {
+            'provider': 'grok_oauth', 'transport': 'grok_cli', 'model': 'grok-4.7',
+            'base_url': '', 'protocol': 'openai_compatible_chat'}.items()})
+    settings_path = tmp_path/'settings.json'
+    settings_path.write_text(json.dumps(settings), 'utf8')
+    (tmp_path/'recheck-input.json').write_text(json.dumps(dict(settings=str(settings_path),
+        expected_model='grok-4.7', maximum_requests=2)), 'utf8')
+    monkeypatch.setenv(glossary_live_resources.MANIFEST_ENV, 'fixture-manifest')
+    monkeypatch.setattr(glossary_live_resources, 'validate_manifest', lambda *a: {})
+    monkeypatch.setattr(glossary_live_resources, 'BorrowedResources',
+        lambda *a: SimpleNamespace(restore=lambda: None))
+    monkeypatch.setattr(cache, 'add_run_event_observer', lambda callback: callback)
+    monkeypatch.setattr(cache, 'remove_run_event_observer', lambda observer: None)
+    captures = []
+    adapter = SimpleNamespace(provider_id='grok_oauth', model='grok-4.7',
+        last_invocation_trace={'terminal_status': 'success', 'offline_fake': True})
+    monkeypatch.setattr(CLIProvider, 'complete', lambda *a, **kw: '{"checked_ids":[1],"cues":[]}')
+
+    def original_submit(service, selected, stage, messages, **options):
+        captures.append(snapshot_in_settings(selected).public_identity())
+        CLIProvider.complete(adapter, messages, stage=options['_adapter_stage'])
+        event = threading.Event(); event.set()
+        return SimpleNamespace(request_id=f'fixture-{len(captures)}', provider_id=adapter.provider_id,
+            _event=event, _error=None, trace={})
+
+    monkeypatch.setattr(ProviderService, 'submit', original_submit)
+    snapshot = resolve_provider_snapshot(settings, stage='polish')
+    guard = LiveGuard(tmp_path)
+    guard.budget.armed = True
+    try:
+        yield guard, snapshot, captures
+    finally:
+        guard.restore()
+
+
+def test_actual_guard_honors_frozen_cli_marker_and_original_submit_exact_identity(actual_submission_guard):
+    from twobyteasr.asr_provider_snapshot import resolve_provider_snapshot
+    from twobyteasr.provider_service import ProviderService
+    guard, snapshot, captures = actual_submission_guard
+    selected = snapshot.execution_settings()
+    assert 'ai_service' not in selected['models'] and 'polish_base_url' not in selected['models']
+    # The former guard incorrectly repeated this legacy migration, although
+    # the production endpoint and transport already honor the typed marker.
+    with pytest.raises(ValueError, match='explicitly selected'):
+        resolve_provider_snapshot(selected, stage='polish')
+    for _ in range(2):
+        ProviderService.submit(object(), selected, 'polish', [{'role': 'user', 'content': 'fixture'}],
+            _adapter_stage='polished', operation_kind='polish')
+    assert captures == [snapshot.public_identity(), snapshot.public_identity()]
+    assert all(row == guard.provider for row in captures)
+    with pytest.raises(RuntimeError, match='budget exhausted'):
+        ProviderService.submit(object(), selected, 'polish', [],
+            _adapter_stage='polished', operation_kind='polish')
+    assert len(captures) == 2
+    recorded = guard.snapshot()
+    assert len(recorded['provider_submissions']) == len(recorded['actual_cli_model_calls']) == 2
+    assert recorded['rejections'][-1]['requested_number'] == 3
+
+
+@pytest.mark.parametrize('changed', [
+    {'model': 'different-model'}, {'transport': 'antigravity_cli'},
+    {'profile_id': 'different-profile'}, {'profile_revision': 'different-profile-digest'},
+])
+def test_actual_guard_rejects_changed_typed_identity_before_any_dispatch(actual_submission_guard, changed):
+    from dataclasses import replace
+    from twobyteasr.provider_service import ProviderService
+    guard, snapshot, captures = actual_submission_guard
+    with pytest.raises(RuntimeError, match='unchanged configured'):
+        ProviderService.submit(object(), replace(snapshot, **changed).execution_settings(), 'polish', [],
+            _adapter_stage='polished', operation_kind='polish')
+    assert not captures
+    assert not guard.snapshot()['provider_submissions']
+    assert not guard.snapshot()['actual_cli_model_calls']
+
+
+def test_actual_guard_rejects_serialized_marker_without_silent_cli_default(actual_submission_guard):
+    from twobyteasr.provider_service import ProviderService
+    guard, snapshot, captures = actual_submission_guard
+    selected = snapshot.execution_settings()
+    selected['_asr_provider_snapshot'] = snapshot.public_identity()
+    with pytest.raises(ValueError, match='explicitly selected'):
+        ProviderService.submit(object(), selected, 'polish', [],
+            _adapter_stage='polished', operation_kind='polish')
+    assert not captures and not guard.snapshot()['provider_submissions']

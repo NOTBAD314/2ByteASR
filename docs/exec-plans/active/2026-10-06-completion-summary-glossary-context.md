@@ -40,7 +40,7 @@
 
 ## Blockers
 - 实际对照首次执行被自动审批拒绝，CreateProcess未发生、云端请求0；理由为非公开ASR正文/词库外发缺少明确载荷及Grok接收方授权。用户现已明确回复“授权上述有界验证”：最多10次已选Grok4.7请求（旧/新8+正常Home2），仅文字/已启用词库，不发送原视频或更换服务。
-- 10次应用请求现已耗尽。新接收器修订后的正常Studio文字复核需另获最多2次授权；未获授权前不继续外发，不重跑三模型。历史completion重启后无原RunOptions，现有重试入口不显示；同素材普通Home再Start不能完全复用FireRed/Qwen，不能把它称为零ASR。
+- 初始10次应用请求已耗尽，用户已另授权正常Studio同素材追加最多2次。r3新审计守卫忽略有效typed ProviderSnapshot、重复解析扁平兼容字段，provider submit之前误报“ASR requires an explicitly selected CLI provider profile”，实测 provider_submissions=[] / actual_cli_model_calls=[]，新增发送0、额度仍2。先窄修审计守卫、定向回归并重新整包r4，不动生产resolver或补丁覆盖r3。历史completion重启后无原RunOptions，现有重试入口不显示；同素材普通Home再Start不能完全复用FireRed/Qwen，不能把它称为零ASR。
 
 ## Progress
 - 2026-10-06：完整要求读取、当前状态导航与职责划分完成；开始最新任务只读取证。
@@ -59,3 +59,10 @@
 - 正在窄修可选新增疑似词接收：坏跨度/坏类型/未知ID保留原row和validation_errors、待审元数据；mandatory覆盖/正文/编辑继续严格。已有50定向回归通过。后续整包r3重新构建，不对r2模块补丁覆盖；性能公平对照明确仍属于修订前v12。
 - v13接收器里程碑：52项定向回归通过，包含真实[7,9)坏span与[6,8)正确span、50覆盖/有效邻句编辑、optional类型/未知ID全局review/summary/cache保全、mandatory坏结构在legacy/structured两路径仍失败。exact before/after/patch与prod SHA封存于correction-v13-before-after-ledger.json。未发新云端请求，准备正常Studio当前词库AI复核57最终cue/50原ASR证据；0建议仅dialog回执、不人为注入可保存差异。
 - v13消费方窄修：Studio预览与失败校对重试的receipt显式保留无法归属的flat optional rows、原row/errors、批/source/输入记录来源；无法恢复的merged batch编号明确None，待审状态单列。39项相关回归通过，其中与前组有重复，不累加成独立用例总数。25个provider/cache回归另通过。未改正文应用、0建议保存或UI；新普通Studio验收使用真实config稳定路径，防止仅复制local文件却启动默认服务。新增外发仍0。
+- r3完整构建启动：Source a359e87c79ab15791f71c7bf2c7347a83c27f65ff4fe9c75c8b361e6143ca0a4／1062、15611构建文件；git14834d00／dirty=true，build_time2026-10-06T05:50:58Z。本轮6个自有路径里程碑提交14834d00，继承dirty代码保留精确delta和全量冻结源。所有agent源码已锁定，冻结复制门通过，进入PyInstaller，不做r2模块覆盖。
+- r3完整冻结已生成并移至明确新入口 `releases/local-completion-glossary-context-20261006/2ByteASR-r3/2ByteASR.exe`，EXE4ff8b8c3…71f47；运行前Build Truth1045raw/556compiled/7inputs/8assets errors0。两组自然/受控1.5 completion整窗各9张通过、provider0；错误的提前启动因前置整树SHA未完成被路径检查阻止，保留启动失败记录，未启动GUI/云端。
+- r3正常词库首轮误把只读取证回执当数据库/配置输入，隔离检查在stable library解析处失败，真实原件保持、无模型请求。改用指定实际库/设置只读复制的fresh `glossary-frozen-r3-r2` 后正常保存/启用/关闭/第二进程重开通过，原库与设置SHA保持。失败证据未删。
+- 用户已明确回复“授权追加最多2次”：同一67.653秒素材57当前cue/50原ASR文字参考/rev57候选，通过正常Studio复核，仍为Grok官方CLI/grok-4.7，不发送视频、不新ASR；repair/retry计入上限，CLI内部计费/网络重试不可观测。开始新 `recheck-frozen-r3-r1`，原Home失败状态不改。
+- r3 Studio正常复核失败据实保留：UI provider正确grok_oauth/grok_account/grok-4.7，但请求2次本地尝试均在显式CLI profile校验处停止，实际provider/CLI调用均0；57cue全部fallback，不能写成云端成功或验证v13已解决实际模型响应。将修复真实当前词库复核的配置传递后再验，无须再次申请尚未使用的2次授权。
+- 进一步定位上述零发送为验收守卫误判：`LiveGuard.submit`对已有typed `_asr_provider_snapshot`重复resolve，而生产AIClient已经收到有效snapshot.execution_settings，endpoint/transport/identity均支持typed marker。仅审计先尊重typed marker后保留原严格身份/预算检查，不改生产resolver/Studio/提示词。r3显式partial delivery-only正常工程/ref/四格式/13秒真实MP4/人工位置与保存117项通过，provider0、原媒体报告工程保持；原Home失败仍保留。
+- 审计窄修冻结：typed marker优先，provider/model/transport/endpoint/profile_id/revision/fingerprint逐项仍检查，第三提交发送前拒绝；异步完成后0.2s event-loop等待再截真实结果。14项离线回归通过，四个v13生产文件与r3封存逐SHA保持，exact delta/ledger保全。r3整个17340文件在迁移与所有运行后逐SHA完全相同、删改新增0，9个指定原用户文件保持。完整r4将仅纳入审计身份/截图等待修订，不将该问题冒称产品配置缺陷。
