@@ -1,5 +1,11 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-06 最新独立候选：存储／模型永久删除／完成页／词库输入**：明确启动 [新完整EXE](../releases/local-storage-model-completion-input-20261006/2ByteASR/2ByteASR.exe)，[交付及整窗前后图](../releases/local-storage-model-completion-input-20261006/README.zh-CN.md)，[完成计划](exec-plans/completed/2026-10-06-storage-model-completion-input.md)。设置手动分类与登记缓存空闲自动维护、真正模型文件删除／占用重试／外部默认解除关联、UV官方维护／FLV原素材／有限overlay生命周期、完成面板包住正文与30/36/16逻辑px居中主卡、原库双字段及快捷批量解析均落实。真实用户高占用根只读；未知历史对象80项待确认，approved0，不把整个tmp清空。
+
+最终新EXE设置12、FLV173、完成页自然DPR1.75与受控1.5各73/9整窗、词库两进程32/11、稳定目录打开73、已有工程交接播放65、原样设计三个13秒码率导出243项通过，provider0/GUI正常退出。源模型正常63、UV离线import、相关107/25/16/73/33定向通过，重叠不累加。3秒码率首轮-13.1%未过容差、既有r4/HEAD fixture失败、部分中文fallback与PrintWindow滚动限制保留；不称全仓库green或新ASR准确率改善。
+
+0.5.0/local-storage-model-completion-input-20261006，Source `6fb7acaa494bbaa22e38ad78451d51d315ba7af2e3b302170224ed1cc86455f7` /1080、EXE `87ba53890e240fa9a8b886d17fbcef259039870366595e2b31a289ccce0a4e6d`；git b2d4b743/dirty=true/build_time2026-10-06T08:24:54Z。运行前后BuildTruth1063raw/570compiled/7inputs/8assets errors0；17360文件整树逐SHA新增/删改0，10指定原文件SHA保持。实际构建固定源码及一套包移入稳定release，同盘移动0释放；自有常规产物约3.87GiB保留，实际删除181784324逻辑B（含此前fixture），两个收尾整卷观察分列。错误稀疏fixture已精确删除但不计物理回收。没有新云端、完整ASR、大模型下载、Setup、日常提升或发布。下方r4为上一轮独立回退，日常身份保持7f22a024…208d。
+
 **当前最新日常（2026-10-06，两轮候选联合提升）**：根 `2ByteASR.exe` 实际转发新完整 `dist/2ByteASR`，上一完成页/目标码率及保留五项修订与本轮识别身份/交接/布局/别名/预算修订一起纳入。两份封存源码与当前1047输入核对、17关键文件/5共享方法字节保持，本次产品代码改动0，复用已验完整候选。Source3100be73…165e4 /1047，EXE7f22a024…208d，0.5.0/local-recognition-correctness-20261006；Build Truth1030raw/546compiled/7inputs/8assets errors0。候选完成1378/控件155/全片95，实际root识别117/完成1382/取消重试263门，自有parent/image、root与GUI退出均0/provider0。完整159.4秒10000→10327.760753kbps，与上一候选成片逐SHA相同；根原ref打开真实57cue/67.653s并实际压制。新17325文件全树一致，旧17361文件完整previous-daily逐SHA保全，原件25/根launcher保持。无新ASR/LLM/Setup/发布；Grok4.7、同质量云端性能和原听审/平台限制保持，不因提升关闭。[日常入口与签收/回退](../releases/local-daily-integration-20261006/README.zh-CN.md)、[已完成整合计划](exec-plans/completed/2026-10-06-daily-candidate-integration.md)。
 
 **2026-10-06 识别正确性独立候选已验，云端对照待外部条件**：独立job/project/exactref修同名继承10926ms裁入点；来源交接排除FireRed搜索padding，旧工程显式预览/undo；等高槽复用、人工/关键帧保护；confirmed本地alias及昵称span落实、召回缺口诚实；可选联网45s共享预算、受保护批次和任务内型号拒绝抑制。异步waveform不再把67653扩成67664ms，FireRed/Qwen显式UTF8、Qwen记录器窄修。第三真实cold run三个本地模型完成，57cue、6目标别名替换、无cache hit；文件149.283s/driver196.340s，但当前官方CLI/ACP不能选择grok-4.7，不能算632.483s同质量提速，原远端实际型号也未知。原86词快照没有球球/奥特曼映射；两目标用隔离正常UI确认快照验证，不改个人词库。源码/冻结正常窗口各117门/20图/2实际压制帧，原ref→真实57条对象、67.653s/AV入点0、播放/seek/undo/save、四格式及15–28秒MP4通过；原件SHA保持。0.5.0/local-recognition-correctness-20261006，Source3100be73…165e4 /1047，EXE7f22a024…208d；前/运行后BuildTruth errors0。日常入口未替换，无新Setup/远端发布；云端同质量与真人声学听审未验，目录查询自动审批拒绝后未绕过。[候选/实测/截图](../releases/local-recognition-correctness-20261006/README.zh-CN.md)、[活计划](exec-plans/active/2026-10-06-recognition-identity-timing-terms-performance.md)。
@@ -1175,6 +1181,8 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
    KI-11 新补 4 项存量断言失败可搭 T3 一并清；KI-15 两项 p63 存量断言同批修）。
 
 ## 状态变更日志（倒序，一行一轮）
+
+- 2026-10-06：存储／模型永久删除／完成页与词库输入独立完整包签收；设置12、FLV173、完成73×2、词库32/11、代表短导出243，原件10和17360整包逐SHA保持；常规自有回收181784324逻辑B，真实目录只读，既有失败及历史80待核分列。
 
 - 2026-10-03：新建空工程Fraction(0, 0)修复并更新日常EXE；49离屏回归、源码/冻结/根入口各36实际GUI门通过，Build Truth与完整载荷提升SHA一致，上一包完整保留。
 

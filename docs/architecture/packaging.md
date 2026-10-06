@@ -1,5 +1,15 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-06 模型与下载存储边界
+
+模型工坊明确永久删除实际归属文件，不再把权重长期移入内部bin；外部默认仅解除关联，外部永久删除另确认，模型共享权重／硬链接／正在准备任务与未知文件保护。历史回收与明确receipt残片单独列出，部分失败保持可重试。unused运行环境独立确认：当前registry、完整清单、健康替代环境及OS进程核验，基底／共享环境不随权重偷偷删除。
+
+uv缓存保持应用专属 `runtimes/download-cache`，固定bootstrap版本使用官方 `cache prune --ci`，不force、不手工删除内部blob、不接触全局缓存。先核链接和离线健康，安装事务OS锁与成功marker控制空闲维护；paused下载保留14天。状态receipt为有界单文件。开发维护仅明确project-root默认只读，scope下钻及derived声明不能绕过运行完整包／当前引用／源码／工程保护；归档逐SHA后才删源，逻辑字节和卷free变化分列。
+
+本轮只构建独立完整候选，日常／根launcher与旧包保持。源指纹及配套Build Truth明确验证包含新增模块，未生成Setup或远端发布。
+
+本轮最终独立入口、实际正常GUI和源码／冻结验证范围见[交付说明](../../releases/local-storage-model-completion-input-20261006/README.zh-CN.md)及[完成计划](../exec-plans/completed/2026-10-06-storage-model-completion-input.md)。分发17360文件运行后逐SHA保持；此前日常和r4作为独立身份保留。
+
 ## 2026-10-06 两轮候选完整提升至日常
 
 根稳定launcher保持53772f41…c525，实际正常接力到完整dist/2ByteASR。完成页/目标码率候选9b280f95…与本轮识别候选3100be73…封存源码对比确认前轮17关键文件及5共享方法字节保持，当前1047输入完全匹配后者；本次未改产品/混合DLL/重建不必要的二进制。日常版本0.5.0/local-recognition-correctness-20261006、EXE7f22a024…208d；Build Truth1030raw/546compiled/7inputs/8assets errors0。最终正常root识别117/完成1382/取消重试263门，parent PID和确切image绑定、launcher/GUI自然0，provider0。完整159.4s目标10000实测10327.760753kbps，与前候选成片SHA一致。
