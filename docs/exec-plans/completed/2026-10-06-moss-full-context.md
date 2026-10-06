@@ -15,15 +15,17 @@
 6. 工程回归覆盖短/长/重叠、token/OOM/取消/旧缓存、剪后音频、保存重开与分轨；源码及冻结实际 worker 核验。识别质量听审与工程测试分列。
 
 ## Current state
+工程范围完成，质量人工标注未做且单独披露。以下第一段是进入时基线；最终证据见Acceptance audit及Progress。
+
 进入时数百文件已有 dirty 修改，禁止 reset/clean/add-all。当前源码 >210s 走180s块/20s重叠和双 worker，短片重读原媒体；合并器跨块重标及声纹合并。实际 MOSS 环境 Python3.12/Torch2.11.0+cu128/Transformers5.14.1，editable 指向 third_party 官方实现；processor 内部30s特征块，展开超限报错。桌面指定素材存在。
 
 ## Tasks
 - [x] 保全入口基线、核对官方/本地/冻结链。
 - [x] 整段调度及原生标签衔接、缓存与状态报告。
 - [x] worker 完整输入、预算/结束/失败/内部编码批次。
-- [ ] 定向回归与真实223.296s/短音频验证。
-- [ ] 独立完整冻结候选与 Build Truth/worker运行核验。
-- [ ] 文档、验收及可审增量提交。
+- [x] 定向回归与真实223.296s/短音频验证。
+- [x] 独立完整冻结候选与 Build Truth/worker运行核验。
+- [x] 文档、验收及可审增量提交。
 
 ## Verification strategy
 所有新证据、配置、缓存、工程在 tmp/moss-full-context-20261006；原媒体和附件只读。Qt按文件独立offscreen。真实执行本地MOSS并保留日志/原稿，不调用云端。冻结用现有 build_release.py 的独立输出，不覆盖日常或运行会话。
@@ -53,5 +55,16 @@
 - 首冻结冷任务完成：worker实际为release/2ByteASR/workers/moss_worker.py，223.296s、1/1/1、2990/5360/3197、EOS、MOSS114.640s，整条256.550s/163cue/exit0。原生135段与source逐项完全一致；最终2cue文字不同，speaker/时刻同，差异在下游，未判因，不称最终正文逐字相同（source-frozen-semantic.json）。最终窗口7阶段/名字颜色/保存重开/10导出通过，原图已看/provider0/exit0。
 - 首缓存复用0/0/0，但新job输出同一旧工程路径被owner保护拒绝，原工程逐字节保持；保全本轮自有旧工程并腾出未占用路径后再跑，正常通过。观察到顶层尚携来源PID/token/耗时，已收紧为本轮空PID/0调用/无token/0耗时及source_execution完整原回执，新增17th回归。固定输入第二轮114项全过、前后源指纹一致，正在按标准固定输入完整重建最终版本，不以旧包代替。
 
+## Acceptance audit
+1. 最终冷任务223.296s/3572736样本，1/1/1真实执行；完整输入样本/指纹、>180s边界及旧配置拒绝均过。
+2. 内部8特征块保持、真实context131072/budget5360/EOS；17新测试覆盖token/context/OOM有界同输入/真实子进程取消。实际设备无OOM，故障注入不当声学质量证明。
+3. 原生135段/4标签的解析→全局→注册阶段一致、候选/筛选分布和raw→internal可追踪；单人/轮流/同时重叠fixture兼容，未新增声纹系统或合并真实人物。
+4. 旧MOSS缓存不接受，新签名/派生隔离和独立证据保留；最终缓存0/0/0、空PID/无新token/0耗时/source_execution通过。
+5. 真实worker原稿/解析/最终字幕/报告/阶段及峰值保存；正常窗口七阶段、不定进度通过。worker/runtime实际入口与源码/包两份worker SHA相同。
+6. 固定源码114项通过；剪后FFmpeg输入/全PCM运输、工程保存重开/人工名字颜色/实际10分轨SRT+JSON通过。旧失败及误selector、第一缓存owner拦截、并行源码变化门拒绝原日志保留，不声称全仓green。
+
 ## Blockers
-无人工逐字/逐speaker标注，不能据工程计数宣称身份或重叠准确率修复。
+无工程交付阻塞。逐字/逐speaker人工听审仍未执行，不能宣称身份稳定性或重叠漏识别已经改善/消除。
+
+## Final evidence
+最终完整2ByteASR-final/source-final/evidence-final，Source1e652727…/1101、EXE8e29cfb6…a9db1、最终标准build_release完成。冷任务4391c3d5…，MOSS132.641s/全流程281.183s/163cue；缓存正常队列成功且0调用/空PID/无新token；最终窗口/运行后BuildTruth errors0。交付说明为releases/local-moss-full-context-20261006/README.zh-CN.md。

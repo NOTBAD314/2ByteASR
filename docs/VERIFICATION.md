@@ -1,5 +1,17 @@
 # 验证方法与测试约定
 
+## 2026-10-06 MOSS full_context 验证
+
+本机本轮实际已有 `.venv-main`（Python3.10.11/Torch2.11.0+cu128/Transformers4.57.6）和 `.venv-moss`（Python3.12/Torch2.11.0+cu128/Transformers5.14.1），无需重建或升级。下方早期“无现成环境”陈述不作为本机当前事实。官方 processor 30s 特征块是同一生成的内部输入，不能按其数量判断应用转写次数。
+
+工程回归按文件使用 `scripts/run_isolated_tests.py` / `QT_QPA_PLATFORM=offscreen`；本轮最终固定源码14个文件/selector、114项通过，证据 `tmp/moss-full-context-20261006/fixed-regressions-r2/result.json` 记录前后同一源指纹。新 `test_moss_full_context.py` 16项将完整波形运输、原生标签/重叠、180秒旧边界、缓存隔离、取消/任务归属、token/上下文和同输入OOM有限重试分开验证。故障注入不等于实际设备OOM或声学识别质量验收。宽范围旧测试失败与误指定不存在文件的运行记录保留，不声称全仓green。
+
+真实本地推理用 `scripts/verify_moss_full_context.py --audio <素材> --output <全新tmp目录> --pipeline [--exe <准确EXE>]`；关闭云端校对/AI断句，任务报告、缓存、音频副本、运行环境启动器均隔离在tmp。权重仅只读硬链接复用，小配置复制，既有依赖通过.pth复用，不安装或升级。检查真实worker路径/PID、完整样本指纹、一次generate/结束EOS、原输出/解析/最后时间及各阶段speaker分布；缓存命中必须分别显示本轮0worker/0generate和source_execution。
+
+正常窗口验收用 `scripts/verify_moss_progress_ui.py --project <本轮工程> --worker-log <真实日志> --output <全新tmp目录> [--exe <准确EXE>]`，走隔离Windows桌面的正常入口。真实阶段日志回放只证明状态显示；完整工程保存重开、名字颜色、重叠cue及实际组合/分轨SRT和JSON另逐项核验。源码/冻结须分别验收，不以offscreen或中间包替代最终EXE。剪后任务音频的真实FFmpeg渲染已由 `test_timeline_recognition_input.py` 覆盖；新MOSS运输测试核对传入全部PCM，不能退回原片。
+
+223.296秒真实源码1/1/1、短片18秒及旧报告对照均保留。没有逐字/逐speaker人工标注，VAD和段数、标签数、尾部时间不能证明身份或同时讲话全识别。最终候选身份、BuildTruth、冻结运行和限制见[交付](../releases/local-moss-full-context-20261006/README.zh-CN.md)及[本轮计划](exec-plans/completed/2026-10-06-moss-full-context.md)。
+
 ## 2026-10-04 实际 32 cue 重叠、保存与分轨导出
 
 `scripts/verify_overlap_review_real.py --plan <tmp/review-plan.json> --output <全新tmp目录> [--exe <候选或日常dist绝对路径>]` 使用正常 source/EXE、隐藏私有 Windows desktop 和隔离用户数据。输入是已保全原 31 段 ASR 的实际工程副本与媒体 SHA，不构造 cue、不调用模型/ASR、不宣称缺失台词恢复。QTest 精确输入 10000/12000/12450/13700ms；实际时间、active IDs、重叠 rendered IDs、mpv 合成字幕 PNG 与 HWND PrintWindow 均保留。保存后重开要重新进入暂停，再精确 seek；可选 mpv 属性不可用仅记诊断，不放宽媒体时刻或字幕门。

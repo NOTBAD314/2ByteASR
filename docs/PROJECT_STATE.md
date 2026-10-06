@@ -1,5 +1,11 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-06 MOSS 整段上下文：源码及完整独立候选工程签收完成。** 单任务统一16k float32 PCM/完整NPY进入一次生成；旧180s/20s应用块、并行manifest及跨块合并不再用于新任务，官方内部特征块保留。实际源码223.296s/3572736样本为application/worker/generate=1/1/1、input2990/max5360/generated3197、EOS到223.11s、SDPA/bfloat16、135原段/4标签，最终163cue；18秒真实短片也通过。固定输入114工程回归及源码正常窗口七阶段/保存重开/名字颜色/10份SRT+JSON通过；未做身份/重叠人工标注，不宣称准确率改善。
+
+新 `moss-full-context-v1` 缓存隔离旧块结果及依赖主稿/复核/断句，独立audio/VAD/FireRed/Qwen证据保留；不清空用户cache/工程。原生标签直接规范化、保留既有筛选与raw→internal映射、真实重叠；token上限/异常/解析尾部与VAD缺口需复核，OOM仅同输入有限重试、取消停止worker/旧任务写回。完整[本地候选](../releases/local-moss-full-context-20261006/2ByteASR-final/2ByteASR.exe)、[交付与限制](../releases/local-moss-full-context-20261006/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-06-moss-full-context.md)。Source 1e652727…4269d/1101、EXE8e29cfb6…a9db1，BuildTruth1084raw/583compiled/7inputs/8assets errors0。当前日常/根入口仍是下文旧包，不冒称已替换。没有新模型、环境升级、云端音频上传或发布。
+
+最终冻结原素材冷任务1/1/1、2990/5360/3197/EOS，MOSS132.641s、整条281.183s/163cue；缓存重跑0/0/0、空PID/无新token/0推理耗时，原指标只在source_execution。最终窗口7阶段/保存重开/名字颜色/10导出通过、provider0/exit0，原图已看；运行前后BuildTruth errors0。源码与首冻结原生135段完全同；独立下游2cue文字差异已留未判因对照，不能当质量改善。
+
 **2026-10-06 当前最新日常：真实存储／当前48条术语／工具栏修复已整包提升**。正常[根2ByteASR.exe](../2ByteASR.exe)实际派生完整dist新GUI；[日常签收与回退](../releases/local-daily-real-repair-20261006/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-06-daily-real-repair-promotion.md)。EXE3eb60e…f904、Source746f2a…4db1/1093、0.5.0/local-real-storage-glossary-toolbar-20261006，构建git4d9a15bb…/dirty=true/11:56:20Z保持，本次代码改动0、复用同一已验二进制。候选完整程序同盘移入dist，release固定源码/证据仍在，无额外新整包副本；旧当前日常17374文件/1948009658B保全到previous-daily，与本次提升前逐SHA保持，87ba指定回退及用户r4原PID219720会话保持。
 
 新日常17373文件/1950400255B运行后全树SHA新增/删改0，BuildTruth1076raw/577compiled/7inputs/8assets errors0。根224388→daily112552，parent/image/创建时刻绑定，根与GUI自然exit0；正常实际48条只读副本的五入口/窄窗/恢复/交互195项通过/provider0，宽窄原图已查看，三主题整窗Qt取图限制继续保留。8项实际配置/库/凭据/工程/报告/launcher/回退SHA与mtime保持，真实RuntimePaths未变。前轮真实清理74.10GiB、五名称正常保存和整片输出继续承接原证据，不重跑ASR/API/编码；实际uv4.81GiB未授权/未执行、其他5关联待确认和既有短片码率等边界不因提升关闭。下方独立签收中的日常未提升/旧身份属于此前阶段，候选EXE链接已改为实际dist。
@@ -1361,3 +1367,5 @@ Active plan：[`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliab
 - 2026-09-10（四回归与无角色V3）：6846a06/f9cf641/c082108，冷启3次、三DPI表格、毫秒LOD/15真实PTS、34.033秒交接、唯一包187入口门/Build Truth通过；三静态稿与评分就绪，待用户选择，长MOSS交叉4组仍需独立复核。
 
 <!-- 9月16日分阶段状态已汇总到本页当前快照与 completed plan，避免旧“尚未完成”覆盖最终验收。 -->
+
+- 2026-10-06：MOSS完整任务单上下文，实际223.296s冷任务1/1/1及缓存0/0/0、114工程回归和完整冻结/窗口签收；身份与重叠质量仍待人工标注，日常未替换。

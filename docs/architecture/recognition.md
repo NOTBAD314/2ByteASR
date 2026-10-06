@@ -1,5 +1,15 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+## 2026-10-06 MOSS 整段上下文
+
+MOSS 调度以任务统一16k float32 PCM为唯一音频输入，通过完整NPY运输给一个独立worker；时间从任务0秒开始。Studio先渲染剪后音频，MOSS不重新读取未剪原媒体。旧180s/20s应用切片、并行manifest及队列预热分块路径停用；旧performance键保留兼容但无法启用旧请求。官方processor内部30s特征块与映射保留，同一次generate内Whisper编码batch2，OOM时仅允许同完整输入batch1重试一次。
+
+`full_context`、`moss-full-context-v1`、提示版本、生成策略、实际任务PCM指纹、worker/官方实现/模型配置和运行库身份进入MOSS缓存签名；新文件名`moss-full-context-{signature}.json`不读取或覆盖旧`moss.json`与`moss_chunks`。派生主稿/可选复核/校对/断句（含子批次）/最终时间轴加入上下文契约版本，audio/VAD/FireRed/Qwen独立证据签名保持。缓存复用单独生成本轮回执：0应用请求/0worker/0生成、空PID、无新token/显存与0执行耗时；原PID、tokens、重试、耗时只留source_execution，不冒充本轮推理。完整输入、单chunk、原生标签校验后直接规范化，不走历史跨块身份合并器；已有注册主播身份与筛选策略继续，并记录raw→internal映射及各阶段分布。
+
+生成依据实际展开input_tokens、text_config.max_position_embeddings与时长预算（24 token/s，至少2048，预留32上下文token）；无固定8192上限。EOS、token_limit、异常停止、解析不完整与VAD尾部缺口分别报告；不完整结果不作为完整MOSS缓存写入，原始输出与错误阶段保留。SDPA/eval/inference_mode，不升级环境、不回退独立音频块。进度事件记录真实阶段、耗时、最后有效活动和token；heartbeat不重置无活动超时，不显示已听秒数。
+
+源码真实223.296s/3572736样本一次worker/generate：2990输入、3197输出、EOS、原稿到223.11s；135原段/4原生标签，三模型本地流程最终163cue。旧报告3/4局部→5全局与新4标签只是分布，不能证明真人身份准确。无逐speaker人工标注；重叠漏识别未被宣称修复。源UI正常入口已验七阶段不定进度、真实工程保存重开/名字颜色/10份SRT及JSON导出。冻结核验与全部限制见[本轮计划](../exec-plans/completed/2026-10-06-moss-full-context.md)。
+
 ## 2026-10-06 任务身份、来源时间与本地确认词条
 
 识别启动冻结job_id，新Home工程不继承同basename旧媒体/时间轴。完成页消费保存后验证的result reference，ready核对实际project_id、输入指纹、cue摘要与版本；旧/取消/重复信号不改变当前任务。完整输入SHA每job一次，cache与project身份分离；见[ADR0089](../adr/0089-recognition-job-owned-results.md)。
