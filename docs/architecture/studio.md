@@ -1,5 +1,15 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-06 真实历史维护、当前正文术语与工具栏
+
+`StorageService` 扫描只读；手动安全门与自动年龄／预算策略分离。strict legacy 按 producer 格式与来源证明、PID/create_time、fresh lease／fs 以及已保存和当前未保存的强媒体引用逐对象判定，打开任一 Studio 不再全局阻止旧缓存。未知、仍被使用和可能唯一媒体保留并显示原因，0 B 普通集合禁确认；完成后重扫、重绘实际回执。独立资产逐 SHA 保存后仍保护旧唯一缓存，只有正常重新关联并保存工程、全部强引用迁移、fresh proof 保持才允许另行手动确认，自动继续保护。另存资格与清理资格分别判断。
+
+术语本地预览读取当前正文及当前已保存词库快照，original/local/AI/final diff 分开；当前窗口可确认缺失关联并保存后立即刷新，合理低置信建议默认未选，无效输出及召回缺口可见。候选 occurrence 使用明确 processing ID 绑定当前 cue，逐 match 核坐标／当前 heard／完整 Latin token，禁止将聚合的其他 cue span 用于当前正文。规范昵称仅复用原名字整段派生显示，不伪造英语声学字戳、不覆盖原 ASR。真实 r53／48 条工程的五处名称初次源码正常应用保存，最终包在已规范正文上本地 0 修改／0 API；旧 e6 的一次真实 AI 属历史运输证明，另五条关联仍待确认。
+
+时间轴命令栏固定五完整功能组：编辑；播放／时间码／倍速／音量；诊断／缩放／适应；波形／缩略图／跟随／吸附；AI。只对 `#studioTimelineCommandBar` 使用局部样式，组内居中、保留 stretch；范围及帧／封面动作仍在下一行。窄窗整组有序换行，真实 QWidget 的 heightForWidth／minimumSizeHint／updateGeometry 将所需高度交给父布局，不使用全局字号、物理坐标或反复延迟刷新。相同逻辑尺寸及 DPR 的旧新整窗、最终五入口／窄窗／恢复／交互已有证据；三主题整窗 Qt 单色抓图未签收，bar／range 原图独立核验。
+
+[本轮交付与分项证据](../../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)、[完成计划](../exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。下方同日章节为此前阶段，按上述当前行为解释。
+
 ## 2026-10-06 存储、媒体消费者与词库输入
 
 设置中 `StoragePanel` 复用主题／设置保存入口，扫描及清理均后台可取消。`StorageService` 按真实运行路径登记producer、来源、重建与PID/create_time租约；扫描不刷新last_used。waveform／filmstrip／共享PCM／高保真PNG只登记实际生成缓存，原ASR、字戳、远程结果与采用的设计源保持。默认预算10GiB/7天，日志14天/200MiB；自动维护延迟60秒、15分钟检查空闲、最多6小时执行一次，仅查登记及明确下载receipt，不遍历全盘。

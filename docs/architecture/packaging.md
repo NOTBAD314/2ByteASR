@@ -1,5 +1,15 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-06 真实维护与唯一最终候选边界
+
+应用专用 uv 缓存手动维护用固定 uv 官方 `cache clean`，空闲自动用 `cache prune --ci`；均不 force、不手工删 blob，不扩展到全局缓存。安装事务 OS 锁、活动安装检查、链接证明及固定解释器离线健康约束共同生效。真实4.81GiB工具范围尚未取得单独确认，本轮未执行；小型隔离官方流程通过不替代真实范围清理。
+
+开发维护只在明确项目根生成只读计划；完整包按 PE、source／channel／PythonDLL／Qt 身份及逐叶 fresh 核查，保留个人配置契约、源码、模型、强工程资产与明确恢复依赖。用户批准35份载荷后实际删除69,361,675,067逻辑B，并保留小型追溯索引；日常 dist、指定87ba回退、正在使用的r4保持。四根 after 盘点非原子且 tmp 有读取错误／链接跳过，不能代表296GB整根完整统计；整卷free差值不作独占物理释放。
+
+独立最终完整程序与固定源码在 `releases/local-real-storage-glossary-toolbar-20261006/`；EXE3eb60e…、Source746f2a…／1093、构建git4d9a15bb…、dirty=true。前后BuildTruth1076raw／577compiled／7inputs／8assets errors0；17,373文件／1,950,400,255 B运行前后全树逐SHA无新增／删改。旧e6为被替代对象，保留证据和两个源码差异且证明固定输入仅这两产品文件变动＋一个新测试，随后回收本轮自有旧完整副本及work；不能用旧回执的同名入口路径冒充新身份。当前日常未提升，无Setup或发布。
+
+真实模型175文件总15,131,368,427B与大项元数据／小项SHA保持，Main／MOSS最小offline导入成功；不代表完整推理健康，已登记FireRedLLM11B非PE、Nemotron缺解释器均未运行或修复。[实际交付／身份／限制](../../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)、[完成计划](../exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。下方同日 uv 仅 prune 及旧候选存续说明属于此前阶段。
+
 ## 2026-10-06 模型与下载存储边界
 
 模型工坊明确永久删除实际归属文件，不再把权重长期移入内部bin；外部默认仅解除关联，外部永久删除另确认，模型共享权重／硬链接／正在准备任务与未知文件保护。历史回收与明确receipt残片单独列出，部分失败保持可重试。unused运行环境独立确认：当前registry、完整清单、健康替代环境及OS进程核验，基底／共享环境不随权重偷偷删除。

@@ -1,5 +1,15 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-06 最新独立候选已签收：真实存储／48 条术语预览／时间轴工具栏**。完整入口为 [最终 EXE](../releases/local-real-storage-glossary-toolbar-20261006/2ByteASR/2ByteASR.exe)，[实际结果及限制](../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)，[完成计划](exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。批准的历史缓存实际删除 32,720 文件／10,204,468,789 B；35 份旧程序载荷实际删除 69,361,675,067 B，各个人配置保留，两集合共 74.10 GiB 逻辑大小。真实设置重绘后范围 7.21 GiB；未知、活动和 4.81 GiB uv 工具范围分别列出，实际 uv 未取得单独确认、未执行。日常 dist／根启动器、指定 87ba5389…回退及运行中的 r4 保持。
+
+真实瓦罗兰特 r51 缺两条授权关联，首次源码正常窗口现场更新 r53、预览／应用／一次撤销重做／保存重开，当前 __d411 的 48 条工程完成 cue5/12/16/40/41 名称修改；独立 CHICHOO、原 ASR／时间／稳定 speaker／人工设计保持。最终包重开同一工程时正文已正确，本地建议／修改为 0、API 为 0，16 个组合及分轨字幕导出核对通过；5 条未确认关联继续显示。旧 e6 的一次 DeepSeek/deepseek-v4-pro 真实请求成功覆盖 48 条，9 个编辑被拒；不称质量全过，也不作为新包 live 证明。审阅发现候选跨 cue 坐标切片能实际改错 canonical，已绑定 processing ID 与当前 heard／完整 token 修补，13 个回归及相关 77 项通过。
+
+工具栏根因是 Oct4 d8f26305… 重组丢 stretch、顶对齐和粗组拆分，未证完成页全局字号污染；五功能组居中、独立范围下一行，窄窗完整组换行及父布局 heightForWidth 恢复。相同逻辑尺寸／自然 DPR1.75 的旧新源码整窗对照保留；新包正常五入口、窄窗／恢复与交互通过。三主题仅 bar／range 原始像素通过，整窗 Qt 单色抓图限制保留。完整 67.653s 工程压制为 1080p60／4060 帧、视频 9645.381kbps（目标 10000），与补修前完整成片逐 SHA 相同；旧新相同 13s／5000 样本的 +15.33% 失败不回填成功。
+
+0.5.0／local-real-storage-glossary-toolbar-20261006，Source `746f2a1efe406f448b32fca7b3366b8dbd5f730d4d8c7099399f0b639cc4fdb1` /1093、EXE `3eb60e876bd23399f1a0fa386898e939deb19e7eab8e43d6db9e242c5051f904`；构建 git 4d9a15bb…／dirty=true／2026-10-06T11:56:20Z。BuildTruth 1076 raw／577 compiled／7 inputs／8 assets 前后 errors0，整包 17,373 文件／1,950,400,255 B 运行前后新增／删改 0。最终正常术语39、工具栏195、真实只读存储19、完整媒体另存重定位清理45、完整压制95分别通过、退出0，不累加为准确率指标。模型175文件／15,131,368,427 B元数据与小项 SHA 保持；Main／MOSS 最小离线导入通过，未大权重推理，FireRedLLM 的11B非PE及已登记 Nemotron 缺解释器仍列已知问题。自有被替代 e6 重复源码／程序与两构建 work 共3,828,151,675逻辑B已回收，历史证据及两旧源码差异保留。没有重跑 ASR／发送音视频／提升日常／Setup／发布。
+
+以下为历史签收，旧完整载荷有部分已按批准回收；实际存续身份以本轮 `reclaimed-build-index.json` 和保留回执为准，历史文字不代表现存入口。
+
 **2026-10-06 最新独立候选：存储／模型永久删除／完成页／词库输入**：明确启动 [新完整EXE](../releases/local-storage-model-completion-input-20261006/2ByteASR/2ByteASR.exe)，[交付及整窗前后图](../releases/local-storage-model-completion-input-20261006/README.zh-CN.md)，[完成计划](exec-plans/completed/2026-10-06-storage-model-completion-input.md)。设置手动分类与登记缓存空闲自动维护、真正模型文件删除／占用重试／外部默认解除关联、UV官方维护／FLV原素材／有限overlay生命周期、完成面板包住正文与30/36/16逻辑px居中主卡、原库双字段及快捷批量解析均落实。真实用户高占用根只读；未知历史对象80项待确认，approved0，不把整个tmp清空。
 
 最终新EXE设置12、FLV173、完成页自然DPR1.75与受控1.5各73/9整窗、词库两进程32/11、稳定目录打开73、已有工程交接播放65、原样设计三个13秒码率导出243项通过，provider0/GUI正常退出。源模型正常63、UV离线import、相关107/25/16/73/33定向通过，重叠不累加。3秒码率首轮-13.1%未过容差、既有r4/HEAD fixture失败、部分中文fallback与PrintWindow滚动限制保留；不称全仓库green或新ASR准确率改善。
