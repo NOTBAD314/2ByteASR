@@ -1,5 +1,11 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-06 真实修复完整候选提升日常
+
+用户授权后，新候选全树逐SHA及当前构建源核对→fresh确认daily和候选无活动消费者→旧完整daily同盘保全→新完整候选从release同盘移入dist。根稳定launcher不变；当前EXE3eb60e…/Source746f2a…/1093沿用已签收channel/git，不重建、不混DLL、不复制另一新整包。release固定source/evidence保持，旧17374文件/1948009658B逐SHA保全，指定87ba与用户r4会话保持。
+
+真实根224388→dist GUI112552父image/创建时刻及两自然exit0，正常UI195/provider0通过且宽窄原图已查看；运行后17373文件/1950400255B逐SHA零增删改，BuildTruth1076raw/577compiled/7inputs/8assets errors0。8项用户原件SHA/mtime保持，RuntimePaths未改、无Setup/发布或新ASR/API/编码。前轮真实清理、名称、整片及UV未执行/主题整窗抓图/短片码率等边界沿用，不能靠路径提升增加验证结论。[日常签收/整包回退](../../releases/local-daily-real-repair-20261006/README.zh-CN.md)、[完成计划](../exec-plans/completed/2026-10-06-daily-real-repair-promotion.md)。下方独立候选未提升陈述属于之前阶段。
+
 ## 2026-10-06 真实维护与唯一最终候选边界
 
 应用专用 uv 缓存手动维护用固定 uv 官方 `cache clean`，空闲自动用 `cache prune --ci`；均不 force、不手工删 blob，不扩展到全局缓存。安装事务 OS 锁、活动安装检查、链接证明及固定解释器离线健康约束共同生效。真实4.81GiB工具范围尚未取得单独确认，本轮未执行；小型隔离官方流程通过不替代真实范围清理。

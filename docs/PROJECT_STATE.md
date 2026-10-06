@@ -1,6 +1,10 @@
 # 项目当前状态（唯一事实源）
 
-**2026-10-06 最新独立候选已签收：真实存储／48 条术语预览／时间轴工具栏**。完整入口为 [最终 EXE](../releases/local-real-storage-glossary-toolbar-20261006/2ByteASR/2ByteASR.exe)，[实际结果及限制](../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)，[完成计划](exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。批准的历史缓存实际删除 32,720 文件／10,204,468,789 B；35 份旧程序载荷实际删除 69,361,675,067 B，各个人配置保留，两集合共 74.10 GiB 逻辑大小。真实设置重绘后范围 7.21 GiB；未知、活动和 4.81 GiB uv 工具范围分别列出，实际 uv 未取得单独确认、未执行。日常 dist／根启动器、指定 87ba5389…回退及运行中的 r4 保持。
+**2026-10-06 当前最新日常：真实存储／当前48条术语／工具栏修复已整包提升**。正常[根2ByteASR.exe](../2ByteASR.exe)实际派生完整dist新GUI；[日常签收与回退](../releases/local-daily-real-repair-20261006/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-06-daily-real-repair-promotion.md)。EXE3eb60e…f904、Source746f2a…4db1/1093、0.5.0/local-real-storage-glossary-toolbar-20261006，构建git4d9a15bb…/dirty=true/11:56:20Z保持，本次代码改动0、复用同一已验二进制。候选完整程序同盘移入dist，release固定源码/证据仍在，无额外新整包副本；旧当前日常17374文件/1948009658B保全到previous-daily，与本次提升前逐SHA保持，87ba指定回退及用户r4原PID219720会话保持。
+
+新日常17373文件/1950400255B运行后全树SHA新增/删改0，BuildTruth1076raw/577compiled/7inputs/8assets errors0。根224388→daily112552，parent/image/创建时刻绑定，根与GUI自然exit0；正常实际48条只读副本的五入口/窄窗/恢复/交互195项通过/provider0，宽窄原图已查看，三主题整窗Qt取图限制继续保留。8项实际配置/库/凭据/工程/报告/launcher/回退SHA与mtime保持，真实RuntimePaths未变。前轮真实清理74.10GiB、五名称正常保存和整片输出继续承接原证据，不重跑ASR/API/编码；实际uv4.81GiB未授权/未执行、其他5关联待确认和既有短片码率等边界不因提升关闭。下方独立签收中的日常未提升/旧身份属于此前阶段，候选EXE链接已改为实际dist。
+
+**2026-10-06 最新独立候选已签收：真实存储／48 条术语预览／时间轴工具栏**。完整入口为 [最终 EXE](../dist/2ByteASR/2ByteASR.exe)，[实际结果及限制](../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)，[完成计划](exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。批准的历史缓存实际删除 32,720 文件／10,204,468,789 B；35 份旧程序载荷实际删除 69,361,675,067 B，各个人配置保留，两集合共 74.10 GiB 逻辑大小。真实设置重绘后范围 7.21 GiB；未知、活动和 4.81 GiB uv 工具范围分别列出，实际 uv 未取得单独确认、未执行。日常 dist／根启动器、指定 87ba5389…回退及运行中的 r4 保持。
 
 真实瓦罗兰特 r51 缺两条授权关联，首次源码正常窗口现场更新 r53、预览／应用／一次撤销重做／保存重开，当前 __d411 的 48 条工程完成 cue5/12/16/40/41 名称修改；独立 CHICHOO、原 ASR／时间／稳定 speaker／人工设计保持。最终包重开同一工程时正文已正确，本地建议／修改为 0、API 为 0，16 个组合及分轨字幕导出核对通过；5 条未确认关联继续显示。旧 e6 的一次 DeepSeek/deepseek-v4-pro 真实请求成功覆盖 48 条，9 个编辑被拒；不称质量全过，也不作为新包 live 证明。审阅发现候选跨 cue 坐标切片能实际改错 canonical，已绑定 processing ID 与当前 heard／完整 token 修补，13 个回归及相关 77 项通过。
 
