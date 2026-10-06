@@ -85,11 +85,9 @@ def _audio_arguments(ffmpeg, job) -> list[str]:
     return ["-ss", f"{job.start_seconds or 0.:.6f}", "-i", job.media_path, "-map", "1:a:0", "-c:a", "pcm_s16le"]
 
 
-def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=None, indexes=None) -> dict:
-    from .studio_render import export_progress, STAGE_COMPOSE_VIDEO
+def _video_frame_clock(ffmpeg: Path, job):
+    """One output sampling clock for preflight and the actual raster pass."""
     graph = job.video_graph
-    width = int(job.settings.width or graph["width"])
-    height = int(job.settings.height or graph["height"])
     fps = float(job.settings.fps or graph.get("fps") or 0.)
     if fps <= 0:
         from .processes import run_hidden_subprocess
@@ -102,6 +100,15 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
     start = float(job.start_seconds or 0.)
     duration = float(job.duration_seconds or max(.001, graph["duration_ms"] / 1000 - start))
     frame_count = max(1, math.ceil(duration * fps - 1e-8))
+    return fps, start, duration, frame_count
+
+
+def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=None, indexes=None) -> dict:
+    from .studio_render import export_progress, STAGE_COMPOSE_VIDEO
+    graph = job.video_graph
+    width = int(job.settings.width or graph["width"])
+    height = int(job.settings.height or graph["height"])
+    fps, start, duration, frame_count = _video_frame_clock(ffmpeg, job)
     assets = {x["asset_id"]: x for x in graph["media_pool"]}
     clips = [dict(c,track_id=t["id"]) for t in sorted(graph["video_tracks"], key=lambda t: (t.get("z_index", 0), t["id"]))
              if t.get("enabled", True) for c in t.get("clips", []) if c.get("enabled", True)
@@ -115,7 +122,8 @@ def compose_video(ffmpeg: Path, job, output: Path, *, cancelled=None, progress=N
                "-map", "0:v:0", "-c:v", "ffv1", "-level", "3", "-threads", "2",
                "-t", f"{duration:.6f}", str(output)]
     decoders = {}
-    indexes = indexes or {a['canonical_source']: probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled) for a in graph['media_pool'] if a.get('video_metadata',{}).get('has_video',True)}
+    if indexes is None:
+        indexes = {str(Path(a['canonical_source']).resolve()): probe_media(ffmpeg,a['canonical_source'],cancelled=cancelled) for a in graph['media_pool'] if a.get('video_metadata',{}).get('has_video',True)}
     job_id = uuid.uuid4().hex
     receipt_file = Path(job.output_path).with_suffix('.decode-requests.jsonl')
     receipts = receipt_file.open('w',encoding='utf-8')
@@ -221,7 +229,8 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
         diagnostic=Path(job.output_path).with_suffix('.diagnostic.json')
         diagnostic.write_text(json.dumps(dict(getattr(exc,'receipt',{}),stage='media_preflight',detail=str(exc)),ensure_ascii=False,indent=2),encoding='utf8')
         raise RuntimeError(f'{exc}\n诊断日志：{diagnostic}') from exc
-    if not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path):
+    if (not job.video_graph.get("clip_transitions") and identity_video_graph(job.video_graph,job.media_path)
+            and str(Path(job.media_path).resolve()) in indexes):
         index = indexes[str(Path(job.media_path).resolve())]
         yield replace(job,video_graph=None,edit_segments=(),settings=replace(job.settings,fps=job.settings.fps or float(index.fps)))
         return
@@ -241,12 +250,28 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
     from .studio_render import export_progress, STAGE_PREPARE_PROJECT
     if progress: progress(export_progress(STAGE_PREPARE_PROJECT,message='检查媒体实际首尾 PTS 与完整可解码性…'))
     graph=job.video_graph;assets={a['asset_id']:a for a in graph['media_pool']};indexes={};receipts=[]
+    fps, start, duration, frame_count = _video_frame_clock(Path(ffmpeg), job)
+    origin, rate = Fraction(str(start)), Fraction(str(fps))
+    from .studio_transitions import transition_windows
+    windows=transition_windows(graph,'video')
     for track in graph['video_tracks']:
         if not track.get('enabled',True):continue
         for clip in track.get('clips',[]):
             if not clip.get('enabled',True):continue
+            clip=dict(clip,track_id=track['id'])
+            clip=dict(clip,**{k:v for k,v in windows.get((track['id'],clip['id']),windows.get(clip['id'],{})).items() if k!='id'})
             asset=assets[clip['asset_id']]
             if asset.get('video_metadata',{}).get('has_video') is False:continue
+            # The clip and export are half-open intervals on the exact output
+            # frame grid. Neither exclusive out nor a clip outside this range
+            # is an actual decoder request for this job.
+            first=max(0,math.ceil((Fraction(clip['timeline_in_ms'],1000)-origin)*rate))
+            last=min(frame_count-1,math.ceil((Fraction(clip['timeline_out_ms'],1000)-origin)*rate)-1)
+            if first>last:
+                receipts.append(dict(clip_id=clip['id'],status='not_sampled',
+                    reason='no active output frame in requested range',export_start_seconds=start,
+                    export_duration_seconds=duration,export_fps=fps,export_frame_count=frame_count))
+                continue
             path=str(Path(asset['canonical_source']).resolve())
             try:
                 if path not in indexes:indexes[path]=probe_media(ffmpeg,path,cancelled=cancelled)
@@ -255,17 +280,24 @@ def preflight_video_job(ffmpeg, job, *, cancelled=None, progress=None):
                 if isinstance(exc,InterruptedError):raise
                 from .export_media import ExportMediaError
                 raise ExportMediaError('MEDIA_PREFLIGHT',dict(clip_id=clip['id'],path=path),exc) from exc
-            # Endpoint requests use exact rational video time, not duration as
-            # the timestamp of a nonexistent last frame.
-            start=Fraction(clip['source_in_ms'],1000);end=Fraction(clip['source_out_ms'],1000)
-            samples=[start,(start+end)/2,end-media.interval*3,end-media.interval*2,end-media.interval,end]
-            for value in samples:
-                if value<start:continue
+            # Positive affine clip mapping is bounded by actual first/last
+            # samples. Check representative interior/tail frames as well.
+            samples=sorted({first,(first+last)//2,max(first,last-2),max(first,last-1),last})
+            for index in samples:
+                timeline=origin+Fraction(index)/rate
+                value=project_to_source_exact(clip,timeline)
+                if value is None:raise RuntimeError('Preflight/raster active-frame disagreement')
                 try: target=media.target(value)
                 except ValueError as exc:
                     from .export_media import ExportMediaError
-                    raise ExportMediaError('CLIP_MAPPING',dict(clip_id=clip['id'],source_ms=float(value)*1000),exc) from exc
+                    raise ExportMediaError('CLIP_MAPPING',dict(clip_id=clip['id'],timeline_frame_index=index,
+                        timeline_pts=str(timeline),source_ms=float(value)*1000),exc) from exc
                 receipts.append(dict(clip_id=clip['id'],source_pts=str(value),resolved_pts=str(target),
+                    timeline_frame_index=index,timeline_pts=str(timeline),boundary_clamped=target!=value,
+                    boundary_policy='existing MediaIndex.target: at most one source-frame interval; no duration/AV-tail extension',
+                    decoded_last_seconds=str(media.last),source_frame_interval=str(media.interval),
+                    clip_first_output_frame=first,clip_last_output_frame=last,
+                    export_start_seconds=start,export_duration_seconds=duration,export_fps=fps,export_frame_count=frame_count,
                     time_base=str(media.time_base),last_pts=media.pts[-1],frame_count=len(media.pts),probe_seconds=media.elapsed))
     destination=Path(job.output_path).with_suffix('.preflight.json')
     destination.write_text(json.dumps(receipts,indent=2),encoding='utf-8')
