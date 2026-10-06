@@ -176,3 +176,19 @@ def test_independent_evidence_signature_kept_derived_batches_versioned(monkeypat
         cache.cache_stage_signature(stage)
         base=captured[-1]
         assert ('primary_context_contract' in base)==(stage in {'firered_primary','firered_llm','grouped_local','final_timing'})
+
+
+def test_cancelled_report_keeps_actual_counts_and_rejects_old_job(monkeypatch):
+    from twobyteasr import reporting
+    report={'job_id':'current','events':[]}
+    monkeypatch.setattr(reporting,'_active_report',report)
+    reporting.record_media_event('moss_full_context_preparing',job_id='current',inference_mode='full_context')
+    reporting.record_media_event('asr_worker_started',job_id='current',backend='moss',pid=123)
+    reporting.record_media_event('asr_worker_progress',job_id='current',backend='moss',phase='generation',
+        application_chunk_count=1,generation_attempt=1,generated_tokens=100)
+    reporting.record_media_event('asr_worker_exited',job_id='current',backend='moss',returncode=1)
+    execution=copy.deepcopy(report['moss_execution'])
+    assert (execution['application_chunk_count'],execution['worker_count'],execution['generation_attempts'])==(1,1,1)
+    assert execution['failure_stage']=='generation' and not execution['complete']
+    reporting.record_media_event('moss_full_context_result',job_id='old',complete=True,worker_count=99)
+    assert report['moss_execution']==execution
