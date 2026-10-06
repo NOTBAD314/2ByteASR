@@ -46,20 +46,20 @@ def _counts_text(counts):
 
 
 def _uv_result_text(receipt):
-    status = dict(removed='维护完成', skipped='已跳过', failed='维护失败', cancelled='已取消')
+    status = dict(removed='维护完成', unchanged='维护已执行；没有可移除条目', skipped='已跳过', failed='维护失败', cancelled='已取消')
     measured = receipt.get('measurement_complete', False)
     logical = format_bytes(receipt.get('logical_removed_bytes', 0)) if measured else tr('未完成测量')
     delta = receipt.get('disk_free_delta')
-    physical = (('+' if delta >= 0 else '-') + format_bytes(abs(delta))) if measured and delta is not None else tr('未完成测量')
+    physical = (('+' if delta >= 0 else '-') + format_bytes(abs(delta))) if delta is not None else tr('未完成测量')
     return (tr(status.get(receipt.get('status'), '状态未知')) + tr('；逻辑删除：') + logical +
             tr('；卷空闲变化：') + physical + tr('（含其他进程活动）'))
 
 
-def run_uv_maintenance(service, cancel):
+def run_uv_maintenance(service, cancel, *, manual=False):
     from .runtime_download_cache import prune_runtime_download_cache
     result = prune_runtime_download_cache(service.paths.install_root,
-        data_root=service.paths.user_data_root, cancel=cancel, busy=service.busy,
-        resume_days=service.policy()['resume_days'])
+        data_root=service.paths.user_data_root, cancel=cancel, busy=service.manual_busy if manual else service.busy,
+        resume_days=service.policy()['resume_days'], **({'mode':'clean'} if manual else {}))
     payload = asdict(result)
     payload['detail'] = payload['detail'][:4000]
     payload['time'] = time.time()
@@ -87,7 +87,7 @@ def maintain_registered_storage(service, cancel):
             scan.items.append(CacheItem(path, category, info.st_size, used, producer, source,
                 protected, rebuild, (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns)))
         except OSError: continue
-    result = service.clean(service.recommended(scan), cancel) if scan.items else None
+    result = service.clean(service.recommended(scan), cancel, automatic=True) if scan.items else None
     # The model tree itself is never scanned. The downloader alone owns these
     # receipts, and cleanup rechecks each receipt plus its model preparation lock.
     staging = service.paths.model_root / '.downloads'
@@ -127,7 +127,7 @@ def maintain_registered_storage(service, cancel):
     return result
 
 
-def app_busy(owner):
+def app_busy(owner, *, manual=False):
     if owner is None: return False
     if getattr(owner, '_run_in_progress', False): return True
     workshop = getattr(owner, 'workshop_page', None)
@@ -138,15 +138,46 @@ def app_busy(owner):
             process=getattr(dialog,'process',None)
             if process and process.state()!=QProcess.ProcessState.NotRunning:return True
     studio = getattr(owner, 'studio_page', None)
+    exporter=getattr(studio,'export_workspace',None)
+    export_worker=getattr(exporter,'_worker',None)
+    if export_worker and export_worker.is_alive():return True
     # An open project can have mmap/background consumers. Defer maintenance until
     # it closes, without closing it on the user's behalf. This is intentionally conservative.
     project=getattr(studio,'project',None)
-    if project and getattr(project.media,'path','') and not getattr(studio,'_close_requested',False):return True
+    if not manual and project and getattr(project.media,'path','') and not getattr(studio,'_close_requested',False):return True
     from .runtime_paths import get_runtime_paths
     if (get_runtime_paths().user_data_root/'runtimes'/'bootstrap.lock').exists():
         # File presence is not a lock (the file survives). Actual prune checks its OS lock.
         pass
     return False
+
+
+def loaded_media_graph(owner):
+    import copy
+    studio=getattr(owner,'studio_page',None)
+    project=getattr(studio,'project',None)
+    if project is None:return None
+    controller=getattr(studio,'project_controller',None)
+    session=getattr(controller,'session',None)
+    project_path=getattr(session,'project_path',None) or Path.cwd()/'unsaved.2byteproj'
+    consumers=[]
+    video=getattr(studio,'video',None)
+    if getattr(video,'_media_attached',False) and getattr(video,'_media_path',''):
+        consumers.append(str(video._media_path))
+    engine=getattr(studio,'audio_engine',None)
+    audio_payload=getattr(engine,'_last_payload',{}) or {}
+    if audio_payload.get('source_path'):consumers.append(str(audio_payload['source_path']))
+    for layer in audio_payload.get('mix_layers',()) or ():
+        if layer.get('source_path'):consumers.append(str(layer['source_path']))
+    # SubtitleProject.to_dict() persists its runtime sequence back onto the
+    # user's project. Inventory must only read the actual media graph.
+    runtime=getattr(project,'_edit_sequence_runtime',None)
+    sequence=asdict(runtime.sequence) if runtime is not None else copy.deepcopy(project.edit_sequence)
+    graph=dict(schema_version=project.schema_version,media=dict(path=project.media.path),
+        media_pool=[asdict(asset) for asset in project.media_pool],
+        video_tracks=[asdict(track) for track in project.video_tracks],
+        audio_tracks=[asdict(track) for track in project.audio_tracks],edit_sequence=sequence)
+    return graph,str(project_path),tuple(consumers)
 
 
 class StorageWorker(QObject):
@@ -176,7 +207,7 @@ class StorageWorker(QObject):
 class StoragePanel(QWidget):
     def __init__(self, parent=None, *, owner=None, service=None):
         super().__init__(parent)
-        self.owner=owner; self.service=service or StorageService(busy=lambda:app_busy(owner))
+        self.owner=owner; self.service=service or StorageService(busy=lambda:app_busy(owner),manual_busy=lambda:app_busy(owner,manual=True),media_references=lambda:loaded_media_graph(owner))
         self.scan_result=None; self.worker=None
         self.setObjectName('storageCachePanel')
         layout=QVBoxLayout(self);layout.setContentsMargins(0,0,0,0);layout.setSpacing(12)
@@ -217,6 +248,7 @@ class StoragePanel(QWidget):
         media_actions.addWidget(self.save_media);media_actions.addWidget(self.relink_media);layout.addLayout(media_actions)
         self.save_media.clicked.connect(self.save_media_asset);self.relink_media.clicked.connect(self.open_media_relink)
         self.tree.itemSelectionChanged.connect(self._update_media_controls)
+        self.tree.itemChanged.connect(lambda *_:self._update_clean_controls())
         self._update_media_controls()
         self.last=QLabel();self.last.setWordWrap(True);layout.addWidget(self.last);self._last_receipt()
         self.scan_button.clicked.connect(self.scan);self.cancel_button.clicked.connect(self.cancel)
@@ -233,6 +265,17 @@ class StoragePanel(QWidget):
     def save_policy(self): self.service.save_policy(self.policy_values())
     def _toggle_clean(self,value):
         self.recommended.setEnabled(value);self.selected.setEnabled(value)
+    def _selected_categories(self):
+        return {self.tree.topLevelItem(n).data(0,Qt.ItemDataRole.UserRole) for n in range(self.tree.topLevelItemCount())
+            if self.tree.topLevelItem(n).checkState(0)==Qt.CheckState.Checked}
+    def _update_clean_controls(self):
+        scan=self.scan_result
+        ready=bool(scan and not scan.cancelled and not (self.worker and self.worker.isRunning()))
+        auto=self.service.recommended(scan) if ready else []
+        manual=self.service.manual_items(scan,self._selected_categories()) if ready else []
+        self.recommended.setEnabled(bool(auto));self.selected.setEnabled(bool(manual))
+        self.recommended.setToolTip(tr('没有符合自动期限／预算且安全的已登记缓存') if not auto else tr('按自动保留期限／预算选择；不会处理未确认历史文件'))
+        self.selected.setToolTip(tr('所选类别没有安全的可执行文件；请查看具体原因') if not manual else tr('手动立即清理；不受自动天数或预算限制'))
     def _run(self,fn,done):
         if self.worker and self.worker.isRunning():return
         worker=StorageWorker(fn);self.worker=worker
@@ -242,9 +285,10 @@ class StoragePanel(QWidget):
         worker.finished.connect(lambda:self._finished(worker));worker.start()
     def _finished(self,worker):
         self.scan_button.setEnabled(True);self.uv.setEnabled(True);self.cancel_button.setEnabled(False)
-        self._toggle_clean(bool(self.scan_result and not self.scan_result.cancelled));worker.deleteLater()
+        worker.deleteLater()
         if self.worker is worker:self.worker=None
         self._update_media_controls()
+        self._update_clean_controls()
     def scan(self):
         self.summary.setText(tr('正在后台扫描；结果尚不完整…'))
         self._run(lambda c:self.service.scan(c),self._scanned)
@@ -255,20 +299,30 @@ class StoragePanel(QWidget):
         groups={}
         for item in result.items:groups.setdefault(item.category,[]).append(item)
         for category,items in groups.items():
-            cleanable=sum(i.size for i in items if i.cleanable)
-            top=QTreeWidgetItem([tr(LABELS.get(category,category)),format_bytes(sum(i.size for i in items)),tr('预计可清理 ')+format_bytes(cleanable)])
+            cleanable=sum(i.size for i in items if i.manual_cleanable)
+            legacy=sum(1 for i in items if i.producer.endswith('_legacy') and i.manual_cleanable)
+            status=tr('手动可清理 ')+format_bytes(cleanable)+(tr('；历史待确认 ')+str(legacy) if legacy else '')
+            if category=='uv':status=tr('官方工具可执行清理；释放量完成后统计')
+            top=QTreeWidgetItem([tr(LABELS.get(category,category)),format_bytes(sum(i.size for i in items)),status])
             top.setData(0,Qt.ItemDataRole.UserRole,category)
             top.setFlags(top.flags()|Qt.ItemFlag.ItemIsUserCheckable);top.setCheckState(0,Qt.CheckState.Unchecked);self.tree.addTopLevelItem(top)
             for item in sorted(items,key=lambda i:i.size,reverse=True)[:100]:
-                child=QTreeWidgetItem([Path(item.path).name,format_bytes(item.size),item.reason or tr('下次使用可能需要重新生成')])
-                child.setToolTip(0,item.path);child.setToolTip(2,item.reason or item.producer);child.setData(0,Qt.ItemDataRole.UserRole,item.path);top.addChild(child)
+                state=item.reason or tr('手动可清理；自动期限／预算另行判断')
+                if item.cleanable:state=self.service.automatic_reason(item)
+                if item.warning:state+='；'+item.warning
+                child=QTreeWidgetItem([Path(item.path).name,format_bytes(item.size),state])
+                child.setToolTip(0,item.path);child.setToolTip(2,state+'\n'+item.producer);child.setData(0,Qt.ItemDataRole.UserRole,item.path);top.addChild(child)
             if len(items)>100:top.addChild(QTreeWidgetItem([tr('其余文件请查看完整详情'),str(len(items)-100),'']))
         state=tr('完整') if result.complete else tr('部分结果／已取消；不可作为完整统计')
         model=format_bytes(result.model_bytes) if result.model_bytes is not None else tr('未完成')
-        self.summary.setText(tr('应用管理范围（逻辑）：')+format_bytes(result.total_bytes)+tr('；预计可清理：')+format_bytes(result.cleanable_bytes)+
-            tr('；使用中／受保护：')+format_bytes(result.total_bytes-result.cleanable_bytes)+tr('；模型单列：')+model+'\n'+state+
+        unknown=sum(i.size for i in result.items if i.category=='unknown')
+        tool=sum(i.size for i in result.items if i.category=='uv')
+        protected=sum(i.size for i in result.items if not i.manual_cleanable and i.category not in {'unknown','uv'})
+        self.summary.setText(tr('应用管理范围（逻辑）：')+format_bytes(result.total_bytes)+tr('；手动可清理（含待确认历史）：')+format_bytes(result.manual_cleanable_bytes)+
+            tr('；实际占用／保护：')+format_bytes(protected)+tr('；归属未确认：')+format_bytes(unknown)+tr('；官方工具范围：')+format_bytes(tool)+tr('；模型单列：')+model+'\n'+state+
             ('\n'+'\n'.join(result.errors[:3]) if result.errors else ''))
         self._update_media_controls()
+        self._update_clean_controls()
 
     def _selected_missing_media(self):
         selected=self.tree.currentItem()
@@ -317,16 +371,19 @@ class StoragePanel(QWidget):
         if not self.scan_result:return
         if recommended:items=self.service.recommended(self.scan_result)
         else:
-            categories={self.tree.topLevelItem(n).data(0,Qt.ItemDataRole.UserRole) for n in range(self.tree.topLevelItemCount()) if self.tree.topLevelItem(n).checkState(0)==Qt.CheckState.Checked}
-            items=[i for i in self.scan_result.items if i.category in categories]
+            items=self.service.manual_items(self.scan_result,self._selected_categories())
         if not items:
             QMessageBox.information(self,tr('存储与缓存'),tr('没有符合策略的可清理文件。'));return
-        text=tr('所选范围：')+', '.join(sorted({tr(LABELS.get(i.category,i.category)) for i in items}))+'\n'+tr('预计逻辑删除量：')+format_bytes(sum(i.size for i in items if i.cleanable))+'\n'+tr('下次使用可能需要重新生成。使用中、未知归属、原素材丢失及受保护内容将跳过。')
+        text=tr('所选范围：')+', '.join(sorted({tr(LABELS.get(i.category,i.category)) for i in items}))+'\n'+tr('文件数：')+str(len(items))+'；'+tr('预计逻辑删除量：')+format_bytes(sum(i.size for i in items))+'\n'+tr('手动清理不受自动保留天数或预算限制。历史文件将先批量复核并登记归属。活动租约、媒体唯一副本、未知归属或身份变化将跳过。')
+        warnings=sorted({i.warning for i in items if i.warning})
+        if warnings:text+='\n'+'\n'.join(warnings)
         if QMessageBox.question(self,tr('确认清理缓存'),text,QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
-        self._run(lambda c:self.service.clean(items,c),self._cleaned)
+        self._run(lambda c:(self.service.clean(items,c,adopt_legacy=not recommended,allow_missing_aux=not recommended),self.service.scan(c)),self._cleaned)
     def _cleaned(self,result):
-        self.scan_result=None;self._last_receipt()
-        self.summary.setText(_counts_text({key:len(getattr(result,key)) for key in ('deleted','skipped','failed','pending')})+'\n'+tr('已删除逻辑大小：')+format_bytes(result.logical_removed_bytes)+'\n'+result.note)
+        if isinstance(result,tuple):result,scan=result;self._scanned(scan)
+        else:self.scan_result=None;self.tree.clear()
+        self._last_receipt()
+        self.summary.setText(_counts_text({key:len(getattr(result,key)) for key in ('deleted','skipped','failed','pending')})+'\n'+tr('已删除逻辑大小：')+format_bytes(result.logical_removed_bytes)+'\n'+result.note+'\n'+(self.summary.text() if self.scan_result else tr('请重新扫描剩余范围')))
     def _last_receipt(self):
         import datetime
         lines=[]
@@ -367,23 +424,28 @@ class StoragePanel(QWidget):
         else:
             QMessageBox.information(self,tr('模型与残留'),tr('请打开模型工坊 → 存储管理，查看模型与历史已删除残留。'))
     def prune_uv(self):
-        text=tr('仅处理应用专属 uv 下载缓存。先离线检查现有环境；不删除已安装运行库或模型。以后安装／修复可能需要重新下载，软件离线使用能力须通过健康检查才执行。')
+        text=tr('执行官方 uv cache clean，仅限应用专属下载缓存；可执行清理，释放量将在完成后统计。先离线检查环境和缓存依赖，使用安装互斥锁，不强制删除。已暂停安装的续传缓存也会移除，以后安装／修复可能需要重新下载。')
         if QMessageBox.question(self,tr('清理运行库下载缓存'),text,QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
-        self._run(lambda c:run_uv_maintenance(self.service,c),self._uv_cleaned)
+        self._run(lambda c:(run_uv_maintenance(self.service,c,manual=True),self.service.scan(c)),self._uv_cleaned)
 
     def _uv_cleaned(self,result):
+        if isinstance(result,tuple):result,scan=result;self._scanned(scan)
         self._last_receipt()
         self.summary.setText(_uv_result_text(asdict(result))+'\n'+result.detail)
 
     def adopt_legacy(self):
-        items=[i for i in self.scan_result.items if i.reason.startswith('已识别')] if self.scan_result else []
+        items=[i for i in self.scan_result.items if i.producer.endswith('_legacy') and i.manual_cleanable] if self.scan_result else []
         if not items:
             QMessageBox.information(self,tr('历史缓存'),tr('请先扫描。仅有真实生成契约的旧缓存可登记，未知文件保持待确认。'));return
-        policy=self.service.policy()
-        text=tr('已识别文件：')+str(len(items))+tr('；逻辑占用：')+format_bytes(sum(i.size for i in items))+'\n'+tr('登记后可以手动选择清理。一次性覆盖层在空闲时可立即清理；其他缓存从登记起按保留天数与预算处理，当前保留天数：')+str(policy['retention_days'])+tr('。旧软件／播放器还在运行时会跳过；原素材丢失副本保持保护。')
+        text=tr('已识别文件：')+str(len(items))+tr('；逻辑占用：')+format_bytes(sum(i.size for i in items))+'\n'+tr('登记后可手动立即清理。历史未记录实际使用时间的文件继续排除自动清理；消费者已结束的一次性覆盖层除外。以后实际使用会更新。仅对应活动租约／会话跳过；唯一媒体副本保持保护。')
+        warnings=sorted({i.warning for i in items if i.warning})
+        if warnings:text+='\n'+'\n'.join(warnings)
         if QMessageBox.question(self,tr('确认缓存归属'),text,QMessageBox.StandardButton.Yes|QMessageBox.StandardButton.Cancel,QMessageBox.StandardButton.Cancel)!=QMessageBox.StandardButton.Yes:return
         from .storage_legacy import adopt
-        self._run(lambda c:adopt(self.service,items),lambda r:self.summary.setText(json.dumps(r,ensure_ascii=False)))
+        def adopted(value):
+            receipt,scan=value;self._scanned(scan)
+            self.summary.setText(tr('历史缓存已登记：')+str(receipt['registered'])+tr('；已跳过：')+str(len(receipt['skipped']))+'\n'+self.summary.text())
+        self._run(lambda c:(adopt(self.service,items,cancel=c),self.service.scan(c)),adopted)
 
 
 class IdleStorageMaintenance:
@@ -403,7 +465,7 @@ class IdleStorageMaintenance:
         import time
         if time.time()-self.last_attempt<6*3600:return
         if self.worker and self.worker.isRunning():return
-        service=StorageService(busy=lambda:self.cancel.is_set() or app_busy(self.owner))
+        service=StorageService(busy=lambda:self.cancel.is_set() or app_busy(self.owner),media_references=lambda:loaded_media_graph(self.owner))
         if not service.policy()['enabled']:return
         self.last_attempt=time.time()
         worker=StorageWorker(lambda cancel:maintain_registered_storage(service,cancel));self.worker=worker

@@ -143,6 +143,9 @@ def test_access_denied_lease_is_not_a_crash(service,monkeypatch):
         if pid==54321:raise psutil.AccessDenied(pid)
         return real_process(pid)
     monkeypatch.setattr(psutil,'Process',denied)
+    # AccessDenied is a live-but-uninspectable PID. A PID absent from the fresh
+    # process inventory is instead positive evidence that this lease is stale.
+    monkeypatch.setattr(psutil,'pids',lambda:[54321])
     result=service.clean(service.scan(include_models=False).items)
     assert result.skipped and path.exists()
 

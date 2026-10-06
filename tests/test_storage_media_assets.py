@@ -116,11 +116,13 @@ def test_normal_storage_asset_button_opens_explicit_save_and_uses_background_wor
     def choose(*args,**kwargs):selections.append(args);return str(target),'Media'
     monkeypatch.setattr('twobyteasr.storage_ui.QFileDialog.getSaveFileName',choose)
     panel.save_media.click()
-    from PySide6.QtTest import QTest
+    import time
     for _ in range(160):
         qapp.processEvents()
         if target.exists() and panel.worker is None:break
-        QTest.qWait(25)
+        # PySide's qWait holds the GIL on this runtime and starves the Python
+        # producer. Keep the same bounded deadline while letting it execute.
+        time.sleep(.025)
     assert selections and target.exists() and source.exists() and panel.worker is None
     assert hashlib.sha256(target.read_bytes()).hexdigest() in panel.summary.text()
     panel.deleteLater();qapp.processEvents()

@@ -6,8 +6,8 @@ Unknown and remotely rebuilt data is always excluded from ordinary maintenance.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager
-from dataclasses import dataclass, field, asdict
+from contextlib import contextmanager, closing
+from dataclasses import dataclass, field, asdict, replace
 import json
 import os
 from pathlib import Path
@@ -37,6 +37,27 @@ def _source_unavailable(category,source):
         category in {'media','audio','waveform','thumbnail'} and bool(source) and not Path(source).is_file())
 
 
+def _media_fallback(source):
+    """Check the existing local reader/rebuild tools, without rendering a proxy."""
+    from .audio_engine import studio_ffmpeg_path
+    from .processes import run_hidden_subprocess
+    ffmpeg = Path(studio_ffmpeg_path())
+    probe = ffmpeg.with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')
+    if not ffmpeg.is_file() or not probe.is_file():
+        return '本地媒体读取／重建工具不可用'
+    try:
+        result = run_hidden_subprocess([str(probe), '-v', 'error', '-show_entries',
+            'stream=codec_type,codec_name:format=duration', '-of', 'json', str(source)],
+            purpose='storage original media fallback check', capture_output=True,
+            text=True, encoding='utf8', errors='replace', timeout=20)
+        data = json.loads(result.stdout or '{}')
+        if result.returncode or not any(s.get('codec_type') == 'video' and s.get('codec_name') for s in data.get('streams', [])):
+            return '原素材无法通过本地媒体读取检查；保留中间副本'
+        return ''
+    except Exception as exc:
+        return '原素材读取／重建链路核对失败：' + str(exc)[-300:]
+
+
 def _pid_identity(pid=None):
     pid = pid or os.getpid()
     try:
@@ -50,6 +71,10 @@ def _alive(identity):
     try:
         pid, created = identity.split(':', 1)
         import psutil
+        # On Windows constructing Process for hundreds of historical dead PIDs
+        # repeatedly queries kernel process metadata. A fresh PID snapshot proves
+        # absence cheaply; a present PID still requires its exact birth time.
+        if int(pid) not in psutil.pids():return False
         process = psutil.Process(int(pid))
         return created == 'unknown' or abs(process.create_time() - float(created)) < .01
     except ImportError:
@@ -102,9 +127,15 @@ class CacheItem:
     reason: str = ''
     rebuild: str = 'local'
     identity: tuple = ()
+    warning: str = ''
+    source_identity: tuple = ()
     @property
     def cleanable(self):
         return not self.reason and self.category in LOCAL_CATEGORIES and self.rebuild == 'local'
+    @property
+    def manual_cleanable(self):
+        return self.cleanable or (bool(self.warning) and self.reason.startswith('原素材不可访问；辅助预览') and self.category in {'waveform','thumbnail','preview'}) or (self.producer.endswith('_legacy') and
+            self.reason.startswith('已识别生成契约') and self.category in LOCAL_CATEGORIES and self.rebuild == 'local')
 
 
 @dataclass
@@ -123,6 +154,9 @@ class ScanResult:
     @property
     def cleanable_bytes(self):
         return sum(i.size for i in self.items if i.cleanable)
+    @property
+    def manual_cleanable_bytes(self):
+        return sum(i.size for i in self.items if i.manual_cleanable)
 
 
 @dataclass
@@ -138,17 +172,25 @@ class CleanupResult:
 
 
 class StorageService:
-    def __init__(self, paths=None, *, roots=None, state_root=None, busy=None):
+    def __init__(self, paths=None, *, roots=None, state_root=None, busy=None, manual_busy=None, media_validator=None, media_references=None):
         self.paths = paths or get_runtime_paths()
         self.roots = tuple(Path(p).absolute() for p in (roots or (
             self.paths.cache_root, self.paths.temp_root, self.paths.log_root,
             self.paths.user_data_root / 'SubtitleStudioPreview',
             self.paths.user_data_root / 'runtimes' / 'download-cache',
         )))
+        self.roots = tuple(r for n,r in enumerate(self.roots) if not any(
+            r == other and k < n or r != other and r.is_relative_to(other)
+            for k,other in enumerate(self.roots)))
         self.state_root = Path(state_root or self.paths.user_data_root / 'storage')
         self.db_path = self.state_root / 'cache.sqlite3'
         self.policy_path = self.state_root / 'policy.json'
         self.busy = busy or (lambda: False)
+        self.manual_busy = manual_busy or (lambda:self.busy())
+        self.media_validator = media_validator or _media_fallback
+        # The UI supplies its current, possibly unsaved, media graph separately
+        # from the bounded read-only saved-project inspection.
+        self.media_references = media_references or (lambda:None)
 
     @contextmanager
     def _db(self):
@@ -248,9 +290,16 @@ class StorageService:
                 db.execute('DELETE FROM entries WHERE path=?',(path,));db.execute('DELETE FROM leases WHERE path=?',(path,));count+=1
         return count
 
-    def _registered(self):
+    def _registered(self, *, read_only=False):
         if not self.db_path.exists():
             return {}, {}
+        if read_only:
+            if not safe_path(self.db_path,(self.state_root,)):
+                raise OSError('缓存索引目录包含链接，未读取')
+            with closing(sqlite3.connect(self.db_path.absolute().as_uri()+'?mode=ro',uri=True)) as db:
+                entries={row[0]:row[1:] for row in db.execute('SELECT * FROM entries')}
+                live={path:owner for path,owner,_ in db.execute('SELECT * FROM leases') if _alive(owner)}
+            return entries,live
         with self._db() as db:
             entries = {row[0]: row[1:] for row in db.execute('SELECT * FROM entries')}
             live = {}
@@ -264,7 +313,13 @@ class StorageService:
     def scan(self, cancel=None, *, include_models=True):
         cancel = cancel or threading.Event()
         result = ScanResult(roots=[str(r) for r in self.roots])
-        registered, leases = self._registered()
+        try: registered, leases = self._registered(read_only=True)
+        except (OSError,sqlite3.Error) as exc:
+            result.errors.append('缓存索引读取失败：'+str(exc));registered,leases={},{}
+            # Unknown lease state must not become an executable plan.
+            index_failed=True
+        else:index_failed=False
+        seen=set()
         for root in self.roots:
             if not root.exists():
                 continue
@@ -276,6 +331,10 @@ class StorageService:
                     result.cancelled = True
                     return
                 try:
+                    if not safe_path(Path(directory)/'.scan-sentinel',self.roots):
+                        result.errors.append(f'{directory}: 目录为链接或越界；未遍历');return
+                    parent_identity=Path(directory).lstat()
+                    first_item=len(result.items)
                     children = list(os.scandir(directory))
                 except OSError as exc:
                     result.errors.append(f'{directory}: {exc}')
@@ -285,11 +344,17 @@ class StorageService:
                         result.cancelled = True
                         return
                     path = Path(child.path).absolute()
+                    if str(path).casefold() in seen:continue
+                    seen.add(str(path).casefold())
                     try:
                         # Windows DirEntry.stat may cache st_ino/st_dev as zero;
                         # deletion recheck uses lstat, so use the same source here.
                         st = path.lstat()
-                        if not safe_path(path, self.roots):
+                        # The parent was checked before enumeration. Inspect the
+                        # leaf without repeating every ancestor for 80k files;
+                        # recheck the directory identity below and the entire
+                        # path again inside the deletion transaction.
+                        if stat.S_ISLNK(st.st_mode) or getattr(st,'st_file_attributes',0)&0x400:
                             result.items.append(CacheItem(str(path), 'unknown', st.st_size if child.is_file(follow_symlinks=False) else 0, None, '', reason='链接／目录越界；未遍历'))
                         elif child.is_dir(follow_symlinks=False):
                             visit(path)
@@ -299,21 +364,39 @@ class StorageService:
                             if path.is_relative_to(self.paths.user_data_root/'runtimes'/'download-cache'):
                                 category,producer,rebuild,protected='uv','uv','download','包管理器缓存；仅通过官方 uv 维护入口处理'
                             reason = protected
+                            warning=''
+                            if protected.startswith('仅手动确认：'):
+                                warning=protected.removeprefix('仅手动确认：')
+                                reason='原素材不可访问；辅助预览仅可手动确认清理'
                             if str(path) in leases:
                                 reason = '正在生成或使用（活动进程租约）'
                             elif rebuild != 'local':
                                 reason = reason or '需要重新下载／远程服务，普通清理排除'
                             elif _source_unavailable(category,source):
-                                reason = '原素材不可访问；可能是唯一副本，请保存为工程资产或重新定位'
+                                if category in {'waveform','thumbnail'}:
+                                    warning='原素材未恢复前无法重新生成这些预览'
+                                    reason='原素材不可访问；辅助预览仅可手动确认清理'
+                                else:reason = '原素材不可访问；可能是唯一副本，请保存为工程资产或重新定位'
+                            if index_failed:reason='消费者索引读取失败；无法确认占用'
+                            elif st.st_nlink>1 and category!='uv':reason='共享硬链接；需单独核对依赖'
                             result.items.append(CacheItem(str(path), category, st.st_size, used, producer, source, reason, rebuild,
-                                                          (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns)))
+                                                          (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns),warning))
                     except OSError as exc:
                         result.errors.append(f'{path}: {exc}')
+                try:
+                    final=Path(directory).lstat()
+                    if (final.st_dev,final.st_ino)!=(parent_identity.st_dev,parent_identity.st_ino) or not safe_path(Path(directory)/'.scan-sentinel',self.roots):
+                        result.items[first_item:]=[replace(i,reason='扫描期间目录身份／链接发生变化；需重新扫描') for i in result.items[first_item:]]
+                        result.errors.append(f'{directory}: 扫描期间目录身份变化')
+                except OSError as exc:
+                    result.items[first_item:]=[replace(i,reason='扫描期间目录不可访问；需重新扫描') for i in result.items[first_item:]]
+                    result.errors.append(f'{directory}: {exc}')
             visit(root)
-        if not result.cancelled:
+        if not result.cancelled and not index_failed:
             from .storage_legacy import candidates
             recognized=candidates(self.paths,result.items)
             result.items=[recognized.get(i.path,i) for i in result.items]
+            self._protect_media(result,cancel)
         if include_models and not cancel.is_set():
             try:
                 total = 0
@@ -336,15 +419,126 @@ class StorageService:
         result.items.sort(key=lambda i:(i.category,-i.size,i.path))
         return result
 
+    def _media_reference_state(self,items,cancel,*,saved=None):
+        from .storage_media_preservation import (canonical_media_path,
+            saved_project_references,strong_media_references)
+        watched={i.path for i in items if i.category=='media' and i.producer}
+        families={}
+        for path in watched.copy():
+            folder=Path(path).parent
+            # A referenced seek payload requires its maps and receipts too.
+            if folder.parent.name=='v2' and folder.parent.parent==self.paths.cache_root/'media'/'seek':
+                family={str(folder/leaf) for leaf in ('optimized.mp4','optimized.mkv','continuous.mkv','ready.json','origin.json','sync-map.json')}
+                watched.update(family);families[path]=family
+            else:families[path]={path}
+        if saved is None:saved=saved_project_references(self.paths,watched,cancel=cancel)
+        current=set();loaded_error=''
+        try:
+            loaded=self.media_references()
+            if loaded is not None:
+                payload,project_path=loaded[:2]
+                current=set(strong_media_references(payload,project_path))
+                if len(loaded)>2:
+                    for path in loaded[2]:
+                        if not isinstance(path,str) or not path:raise ValueError('当前媒体消费者路径未知')
+                        current.add(canonical_media_path(path))
+        except Exception as exc:loaded_error='当前工程素材图不可核实：'+str(exc)[:400]
+        blocks={}
+        for item in items:
+            if item.category!='media' or not item.producer:continue
+            if not saved.complete:
+                blocks[item.path]='已保存工程依赖检查不完整；保留缓存：'+'；'.join(saved.errors[:3])
+            elif loaded_error:blocks[item.path]=loaded_error
+            else:
+                projects=tuple(dict.fromkeys(project for peer in families[item.path] for project in saved.references.get(peer,())))
+                if projects:blocks[item.path]='已保存工程直接使用缓存；请先重新定位并保存：'+'；'.join(projects[:4])
+                elif any(canonical_media_path(peer) in current for peer in families[item.path]):
+                    blocks[item.path]='当前打开工程直接使用缓存；请先重新定位并保存工程'
+                elif _source_unavailable('media',item.source) and item.source and canonical_media_path(item.source) in current:
+                    blocks[item.path]='当前打开工程仍依赖失联原素材；请先重新定位并保存工程'
+        return blocks,saved
+
+    @staticmethod
+    def _media_source_reason(item):
+        """Recheck the historical producer's original identity when present."""
+        folder=Path(item.path).parent
+        try:
+            source=Path(item.source)
+            if not safe_path(source,(source.parent,)):return '原素材路径含链接或不可核实；保留中间副本'
+            info=source.lstat()
+            if item.source_identity and (info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)!=item.source_identity:
+                return '扫描后原素材身份已变化；保留中间副本'
+            for leaf in ('ready.json','origin.json'):
+                receipt=folder/leaf
+                if not os.path.lexists(receipt):continue
+                if not safe_path(receipt,(folder,)):return '媒体来源凭据路径含链接；保留中间副本'
+                before=receipt.lstat()
+                if before.st_size>1024*1024:return '媒体来源凭据过大；保留中间副本'
+                with receipt.open('rb') as reader:
+                    opened=os.fstat(reader.fileno())
+                    if (opened.st_dev,opened.st_ino,opened.st_size,opened.st_mtime_ns)!=(before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns):
+                        return '媒体来源凭据在读取时变化；保留中间副本'
+                    payload=json.loads(reader.read(1024*1024+1))
+                after=receipt.lstat()
+                if (after.st_dev,after.st_ino,after.st_size,after.st_mtime_ns)!=(before.st_dev,before.st_ino,before.st_size,before.st_mtime_ns):
+                    return '媒体来源凭据在读取后变化；保留中间副本'
+                if (not isinstance(payload,dict) or payload.get('source')!=item.source
+                        or payload.get('size')!=info.st_size or payload.get('mtime_ns')!=info.st_mtime_ns):
+                    return '原素材与媒体来源凭据不一致；保留中间副本'
+            return ''
+        except (OSError,ValueError,TypeError) as exc:return '原素材／来源凭据不可核实；保留中间副本：'+str(exc)[:300]
+
+    def _protect_media(self,result,cancel):
+        media=[i for i in result.items if i.category=='media' and i.producer]
+        if not media:return
+        from .storage_media_preservation import verified_relinked_asset
+        blocks,_=self._media_reference_state(media,cancel)
+        updated={}
+        for item in media:
+            if item.path in blocks:updated[item.path]=replace(item,reason=blocks[item.path]);continue
+            if _source_unavailable('media',item.source):
+                # An asset copy is provenance only. The helper also requires a
+                # complete saved graph with no remaining old-media dependency.
+                if item.reason.startswith(('原素材不可访问','原素材丢失')) and Path(item.path).suffix.lower() in {'.mp4','.mkv','.mov','.avi','.webm'}:
+                    proof=verified_relinked_asset(item,self.paths,cancel=cancel)
+                    updated[item.path]=replace(item,reason='' if proof.verified else item.reason+'；'+proof.reason,
+                        warning=proof.reason if proof.verified else item.warning)
+                continue
+            reason=self._media_source_reason(item)
+            if item.warning.startswith('独立资产完整校验通过') and not reason:
+                # Restoration of the original does not erase a previous
+                # explicit relink receipt or turn its old copy into auto work.
+                proof=verified_relinked_asset(item,self.paths,cancel=cancel)
+                updated[item.path]=replace(item,reason='' if proof.verified else proof.reason,
+                    warning=proof.reason if proof.verified else item.warning)
+                continue
+            try:
+                info=Path(item.source).lstat();identity=(info.st_dev,info.st_ino,info.st_size,info.st_mtime_ns)
+            except OSError:identity=()
+            updated[item.path]=replace(item,reason=reason or item.reason,source_identity=identity)
+        result.items=[updated.get(i.path,i) for i in result.items]
+
+    def manual_items(self,scan,categories=None):
+        return [i for i in scan.items if i.manual_cleanable and (categories is None or i.category in categories)]
+
+    def automatic_reason(self,item,scan=None):
+        if item.warning:return '自动保留：'+item.warning
+        if not item.cleanable:return item.reason or '自动保留：尚未确认登记归属'
+        if item.category=='overlay':return '一次性覆盖层：消费者已结束时可自动即时清理'
+        if item.last_used is None:return '自动保留：没有实际使用时间；可手动清理'
+        if scan is not None and item.path in {i.path for i in self.recommended(scan)}:return '符合自动期限／预算'
+        days=self.policy()['log_days' if item.category=='log' else 'retention_days']
+        return f'自动保留：未达{days}天且未超预算；可手动清理'
+
     def recommended(self, scan, *, now=None):
         now = time.time() if now is None else now
         policy = self.policy()
-        eligible = [i for i in scan.items if i.cleanable and i.last_used is not None]
+        eligible = [i for i in scan.items if i.cleanable and not i.warning and (i.last_used is not None or i.category=='overlay')]
         selected = {i.path: i for i in eligible if i.category=='overlay' or now-i.last_used > (policy['log_days'] if i.category=='log' else policy['retention_days'])*86400}
         for group, budget in (([i for i in eligible if i.category!='log'], policy['budget_bytes']),
                               ([i for i in eligible if i.category=='log'], policy['log_budget_bytes'])):
             total = sum(i.size for i in group if i.path not in selected)
-            for item in sorted(group, key=lambda i:i.last_used):
+            for item in sorted(group, key=lambda i:i.last_used or 0):
                 if total <= budget:
                     break
                 if item.path not in selected:
@@ -352,19 +546,38 @@ class StorageService:
                     total -= item.size
         return list(selected.values())
 
-    def clean(self, items, cancel=None):
+    def clean(self, items, cancel=None, *, adopt_legacy=False, allow_missing_aux=False, automatic=False):
         cancel = cancel or threading.Event()
+        items=list({i.path:i for i in items}.values())
         result = CleanupResult()
         before = {}
+        checked_media={}
+        media=[i for i in items if i.category=='media' and i.producer]
+        if media:
+            from .storage_media_preservation import project_reference_snapshot_current,verified_relinked_asset
+            media_blocks,reference_snapshot=self._media_reference_state(media,cancel)
+        else:media_blocks={};reference_snapshot=None
+        adoption_skips={}
+        if adopt_legacy:
+            from .storage_legacy import adopt
+            legacy=[i for i in items if i.producer.endswith('_legacy') and i.manual_cleanable]
+            if legacy:
+                adoption=adopt(self,legacy,cancel=cancel)
+                adoption_skips={i['path']:i['reason'] for i in adoption['skipped'] if 'path' in i}
         for item in items:
             if cancel.is_set():
                 result.cancelled = True
                 break
             record = dict(path=item.path, size=item.size)
-            if self.busy():
+            if (self.busy if automatic else self.manual_busy)():
                 result.skipped.append(dict(record, reason='应用正在识别／播放／导出／安装；稍后重试'))
                 continue
-            if not item.cleanable or not safe_path(item.path, self.roots):
+            if item.path in adoption_skips:
+                result.skipped.append(dict(record,reason=adoption_skips[item.path]));continue
+            if item.path in media_blocks:
+                result.skipped.append(dict(record,reason=media_blocks[item.path]));continue
+            permissible=item.cleanable or adopt_legacy and item.manual_cleanable or allow_missing_aux and bool(item.warning) and item.manual_cleanable
+            if not permissible or (item.warning and not allow_missing_aux) or not safe_path(item.path, self.roots):
                 result.skipped.append(dict(record, reason=item.reason or '归属／路径不符合普通清理'))
                 continue
             path = Path(item.path)
@@ -375,19 +588,46 @@ class StorageService:
                     db.execute('BEGIN IMMEDIATE')
                     row = db.execute('SELECT category,producer,source,rebuild,protected,used FROM entries WHERE path=?', (item.path,)).fetchone()
                     owners = db.execute('SELECT owner FROM leases WHERE path=?', (item.path,)).fetchall()
-                    if not row or row[0]!=item.category or not row[1] or row[3]!='local' or row[4] or any(_alive(o[0]) for o in owners):
+                    if not row or row[0]!=item.category or row[1]!=item.producer or row[2]!=item.source or row[3]!='local' or (row[4] and not (allow_missing_aux and row[4].startswith('仅手动确认：'))) or any(_alive(o[0]) for o in owners):
                         result.skipped.append(dict(record, reason='删除前归属／占用状态已变化'))
                         continue
-                    if item.last_used is not None and row[5]>item.last_used+.001:
+                    if item.last_used is not None and (row[5] is None or row[5]>item.last_used+.001):
                         result.skipped.append(dict(record, reason='扫描后已再次使用，需重新扫描'))
                         continue
                     with _TOUCH_LOCK:
                         untracked=bool(_UNTRACKED_ACTIVE.get(item.path))
                     if untracked:
                         result.skipped.append(dict(record,reason='消费者索引不可写，活动文件保持保护'));continue
-                    if _source_unavailable(row[0],row[2]):
+                    recovery=None
+                    if row[0]=='media':
+                        # Recheck saved files and the unsaved loaded graph at
+                        # the deletion boundary, even if the original is alive.
+                        current_blocks,_=self._media_reference_state(media,cancel,saved=reference_snapshot)
+                        if item.path in current_blocks or not project_reference_snapshot_current(reference_snapshot):
+                            result.skipped.append(dict(record,reason=current_blocks.get(item.path,'工程依赖在扫描后变化；保留缓存')));continue
+                        if (_source_unavailable('media',row[2]) or item.warning.startswith('独立资产完整校验通过')) and allow_missing_aux and not automatic:
+                            recovery=verified_relinked_asset(item,self.paths,cancel=cancel)
+                            if not recovery.verified:
+                                result.skipped.append(dict(record,reason=recovery.reason));continue
+                    if _source_unavailable(row[0],row[2]) and not (allow_missing_aux and row[0] in {'waveform','thumbnail'} or recovery and recovery.verified):
                         result.skipped.append(dict(record, reason='原素材丢失，唯一中间副本保护'))
                         continue
+                    if row[0]=='media':
+                        source=recovery.asset_path if recovery else row[2]
+                        if not recovery:
+                            source_reason=self._media_source_reason(item)
+                            if source_reason:result.skipped.append(dict(record,reason=source_reason));continue
+                        source_info=Path(source).lstat()
+                        key=(source,source_info.st_dev,source_info.st_ino,source_info.st_size,source_info.st_mtime_ns)
+                        if key not in checked_media:checked_media[key]=self.media_validator(source)
+                        if checked_media[key]:
+                            result.skipped.append(dict(record,reason=checked_media[key]));continue
+                        final_source=Path(source).lstat()
+                        current_blocks,_=self._media_reference_state(media,cancel,saved=reference_snapshot)
+                        if (current_blocks.get(item.path) or not project_reference_snapshot_current(reference_snapshot)
+                                or (source,final_source.st_dev,final_source.st_ino,final_source.st_size,final_source.st_mtime_ns)!=key
+                                or not safe_path(source,(Path(source).parent,))):
+                            result.skipped.append(dict(record,reason=current_blocks.get(item.path,'原素材／资产或工程在媒体读取检查中变化；保留缓存')));continue
                     st = path.lstat()
                     if (st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns) != item.identity or not safe_path(path, self.roots):
                         result.skipped.append(dict(record, reason='文件已变化，需重新扫描'))

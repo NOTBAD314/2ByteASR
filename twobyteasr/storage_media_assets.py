@@ -101,6 +101,8 @@ def save_cached_media_asset(service, item, destination, *, cancel=None):
                 temporary.unlink()
             temporary = None
             published = True
+            from .storage_media_preservation import record_preserved_asset
+            record_preserved_asset(current, service.paths, target, digest.hexdigest())
         return MediaAssetResult('saved', str(source), str(target), copied, digest.hexdigest(),
             '已校验并保存独立媒体资产；原缓存保留。请在工作台重新定位素材后保存工程。')
     except InterruptedError as exc:
@@ -108,7 +110,7 @@ def save_cached_media_asset(service, item, destination, *, cancel=None):
     except (OSError, ValueError) as exc:
         if published:
             return MediaAssetResult('saved', str(source), str(target), copied, digest.hexdigest(),
-                '资产副本已保存并通过SHA256校验；原缓存保留。租约结束记录未完成：' + str(exc))
+                '资产副本已保存并通过SHA256校验；原缓存保留。资产凭据或租约结束记录未完成：' + str(exc))
         return MediaAssetResult('failed', str(source), str(target), detail=str(exc))
     finally:
         if temporary is not None:

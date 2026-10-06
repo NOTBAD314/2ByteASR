@@ -169,13 +169,14 @@ def _healthy_runtimes(managed: Path, cache: Path, uv: Path, cancel, runner) -> N
 
 
 def prune_runtime_download_cache(install_root: Path, *, data_root: Path | None = None,
-                                 cancel=None, busy=lambda: False, runner=None, resume_days=14) -> RuntimeCacheResult:
+                                 cancel=None, busy=lambda: False, runner=None, resume_days=14, mode='prune') -> RuntimeCacheResult:
     """Run offline uv cache prune --ci in the private cache after health checks.
 
     Call on a worker. cancel may be threading.Event or a callable; status is
     removed/skipped/failed/cancelled. A free-space delta includes other activity.
     """
     is_cancelled = cancel.is_set if hasattr(cancel, 'is_set') else (cancel or (lambda: False))
+    if mode not in {'prune','clean'}:return RuntimeCacheResult('failed','未知的官方缓存维护操作')
     runner = runner or _run
     cache = runtime_cache_path(data_root)
     if not cache.exists():
@@ -191,7 +192,7 @@ def prune_runtime_download_cache(install_root: Path, *, data_root: Path | None =
             marker = managed / 'download-cache-maintenance.json'
             if marker.is_file():
                 state = json.loads(marker.read_text('utf-8-sig'))
-                if state.get('state') in {'installing', 'paused', 'failed'} and time.time() - float(state.get('updated_at', 0)) < max(1, int(resume_days)) * 86400:
+                if mode=='prune' and state.get('state') in {'installing', 'paused', 'failed'} and time.time() - float(state.get('updated_at', 0)) < max(1, int(resume_days)) * 86400:
                     return RuntimeCacheResult('skipped', f'未完成安装的可续传缓存保留{max(1, int(resume_days))}天；请完成或重试安装')
             lock = json.loads((Path(install_root) / 'dependencies.lock.json').read_text('utf-8-sig'))
             version = str(lock['managed_bootstrap']['uv_version'])
@@ -203,19 +204,32 @@ def prune_runtime_download_cache(install_root: Path, *, data_root: Path | None =
                 raise ValueError('uv实际版本与应用清单不一致')
             _healthy_runtimes(managed, cache, uv, is_cancelled, runner)
             _safe(cache)  # recheck immediately before handing the path to uv
-            before = _size(cache, is_cancelled)
+            try:before = _size(cache, is_cancelled)
+            except OSError:
+                if mode!='clean':raise
+                before=None  # Unknown size is not zero and does not disable uv.
             free_before = shutil.disk_usage(managed).free
             detail = runner([uv, '--no-config', '--offline', '--cache-dir', cache,
-                             'cache', 'prune', '--ci'], is_cancelled)
-            after = _size(cache, is_cancelled) if cache.exists() else 0
+                             'cache', *(['prune','--ci'] if mode=='prune' else ['clean'])], is_cancelled)
+            health_error=''
+            if mode=='clean':
+                try:_healthy_runtimes(managed,cache,uv,is_cancelled,runner)
+                except Exception as exc:health_error='官方清理已执行；清理后环境健康复核失败：'+str(exc)
+            try:after = _size(cache, is_cancelled) if cache.exists() else 0
+            except OSError:after=None
             delta = shutil.disk_usage(managed).free - free_before
-            result = RuntimeCacheResult('removed', detail or 'uv专属缓存维护完成', max(0, before - after), delta, True)
+            measured=before is not None and after is not None
+            result = RuntimeCacheResult('removed' if mode=='prune' or not measured or before!=after else 'unchanged',
+                detail or 'uv专属缓存维护完成', max(0,before-after) if measured else 0, delta, measured)
+            if health_error:result=RuntimeCacheResult('failed',health_error,result.logical_removed_bytes,delta,measured)
             from .theme_persistence import write_text_atomic
             write_text_atomic(managed / 'download-cache-maintenance.json', json.dumps({
                 'schema_version': 1, 'state': 'maintained', 'last_cleaned_at': time.time(),
                 'last_result': result.detail, 'logical_removed_bytes': result.logical_removed_bytes,
                 'disk_free_delta': delta,
-                'measurement_complete': True,
+                'measurement_complete': measured,
+                'status': result.status,
+                'operation': mode,
             }, ensure_ascii=False, indent=2))
             return result
     except BlockingIOError as exc:
@@ -224,3 +238,8 @@ def prune_runtime_download_cache(install_root: Path, *, data_root: Path | None =
         return RuntimeCacheResult('cancelled', str(exc))
     except Exception as exc:
         return RuntimeCacheResult('failed', str(exc))
+
+
+def clean_runtime_download_cache(install_root: Path, **kwargs) -> RuntimeCacheResult:
+    """Explicit manual cache clean; ignores only auto retention, never OS locks."""
+    return prune_runtime_download_cache(install_root,mode='clean',**kwargs)
