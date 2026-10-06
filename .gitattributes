@@ -23,3 +23,8 @@
 *.pth binary
 *.tar binary
 *.gz binary
+
+# Pinned upstream and original license material must survive checkout byte-for-byte.
+third_party/DiariZen/** -text
+third_party/VibeVoice/** -text
+licenses/optional-models/** -text

@@ -1,5 +1,13 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+## 2026-10-06 可选模型与证据精度
+
+`optional_model_worker.py` 固定上游接口与断网加载；`optional_model_process.py` 沿既有可取消进程runner传完整任务PCM、冻结任务模型/术语。DiariZen v2独立全局身份分析，`optional_speaker_evidence.py` 保存区间/RTTM/重叠并保守逐段归属；没有可靠文字的活动不补词。VibeVoice两版本一次官方连续streaming_generate，配置决定帧/块/lookahead，原生文字/身份/块范围可追踪。检查点版本不共享结果身份；DiariZen缓存绑定完整PCM SHA、revision和worker输入。
+
+`optional_timing.py` 只接受全文字词序一致的真实FireRed字边界；未对齐正文保持完整原生块和待审项，独立于字级显示护栏，不均分字戳、不以MOSS概率评分。文字所有者、精度、speaker evidence及unknown概率穿过本地仲裁写入工程。派生时间轴的owner/cache模式为`vibevoice-native-chunk-measured-words-v1`，报告明确VibeVoice文字与FireRed声学证据。机制见ADR0092；真实验证与失败范围见PROJECT_STATE/本轮计划。
+
+Windows源码与Source7966a7bf…冻结实际223.296s输入均通过：一次连续77块（22帧、4帧lookahead、24k重采样），DiariZen完整任务105原始区间，local capacity4/global cluster limit20分别记录；原始RTTM padding越界保留并显式裁剪到任务长。12秒非连续剪辑派生输入两worker的192000样本与PCM SHA一致。7B只通过完整下载/环境和实际资源检查，BF16张量最低量超总显存，加载/推理BLOCKED。上述是工程与输入契约证明，人工身份/漏词听审未执行。
+
 ## 2026-10-06 MOSS 整段上下文
 
 MOSS 调度以任务统一16k float32 PCM为唯一音频输入，通过完整NPY运输给一个独立worker；时间从任务0秒开始。Studio先渲染剪后音频，MOSS不重新读取未剪原媒体。旧180s/20s应用切片、并行manifest及队列预热分块路径停用；旧performance键保留兼容但无法启用旧请求。官方processor内部30s特征块与映射保留，同一次generate内Whisper编码batch2，OOM时仅允许同完整输入batch1重试一次。

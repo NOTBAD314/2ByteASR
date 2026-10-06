@@ -15,16 +15,16 @@
 - 关于三语及许可/Source delivery 元数据一致，GPL 正文及历史分界不改，旧产物保持。
 
 ## Current state
-进入时数百 tracked dirty/untracked 项，git status 已检查；日常根启动器→dist/2ByteASR。RTX5070Ti 16303MiB，总空闲8052MiB（瞬时查询）。MOSS full-context 活计划需核对当前新增实测，不撤回其实现。
+2026-10-07本地实现及可执行工程验收完成。完整独立候选`releases/local-optional-models-20261007/2ByteASR/2ByteASR.exe`，日常不提升；DiariZen/1.5B源码和冻结实际加载推理/保存导出通过，7B完整下载/环境通过、真实显存检查BLOCKED。人工声学质量、Mac及其余未执行矩阵明确留存，不当工程fixture为质量签收。进入时数百tracked dirty/untracked项已保全，原MOSS任务独立签收。
 
 ## Tasks
 - [x] 官方来源核验与固定清单/许可，保全本轮编辑前文件。
-- [ ] 核对并完成 MOSS 前置独立验证。
-- [ ] 两种 worker 环境/下载/独立健康状态。
-- [ ] 全局身份与连续流主转写适配、任务/缓存/报告。
-- [ ] 工坊家族版本/来源设置/许可确认及关于三语。
-- [ ] 定向测试、真实离线推理/资源检查、正常 UI/Studio 与冻结入口。
-- [ ] 文档、源码交付增量、精确提交与验收表。
+- [x] 核对 MOSS 前置独立真实源码/冻结/缓存/UI验证，不覆盖其候选。
+- [x] 两种 worker 环境/三检查点完整下载/独立健康状态，7B资源阻塞独立列明。
+- [x] 全局身份与连续流主转写适配、任务/缓存/报告。
+- [x] 工坊家族版本/来源设置/许可确认及关于三语。
+- [x] 定向测试、真实离线推理/资源检查、正常 UI/Studio 与冻结入口，失败/未执行分列。
+- [x] 文档、A/B/C源码交付增量、隔离提交与验收表。共享dirty文件不整文件提交。
 
 ## Verification strategy
 新证据和隔离测试数据只在 tmp/optional-models-20261006；官方公开资料只读核验。Qt分文件offscreen，UI需headed原图；既有日常与历史包不变。大版不借小版结果签收，无标注素材不报告声学准确率。
@@ -57,3 +57,27 @@
 - 7B完整17,359,817,208B权重文件SHA通过；独立环境兼容。large-offline-r3真实worker读取tensor头计算BF16最低量后拒绝加载，失败/资源回执明确BLOCKED。r3准备脚本遇网络代理失败另存，不删除r2成功环境证据。
 - 正常MainWindow三语/单卡/版本查看/取消确认/关于身份通过。r1审计About定位超时保留；r2检查原图发现新卡无基准区挤宽，r3隐藏无可比的卡片基准区并重新截图。关于原文入口补充滚动后实点验证，最终冻结审计待执行。
 - MOSS前置独立计划已完成：source-final Source1e652727…/1101、EXE8e29cfb6…a9db1，冷任务1/1/1/163cue、缓存0执行、BuildTruth0错和正常UI已通过。复用其证据，不覆盖日常或重新宣布声学质量提升。
+
+## Final acceptance — 2026-10-07
+
+前述Progress/Latest milestone保留过程时点，最终事实以下文及实际回执为准。
+
+| 验收项 | 结论与真实证据 |
+| --- | --- |
+| 固定来源/完整依赖/断网 | 三检查点+WeSpeaker/PLDA完整文件SHA、两个固定MIT代码树、107/58包哈希环境；实际worker断网，没有隐式辅助下载 |
+| DiariZen完整任务/归属 | 18秒r6与223.296秒源码/冻结实际成功；冻结105raw区间、local4/global20分开、RTTM与padding裁剪保留；逐段保守身份依据、重叠/无文字待审，无复制补词 |
+| VibeVoice主转写 | 1.5B真实源码/冻结一次77块连续会话，native speaker/session_complete/tailflush/配置派生及原生块范围；最终owner VIBEVOICE_1_5B、FireRed measured words辅助，不回退MOSS |
+| 7B独立状态 | 完整17,359,817,208B/SHA与环境PASS；真实BF16最低17,348,043,714B超GPU总17,066,033,152B，加载/推理BLOCKED；1.5B不代签 |
+| 工坊/关于三语 | 正常源码与最终EXE单卡/两版本、查看与任务分离、动作在viewport、首次取消无记录、构建信息与完整许可原文实点；迁移后三语再次通过ui-1791304137424799600 |
+| Studio剪后输入 | 原片10–16s/50–56s生产snapshot/render生成12秒，冻结正常队列两worker均192000样本、同PCM SHA；生产attach保留剪辑图/任务本地cue，源工程未改 |
+| 保存/人工保护/导出 | 冻结150cue实际工程文字/时序/重叠、人工名字颜色/三组style位置、8份combined/per-speaker SRT/JSON通过；位置API编辑后走正常GUI保存，不冒称拖拽验证 |
+| 取消/卸载 | 真加载中/首真实块后取消均无残留；生产卸载7B完整hardlink克隆，另版/主权重/共享环境保持，独占0/观察+4096B，非物理17GB回收 |
+| 定向回归 | tests-final-r4新集成19PASS；tests-final-r3定向61PASS（含MOSS17，重叠不累加），before工坊qwen_api断言同样FAIL保留 |
+| 冻结/配对/保护 | Source7966a7bf…71b595/1386、EXE490d53b7…080cec；BuildTruth前/推理后/迁移后1369raw/586compiled/7inputs/8assets errors0；整目录17556文件/1957012054B移动逐SHA零差异；旧Setup/B/C/日常11产物符合原SHA |
+| 许可/A/B/C | GPL/0.2.6-test.3原边界、独立MIT/NC/CC及完整研究表述保留；A固定完整输入，B实际配对16891解包文件，C独立2885增量范围/继承r2理由；无权重默认打包、无新Setup/Mac/公开发布，组合与原生源码缺口未关闭 |
+
+源码223.296s任务154.650s/136cue、冻结155.648s/150cue不能当正文确定性/质量改善。实际输出含[Music]/[Applause]及chunk待审，未以0概率冒充未知。通用完成页geometry两DPR审计仍FAIL（studio-source-r2/r3）不扩修；早期字级护栏/递归/cache stage及初冻结漏MIT上游公开wav失败原记录保留，最终修订完整重建实跑。标准build两次因活输入变化拒绝，最终freeze_final.py从已验证预编译材料/最新完整固定源码执行原spec/PyInstaller，恢复路径与全输入清单保留。
+
+**UNTESTED / 外部后续**：Mac；人工标注单人/多人/相似音色/短插话/两三人重叠、分人/漏词质量与官方demo对照；7B硬件满足后的真实推理；并发任务端到端、下载中UI取消全生命周期。协议fixture只证明契约，不替代以上。正式再分发及既有原生完整对应源码条件仍待确认，用户允许这些部分如实列阻塞/未执行。没有剩余可在当前硬件/素材范围签收的声学质量结论。
+
+完整交付：[README](../../../releases/local-optional-models-20261007/README.zh-CN.md)、[BUILD_VALIDATION](../../../releases/local-optional-models-20261007/BUILD_VALIDATION.md)、[模型资源/日志入口](../../../releases/local-optional-models-20261007/MODEL_VALIDATION.json)。源A/原日志在自有tmp隔离根保留，配对B文档保持构建时点，后续验证独立记录。

@@ -1,5 +1,13 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-07 可选 DiariZen v2 / VibeVoice Streaming：源码及独立冻结候选工程验证通过，7B 资源阻塞、声学质量未签收。** 固定官方代码、1.5B/7B/v2 检查点及 WeSpeaker/PLDA；独立哈希环境与断网 worker，一个 VibeVoice 家族、版本独立目录/状态/任务/缓存。DiariZen 默认关闭，完整 CC-BY-NC-4.0/研究条款及 GPL 历史边界保持。只接受完全匹配主文字的真实 FireRed 字边界，其余保留原生块范围、unknown 概率和待审；全局身份/重叠/无可靠文字活动保留，不猜第三人文字。
+
+源码 223.296 秒任务 154.650s/136cue；最终冻结实际完整任务 155.648s/150cue，VibeVoice 一次连续会话77块、DiariZen105原始区间；两次下游不同，不能当准确率或确定性证明。冻结剪后12秒任务两worker收到相同192000样本/PCM SHA，原工程不变；正常Studio名字/颜色/手动位置、真实cue重叠保存重开及8份SRT/JSON通过。中英日工坊版本按钮、About构建身份/分层许可/原文入口、首次取消确认实际正常窗口通过；加载中/首个真实块后取消均无残留worker。19项新集成与61项定向回归分别通过、不重叠累加；旧qwen_api工坊断言在before源码复现，通用完成页geometry审计仍失败另存，不称全仓库green。
+
+7B完整17,359,817,208B权重SHA与58包环境通过；实际离线worker设备检查 **BLOCKED**：BF16参数最低17,348,043,714B > 总显存17,066,033,152B，未加载/未推理。Mac、单人/多人/相似音色/短插话/两三人重叠的人工标注质量与官方demo逐项比对 **UNTESTED**，不宣称身份漂移或文字漏识别改善。
+
+新[独立候选](../releases/local-optional-models-20261007/2ByteASR/2ByteASR.exe)、[交付与分项证据](../releases/local-optional-models-20261007/README.zh-CN.md)；Source `7966a7bf…71b595`/1386、EXE `490d53b7…080cec`，0.5.0/local-optional-models-20261006，git ae119e5a…/dirty=true/2026-10-06T16:06:45Z。运行前后BuildTruth1369raw/586compiled/7inputs/8assets errors0。固定A和实际配对B、独立选择2885文件C均已生成，仅本地；没有新Setup/Mac产物、日常提升、旧封存覆盖或远端发布。正式组合许可与原生依赖对应源码缺口继续开放。见[完成计划](exec-plans/completed/2026-10-06-diarizen-vibevoice-streaming.md)、[模型许可](../licenses/optional-models/README.md)、[ADR0092](adr/0092-optional-model-workers-and-native-evidence.md)。
+
 **2026-10-06 MOSS 整段上下文：源码及完整独立候选工程签收完成。** 单任务统一16k float32 PCM/完整NPY进入一次生成；旧180s/20s应用块、并行manifest及跨块合并不再用于新任务，官方内部特征块保留。实际源码223.296s/3572736样本为application/worker/generate=1/1/1、input2990/max5360/generated3197、EOS到223.11s、SDPA/bfloat16、135原段/4标签，最终163cue；18秒真实短片也通过。固定输入114工程回归及源码正常窗口七阶段/保存重开/名字颜色/10份SRT+JSON通过；未做身份/重叠人工标注，不宣称准确率改善。
 
 新 `moss-full-context-v1` 缓存隔离旧块结果及依赖主稿/复核/断句，独立audio/VAD/FireRed/Qwen证据保留；不清空用户cache/工程。原生标签直接规范化、保留既有筛选与raw→internal映射、真实重叠；token上限/异常/解析尾部与VAD缺口需复核，OOM仅同输入有限重试、取消停止worker/旧任务写回。完整[本地候选](../releases/local-moss-full-context-20261006/2ByteASR-final/2ByteASR.exe)、[交付与限制](../releases/local-moss-full-context-20261006/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-06-moss-full-context.md)。Source 1e652727…4269d/1101、EXE8e29cfb6…a9db1，BuildTruth1084raw/583compiled/7inputs/8assets errors0。当前日常/根入口仍是下文旧包，不冒称已替换。没有新模型、环境升级、云端音频上传或发布。

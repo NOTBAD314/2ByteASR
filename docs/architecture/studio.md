@@ -1,5 +1,9 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-06 可选识别证据
+
+VibeVoice主稿和DiariZen身份沿现有Recognition结果进入Studio，不改工程版本或人工编辑契约。模型原生未知概率在附加evidence为null，保留`timing_precision`、`speaker_evidence`、原生块序号及timestamp来源；本地仲裁不得丢弃这些键。可靠字级对齐与块级待审分别标注。DiariZen不复制重叠文字，也不强制重命名已有人工speaker；名字/颜色/位置与重叠仍由Studio编辑及保存/export流程拥有。实际冻结150cue工程经正常窗口保存重开、名字/颜色与三组手动style位置、8份combined/per-speaker SRT/JSON导出保持；位置经真实模型设置后进入GUI保存，未冒称鼠标拖拽已验。剪辑使用生产snapshot/render/attach链和实际冻结识别队列验证，无原工程写回。像素截图、源码/冻结工程证据及听审未执行范围见本轮交付。
+
 ## 2026-10-06 真实历史维护、当前正文术语与工具栏
 
 `StorageService` 扫描只读；手动安全门与自动年龄／预算策略分离。strict legacy 按 producer 格式与来源证明、PID/create_time、fresh lease／fs 以及已保存和当前未保存的强媒体引用逐对象判定，打开任一 Studio 不再全局阻止旧缓存。未知、仍被使用和可能唯一媒体保留并显示原因，0 B 普通集合禁确认；完成后重扫、重绘实际回执。独立资产逐 SHA 保存后仍保护旧唯一缓存，只有正常重新关联并保存工程、全部强引用迁移、fresh proof 保持才允许另行手动确认，自动继续保护。另存资格与清理资格分别判断。

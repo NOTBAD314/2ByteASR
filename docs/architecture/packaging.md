@@ -1,5 +1,13 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-06 可选模型环境与交付边界
+
+DiariZen/VibeVoice各有独立Py3.12环境及哈希锁；DiariZen从固定官方pyannote fork构建。显式准备脚本沿现有续传/SHA/原子下载器，GUI不升级主环境。冻结包附fixed source、完整分层许可及pyd隔离worker入口；权重默认不入包。回执绑定revision、worker/环境锁和模型元数据；7B的真实资源阻塞独立于小版通过状态。Windows本机实测与Mac未验证分列。
+
+新候选完整入口为`releases/local-optional-models-20261007/2ByteASR/2ByteASR.exe`；Source7966a7bf…/1386、EXE490d53b7…080cec。固定内部A在`tmp/optional-models-20261006/build-final-r3/source`；B实际配对源码/材料ZIP已解包16891文件核对，固定源码文档保留构建时状态，后续验证见候选目录BUILD_VALIDATION.md；C从最新快照按既有r2理由独立增量选2885文件，不作为永久2431路径白名单，也不能替代B。所有固定MIT上游文件（含被通用models/.wav规则忽略的源码/公开样例）显式纳入指纹与包，新增集成测试防止漏入；权重不在默认包/源码包。
+
+新包运行前后BuildTruth1369raw/586compiled/7inputs/8assets errors0；源码、完整源码输入与真实EXE身份互配，不混旧DLL。标准构建两次拒绝并行工作区变动，保留失败快照；最终从已验证材料与最新固定完整源码执行原spec/PyInstaller完整构建，输入清单/恢复脚本可追溯，不伪称首次标准流程成功。旧日常、封存Setup/test.4/r2/A/B/C、用户模型和实际配置不覆盖；现存旧Setup/B/C按原清单SHA只读复核。DiariZen的正式组合许可及既有原生输入对应源码缺口保持开放；提示、MIT代码或独立进程不抹去权重条款。无本轮Setup/Mac/远端Release。
+
 ## 2026-10-06 MOSS 整段上下文独立本地候选
 
 完整新入口为 `releases/local-moss-full-context-20261006/2ByteASR-final/2ByteASR.exe`，当前根启动器/dist日常保留，不能把独立候选冒称日常已更新。固定源码与完整payload同盘移入该目录，不混旧DLL或仅覆盖worker。0.5.0/local-moss-full-context-20261006，Source 1e652727…4269d/1101，EXE8e29cfb6…a9db1；初次BuildTruth1084raw/583compiled/7inputs/8assets errors0。源码、bundle根及workers目录的 `moss_worker.py` SHA均B2F220BA…54AC，真实冻结调用路径还由推理报告确认。
