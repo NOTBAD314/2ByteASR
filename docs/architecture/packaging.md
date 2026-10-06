@@ -1,5 +1,11 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-06 两轮候选完整提升至日常
+
+根稳定launcher保持53772f41…c525，实际正常接力到完整dist/2ByteASR。完成页/目标码率候选9b280f95…与本轮识别候选3100be73…封存源码对比确认前轮17关键文件及5共享方法字节保持，当前1047输入完全匹配后者；本次未改产品/混合DLL/重建不必要的二进制。日常版本0.5.0/local-recognition-correctness-20261006、EXE7f22a024…208d；Build Truth1030raw/546compiled/7inputs/8assets errors0。最终正常root识别117/完成1382/取消重试263门，parent PID和确切image绑定、launcher/GUI自然0，provider0。完整159.4s目标10000实测10327.760753kbps，与前候选成片SHA一致。
+
+提升采用owned ready整包SHA核对→无活动用户会话→旧whole onedir保全→新whole onedir移动；旧17361文件/1952634916bytes保全到releases/local-daily-integration-20261006/previous-daily/2ByteASR，新17325文件/1947793987bytes在root运行后全树保持。原件25/launcher SHA保持；没有Setup/注册表/远端发布或新推理。既有Grok4.7/听审/物理IME/DPI/GPU/并行/stream-copy限制继续保留。见[日常签收/回退](../../releases/local-daily-integration-20261006/README.zh-CN.md)。
+
 ## 2026-10-05 当前完成页对称平衡日常整包
 
 0.5.0/local-completion-symmetry-20261005，SourceSHA `99cbef662fc3405e80eecef94497006c5070cf8253e8a57646eb7ab218720c34` /1027、日常EXE `f359c940b48cec5c58dea3a44a61e023dd40ad2b85671def4472aee7265e4e73`。source/候选/实际root普通及额外倍率六组各1225门，28行为回归通过；完整主体而非旧主卡center验收，按钮272×50/864/24与主次64、三语矩形精确稳定。实际root父PID/image确认自有GUI与launcher均自然0、provider0；两BuildTruth 1010原文件/532模块/7构建输入/8资源 errors0、17305候选/daily全树SHA一致、旧17305整包完整保全。
