@@ -192,3 +192,16 @@ def test_cancelled_report_keeps_actual_counts_and_rejects_old_job(monkeypatch):
     assert execution['failure_stage']=='generation' and not execution['complete']
     reporting.record_media_event('moss_full_context_result',job_id='old',complete=True,worker_count=99)
     assert report['moss_execution']==execution
+
+
+def test_cached_receipt_cannot_claim_source_pid_tokens_or_elapsed_time():
+    source={'worker_pids':[123], 'worker_count':1, 'generation_attempts':2,
+        'application_chunk_count':1,'elapsed_seconds':120,'generated_tokens':3197,
+        'input_tokens':2990,'retries':[{'reason':'cuda_oom'}], 'complete':True}
+    saved=copy.deepcopy(source)
+    receipt=pipeline._moss_cache_reuse_receipt(source)
+    assert receipt['cache_hit'] and receipt['worker_pids']==[]
+    assert (receipt['worker_count'],receipt['generation_attempts'],receipt['application_chunk_count'])==(0,0,0)
+    assert receipt['input_tokens'] is None and receipt['generated_tokens'] is None
+    assert receipt['elapsed_seconds']==0 and receipt['retries']==[]
+    assert receipt['source_execution']==saved and source==saved

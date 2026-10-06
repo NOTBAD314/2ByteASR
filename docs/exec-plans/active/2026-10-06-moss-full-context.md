@@ -18,9 +18,9 @@
 进入时数百文件已有 dirty 修改，禁止 reset/clean/add-all。当前源码 >210s 走180s块/20s重叠和双 worker，短片重读原媒体；合并器跨块重标及声纹合并。实际 MOSS 环境 Python3.12/Torch2.11.0+cu128/Transformers5.14.1，editable 指向 third_party 官方实现；processor 内部30s特征块，展开超限报错。桌面指定素材存在。
 
 ## Tasks
-- [ ] 保全入口基线、核对官方/本地/冻结链。
-- [ ] 整段调度及原生标签衔接、缓存与状态报告。
-- [ ] worker 完整输入、预算/结束/失败/内部编码批次。
+- [x] 保全入口基线、核对官方/本地/冻结链。
+- [x] 整段调度及原生标签衔接、缓存与状态报告。
+- [x] worker 完整输入、预算/结束/失败/内部编码批次。
 - [ ] 定向回归与真实223.296s/短音频验证。
 - [ ] 独立完整冻结候选与 Build Truth/worker运行核验。
 - [ ] 文档、验收及可审增量提交。
@@ -39,6 +39,19 @@
 - 整段worker/运输/衔接已实现；15项工程回归通过（tests-r3.xml），包括真实子进程取消和同输入OOM两次上限。旧并行单测改为禁止旧路径契约。
 - 官方main只读SHA61bc29cd…、官方inference_utils保留base64证据；实际本地text_config为131072。SDPA/eval/inference-mode及同次生成内Whisper编码batch2→OOM时batch1落实，不改官方前端。
 - 真实端到端r1预检因隔离环境禁止引用边界外模型/解释器失败，未发生推理；r2使用独立venv启动器/.pth及只读权重硬链接，完整3572736样本进入同一次MOSS生成，正在运行。原模型/配置不写入。
+- r2完成：MOSS1/1/1、2990→3197/预算5360、EOS到223.11s、8内部feature块、SDPA/bf16、峰值allocated3.409/reserved3.510GiB；135原段/4标签；三模型本地流程234.722s、163cue保存，报告degraded_success因89待审而非MOSS截断（warning0）。云端功能在本次验证关闭，不能以163对旧132评价质量。
+- 真实18秒短片完成：288000样本/一次生成、316输入/144输出、7原段/2标签、EOS到17.98s。源GUI私有桌面r2七阶段/不定进度/名字颜色/保存重开/10份合并分轨SRT及JSON均通过，provider0/exit0；已查看generation原图。沙箱r1停在单实例guard不计通过。
+- 回归r1为79pass/3fail及一个不存在selector；3fail在准确入口before-source副本复现（baseline/unchanged-failures.log），未扩修旧分组/旧轨文件名断言。r2实际100pass/0fail，但另一个不存在selector使总runner未通过；保留原始记录，不称全仓green。
+- 首里程碑552ba63e仅新文件及原先干净worker/测试，已有dirty文件未全量提交。build-r1封存Source24678e3c…/1097、channel local-moss-full-context-20261006，已构建及BuildTruth1080raw/580compiled/7inputs/8assets errors0；中间EXE正常UI验收也通过。该包早于最后任务owner/取消报告修订，仅为中间证据；没有覆盖dist或用户会话。
+
+- 最终取消/旧任务报告护栏16项通过；regressions-final实际118pass/2fail，另一个不存在的schema selector保留错误。两失败分别是旧Qwen默认API断言和直接写legacy全局而缓存已从RuntimeContext读取；正在按原始before副本复核。发布hygiene是既有失败，不称全仓green。
+- build-r2因工作区同时发生的pipeline/model_workshop及新增prepare_optional_models变化被标准源码一致性门拒绝，未产生最终包；build-r3以全新目录重新封存，保留所有现有修改，不回滚其他工作。已有dirty文件精确patch无法直接应用HEAD，不提交整文件以免混入既有或同时发生的修改。
+
+- 固定输入f18e0a59…/1101完成14文件/selector共113项定向回归，全部通过且前后指纹一致（fixed-regressions/result.json）。baseline/settings-cache-failures.log复现上述两项，额外旧本地配置断言也失败。
+- 活工作区第二快照build-r3仍被并行变化门拒绝；固定副本核对12项任务文件，11项逐SHA相同，pipeline差异仅其他optional-model分支，10个MOSS相关函数AST完全相同。按现有脚本在固定输入复建遇到已有generated licenses/python目录；保留错误和目录，从一致的完整二级源码续行相同spec/PyInstaller flags，固定/二级源码hash都f18e0a59…/1101，未改产品构建脚本或原工作区。
+
+- 首冻结冷任务完成：worker实际为release/2ByteASR/workers/moss_worker.py，223.296s、1/1/1、2990/5360/3197、EOS、MOSS114.640s，整条256.550s/163cue/exit0。原生135段与source逐项完全一致；最终2cue文字不同，speaker/时刻同，差异在下游，未判因，不称最终正文逐字相同（source-frozen-semantic.json）。最终窗口7阶段/名字颜色/保存重开/10导出通过，原图已看/provider0/exit0。
+- 首缓存复用0/0/0，但新job输出同一旧工程路径被owner保护拒绝，原工程逐字节保持；保全本轮自有旧工程并腾出未占用路径后再跑，正常通过。观察到顶层尚携来源PID/token/耗时，已收紧为本轮空PID/0调用/无token/0耗时及source_execution完整原回执，新增17th回归。固定输入第二轮114项全过、前后源指纹一致，正在按标准固定输入完整重建最终版本，不以旧包代替。
 
 ## Blockers
 无人工逐字/逐speaker标注，不能据工程计数宣称身份或重叠准确率修复。
