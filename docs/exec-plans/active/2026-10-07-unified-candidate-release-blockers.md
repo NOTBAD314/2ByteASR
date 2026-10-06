@@ -44,6 +44,7 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- 第二次固定构建已完成：`build-r2` / channel `local-unified-candidate-20261007-r2` / HEAD `68983d197fa3862cb41e21340906425dda59f3b8` / dirty=true / build_time `2026-10-06T19:11:48Z`。源指纹 `176f01e9e51e002c40674415b13061f7a02b8d3ab8b14f5c3bc6553921f5a102` / 1389 runtime files，完整材料输入17147项。EXE 16,377,710B / `c21bbcaac942a5656519b47572e9568469afa03bbcfc10b3cf288e8532d8cff9`；固定源码脚本对其Build Truth：1372 raw、588 compiled、7 build inputs、8 theme assets、errors=[]。正式optional准备r4已完成Diari107包（含私有pyannote构建）/Vibe58包，二者均管理Python3.12.13；只签环境准备，不签推理。全新交付复制/材料及本轮矩阵继续。
 - 初始化：读项目规则、当前状态、验证约定及两组实际交付入口；保留既有工作区。
 - 进入基线：2762项实际文件SHA与完整dirty列表保存在本轮before/；三个子任务工作区从该实际基线复制，主任务逐文件集成。
 - Qwen里程碑：四文件基线SHA逐一匹配后集成，保留原有BOM编码；固定context、float32-NPY、batch/tokens及完整尾批协议，回执policy/PCM SHA/samples/range/context校验并保留raw证据。根环境定向7项PASS（1.91s），真实推理待执行。
