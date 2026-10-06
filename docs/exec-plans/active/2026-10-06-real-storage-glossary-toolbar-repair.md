@@ -65,3 +65,6 @@
 - media-relink-source-r3真实暴露：强引用保护覆盖missing-source理由导致另存按钮禁用。产品明确区分另存资产资格与清理资格；15定向回归后source-r4正常全链45门通过，原53KB完整样本单独保存、copy-only仍保护、正常重定位/Save保留剪辑区间与2x速率、native700ms映射900ms、另行确认清理旧53484B、资产和工程保留，provider0。
 - 只读after开发四根新盘点196292665903逻辑B／182.812GiB，local19:04:31–19:05:55，非原子范围并有tmp94errors/4599links skipped；BEFORE证据未覆盖。剩余真实恢复归档57.073GB含VM与materials、源码/依赖/工程素材保持，daily/87ba/r4 EXE SHA再核保持。
 - toolbar-source-r5加强真实Paint与原图非平坦门，05warm整窗Qt仍平坦，但同一窗口实际bar/range原图1114/676颜色且Paint/updatesEnabled/exposed正常；不是已证产品主题空白。保留失败，继续核对抓图顺序，不能按保存PNG成功宣称整窗验收。
+- untouched87ba before-r4使用相同Qt先/PrintWindow后顺序仍在05warm整窗抓图单色，旧新版共同取图限制而非新布局因果。新增过宽theme root non-flat门只对三个明确主题更正为诊断；默认五入口中的实际主题bar/range像素、其余默认入口整窗、窄窗/恢复整窗及所有原几何/交互门保持严格。完整原失败、flat PNG与capture_limitations保留，不宣称三个主题整窗视觉已验。
+- before-r5完整观察177门、layout false原样／driver exit0；同条件source-r6 195门/exit0/provider0，正常整窗、窄窗原Qt像素及三主题bar/range均通过且已实际查看。窄窗完整5组有序3行132px，独立范围栏下一行；已知窄窗全局顶栏及播放器可用区域不属于本轮改动。原工程/报告/素材SHA保持。
+- 新严格通用local服务Borlin→BerLIN与动画反例2门，通过真实快照检索、当前正文分层差异、正常revision应用/一次undo/redo及保存重开；不以mockAI或注入occurrence替代本地检索。

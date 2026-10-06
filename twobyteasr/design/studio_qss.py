@@ -23,6 +23,23 @@ class StudioComponentTokens:
 def build_studio_component_qss(theme, tokens: StudioComponentTokens | None = None) -> str:
     t = tokens or StudioComponentTokens()
     return f"""
+/* Timeline geometry belongs to this bar, independently of dialog controls. */
+QWidget#studioTimelineCommandBar QToolButton#studioTool {{
+    min-width: 32px; min-height: 34px; max-height: 34px;
+    padding: 0; font-family: {UI_FONT_STACK}; font-size: {t.label_size}px;
+}}
+QWidget#studioTimelineCommandBar QPushButton#studioButton {{
+    min-height: 34px; max-height: 34px; padding: 0 10px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 600;
+}}
+QWidget#studioTimelineCommandBar QCheckBox {{
+    min-height: 34px; padding: 0; spacing: 8px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px;
+}}
+QWidget#studioTimelineCommandBar QComboBox {{
+    min-height: 32px; max-height: 32px; padding: 0 8px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px;
+}}
 QLabel#projectRowStatus {{
     background: transparent; border: 0; color: {theme.text_muted};
     font-family: {UI_FONT_STACK}; font-size: {t.caption_size}px; font-weight: 500;

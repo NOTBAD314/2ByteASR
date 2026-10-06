@@ -958,7 +958,7 @@ class StudioWorkspaceBuilder:
         act_all.triggered.connect(lambda: page.run_sentence_refine(whole_project=True))
         refine_button.clicked.connect(lambda: refine_menu.exec(refine_button.mapToGlobal(refine_button.rect().bottomLeft())))
         timeline_toolbar.addWidget(refine_button)
-        # Keep editing / transport / view as three stable groups. Single-cue
+        # Keep the functional command groups stable. Single-cue
         # commands move into a menu without changing their callbacks.
         hidden_timeline=[]
         for i in range(timeline_toolbar.count()):
@@ -996,7 +996,9 @@ class StudioWorkspaceBuilder:
         page.waveform_toggle.setText('波形')
         page.follow_playhead_toggle.setText('跟随')
         from .studio_toolbar_layout import install_command_groups
-        install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start)
+        install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
+                               diagnostics_start=page.audio_diagnostic_button,
+                               toggles_start=page.waveform_toggle,refine_start=refine_button)
         page.timeline = WaveformTimeline()
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging

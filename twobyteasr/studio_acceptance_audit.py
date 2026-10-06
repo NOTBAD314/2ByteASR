@@ -32,6 +32,17 @@ def audit_directory() -> Path | None:
     return output
 
 def isolate_acceptance_settings() -> None:
+    scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
+    if scenario in {'real-glossary-repair','real-glossary-repair-live'}:
+        output=audit_directory()
+        if output is not None:
+            from .real_glossary_repair_audit import install
+            install(output)
+        return
+    if scenario in {'toolbar-scope','storage-media-relink','real-storage-after'}:
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+        return
     output = audit_directory()
     if output is None: return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'blank-project', 'overlap-review-real'}:
@@ -143,6 +154,20 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
+    if scenario in {'real-glossary-repair','real-glossary-repair-live','toolbar-scope','storage-media-relink','real-storage-after'}:
+        output=audit_directory()
+        if output is not None:
+            if scenario == 'toolbar-scope':
+                from .toolbar_scope_audit import start
+            elif scenario == 'storage-media-relink':
+                from .storage_media_relink_audit import start
+            elif scenario == 'real-storage-after':
+                from .real_storage_after_audit import start
+            else:
+                from .real_glossary_repair_audit import start
+            start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'overlap-review-real':
         from .overlap_review_real_audit import start
         output = audit_directory()

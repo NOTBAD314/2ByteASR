@@ -8,9 +8,13 @@ Status: Accepted（2026-10-04）
 
 ## Decision
 
-沿用 FindReplaceDialog「应用术语库」及服务边界，建立独立 current_glossary_text_review。启动时复制工程原始转写、选择范围、规范词完整内容/修订及校对角色配置；复用生产候选和安全裁决，不运行 ASR、搜索或清空缓存。当前 legacy 全局 RuntimeContext 由 operation lock 互斥拥有，已有识别/校对未结束时拒绝另一任务，不能跨工程串写。
+沿用 FindReplaceDialog「应用术语库」及服务边界，建立独立 current_glossary_text_review。启动时复制当前可编辑 cue.text 作为差异基线，并冻结选择范围、当前已提交且本次勾选的规范词完整内容/修订及校对角色配置；original_text 与原始 ASR 独立保留为证据，不覆盖当前人工正文；复用生产候选和安全裁决，不运行 ASR、搜索或清空缓存。当前 legacy 全局 RuntimeContext 由 operation lock 互斥拥有，已有识别/校对未结束时拒绝另一任务，不能跨工程串写。
 
 预览绑定工程对象、ID、版本、文本/时间/身份指纹及词库 digest；线程完成时和应用时均检查。取消、新编辑、换工程或词库修订使旧预览失效。选择写入通过单个 BatchReplaceTextCommand，同时维护派生文字映射和 generation_metadata.glossary_review_jobs，撤销/重做恢复全部相关字段。原始 ASR、说话人及时间不改；文本模型证据不升级成听音结论。
+
+预览保留当前正文、本地名称规范化草案、AI 草案与最终差异四层。AI keep、失败或没有进一步编辑不能抹去已有效的本地修改。已确认且领域适用的别名按本地规则生成建议；结构合法但缺少自动采纳证据的候选展示依据与缺口，默认未选，由用户明确确认。身份错误、目标不在候选库、越界或保护跨度冲突仍不能变成可应用项；无选中修改时禁用应用。
+
+应用后的派生显示词与最终正文一致，但不得将规范拼写生成的新 token 宣称为原 ASR 的精确声学字戳。保留原昵称的完整发音跨度、原 ASR 数据及派生对齐来源，正文、预览、撤销、保存重开与导出保持同一内容身份。
 
 ## Consequences
 
