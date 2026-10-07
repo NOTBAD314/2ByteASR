@@ -45,3 +45,13 @@
 
 ## Progress
 - 2026-10-07 基线：before-r1/r2 真实窗口截图（DPR1.0，Qt 受控 1.0），GE 89e6031c 运行事件回放，无新推理/无 provider 调用。
+- 2026-10-07 M1 `7b7debd5`（入口快照 `f347c074` 之上）：tokens/字重/公共组件 + 进度/完成/Studio/首页/工坊/记录/术语库。M2 `ae10cb85`：紧凑阶段卡、胶囊分数缩放、恢复品牌头像恒定尺寸、ADR0094。M3：AI 候选工作台悬停/选中对齐。
+- 源码真实窗口矩阵 `tmp/visual-refresh-20261007/matrix-m1/`：五主题、EN/JA（1366×768/1920×1080）、Qt 受控 1.25（1536×864）/1.5（1280×720）、1366×768 与 1100×700 小窗；全部 finished。另有 iter-12/15/16 对话框（渲染/说话人/文本工具/快捷键/存储/外观/技术说明/候选工作台）。
+- 回归：UI 定向 25 文件 + 12 补充文件与入口基线一致；p53_stage 3、completion_recovery 2 失败经入口基线代码复跑同样失败（既有）。
+- 既有限制（入口基线实测）：Studio 打开工程后最小 1355×847（现 1319×843），<1366 宽或 1280×720@150% 时字幕列表区被压缩；主窗口 QStackedWidget 继承该最小值。
+
+## 剩余（未完成）
+- [ ] 冻结构建：`scripts/build_release.py --output tmp/visual-refresh-20261007/build-r1 --channel local-visual-refresh-20261007`（构建期间不改源码）。
+- [ ] 日常接入：确认无 2ByteASR 进程→原 dist/2ByteASR 同盘移入 releases/local-visual-refresh-20261007/previous-daily→payload 移入 dist；写 deployment.json 与 restore 脚本（参照上一轮）。
+- [ ] 冻结版验证：计划把 visual_tour 内部逻辑移为 opt-in `visual-tour` 验收场景（studio_acceptance_audit 分派），从根启动器在隔离 profile/私有桌面截图。
+- [ ] PROJECT_STATE / studio.md / VERIFICATION 更新（草稿 tmp/visual-refresh-20261007/docs-draft.md），plan 移入 completed。

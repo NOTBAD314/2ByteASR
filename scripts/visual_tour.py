@@ -402,6 +402,15 @@ def inner(output: Path):
     def open_ai_tab():
         window.studio_page.context_drawer.setCurrentIndex(0)
 
+    def open_concepts():
+        # Retained real AI design concepts (tests/fixtures, earlier generation);
+        # chrome check only: no generation, previews only if the fixture has them.
+        from twobyteasr.theme_concept_dialog import ThemeConceptDialog
+        concepts = json.loads((ROOT / 'tests/fixtures/death_stranding_concepts.json').read_text('utf8'))
+        concepts = concepts.get('concepts', concepts) if isinstance(concepts, dict) else concepts
+        window._tour_concepts = ThemeConceptDialog(concepts, {}, window.studio_page)
+        window._tour_concepts.show()
+
     def open_technical():
         workshop = window.workshop_page
         window._open_model_workshop()
@@ -419,7 +428,8 @@ def inner(output: Path):
                 'shortcuts': dialog_scene('shortcuts', lambda: window.studio_page._show_shortcut_settings()),
                 'storage': dialog_scene('storage', lambda: window._open_application_settings(initial_section='存储与缓存'), 2.5),
                 'appearance': dialog_scene('appearance', lambda: window._open_application_settings(initial_section='外观')),
-                'technical': dialog_scene('technical', open_technical, 2.4)}
+                'technical': dialog_scene('technical', open_technical, 2.4),
+                'studio-concepts': dialog_scene('studio-concepts', open_concepts, 2.0)}
 
     def steps():
         yield 1.5
