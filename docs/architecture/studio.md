@@ -6,6 +6,18 @@
 
 认可木刻v5原字/字体/双框/材质/420ms入场与315ms退场，经独立Node/CDP/私有Chrome/项目FFmpeg9求帧、60fps透明输出再由冻结Studio三档缩放合成；不调用Remotion compositor/Rust/n7媒体二进制。完整生产AI、HTML高保真、VisualGraph、模板和安装回退仍保留，最小验证不代表完整迁移。替代组件原生构建/许可门与大迁移确认继续开放。人工编辑保存重开、分轨输出、真实编码取消及源文件保护有本轮回执，历史PENDING/FAIL不回写。
 
+2026-10-07 R3预冻结：合成raster按原请求半开时域求N个真实视频采样；FFV1以-frames:v N编码，resolved内部job按N/fps传递输出边界。原生、高级最终合成和静态Graph专用分支均消费同一严格帧钟并限制N帧，非合成分支保持原行为。最多一帧的视频量化边界不重写用户时间轴/字幕/原请求；音频mix、原声和concat均按原请求区间trim，不延伸或stretch。composition-frame-clock.json记录请求范围/首尾有理数PTS/帧范围/真实写入及退出码，容器仍需实际ffprobe和尾帧解码。CPU四案例已验证128非整帧/126整帧/不足一帧/59.94fps尾采样，正常新冻结GUI未执行。
+
+## 2026-10-07 统一候选与保留作品验证
+
+导出媒体预检与实际 raster 共用输出 fps/start/duration 帧钟，仅检查半开区间内真正会被输出的帧，并合并现有转场 handle。短导出不再因为未使用的整片 exclusive-out 失败。原 MediaIndex 一源帧边界规则保留，hold 明确记录；越界仍拒绝，不改历史工程时长或字幕。退休音频接收连接关闭时的 Windows PeekNamedPipe TypeError 仅在关闭/连接已替换/generation 退休可证时结束，活动错误仍暴露。
+
+认可的木刻 v5 作品以原 HTML/CSS、字体、纹理、配色、文字及完整压印/收齐退场进入直接 CDP 求帧与独立 FFmpeg9 ProRes4444 原型。126 帧/60fps/2.1s 原动作保留；127 帧尾保护只增加原2100ms全透明边界帧。透明误差、重复微小像素差、seek、字体、取消及真实依赖分别记录，不能推广为全部模板迁移或许可放行。
+
+生产 `renderer/service.mjs` 与 `export-browser.mjs` 仍依赖 Remotion4.0.513；Player、TrustedSubtitle、VisualDesignGraph、Root/Composition 及多 cue 全局组合没有被单 cue HTML 原型迁移。本轮不删除 AI 特效字幕，不改变日常实现；下一步替换 transport、任务/取消/资源/字体屏障并做完整多 cue 回归，需要用户后续确认。GSAP、Chromium、Node、FFmpeg 及字体各自许可/构建材料条件继续开放，详见 `licenses/REMOTION_DEPENDENCY_AUDIT.md`。
+
+完成页 audit 按既有 CompletionInfoPanel 实际1px边框合同校验外panel齐宽、内header精确内缩，而非拿内header与外content同宽。生产UI未改变，旧失败原值保留。真实正常入口/冻结验证及当前限制由统一候选计划和交付回执维护。
+
 ## 2026-10-06 可选识别证据
 
 VibeVoice主稿和DiariZen身份沿现有Recognition结果进入Studio，不改工程版本或人工编辑契约。模型原生未知概率在附加evidence为null，保留`timing_precision`、`speaker_evidence`、原生块序号及timestamp来源；本地仲裁不得丢弃这些键。可靠字级对齐与块级待审分别标注。DiariZen不复制重叠文字，也不强制重命名已有人工speaker；名字/颜色/位置与重叠仍由Studio编辑及保存/export流程拥有。实际冻结150cue工程经正常窗口保存重开、名字/颜色与三组手动style位置、8份combined/per-speaker SRT/JSON导出保持；位置经真实模型设置后进入GUI保存，未冒称鼠标拖拽已验。剪辑使用生产snapshot/render/attach链和实际冻结识别队列验证，无原工程写回。像素截图、源码/冻结工程证据及听审未执行范围见本轮交付。
@@ -32,6 +44,16 @@ FLV 默认原路径播放／音频解码，只有明确兼容用途才请求整�
 
 本轮最终独立入口、实际正常GUI和源码／冻结验证范围见[交付说明](../../releases/local-storage-model-completion-input-20261006/README.zh-CN.md)及[完成计划](../exec-plans/completed/2026-10-06-storage-model-completion-input.md)。分发17360文件运行后逐SHA保持；此前日常和r4作为独立身份保留。
 
+## 2026-10-06 完成页真实摘要与最终 r4 整窗
+
+完成页默认显示任务与日志摘要；本轮保留任务实际为4行任务、6行日志。摘要读取当次结果、阶段、词库和审核回执，先列召回缺口与被拒建议，再列完成阶段。本地名称规范化、AI提出/采纳/拒绝、执行成功与仍待审的质量状态分别显示；任务没有记录场景时显示未记录，不拿当前设置补写旧任务。三个主动作和三个次动作继续共用等宽三列。
+
+两个面板独立支持摘要、全部详情、手动收起。窗口变化只调整真实内容周围的有界留白，不改变用户主动收起状态，也不以空摘要行或无限行距填满窗口。详情使用有界滚动区；窄窗改为单列纵向滚动。主动收起后的较大下方留白属于用户选择，不套用默认摘要的底边门。
+
+最终完整 r4 独立入口为 `releases/local-completion-glossary-context-20261006/2ByteASR-r4/2ByteASR.exe`。自然实际DPR1.75与受控Qt DPR1.5两组各73检查、9张原始整窗通过，provider0、进程退出0；18张均逐张实际查看。普通窗口2047×1116逻辑px及默认最大化的底边均28逻辑px；自然最大化2194×1194的行距37–38，受控1.5最大化2560×1393的行距57，后者视觉更松但仍有界，不宣称两组同等密度。全部PNG的SHA、实际DPR、窗口/面板/行/按钮/滚动测量与视觉结论见[最终视觉复核](../../tmp/completion-glossary-context-20261006/frozen-completion-r4-visual-review.json)。
+
+本证据回放真实旧299秒任务的50条字幕、r51词库和未记录场景，不代替新ASR、r57词库或新云端质量验收。极端4K逻辑高度超出真实4/6行信息容量时允许有界底部空白，不承诺无限填满。640×440窄窗初帧需下滚才能到动作，顶栏品牌缺末尾R；全部详情首帧亦需滚动。EN/JA标题与动作文字可读且完整，部分诊断、摘要模式、描述仍为中文，语言选择框仍显示中文；布局通过不等于完整本地化。受控Qt倍率不是物理系统DPI切换，静态截图不替代按钮执行或跨会话持久性。见[本轮计划](../exec-plans/completed/2026-10-06-completion-summary-glossary-context.md)。
+
 ## 2026-10-06 旧工程显式预览与可复用初始位置
 
 普通打开不静默改交接时间或初始排版。时间轴“新字幕自动避让”右键提供交接结束时间预览与当前/已选/说话人/全部重新排版预览，应用各自一次undo；工程变化使旧预览失效。重排默认保护手动坐标和关键帧，只有明确勾选才重置所选基础位置，关键帧仍保留。预览本身不写权威模型。
@@ -40,8 +62,89 @@ FLV 默认原路径播放／音频解码，只有明确兼容用途才请求整�
 
 `recognition-correctness`源码r11/冻结r1正常入口各117门、20张native窗口图与2张真实压制抽帧，旧48cue回放、预览/undo/redo、两次同名独立交付、手动/关键帧保护及正常词库保存通过。另以实际cold3保存的原ref从正常完成页打开57cue，媒体67.653s/AV双轨入点0、图/字幕摘要/锚点在播放seek/resize与保存后保持。异步waveform仅补未知时长；块取整不得扩写已保存媒体时钟。SRT/ASS/TXT/JSON各57valid，正常按钮实际压制15–28s MP4并查看规范字面。窗口阶段不重新推理、不等于真人声学听审；云端降级限制见[本轮交付](../../releases/local-recognition-correctness-20261006/README.zh-CN.md)。
 
-2026-10-04 当前35cue选中校对续验：现有Grok生产preview读取81规范词/零别名，全量首20超时、末15成功无建议；一次selected cue12/16真实成功采纳S0pp。离线正常GUI只把SHA绑定的实测GlossaryReviewPreview经后台完成信号送达，不替换service或安全逻辑，明确模型0/其他33未新检查。实际选中2、取消、人工编辑过期拒绝、单次应用/undo/redo、保存重开、原ASR/时间/说话人和五SRT一致已验。独立UUID f582666f…带parent8089…，只包含这两条修改；原任务AI/联网统计不被伪改为全量新通过。实际根日常入口打开并导出该副本通过，折/So仍待听音；[回执/副本/范围](../../releases/local-completion-current-20261004/README.zh-CN.md)。
+## 2026-10-05 完成页宽幅与视频平均目标
 
+本段覆盖下文旧完成页1120/小字体/12px网格与r7待构建目标。完成页用实际scroll viewport的6%双侧边距形成约88%内容宽度，3400逻辑px上限只保护超宽屏；导航父容器在完成页单独去掉12px top，摘要距导航28px。字体为摘要30/主卡22/正文15/辅助16px，折叠50、主卡196且服从字体内容最小高度、辅助52；共享三列间距18、排间16。长译文按三卡共同的最大文字高度自然增高，短窗用本地sizeHint防按钮压缩、超高内容滚动；不改全局DPI或缩放整页。正常GUI源验证及同构建候选DPR矩阵由本轮plan记录，离屏43项不是最终窗口签收。
+
+`StudioExportWorkspace._render_settings` 以可见rate_control规范化一次RenderSettings并提交未失焦spinbox草稿；手动参数使预设/质量显示custom。`_job`接收该同一对象并捕获工程修订，队列去掉Qt瞬态再deepcopy冻结全部设置/AV图/工程。目标视频平均值与独立max_bitrate值分别构造，目标分支排除CRF/CQ。
+
+`export_run_log` 在Python实际Popen和export-only Node子进程边界记录job-owned argv/完整stderr/退出/回退，透明段线程各自copy_context；原始媒体stdout不日志化。实际引用的 `-/filter_complex`/`-filter_complex_script` 文件按actual cwd保存脱敏文本及原/保存SHA，临时目录删除后仍可审查真实graph，缺失记read_error不重拼。cache hit仍可能有理想命令trace，实际launch只按processes/children日志判断。`export_bitrate` 在worker用呈现范围与video/audio packet字节独立测量，容器速率沿原completion_statistics单列。成功页显示请求/实测/实际模式，超过目标±10%保留文件并显式提示。正常159.4秒实际工程已单遍10327.761kbps，不触发两遍。普通ASS和staticAdvanced的direct AV graph请求copy均实际AAC192k；7处相关before/current精确分支不变，真正流复制未签收，不能引用早期错误摘要作为copy证据。Remotion ProRes4444字幕层不宣称完全无损，原源片直接进入最终合成。边界及实际用户CRF/队列/候选证据见[ADR0088](../adr/0088-effective-export-target-and-process-evidence.md)。
+
+## 2026-10-05 初始重叠布局与人工位置
+
+`subtitle_stacking.initialize_project_layout` 是生成或显式编辑操作：新字幕在既有样式、序列和工程继承完成后，按完整 cue 生存期的真实时间重叠分配初始位置。先出现的字幕优先留在底部，后出现的字幕向上紧凑避让；说话人 ID 与轨道顺序不决定上下位置。不重叠的字幕复用底部位置，已有初始布局或人工坐标成为固定障碍，新加入字幕不会移动这些对象。测量采用实际字体可见字形、换行、缩放、描边与支持的装饰/运动范围；1080 高度下可见间距目标为16px，按视频坐标同比缩放。空间不足或 HTML 装饰缺少实测边界时保留明确警告，不静默缩小字号。
+
+位置在既有 `cue.transform.initial_layout` 扩展区保存，包含版本、视频坐标锚点与初始分配来源，不提升工程格式版本。`style_resolution` 的优先级为默认/派生样式位置 → 已保存初始锚点 → 人工 `position_x`/`position_y` 或网页整体 `web_placement`。`visual_snapshot`、播放缓存、ASS 与视频输出消费同一已解析坐标，运行期不再计算或叠加自动 offset。播放、seek、选择、非位置样式修改、窗口/DPI 变化和保存重开不会重新分配位置；旧工程载入与渲染也不补造初始布局。拖动的临时 render revision 同时覆盖 source 与独立 timeline cue 的 transform，最终提交前不覆盖权威工程状态。
+
+位置 inspector 明确使用当前字幕、当前说话人或全部字幕的既有作用域，人工编辑只写目标 cue 的坐标覆盖。字体等非位置修改保留各自锚点，不因批量几何开关压平成一行。时间轴的“新字幕自动避让”开关仅控制新字幕生成策略；右键“重新排版”可选当前、已选、当前说话人或全部字幕，明确重置该范围位置，通过一条 presentation command 撤销/重做，未选字幕保留人工坐标。HTML 装饰边界仍通过同菜单的显式测量入口取得。详见[ADR0087](../adr/0087-persisted-initial-subtitle-layout.md)。
+
+部分作用域编辑先复制仍被范围外 cue 引用的样式及 rich recipe，包括共享 Remotion 用户样式；原工程基底和范围外 recipe 保持。多 cue 编辑继续从当前目标 cue 取得既有图层/运动，不因本机预设库缺少该用户样式重新构造。真实 GE 的共享样式曾使当前字幕改 Y 同时改变其余23条；该分支已由提取的真实 style/recipe 记录回归覆盖。
+
+本轮七文件最新离屏回归50项通过，含实际 LIVE 字形 alpha 边界、人工交换顺序、作用域及保存重开/ASS/revision 一致性；另有既有 style-controller8项通过、2项准确baseline失败排除，单列不混为全库绿。正常入口 `persisted-layout` 审计准备了真实43cue GE副本与明确标注合成时间的初始布局夹具。真实窗口、拖动、mpv合成图和生产视频/候选EXE由独立串行验收，离屏通过不代替这些门。
+
+源码 `layout-source-r5/layout-result.json` 正常入口279门通过，实际DPR1.75、6次生产播放按钮暂停、13次指定时刻核对、两份生产x264视频全片解码、GUI正常退出。每次重开先等待mpv/Clock暂停且稳定200ms，再seek核对工程时间、生产seek trace时钟目标及decoder媒体位置；40ms帧容差保持，逐cue真实非空alpha和期待集合一致。真实GE工程5.232s对应原视频约16.158s，禁止混用两域；之前候选r3缺此暂停步骤的失败留存，不推定冻结产品渲染缺陷。build-r4 的原六组GUI通过保留为末词来源覆盖修订前证据，最终资格已撤销；r5/r6继续保留中间构建/GUI证据，新增QC置信度门后的最终build-r7七组真实GUI及Build Truth待验。
+
+## 2026-10-05 姓名提交与完成页共同网格
+
+`SpeakerManagerDialog` 将稳定 speaker ID、当前姓名编辑身份和批量勾选集合分开。姓名输入只在 Enter、失焦、切行或关闭边界通过一条 `SetSpeakerCommand` 提交；输入字符不重建表格，也不为每字增加 undo。同名不合并身份，非法空名保留编辑草稿并就地提示。IME preedit 期间不提交，最终 commit 后可立即失焦保存。刷新保存当前行、勾选与滚动，姓名框 Ctrl+A 只选择文字；`应用颜色与样式` 继续使用勾选作用域，真正的删除/合并确认保留。提交与 undo 同步更新表格和既有 Studio 姓名显示查询。
+
+完成页保留葡萄紫主题与导出字幕、打开字幕工作台、返回主菜单三个主动作。`CompletionContent` 去掉前置比例弹簧，摘要从导航下22个逻辑像素开始；两条 accordion 各占整行。`CompletionActionGrid` 把三个主卡片和三个次按钮放在同一等宽网格，水平/垂直间距12，次按钮50高；窄于960逻辑像素后单列滚动。失败重试占额外整行，不改变前三列关系。`CompletionMoreButton` 自绘箭头垂直居中。三语翻译正常为 QPushButton 设置文字派生 minimumWidth，该值不是永久固定列宽；验收以共同边缘和实际 resize/恢复几何为准。
+
+本轮姓名5、完成网格2、既有完成动作16/姓名7/说话人管理1项离屏回归共31项通过；中文输入覆盖是 `QInputMethodEvent` 协议事件，未代称物理Windows输入法。源码正常入口 `tmp/five-fixes-20261005/five-ui-source-r2/result.json` 实际DPR1.0、61个检查和10张完整窗口截图通过 Home→真实GE43副本导入、审核面板、溢出菜单、姓名Enter/中文commit失焦/切行/关闭、undo/redo/save/reopen及宽窄完成布局，provider0、GUI正常退出和原件SHA保持。独立完成页 `completion-source-r2/result.json` 的1292个检查/36张截图覆盖保留JDG报告、三语/折叠/resize/最大化/窄窗；before在`completion-before-r2/`。这些是源码正常GUI证据，最终候选EXE与100%/125%/150%缩放由root另行签收，不把这两个结果合称冻结通过。
+
+## 2026-10-05 多源文字覆盖与当前审核状态
+
+逐cue的来源卡片读取保留的独立原始 ASR 文字及范围，`Current` 只表示当前待审核文本，不计模型票。同文的一张候选卡可以有三路支持者；原始模型之间分歧、当前或模型文字差异、已知文字投影缺口分别保留。`text_spans` 标明规范化字符范围，不能用时间窗完整代称全文完整，也不能据此生成声学字戳。timeline投影使用真实 native word-clock 锚点及receipt冻结 `source_start_ms` / `source_end_ms`，不按字符比例铺满当前cue、不填原空档或扩窗；exact native词钟不足时保留unknown，合法移动/ripple继续保存真实证据。当前运行期审核缓存只由新的分块QC扫描建立，停止历史统计 fallback；旧工程的原统计字典、人工审核状态、文字与原 evidence 在只读查看/保存重开中保持。
+
+置信度截图复审另暴露QC旁路：三路hypothesis实际confidence=None，段级0.78、FireRed alignment0.889与Qwen旧占位0并非同一语义；`_confidence_values` 又把含confidence键的availability=false解析为0，产生“主识别置信度约0%”假提示。来源范围面板已过事实保持，此新门尚未闭环。窄修需只消费真实可用数值、保留实测0并排除占位/布尔，将未知明确展示为未知；source NEW48-r3、service-r10/gui输入6及最终r7七组冻结验收待记录。
+
+最新当前GE43只读回放 [evidence-replay-r4/replay.json](../../tmp/five-fixes-20261005/evidence-replay-r4/replay.json) 为 `(minimum, maximum)`：5条 `(3,3)`、37条 `(0,3)`、1条 `(0,2)`；missing0、partial38、范围unknown11、原始模型分歧26、当前或模型文字差异29、已知当前文字缺口2，分类可重叠。旧r2的35条名义full因字符比例补满空档，保留历史，不作最终统计。生产识别产物经 `create_studio_outputs` 新建另一身份的48条工程并执行/保存正常timeline：[recognition-to-new-project-r4/result.json](../../tmp/five-fixes-20261005/recognition-to-new-project-r4/result.json) 18检查通过。hydrate前源域各48路观察、full4/partial44/unknown0；正常timeline局部观察MOSS48 / FireRed47 / Qwen48、partial44/unknown7/可信full重叠0/已知minimum0为41/missing0，原始投影分歧29/当前或模型差异31/已知文字缺口2。7条unknown缺exact native词钟证明，cue23 FireRed文字无法投影当前选中词范围；原50证据的48条三路原文字典保持，不能称模型未执行。
+
+正常GUI曾暴露 `ensure_independent_captions` 扩大冻结范围、将cue48末词误标full/noReview；对应r3源域15项、旧109项及r5中间构建保留为历史。窄修后正常timeline末句投影前10字，Current12字、minimum0/temporal3/model-conflict=false/review=true，末词“情况”仍待检查；cue3一张同文卡有3支持者，但scope2570–3590ms相对当前2567–3683ms为partial。111项定向+37项交叉已全部重跑通过，详见recognition架构；[recognition-new48-source-r2/result.json](../../tmp/five-fixes-20261005/recognition-new48-source-r2/result.json) 正常源码61项主门及3个实际审核面板通过，包括cue48末词、同文局部三源卡与模型分歧卡，零新推理/模型调用。此处111/r2为中间记录；最终置信度修正115+37、source-r3 61+3、组合候选NEW48 67+3正常窗口均通过，详情与原件仍保留。
+
+## 2026-10-05 当前GE43术语服务与时间域映射
+
+`studio_glossary_service.preview_glossary_correction` 从当前可编辑 cue.text 及按实际时间范围投影的原 ASR evidence 创建独立文字 job，使用当前选定 snapshot 复用生产 request builder、安全裁决和差异预览。`PreviewBinding` 在后台完成及实际应用两次检查工程对象/ID/revision/文本、时间、身份与媒体指纹；返回的未编辑原稿不成为撤回人工修改的建议。`apply_occurrences` 通过一条 `BatchReplaceTextCommand` 写入权威文本和 review lineage，保持原 ASR evidence、位置和剪辑，保存和导出消费同一结果。
+
+词映射优先使用 `cue_words` 已投影到当前 cue 时间域的 AlignedWord，不能用原ASR源时间过滤剪辑后的cue。`term_word_overrides` 保存 `time_domain=cue` 和来源 alignment；原词越出当前cue外边界时仅裁剪派生外边界并记录 `word_bounds_clipped_to_cue`，不发明内部声学锚点。拼写/长度修改始终是 `term_local_mapping`；`cue_words` 返回 `term_local_mapping_requires_acoustic_alignment`，后续case编辑也不将其升级为精确声学对齐。原证据和原 caption receipt 保持；没有有效当前域词时记录空词与明确待对齐原因。
+
+隔离脚本 `tmp/five-fixes-20261005/ge-studio-preview-replay.py --output <fresh repo/tmp directory>` 用实际GE43不可变副本和原revision51/86有效词快照，把保留的处理段22/37/38提案映射到当前cue20/35/36（显示15/30/31）。最新同句/同批反证门 `ge43-service-r9/result.json` 63个检查通过 production preview/correction API→3处差异→单次undo/redo→save/reopen→正常43cue SRT/ASS读回。r8末项input SHA失败因用户另一工程人工编辑增长pending-learning journal，6项变化经只读 `concurrent-learning-audit.json` 证明external_only=true、原evidence/accepted状态保留；该journal不属于本次confirmed输入，tmp脚本改核保全snapshot、live外部变化单列，不回滚、不改生产。保护口径48项原样+1项外部人工更新，confirmed learned_game_terms/GE/日常保持；r6/r7/r8旧服务记录保留。
+
+三条分别为“再往→在往”和两处“stu→Stew”，采纳规则为ongoing_aspect_spelling、reference_bridge、batch_entity_bridge；后者FireRed的st仅标partial_identifier_only，未伪造完整声学票。每目标的非空当前域词流、完整文本、scope端点、裁边回执与派生pending均实测，人工CHICHOO12、所有原位置/时间/身份/ASR及confirmed库SHA保持。此脚本模型adapter返回明确标注的retained proposals；43个checked IDs是重放响应覆盖，不是新模型检查43条。Qt QApplication+生产StudioSession通过最小非可视page facade执行文本事务，不作为正常Studio术语差异窗口或新GPU/联网验收；r9是实际最后服务记录；service-r10/gui输入6与build-r7未执行。最终组合候选用r9同字节owned副本及派生路径重绑，正常术语预览30门通过，无新推理。
+
+## 2026-10-04 外部工程入口与启动页
+
+`external_open.py` 在入口处区分工程（`.2byteproj` / `.2byteasrproj`）、字幕（`.srt` / `.ass`）和媒体。冷启动 argv、已有实例的 socket 转交、启动期间收到的请求及主窗口拖放共用 `DesktopIntake` 的有序队列；工程直接进入 `open_studio_project` / `StudioReadinessGate`，不进入素材扩展名校验、探测或识别任务。字幕复用 Studio 既有导入动作，媒体继续使用原异步探测流程。gate 活跃期间后续请求排队；重复打开当前同路径工程只激活现有工作区，不重载编辑状态。
+
+`studio_preferences.startup_page` 是既有偏好对象内的可选值，缺省 `recognition`。设置的“工程与保存”页允许选择字幕识别或工程库；保存保持该对象的其他偏好。显式工程/字幕入口优先打开 Studio，显式媒体/操作入口仍进入识别页，无参数启动才采用偏好。工程库/工程冷启动推迟识别页控件、AI 账户发现和首页模型预加载，直到用户返回识别页或进入需要该页的动作；不是先显示首页再跳转。
+
+打开另一工程继续使用既有未保存修改 guard。载入错误、版本不兼容和取消准备保留当前工程；缺素材工程保留时间轴/文本并显示重新链接动作，不无限等待不存在的播放器或音频。源码正常 GUI 完整36工程44门已覆盖dirty **Save/Discard/Cancel**，真实E编辑/保存旧临时工程、丢弃不写旧临时工程、取消保持状态分别取证；以匹配路径的receiver完成事件判断接收，不因root sender先exit而清dirty。最终r5候选完整36工程、保存55.950秒副本及提升后实际根入口/UserChoice普通ShellExecute各独立通过同一44门，实际GUI与IPC发送子进程均退出0，交付工程SHA `16ae1bfca117f856442d47c68a13c2091db94389a30d66946adf71ffce11bbf0`保持。Save动作已有生产回读证据；dirty-save对应PrintWindow客户端黑色截图不能证明该时点的完整界面绘制。
+
+## 2026-10-04 视频结束后的有效音频尾段
+
+`owned_audio_tail.py` 仅在当前project/clip/source、transport epoch、preview session、rate与真实decoded音频范围一致时允许AudioEngine接管既有PlaybackClock。视频EOF不再无条件跳映射clip末端；producerEOF仍须ring/native PCM消费完成后终止。暂停/seek/clip切换/换源/变速/close使旧owner失效。暂停保存后重开在尾点READY也必须current真实video-frame-info与已解码ownedAudio，time-pos或文件存在不够。
+
+尾段高级字幕沿原CaptionScene bitmap单前景owner，mpv停在最后视频帧不会停住字幕时间。暂停→播放等待新PCM时，有界且限定同工程/clip/source/epoch/session/rate的`AudioTailWait`保留已验证视觉回执；既有PlaybackClock的presentation hold阻止等待期间用墙钟合成进度，也不把旧paused遥测采纳为新播放成功。尾点冷启动READY还要求当前CaptionScene的cue集合/token及实际mpv bitmap应用回执，不能只根据列表选中或已排队的栅格宣称首图正确。
+
+导出仅视频piece有限延帧在精确trim之前，每clip独立，不借前clip画面；音频/ASS/offset/rate保持。source正常36cue含55.95精确AudioClock、四点严格MPV、Save/reopen/人工保护/六SRT104门及87相关回归通过，另有真实自然播放和尾点直接暂停/恢复。最终r5正常冷启动保存55.950秒工程的首张实际HWND图显示末句“所谓的走”与timeline55.950；日志区分`AUDIO_WAIT`和新代真实PCM接管的`AUDIO`，mpv最后视频帧55.05单列，不冒充该尾点音频时刻。
+
+最终r5在正常GUI实际导出按钮请求原60.160秒全范围，点击到可用成片21.137秒，1920×1080/60fps输出3610帧、60.166667秒并完整解码。七张实际输出PNG分别核对三组双cue重叠、55.95与56.166667秒末句、57秒及最后帧字幕清空；56.5秒后解码PCM全零，真实音频56.2133125秒后的既有静音填充未拉伸原音轨。证据在`tmp/real-use-20261004/frozen-export-sync-r5/frozen-export-summary.json`及`direct-visual-review.json`。真人听感未验；已有ASS30fps事件量化/AVTB边界保持，不声称字幕按毫秒在编码帧消失。见[ADR0084](../adr/0084-video-eof-owned-audio-tail.md)。
+
+最终r5为0.5.0/local-real-use-20261004，SourceSHA `1ed7e508f7d52503c1f8eea44989027828fce1d937e59c34823a5255edd4789d`（1008输入）、EXE SHA `275ee603e8992380099402487219176139d253f50dc4ff0b33483688b8415d79`。源码早期15/3/2门及启动中转交15门保留在`tmp/real-use-20261004/`，不累加为最终44门：`entry-final36-candidate-r5/result.json`、`entry-saved-tail-candidate-r5/result.json`、`entry-final36-root-userchoice-r5/result.json`分别记录实际冻结候选、尾点冷启动、实际根启动器及后续IPC/真实UserChoice入口的独立覆盖和退出。实际HWND截图来自正常事件循环内PrintWindow。私有desktop的普通ShellExecute与实际UserChoice已验，真实Explorer鼠标双击仍未验，不能用API入口代称鼠标操作。时间码输入框有焦点时保留编辑数值的行为未改；root截图另见叠字绘制限制，实际位置证据取timeline与已采纳Clock，不以该框证明时刻。
+
+## 2026-10-04 本工程已确认实体的边界
+
+FindReplaceDialog 的查找页只有显式勾选“记录为本工程已确认实体”并应用后，才通过一次 `BatchReplaceTextCommand` 写入 `source=user_confirmed` 回执及 `manual_caption_text` 保护；这表示用户确认拼写，不表示模型听音、声学证据或新增全局词库。原始 ASR evidence、时间和说话人不覆盖。Undo/redo 同步恢复文字、保护映射及回执，保存重开保持来源。
+
+“复核本工程已确认实体”读取回执时同时限定 `project_id` 与素材指纹（或非空匹配路径），派生独立工程若要继续复核必须显式保留同一工程身份。其他工程和不同媒体的回执不能传播。候选遵守当前/选中/全部范围与字幕锁定；用户明确应用后的文字进入人工保护映射，后续 AI 不得以原始稿回退覆盖。Latin ID 边界包括数字和下划线，`So` 不匹配 `Somebody` 或 `So_player`。同一个 alias 有不同已确认写法时，整项跳过并明确提示，不能按历史先后静默选择。
+
+候选只在用户预览并勾选后一次应用，关闭预览没有修改。共用 `PreviewBinding` 指纹包含工程对象/ID/revision、cue 文本/时间/身份，以及主素材和素材图的路径/指纹；人工修改、重新链接媒体或换工程都会拒绝旧预览，普通词库预览沿用该过期检查。
+
+`tests/test_project_entity_confirmations.py` 8项及既有`test_terminology_studio_preview.py`8项共16项通过。正常Studio的`entity-confirm-source-r3/result.json`与r1冻结`entity-confirm-candidate-r1/result.json`各17门及实际HWND截图验证了显式勾选、范围、取消、过期拒绝、单次undo/redo、生产Save/读取重开和原ASR/时间/说话人保留；相同覆盖不累加。fixture是合成文字与隔离素材身份，新增模型调用0，不作为识别准确率证据。
+
+最终r5的`ai_providers.py`、`cli_schema.py`、`polishing.py`、`correction_safety.py`、`asr_provider_snapshot.py`、`caption_arbitration.py`、`project_entity_confirmations.py`七条AI/实体代码路径与r1逐字节等价，`llm_config.py`仅四个ASR入口/显示/密钥范围函数改变；证据在`tmp/real-use-20261004/ai-code-equivalence-r5.json`。全35条Grok真实生产请求成功证据来自r1，最终r5继承准确代码路径，不冒称本次r5又请求了一遍，也不把代码等价称为独立r5实体GUI重测。MAI2.1就绪、缺失叠话和模型仍未识准的姓名另列开放。
+
+2026-10-04 当前35cue选中校对续验：现有Grok生产preview读取81规范词/零别名，全量首20超时、末15成功无建议；一次selected cue12/16真实成功采纳S0pp。离线正常GUI只把SHA绑定的实测GlossaryReviewPreview经后台完成信号送达，不替换service或安全逻辑，明确模型0/其他33未新检查。实际选中2、取消、人工编辑过期拒绝、单次应用/undo/redo、保存重开、原ASR/时间/说话人和五SRT一致已验。独立UUID f582666f…带parent8089…，只包含这两条修改；原任务AI/联网统计不被伪改为全量新通过。实际根日常入口打开并导出该副本通过，折/So仍待听音；[回执/副本/范围](../../releases/local-completion-current-20261004/README.zh-CN.md)。
 
 ### 2026-10-04 实际工程重叠与短 ID 复核
 
@@ -52,23 +155,35 @@ FLV 默认原路径播放／音频解码，只有明确兼容用途才请求整�
 
 2026-10-04 31→32真实副本验收：按original_text精确owner/span将31段结果映射32cue（segment12拆两cue），邻接evidence_refs不作文字归属。任务人工/公开编辑先用既有BatchReplaceTextCommand词映射＋SetCueFieldsCommand(USER_EDIT、无learning observer)组成独立撤销宏，来源sidecar区分human/agent；实际正常日常入口再仅回放5个实测AI采纳补丁，4个既有人工文字不被无编辑原稿覆盖。32项原生检查和完整32cue/五SRT只读核对通过，schema/时间/说话人/原ASR保持，9cue词戳为派生；无需新32cue调用、生产代码或工程契约变更。见[完成计划](../exec-plans/completed/2026-10-04-valorant-all31-reverify.md)。
 
-
 2026-10-04 当前词库 AI 预览：FindReplaceDialog「应用术语库」复用 production correction API、ProviderSnapshot 与确认词安全裁决，读取 original_text/ASR evidence，独立文字 job 不重跑 ASR 或联网搜索。后台线程携固定工程副本/选择/词库/角色配置，关闭时取消并等待结束；完成和应用均检查 PreviewBinding 与当前 snapshot digest。人工改后无结果的原始稿不能作为回退覆盖编辑。一次 BatchReplaceTextCommand 同步派生词映射和 review lineage，undo/redo/save/reopen 保留；全局 RuntimeContext 互斥拥有，防止不同工程任务交错。见[ADR0082](../adr/0082-current-glossary-review-jobs.md)。
 
+2026-10-03 已有字幕应用术语库：既有 FindReplaceDialog 的第四页使用当前工程 glossary_ids（可以显式勾选其他库），共用 TermResolver；预览固定词库内容、工程对象/ID/revision/文本及时间/身份指纹。切页、改词库范围、改文本或换工程后旧预览拒绝写入。一次 BatchReplaceTextCommand 同时修改最终 cue 文本、派生 term_word_overrides 与工程库 ID，undo/redo 一并恢复；MutationOrigin.SYSTEM 不冒充人工学习。原始 asr_evidence 不覆写；拼写/长度派生时间和 degraded/estimated 依据不因下一次 case-only 编辑升级为精确声学依据。真实生成媒体预览、保存关闭重开与四格式/分轨导出一致；详见[完成计划](../exec-plans/completed/2026-10-03-terminology-cli-effective-chain.md)。
 
 2026-10-03 新建空工程：caption_continuous_segments 对总时间长度≤0的分组直接深拷贝保留，避免合法零时长 identity 占位段触发 Fraction(0, 0)；有时长剃刀兄弟段仍用同一精确整数毫秒仿射验证。projected_cues 的源/时间轴域及既有 empty/identity 分支保持，未改变工程格式、媒体图或原 cue。新建、保存重开、连续新建和既有空工程重开已经过源码与日常冻结实际入口验证，详见[完成计划](../exec-plans/completed/2026-10-03-blank-project-fraction.md)。
 
 2026-10-02 工程36修复：E在mapped播放路由把PlaybackClock的素材时间按当前活动VideoSegment转换为工程时间，再查询投影cue索引；保持重复素材段、倍率及已打开编辑事务的身份，沿用ADR0078的空白/轨道优先规则。静态字幕压制在实时预览追加分支之后，把完整filtergraph写入临时UTF-8文件，使用FFmpeg9的`-/filter_complex`读取；临时PNG改用子进程工作目录中的短文件名，其他文件输入保持绝对路径。179字幕的实际启动命令约4.3K字符，原超长命令的Windows206已复现。相关源码回归及工程36整片2560×1440/30fps、AAC、18644帧解码通过；冻结验收记录见[本轮计划](../exec-plans/completed/2026-10-02-project36-edit-export.md)。
 
+2026-10-01 Mac播放器适配：`create_preview_controller`在Darwin返回Qt QMediaPlayer/QVideoSink真帧内嵌控制器，在Windows保留独立mpv.exe/HWND/JSON命名管道。Mac控制器不创建QAudioOutput，既有PCM端点/PlaybackClock继续拥有音频；解码帧在GUI线程交给画布，BGRA字幕/特效栅格叠加沿用现有几何和完成确认。Mac仅发布单cue栅格，避免依赖mpv原生ASS；Retina物理/逻辑DPR只换算一次。保存/复制/粘贴/撤销/重做使用Qt StandardKey，Q/W/E保留已有文本焦点保护。Windows独立headed真帧28项与56定向测试通过，未代替Mac冻结应用或完整Studio音画验收；原生结果见[分层状态](../deployment/macos-validation.zh-CN.md)与[ADR0081](../adr/0081-macos-video-sink-and-managed-runtime.md)。
+
+2026-09-30 支持入口后续交付：局部 `_SupportCard(DialogSurface)` 使用主题 surface_elevated/surface/accent_soft/selected/panel 令牌组织相近色，不改全局弹窗主题；标题左右占位对称，标题/三段正文/底部操作组居中。现有 refresh_theme_palette 热切换继续生效。支持审计沿用 opt-in acceptance 边界，统一源码/冻结/根启动器，并等待实际GUI正常退出。新版EXE已进入日常 `dist/2ByteASR`（support-daily-20260930），旧目录 `dist/previous-support-20260930/2ByteASR` 保留；下段首轮“源码交付”状态由本条覆盖，Setup未重建。[居中与日常验收](../exec-plans/completed/2026-09-30-support-polish-daily.md)。
+
+2026-09-30 自愿开发者支持入口：`MainWindow` 在检查更新左侧放置小型主题按钮，工具栏按实际翻译和可见控件的 sizeHint 决定紧凑图标模式，仍保留原 1050 逻辑像素下限。`support_entry.py` 使用现有 SpringDialog/DialogSurface 和 bind_text；支持窗口单例、非模态，确认窗口仅阻塞所属窗口，取消为默认焦点；打开/关闭不导航、不操作识别或播放器。两个固定 HTTPS 仅点击时由 QDesktopServices 交给系统浏览器，无网络预取或支付状态。永久关闭复用主题同一 `QSettings("2ByteASR", "2ByteASR")` 的 `ui/support_entry_hidden`，缺省 false、版本/工程无关，单键同步并检查 status/readback；失败恢复缓存、保留入口并显示 QMessageBox。不存在恢复、再次提醒或替代入口。详见[实现与真实入口验收](../exec-plans/completed/2026-09-30-voluntary-support-entry.md)。本轮为源码交付，EXE/Setup 尚未重建。
+
 2026-09-30 三语显示层：同一 i18n 资源包含英日各3816项；`TranslatedText` 保留源词条和参数，`bind_text` 独立绑定 text/tooltip/placeholder/只读面板等属性。动态回调更新绑定，普通参数、字幕和用户名称不自动翻译。语言切换广播 Qt LanguageChange、刷新常驻页及自绘，combo 阻断业务信号并保留 ID，工程库渲染签名包含语言。默认工程名仅依来源类型/编号生成显示，旧名保守识别，显式重命名保持原文；无磁盘批量改名。品牌为 2ByteASR + 兔白字幕 / Subtitle Studio / 字幕スタジオ。模型卡长文案空间不足时恢复按钮换行；顶栏状态单行省略并保留完整 tooltip。具体边界见 [ADR 0079](../adr/0079-language-neutral-ui-presentation.md)。
 
-2026-09-29 工程库数据边界：studio_data_root/project_library_root遵循RuntimePaths用户根及显式工程偏好；首页最近工程可在Studio懒加载前读取持久记录。索引读取/格式错误和目录扫描异常显示原因，不默认为空库；损坏索引保留，只读扫描工程，扫描有警告时不回写索引。真实工程副本保存重开已验，原82文件不变；最终新冻结版日常入口与重启尚待验证。
+2026-09-30 首页工作台入口继续使用原透明绘制。StudioEntryCard 在 show 时立即刷新、可见时每1.5秒读取小型 recent 元数据并比较封面mtime/size，hide 停止定时器；未变化不解码。按最近打开顺序选有效工程，优先工程目录 preview/project-cover.jpg，其次 recent 的绝对/相对 cover_path；无有效工程或封面丢失清空旧图。只读，不创建工程或更改配置格式。进程内验收覆盖异步生成、同路径替换、相对路径、缺失工程与首页/Studio切换。
 
-2026-09-28 字幕编辑目标与分页：`StudioCueController.explicit_edit_target`复用手动选择保持标记、稳定cue_id和视频/轨头上下文。明确字幕选择的Q/W通过既有set_timing命令设置播放头边界，单选/锁/50ms/映射预检；无明确字幕目标才进入下述视频多轨波纹。E优先该目标，无目标再查播放头，正常编辑复用review编辑锁，跨字幕播放后仍提交原cue。列表点击和时间轴选择都明确持有目标，主动清空/换工程释放；文本焦点仍优先。`WaveformTimeline.page_playhead`在follow关闭时按实际内容边缘只做越界左对齐，复用visible_start、滚动条与时间像素映射；尾部空白不改工程时长，拖动滚动条优先，分页不清选择/焦点。源码51项真实键盘和自然播放检查通过；冻结入口结果见[验收计划](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](../adr/0077-explicit-cue-targets-and-speaker-identities.md)。
+2026-09-30 用户可见品牌统一为兔白字幕：Studio入口、空工程标题、返回/工程库/保存提示及对应语言词条保持同一正式名称。包名、数据键、工程格式和路径不变。主窗口品牌保持原图标，中文27px/800，无竖线；小于1050逻辑像素时保留完整品牌，将导航改为图标，并在语言切换后重套紧凑布局。Studio保留自身顶栏，不强行显示主页顶栏。
+
+2026-09-30 品牌与默认外观：`ui_theme.DEFAULT_THEME_KEY` 为 `grape`（深葡萄紫 / 酒红），主题持久键不变，已有有效选择不迁移。应用设置缺失值使用同一默认常量。真实主窗口顶栏统一并列 `2ByteASR  兔白字幕`，中文 27px/800；去除分隔线，保留 10px 布局间距与现有窄窗行为。源码正常入口/隔离 QSettings/私有 Windows desktop 已验证；日常 EXE 与 Setup 未重建。
+
+2026-09-29 工程库数据边界：studio_data_root/project_library_root遵循RuntimePaths用户根及显式工程偏好；首页最近工程可在Studio懒加载前读取持久记录。索引读取/格式错误和目录扫描异常显示原因，不默认为空库；损坏索引保留，只读扫描工程，扫描有警告时不回写索引。真实工程副本保存重开已验，原82文件不变；最终新冻结版日常入口与重启尚待验证。
 
 2026-09-29（覆盖下段旧E规则）：E经`resolve_playhead_target`解析投影后的工程时间，半开区间当前cue优先、间隙取最近结束的可编辑cue，活动轨/显示顺序/ID稳定排序。session分别保留clock target、observed identity、手动选择；非文本Esc/空白取消清有效选择且记录已观察ID，同目标刷新不反选，下一目标/主动E/显式seek恢复。`review_edit_lock`固定本次编辑身份，轻量clock同步不水合编辑器、不抢焦点，提交重验ID及锁，关闭工程取消会话。Q/W仍用explicit_edit_target，与E职责分离，follow只控制视口。
 
 导出`ExportAffixCombo`分别保存精确当前值与20条MRU；只有editingFinished/Enter/选择/确认才记录，空值有效；`render/affixes_v1`缺失才迁移旧偏好，基础名按工程/媒体身份分开存。字幕与视频共用output_basename，字幕说话人标签消歧保持。完成图JPEG显式用全幅yuvj420p，不改视频编码。工具页固定五个稳定ID，旧检查索引回退样式，其它旧索引保留页身份；删除检查UI与安全修复回调，只保留字幕列表风险/复核所需QC，无自动修复。见[ADR0078](../adr/0078-playhead-edit-target-and-export-affix-history.md)。
+
+2026-09-28 字幕编辑目标与分页：`StudioCueController.explicit_edit_target`复用手动选择保持标记、稳定cue_id和视频/轨头上下文。明确字幕选择的Q/W通过既有set_timing命令设置播放头边界，单选/锁/50ms/映射预检；无明确字幕目标才进入下述视频多轨波纹。E优先该目标，无目标再查播放头，正常编辑复用review编辑锁，跨字幕播放后仍提交原cue。列表点击和时间轴选择都明确持有目标，主动清空/换工程释放；文本焦点仍优先。`WaveformTimeline.page_playhead`在follow关闭时按实际内容边缘只做越界左对齐，复用visible_start、滚动条与时间像素映射；尾部空白不改工程时长，拖动滚动条优先，分页不清选择/焦点。源码51项真实键盘和自然播放检查通过；冻结入口结果见[验收计划](../exec-plans/completed/2026-09-28-moss-cue-edit-paging.md)、[ADR0077](../adr/0077-explicit-cue-targets-and-speaker-identities.md)。
 
 2026-09-28 通用片段与按住预览：`preview_clip_edit`复用编辑事务预检，在不提交工程/undo的情况下返回视频、音频、组与序列快照；`WaveformTimeline._update_clip_drag`统一吸附/落点/波形绘制，源峰值按裁边与速度映射取窗。跨轨碰撞/锁整组拒绝；解除关联不补造新音轨；AudioClip的rate/gain作为可选字段保存。拖动尾部可扩展临时视口，Escape丢弃。`MpvCanvas._reconcile_position`先将mpv源秒映射到工程秒再比较EOF，源102秒不能被15秒工程钳制。按住截图、自动滚动和深源导出证据见[活动计划](../exec-plans/active/2026-09-28-universal-tracks-speaker-quality.md)。
 
@@ -94,7 +209,59 @@ V2↔V1 跨轨移动共用 ClipEditCommand，保留片段 ID/属性/速度，真
 
 `studio_speech_cut` 用当前 AudioGraph（多源、源范围、倍速、增益、静音/Solo）渲染本地 PCM，再调用已有 FireRedVAD 运行库。30s 分块加重叠、真实处理时长、可取消；模型外延关闭，用户每侧保护只应用一次。默认智能 1.0s/每侧0.20s，保留旧静音模式。字幕只作额外保护，无字幕也可直接检测。候选可排除/试听原声音与压缩后接缝，检测不修改工程，批量合并区间从后向前提交一次 Undo；过期工程、取消、重复应用均有请求围栏。混合轨保守保护全部人声，不声称具有主播身份分离。
 
+## 2026-09-27 小屏窗口与弹窗边界
+
+共用SpringDialog按实际所在屏幕工作区和父客户区限制Qt逻辑几何；恢复旧窗口位置、父缩放和可用区域变化重新约束，避免二次乘DPI。设置/模型详情/进度使用可滚动中间内容与固定底部操作，明确X、标题拖动、角落缩放；普通遮罩外侧关闭吞点击，未保存修改显示保存/放弃/继续编辑，子弹窗与交互控件不当拖动区。关闭任务视图不等于取消，后台任务保持可重新观察。工程库和工坊窄窗口收缩/重排，i18n绑定改唯一token并在控件销毁时清理，避免反复开关后文字串位。r9真实安装版宿主337项、原VM300%/Qt1213×583的337项及原生鼠标保存/拖动/缩放/关闭通过；指定DPI矩阵6/9通过、3组合系统未应用，明确NOT VERIFIED。见[实测截图及显示记录](../reports/archive/2026-09-27-installer-models-small-screen-qa/README.md)。
+
+## 2026-09-27 工程关闭的原生像素清理
+
+`CaptionBoundaryPublisher` 可直接写 mpv slot 1，GUI 活动层集合不是播放器像素的唯一事实源。`_close_project_session` 先关闭 scene/cache 并 revoke 高级预览；`enter_empty_playback_state` 停止 boundary/web 发布、推进视频 epoch，然后 force 清除全部保留 slot。force 不再因 GUI 未登记而返回。AdvancedLiveCanvas.clear 同时丢弃内部 source/snapshot 和图层缓存，工程关闭尾部作废异步 LIVE job，防同 cue id 复活旧像素。`AssCompileActor.invalidate_cache` 按工程会话隔离内容，防复制相同 project_id 的 ASS 复用；旧在途编译不回填新缓存。数据契约未变。见[ADR0072](../adr/0072-project-pixel-lifetime-and-frozen-setup.md)。
+
+## 2026-09-27 采用即应用、主题整体缩放与本地精修
+
+`studio_theme_draft` 在明确采用就绪候选后开启自动绑定，仍经过当前目标、不可变版本与渲染校验，提交普通可撤销命令。`theme_application_ui` 从当前 cue 的实际主题推导状态，使换选、Undo/Redo、重开与重试不依赖旧 APPLIED 标记；主应用按钮独占整行，注明目标范围，失效目标支持重新选择后校验绑定。
+
+`selection_geometry`、`studio_position_overlay`、`studio_canvas_edit` 与 `studio_style_controller` 让网页主题手柄缩放完整对象，复用 `web_placement`，不把手势写成字号覆盖。以手势开始时的可见包围盒中心为锚点，拖动过程冻结当前栅格并预览变换，结束后重新渲染；移动在已有位置上累加。数据契约保持不变。
+
+`caption_proxy` 将既有透明 PNG 缓存扩至无 stage、无自主 CSS 动画、有显式 MotionSpec 的纯 cue 主题（最长15秒）。播放用30fps缓存，选框几何和离帧网格精确暂停仍走 HTML，缓存准备进度与失败回退可见。正文和放置改变使缓存身份变化；导出仍渲染完整源码。`theme_local_polish` 提供显式本地修订对话框：正文静态倾斜、银白金属字面、入场回弹分别可选，保存原稿/修订稿/回执，校验后可撤销应用。
+
+默认保持可编辑对象，不自动冻结为MOV；已编码透明ProRes4444作成本与alpha对照。连续捕获和跳转可能有少量clip边缘抗锯齿差异，不能宣称逐像素相等。身份、缓存边界及取舍见 [ADR0071](../adr/0071-editable-theme-scale-and-general-cue-proxies.md)。
+
+## 2026-09-27 主题任务预算、真实进度与通用动作
+
+普通 AI 按钮经 `studio_ai_flow` → `caption_creative_pipeline` → `authored_generation` 传入同一个 `DesignTaskBudget`。参考检索起即计算绝对时限，规划、实现、传输重试、缺失分节补全、结构/渲染修复共用默认两次额度；队列等待和 provider execution 使用剩余时间。DeepSeek 实现源码和补全显式发送关闭思考字段，不能依赖 JSON 模式。`design_recovery` 的本地渲染也受总时限约束，超时不会误标用户取消。
+
+`PublicProgress` 区分本地存活、网络/心跳、公开摘要、正文和本地作品。真实正文增量持久化，批量刷新公开回执；隐藏推理不落盘、不展示。无公开摘要明确提示不可用，界面计时不伪造输出时间。`candidate_scheduler` 只汇总候选事实；工作台每秒显示累计/剩余时间、最近正文和恢复次数，失败/取消后停止“处理”文案并提供产物对应操作。详情折叠且保持人工滚动位置，单候选宽度有界，静态帧先于完整动画发布。
+
+`authored_prompt` 和补全提示不再给普通主题注入 CRT/冰/Noita 组件配方。艺术建议按主题引用，技术契约单独约束内容、透明、资源、选择器及共享时钟；合法 GSAP 内置缓动保持，不开放任意表达式。完整输出保留字体 appearance，中文真实渲染检查使用 1px 测量舍入容差。
+
+通用 MotionSpec v2 的退出段保留 45ms 清场余量，Python 调度与 `webThemeMotion.js` 一致；已认可 readable-pixel 时长策略保持原值。逆向 seek 重建根层绘制状态，避免相同 DOM 的旧裁切栅格残留；预览/Studio/导出继续共用一个 GSAP 时钟。两主题的 1.4/2/6 秒矩阵及普通 Studio 采用保存重开导出验证见对应计划；本地修订作品明确与模型原稿分列。决策见 [ADR0070](../adr/0070-shared-design-budget-and-honest-progress.md)。
+
+2026-09-27：候选工作台通过 `refresh_theme_palette` 和 `candidate_controls.workbench_qss` 使用当前应用语义色；中性作品预览底色仍由观看选项控制，作品源码配色不随应用换肤。PNG播放器及旧GIF默认循环，状态由实际播放器统一驱动图标；作品点击暂停/继续，SeekSlider鼠标按下立即暂停并按绝对坐标定位，程序帧回填阻断信号。选段按真实帧时间限制循环，列表状态刷新不覆盖手动暂停。项目skill/随包指导统一主题先行，`design_guidance` 对Zelda四别名加载版本化指导并保留SHA；`authored_prompt` 对新作和整稿修订发送新规则，严格局部微调仍保护既定HTML/字体/颜色。示例仅普通HTML/SVG/MotionSpec归档，未作为自动替换或生成失败fallback。独立EXE验证、来源与边界见[本轮计划](../exec-plans/completed/2026-09-27-candidate-theme-identity-motion.md)。
+
+2026-09-26 Noita与透明代理：`caption_noita`通过`caption_components` v8一次展开为既有WebTheme/GSAP MotionSpec；`caption_reference_*`/`authored_prompt`/`design_guidance`及随包`noita-caption.md`提供实际来源与可用参数，Noita优先于反例“冰”的词路由。`caption_proxy.CaptionProxyStore`仅给Studio已采用Noita纯cue启用：独立后台renderer生成30fps PNG，15秒/8队列/512MiB盘/32MiB内存，逐帧SHA+完整manifest原子发布，键含源码/字体/运行时/文本/时长/位置/尺寸/质量。`LiveWebPreviewWorker`优先按工程cue时钟取代理帧并保留内容/配置/clock generation发布保护；缺失回退HTML，取消后新owner可重排缺失任务。暂停精确帧/选框继续HTML，导出原始全层源码，工程不记录缓存路径。`with_quality`只派生Noita展示副本：草稿关闭尘粒/纹理，标准少两粒，完整原样；`studio_advanced_flow`将640/960/1280质量纳入配置身份并重建worker，存档不变。见[ADR0067](../adr/0067-editable-caption-source-and-disposable-proxies.md)。PNG代理是基础版；无跨进程预算协同/自动盘驱逐/任意stage主题缓存承诺。
+
+2026-09-26 冰中封字：`caption_components` v7路由到新版`caption_ice`，v6固定`caption_ice_legacy`。共享坐标冰体/字面/壳在同片内生成，材质/动作可执行契约由`caption_effects`进入真实实现提示，分节解析后仍保存普通WebTheme，不因重开更新组件。MotionSpec v2允许wiggle/minCueMs（总轨上限64，breathe仍8）；GSAP驱动属性setter以规范微秒时刻采样固定seed连续噪声，保留`seek(t,true)`、注册与context清理，不增加ticker。独立布局/微动/短颤/片组wrapper避免placement争用。短cue省略次要事件，尾编码帧清场纳入电影检查。恢复普通字幕在`_revoke_advanced_preview`先停旧web worker并撤销发布权，`AdvancedLiveCanvas.revoke_publication`使已隐藏canvas也释放slot；无配方时renderer routing接受空payload，旧快照/晚帧不可继续抑制mpv普通ASS。见[ADR0066](../adr/0066-encased-material-and-deterministic-wiggle.md)。
+
+2026-09-25 字幕本体与首帧：候选卡、详情、放大、长短动画默认中性底字幕；完整视频叠加是辅助切换。`authored_preview`保存透明detail与neutral subject，`theme_direction_preview`从同一透明帧序列取全程alpha包络，固定裁剪，避免逐帧尺寸跳动；上下文编码失败不抹掉主动画。指纹覆盖两层预览实现，旧回执失效只触发本地重建。`studio_ass_flow`的ASS投影剔除Web/Remotion事件以关闭PTS抢先跨边界的普通字；高级所有权等真实像素时为NONE，Qt镜像发布和迟到回调均拒绝Web，多cue失败只隐藏失败作品，保留普通cue/健康同伴。预热未取消，原工程不变。`caption_ice` v6提供厚冰切面、局部霜裂、实心冰刻字和三阶段结晶/冷光/裂散；所有动作复用工程时钟。`caption_reference_catalog`保存四个作者源码/README阅读及明确转译，`material-caption.md`指导冰/火/金属/木刻/CRT从材料、结构与形成过程设计；新规划与方向自动补完共用路由。依据见[ADR0065](../adr/0065-authored-first-frame-and-subject-preview.md)。下方“叠加预览优先/普通镜像占位”为旧策略。
+
+原生恢复也需释放本地图层账本：边界发布线程已移除过期像素时，`MpvCanvas.remove_compositor_overlay`不再省略同cue的active集合/会话epoch清理；仅跳过重复原生IPC。迟到旧cue不得清除新cue记录。否则防闪debounce把已消失的特效视为仍存在，GUI期望visible=true却无法恢复libass。审计同时检查mpv真实sub-visibility、sub-text与直接合成截图。
+
 2026-09-25 持续生命与自救：`caption_living_motion` v5把独立transition与字面typeEffect组合；`MotionSpec.sustain`仅限v2带durationMs的breathe，由Python/JS整数微秒窗口推导有限repeat，工程时钟负责暂停/seek/导出，≤700ms稳定阅读不变。`design_recovery`保存分阶段不可变哈希文件及原子索引；`artwork_recovery`新增带身份的半截HTML尾部续写及仅缺参数分节补全。`authored_generation` v3每候选自动补完/技术修复共用一次额度，原总时限内预留最多90秒；方向空缺可单独紧凑补完一次，手动恢复不递归追加请求。取消/认证/限流/输入预算不重试。渲染器已诊断瞬态故障一次本地重建；失败卡片的继续/补实现/重建预览/从说明重建语义独立。`saved_theme_tasks`与继续路径接受v3任务。所有身份、安全、哈希与实际预览门保留。协议理由见[ADR0064](../adr/0064-living-motion-and-bounded-completion.md)。
+
+2026-09-25 搜索与字效恢复：`caption_reference_search`在新规划前有界查询、核验官方正文，保存相关性过滤/来源哈希/失败与回退事实；恢复继承原回执。`caption_type_effects` v4在已有五轴UI上增加CRT字内栅格、倍率立体字、foil字面与主题收束动作，仍用同一MotionSpec v2；浅底自适应深字，关键词色轴保留。`artwork_recovery`以原token和哈希保护完整分节前缀，仅补缺失后缀；完整工件零调用复验，零正文显示无可恢复源码。`authored_preview`主动画验证成功后，短片/接触表等补充失败为独立警告，不抹掉主证据；身份、安全和采用指纹门保持。详见[ADR0063](../adr/0063-caption-reference-and-source-recovery.md)。
+
+2026-09-25 Balatro与概念化UI：`caption_style_reference` 将 Balatro/小丑牌/赌场纸牌/传奇卡牌映射到经实际读图的版本化图册、来源与观察；运行前校验类别/资源哈希，保存原附图顺序，非视觉提供商只收观察文字并记录事实。`design_guidance`/`authored_prompt`/`caption_material_direction` 强调框体、字面、重点字组及完整三阶段，抽象不再等同无框或抽象画。`caption_card_ui` v3 的结构/材质/文字/关键词/动作五轴一次展开为现有 WebTheme 与 MotionSpec v2；三稿按结构/材料/关键词/动作检查差异，失败不替换成本地样例。已有v1/v2和已保存源码不迁移；恢复候选数量/模式来自原任务，已有源码不重新展开。预览同时保存长短连续电影、清场与多帧证据，审美仍由实际图像/播放检查；来源区分真实新组件定义、完整源码、历史响应、本地fixture。参考资产与两份新指导纳入Build Truth身份。见[ADR0062](../adr/0062-reference-led-caption-ui.md)。
+
+2026-09-25 抽象字幕机制（源码）：普通AI设计默认1稿，可选一次轻量请求的3份可运行组件草案或有界并发的3份完整稿。`caption_components`将独立布局/框/字面/动作轴一次展开为同一WebTheme源码；源码扩展与组件模式互斥，分节协议不变。MotionSpec v2由现有GSAP编译器根据真实字组展开错峰，短cue按阅读优先配置，强调目标可缺省；终点清场保留，未新增播放时钟。`candidate_scheduler`协调独立候选与取消，`design_timing`记录实际请求阶段；自动修复默认0，不隐式调用付费图审。候选全画幅游戏叠加预览优先、长说明折叠、技术可用不等于审美接受。浏览器/字体缓存共享，DOM会话与预览指纹独立；实际字体回退有明确提示。详见[ADR0061](../adr/0061-abstract-caption-components-and-motion-v2.md)、[本轮计划](../exec-plans/active/2026-09-25-abstract-caption-generation.md)。未打包或替换既有EXE。
+
+2026-09-25：AI实现与源码修复使用 UTF-8 分节工件，程序拥有业务包装/ID/序列化；短方向仅 name/design。外层 CLI 事件、终态/消息归属、沙箱、动态正文与工程时钟继续保留。材质/配色元数据不再驱动源码格式返工。详见 ADR 0060。说话人管理保留匿名/未知待确认标签，显式主播选择可撤销、保存和分轨导出；重新识别入口明确替换影响，缓存重建不冒称模型分析。本地识别复用 analysis 流程，跳过云端校对/AI断句。本轮1次新实现成功；普通采用按所选候选独立核验，兄弟候选未完成不再拦截。首版新稿原样续到交付包并完成保存重开及6秒导出；不称为第二次模型调用。新识别结果的活跃说话人、顺序和可见性只来自本次任务；旧身份和字幕仍保留在timeline_recognition原始快照供恢复。
+
+2026-09-24 本轮实施：词库预览使用有界纯文本详情、两行像素省略摘要、独立滚动来源与底栏；高亮、详情与勾选集合继续分离。HTML契约统一16384码点，400节点与外部资源/脚本限制保留；完整失败方向可显式本地语法恢复但原失败终态不变，继续保持方向范围。等有效倍率音轨先合并独立通道再共用atempo，避免独立WSOLA相消；每轨增益/时间映射和异倍率路径保留。最终同身份8连续案与17过渡终点检查通过，三个2×完整输出均4796808帧且原生消费到尾；不据此证明切换瞬间或物理外放听感，单轨主观音质仍须试听。两次授权中新字幕完整实现因900秒总预算超时无正文，未通过新稿预览/采用/重开/导出；旧A/C回放不代替此门。
+
+2026-09-24 设计实现预算：Grok CLI原生Schema参数与正文重复Schema在所有预算门之前按真实transport确定性去重；Schema仍保留一份并计入输入。预算同时报告文本UTF8字节、图片占用、保留输出和估算方法，未扩大未知模型限额。规划前检查最小实现契约；保存方向继续先校验参考图哈希并恢复相同参考。各方向仍独立，真实预览与采用指纹保护保持。Nemotron/native说话人策略保留匿名轨、未知及原始归属，不自动把最长者认作主播；现有归并/撤销/保存重开/选轨导出沿用原工程契约。
+
+2026-09-24 r5后续定向修复：网络模型列表/连接/生成使用同一CA解析策略；技术详情不占据主操作区。术语任务沿用manager，保存有序且脱敏的公开事件，过程面板默认折叠、支持查询/复制和手动跟随，正文仍独立校验。见[ADR0057](../adr/0057-public-execution-receipts-and-network-trust.md)。音频工作线程在构造时启动，不依赖先设置AV映射；解码读取保持完整浮点帧，Int32满幅转换使用float64中间值。`声音诊断`为用户主动入口，只保留最近60秒应用状态、120秒自动结束，不录音、不修改系统设备或音量。本轮未证实2×发闷根因，不把这些边界修复代替听感验收。
 
 2026-09-23 发布阻断修复：Q/W/气口仅编辑序列，canonical cue 不移时；保留既有 source/timeline_recognition 投影和段速率。高光/气口请求携带工程、session、revision、序列与冻结输入，取消/切换/关闭使结果失效；线程保留至 finished。字幕全格式先 staging 校验后发布，失败返回精确部分回执。HTML 渲染新增作者资源校验与每页 CDP 边界，单段/分段统一入口；LIVE/档案 CSP 保留嵌入字体/纹理，禁止外链和任意本地文件。见 [ADR0055](../adr/0055-release-blocker-ownership-and-resource-boundaries.md)。
 
@@ -124,11 +291,11 @@ Studio 选择封面模板先走现有工程合成取帧并冻结时间，再打�
 
 2026-09-21 本地封面：`cover_studio` 在按钮点击时冻结工程域快照/视频图/毫秒位置，并复用 `frame_export` 全画幅合成；`CoverEditor` 为独立模态窗口，不使用 Studio 撤销栈。`cover_document` 自包含 ZIP v1 保存原图与结构化文字，`cover_canvas` 用像素坐标和 QGraphicsView 交互，`cover_render` 为画布/原尺寸 PNG/JPEG 共用文字栅格和图片语义。文件任务读取快照与 QImage，期间禁用编辑控件但继续处理 UI 事件；不启动识别/设计模型。保存工程、导出图片、保存帧三套路径偏好独立。见 [ADR0048](../adr/0048-portable-cover-documents.md)。
 
-HTML 装饰边界：`theme_visual_bounds` 通过“字幕自动避让”右键显式离线测量，按当前帧率遍历重叠主题完整时段，保留绝对工程时间，联合透明像素外接范围；640宽测量图加2测量像素保护边界。结果按文字/样式/变换/起止/分辨率/帧率指纹存在既有 `studio_state` 扩展区，应用可撤销；失效时明确提示文字框回退和手动固定位置。上限24个主题、每条15秒，不在播放热路径渲染。完整取帧始终合成全舞台，不依赖选择框；该机制不保证任意外部脚本/非确定动画。
+HTML 装饰边界：`theme_visual_bounds` 通过“新字幕自动避让”右键的测量菜单显式离线测量，按当前帧率遍历重叠主题完整时段，保留绝对工程时间，联合透明像素外接范围；640宽测量图加2测量像素保护边界。结果按文字/样式/变换/起止/分辨率/帧率指纹存在既有 `studio_state` 扩展区，应用可撤销；失效时明确提示文字框回退和手动固定位置。上限24个主题、每条15秒，不在播放热路径渲染。完整取帧始终合成全舞台，不依赖选择框；该机制不保证任意外部脚本/非确定动画。
 
 2026-09-21 框体主题重开：`MpvCanvas.load(start_seconds=...)` 必须在发送原子 load-at 前初始化暂停时钟到恢复目标，之后不能再次 force_position(0)。否则初始媒体图绑定会追加 seek=0，保存的 UI 播头仍在主题 cue 内，LIVE 持续出界并令 StudioReadiness 超时。就绪门继续等待实际字幕结果，不以镜像出现代替 LIVE 成功。实证与回归见主题框体恢复计划。
 
-2026-09-20 本轮：`project_range`/`ProjectRangeBar` 统一工程 In/Out；`segment_lineage` 保留切割实例关联；导出/队列持有独立工程域快照与ASS，不依赖预览文件生命周期。`speaker_organization` 将统一/背景轨与身份原证据分开，批量操作为单条撤销命令；非MOSS新任务默认统一轨。`project_stack_layout` 以完整cue集合计算稳定偏移，`frame_export` 冻结时间与媒体图后独立解码合成，输出原画布尺寸。详细边界见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。
+2026-09-20 本轮：`project_range`/`ProjectRangeBar` 统一工程 In/Out；`segment_lineage` 保留切割实例关联；导出/队列持有独立工程域快照与ASS，不依赖预览文件生命周期。`speaker_organization` 将统一/背景轨与身份原证据分开，批量操作为单条撤销命令；非MOSS新任务默认统一轨。旧 `project_stack_layout` 运行期偏移于2026-10-05改为读取已保存布局警告，实际分配只发生在初始生成或显式重新排版；`frame_export` 冻结时间与媒体图后独立解码合成，输出原画布尺寸。其余边界见 [ADR0047](../adr/0047-editorial-speakers-range-and-frame-snapshots.md)。
 
 2026-09-20 字幕层：source 域 `render.cues` 仅用于 native ASS，LIVE cache 使用 `render.timeline_cues`，已投影数据不重建带原始映射的 runtime。单 cue 错误返回临时基础 snapshot，作者主题不变；Scene 后台任务有异常边界和有限重试，坏 cue 不使唯一前景线程退出。阴影使用一次 alpha 的模糊 glyph mask，与生产 CSS 阴影相同语义。压制运行页保留2fps处理帧邮箱，只在展示端按当前逻辑视口等比绘制；日志默认展开、可调双栏、帧状态独立短行，重试清空旧帧。
 
@@ -523,7 +690,7 @@ AI（TEXT_JSON，无约束解码）→ WebThemeDocument（2byte.web-visual-theme
    （入场位移/出场/粒子/逐字阶梯）+ 十节格式（含 ===APPEARANCE=== 外观意图，字体栈指引
    像素字体 "Cubic 11"/"俐方体11号"）。headed 验证：`scripts/verify_web_theme_headed.py`、
    `scripts/verify_round18_theme_first_headed.py`。
-7. 视觉验收由GPT/Codex直接读图并做审美判断；用户2026-09-08明确停止agy通路，旧skill要求不再适用。
+7. 视觉验收由GPT/Codex直接检查本地真实画面并做审美判断；用户2026-10-05明确要求删除agy审美skill，旧通路要求不再适用。普通agy CLI/provider功能保持。
 8. **渐变字描边只能用四向 drop-shadow filter**：background-clip:text 透明填充上叠 text-shadow
    在 Chromium 会黑字（十八轮实证，旧生成主题集体中坑）。
 9. **AI 字幕工坊**（`studio_web_theme_workshop.py`，十八轮）：对话式二修 UI——真实演示带
@@ -745,6 +912,62 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 
 媒体加载以真实 file-loaded/path 屏障绑定当前工程最新 ASS，同工程代理换绑保留字幕意图。V2 晋升原生播放层后，compositor 按实际 track/clip/source 三元组去掉重复 secondary 解码。工程库后台 QImage 有界缓存按文件版本失效；旧解码不能覆盖新自定义封面。DesignTarget 冻结投影 cue 与会话，渲染副本使用 timeline 域，原工程仍保存 canonical 数据；成功应用后的重试接受自身样式后状态。具体约定见 [ADR0056](../adr/0056-workflow-selection-and-source-evidence.md)。
 
+## 2026-09-24 保存失败稿、核心词库与选择范围
+
+自含 SVG 的 `feMerge/feMergeNode` 与 `feTurbulence seed` 在契约、HTML检查和渲染白名单一致；seed只允许该节点上的0–4096整数，外部访问门未放开。局部补丁的相对叶子路径只有在候选索引明确、展开后恰为允许路径时才接受，其他候选与原始响应不变。真实 `render_validation` 可携带短错误和有限几何数据做CSS/动作定点修复；浏览器启动/超时类失败仍只重试必要渲染。源码、文案、目标、资源指纹继续决定产物有效性，选择卡片不会改工程。阶段成功文案说明“此步骤完成”，不冒充已应用。
+
+完整建库的检查点配置版本5兼容读4；旧整页标题抓取的完成标记需重新枚举，但已取得词条保留。MediaWiki游标保存当前分页、待访问子分类与已访问集合；API错误不消费游标或冒充完成。可靠角色目录先落核心候选，再从已发现角色页的技能容器提取技能名；装备只提取结构化名单，导航标题不新增为实体。HTTP失败更新域健康/冷却；每页及时存储，预算用尽或取消可继续。真实性证据、实体用途和覆盖状态分别记录，目录核验不能冒充逐页正文核验。
+
+预览默认勾选需要核心/推荐用途、明确非“其他”等分类以及目录/页面证据；装备等扩展仍可搜索和人工选择。无法测量真实频率时保留规则推断说明，不能用来源站点代替频次。采用保留来源、验证类型、分类、优先级和原任务身份，显示“AI检索（用户确认）”；已有人工记录和用户词库不迁移。
+
+候选选择以规范化词条身份保存，分类、变化类型或证据升级不改变身份。当前详情、高亮多选和勾选集合独立；普通行/复选框由一条业务路径翻转，Ctrl/Shift只建范围，Space统一设置。筛选批量操作覆盖全部匹配行、保留筛选外勾选，全局清空及仅选全部核心推荐明示范围。同一任务续跑保存显式选与不选，新任务不复用旧选择。增量证据upsert保留选择，部分写失败项保留可重试。详见[本轮计划](../exec-plans/active/2026-09-24-workflow-audio-design-glossary.md)。
+
+本轮没有改音频输出实现：StudioAudioEngine使用原媒体连续FFmpeg变速、PCM混音与QAudioSink，原生mpv视频音频关闭。V显隐与A静音是不同状态，验证单轨时必须同时记录音频贡献者。新增审计仅在隔离验收入口启用，捕获设备提交前PCM，不录系统声音，不等于真人听音。
+
+
+## 2026-09-24 原生CLI终态与未验收提案
+
+Grok原生JSON Schema请求以CLI result回执作为终态；assistant/message_stop仅为候选正文，不触发提前结束。失败result不与空正文比较、不发成功final；schema重试耗尽显示字段实长/上限，避免整段HTML回显。无result结束按协议失败，真实冲突终态继续拒绝。只有明确schema失败且完整合法JSON、当前Schema确有违规时，才将哈希绑定正文记作completed=False提案；已有受限叶子修复必须取得新的响应并通过全部技术/渲染门，才能产生可用候选，不改变两次修复和总时限。取消/超时回执绑定当前handle，未知用量不复用上一请求账单；内容Schema失败不触发供应商熔断。
+
+
+### 2026-09-25 紧凑实现与抽象表面能力
+`authored_prompt`按当前单稿语义字段选择；宿主清单/历史诊断/重复业务契约不发送。原要求与锁不截断，记录前后分块，最终仍走供应商统一预算门。重做也消费`2BYTE-ARTWORK/1`而非巨型候选JSON。`caption-components-2`提供独立几何/材质/边界/字面/动作轴，展开为普通安全源码+MotionSpec2，v1继续兼容，自由安全源码保持开放。源文件、当前预览指纹及请求归属校验共同允许独立采用，审美建议不做技术门禁。旧未实现方向继续时明示抽象策略调整，历史已采用作品不改。
+
+r4短接口仍必须保留宿主为全幅坐标、作者静态布局显式定位，以及MotionSpec start/end为各phase内部比例；6000ms/resolve400/start0/end0.8是5600..5920ms。不能通过修改旧主题的比例解释修复新提示问题；旧原件按原语义回放。
+
+
+## 2026-09-26 候选工作台、恢复回执与源像素动作
+
+`CandidateAttempt` 将 job/candidate/attempt/输入源码SHA分开。候选动作先记录 accepted/rejected 与原因，再提交 worker；本地检查、远端传输、正文分节和渲染各自记录。`PublicProgress` 的进程心跳只更新本地状态；HTTP接收/CLI stdout与正文更新时间独立，没有供应商证据的百分比、排队或思考保持未知。CLI字节是解码行测量，不能冒称token用量。正文检查点在节流周期保存原文、分节边界和摘要。
+
+主操作按产物选择采用、补全、源码修复或零模型预览重建。历史失败次数不永久锁住显式重试；每次补全/技术修复最多一次供应商调用，取消/失败保留原稿。带 operation 的完成信号丢弃取消或过期响应；实际预览、指纹和当前目标验证之后才能更新并采用该候选。RIG的本地origin搬移仅处理完全相同、无歧义无冲突的常量，严格MotionSpec验证仍保留，原响应不改。装饰性同文本同字体副本共享正文换行几何，原有偏移和颜色保持。
+
+候选工作台针对2–4稿使用顶部横向胶片条、中央唯一大预览与轻量设计/动效/记录/源码标签、底部固定主动作；高级操作进入菜单。默认状态降为就绪/本地预览/源已保存等一行摘要，完整本地/传输/正文/制作证据仍在生成记录。更新保持选中项和列表位置。GIF片段定位读取实际逐帧时长，不能从帧号猜固定fps。状态与失败原因不再埋在可滚动按钮墙下。
+
+MotionSpec2扩展有限 `pixels` 能力，build/resolve的`--pixel-progress:0→1`由原共享GSAP求值。浏览器SourceGraphic的真实字框RGBA经稳定空间分组、掩模、位移和透明度计算，不复制字幕文本、不创建第二时钟。Noita组件v9完全复用v8 HTML/CSS/appearance，仅替换进退场；炼金像素簇/矿物源图格块/符印锚点收放是三种规则。阅读态撤滤镜并恢复原裁剪边界；短cue沿用统一稳定策略。编辑源仍为普通WebTheme HTML/JSON，现有PNG代理与导出消费同一源时钟，运行时改变使缓存失效。新pixels轨须本版运行时，导出HTML内嵌该运行时。契约、性能与研究边界见[ADR0068](../adr/0068-source-pixel-motion-and-candidate-attempts.md)。
+
+v9短片尾帧约束同时覆盖24fps电影与30fps代理：1.5秒共享resolve窗口仍为100ms，像素轨end=.52、附属轨至多.55，法印最后清空；不修改旧主题时钟或静态外观。供应商组件原响应/原展开保留，本地重编译另存父源哈希与逐路径差异，再经实际渲染和档案往返验证，不能给原响应追记衍生版成功。
+
+
+### Noita 可读分层动作与24fps候选播放
+
+v10保持v8静态源，MotionSpec2可选readable-pixel策略按>3s/1.8–3s/<1.8s分档，默认560/460、320/280、最多110/110ms；≤260ms稳定阅读。panel/text/ornament轨分开现有RGBA，临时panel绘制层不复制正文且卸载还原顺序。退出末尾45ms清空；旧v9策略不变。正文47%入口前归位，后半段完成原图标与点缀。稳定源保持，原呼吸细节相位跟随新入口起点。
+
+CandidatePreviewPlayer只消费已有透明PNG，按实际24fps媒体位置播放，最多12张QPixmap缓存；单一主预览与放大共用。深/浅/棋盘背景仅为观看，视频叠加保持原媒体背景；旧GIF仍兼容，不能用压缩后GIF帧号猜时刻。验证与保护边界见[ADR0069](../adr/0069-readable-source-pixel-timing.md)。
+
+## 2026-10-01：Razor字幕归属与连续映射
+
+在修改媒体几何之前，studio_clip_edit._working_copy 仅对同源、四个整数端点完全相同且唯一匹配的V1 clip与旧sequence segment记录ancestry alias；解决旧工程独立生成clip ID导致右子片段不能关联captured recognition的问题。此关系使用现有segment_lineage，原cue/字证据/数据schema保持。
+
+字幕视图将同族、源/时间轴都连续且所有接缝按联合仿射公式精确round到同一源整数ms的razor子段合并，媒体片段仍独立。剪切从此联合映射计算源切点，避免对子段再次舍入；V1/V2共用，重复源实例不能合并。Q/W按删除区间投影，原cue不被改写；短投影不再因40ms门槛被丢弃。
+
+## 2026-10-03 术语完整建库与可审阅终态
+
+主入口固定为无菜单的“AI 完整建库”，由 `glossary_fullflow` 内部完成来源/有效缓存/实际模型处理/补充查询/合并/筛选，不以解析目录0词跳过模型。来源请求与原生模型搜索能力分列；来源主题需全称/实际别名匹配，补查category限已知类，正文再次核对主题。缓存保留来源时间，仅有效且相关的资料可复用。模型无证据建议保持none/未核实；确认写法与稳定库ID优先，后批不得丢首批或降低证据。
+
+规划查询、发现链接、fetch、parse、verified、AI原始/唯一/重复/新增/过滤分别计数。逐行过滤原因与模型批次写检查点/事件；尝试、真实发送、成功返回独立，发送前拒绝不能记成调用成功。预览统计“待审阅变化”和“整理名称”分开，零勾选/零差异禁用应用；失败/部分完成/无变化不声称完整游戏覆盖。运行状态只来自实际阶段、活动和取消/终态，迟到任务不得覆盖另一个库。
+
+
 ## 2026-10-04 独立字幕工程时间与统一波纹事务
 
 生产工程在模型、会话 cue lookup 和渲染 revision 建立之前，由 `studio_caption_timeline.ensure_independent_captions` 将旧工程当前实际可见投影固化到 `project.cues`，并持久化 `render_settings['_cue_domain']='timeline'`。已有时间域标记的工程直接使用这些对象，保存重开不再次投影。cue ID、speaker_id 对应的字幕轨、文本、样式和人工编辑保持；字幕无新的宿主视频轨，V1 锁定和输出禁用不决定字幕编辑权限。旧 Razor 联合仿射映射仍用于迁移前的可见位置和媒体几何，迁移后 Q/W 不再以 V1 时间重建字幕。
@@ -767,3 +990,18 @@ Authored方向沿用六字段，移除自动继承历史单件容器要求；产
 A、Ctrl+D、Ctrl+Shift+D 进入现有快捷键设置。已明确清空的绑定保持清空；新默认与旧用户自定义键冲突时保留旧绑定，新命令待改绑并提示。编辑器、搜索和 IME preedit 不分发时间轴命令。工具栏按编辑/播放/视图三个组的真实 sizeHint 换行，保留完整时间码、速度、声音诊断和视图控件命中区域。
 
 正常source最终r7、冻结自然/放大、提升后实际根入口各43项通过。DPR1.75/3.0625真实工具条0相交，窄cue高亮2px，A含离屏，Esc从实际eventFilter先取消手势并恢复资源；搜索/IME保护与改绑冲突有回归。实际mpv视频中点127/0/127、生产8秒MP4七点解码及equal-power38400音频采样最大误差0，保存重开一致。补充103cue洛克副本同SHA源码正常窗口17项、全/局部选中79/19与表格一致及滚动缩放保持；全input-to-paint p95/max26.82/41.74ms、局部20.42/74.78ms，raw interval含截图/等待，不称任意大工程FPS。实际根+GUI各OSexit0，[操作与成片证据](../../releases/local-studio-workflow-20261004/README.zh-CN.md)。
+# 2026-10-06 当前词库差异与预览自身导航
+
+完成页及文本工具生成当前词库预览前处理未提交草稿；从选中稳定库ID重新读取当前已提交 revision/digest、明确来源的场景，复用当前cue时间域的旧ASR，创建独立文字任务。已确认昵称由本地规范化独立落实，AI返回与回退另记账，不把本地差异称为模型修改。应用前继续检查工程对象、修订、正文/时间/身份/媒体以及词库 digest；等待期间改字、位置、关键帧、时间、样式或改库均拒绝旧预览。选择差异经一次 `BatchReplaceTextCommand` 支持 undo/redo，最终正文、派生词映射、保存与导出同源，原发音span不冒充新的英文声学对齐。
+
+差异列表自身点击导航原会产生 select_cue 修订、误使有效预览过期。现在只允许该对话框拥有的导航重绑：先前绑定有效、同一工程对象、期间仅 select_cue 事务，完整可编辑文档哈希保持。哈希覆盖样式、人工位置/关键帧、媒体、正文、时间与身份，只排除已知视图书签、QC缓存和更新时间；不扩大全局修订保护的例外。源码正常入口 `glossary-apply-source-r5` 已实测第三人工样本预览/应用/一次撤销重做/保存/四格式导出；它是人工输入样本，不能当作该名字在原视频中的识别。该人工样本与下段真实新识别/复核范围分列。见 [本轮计划](../exec-plans/completed/2026-10-06-completion-summary-glossary-context.md)。
+
+授权后真实正常Home三本地模型完成，6处名称规范化进入同一exactref、57cue的Studio和四格式。原冷Home云端校对因可选疑似跨度触发整批repair后超时，50处理记录全部fallback，断句受预算阻断而本地降级；原报告与整体失败保留，不因后续文字复核或导出改写。当前词库AI预览按未锁定的最终cue构造请求；实际范围是57cue、50份segment:N原ASR证据，不是50原处理记录或三模型重跑。
+
+普通Studio当前词库文字复核使用固定120秒共享预算，在本地场景、别名和请求准备之前起算；没有正常UI可调等待选项。r4首个真实请求在本地准备已用10.218秒后获得约109.8秒余量，最终total_timeout、完整回答与成功终态均未收到，57cue全部回退。这不是固定扣10秒清理、idle超时或可选schema错误；修改外层审计等待或视觉创作的ai_design_*设置不延长该文字预算。见[实际超时分析](../../tmp/completion-glossary-context-20261006/recheck-r4-timeout-readonly-analysis.json)。
+
+r4第二次正常Studio文字复核使用UI保存/启用的r57词库、Grok4.7官方CLI和v13协议，一次实际请求完成57cue、0fallback、无JSON repair；没有新ASR、断句或联网核验。仍有9cue待审、2处stu→Stew建议因缺独立本地支持被保护器拒绝、AI采纳0，不能称全部质量通过或准确率提升。云端与可见Save按钮保存副本两个阶段通过；原审计整体passed=false仅发生于后续尝试点击当前隐藏的导出目录按钮，未提交导出。分阶段结论与原失败分别保留，见[真实复核分阶段签收](../../tmp/completion-glossary-context-20261006/recheck-r4-r2-phase-signoff.json)。
+
+零建议是有效预览结果，无差异可应用；回执仅留在dialog，普通Save不会自动写glossary_review_jobs，验收也没有注入generation_metadata或重盖旧recognition状态。有勾选差异并应用时才通过BatchReplaceTextCommand写入回执。此次普通保存保持全部57cue正文、时间、身份、已有words和50份ASR证据，只有副本序列化/UI状态可变化；见[逐cue连续性](../../tmp/completion-glossary-context-20261006/real-v13-review-caption-continuity.json)。历史完成页没有恢复原RunOptions，不显示原任务失败重试按钮；这些边界不因验收脚本变成产品能力。
+
+后续同一完整r4包的独立delivery-only正常入口117检查通过、provider0，覆盖原真实57cue/exactref、四格式各57条、15–28秒范围的13秒1920×1080/60fps生产MP4，以及保存和人工位置保护；见[独立交付结果](../../tmp/completion-glossary-context-20261006/partial-home-delivery-frozen-r4/result.json)。它证明该保存正文的交付链，不把第二次复核的隐藏导出控件失败改成整体通过，也不重跑或修复原冷Home的云端断句。

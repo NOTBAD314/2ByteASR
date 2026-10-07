@@ -10,7 +10,6 @@ Vibe/Diari直接共用既有ModelCard布局，无常驻版本下拉、许可横�
 
 下列 R3 及更早“日常未替换”文字均是原轮次历史记录；最新本机入口以本节为准，公开发行状态仍分别记录。
 
-
 **2026-10-07 统一集成候选 R3：本轮工程实测完成，公开发行仍阻塞。** 唯一入口为 [R3 EXE](../releases/local-unified-candidate-20261007-r3/2ByteASR/2ByteASR.exe)，[交付与分项状态](../releases/local-unified-candidate-20261007-r3/README.zh-CN.md)。Build ID `P9A-R7 2026-10-07 05:31:13 UTC git 152e712+`；运行源 `17e3672b19370dd346a4e53344695805bd4cf2b0df654cfea14639501338f680`/1389，完整固定输入17149，EXE `917a398ce4b2a0e3a00fa7cecf2b717c4fd6739a857688e66f7410e76e216bbe`。源码ZIP4ca08d2d…3b48a/canonical材料4ab39bef…b3d5e实物配对；27共享实际源码差异、A独有运行源0、MOSS AST/worker字节核对，显式本轮50路径和范围外2729项保留。没有用全部共享dirty充当本轮修改，未拼接二进制，未改日常、旧Setup、旧候选/封存材料或GPL历史分界。
 
 同一223.296秒/SHA2bffbbbb…2367音频、all_dialogue、FireRed/Qwen本地开、云校对/AI断句关：源码A/冻结A各冷MOSS1/1/1、完整单上下文/8原生内部特征块/135原段、163cue且正文摘要0e1203d…abe18一致；B同一MOSS主稿缓存0/0/0，真实Diari105区间影响归属、141cue；C真实1.5B一次77原生连续块及尾部flush、MOSS0、133cue。随后host A155/B141/C131单列，B实际筛选135→135/匿名UNCONFIRMED保守全保留；C另一次原生会话筛选131→129，不能把133/131差归因准确率或全归因筛选。缓存A163/C133，主模型本轮调用0/空当前PID，辅助FireRed/Qwen按真实调用记录。全部degraded_success，封存工程审计219 PASS/0 FAIL/8声学身份NOT_EXECUTED；9组1323cue匿名听审human栏空。Vibe旧新65原生块文字差异，随机声学采样路径存在、未留RNG不能唯一归因；当前native Speaker0不证明声学分离正确。

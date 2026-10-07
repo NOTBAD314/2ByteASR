@@ -8,6 +8,18 @@ Vibe当前native Speaker0及65旧新原生文字差异仍待人工听审；固�
 
 公开发布阻塞：Remotion请求GPL下游特殊豁免已拒绝，准确native构建材料/额外组合权利分别未提供未解决；GSAP/Chrome/FFmpeg9及PyAV/mpv等实际原生内容还有对应材料/许可条件。非商用模型声明、免责声明或独立worker不关闭组合权利。最小独立木刻证明不等于完整AI迁移，原功能保留等待确认。下方“修订中/进行中”段为保留历史过程，最新状态以本节及R3回执为准。
 
+## 2026-10-07 本轮首冻结真实失败（修订中）
+
+- 同MOSS主稿+DiariZen的all_dialogue、本地Qwen/FireRed、关闭AI断句任务，在本地断句批次3/14触发来源正文保护并FAIL，没有保存结果工程；不能豁免或把模型已返回当成最终通过。固定build-r1与实际缓存/日志保留，独立工作区修订后必须新build-r2实测。
+- 正式optional准备默认uv选择了系统Python312作为底层home，包在独立venv不等于脱离开发机环境。managed3.12实际安装pyannote又复现main3.10自动导出的PYTHONHOME污染（SRE module mismatch）；准备脚本必须在每个外部进程边界清理并固定managed解释器，不修改/删除用户已有环境。
+- Qwen/MOSS Popen启动器PID与原生os.getpid字段语义不同；原验收器的相等门误判，不能以编造同PID解决。冻结Qwen本轮CIM实际父子链已保存；另存v2核当前sealed RPC与真实执行，不覆盖原false。
+
+## 2026-10-07 统一候选进行中
+
+MOSS历史2cue下游差异已定位为Qwen上下文/PCM精度/tokens/batch的源码与首冻结合同差异，统一worker修订及粒子保护已合并，真实最终候选复测待验。旧通用完成页失败原记录保持；本轮正常source新回执11门/退出0，确认生产外panel齐宽、内header精确1px边线，legacy错误比较内header与外content，不是放宽UI。工坊旧qwen_api断言仍待当前provider功能核验，不以before失败豁免。
+
+真实短导出整片尾预检阻塞已按输出帧网格修订，22项回归及真实末帧解码通过；正常视频实际生成但新audit误中自有`non-remotion-*`路径，整体尚未签收，保留r4/r5失败证据。7B仍资源阻塞，Mac/声学人工质量未执行；Remotion特殊豁免拒绝、native准确材料和额外组合权利未解决，生产AI特效未删除。详见本轮活计划和许可证组件清单。
+
 ## 2026-10-07 可选模型验证边界
 
 - VibeVoice Streaming7B完整固定权重/58包环境通过，但本机实际BF16张量最低17,348,043,714B已超总显存17,066,033,152B；加载前明确BLOCKED，未做量化/offload/CPU替代验证。DiariZen和1.5B Windows真推理通过不替代Mac或7B签收。
@@ -31,6 +43,50 @@ Vibe当前native Speaker0及65旧新原生文字差异仍待人工听审；固�
 
 [最新候选与全部分项范围](../releases/local-real-storage-glossary-toolbar-20261006/README.zh-CN.md)、[完成计划](exec-plans/completed/2026-10-06-real-storage-glossary-toolbar-repair.md)。下方同日条目为历史边界；与上方已授权真实r53更新冲突的旧r51未改陈述只适用于之前那轮。
 
+## 2026-10-06 本轮仍保留的界面/复核边界
+
+最终完整r4完成页自然实际DPR1.75与受控Qt DPR1.5两组各73检查、9张原始整窗通过，18张逐张视觉复核、provider0/exit0。默认4任务/6日志真值及警告优先、普通/默认最大化底边28逻辑px、手动收起后resize不恢复、三列与窄窗单列动作已支持；静态图不替代按钮执行或跨会话持久性。受控1.5最大化2560×1393逻辑px行距57，较自然最大化37–38更松，虽有界也不称相同视觉密度；极端4K逻辑高度超出信息容量时允许有界底空，不无限拉大字体行距。全部详情与640×440窄窗需纵向滚动，窄窗顶栏品牌缺末尾R。EN/JA布局通过，但部分诊断、摘要模式、描述尚为中文，选择框仍显示中文；未切换物理系统DPI。见[逐图SHA/实际DPR/测量/限制](../tmp/completion-glossary-context-20261006/frozen-completion-r4-visual-review.json)。
+
+本轮定向v12对照曾有4个CHIOCHOO→CHICHOO近形疑似元数据，云端keep且保护器保留用户名字；多余待审提示不因正文未反改而算解决。当前词库AI预览0建议时回执仅在dialog，普通Save不写glossary_review_jobs；本轮正常保存没有注入receipt或重盖旧recognition状态。历史完成页重启无原RunOptions/重试按钮，同素材Home再Start仍真实执行FireRed/Qwen，不能标成零ASR快速重试。
+
+普通Studio文字复核的共享预算固定120秒，包含发送前本地场景/别名/packing准备，没有正常UI等待调节；视觉创作ai_design_*与审计外层等待不延长它。r4首实际请求的本地准备耗10.218秒，剩余约109.8秒，直到total_timeout仍无完整回答/成功终态，57cue全部fallback；不是固定清理扣10秒或optional schema失败。失败回执中的提前赋值quality_state不能代替成功覆盖门，57fallback仍按真实失败解释。见[超时只读分析](../tmp/completion-glossary-context-20261006/recheck-r4-timeout-readonly-analysis.json)。
+
+r4第二实际请求在相同r57/Grok4.7/v13普通Studio入口完成57cue、0fallback，但9cue待审、2处stu→Stew建议被保护器拒绝、AI采纳0；0建议有效不等于全部质量通过。云端与普通保存阶段通过，整体审计仍false，仅后续尝试点击当前隐藏的导出目录按钮失败，未提交导出；没有用后续成功改写该失败。v13坏跨度局部隔离有本地回归，实际第二次返回的新增疑似跨度有效，因此该次云端成功不当作坏元数据线上命中的证明。见[分阶段签收与原审计失败](../tmp/completion-glossary-context-20261006/recheck-r4-r2-phase-signoff.json)。
+
+独立r4 delivery-only正常入口117门通过、provider0，实际57cue/exactref、四格式各57条、13秒生产MP4和保存/布局保护分别有据；[原正文/words/ASR连续性](../tmp/completion-glossary-context-20261006/real-v13-review-caption-continuity.json)与[独立交付结果](../tmp/completion-glossary-context-20261006/partial-home-delivery-frozen-r4/result.json)支持同一保存正文的后续交付。原r2冷Home整体失败、50处理记录fallback与AI断句降级继续保留，不被文字复核或独立导出覆盖。见[本轮归档计划](exec-plans/completed/2026-10-06-completion-summary-glossary-context.md)。
+
+## 2026-10-06 本轮回归的既存测试夹具缺口
+
+`tests/test_cue_boundary_ownership.py` 两个 `SimpleNamespace` 夹具没有 `cue_controller`，调用当前 `_update_active_cues` 时失败。本轮未改该运行方法；精确 HEAD 测试与精确 HEAD 方法同样复现两个失败，其余指定回归156项通过。证据：`tmp/completion-glossary-context-20261006/glossary-review/regressions-r1/result.json` 与 `glossary-review/cue-fixture-baseline/result.json`。不将其包装成全部测试绿，也不在词库/完成页任务中顺手修改字幕播放架构。
+
+## 2026-10-05 当前候选的验收边界
+
+完成页controlled Qt DPR1/1.25/1.5与自然Windows实际1.75已有正常窗口证据；未切换物理系统100/125/150，未做人类中文IME。不得将协议事件与真实输入法混称。真实GPU编码/并行分段未验，48静态参数及15注入回退只是配置证据。
+
+Native ASS和staticAdvanced只要走direct AV graph，请求音频copy均实际AAC192k，甚至单源gain0也处理volume/amix1。7个相关分支与before逐字/逐SHA相同，本轮不改变音频策略；源码及最终候选copy-edges都没有实际stream-copy，旧摘要已纠正、stream_copy_verified=false。无音频和明示混音fixture分别实测；导出摘要的该既有音频语义限制保留，不以audio presence冒称所有后端流复制通过。Remotion冷渲染有非致命compositor关闭EOF警告，但拼接/子进程0及全片解码通过，原stderr保留。ProRes4444字幕层不是完全无损，原视频是否直接进final编码与它分开判断。
+
+JDG32临时Studio副本Save沿既有归一化改第19cue end35717→35600ms，原件未写；完成页审计仅允许这条已有变化，不称临时副本时间全部保持。原五项来源unknown/partial/尾词投影不足不等于模型未执行，也不关闭缺失声部声学恢复。
+
+预览水平滚动310/74、grouped-cache、旧接口/退役Nemotron等未绿门保留，不因为本轮定向/正常窗口成功宣称全库绿。源码早期repo startup-trace诊断追加及共享setup-marker时间刷新单列，不回滚用户期间变化；后续trace显式tmp、QA不再刷新共享marker。最终证据见[交付](../releases/local-completion-bitrate-20261005/README.zh-CN.md)。
+
+## 本轮未闭环的供应商/声学验收（2026-10-04）
+
+MAI2.1未被当前OpenRouter transcription目录或endpoints映射确认；卡片必须待验证/配置，旧MAI2不能冒称新版。Grok35 native首轮total_timeout等失败保留；最终r1冻结生产native单low全35成功/0回退、3条可接受S0pp提案进入预览（取消未改原件），新ASR31也完整成功。新Qwen3.1 Filetrans虽接收三canonical热词，实际仍柏林/SOP/折，0重叠行；此结果不能关闭下方叠话声学缺口。
+
+模型工坊当前云端 Qwen 仅保留 `qwen31_filetrans` / `qwen-audio-3.1-asr-flash-filetrans`；旧 `qwen_api` 卡片及 `dashscope` 短音频预设已退役，本地 Qwen3-ASR/FA 不参与迁移。已识别旧 Qwen Audio 配置和准确 `dashscope + qwen3-asr-flash` 默认组合幂等迁移；未知 custom deployment 的 provider/model/URL/协议保留，既存同 host 凭据只从原 scope 读取，不复制、改写秘密或借用无关 AI stage key。旧方案回填和新模型当前服务标题也使用同一迁移/三语规则。最终60项定向回归、中文38/英文42/日文42真实私有 desktop 控件门及自然退出0已通过，证据在 `tmp/real-use-20261004/qwen-cloud-retirement-tests-r2/result.json`、`qwen-cloud-retirement-languages-r3/result.json` 与 `qwen-cloud-retirement-final/result.json`；这些结果验证入口、迁移和显示，不等于 MAI 2.1 已就绪或姓名/叠话准确率达标。
+
+[已解决 2026-10-04 final r5真实首图/成片证据] 源视频HEVC约55.0667s结束而真实解码音轨56.2133125s：本轮查明原EOF会提前跳60.160工程末端切断音尾，原短压制也因仅0.1s补视频而失败。ownedAudio尾时钟、严格实际held video frame与精确trim前有限延帧经source104门/87相关回归及真实自然暂停恢复验证。最终r5正常GUI按钮全片60.160秒请求21.137秒可用，完整解码3610帧；三组双cue重叠、cue36“所谓的走”、57秒及最后帧字幕清空的七张成片PNG已直接核对，56.5秒后PCM零。原音轨/时轴/倍速不stretch。证据：`tmp/real-use-20261004/frozen-export-sync-r5/frozen-export-summary.json`、`direct-visual-review.json`。ASS已有30fps量化和AVTB边界（56190ms→56.20）保持，不把该既有量化当精确毫秒消失保证；真人听感未验。
+
+[已解决 2026-10-04 final r5真实首图/成片证据] r2冻结正常GUI全片导出虽已过，cold saved55950启动自动play期间仍显示bitmap旧cue35，列表cue36/timeline56.085；该失败原样保留，r2未提升/安装。根因是暂停→播放等待新PCM时旧tailtoken删除且clock预测未来，退回停在55.05的native ASS。最终r5采用强scope pending视觉回执、同PlaybackClock presentation hold及当前CaptionScene实际发布READY；`entry-saved-tail-candidate-r5/01-external-project.png`首图真实“所谓的走”与timeline55.950，日志记录AUDIO_WAIT→新代真实PCM AUDIO。完整工程/保存尾点/提升后实际root UserChoice各44门及实际GUI/IPC exit0独立通过，尾点像素关闭依据来自首图而非仅44门数字。SourceSHA `1ed7e508…d4789d` / EXE `275ee603…8415d79`。
+
+本轮扩大定向回归时 `test_caption_runtime_contract::test_minimum_font_overflow_splits_data_into_consecutive_cues` 在offscreen环境失败（超长字幕未拆分），对应字体/布局实现本轮未修改；暂记验证限制，不顺手扩展视觉功能。其余该文件相关仲裁/人工保护用例已通过。不宣称全测试套件绿。
+
+本轮`tests/test_playback_lifecycle.py`的`test_paused_idle_death_then_play_revives`与`test_project_reload_replaces_dead_controller`两个factory spy断言失败：测试mock `canvas_module.MpvController`，实际构造走`create_preview_controller`。root原工具输出在准确before同样复现；复验工具`tmp/real-use-20261004/tail-baseline-playback-tests.py`加载`before/tail-r1/twobyteasr/studio_video_canvas.py`原件运行同一测试文件。本次只读核对工具与测试源码，baseline结果引用root原输出；与实际GUI/尾钟通过证据分列，不宣称全测试套件绿。
+
+最终实际root入口`entry-final36-root-userchoice-r5/01-external-project.png`及`03-missing-media.png`时间码输入区出现数字叠绘；此前焦点内输入数值保护未被修改，不能用它代替该新绘制现象的修复证据。实际播放时刻以timeline/当前已采纳Clock记录为准，时间码叠字仍开放。
+
+dirty-save的正常Save动作已有旧临时工程写入、回读和当前接收工程独立断言，但对应PrintWindow客户端截图为黑色；Save功能门通过不能冒称该时点界面绘制已验证。真实Explorer鼠标双击亦仍未验，已完成的UserChoice普通ShellExecute和隔离GUI入口保持各自范围。
+
 ## 开放：瓦罗兰特10/12秒缺失重叠发言恢复（2026-10-04）
 
 状态：`overlap-recovery unresolved`。原MOSS主骨架未保留10秒第二声部及12秒真实重叠边界；FireRed/Qwen参考附着既有段，当前未新增缺失独立发言。host_filter没有删除标签，源码正常Studio93门通过，已有双cue显示/保存重开/五份SRT一致；这不完成缺失台词恢复。
@@ -44,6 +100,64 @@ Vibe当前native Speaker0及65旧新原生文字差异仍待人工听审；固�
 > 分级：🔴 风险级 / 🟡 应还债 / ⚪ 待确认。
 
 ## 🔴 用户可见故障
+
+### [已解决 2026-10-02 run36966259582原生Studio就绪/编辑保存] Mac Home识别结果进入Studio未就绪
+
+新增证据：run36965034989保存音频worker完整traceback，继承macos-desktop audit先建QApplication导致QCoreApplication单例冲突，音频端点失效。Mac launcher提前分发媒体worker后，run36966259582/source227d457083ce原生Studio ready4384.21ms，CoreAudio已解码/缓冲且NoError；中文编辑、两次剪切、撤销重做、保存重开通过。只证明这条原生CPU流程；旧ce3缺日志，不能倒推唯一历史原因。以下为旧证据与旧授权范围，后续五次/10USD授权已取代次数限制。
+
+### 2026-10-02 Mac Home识别结果进入Studio未就绪（历史失败证据）
+
+最新run36960889684/source ce3f9ff58da7f9c6353e7ebd61ff3e6d6fe46952，搬移.app的工坊真实ready、首页生产worker FunASR1.4.1导入/CPU推理/工程保存通过；识别四条中文cue已保留。随后audit在recognized result enters Studio等待90秒失败，要求匹配project_id且readiness.ready。诊断没有保留readiness.profile/最终阶段、失败窗口或Studio trace，不能把已捕获的等待失败断言成某个音频/渲染根因；修复前需加该环节证据并按实际生产链定位。编辑/剪切/undo/redo/保存重开、四格式GUI字幕和短视频均未执行，非通过。整个job末步严格failure，真实.app保留。
+两次新授权已用完；不能自动第三次。正常退出再开同profile第二短任务使用ASR缓存成功，runtime/模型摘要及mtime/登记均不变，不证明第二次新模型推理。持续任务在completed/2026-10-02-macos-worker-runtime.md；独立QVideoSink机制探针通过不代替完整Studio。
+
+### [已解决 2026-10-02 run36969434185原生就绪5612.806ms] Mac暂停视频帧交付造成Studio就绪超时
+
+run36967650706/source84a84066：CoreAudio已缓冲且NoError，视频worker解码18/转换2但交付PTS0与请求466ms不一致，Studio等待超时。真实CPU子进程保留旧帧写入背压可重现：心跳覆盖待发送的新暂停栅格，相同PTS已发布标记阻止再发；最小优先保留待发像素修复后真实回归及现有seek/pause/recovery共11项通过。原生没有包级管道捕获，日志观察与本地机制复现分别记录。第四场36969434185/sourceb407cae9原生ready5612.806ms、真实已交付帧300ms/请求306ms，playback_buffers_ready与audio_ready均通过。未放宽readiness或跳过前置条件。
+
+### [已解决 2026-10-02 run36969434185实际面板/四格式导出通过] Mac Studio导出面板未打开
+
+run36966259582在实际按钮触发StudioExportWorkspace构造时，使用Resources模块位置加Windows ffmpeg.exe路径，FileNotFoundError使面板未创建。实际字幕/短视频输出均未执行。已改为platform_media.ffmpeg_tool消费可信安装根和平台名称，真实Workspace构造回归两平台重现并修正；第三场因独立帧交付前置失败未进入导出；第四场run36969434185实际打开面板并完成ASS/JSON/SRT/TXT四按钮及中文/时间轴回读。短视频有以下独立媒体功能失败。
+
+### [已解决 2026-10-02 run36973039995实际12秒360帧中文字幕视频全解码] 标准FFmpeg bottle缺少ASS视频压制滤镜
+
+续测36973039995/61ee0118准确full bottle/keg/receipt/arm64、搬移后的实际滤镜、实际字幕视频按钮与12秒360帧中文字幕/音频全解码通过，解决媒体功能阻断；Qt主预览另列未验。
+
+run36969434185/sourceb407cae9媒体9.0.2_0严格身份和.app搬移启动通过，Studio四种字幕导出通过；实际视频worker报No such filter: ass，未产出成功视频，后续解码未执行。第五场36971433917/source6bab5e71取得准确full bottle，但新解析器三列标志假设错误而拒绝真实FFmpeg9两列输出，媒体前门失败、无.app。本地已修正并用实际日志回放、85项通过1跳过；未推送未新原生验证，full库打包/搬移/视频仍未执行。五槽用完。
+
+### [已解决 2026-10-02 run36975908980四处实际画面及整窗通过] Mac实际Studio截图主预览黑色
+
+第二场36974301563在非native canvas/surface下decoded0.990723/148帧/painted59但composed0，反证避开winId独自不充分。生产SubtitlePositionOverlay透明Source fill擦除下方Qt共享backing store；真实生产控件可重复覆盖前彩色/覆盖后全黑。仅qt-video-sink分支跳过Source透明清空，Windows mpv分支保持；真实移动/隐藏覆盖层及Windows反事实回归通过。第三场36975908980/source cfe9b13d原生四处ready/cut-before/cut-after/reopened composed0.641113/0.647949/0.648682/0.617432，PNG/整窗视频和中文可见；原生89pass2平台skip、实际CPU/编辑/四字幕/12s视频/新媒体重启全通过。以下旧失败保留，不回写为当时成功。
+
+### 2026-10-02 Mac实际Studio截图主预览黑色（历史观察）
+
+续测36973039995虽然job success/实际导出成功，Studio整窗抓图主预览仍黑；日志实际FIRST_FRAME_READY为Qt解码帧22/PTS0.7。共用启动winId提升画布native为代码实证，因果待验。第二场36974301563/e0e8c5ce正在运行：避开Qt winId、同时检验decoded和composed彩色像素。89本地通过1跳过，不提前称修复。
+
+run36969434185的cut-frame及保存重开02截图主播放器区域为黑色，时间轴缩略图正常。readiness/音频缓冲/暂停帧状态通过，但不能用独立QVideoSink机制探针或队列状态替代实际产品可见画面。尚未分解绘制与截图机制原因；保留原生图像，不声称完整Studio音画显示通过，不扩展本轮耗尽后的第六次CI。
+
+### [已解决 2026-10-02 生产worker实际导入/推理证据] Mac SenseVoice工坊找不到FunASR
+
+两次新原生run36958646030、36960889684均从GUI冷准备取得真实ready。最新安装/返回/登记/实际Home worker均保留runtimes/main/macos-cpu-3683022d8e8fa3fb5871/bin/python入口，实际sys.prefix为该venv、base_prefix为可信基础Python；FunASR1.4.1来自venv site-packages。确切同安装反事实执行resolve目标，prefix成为base、funasr_spec=null。安全规范路径与执行入口已分开，未全局去resolve、未向系统装包。旧run未记录worker身份，不能回填成唯一历史根因。正式Home独立推理通过；工坊成功未冒充Home，Studio仍有上述独立失败。证据在r4/RUNTIME_IDENTITY-run2.json。
+
+以下是旧失败原始范围，作为历史保留：
+
+
+五次追加原生CI均已实际结束、attempt1。最新run36893768101/source与workflow同61ccea07e22ba8434030a2561779da801b4ad7c4：固定官方媒体取得/安装身份、真实arm64.app、外部动态库/ad hoc签名、Unicode解压搬移以及搬移后二进制与LaunchServices两路最小PATH正常启动均通过。真实ZIP472740506bytes/SHA860d351369eec2583d7b89387d50a4304310176fe5dd7c4185d736f1f7914cd6先归档保留；独立Qt QVideoSink真帧/字幕/焦点/快捷键/倍速/EOF、VideoToolbox25帧无软件fallback与原生61回归/2平台跳过通过。GUI冷准备已安装CPU依赖并校验单一SenseVoice五文件，正式加载worker却报No module named funasr，模型准备失败；中文Home识别/Studio编辑剪切保存重开/实际字幕按钮及短视频未执行，整个job严格failure。MPS可用与tensor通过不说明整模型MPS已验。 工坊日志明确funasr1.4.1安装、pip check无broken requirements和锁定五文件验证完成，随后worker ModuleNotFoundError；不是下载摘要/媒体/资源缺失。代码resolve_runtime_python对候选Path.resolve会追随Mac venv Python符号链接，可能丢失venv身份；本次未留实际worker argv和sys.prefix，不确定为唯一根因。后续最小修复应保留venv入口身份、保存实际worker解释器/前缀/import证据，重新做GUI readiness后再接Home/Studio；不得将模型文件已校验改成ready或注入字幕绕过。
+
+工坊platform_unavailable启动KeyError、Mac无Replace标准绑定的回退和SpringDialog嵌套循环探针退出已在最新准确源码原生验证；前四次失败保留历史。人工听感/IME、完整Studio音画/特效、长任务和整模型MPS仍未验。授权五槽全部使用，没有自动第六次。
+
+### 2026-10-01 Mac原生媒体前门失败（封存历史）
+
+最新run36882470527固定d41b3359/专用分支修订工作流，在媒体安装前因runner core预置rustup修改/额外openssl@1.1配方被干净检查拒绝；新运行没有媒体/运行库/app/GUI验收。必要后修订e132fda9已普通追加私有分支，独立准备固定core、保留/临时切换/恢复原tap，不删除无关keg，builder只消费sealed准确工具路径；24本机定向/完整私有快照55通过1跳过，未原生运行。一次本轮授权已用完；真实Mac安装身份、app、搬移、模型/Studio仍开放，不用这份修订移植此前38测试或MPS tensor结果。回执SHA398b709c…76cd8已保全，见releases/0.5.0-macos-media-20261001-r2/HANDOFF.md。以下为首次历史证据。
+
+唯一私有CI36875057224固定596bc062，macOS15.7.9/arm64的CPU依赖/导入和38回归通过，2条平台性测试跳过；构建在PyInstaller前因FFmpeg9.0.1_1与锁9.0.2_0不符而失败，另观察mpv0.41.0_9与锁revision10不符。没有.app、GUI模型或Home/Studio实测。安装前刷新媒体API并检查版本/revision/bottle SHA、早期构建回执已本地补充，9测试通过；未原生重跑或推送。Mac原生GUI自举、完整内嵌音画/特效、搬移/签名及A—F剩余仍开放；MPS tensor通过不说明模型已支持。详见[Mac分层状态](deployment/macos-validation.zh-CN.md)。
+
+### [已解决 2026-10-01] 0.5.0-r2 无密钥首页校验及剪切失败
+
+本轮在最新源码完成可选校对开关/统一任务计划和精确旧cut工程实例归属修复。新0.5.0候选EXE SHA975006b0…83db1实际无密钥SenseVoice中文Home为正常success；中文编辑、无预选轨道Ctrl+K、undo/redo/多切/保存重开、冻结GUI字幕四格式及12秒360帧成片通过。相同旧4500ms工程剪切主体通过；纯色多轨画面差异预期失败保留，独立变化画面夹具后续51项保存帧/导出/取消/队列通过。真实DeepSeek校对1/5成功，展开B的83项定向回归通过。详见[新候选验证](../releases/0.5.0-repair-20261001-r1/BUILD_VALIDATION.md)及本轮plan。下面两段是封存r2历史，未覆盖原失败证据，不代表新候选当前行为。
+
+新Setup SHA635c28e0…23b5c0a/安装EXE ca484daa…cfefd3：选择SenseVoice、关闭复核/边界/AI分组后，未配置AI API密钥仍被Home `_save_ai_configuration(require_ready=True)` 拦截，worker未启动。普通custom-provider指向不可用本机端口的隔离QA配置可通过校验，随后真实SenseVoice/中文编辑/保存重开/12秒视频成功，但润色为degraded_success，不能将其称为默认无密钥纯离线通过。原始失败与成功分别在tmp/release-0.5.0-20261001/home-flow-r2和home-flow-local-polish-runtime-r2。本轮只出包，不顺手改识别契约；需要单独定位无分组情况下的润色必填策略。
+
+相同20秒真实媒体＋显式四cue验收夹具，安装0.5.0及准确旧test.2（EXE SHA79aa3ae3…f10d13）均Ctrl+K产生2段后失败于`cut_preserves_all_cues`（时间轴投影签名及序列化cue必须不变）。尚未分解哪一项变化，不认定为新回归或真实数据丢失；后续undo/redo/范围/帧/剪辑后导出检查未执行。两原回执cut-media-r2/runtime.json、cut-media-test2/runtime.json保留，后续需分离投影/字段规范化与真实cue变化再判断，不能通过放宽断言宣称修复。
 
 ### 2026-09-29：本轮定向回归中入口旧包也存在的6个失败
 

@@ -10,7 +10,6 @@
 
 交付52小证据文件约6.4MB，不含private profile/凭据/weights/原视频；原绝对指针不改，main PNG重启前迁入main-images，并由INDEX与图片SHA精确映射，不能把重启图覆盖计作原main图。固定输入后来移动source-fixed保持指纹；最新[交付](../releases/local-model-workshop-daily-20261007/README.zh-CN.md)。
 
-
 ## 2026-10-07 R3 最终执行证据
 
 最终固定R3源17e367…f680/1389、EXE917a39…16bbe。独立正式PROFILE四角色底层Python/标准库均在本轮边界。新QA recognition-unified-final-r3-v3九组当前job/LIVE/封存/自然退出核验完成：219 PASS、0 FAIL、8人工质量NOT_EXECUTED；另存9组1323cue匿名听审，空human栏。MOSS冷1/1/1、cache0/0/0；Vibe真77块连续会话、尾flush/MOSS0，cachedC仅主模型0，FireRed/Qwen辅助调用按实际记录。
@@ -18,6 +17,16 @@
 外置源码副本可恢复隔离期间正常冻结Studio181、工坊43、完成页11门均PASS、自然exit0/provider0；完整18628项前后SHA相同恢复。原prepare18548项与运行副本80pyc/.git/index差异不掩盖。正常窗口128帧/60fps/末帧解码、三档木刻透明缩放、中文手改、保存重开、分轨字幕、真实编码取消已执行且原图已看；音轨none，CPU音频trim证明单列。3个模型worker取消为同固定源production bridge实测，不当作模型UI取消。7B仅1次实际预加载guard/load0/gen0，下载完成/资源BLOCKED/推理未验证。
 
 定向自动回归按文件offscreen隔离：host11、frame18、原生11、高级5、静态3、MOSS17、optional19、selection9/cache2分别PASS，重叠不累加为全仓库结果。首次未隔离测试沙箱拒绝/首次LIVE别名采集失败/SystemRoot包装器NO_GUI_LAUNCHED/旧R2 host未执行与127尾帧FAIL均保留原件，新实测独立签收。声学真值、Mac、完整AI迁移及许可清关不随工程测试通过。证据复制目录与各原SHA见R3/evidence/acceptance-final-r3-v3。
+
+## 2026-10-07 统一候选验证边界
+
+首轮live进程审计发现optional venv仍基于系统Python312，不能计独立通过；已另存失败并修订正式pinned managed Python与逐进程环境清理。真实PS7/WindowsPS5 tiny native-child验证分别覆盖不存在/有值/空值/失败恢复，主工作区11门通过；真正pip sync/本地pyannote构建与最终worker仍以本轮实际回执为准。managed Python可重新导出PYTHONHOME，外层启动时清一次不足。MOSS/Qwen启动器Popen PID与内部worker os.getpid不同，本轮冻结QwenCIM已保存父子链；验收v1误判保留，另存v2核sealed当前RPC归属，不能回填相同PID或冒用旧PID。
+
+本轮独立validation根通过正式managed/optional bootstrap创建main/MOSS/Diari/Vibe运行时，按固定SHA定位既有权重；不使用下面旧MOSS验收的`.pth`复用方法作为本輪独立环境证明。所有配置/注册表/缓存/模型路径在自有测试profile，模型没有默认打包。normal headed走独立Windows desktop且不切换用户桌面；沙箱实例锁/IPC拒绝与真实应用失败分别记录，只停止本轮创建的准确PID。
+
+真实对照走`quick_start.py/新EXE --optional-models-audit spec.json`正常queue，统一223.296s媒体、同basename/context、all_dialogue、local Qwen/FireRed，关闭云校对/AI断句。每run保存input/PCM/raw/报告/工程/cache快照及实际role解释器；host_priority另组，缓存当轮0worker/PID空。没有人工真值时只签工程合同，不签声学准确率；7B只校验文件及资源，不加载重试，Mac未执行。
+
+`scripts/verify_unified_studio.py`从正常Home→Studio库→实际工程导入，在自有副本上透明MOV导入/缩放/保存重开/实际视频输出及活编码取消；completion模式明确是旧报告UI回放，不冒充新推理。BuildTruth从同一固定stage脚本比较新EXE的raw/compiled/inputs/assets，实际冻结UI身份与真推理另验。构建后固定输入不继续改，附件元数据在交付副本生成；每个失败保留原回执，新修订用全新输出目录。
 
 ## 2026-10-06 MOSS full_context 验证
 
@@ -30,6 +39,42 @@
 正常窗口验收用 `scripts/verify_moss_progress_ui.py --project <本轮工程> --worker-log <真实日志> --output <全新tmp目录> [--exe <准确EXE>]`，走隔离Windows桌面的正常入口。真实阶段日志回放只证明状态显示；完整工程保存重开、名字颜色、重叠cue及实际组合/分轨SRT和JSON另逐项核验。源码/冻结须分别验收，不以offscreen或中间包替代最终EXE。剪后任务音频的真实FFmpeg渲染已由 `test_timeline_recognition_input.py` 覆盖；新MOSS运输测试核对传入全部PCM，不能退回原片。
 
 223.296秒真实源码1/1/1、短片18秒及旧报告对照均保留。没有逐字/逐speaker人工标注，VAD和段数、标签数、尾部时间不能证明身份或同时讲话全识别。最终候选身份、BuildTruth、冻结运行和限制见[交付](../releases/local-moss-full-context-20261006/README.zh-CN.md)及[本轮计划](exec-plans/completed/2026-10-06-moss-full-context.md)。
+
+## 2026-10-05 完成页宽幅与目标视频码率
+
+先显式设置 `TWOBYTEASR_STARTUP_TRACE` 到任务tmp，再进行任何产品import；`TWOBYTEASR_TEST_ROOT`不独立重定向早期trace。GUI/编码/构建由root串行，private Windows desktop只运行核实自有进程，不抢用户桌面。QA root下启动不刷新共享setup完成标记，普通开发安装自愈行为保持。
+
+`verify_completion_real.py` 经正常quick_start/准确EXE进入实际终态 `_handle_result`，保留真实报告，明确不是新ASR。受控DPR1/1.25/1.5与 `--scale natural`（清除四项Qt倍率覆盖、实际Windows1.75）各自记录，不把controlled倍率称为已修改物理系统100/125/150。18次几何与36整窗截图包含三语、normal/max/narrow、fold展开收起/长文/正常业务。父层去12px top后viewport高度变，前后比较应只要求同逻辑window/DPR/PNG，历史详情独立dialog不混为完成页整窗。字体不缩小，英文按三列共同最大内容sizeHint增高，窄窗滚动。
+
+`verify_export_target_real.py --project <只读工程副本> --source <真实源或保全副本> --scope controls|short|full|queue|edges --variant authored|native|alpha --audio aac|copy|none --encoder-plan mixed|software|auto --output <全新tmp目录> [--exe <准确候选>]` 从Home实际进入Studio并用真实Import/Render控件。只有文件选择返回值adapter，combobox以F4/Home/Down/Return实际键盘激活；不得setCurrentIndex伪装控件输入。较新autosave须校验原graph封印后只重绑tmp副本路径，原工程/源/旧成片逐SHA核验；工程159.400与容器159.408分开。
+
+实际worker的每个Popen记录argv/PID/purpose/stderr/退出；Node冷生成透明层记录内层FFmpeg。实际 `-/filter_complex` 或 `-filter_complex_script` 所引用文件按真实cwd读取，临时目录销毁前存脱敏原文及raw/saved SHA，不能用另拼的理想graph代替。cache hit时trace里理想Remotion命令不代表本轮启动，须用actual processes/children日志。ProRes4444字幕中间层不是完全无损；源视频是否经过低码率中间片须单独查actual路径。
+
+成片ffprobe/完整解码在worker，packet流式按minPTS/max(PTS+duration)计算有效呈现时长，B帧/AAC priming与未知范围明确处理；video/audio/container不混用。不可靠测量不给目标回填。目标±10%是本次159.4秒代表工程的验收要求，不是所有内容的编码标准保证。正常UI进入的单遍完整工程已达到范围，未触发两遍条件。
+
+software/auto各三个目标用正常控件和真实输出；queue提交后改实时项目/UI/范围，核frozen job/revision/actualargv。edges同名核SHA前后，取消等待actual主编码仍活跃，不把准备阶段取消冒称编码中取消。Native与static AV图请求copy都实际AAC192k，不能把audio存在门或请求copy记为流复制；7处before分支SHA证明既有行为，真实stream-copy仍未签收。混音必须actual graph加decoded PCM/RMS验证，audio存在门不足够。新15 fallback和48参数为模拟/静态能力，不当GPU实测；整test_studio_render11与另static3含真实低分辨率fixture/probe，分类明示。原定向145加audit3/log4为152，重复跑不累加；完成页43/QA marker2及原115/37/50/8交叉范围分列。
+
+最终候选以BuildTruth、所有实际CreateProcess command/PID、packaged/executable/source/channel、EXE SHA、GUI shutdown/自然exit0/provider实际0核验。completion driver缺normal_entry_command时读取真实desktop.json，而不是补写猜测。后验全源码及打包输入SHA再核；独立画面对照保留同帧完整PNG，场景ROI指标只排除不同烧入字幕，不能用全帧新增文字差异作为压缩损失。真实GPU/分段并行、物理系统缩放及真人IME未验，不写通过。见[当前交付证据](../releases/local-completion-bitrate-20261005/README.zh-CN.md)。
+
+最后实际候选16驱动组、独立quality-r2、mixed PCM、16新材料保护/49旧对象分类和运行后BuildTruth已通过；Python3.10.11/Qt6.9.2/PyInstaller6.22.2，主FFmpeg9.0与Remotion内层n7.1分别记录实际路径/版本/SHA。已保留非致命Node关闭警告与QA相对路径初次失败；全矩阵通过仅指列出的门，不扩大到物理DPI/IME、GPU、stream-copy。
+
+## 2026-10-04 最终r5真实入口、JSON与全片交付
+
+外部入口driver必须在导入业务前install TWOBYTEASR_TEST_ROOT，private Windows desktop及TMP profile/QSettings/用户路径隔离。正常source/EXE验证cold/running/starting排队、显式文件优先、home/library延迟、dirty Save/Discard/Cancel/损坏/版本/缺素材保留；entity专门控件门验证范围/过期/undo/save。r5 candidate cold/saved55950各44门及真实20个进程0；saved55950冷首图必须直接看末句像素，不能凭44 passed推断无旧字幕。source104门/87回归与自然尾段暂停恢复另有证据。
+
+现UserChoice审计用TMP association-experiment/verify_external_project_entry_r2.py --bridge association，AssocQueryStringW只读→ShellExecuteExW实际当前关联，不注册测试类；强核root与daily GUI1ed7/275ee，UserChoice/command/当前设置/正式16ae工程前后SHA及真正GUI0。根earlyexit不够。最终root44门通过，但不是Explorer鼠标双击；dirty-save黑客户区图不计对话框视觉，部分timecode叠绘未闭环。
+
+JSON通过正常EndpointEditor连接及Studio当前词库AI校对，保留input/request/final/events/preview/取消/原件SHA。AG/Grok按实际版本native schema，HTTP现有生产校验，不降能力或换供应商取绿。原35完整r1 live Grok70.641s/35成功0回退/3可接受Preview/取消，31诊断41.390s完整成功；r5七AI文件+非ASR llm_config函数字节/AST等价，不称r5另发请求。终态success后CLI cleanup1与GUI0分列；早期超时等原始失败不覆盖。
+
+Filetrans新生产全音轨必须只读配置/加密凭据，真实PCM0–56.2133125、canonical3/weight2/context40/零alias、task_id/parameters/原生结果、OSS清理落TMP，凭据/私有URL不收入公开文本。局部FireRed/Qwen3及普通词复核范围和分歧另列，不冒充完整新ASR或human真值。最终cloud60回归、中英日38/42/42正常控件，实际Win32占用partial/retry和owned删除/未知保留，模型工坊337套件0下载/推理。
+
+最终r5完整export走正常GUI按钮，21.137s到可用，独立-xerror全解码3610帧/60.166667s，逐张直接view本次七PNG确认原三个重叠pair/尾句/音尾后字幕清空。56.5–60.1解码PCM峰值0不等于人工听感。画面55.0667/音轨56.2133/容器60.160 AAC预滚三者分开，原字时间和rate不stretch；ASS30fps/AVTB边界保留。
+
+Setup实际AUDIT安装54.047s/升级63.906s/卸载2.953s及正常GUI0，17286shipping与真实daily逐SHA；后生webpack缓存不混入sealed payload。配置/用户sentinel与AUDIT键清理、真实registry前后SHA核验。AUDIT明确跳全局关联写和归属卸载，不能替代真实全局安装/Explorer/cleanVM。独立源ZIPCRC/16561文件/1008输入→normalGUI44/0→postGUI全SHA复核，不称完整第三方原生重建。
+
+最终来源和27成员SHA/6SRT/36 CSV+JSON只读一致性、49文本秘密/签名/私有URL检查；历史custom.base_url官方性未知保留manualreview，不用单个passed掩盖。保护33历史文件仅32匹配，realsettings使用期间变更无法精确归因/恢复，337TMP隔离和时间证据保留；最终root current值前后相同，不回滚用户配置或把旧baseline标绿。五历史源路径缺失但15保全副本正确，源路径和副本不能混称。
+
+Qt相关组独立offscreen，root94/CLI80/tail87/export24/cloud60有重叠，不求和或宣称全库绿。未改字体溢出、旧factoryspy失败保留；真实headed/plain launch在sandbox早期guard失败先查owned范围，仅对owned私有错误框正常WM_CLOSE并等待exit2，fresh批准launch另记，不强杀、不重跑用户活动实例。证据汇总[最终README](../releases/local-real-use-20261004/README.zh-CN.md)与本轮active plan。
 
 ## 2026-10-04 实际 32 cue 重叠、保存与分轨导出
 
@@ -52,6 +97,11 @@
 
 相关回归分文件/offscreen。既有 grouped 子缓存测试仍失败；旧 FakeButton 国际化绑定和整个日志测试进程退出问题未归因为本轮，保留失败输出，不用定向测试冒称全套通过。没有声学人工判断，折/So仍待审核；服务无原生搜索，联网核验未完成。
 
+## 2026-10-03 术语与 CLI 本地修复验收
+
+`scripts/verify_terminology_effective.py --output tmp/<全新目录> --cli-receipt <脱敏实际回执.json> [--exe <候选或日常 dist EXE绝对路径>]` 使用正常 quick_start/EXE、既有私有 Windows desktop、隔离 APPDATA/QSettings/词库/工程。实际生成 6 秒媒体和三条字幕，不注入识别成功，不调用 ASR/云端；Grok GUI 部分明确重放另一次实际最小请求的 426 回执。验收涵盖新库即时 Home 可选、多库/改名、规范大小写/0、编辑/导入保护/导出、试用和表格真实像素、Studio 逐项应用/undo/redo/保存关闭重开/预览/四格式合并分轨导出、过期扫描拒绝，以及完整退出后第二进程恢复 5 项。每次必须同时 passed、gui_shutdown、exit0；optimize=1 下使用 require/check 门而非 assert。根启动器另以控制器保留实际自有子进程句柄并取得退出码，不能只等待启动器退出就判定GUI失败或通过；启动器/GUI两进程实际exit0回执单列。
+
+`verify_studio_build_truth.py <EXE> --output <JSON>` 以原 Git 根枚举源码、比对真实 raw/compiled/构建输入，不能用无 Git 镜像的 0 文件指纹替代。当前 source/候选/daily evidence 汇总在此次 outputs/2ByteASR-修复交付/验收；178 相关回归通过，`test_terminology_polish_budget::test_grouping_final_request_packing_reuses_successful_children` 在未改原源码和修复后均失败，属于既有分批缓存问题。没有新的整段 ASR 推理、CLI 真实升级或升级后成功证据，不把 GUI 重放视作实际连接通过。
 
 2026-10-03安装包上传验收：准备阶段对两已验收安装包及改名上传副本重算完整SHA/大小；上传后检查GitHub asset607662418/607668245为uploaded，服务端digest与原文件981d62c8…cdf1ea/2c3d8a19…3aeaf完整相同。独立207bytes校验表asset607671507实际下载逐字节一致。原5附件所有选定元数据、另一Release正文/标志及repo private保持；正文回读准确，最终8附件。main README API回读逐字节一致、blob2345896a/commit e17d415d、准确父f8053faf且唯一文件README；相关Actions运行0。本地README仅施加五个本任务hunk，保留先前图标与架构链接差异。没有重新执行包内功能测试，相关运行证据承接上一轮安装包验收；本轮只声明分发/文字验收。证据复制22文件逐SHA通过，总passed=true，见[远端上传回执](../releases/0.5.0-blank-project-setup-20261003/github-release-evidence/verification.json)。
 
@@ -64,6 +114,32 @@
 `scripts/verify_blank_project_headed.py --output tmp/<新目录> [--exe <候选或根启动器>]`沿正常Home→Studio工程库→实际新建/保存/返回按钮，在私有Windows桌面验证四次完整readiness、空时间轴、身份和保存重开。APPDATA/LOCALAPPDATA/QSettings/工程隔离，禁止外网与供应商，原生PrintWindow截图留存；正常window.close及aboutToQuit确认，不直接quit。源码/最终冻结/根入口各36项通过，是重复覆盖；根子进程exit0且身份准确。
 
 冻结Build Truth981输入/964原文件/502编译模块/7构建输入/8资源零差异；17,067文件提升前后全SHA一致。首个沙箱Qt启动停滞和非标准metadata文件名造成的首轮身份/Build Truth失败保留，不作为通过证据；标准basename修正后重新冻结验收通过。回执在tmp/blank-project-20261003，关键交付证据保存在releases/0.5.0-blank-project-fix-20261003/evidence。无新模型推理或全库回归声明。
+
+## 2026-10-02 worker身份与真实Mac主流程（两次新CI已结束）
+
+当前准确原生源码/workflow为ce3f9ff58da7f9c6353e7ebd61ff3e6d6fe46952，run36960889684/attempt1。6个早期真实POSIX venv测试通过；主套件74条中72通过、2平台跳过。共享Windows回归130通过1跳过，准确冻结私有Mac输入128通过1跳过2明确Windows开发夹具排除，测试环境offscreen、移除凭据、云端调用0。两次新CI均严格failure；首场工坊通过但Home selector/audit及worker资源根失败，定点修正后第二场真实Home推理和工程保存通过，Studio readiness仍未通过。
+
+新.app实际arm64架构/外链/ad hoc签名、Unicode解压搬移、最小PATH二进制与LaunchServices正常入口均通过。GUI冷工坊固定单一SenseVoice CPU模型就绪后，独立Home启动同一外部venv入口，before/after import、argv/cwd、find_spec/分发版本及安装/登记对照已保留。旧resolve反事实失去venv身份得到funasr_spec=null；旧失败缺身份，不宣称历史独占原因。首次Home非缓存真实识别得到4条中文cue；Studio进入等待90秒失败，编辑/字幕按钮/成片未执行。第二次正常打开同profile，登记/runtime/model文件完全不变、无override/下载；同媒体短任务ASR缓存命中，不能称第二次新模型推理。独立Qt真帧/中文栅格机制、VideoToolbox短探针通过，整模型MPS/物理IME/人工听感/长任务未验。
+
+原始五份应用和首场新应用保留；两个新运行对象、完整私有输入与回执见releases/0.5.0-macos-native-20261002-r4/HANDOFF.md。只上传必要回执与app、留1天，长期本地归档；无模型/venv/cache上传。每次新额度复核，结束新观察744/2000min、应付0、预算0StopYes；存储取整显示0/0.5GB(7%)有延迟，不承诺即时容量。无第三次自动CI，尚未完成Studio主流程。
+
+下方旧五次范围为历史，不能作为当前状态或新授权。
+
+## 2026-10-02 Mac追加原生验收（实际五次已结束）
+
+五次追加原生CI均已实际结束、attempt1。最新run36893768101/source与workflow同61ccea07e22ba8434030a2561779da801b4ad7c4：固定官方媒体取得/安装身份、真实arm64.app、外部动态库/ad hoc签名、Unicode解压搬移以及搬移后二进制与LaunchServices两路最小PATH正常启动均通过。真实ZIP472740506bytes/SHA860d351369eec2583d7b89387d50a4304310176fe5dd7c4185d736f1f7914cd6先归档保留；独立Qt QVideoSink真帧/字幕/焦点/快捷键/倍速/EOF、VideoToolbox25帧无软件fallback与原生61回归/2平台跳过通过。GUI冷准备已安装CPU依赖并校验单一SenseVoice五文件，正式加载worker却报No module named funasr，模型准备失败；中文Home识别/Studio编辑剪切保存重开/实际字幕按钮及短视频未执行，整个job严格failure。MPS可用与tensor通过不说明整模型MPS已验。
+
+五份应用与诊断按GitHub artifact digest、ZIP CRC、选定成员SHA/大小保全。最新startup要求两路正常入口、可见MainWindow/资源回执和进程正常退出；槽3/4可见窗口但75秒超时仍为failed，不倒写成功。真实SpringDialog动画finished回归先复现失败后定点修订，槽5完整通过。模型加载失败与未执行Home/Studio分列，不以pip成功或文件100%代替ready。worker解释器完整路径未保留；runtime_registry候选resolve可能追随venv符号链接为基础Python，是代码推断，下一次须记录actual argv/sys.executable/sys.prefix/site-packages并验证，不当已确证根因。零云端AI调用。两个追加加后三个槽全部使用；最终账单310/2000min、Actions应付0、预算0StopYes，存储取整不表示即时零占用。
+
+## 2026-10-01 Mac媒体固定取得第二次原生尝试（封存历史）
+
+真实run36882470527/attempt1，workflow/source同d41b3359，媒体准备在原core目录带runner预置改动时失败，后续均未执行。完整诊断四载荷9135bytes与原始Actions ZIP11056bytes已验证SHA。之后e132fda9仅经本机24定向及完整私有快照55通过1跳过，尚无新原生验证；测试均清除继承AI凭据、零外部请求。初次本机扩展两个会话测试受继承凭据干扰，失败回执已脱敏，不能作为产品失败或安全通过证据。原生路径、receipt、归档与执行SHA分别绑定；`isolated_core_checkout`文件级成功/失败恢复测试保留runner原变更与无关keg，builder禁止另查PATH/API。`macos_ci_status`把捕获启动失败与app存在分列，末步enforce不能因builder exit0冒称启动/GUI通过。当前单次授权已用完。详见Mac分层状态与新HANDOFF，首次38native/MPS tensor证据保留但不移植。
+
+## 2026-10-01 Mac 桌面与 Docker 退场
+
+本轮普通用户和开发者说明分别在 `docs/deployment/macos-experimental.zh-CN.md` / `macos-build.zh-CN.md`，A—F真实层级在 `macos-validation.zh-CN.md`。Mac使用Qt QVideoSink真帧内嵌、独立PCM音频所有者；`--macos-media-smoke`为headed真实解码/定位/暂停/倍速/字幕/快捷键检查，不是旧外部mpv窗口或静态帧。Windows当前`.venv-main` Python3.10.11/PySide6.9.2运行56预览回归与28headed检查，通过只说明该主机覆盖。GUI原生自举需要Mac实测；31项平台/GUI/进程回归、38共享工坊/API/密钥测试通过，环境扩展60通过7失败保留：3ensurepip夹具、3旧MAIN夹具缺psutil7.2.2、1无interpreter的mock预期顺序；封存repair baseline复现两类，不放宽旧断言。Root另外21平台/交付合同、9GUI、39既有AI/剪切通过，分组有重叠不能总加。Docker历史成功回执只归档，不改写为失败。
+
+唯一私有CI36875057224固定源码596bc062，标准macos-15 arm64、60分钟、无付费LLM、无重跑/Release：实际macOS15.7.9 CPU依赖/导入和38回归通过2跳过，FFmpeg9.0.1_1/mpv0.41.0_9与锁9.0.2_0/revision10不同，PyInstaller前失败，没有.app，后续B—E及实际硬件编码skipped。MPS可用与小tensor通过，整模型未验证。原始artifact11168791260 ZIP1196341bytes/SHA566f3849…edd32和6件内部回执逐SHA保存。之后仅本地增加安装前API刷新/媒体版本/revision/bottleSHA门和早期输入回执，9测试通过，未推送/再跑。预算/付费设置没有改变；真人IME、听感、整模型MPS、长任务不由Windows/offscreen/tensor代替。
 
 ## 2026-09-30 三语本地化复现
 
@@ -104,6 +180,20 @@
 截图分为Qt窗口和mpv原生画面；数据断言、生产导出回执、送往设备前PCM分别保留。外部FFmpeg全文件解码、帧颜色、音频FFT核验由`tmp/timeline-edit-20260928/source-gui-r7/independent_media_verification.py`执行，不能以导出按钮成功代替成片检查。`--baseline <入口timeline文件副本目录>`只回放旧鼠标事件处理器，证明V1水平无提交及V2剃刀未接通；不冒称旧EXE整体验收。
 
 定向回归新增`tests/test_studio_clip_edit.py`和`tests/test_video_timeline_gestures.py`，用现有`run_isolated_tests.py`/`run_test_suite.py`逐文件离屏执行。若Qt fixture直接替换media/sequence，须同步primary graph并排空初始化单次回调后才测编辑。禁止通过放宽剃刀零seek/一次命令一次seek/无额外进程的断言掩盖结构刷新问题。GUI和构建必须串行，候选dist与work目录须独立。
+
+## 2026-09-27 工程隔离和冻结 Setup
+
+`scripts/verify_project_isolation.py --output <新tmp目录> [--exe <实际EXE>] [--user-copies <tmp工程副本目录>]` 在私有桌面检查边界发布者绕过 GUI 登记、旧画布 source/snapshot、连续工程切换、同媒体/同id、空工程和实际工程副本。按 mpv native 截图及源内容归属检查，不能把所有非空 overlay 当作旧字幕。`--baseline <本轮入口twobyteasr副本>` 只回放两处旧生命周期方法，失败像素证据必须保留。
+
+安装验收：真实 Setup 使用 `/AUDIT=1 /VERYSILENT /NOICONS /DIR=<tmp安装目录>`；安装内容逐文件 SHA 对照净化载荷。`verify_project_isolation.py --clean-machine --exe <安装目录/2ByteASR.exe> --output <安装目录/tmp/新目录>` 强制空 profile、仅 Windows 系统 PATH、从安装目录启动；审计输出必须位于该 cwd/tmp 内。再在安装后的 EXE 走 normal-ai 导入/采用/编辑/重开/导出，不访问开发者密钥或发起模型请求。升级/卸载验证使用自建模型/工程/设置哨兵文件，独立审计卸载记录最后清除。此方法是同机隔离验证，不能称为已测试另一台电脑。
+
+## 2026-09-27 主题采用、直接缩放与本地精修
+
+`scripts/verify_normal_ai_entry.py --verify-usability --isolated-desktop --settings <tmp设置> --import-theme <theme.json> --workbench-ledger <保存候选ledger> --verify-restore --wait-web-proxy --cue-seconds 6 --output <新tmp目录> [--exe <独立完整包EXE>]` 在独立配置和私有桌面打开正常Studio，点击已保存真实候选的采用按钮，不再追加应用点击。附加验收经真实QWindow鼠标事件拖动角点/移动、Undo/Redo、普通本地精修对话框、11次前后seek、重开后再seek，以及常规改字、保存、播放与生产导出。来源明确为本地保存候选回放，模型请求为0，不冒称新增生成或人工验收。Qt截图不能证明原生mpv层，必须同时检查native截图。
+
+`scripts/verify_theme_usability_performance.py` 比较原稿HTML、同一修订作品HTML和修订作品透明缓存，以真实到达帧与保持旧帧重建正常速度影片；记录更新间隔、中位/p95/最大值和首建成本，不能换称物理显示器FPS。ProRes4444对照验证透明与不透明alpha、编码时间/体积/完整解码。pose/coverage门与strict_pixel_equality分别记录，clip抗锯齿差异不能被总passed掩盖。
+
+最终证据：`tmp/theme-usability-20260927/{source-final,exe-final,performance-final,artwork-motion-r2,build}`；保留首次失败探针与严格像素比较结果。测试应分进程运行PySide文件；`test_studio_style_controller`的两条默认scope断言在入口基线也失败，基线回放见`baseline-test-results-r3.txt`，不宣称全仓库测试通过。
 
 ## 2026-09-23 工坊任务语义 / E播放头编辑 / 完成提醒
 
@@ -388,9 +478,9 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 
 准确身份、原始失败、基线失败与开放门见 [本轮计划](exec-plans/active/2026-09-23-release-blocker-fixes.md)。脚本会覆盖其隔离输出，务必选择新的tmp目录；不对真实工程/配置运行。
 
+
 ## 2026-09-26 日常Noita与归档清理验收
 
 `verify_normal_ai_entry.py --workbench-ledger <候选记录.json> --import-theme <theme.html>` 可将本地已保存三候选复制到隔离验收目录，通过真实工作台选择/采用，再沿普通编辑、保存重开和导出流程检查；模型调用为0，不冒充远端供应商测试。用 `--isolated-desktop` 和新空的 `--output tmp/...`，保留settings/call-budget隔离边界。
 
 本轮候选与日常根入口各51项、清理后43项通过；实际6秒720p/180帧成片完整解码无错。Build Truth在独立包、提升后、清理后均0差异（863/852/456/7）。证据：`tmp/daily-noita-20260926`，归档/恢复/源校验回执：`archive/2026-09-26-daily-noita-cleanup`。`deletion.json`含首轮锁定失败，需结合`residues.json`和最终`cleanup-summary.json`；不能仅看初轮退出码判断收尾状态。
-
