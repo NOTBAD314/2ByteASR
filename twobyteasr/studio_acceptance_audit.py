@@ -32,6 +32,18 @@ def audit_directory() -> Path | None:
     return output
 
 def isolate_acceptance_settings() -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workshop-daily':
+        output = audit_directory()
+        if output is not None:
+            from PySide6.QtCore import QSettings
+            # Keep UI preferences in the owned profile. Stable registered
+            # runtimes/models are allowed without TEST_ROOT's tmp-only filter.
+            QSettings.setDefaultFormat(QSettings.Format.IniFormat)
+            QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(output/'qt-settings'))
+            QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.SystemScope, str(output/'qt-system'))
+            from .blank_project_audit import install_offline_guards
+            install_offline_guards()
+        return
     scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
     if scenario in {'real-glossary-repair','real-glossary-repair-live'}:
         output=audit_directory()
@@ -154,6 +166,11 @@ def isolate_acceptance_settings() -> None:
         StudioReadiness.mark,StudioReadiness.fail=mark,fail
 
 def start_acceptance(window) -> None:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workshop-daily':
+        from .unified_studio_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
     if scenario in {'real-glossary-repair','real-glossary-repair-live','toolbar-scope','storage-media-relink','real-storage-after'}:
         output=audit_directory()

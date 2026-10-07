@@ -440,7 +440,10 @@ def start(window, output):
         def run(self):
             window.showNormal();window.resize(1320,860);yield .4
             self.readiness_diagnostic(force=True);self.shot('normal-entry-before-ready')
-            if inputs.get('mode','studio')=='workshop':
+            if inputs.get('mode','studio')=='daily-workshop':
+                from .model_workshop_daily_audit import steps
+                yield from steps(self,window,output,inputs)
+            elif inputs.get('mode','studio')=='workshop':
                 from .unified_workshop_audit import steps
                 yield from steps(self,window,output)
             elif inputs.get('mode','studio')=='completion':
