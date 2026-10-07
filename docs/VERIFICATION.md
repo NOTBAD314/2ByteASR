@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-10-07 视觉体系精修验证
+
+源码真实窗口：`scripts/visual_tour.py`（开发工具）在私有 Windows 桌面运行正常 `MainWindow`，隔离 profile 在输出目录内（只复制非密钥设置，不复制 `secrets.dat`），离线守卫，回放保留的真实 GE 任务事件/报告/工程副本，原生 PrintWindow 截图；`--scale` 用 Qt 受控缩放（`QT_ENABLE_HIGHDPI_SCALING=0`），`--lang/--theme/--size` 可重复。首页场景另记录最小宽度驱动与三卡密度/换行（`geometry[].widest/cards`）。退出码 0xC0000005 为 `os._exit` 时 mpv/Qt 卸载，以 `result.json finished` 为准。
+
+冻结程序：`tmp/visual-refresh-20261007/frozen_check.py`（临时 helper）用私有桌面 + `TWOBYTEASR_TEST_ROOT` 隔离 profile，只用既有启动环境（RAISE/SIZE/THEME/OPEN_STUDIO/PROJECT）启动根启动器或指定 EXE，捕获后 WM_CLOSE 并记录自然退出码。捕获进程必须 `SetProcessDpiAwarenessContext(-4)`，否则 175% 下窗口矩形被虚拟化、截图裁切。本机实际显示为 3840×2160 / 175%（AppliedDPI 168），Qt 受控 1.25/1.5 不能代替自然 1.75。
+
+回归：UI 定向 30 文件逐个独立进程（`tmp/visual-refresh-20261007/run_ui_tests.sh`），失败项逐条与入口基线代码（`baseline-tree`）复跑一致才判既有；`test_run_reentry_guard` 夹具缺 `speaker_source` 在入口代码同样失败，末尾 smoke 用例会挂起至超时。
+
 ## 2026-10-07 本机日常工坊定向验收
 
 最新源66a4d9…84db/1391、实际dist EXEa8c594…64a43/Buildb77d1dd+，根launcher及两shortcut原SHA。固定17153项逐SHA无变化；同固定source脚本BuildTruth1374raw/590compiled/7inputs/8assets errors0。正常原根启动C#早退出0不代表GUI成功，外层回执同时跟踪实际QtGUI PID、正常退出与aboutToQuit。main37008→35444/job e816790e，72门/exit0；restart94540→92628，50门/exit0/无模型worker。真实无hook用户配置另2112正常主窗关闭0，原组合/settings/Qt主题键保留；runtime_paths只同步3类新程序定位字段，不假称字节全未改。

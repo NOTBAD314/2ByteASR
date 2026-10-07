@@ -32,7 +32,7 @@
 | Studio 编辑 | `studio_ui` + `studio_*`（~45 模块：workspace/timeline/cue/edit/style/media/ai/export…）、`studio_project` | save/autosave 留在 `studio_ui`；统一 Undo 栈 |
 | Studio 播放 | `studio_mpv`、`playback_clock`、`media_service`、`audio_*`、`waveform_cache` | `playback_clock` 单一时钟权威；transport 同源派生 |
 | 视觉渲染 | `advanced_live_renderer`、`advanced_renderer`、`renderer_service`、`visual_runtime`、`live_layer_cache`、`style_recipe`、`effect_dsl`、`motion_library` | LIVE 近似立即发布 + Remotion Fidelity 后台；双端同步实现原语 |
-| UI 系统 | `ui_theme`、`theme_manager`、`qss_retheme`、`design/`（tokens/components）、`ui_widgets`、`ui_motion`、`typography`、`themed_icons` | 主题 token 化；运行时重主题走 `qss_retheme` |
+| UI 系统 | `ui_theme`、`theme_manager`、`qss_retheme`、`design/`（tokens/components、`control_qss`/`surface_qss`/`semantic_qss`/`studio_qss` 最后一层）、`progress_widgets`、`ui_widgets`、`ui_motion`、`typography`、`themed_icons` | 主题 token 化；运行时重主题走 `qss_retheme`；状态色/身份色/字重规则见 ADR0094 |
 | 环境/打包 | `environment*`、`hardware`、`model_*`、`repository_download`、`build_identity`、`packaging/`、`scripts/*_install*.ps1` | 详见 packaging.md |
 | 兼容门面 | `subtitle_core.py` | 只读常量与旧 API；新算法禁止入内 |
 

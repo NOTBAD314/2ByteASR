@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-07 全应用语义视觉体系（ADR0094）
+
+样式分层不变（旧 QSS → `qss_retheme` 映射 → token 生成层），但最后一层的所有权明确：`design/control_qss.py`（控件状态）、`design/surface_qss.py` + `design/semantic_qss.py`（表面与语义：导航选中、状态胶囊、分类胶囊）、`design/studio_qss.py`（Studio 组件）。页面局部 QSS 只管布局。`ThemeDefinition` 冻结字段不变，新增只读语义属性 `accent_text/accent_tint/info/success_soft/info_soft/hairline/log_background/log_text/role_colors/on_vivid`；旧暖色“活动边框”字面量映射到 `border_strong`，焦点环只由控件层用 `focus`。字重：Medium 正文/控件、600 唯一强调、Heavy 只做展示标题。
+
+识别进度页由 `progress_widgets.py` 提供阶段卡（等待/进行中/完成/完成·有回退/失败，回退来自 `polishing_summary.fallback_*`、`grouping_api_fallback`、`text_ai_terminal_failure` 真实事件）、一阶段一行的任务动态、主题化日志（复制全部、放大，分栏与放大状态记入 QSettings `progress/*`）。完成页两折叠区默认折叠并在标题行显示首条事实，三主操作与三次操作共享三列网格，重试只在适用时出现于摘要提示行。首页识别方案三卡使用身份色 `role_colors`（类别非状态），素材卡已载入为 success 就绪态。Studio 只调整工具栏/命令栏/筛选/审核入口外观和 `timeline_theme` 调色板，不改面板职责、工具顺序、布局记忆和用户字幕作品。
+
 ## 2026-10-07 R3 最终冻结与保留作品验证
 
 源码验证副本隔离后，正常冻结Studio181门/exit0通过并看过实际三档缩放、中文编辑及取消截图。2.117s请求实际写入/成片128帧@60fps，末PTS127/60；视频量化时长128/60=2.133333s，首尾帧真实解码，旧R2 127帧失败原件保留。原工程/原字幕时轴不重写。GUI案例无音轨；按原请求trim音频的证据归CPU四例，不能合并成GUI音频通过。
