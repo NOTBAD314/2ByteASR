@@ -3512,6 +3512,7 @@ STRINGS.update({'项目自有代码采用 GPL-3.0-only，允许依照该许可�
 STRINGS.update({
     '已用时': ('Elapsed', '経過時間'),
     '已就绪': ('Ready', '準備完了'),
+    '{count} 条字幕 · {value1}': ('Subtitles: {count} · {value1}', '字幕 {count} 件 · {value1}'),
     '实时识别输出': ('Live recognition output', 'リアルタイム認識出力'),
     '复制全部': ('Copy all', 'すべてコピー'),
     '放大日志': ('Expand log', 'ログを拡大'),

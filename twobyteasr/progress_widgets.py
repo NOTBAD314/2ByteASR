@@ -556,20 +556,24 @@ def log_surface_qss(theme) -> str:
 
 def progress_page_qss(theme) -> str:
     """Page-scoped surfaces for the progress page (token-derived)."""
+    from .ui_theme import blend_hex
     return f"""
 QFrame#progressHero {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
 QFrame#currentStageCard, QFrame#eventFeedCard, QFrame#consoleCard {{
     background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+/* The step that is running now is the page's focal point (brand wash). */
+QFrame#currentStageCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.08)};
+    border-color: {blend_hex(theme.surface, theme.accent_text, 0.45)}; }}
 QLabel#progressTitle {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800; background: transparent; }}
 QLabel#progressContext {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 500; background: transparent; }}
-QLabel#progressPercent {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-size: 30px; font-weight: 800;
+QLabel#progressPercent {{ color: {theme.accent_text}; font-family: {TITLE_FONT_STACK}; font-size: 30px; font-weight: 800;
     background: transparent; border: 0; padding: 0; }}
 QLabel#progressElapsedCaption {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
 QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; font-size: 15px; font-weight: 600;
     background: transparent; border: 0; padding: 0; }}
 QProgressBar#progressBar {{ background: {theme.panel}; border: 0; border-radius: 3px; min-height: 6px; max-height: 6px; }}
 QProgressBar#progressBar::chunk {{ background: {theme.accent}; border-radius: 3px; }}
-QLabel#stageEyebrow {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
+QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 12px; font-weight: 600; background: transparent; }}
 QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 600; background: transparent; }}
 QLabel#stageFactKey {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
 QLabel#stageFactValue {{ color: {theme.text}; font-size: 13px; font-weight: 500; background: transparent; }}

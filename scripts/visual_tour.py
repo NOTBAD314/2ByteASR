@@ -342,7 +342,8 @@ def inner(output: Path):
         shot(f'terms_{tag}')
 
     def open_studio():
-        if getattr(window, '_tour_studio_open', False):
+        # Reopen after the library scene returned to the project library.
+        if getattr(window, '_tour_studio_open', False) and studio_ready():
             return
         window._tour_studio_open = True
         window.open_studio_project(str(project_path))

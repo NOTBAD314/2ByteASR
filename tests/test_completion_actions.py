@@ -13,6 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QHBoxLayout, QPushButton, QTextEdit, QVBoxLayout, QWidget
 
 from twobyteasr.completion_widgets import CompletionActionCard, CompletionActionGrid, CompletionSecondaryGroup, CompletionTaskSelector
+from twobyteasr.ui_theme import blend_hex
 from twobyteasr.main_ui_helpers import completion_stage_evidence, polishing_completion_details
 from twobyteasr.service import MediaResult, QueueResult, RunOptions
 from twobyteasr.ui import MainWindow, append_log_html_keep_left
@@ -125,8 +126,8 @@ def test_web_failure_is_not_text_polishing_failure():
 def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
     import twobyteasr.completion_widgets as controls
     monkeypatch.setattr(controls, 'theme_key', lambda: key)
-    cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
-             for title in ('导出字幕', '打开字幕工作台', '完成并返回主菜单')]
+    cards = [CompletionActionCard(title, '用途说明', 'fa5s.film', hue=hue)
+             for title, hue in (('导出字幕', 'primary'), ('打开字幕工作台', 'brand'), ('完成并返回主菜单', 'finish'))]
     grid = CompletionActionGrid(cards)
     grid.resize(1100, controls.COMPLETION_MAIN_HEIGHT)
     grid.show()
@@ -137,11 +138,13 @@ def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
     for card in cards:
         monkeypatch.setattr(card, 'underMouse', lambda: False)
         image = card.grab().toImage()
-        # 2026-10-07: quiet raised card; the shared accent is the icon chip.
+        # 2026-10-07: equal cards, each with its identity hue (wash + chip).
         theme = theme_definition(key)
-        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(theme.surface_elevated)
+        hue = card.hue_color()
+        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(blend_hex(theme.surface, hue, 0.13))
         chip = card.content_rects()[0]
-        assert image.pixelColor(int(chip.left()) + 4, int(chip.center().y())) == QColor(theme.accent)
+        assert image.pixelColor(int(chip.left()) + 4, int(chip.center().y())) == QColor(hue)
+    assert len({card.hue_color() for card in cards}) == 3
     grid.resize(700, 600)
     APP.processEvents()
     assert grid.columns == 1

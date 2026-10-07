@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QComboBox, QGridLayout, QLayout, QPushButton,
 from .i18n import current_language, translate
 from .theme_manager import theme_key
 from .themed_icons import themed_icon
-from .ui_theme import theme_definition
+from .ui_theme import blend_hex, theme_definition
 from .ui_widgets import AnimatedButton
 from .completion_summary import completion_translate
 from .typography import TITLE_FONT_FAMILIES, UI_FONT_FAMILIES
@@ -29,11 +29,11 @@ COMPLETION_SECONDARY_GAP = 16
 COMPLETION_SECONDARY_HORIZONTAL_GAP = 18
 COMPLETION_SECONDARY_WIDTH = 272
 COMPLETION_SECONDARY_HEIGHT = 44
-COMPLETION_MAIN_HEIGHT = 128
+COMPLETION_MAIN_HEIGHT = 148
 # Main action card inner geometry: padding, icon chip, gaps (2026-10-07).
 CARD_PAD = 20
-CARD_ICON = 40
-CARD_ICON_GAP = 12
+CARD_ICON = 56
+CARD_ICON_GAP = 16
 CARD_TEXT_GAP = 4
 COMPLETION_MAX_WIDTH = 3400
 COMPLETION_TOP_GAP = 28
@@ -192,6 +192,12 @@ class CompletionContent(QWidget):
         t = theme_definition(theme_key())
         self.setStyleSheet(f"""
 QFrame#resultSummaryCard {{ background:{t.surface}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_MAIN}px; }}
+QFrame#resultSummaryCard[outcome="success"] {{ background:{blend_hex(t.surface, t.success, 0.08)}; border-color:{blend_hex(t.surface, t.success, 0.42)}; }}
+QFrame#resultSummaryCard[outcome="warning"] {{ background:{blend_hex(t.surface, t.warning, 0.08)}; border-color:{blend_hex(t.surface, t.warning, 0.42)}; }}
+QFrame#resultSummaryCard[outcome="danger"] {{ background:{blend_hex(t.surface, t.danger, 0.08)}; border-color:{blend_hex(t.surface, t.danger, 0.42)}; }}
+QToolButton#completionReviewChip {{ background:{t.warning_soft}; color:{t.warning}; border:1px solid {blend_hex(t.surface, t.warning, 0.45)}; }}
+QToolButton#completionReviewChip:hover {{ background:{blend_hex(t.surface, t.warning, 0.24)}; border-color:{t.warning}; }}
+QToolButton#completionReviewChip:focus {{ border-color:{t.focus}; }}
 QFrame#resultSummaryRule {{ background:{t.border}; border:0; min-height:1px; max-height:1px; }}
 QLabel#resultSummaryStats {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryFile {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
@@ -536,10 +542,13 @@ class CompletionInfoPanel(QWidget):
 class CompletionActionCard(QPushButton):
     """A whole-card button; native keyboard and click semantics stay intact."""
 
-    def __init__(self, title, description, icon_name, parent=None):
+    def __init__(self, title, description, icon_name, parent=None, *, hue="brand"):
         super().__init__(title, parent)
         self.description = description
         self.icon_name = icon_name
+        # Identity hue (category, never status): export blue / Studio brand /
+        # finish teal, from theme.role_colors. All three keep equal weight.
+        self.hue = hue
         self.setObjectName("completionActionCard")
         self.setProperty("completionRadius", COMPLETION_RADIUS_MAIN)
         self.setProperty("i18nText", title)
@@ -559,15 +568,41 @@ class CompletionActionCard(QPushButton):
         return QSize(240, self.height())
 
     def refresh_theme_palette(self):
+        import qtawesome as qta
+
         self._theme = theme_definition(theme_key())
-        self._card_icon = themed_icon(self.icon_name, "on_accent", theme=self._theme)
+        self._card_icon = qta.icon(self.icon_name, color=self._theme.on_vivid,
+                                   color_disabled=self._theme.disabled)
         self.update()
 
+    def hue_color(self):
+        theme = self._theme
+        if self.hue == "finish":
+            # Teal or orchid, whichever stays farther from the brand hue (green
+            # brands such as warm/plum would otherwise read like teal).
+            brand = QColor(theme.accent_text).hslHue()
+            def distance(color):
+                gap = abs(QColor(color).hslHue() - brand) % 360
+                return min(gap, 360 - gap)
+            return max((theme.role_colors["timeline"], theme.role_colors["review"]), key=distance)
+        return theme.role_colors.get(self.hue, theme.accent_text)
+
+    def card_colors(self):
+        """(background, border) for the current interaction state."""
+        theme, hue = self._theme, self.hue_color()
+        if not self.isEnabled():
+            return theme.panel, theme.border
+        if self.isDown():
+            return blend_hex(theme.surface, hue, 0.26), hue
+        if self.underMouse():
+            return blend_hex(theme.surface, hue, 0.20), hue
+        return blend_hex(theme.surface, hue, 0.13), blend_hex(theme.surface, hue, 0.5)
+
     def title_font(self):
-        return _ui_font(self.font(), 19, QFont.Weight.DemiBold)
+        return _ui_font(self.font(), 22, QFont.Weight.DemiBold)
 
     def description_font(self):
-        return _ui_font(self.font(), 13)
+        return _ui_font(self.font(), 14)
 
     def _text_heights(self, width):
         available = max(1, int(width) - 2 * CARD_PAD - CARD_ICON - CARD_ICON_GAP)
@@ -612,10 +647,7 @@ class CompletionActionCard(QPushButton):
     def paintEvent(self, event):
         theme = self._theme
         enabled = self.isEnabled()
-        background = (theme.panel if not enabled else theme.accent_tint if self.isDown()
-                      else theme.selected if self.underMouse() else theme.surface_elevated)
-        border = (theme.border if not enabled else theme.accent if (self.isDown() or self.underMouse())
-                  else theme.border_strong)
+        background, border = self.card_colors()
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         frame = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
@@ -628,9 +660,9 @@ class CompletionActionCard(QPushButton):
             painter.drawRoundedRect(frame.adjusted(2, 2, -2, -2), COMPLETION_RADIUS_MAIN-2, COMPLETION_RADIUS_MAIN-2)
         icon_rect, title_rect, description_rect = self.content_rects()
         painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(theme.accent if enabled else theme.surface))
-        painter.drawRoundedRect(icon_rect, 10, 10)
-        self._card_icon.paint(painter, icon_rect.adjusted(10, 10, -10, -10).toRect(),
+        painter.setBrush(QColor(self.hue_color() if enabled else theme.surface))
+        painter.drawRoundedRect(icon_rect, 14, 14)
+        self._card_icon.paint(painter, icon_rect.adjusted(14, 14, -14, -14).toRect(),
                               mode=self._card_icon.Mode.Normal if enabled else self._card_icon.Mode.Disabled)
         painter.setFont(self.title_font())
         painter.setPen(QColor(theme.text if enabled else theme.disabled))

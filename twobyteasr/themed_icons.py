@@ -21,7 +21,7 @@ import qtawesome as qta
 from .ui_theme import ThemeDefinition, theme_definition
 
 ICON_ROLES = (
-    "primary", "secondary", "muted", "disabled", "on_accent", "accent",
+    "primary", "secondary", "muted", "disabled", "on_accent", "accent", "warning",
     "window_control", "toolbar_primary", "toolbar_secondary", "toolbar_disabled",
 )
 
@@ -67,6 +67,7 @@ def icon_role_color(role: str, theme: ThemeDefinition | None = None) -> str:
         "disabled": active.disabled,
         "on_accent": active.text_on_accent,
         "accent": active.accent_text,
+        "warning": active.warning,
         "window_control": active.text,
         "toolbar_primary": active.text,
         "toolbar_secondary": active.text_secondary,

@@ -323,14 +323,21 @@ class CueBadgeDelegate(QStyledItemDelegate):
             color = _speaker_color(index.model().project, cue.speaker_id)
             # 主题色描边药丸：彩色细边框 + 极淡彩底 + accent 协调对比色文字
             # （不用纯黑——亮 accent 配深化色、暗 accent 配提亮色，颜色更凸显）。
+            # 2026-10-07: text must contrast with the row, not with the
+            # speaker colour — dark themes get the (lifted) speaker colour on
+            # a visible wash, light themes a deepened one.
+            dark = timeline_palette().dark
             fill = QColor(color)
-            fill.setAlpha(46)
+            fill.setAlpha(62 if dark else 46)
             luminance = (
                 color.red() * 0.299 + color.green() * 0.587 + color.blue() * 0.114
             ) / 255.0
-            foreground = color.darker(168) if luminance > 0.5 else color.lighter(178)
+            if dark:
+                foreground = QColor(color) if luminance >= 0.55 else color.lighter(150)
+            else:
+                foreground = color.darker(160)
             border = QColor(color)
-            border.setAlpha(225)
+            border.setAlpha(200 if dark else 225)
             width = min(option.rect.width() - 8, max(52, QFontMetrics(option.font).horizontalAdvance(text) + 22))
         else:
             cue = index.model().cue_at(index.row())

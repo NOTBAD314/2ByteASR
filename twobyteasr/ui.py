@@ -6105,13 +6105,14 @@ class MainWindow(QWidget):
         self.result_review_summary.hide()
         summary_copy.addWidget(self.result_review_summary)
         self.result_review_status = QToolButton()
+        self.result_review_status.setObjectName("completionReviewChip")
         self.result_review_status.setProperty("completionRole", "chip")
         self.result_review_status.setProperty("completionRadius", COMPLETION_RADIUS_SMALL)
         self.result_review_status.setText('有待检查项')
         self.result_review_status.setCursor(Qt.CursorShape.PointingHandCursor)
         self.result_review_status.setMinimumHeight(32)
         self.result_review_status.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        install_themed_icon(self.result_review_status, 'fa5s.flag', 'secondary')
+        install_themed_icon(self.result_review_status, 'fa5s.flag', 'warning')
         self.result_review_status.clicked.connect(self._show_completion_review_details)
         summary_notices = QHBoxLayout()
         summary_notices.setContentsMargins(0, 6, 0, 0)
@@ -6158,9 +6159,9 @@ class MainWindow(QWidget):
         layout.addWidget(self.result_log_panel)
         self.result_details_toggle = self.result_log_toggle
         self.result_detail_row = self.result_console
-        self.export_result_button = CompletionActionCard('导出字幕', '保存 SRT、ASS、TXT 等字幕文件', 'fa5s.file-export')
-        self.open_studio_result_button = CompletionActionCard('打开字幕工作台', '检查字幕、调整时间轴与字幕样式', 'fa5s.closed-captioning')
-        self.result_return_button = CompletionActionCard('完成并返回主菜单', '确认结果已保存，返回主菜单', 'fa5s.home')
+        self.export_result_button = CompletionActionCard('导出字幕', '保存 SRT、ASS、TXT 等字幕文件', 'fa5s.file-export', hue='primary')
+        self.open_studio_result_button = CompletionActionCard('打开字幕工作台', '检查字幕、调整时间轴与字幕样式', 'fa5s.closed-captioning', hue='brand')
+        self.result_return_button = CompletionActionCard('完成并返回主菜单', '确认结果已保存，返回主菜单', 'fa5s.home', hue='finish')
         self.export_result_button.clicked.connect(lambda: self._completion_action('export', self._export_completion_result))
         self.open_studio_result_button.clicked.connect(lambda: self._completion_action('studio', self._open_studio_from_result))
         self.result_return_button.clicked.connect(lambda: self._completion_action('return', self._return_to_main_menu))
@@ -6333,6 +6334,12 @@ class MainWindow(QWidget):
                 color, icon, tone = theme.success, 'fa5s.check-circle', 'warning' if outcome.core_status == 'partial' else 'success'
             self.result_title.set_tone(tone)
             self.result_icon.setPixmap(_icon(icon, color).pixmap(QSize(32, 32)))
+            # Card wash follows the result itself (usable → success); the
+            # unfinished part stays in the title pill and the review chip.
+            outcome_tone = 'success' if usable and outcome.core_status not in {'unknown'} else tone
+            self.result_summary_card.setProperty('outcome', outcome_tone)
+            self.result_summary_card.style().unpolish(self.result_summary_card)
+            self.result_summary_card.style().polish(self.result_summary_card)
         project_error = evidence.get('project_error', '')
         self.result_task_summary.setProperty('i18nTemplate', None)
         self.result_task_summary.setProperty('i18nArguments', {})
@@ -9514,8 +9521,6 @@ class MainWindow(QWidget):
         self.workflow.set_active(0)
         if not getattr(self, '_studio_recognition_context', None):
             self._switch_page(1)
-            from .ui_motion import recognition_launch_cue
-            recognition_launch_cue(self.pages.currentWidget())
         self.worker.start()
         self._retry_cached_failed = False
 

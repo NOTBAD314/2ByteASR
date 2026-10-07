@@ -76,6 +76,10 @@ class TimelinePalette:
     inline_editor_border: str
     inline_editor_text: str
     speaker_accents: tuple[str, ...] = field(default_factory=tuple)
+    # Main video lane hue; empty keeps the historical clip_selected_border.
+    video_accent: str = ""
+    video_clip: str = ""
+    video_clip_border: str = ""
 
     def clip_fill(self, speaker: QColor, selected: bool = False) -> QColor:
         fill = mix(speaker, self.track_background, self.clip_fill_mix).lighter(
@@ -281,15 +285,18 @@ GRAPE_TIMELINE = TimelinePalette(
     playhead="#ec8db0", playhead_label_text="#19151c", time_label="#c9bfc8",
     clip_text="#f4eee9", clip_selected_border="#f3dbe5",
     clip_selected_glow="rgba(236,141,176,56)", clip_multi_border="#b49aaa",
-    clip_border_shade=0.22, clip_fill_mix=0.64, clip_fill_lighten=104,
+    clip_border_shade=0.22, clip_fill_mix=0.5, clip_fill_lighten=100,
     handle_dot_fill="#f4eee9", handle_dot_border="#ec8db0",
-    waveform="rgba(200,188,204,150)", waveform_edge="#c8bccc", waveform_center="#4a4152",
+    waveform="rgba(110,196,214,150)", waveform_edge="#6ec4d6", waveform_center="#2f4a52",
     waveform_background="#1b171e", waveform_header_text="#d0c6cd", waveform_db_text="#a69ba6",
     header_letter="#a69ba6", header_name="#f4eee9", header_icon="#c9bfc8", header_hover="#2f2935",
     translation_clip="#2f2935", translation_clip_border="#5d5266", translation_clip_text="#f4eee9",
     translation_dot="#ec8db0", selection_rect="#ec8db0", selection_fill="rgba(236,141,176,30)",
     inline_editor_bg="#252028", inline_editor_border="#86b4f7", inline_editor_text="#f4eee9",
-    speaker_accents=("#ad95cc", "#d99ab2", "#91b7c4", "#b9bc95", "#bd8f82"),
+    # 2026-10-07: distinct speaker hues (UI fallback only; a speaker's own
+    # colour in the project always wins) and a slate-blue main video lane.
+    speaker_accents=("#a491f5", "#f08cb4", "#5ec8d8", "#9fcf6a", "#f2a65e"),
+    video_accent="#7f97c2", video_clip="#4a536b", video_clip_border="#7f97c2",
 )
 
 TIMELINE_PALETTES: dict[str, TimelinePalette] = {

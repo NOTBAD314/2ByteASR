@@ -6,6 +6,7 @@ dataclass. Legacy retheme mappings never see these generated declarations.
 from dataclasses import dataclass
 from .tokens import TYPE_SCALE, RADIUS_SCALE
 from ..typography import MONO_FONT_STACK, UI_FONT_STACK
+from ..ui_theme import blend_hex
 
 
 @dataclass(frozen=True)
@@ -162,4 +163,19 @@ QPushButton#reviewEntryButton {{
 QPushButton#reviewEntryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:focus {{ border-color: {theme.focus}; }}
+QFrame#resumeProjectCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.07)};
+    border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.40)}; }}
+QLabel#resumeProjectEyebrow {{ color: {theme.accent_text}; font-size: 13px; font-weight: 600; }}
+QLabel#resumeProjectStatus {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; }}
+QLabel#resumeProjectStatusPill, QLabel#projectCardStatus, QLabel#projectRowStatus {{
+    background: {theme.surface_elevated}; color: {theme.text_secondary}; border: 0; border-radius: 6px;
+    padding: 2px 10px; font-size: 12px; font-weight: 600; }}
+QLabel#resumeProjectStatusPill[status="ready"], QLabel#projectRowStatus[status="ready"] {{ background: {theme.success_soft}; color: {theme.success}; }}
+QLabel#resumeProjectStatusPill[status="offline"], QLabel#projectRowStatus[status="offline"] {{ background: {theme.warning_soft}; color: {theme.warning}; }}
+QLabel#resumeProjectStatusPill[status="missing"], QLabel#projectRowStatus[status="missing"] {{ background: {theme.danger_soft}; color: {theme.danger}; }}
+/* Badges over cover art need a solid chip to stay legible on any image. */
+QLabel#projectCardStatus[status="ready"] {{ background: {theme.success}; color: {theme.on_vivid}; }}
+QLabel#projectCardStatus[status="offline"] {{ background: {theme.warning}; color: {theme.on_vivid}; }}
+QLabel#projectCardStatus[status="missing"] {{ background: {theme.danger}; color: {theme.on_vivid}; }}
+QToolButton#recentProjectCard:hover {{ border-color: {theme.accent_text}; }}
 """

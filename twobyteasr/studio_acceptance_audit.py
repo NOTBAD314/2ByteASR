@@ -829,8 +829,6 @@ def start_acceptance(window) -> None:
                 capture_launch_transition()
             def capture_launch_transition():
                 window._switch_page(1)
-                from .ui_motion import recognition_launch_cue
-                recognition_launch_cue(window.pages.currentWidget())
                 def capture_launch():
                     window.grab().save(str(output/'launch-transition.png'))
                     window._return_to_settings()

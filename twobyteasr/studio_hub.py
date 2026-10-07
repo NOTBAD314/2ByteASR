@@ -748,6 +748,8 @@ class StudioHubMixin:
             bind_text(self.resume_title, '还没有打开过工程')
             bind_text(self.resume_meta, '导入视频或打开 .2byteproj，开始你的第一批字幕。')
             bind_text(self.resume_status, '等待开始')
+            if hasattr(self, "resume_status_pill"):
+                self.resume_status_pill.hide()
             self.resume_continue_button.setEnabled(False)
             self.resume_details_button.setEnabled(False)
             self._resume_cover_aspect = 16 / 9
@@ -759,13 +761,28 @@ class StudioHubMixin:
         name = display_project_name(record)
         count = int(record.get("cue_count", 0) or 0)
         duration = max(0, int(record.get("duration_ms", 0) or 0))
-        status_text, _status_key = self._project_status(record)
+        status_text, status_key = self._project_status(record)
         progress = record.get("review_progress")
-        progress_text = tr("复核 {percent}%", percent=int(progress)) if isinstance(progress, (int, float)) else status_text
         self._resume_target = str(path)
         user_text(self.resume_title).setText(name)
-        bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count, value1=_library_duration(duration), progress_text=progress_text)
-        bind_text(self.resume_status, join_text([status_text, source_path.name or tr("无源媒体")]))
+        if isinstance(progress, (int, float)):
+            bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count,
+                      value1=_library_duration(duration), progress_text=tr("复核 {percent}%", percent=int(progress)))
+        elif hasattr(self, "resume_status_pill"):
+            # The state is already the pill below; do not repeat it here.
+            bind_text(self.resume_meta, '{count} 条字幕 · {value1}', count=count, value1=_library_duration(duration))
+        else:
+            bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count,
+                      value1=_library_duration(duration), progress_text=status_text)
+        if hasattr(self, "resume_status_pill"):
+            self.resume_status_pill.setText(status_text)
+            self.resume_status_pill.setProperty("status", status_key)
+            self.resume_status_pill.style().unpolish(self.resume_status_pill)
+            self.resume_status_pill.style().polish(self.resume_status_pill)
+            self.resume_status_pill.show()
+            user_text(self.resume_status).setText(source_path.name or tr("无源媒体"))
+        else:
+            bind_text(self.resume_status, join_text([status_text, source_path.name or tr("无源媒体")]))
         enabled = bool(str(path))
         self.resume_continue_button.setEnabled(enabled)
         self.resume_details_button.setEnabled(enabled)
