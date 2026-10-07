@@ -1,5 +1,11 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-08 全应用视觉体系精修已接入本机日常入口。** 根入口 `2ByteASR.exe`（launcher SHA 不变）→ `dist/2ByteASR/2ByteASR.exe` 已整目录替换；[本机交付与恢复](../releases/local-visual-refresh-20261007/README.zh-CN.md)。0.5.0/channel `local-visual-refresh-20261007`，git `5205f26f814e23d213ba636ce9e6ccc13a731f59`/dirty，构建 `2026-10-07T16:08:00Z`，Source `c3d90d0bc44b77332ec8944c279002fc6c173de566e71e682c37c8de81c7edd6`/1394，EXE `9d5abde004530619faf125f000a7de4a964c67ca2036ff683bb0737a4abfa31e`。原日常（EXE a8c59497…4a43，Build b77d1dd+，17747 文件）同盘移入交付目录 previous-daily，附逐文件 SHA 清单与 `restore-daily.ps1`，未执行恢复。
+
+只改界面外观与布局（ADR0094）：语义颜色角色与状态色分离、每主题独立伴色色卡（暗色低彩度）、两字面字重规则、公共控件最后一层；首页方案三卡身份色与素材就绪态；进度页真实回退状态（完成·有回退）、当前步骤焦点、任务动态一阶段一行；完成页结果着色、三主操作身份色、两折叠区默认折叠、只读字幕预览；工程库最近编辑卡居中与语义状态；Studio 工具栏/时间轴/说话人胶囊；删除“字幕，出发！”启动弹窗。识别模型、供应商路由、推理参数、字幕算法、工程/设置格式、用户字幕作品均未改。
+
+验证：源码真实窗口（私有桌面、隔离 profile、真实 GE 任务回放）五主题、中/英/日、1366×768/1920×1080、Qt 受控 1.25/1.5 与本机自然 175%；冻结构建隔离 4 次与根入口隔离 4 次启动均正常关闭 exit0；无覆盖的真实用户配置启动一次显示新界面且用户 MOSS/FireRed/Qwen3 就绪状态保留，正常关闭 exit0。UI 定向 33 文件失败项与入口代码逐条一致（既有）。未验证：真实 Windows 125%/150% 系统缩放、带预览图的 AI 候选工作台、Mac、全仓库回归。已知：Studio 打开工程后最小约 1319×843；隔离 profile 无 Projects 目录时工程库显示读取失败长文本（既有）。
+
 **2026-10-07 本机日常模型工坊更新完成。** 日常根入口 `C:\Users\12\Desktop\2ByteASR\2ByteASR.exe` / 原两shortcut→实际 `dist/2ByteASR/2ByteASR.exe` 已完整替换；不再只交付独立候选。[本机交付与恢复](../releases/local-model-workshop-daily-20261007/README.zh-CN.md)。Build ID `P9A-R7 2026-10-07 08:16:08 UTC git b77d1dd+`，git b77d1ddd6330c86e08377ce1645ccb5b11cc8924/dirty、Source `66a4d92022235499afd3a80e6fe14f52e7411ecca112f47505cce8bc960e84db`/1391、EXE `a8c59497ebb7cd86f2d0b630769f48bfc85301b39cc5de2811241a5bce464a43`。固定完整17153输入构建后SHA不变，固定源码同盘移到交付source-fixed后指纹不变；BuildTruth1374raw/590compiled/7inputs/8assets errors0。原旧日常17422文件单份完整backup、根launcher和两shortcut及R3 EXE/GPL声明保持。
 
 Vibe/Diari直接共用既有ModelCard布局，无常驻版本下拉、许可横条或通栏按钮，无新模型假评分。Vibe一张家族卡，动作后570×500主题弹窗；取消不写配置、下载不切换、每版真实路径/就绪/卸载独立。技术说明映射真实developer/参数版本/10语言/来源和分层许可，空章隐藏，DiariNC/首次同意/About/第三方原文保留。新UI17、资料17、optional19、既有工坊17、存储独立卸载入口1项定向通过；既有技术自动测试40过4失败保留，不签全仓库回归。

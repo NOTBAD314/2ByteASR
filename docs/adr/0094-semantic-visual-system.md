@@ -1,7 +1,7 @@
 # 0094 — 语义视觉体系：状态色与品牌色分离、两字面字重、最后一层公共组件
 
 - 状态：Accepted（2026-10-07）
-- 关联：`docs/exec-plans/active/2026-10-07-visual-system-refresh.md`
+- 关联：`docs/exec-plans/completed/2026-10-07-visual-system-refresh.md`
 
 ## 背景
 
