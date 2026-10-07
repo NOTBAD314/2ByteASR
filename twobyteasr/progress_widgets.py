@@ -342,11 +342,12 @@ class TaskEventCard(QFrame):
 
     def _apply_theme(self, theme) -> None:
         color = tone_color(theme, self._tone)
-        size = 12 if self._nested else 13
-        self.icon.setPixmap(qta.icon(self.ICONS.get(self._badge, "fa5s.circle"), color=color).pixmap(QSize(12, 12)))
+        # 2026-10-07: feed copy is primary reading text on this page (user: too small).
+        size = 14 if self._nested else 15
+        self.icon.setPixmap(qta.icon(self.ICONS.get(self._badge, "fa5s.circle"), color=color).pixmap(QSize(14, 14)))
         self.setStyleSheet(
             "QFrame#taskEventRow { background: transparent; border: 0; }"
-            f"QLabel#eventBadge {{ color: {color}; font-family: {UI_FONT_STACK}; font-size: 12px; font-weight: 500; }}"
+            f"QLabel#eventBadge {{ color: {color}; font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500; }}"
             f"QLabel#eventMessage {{ color: {theme.text if not self._nested else theme.text_secondary};"
             f" font-family: {UI_FONT_STACK}; font-size: {size}px; font-weight: 500; }}")
 
@@ -434,7 +435,7 @@ class ElidedRowsLabel(QWidget):
 
     def _font(self):
         font = QFont(self.font())
-        font.setPixelSize(12)
+        font.setPixelSize(13)
         return font
 
     def sizeHint(self):
@@ -550,7 +551,7 @@ def log_line_html(line: str, level: str = "stdout", theme=None) -> str:
 def log_surface_qss(theme) -> str:
     return (f"QTextEdit#consoleLog, QTextEdit#resultConsole {{ background: {theme.log_background}; "
             f"color: {theme.log_text}; border: 1px solid {theme.border}; border-radius: 8px; padding: 8px 4px; "
-            f"font-family: {MONO_FONT_STACK}; font-size: 12px; "
+            f"font-family: {MONO_FONT_STACK}; font-size: 13px; "
             f"selection-background-color: {theme.selected}; selection-color: {theme.text}; }}")
 
 
@@ -575,9 +576,9 @@ QProgressBar#progressBar {{ background: {theme.panel}; border: 0; border-radius:
 QProgressBar#progressBar::chunk {{ background: {theme.accent}; border-radius: 3px; }}
 QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 12px; font-weight: 600; background: transparent; }}
 QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 600; background: transparent; }}
-QLabel#stageFactKey {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
-QLabel#stageFactValue {{ color: {theme.text}; font-size: 13px; font-weight: 500; background: transparent; }}
-QLabel#sectionCaption {{ color: {theme.text}; font-size: 14px; font-weight: 600; background: transparent; }}
+QLabel#stageFactKey {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
+QLabel#stageFactValue {{ color: {theme.text}; font-size: 14px; font-weight: 500; background: transparent; }}
+QLabel#sectionCaption {{ color: {theme.text}; font-size: 15px; font-weight: 600; background: transparent; }}
 QLabel#sectionNote {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
 QListWidget#eventFeed {{ background: transparent; border: 0; padding: 0; outline: 0; }}
 QListWidget#eventFeed::item {{ border: 0; margin: 0; padding: 0; background: transparent; }}

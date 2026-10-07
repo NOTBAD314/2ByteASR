@@ -1217,6 +1217,8 @@ class StudioWorkspaceBuilder:
         resume_info_layout = QVBoxLayout(page.resume_info)
         resume_info_layout.setContentsMargins(8, 8, 8, 8)
         resume_info_layout.setSpacing(12)
+        # Center the copy beside the cover instead of leaving a gap under it.
+        resume_info_layout.addStretch(1)
         page.resume_eyebrow = QLabel("最近编辑")
         page.resume_eyebrow.setObjectName("resumeProjectEyebrow")
         resume_info_layout.addWidget(page.resume_eyebrow)

@@ -4144,6 +4144,8 @@ class MainWindow(QWidget):
             self._ensure_recognition_page()
         if widget is None or self.pages.currentWidget() is widget:
             return
+        if widget is self.pages.widget(2) and hasattr(self, 'result_preview'):
+            self._refresh_completion_preview()
         from .ui_motion import atomic_layout, reveal_cue
         with atomic_layout(self):
             widget.ensurePolished()
@@ -6167,6 +6169,10 @@ class MainWindow(QWidget):
         self.result_return_button.clicked.connect(lambda: self._completion_action('return', self._return_to_main_menu))
         self.result_action_grid = CompletionActionGrid((self.export_result_button, self.open_studio_result_button, self.result_return_button))
         layout.addWidget(self.result_action_grid)
+        # The delivered subtitles themselves, below the actions (2026-10-07).
+        from .completion_widgets import CompletionPreview
+        self.result_preview = CompletionPreview()
+        layout.addWidget(self.result_preview)
         self.open_priority_review_button = CompletionSecondaryButton('开始优先审核')
         self.open_priority_review_button.setObjectName('softAction')
         install_themed_icon(self.open_priority_review_button, 'fa5s.flag', 'secondary')
@@ -6369,8 +6375,10 @@ class MainWindow(QWidget):
             self._completion_summary = None
             self.result_files_panel.set_summary_lines(())
             self.result_log_panel.set_summary_lines(())
+            self._refresh_completion_preview()
             return
         item, project = tasks[index]
+        self._refresh_completion_preview()
         evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
         outcome = evidence.get('outcome')
         if outcome is None:
@@ -6381,6 +6389,52 @@ class MainWindow(QWidget):
         self._completion_summary = summary
         self.result_files_panel.set_summary_lines(summary.task_lines)
         self.result_log_panel.set_summary_lines(summary.log_lines)
+
+    def _refresh_completion_preview(self):
+        """First cues of the selected task's saved project (re-read after Studio edits)."""
+        preview = getattr(self, 'result_preview', None)
+        if preview is None:
+            return
+        tasks = getattr(self, '_completion_tasks', ())
+        index = self.result_task_selector.currentIndex() if hasattr(self, 'result_task_selector') else -1
+        if not tasks or not 0 <= index < len(tasks):
+            preview.set_rows((), 0)
+            return
+        item, project = tasks[index]
+        path = Path(item.project_path) if getattr(item, 'project_path', '') else None
+        try:
+            stamp = path.stat().st_mtime_ns if path is not None else None
+        except OSError:
+            stamp = None
+        cache = getattr(self, '_completion_preview_stamps', {})
+        if stamp is not None and project is not None and cache.get(str(path)) not in (None, stamp):
+            from .studio_project import load_project
+            try:
+                project = load_project(path)
+                self._completion_tasks[index] = (item, project)
+            except (OSError, ValueError, TypeError):
+                pass
+        if stamp is not None:
+            self._completion_preview_stamps = {**cache, str(path): stamp}
+        if project is None:
+            preview.set_rows((), 0)
+            return
+        from .speaker_names import display_speaker_name
+        from .studio_cue_table import _speaker_color
+        speakers = {speaker.id: speaker for speaker in project.speakers}
+        cues = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms))
+        rows = []
+        for cue in cues[:8]:
+            seconds, millis = divmod(max(0, int(cue.start_ms)), 1000)
+            minutes, seconds = divmod(seconds, 60)
+            hours, minutes = divmod(minutes, 60)
+            stamp_text = (f'{hours}:{minutes:02d}:{seconds:02d}.{millis // 100}' if hours
+                          else f'{minutes:02d}:{seconds:02d}.{millis // 100}')
+            speaker = speakers.get(cue.speaker_id)
+            name = display_speaker_name(project, speaker) if speaker is not None else cue.speaker_id
+            rows.append((stamp_text, name, _speaker_color(project, cue.speaker_id).name(),
+                         ' '.join(str(cue.text).split())))
+        preview.set_rows(rows, len(cues))
 
     def _export_completion_result(self):
         from .completion_export import CompletionExportDialog

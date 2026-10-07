@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QPolygonF
-from PySide6.QtWidgets import (QComboBox, QGridLayout, QLayout, QPushButton,
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLayout, QPushButton,
     QSizePolicy, QStyle, QStyleOptionComboBox, QStylePainter, QWidget, QLabel, QToolButton, QVBoxLayout)
 
 from .i18n import current_language, translate
@@ -12,7 +12,7 @@ from .themed_icons import themed_icon
 from .ui_theme import blend_hex, theme_definition
 from .ui_widgets import AnimatedButton
 from .completion_summary import completion_translate
-from .typography import TITLE_FONT_FAMILIES, UI_FONT_FAMILIES
+from .typography import MONO_FONT_STACK, TITLE_FONT_FAMILIES, UI_FONT_FAMILIES
 
 
 def _ui_font(base, size, weight=QFont.Weight.Medium):
@@ -199,6 +199,13 @@ QToolButton#completionReviewChip {{ background:{t.warning_soft}; color:{t.warnin
 QToolButton#completionReviewChip:hover {{ background:{blend_hex(t.surface, t.warning, 0.24)}; border-color:{t.warning}; }}
 QToolButton#completionReviewChip:focus {{ border-color:{t.focus}; }}
 QFrame#resultSummaryRule {{ background:{t.border}; border:0; min-height:1px; max-height:1px; }}
+QFrame#completionPreview {{ background:{t.surface}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_MAIN}px; }}
+QLabel#completionPreviewTitle {{ color:{t.text}; font-size:15px; font-weight:600; background:transparent; }}
+QLabel#completionPreviewNote {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
+QFrame#completionPreviewRow {{ background:transparent; border:0; border-top:1px solid {t.hairline}; }}
+QFrame#completionPreviewRow[first="true"] {{ border-top:0; }}
+QLabel#completionPreviewTime {{ color:{t.text_muted}; font-family:{MONO_FONT_STACK}; font-size:13px; background:transparent; }}
+QLabel#completionPreviewText {{ color:{t.text}; font-size:15px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryStats {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryFile {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryNote {{ color:{t.text_secondary}; font-size:13px; font-weight:500; background:transparent; }}
@@ -672,6 +679,94 @@ class CompletionActionCard(QPushButton):
         description = translate(self.description, self.copy_language())
         painter.drawText(description_rect,
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, description)
+
+
+COMPLETION_PREVIEW_ROWS = 8
+
+
+class _ElidedLine(CompletionFilename):
+    """One subtitle line, elided at the end; never widens the page."""
+    def _elide(self):
+        self.setText(self.fontMetrics().elidedText(getattr(self, '_full_name', ''),
+            Qt.TextElideMode.ElideRight, max(0, self.width())))
+
+
+class CompletionPreview(QFrame):
+    """Read-only first lines of the delivered subtitles (real project cues).
+
+    Fills the completion page with the actual result instead of empty space;
+    editing stays in Studio.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from .i18n_widgets import bind_text
+        self.setObjectName('completionPreview')
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 14, 20, 12)
+        layout.setSpacing(6)
+        header = QHBoxLayout()
+        header.setSpacing(10)
+        self.title = bind_text(QLabel(), '字幕预览')
+        self.title.setObjectName('completionPreviewTitle')
+        header.addWidget(self.title)
+        self.note = QLabel('')
+        self.note.setObjectName('completionPreviewNote')
+        header.addWidget(self.note)
+        header.addStretch(1)
+        layout.addLayout(header)
+        self.rows_host = QWidget(self)
+        self.rows_layout = QVBoxLayout(self.rows_host)
+        self.rows_layout.setContentsMargins(0, 0, 0, 0)
+        self.rows_layout.setSpacing(0)
+        layout.addWidget(self.rows_host)
+        self._rows = []
+        self.hide()
+
+    def set_rows(self, rows, total):
+        """rows: [(time_text, speaker_name, speaker_hex, text)]; total cue count."""
+        from .i18n_widgets import bind_text
+        while self.rows_layout.count():
+            item = self.rows_layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        self._rows = list(rows)[:COMPLETION_PREVIEW_ROWS]
+        for index, (time_text, speaker, color, text) in enumerate(self._rows):
+            row = QFrame(self.rows_host)
+            row.setObjectName('completionPreviewRow')
+            row.setProperty('first', index == 0)
+            row_layout = QHBoxLayout(row)
+            row_layout.setContentsMargins(4, 7, 4, 7)
+            row_layout.setSpacing(14)
+            stamp = QLabel(time_text, row)
+            stamp.setObjectName('completionPreviewTime')
+            stamp.setFixedWidth(QFontMetrics(_ui_font(stamp.font(), 13)).horizontalAdvance('00:00:00.0') + 12)
+            row_layout.addWidget(stamp)
+            chip = QLabel(speaker, row)
+            chip.setObjectName('completionPreviewSpeaker')
+            chip.setProperty('speakerColor', color)
+            chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            chip.setMinimumWidth(52)
+            row_layout.addWidget(chip)
+            line = _ElidedLine(row)
+            line.setObjectName('completionPreviewText')
+            line.set_full_name(text)
+            row_layout.addWidget(line, 1)
+            self.rows_layout.addWidget(row)
+        bind_text(self.note, '前 {shown} 条 · 共 {total} 条', shown=len(self._rows), total=int(total))
+        self.refresh_theme_palette()
+        self.setVisible(bool(self._rows))
+
+    def refresh_theme_palette(self):
+        theme = theme_definition(theme_key())
+        dark = QColor(theme.app_background).lightness() < 128
+        for chip in self.findChildren(QLabel, 'completionPreviewSpeaker'):
+            color = QColor(chip.property('speakerColor') or theme.text_secondary)
+            wash = blend_hex(theme.surface, color.name(), 0.22)
+            text = color.name() if dark else color.darker(160).name()
+            chip.setStyleSheet(f'background:{wash}; color:{text}; border-radius:6px; padding:2px 8px;'
+                               f' font-size:12px; font-weight:600;')
 
 
 class CompletionMoreButton(QToolButton):

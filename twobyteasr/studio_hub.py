@@ -770,7 +770,12 @@ class StudioHubMixin:
                       value1=_library_duration(duration), progress_text=tr("复核 {percent}%", percent=int(progress)))
         elif hasattr(self, "resume_status_pill"):
             # The state is already the pill below; do not repeat it here.
-            bind_text(self.resume_meta, '{count} 条字幕 · {value1}', count=count, value1=_library_duration(duration))
+            edited = self._library_edited_time(record)
+            if edited:
+                bind_text(self.resume_meta, '{count} 条字幕 · {value1} · 上次编辑 {edited}', count=count,
+                          value1=_library_duration(duration), edited=edited)
+            else:
+                bind_text(self.resume_meta, '{count} 条字幕 · {value1}', count=count, value1=_library_duration(duration))
         else:
             bind_text(self.resume_meta, '{count} 条字幕 · {value1} · {progress_text}', count=count,
                       value1=_library_duration(duration), progress_text=status_text)

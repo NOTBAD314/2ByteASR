@@ -195,10 +195,22 @@ class ThemeDefinition:
 
     @property
     def role_colors(self) -> dict[str, str]:
-        """Identity hues of the three recognition roles: category, never status."""
-        if self.key == "warm":
-            return {"primary": "#3f6cc2", "timeline": "#1f8a7c", "review": "#8a4cc0"}
-        return {"primary": "#82aaf6", "timeline": "#4cc6b2", "review": "#c896f2"}
+        """Each theme's own companion palette (identity hues, never status).
+
+        A colour card per theme around its brand: grape = sunset (violet,
+        apricot, butter beside raspberry); warm = garden (cornflower, berry
+        rose, mustard beside forest green); plum = orchard (mauve, dusty aqua,
+        apricot beside sage); lavender = pastel (sky, peach, lemon beside
+        lilac); slate = nordic (sea glass, dusty rose, soft lavender beside
+        peach). Readiness is always a labelled chip, never these hues.
+        """
+        return {
+            "grape": {"primary": "#b18cff", "timeline": "#ff9e6d", "review": "#ffd970"},
+            "warm": {"primary": "#4a6fc2", "timeline": "#b44d7a", "review": "#a8841c"},
+            "plum": {"primary": "#d38fc0", "timeline": "#7ec4c9", "review": "#e8a46c"},
+            "lavender": {"primary": "#8ec5ff", "timeline": "#ffb38a", "review": "#f6e08a"},
+            "slate": {"primary": "#7fd1c7", "timeline": "#e6a9c8", "review": "#c9b6f2"},
+        }.get(self.key, {"primary": "#b18cff", "timeline": "#ff9e6d", "review": "#ffd970"})
 
     @property
     def on_vivid(self) -> str:
