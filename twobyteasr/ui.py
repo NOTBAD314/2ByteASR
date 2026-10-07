@@ -5901,8 +5901,10 @@ class MainWindow(QWidget):
         self.progress_hero.layout().setContentsMargins(20, 12 if compact else 18, 20, 12 if compact else 18)
         self.progress_hero.layout().setSpacing(10 if compact else 14)
         for card in self.phase_cards:
-            card.setMinimumHeight(52 if compact else 64)
-            card.setMaximumHeight(52 if compact else 16777215)
+            # Two text lines (14px title + 12px state) need ~55px; compact
+            # trims padding, never clips the state line.
+            card.setMinimumHeight(56 if compact else 64)
+            card.layout().setContentsMargins(52, 8 if compact else 10, 14, 8 if compact else 10)
         self.current_stage_card.layout().setContentsMargins(18, 10 if compact else 14, 18, 10 if compact else 16)
         self.current_stage_card.layout().setSpacing(5 if compact else 8)
         self.progress_live_caption.setVisible(not compact)
@@ -6644,12 +6646,9 @@ class MainWindow(QWidget):
             self.brand.setVisible(True)
             self.header_subtitle.setVisible(True)
             self.language_combo.setMinimumWidth(72 if compact else 100)
-            # Short windows (e.g. 1366x768, 1920x1080 at 150%) give the work
-            # area the height; the brand, title and navigation stay intact.
-            short = self.height() < 860
-            self.app_header.setFixedHeight(84 if short else 104)
-            self.header_mascot.set_logical_size(66 if short else 86)
-            self.header_content.setFixedHeight(50 if short else 58)
+            # The full brand mascot keeps one size at every window height
+            # (established contract); short pages compact their own spacing.
+            self.app_header.setFixedHeight(104)
             for button, label in navigation:
                 button.setAccessibleName(tr(label))
                 button.setToolTip(tr(label))

@@ -5,6 +5,9 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 | # | 标题 | 状态 | 一句话 |
 |---|---|---|---|
+| [0071](0071-editable-theme-scale-and-general-cue-proxies.md) | 可编辑主题整体缩放与纯cue透明代理 | Accepted | 采用即校验绑定、真实cue状态、现有placement手柄、显式本地文字精修与可丢弃透明缓存 |
+| [0063](0063-caption-reference-and-source-recovery.md) | 字幕参考回执与源码分节恢复 | Implemented | 真实搜索/核验回执、前缀哈希与后缀补全、零正文区分、主预览独立采用 |
+| [0061](0061-abstract-caption-components-and-motion-v2.md) | 抽象文字组件与独立候选 | Implemented | 分节组件一次展开、MotionSpec v2字组错峰、唯一时钟、默认单稿与真实阶段收据 |
 | [0033](0033-cli-request-ownership-and-asr-coverage.md) | CLI请求资源与校对检查回执 | Implemented | 每请求进程树/文件/会话、完整检查ID、真实搜索来源和部分成功缓存 |
 | [0031](0031-operation-budgets-and-authored-repair.md) | 操作预算与作者最小修复 | Implemented | 官方JSON文件输入、五操作预算、聚合独立错误、严格叶节点/CSS值事务及单候选再生成 |
 | [0030](0030-caption-pixels-and-timely-observations.md) | 预备字幕像素与及时媒体观察 | Implemented | 32MiB真实像素预取、原子身份、非阻塞媒体观察与同Clock边界deadline |
@@ -28,26 +31,52 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 
 新增 ADR：复制编号模式 `NNNN-slug.md`，含 状态/背景/决策/后果/证据。
 
+- [0065 — 特效首帧所有权与字幕本体预览](0065-authored-first-frame-and-subject-preview.md)（Accepted）
+
+- [0057 — 公开执行回执与应用 HTTP 信任边界](0057-public-execution-receipts-and-network-trust.md)（Accepted）
+
 - [0055 — 编辑任务、方案与渲染资源边界](0055-release-blocker-ownership-and-resource-boundaries.md)（Accepted）
 
 - [0034 — 桌面媒体接入与单实例 IPC](0034-desktop-media-intake-and-ipc.md)（Accepted）
 - [0045 — 字幕时间域与独立声学身份处理](0045-caption-domains-and-speaker-identity-only-processing.md)（Accepted）
 - [0052 — GIMP 作为可选编辑组件](0052-optional-gimp-cover-runtime.md)（Accepted）
 - [0053 — 本地封面与自包含模板](0053-local-only-cover-templates.md)（Accepted，替代 0052 产品入口）
+
+- [0059 — 私有自举与执行证据边界](0059-private-bootstrap-and-evidence-boundaries.md)（Accepted）
+- [0060 — 源码工件与有效说话人方案](0060-source-artifacts-and-effective-speaker-plans.md)（Accepted）
+- [0062 — 实际参考支撑的概念化 UI 字幕](0062-reference-led-caption-ui.md)（Accepted）
+
+- [0066 — 共享冰体材质与确定性轻颤](0066-encased-material-and-deterministic-wiggle.md)（Accepted）
+- [0067 — 可编辑字幕源码与可丢弃透明代理](0067-editable-caption-source-and-disposable-proxies.md)（Accepted）
+
+- [0068 — 源像素动作与候选恢复尝试](0068-source-pixel-motion-and-candidate-attempts.md)（Accepted）
+
+- [0069 — 可读源像素分层与显式时长策略](0069-readable-source-pixel-timing.md)（Accepted）
+- [0070 — 字幕设计共享预算与真实活动](0070-shared-design-budget-and-honest-progress.md)（Accepted）
+
+- [0072 — 工程像素生命周期与冻结版 Setup](0072-project-pixel-lifetime-and-frozen-setup.md)（Accepted）
+
 - [0074 — 工程区间编辑与明确字幕实例归属](0074-project-interval-edits-and-caption-instance-ownership.md)（Accepted）
 
 - [0075 — 任务角色快照、只读方案恢复与数字事件](0075-task-role-snapshots-and-numeric-events.md)（Accepted）
-
 - [0076 — 片段事务预演与说话人展示身份](0076-clip-preview-and-speaker-presentation.md)（Accepted）
-
 - [0077 — 显式字幕目标、MOSS身份与越界分页](0077-explicit-cue-targets-and-speaker-identities.md)（Accepted）
-
 - [0078 — 播放头编辑目标、命名历史与移除检查页](0078-playhead-edit-target-and-export-affix-history.md)（Accepted；覆盖0077的E手选优先规则）
-
+- [0081 — Mac内嵌视频与应用自有运行环境](0081-macos-video-sink-and-managed-runtime.md)（Accepted；原生构建/模型/Studio验证仍分层保留）
 - [0082 — 当前词库文字校对任务](0082-current-glossary-review-jobs.md)（Accepted；固定快照、预览版本围栏与单次撤销）
+# 2026-10-04 新增
+
+[0083 工程实体确认与文字任务总时限](0083-scoped-entity-and-text-task-time.md)
+
 
 - [0085 — 原生身份、独立字幕时间及实例输出](0085-native-identities-independent-timeline-output.md)（Accepted；统一Q/W事务、实例音频和持久转场定义）
 
+- [0086 — 识别结果三层状态与独立可选搜索](0086-recognition-outcomes-and-optional-search.md)（Accepted；共享展示、缓存/范围重试和真实恢复见证）
+
 - [0089 — 识别任务拥有独立结果与确切工程引用](0089-recognition-job-owned-results.md)（Accepted；输入SHA、job-owned工程、幂等提交、late callback与实际loaded验证）
 
+- [0090 — 已提交词库、场景来源与分位置裁决](0090-committed-glossary-scene-and-position-adjudication.md)（Accepted；普通保存/批次快照、明确来源场景、名称规范化与模型裁决分账）
+
 - [0091 — 应用存储归属与消费者生命周期](0091-owned-storage-lifecycle.md)（Accepted；安全删除、空闲维护、uv与开发产物边界）
+
+- [0094 — 语义视觉体系：状态色与品牌色分离、两字面字重、最后一层公共组件](0094-semantic-visual-system.md)（Accepted；语义属性、旧字面量重映射、字重规则、真实阶段状态）

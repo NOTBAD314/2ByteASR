@@ -1,0 +1,25 @@
+# 0094 — 语义视觉体系：状态色与品牌色分离、两字面字重、最后一层公共组件
+
+- 状态：Accepted（2026-10-07）
+- 关联：`docs/exec-plans/active/2026-10-07-visual-system-refresh.md`
+
+## 背景
+
+桌面 UI 由多层样式组成：暖色调写成的旧 QSS（`main_ui_theme.APP_QSS`、`studio_theme.STUDIO_QSS`、各页面局部 QSS）经 `qss_retheme` 按颜色字面量映射到当前主题；之后再追加 token 生成的公共层。旧暖色体系里“绿色”同时表示品牌和成功，`#9fbd9f` 一类绿色既是焦点环也是装饰性悬停边框。按颜色映射到其它主题后：成功胶囊变成品牌粉、装饰边框变成焦点色，深葡萄紫主题的 warning/focus 甚至直接是粉紫色，状态无法分辨。字体方面，随包只有思源黑体 Medium 与 Heavy；`"Source Han Sans SC Medium"` 族在 600–850 只能合成粗体，标题栈又选中真实 Heavy，同屏出现三种“粗”。
+
+## 决策
+
+1. **语义角色**：`ThemeDefinition` 的冻结字段不变（`TOKEN_FIELDS` 合同）；新增只读属性 `accent_text`、`accent_tint`、`info`、`success_soft`、`info_soft`、`hairline`、`log_background`、`log_text`，软色由 `blend_hex(surface, 状态色, 比例)` 计算，五套主题自动可用。
+   - 品牌强调（`accent`）只用于主操作、选中指示和品牌图标底；作为文字/图标时用 `accent_text`。
+   - 成功/警告/错误/信息各用自己的角色；**选中态不使用状态色**，中性 `selected`/`accent_tint` 表示。
+   - 键盘焦点环用 `focus`（深葡萄紫为信息蓝）；主按钮上用 `accent_text` 环。
+2. **旧字面量**：原映射到 `focus` 的暖色“活动边框”统一映射到 `border_strong`（它们是悬停/选中轮廓，真实焦点由公共控件层负责）。旧页面按颜色无法表达的含义由 `design/semantic_qss.py` 在页面样式末尾重新声明（导航选中、成功/警告/错误胶囊、分类中性胶囊）。
+3. **字重规则**（`typography`）：400/500 → Medium 真实字面（正文、控件、标签）；600 → 唯一强调档（区块标题、主按钮、选中项）；Heavy 只经 `TITLE_FONT_STACK` 用于展示标题。日志/时间码等宽栈以随包思源黑体作 CJK 回退。用户字幕作品字体不受影响。
+4. **最后一层**：`design/control_qss.py`（控件）、`design/surface_qss.py`（表面 + 语义层）、`design/studio_qss.py`（Studio 组件）按此顺序追加在所有旧 QSS 之后，是公共组件外观的唯一所有者；页面局部样式只处理布局与页面专属表面。
+5. **真实状态**：进度类界面只显示事件支撑的状态。AI 阶段若出现 `polishing_summary.fallback_*`、`grouping_api_fallback` 或 `text_ai_terminal_failure`，阶段显示“完成 · 有回退”而非“已完成”；不显示没有依据的剩余时间。
+
+## 后果
+
+- 新主题或新页面只需使用语义属性即可得到可区分的状态色；不要再引入新的暖色字面量依赖 `qss_retheme`。
+- 视觉常量变化会使锁定旧像素值的测试失败：这类测试应引用模块常量与结构关系（共享网格、居中、可读字号区间），而不是固定像素。
+- 绘制型控件（委托、`paintEvent`）必须读取当前主题 token，并在 `refresh_theme_palette` 中刷新。

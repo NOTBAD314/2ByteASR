@@ -84,6 +84,11 @@ class ProgressPhaseCard(QFrame):
         self.subtitle_label.hide()
         self.state_label = QLabel("等待")
         self.state_label.setObjectName("phaseState")
+        # Long translated qualifiers must not widen the four-column stepper.
+        self.state_label.setMinimumWidth(0)
+        self.state_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.title_label.setMinimumWidth(0)
+        self.title_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail = ""
         text_layout.addWidget(self.title_label)
         text_layout.addWidget(self.state_label)
@@ -134,7 +139,19 @@ class ProgressPhaseCard(QFrame):
             bind_text(self.state_label, "{state} · {detail}", state=translate(label), detail=self.detail)
         else:
             bind_text(self.state_label, label)
-        self.setToolTip(self.detail)
+        self._state_full = self.state_label.text()
+        self.setToolTip(self._state_full)
+        self._elide_state()
+
+    def _elide_state(self):
+        full = getattr(self, "_state_full", self.state_label.text())
+        width = self.state_label.width()
+        if width > 20:
+            self.state_label.setText(self.state_label.fontMetrics().elidedText(full, Qt.TextElideMode.ElideRight, width))
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide_state()
 
     def set_state(self, state: str):
         if state == self._state:

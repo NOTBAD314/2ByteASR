@@ -131,7 +131,8 @@ class CompletionTitle(QLabel):
         head_rect = QRectF(0, 0, min(width, head_width), head_metrics.height())
         if not tail:
             return head_rect, None
-        pill_width = pill_metrics.horizontalAdvance(tail) + 22
+        # +6px slack: metrics at fractional DPR can round wider at paint time.
+        pill_width = pill_metrics.horizontalAdvance(tail) + 28
         pill_height = pill_metrics.height() + 8
         if head_width + 14 + pill_width <= width:
             pill = QRectF(head_width + 14, (head_metrics.height() - pill_height) / 2 + 1, pill_width, pill_height)
@@ -173,8 +174,10 @@ class CompletionTitle(QLabel):
             painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
             painter.setFont(self.pill_font())
             painter.setPen(QColor(color))
-            painter.drawText(pill.adjusted(11, 0, -11, 0), Qt.AlignmentFlag.AlignCenter,
-                             QFontMetrics(self.pill_font()).elidedText(tail, Qt.TextElideMode.ElideRight, int(pill.width()) - 22))
+            metrics = QFontMetrics(self.pill_font())
+            room = int(pill.width()) - 22
+            text = tail if metrics.horizontalAdvance(tail) <= room + 4 else metrics.elidedText(tail, Qt.TextElideMode.ElideRight, room)
+            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
         painter.end()
 
 

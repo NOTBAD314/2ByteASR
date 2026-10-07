@@ -122,7 +122,7 @@ def inner(output: Path):
     from twobyteasr.blank_project_audit import install_offline_guards
     install_offline_guards()
     from PySide6.QtCore import QObject, QTimer, Qt
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QWidget
     import moss_firered_pipeline
     import subtitle_core
     from twobyteasr import ui
@@ -146,10 +146,30 @@ def inner(output: Path):
     def write():
         (output / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), 'utf8')
 
+    def min_heights(widget, depth=0, limit=3):
+        """Children whose minimum height drives the page minimum (diagnostic)."""
+        rows = []
+        for child in widget.findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly):
+            if not child.isVisible():
+                continue
+            hint = child.minimumSizeHint()
+            rows.append(dict(cls=type(child).__name__, name=child.objectName(), min_h=hint.height(),
+                             min_w=hint.width(), h=child.height()))
+            if depth < limit and hint.height() > 300:
+                rows[-1]['children'] = min_heights(child, depth + 1, limit)
+        return sorted(rows, key=lambda row: -row['min_h'])[:4]
+
     def shot(name, widget=None):
         from twobyteasr.blank_project_audit import _capture
         widget = widget or window
         QApplication.processEvents()
+        if widget is window:
+            page = window.pages.currentWidget()
+            result.setdefault('geometry', []).append(dict(
+                name=name, window=[window.width(), window.height()],
+                window_min_hint=[window.minimumSizeHint().width(), window.minimumSizeHint().height()],
+                page=type(page).__name__, page_min_hint=[page.minimumSizeHint().width(), page.minimumSizeHint().height()],
+                drivers=min_heights(page)))
         target = output / 'shots' / f"{name}.png"
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
