@@ -44,6 +44,9 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- R2 八组真实运行已完成并封存；组合manifest `52d398140114064a33610cad602b994bc606408c0df8ae99436ef9a8e58b18de`引用前4 r4、后4全新r6。严格识别170 PASS/2 FAIL/8人工声学未执行，FAIL为host-B/C alternate分支完全未执行主播筛选，无末端回补；host A155/B141/C140的数量不用于准确率。hostC第二次原生会话与all C157不同，缺实际筛选回执，不能归因于过滤成功。r5错误更换实际素材路径导致缓存键不同/冷运行已严格停止own43356树，日志/锁/partial保留；r6保留同一已验证正式音频路径，各新输出/job，MOSS缓存0。cached-A最终163与冷A同摘要；cached-C纯封存v2确认小版0/MOSS0、FireRed1/Qwen1当前job，derived signature含瞬态FireRed PID引起派生cache抖动仅记性能限制，不冒称整个pipeline0GPU。
+- R2 真取消均通过：Diari MODEL_LOADED后、小版MODEL_LOADED后、首个confirmed native chunk后，current新进程退出/readers停止/无残留。7B仅一次加载前正式资源guard，显存总量不足，load0/gen0/inference NOT_EXECUTED，正式ready BLOCKED；不降小版、不重试推理。8组1223cue匿名听审材料已生成，真人identity/文字judgement均空、PENDING_HUMAN。
+- R2 正常冻结Studio140前置门通过后，2.117s/60fps成片尾帧检查FAIL：实际Python/decoder128采样、FFV1/final命令原-t2.117、成片127。编辑、保存重开、分轨字幕、原木刻三档缩放原件SHA保持已有证据；取消/最终decoded frame因早停未执行，不能把R2 Studio整体改PASS。两个产品阻塞在独立W准备最小提案，主任务集成全新R3固定输入，禁止修改已冻结R2或覆盖历史交付。原生字幕结构/用户工程/音频时钟及AI功能保留。
 - R2 独立正式环境与基础对照实际完成：四角色底层解释器/标准库/sys.path 均在本轮 private profile；main 3.10.19，其余 3.12.13。source-A 与 frozen-A 各自新 job 冷运行 MOSS 1/1/1、135 原段、8 原生 feature 块、EOS3197、最终163 cue，正文摘要相同 `0e1203d…abe18`。frozen-B 复用同一封存 MOSS 主稿，MOSS 0/0/0、空当前 PID；真实 Diari105分析影响归属，最终141 cue，三批正文边界保守保留进入待审，旧 batch3 FAIL 已在新输入消除。frozen-C 实际小版 checkpoint/code 固定版本、一次77块原生连续会话与尾部收口，MOSS0、最终157 cue；原生目前均 Speaker0，不签说话人声学质量。全部为 degraded_success，不以数量比较准确率。
 - extra cached-C 实际队列成功、Vibe 主稿缓存命中且本轮小版/MOSS均0；旧审计误把本轮新 FireRed/Qwen辅助 PID 算历史 PID，原 FAIL 保留，独立 v2 审计按模型与当前 job 收口中。FireRed/Qwen实际调用不得写成0。
 - 权限切换/主动 turn interruption 中断剩余 cached-A 控制器，本轮 live CIM 两次确认无剩余 Python/EXE；r4 原 partial run/lock 原样保留。新增独立 QA r5，仅逐 SHA复制 A/B/C 已封存 cache seed 与原回执，保存 recovery-preparation.json；剩余四项以新 job 串行执行，不原地覆盖失败或改固定输入。
@@ -68,6 +71,8 @@
 - 外置木刻原型自身Node/CDP/Chrome/FFmpeg实际重渲染126帧/60fps/透明MOV通过，所有126PNG与原canonical逐SHA一致，影片同SHA e7233979…d7245。这是本次实际复现结果，保留先前独立浏览器重复125/126一致的微差原值，不泛称全部渲染永久逐字节确定性。仅本轮自有bootstrap-source可恢复改名隔离，原用户素材/环境未动；正式识别环境下一步验证不依赖其安装来源路径。
 
 ## Blockers
+R3预冻结：独立W提案逐文件进入SHA核验后集成，仅moss_firered_pipeline.py与四视频模块、两项新测试为本次增量，保留共享进入dirty。HOST11门通过；frame-clock18门通过；实际CPU四案例、专设尾帧与原音频区间通过，回执`tmp/unified-candidate-20261007/workspaces/non-remotion-proof/prototype/export-frame-count-r3/cpu-actual-r1/result.json` SHA c99c5b91697196053c0f77ab239488b0c5be864a44ef7665b3d0c995c3b523fb。隔离原生11门/高级5门通过。错误未隔离测试调用的3个沙箱目录拒绝原输出保留，未向用户日志目录授权写入。仍待全新固定build-r3、same-input八项识别、新job缓存/CIM、正常EXE编辑/合成/128帧导出/取消/工坊/完成页、最终材料审计；固定R2的真实三项FAIL不改判。公开许可与声学/Mac未执行边界继续保持。
+
 已主集成最小grouping修订及正式optional bootstrap修订：逐文件baseline SHA核对，保留进入dirty。12项重叠/缓存、15项Qwen/人数/context及19项可选模型工程回归分别PASS（范围不累加）；managed边界11门PASS含真实PS5/7子进程。失败缓存CPU14批复放成功、3/7/11批保留完整源句并warning，最终匿名标签显示去碰撞局限仍明确。修订的正式PS准备正在私有profile执行，Diari107包及本地pyannote实际安装已完成，Vibe继续；不把安装当推理成功。之后全新build-r2冻结，再执行同配置完整矩阵。
 
 冻结B r3真实Diari身份分析后，本地断句批次3/14触发“未保持来源正文”并终态FAIL，未保存工程；不得按模型已返回或进入基线也失败豁免。另live CIM发现optional venv基础home指向系统Python312，不能签脱离开发机通过。固定build-r1及失败记录保留，正在独立子任务工作区修订正文保护及正式managed解释器准备；主统一集成到全新build-r2输入，不能修改已冻结r1或拼二进制。新私有optional venv已创建，基础Python为本轮正式managed3.12.13，锁及模型版本不变，推理继续前完成准备核验。
