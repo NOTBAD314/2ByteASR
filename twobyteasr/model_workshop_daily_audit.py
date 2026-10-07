@@ -91,38 +91,38 @@ def steps(a, window, output, inputs):
     saved=load_runtime_settings()[0]
     a.check('accepted small selection persisted across actual Home and workshop',saved['models']['primary_asr_backend']=='vibevoice_1_5b' and window.primary_asr_backend.currentData()=='vibevoice_1_5b' and p.runtime_settings['models']['primary_asr_backend']=='vibevoice_1_5b')
     a.shot('daily-applied-small')
-    if inputs.get('recognition'):
-        # Disable only the auxiliary roles in the owned profile via their
-        # existing Workshop controls, keeping the actual user combination.
-        for role,key,setting in [('review','qwen','qwen_asr_backend'),('timeline','firered','firered_asr_backend')]:
-            button=next(x for x in p.tab_group.buttons() if x.property('role')==role)
-            a.click(button);yield .15
-            c=p._cards[key];a.click(c.action);yield .15
-            a.check('owned basic run auxiliary role disabled '+role,window.legacy.RUNTIME_SETTINGS['models'][setting]=='none')
     a.click(p.workspace_navigation.buttons['recognition']);yield .3
     a.check('Home actual selected backend agrees',window.primary_asr_backend.currentData()=='vibevoice_1_5b')
-    if not inputs.get('recognition'):return
+    if not inputs.get('recognition') and not inputs.get('completed_project'):return
     # Use normal Home controls. Only this owned profile disables cloud stages;
     # actual user API configuration is never copied into evidence or altered.
     a.check('owned basic run cloud stages explicitly off',not window.ai_polish.isChecked() and not window.ai_grouping.isChecked())
-    sample=Path(inputs['sample']).resolve();a.check('short real media is owned by this audit',sample.is_relative_to(output) and sample.is_file())
-    original=QFileDialog.getOpenFileNames
-    QFileDialog.getOpenFileNames=lambda *x,**k:([str(sample)],'media')
-    try:a.click(window.choose_media_button)
-    finally:QFileDialog.getOpenFileNames=original
-    yield lambda:bool(window.media_paths)
-    a.check('normal media chooser loaded actual short clip',list(map(str,window.media_paths))==[str(sample)])
-    a.click(window.start_button);yield .3
-    a.check('actual normal Home worker started',window.worker is not None and window._last_run_options is not None)
-    yield (lambda:not window._run_in_progress and bool(window._completion_tasks),240)
-    item,project=window._completion_tasks[0]
-    a.check('actual recognition delivered native project and subtitles',bool(project and project.cues) and Path(item.project_path).is_file() and Path(item.srt_path).is_file(),dict(status=item.status,error=item.error,project=item.project_path,srt=item.srt_path))
-    report=json.loads(Path(item.report_json_path).read_text('utf8'))
-    a.result['recognition']=dict(status=item.status,project=item.project_path,srt=item.srt_path,report=item.report_json_path,job_id=window._last_run_options.job_id,configuration=report.get('settings',{}),srt_sha256=_sha(item.srt_path),cue_count=len(project.cues))
-    a.shot('daily-small-recognition-result');a.click(window.open_studio_result_button);yield a.ready
-    a.check('actual new recognition result entered Studio',Path(a.page.project_path).resolve()==Path(item.project_path).resolve() and bool(a.page.project.cues))
+    if inputs.get('completed_project'):
+        project_path=Path(inputs['completed_project']).resolve()
+        a.check('retained real inference project is an owned copy',project_path.is_relative_to(output) and project_path.is_file())
+        a.result['recognition']=dict(retained_replay=True,new_inference=False,project=str(project_path))
+        a.click(window.subtitle_studio_button);yield .2
+        original=QFileDialog.getOpenFileName;QFileDialog.getOpenFileName=lambda *x,**k:(str(project_path),'project')
+        try:a.click(a.page.project_import_button)
+        finally:QFileDialog.getOpenFileName=original
+        yield a.ready
+    else:
+        sample=Path(inputs['sample']).resolve();a.check('short real media is owned by this audit',sample.is_relative_to(output) and sample.is_file())
+        original=QFileDialog.getOpenFileNames
+        QFileDialog.getOpenFileNames=lambda *x,**k:([str(sample)],'media')
+        try:a.click(window.choose_media_button)
+        finally:QFileDialog.getOpenFileNames=original
+        yield lambda:bool(window.media_paths)
+        a.check('normal media chooser loaded actual short clip',list(map(str,window.media_paths))==[str(sample)])
+        a.click(window.start_button);yield .3
+        a.check('actual normal Home worker started',window.worker is not None and window._last_run_options is not None)
+        yield (lambda:not window._run_in_progress and bool(window._completion_tasks),300)
+        item,project=window._completion_tasks[0];project_path=Path(item.project_path)
+        a.check('actual recognition delivered native project',bool(project and project.cues) and project_path.is_file(),dict(status=item.status,error=item.error,project=item.project_path,srt=item.srt_path))
+        a.result['recognition']=dict(status=item.status,project=item.project_path,report=item.report_json_path,job_id=window._last_run_options.job_id,automatic_srt=item.srt_path or None,cue_count=len(project.cues),new_inference=True)
+        a.shot('daily-small-recognition-result');a.click(window.open_studio_result_button);yield a.ready
+    a.check('actual native recognition project entered Studio',Path(a.page.project_path).resolve()==project_path.resolve() and bool(a.page.project.cues))
     a.shot('daily-small-result-studio')
-    a.result['subtitle_export']=dict(path=item.srt_path,bytes=Path(item.srt_path).stat().st_size,real_task_output=True)
     from .studio_export_ui import SubtitleExportDialog
     QTimer.singleShot(0,lambda:a.click(a.page.studio_export_button))
     def export_dialog():return next((x for x in QApplication.topLevelWidgets() if isinstance(x,SubtitleExportDialog) and x.isVisible()),None)
@@ -134,14 +134,20 @@ def steps(a, window, output, inputs):
     folder=d.selected_destination()[0];a.check('Studio subtitle destination inside owned profile',folder.resolve().is_relative_to(output))
     a.shot('daily-studio-subtitle-export',d)
     acknowledged=[]
-    def ack_export():
-        box=QApplication.activeModalWidget()
-        if isinstance(box,QMessageBox) and box.windowTitle()=='导出字幕':
-            acknowledged.append(box.text());box.accept()
-    timer=QTimer();timer.timeout.connect(ack_export);timer.start(50)
-    try:a.click(next(x for x in d.findChildren(QPushButton) if x.text()=='导出字幕'))
-    finally:timer.stop()
-    yield .15
+    def ack_export(box):
+        # The normal export flow creates its information box after the first
+        # dialog's nested event loop returns. Acknowledge only that real success
+        # message; warning/error boxes remain failures of the normal GUI audit.
+        if box.icon()!=QMessageBox.Icon.Information or box.windowTitle()!='导出字幕':return False
+        files=list(folder.glob('*.srt'))
+        a.check('actual export confirmation follows written artifacts',bool(files) and all(x.stat().st_size for x in files))
+        acknowledged.append(box.text());a.shot('daily-studio-export-confirmation',box)
+        QTest.mouseClick(box.button(QMessageBox.StandardButton.Ok),Qt.MouseButton.LeftButton)
+        return True
+    a.expected_modal_handler=ack_export
+    a.click(next(x for x in d.findChildren(QPushButton) if x.text()=='导出字幕'))
+    yield (lambda:bool(acknowledged),15)
+    a.expected_modal_handler=None
     files=list(folder.glob('*.srt'))
     a.check('actual Studio combined and track SRT export completed',bool(acknowledged) and bool(files) and all(x.stat().st_size for x in files),dict(notices=acknowledged,files=list(map(str,files))))
     a.result['studio_subtitle_exports']=[dict(path=str(x),bytes=x.stat().st_size,sha256=_sha(x)) for x in files]

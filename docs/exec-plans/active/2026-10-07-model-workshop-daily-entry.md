@@ -15,7 +15,7 @@
 - 新BuildID/固定源/入口与截图、实测/未执行、恢复方式交付，PROJECT_STATE/架构/计划更新与自有里程碑提交。
 
 ## Current state
-进入HEAD3f5f3c05，共享dirty保留。R3固定运行源17e367…f680/1389、EXE917a398c…16bbe，日常仍旧dist；新授权允许本机完整日常更新。正在查真实入口和运行实例。
+进入HEAD3f5f3c05，共享dirty保留。R3固定运行源17e367…f680/1389、EXE917a398c…16bbe保留。日常根launcher实际已提升完整R1程序；R1实际窗口54门后因审计器旧Qwen别名失败、未开始模型任务，不签最终完成。原旧日常只保留一份可恢复目录；已修审计器并准备全新固定R2，禁止改写固定R1。
 
 ## Tasks
 - [x] 保全进入范围，核验R3/日常/shortcut/runtime/运行实例。
@@ -46,3 +46,7 @@ R3当前ModelCard里新模型有独立special case重排，通栏version/license
 
 - 正常quick_start源码UI 56门/8.359s/自然退出0/provider0，实际截图直接查看卡片/版本/技术字段。首轮审计容器直父假设FAIL、次轮技术面板topLevel假设超时均归审计器失误；实际改为既有action_controls祖先及ModalHost内容，原失败不覆盖，不当产品绿证据。自有改动patch按进入文件基线生成，未将1492行共享HEAD差异算成本轮。
 - 固定构建边界开始；后续不修改固定source-stage输入。日常提升待build及完整backup确认。
+- R1真实构建/全目录部署：源60ec0c…5098/1391、17153输入不变，EXEc13931…87f；根launcher/两shortcut原指向不变。旧程序17422文件逐SHA后同盘移动为releases/local-model-workshop-daily-20261007/previous-daily/2ByteASR，未复制权重、未强杀实例。R1正常根入口UI前54门通过，Qwen旧key仅属审计器失败，原失败保留。
+- 短素材源码正常Home实际1.5B任务job1e3267d7…、worker50036、稳定受管3.12.13/固定权重revision，单原生流5块/session_complete/尾空块，3cue保存工程，MOSS未观察调用；degraded_success不签声学质量。自动SRT假设审计FAIL原件保留：Home工程交付有效，Studio才执行显式导出。
+- 保留真实识别工程的正常Studio回放：source-export-r2 68门/exit0/实际确认窗/3份SRT通过；明确new_inference=false，不冒称又跑推理。前source-export异步确认窗harness失败原件保留。修正只等待真实成功Information框，错误框仍失败。
+- R2构建边界：本次只修审计器，产品UI/data沿已验SHA不再变化；全新固定输入包含正常Home→Studio→显式字幕导出和根launcher实际GUI退出追踪。下一步R2真实日常入口重新短识别与重启，不以源码回放替代日常验收。

@@ -86,7 +86,9 @@ def start(window, output):
             try:
                 modal=QApplication.activeModalWidget()
                 if isinstance(modal,QMessageBox):
-                    raise RuntimeError('Unexpected modal: '+modal.text()+' '+modal.informativeText())
+                    handler=getattr(self,'expected_modal_handler',None)
+                    if handler is None or not handler(modal):
+                        raise RuntimeError('Unexpected modal: '+modal.text()+' '+modal.informativeText())
                 now=time.monotonic()
                 if callable(self.waiting):
                     if not self.waiting():
