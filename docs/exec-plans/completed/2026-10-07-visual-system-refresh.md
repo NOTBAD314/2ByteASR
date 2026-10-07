@@ -26,7 +26,7 @@
 - [x] 进度页、完成页、Studio 样板 + 截图迭代。
 - [x] 其余页面/弹窗统一；五主题核对。
 - [x] 多尺寸/缩放/语言/状态验证；定向回归。
-- [ ] 构建、日常入口替换与核验；文档与归档。
+- [x] 构建、日常入口替换与核验；文档与归档。
 
 ## Findings
 - grape 主题所有层级与状态色同为紫/粉：warning=#dab8c9、focus=#e8b8cf、success=#aec5ab，状态与品牌无法区分。
@@ -55,8 +55,9 @@
 - 2026-10-07 M6（用户：完成页下方太空、任务动态字小、继续编辑下方空洞、配色失去紫色特色且各主题都蓝绿紫）：每主题独立伴色色卡（grape 日落色等）；完成页在操作区下方新增只读“字幕预览”（选中任务工程的前 8 条真实 cue：时间、说话人色胶囊、文本；从 Studio 返回时按文件 mtime 重读）；任务动态 15px、阶段事实 13/14px、实时输出与日志 13px；工程库最近编辑卡文字垂直居中并显示真实“上次编辑”时间；grape 说话人兜底色改日落色系。真实窗口 iter-34（自然 175%）、iter-35（四主题）。UI 定向 33 文件失败项与入口基线一致。
 - 2026-10-08 M6b（用户：深紫主题黄色过于醒目、与主题不搭；三方案要醒目但不能喧宾夺主）：暗色主题身份色改低彩度灰调（grape 灰紫罗兰/灰杏/藕粉，去掉黄色），新增 `role_wash`（暗色 8%/13%/32%，warm 保持 12%/18%/50%），首页三卡与完成页三主操作共用；grape 时间轴说话人兜底色同步降彩度。真实窗口 iter-36（自然 175%）、iter-37（plum/lavender/slate）。
 
-## 剩余（未完成）
-- [ ] 冻结构建：`scripts/build_release.py --output tmp/visual-refresh-20261007/build-r1 --channel local-visual-refresh-20261007`（构建期间不改源码）。
-- [ ] 日常接入：确认无 2ByteASR 进程→原 dist/2ByteASR 同盘移入 releases/local-visual-refresh-20261007/previous-daily→payload 移入 dist；写 deployment.json 与 restore 脚本（参照上一轮）。
-- [ ] 冻结版验证：计划把 visual_tour 内部逻辑移为 opt-in `visual-tour` 验收场景（studio_acceptance_audit 分派），从根启动器在隔离 profile/私有桌面截图。
-- [ ] PROJECT_STATE / studio.md / VERIFICATION 更新（草稿 tmp/visual-refresh-20261007/docs-draft.md），plan 移入 completed。
+- 2026-10-08 交付：build-r4（git 5205f26f / Source c3d90d0b…/1394 / EXE 9d5abde0…a31e）构建目录隔离冒烟 4 次 exit0 → 确认无实例后同盘移动原 dist（EXE a8c59497…）到 `releases/local-visual-refresh-20261007/previous-daily` 并写逐文件 SHA 清单、`deployment.json`、`restore-daily.ps1`（仅查看模式已运行）→ 根入口隔离 4 次 exit0 → 无覆盖真实用户配置启动一次 exit0。build-r1（中止）、r2、r3 为中途版本，未部署，留在 tmp。
+- 文档：PROJECT_STATE 顶部条目、studio.md 语义视觉体系节、VERIFICATION 视觉验证方法、KNOWN_ISSUES 保留边界、ADR0094、ARCHITECTURE UI 行。
+
+## 收尾
+- [x] 冻结构建、日常接入、根入口与真实配置启动核验。
+- [x] 文档与 plan 归档。
