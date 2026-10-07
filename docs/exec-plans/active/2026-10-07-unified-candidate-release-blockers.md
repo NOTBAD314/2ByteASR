@@ -44,6 +44,9 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- R3固定构建及完整交付已完成：git152e712/dirty，2026-10-07T05:31:13Z；Source17e367…f680/1389，完整输入17149，EXE917a398c…16bbe；BuildTruth1372/588/7/8 errors0，配对SourceZIP4ca08d2d…3b48a/native增补4ab39bef…b3d5e均逐SHA闭合。六棵旧产物树及封存文件保持，进入基线非本轮2729项保持；纠正明确本轮Qwen文件归属清单的root路径，不把共享dirty归为本轮。
+- R3独立环境/检查点正式准备及逐文件副本核验完成，runtime1389源码合同与完整17149构建输入分开。实际第一组source-A新job056d42036a834b9d8cf5050ebe9e7ad7 driver exit0、degraded_success、冷MOSS1/1/1及当前worker退出核验通过；新LIVE采集器未捕获真实native子进程，控制器BLOCKED，后续8组和补充取消队列立即停止。原失败证据保留，不能追补旧PID或冒称全矩阵已执行；在独立W修订采集核验工具，再由ROOT全新QA实际重跑。
+- R3最终只读许可/环境审计实际完成：19 Remotion包源码ZIP/onedir逐SHA一致、31native、canonical1238成员及25Rust/93crate/386展开、1067proof文件/297runtime及四角色底层环境核验；receipt7aa08ecc…1e7c3。只签实物配对/环境身份，公开BLOCKED，特殊豁免REJECTED、准确材料/额外组合权利分别NOT_PROVIDED_UNRESOLVED。R2产品FAIL与R3GUI未执行分别保留。
 - R2 八组真实运行已完成并封存；组合manifest `52d398140114064a33610cad602b994bc606408c0df8ae99436ef9a8e58b18de`引用前4 r4、后4全新r6。严格识别170 PASS/2 FAIL/8人工声学未执行，FAIL为host-B/C alternate分支完全未执行主播筛选，无末端回补；host A155/B141/C140的数量不用于准确率。hostC第二次原生会话与all C157不同，缺实际筛选回执，不能归因于过滤成功。r5错误更换实际素材路径导致缓存键不同/冷运行已严格停止own43356树，日志/锁/partial保留；r6保留同一已验证正式音频路径，各新输出/job，MOSS缓存0。cached-A最终163与冷A同摘要；cached-C纯封存v2确认小版0/MOSS0、FireRed1/Qwen1当前job，derived signature含瞬态FireRed PID引起派生cache抖动仅记性能限制，不冒称整个pipeline0GPU。
 - R2 真取消均通过：Diari MODEL_LOADED后、小版MODEL_LOADED后、首个confirmed native chunk后，current新进程退出/readers停止/无残留。7B仅一次加载前正式资源guard，显存总量不足，load0/gen0/inference NOT_EXECUTED，正式ready BLOCKED；不降小版、不重试推理。8组1223cue匿名听审材料已生成，真人identity/文字judgement均空、PENDING_HUMAN。
 - R2 正常冻结Studio140前置门通过后，2.117s/60fps成片尾帧检查FAIL：实际Python/decoder128采样、FFV1/final命令原-t2.117、成片127。编辑、保存重开、分轨字幕、原木刻三档缩放原件SHA保持已有证据；取消/最终decoded frame因早停未执行，不能把R2 Studio整体改PASS。两个产品阻塞在独立W准备最小提案，主任务集成全新R3固定输入，禁止修改已冻结R2或覆盖历史交付。原生字幕结构/用户工程/音频时钟及AI功能保留。
