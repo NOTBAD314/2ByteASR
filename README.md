@@ -15,6 +15,9 @@
 
 </div>
 
+**2026-10-07 本机日常入口已更新。** 原入口 `C:\Users\12\Desktop\2ByteASR\2ByteASR.exe` 及两条开始菜单快捷方式实际启动完整新 `dist/2ByteASR`；已接入 R3 集成成果与统一模型卡片、动作后版本选择及技术资料修正。Build ID `P9A-R7 2026-10-07 08:16:08 UTC git b77d1dd+`，运行源 `66a4d920…e84db`/1391。真实日常 1.5B 短识别→Studio→SRT、配置联动与退出重启已验；原 MOSS/FireRed/Qwen 组合及用户设置保留，DiariZen未自动开启。7B仍资源阻塞、推理未验证，公开发行许可未放行。[准确身份、实际截图、分项状态和旧版恢复](releases/local-model-workshop-daily-20261007/README.zh-CN.md)。这次已替换本机日常程序，旧独立候选记录中的“未替换日常”仅描述各自历史轮次。
+
+
 ---
 
 ## ✨ 特性

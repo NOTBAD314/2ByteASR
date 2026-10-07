@@ -1,5 +1,16 @@
 # 项目当前状态（唯一事实源）
 
+**2026-10-07 本机日常模型工坊更新完成。** 日常根入口 `C:\Users\12\Desktop\2ByteASR\2ByteASR.exe` / 原两shortcut→实际 `dist/2ByteASR/2ByteASR.exe` 已完整替换；不再只交付独立候选。[本机交付与恢复](../releases/local-model-workshop-daily-20261007/README.zh-CN.md)。Build ID `P9A-R7 2026-10-07 08:16:08 UTC git b77d1dd+`，git b77d1ddd6330c86e08377ce1645ccb5b11cc8924/dirty、Source `66a4d92022235499afd3a80e6fe14f52e7411ecca112f47505cce8bc960e84db`/1391、EXE `a8c59497ebb7cd86f2d0b630769f48bfc85301b39cc5de2811241a5bce464a43`。固定完整17153输入构建后SHA不变，固定源码同盘移到交付source-fixed后指纹不变；BuildTruth1374raw/590compiled/7inputs/8assets errors0。原旧日常17422文件单份完整backup、根launcher和两shortcut及R3 EXE/GPL声明保持。
+
+Vibe/Diari直接共用既有ModelCard布局，无常驻版本下拉、许可横条或通栏按钮，无新模型假评分。Vibe一张家族卡，动作后570×500主题弹窗；取消不写配置、下载不切换、每版真实路径/就绪/卸载独立。技术说明映射真实developer/参数版本/10语言/来源和分层许可，空章隐藏，DiariNC/首次同意/About/第三方原文保留。新UI17、资料17、optional19、既有工坊17、存储独立卸载入口1项定向通过；既有技术自动测试40过4失败保留，不签全仓库回归。
+
+正常原根冻结main72门/140.078s：launcher37008→GUI35444/job e816790e855d464ebb06c7770ddba66d，真实1.5B44604、稳定受管Python3.12.13、冻结workers脚本、固定revision4262…0853，单流5确认块含尾空块/session_complete；Fire37228/Qwen43852实际本轮，未观察MOSS主稿worker/call。12.01s输入保存3cue工程，Studio显式导出综合/S00两份SRT，各192B，文字及时间回读完全等当前工程；degraded_success，字级时间/文本/匿名身份待人工，不签声学质量。正常退出0后原根重启94540→GUI92628，50门/6.75s/exit0，1.5B选择与Home/工坊/组合/详情持久一致，重启无新推理。Diari独立开关保留主稿边界。实际用户无hook原根启动2112/exit0，MOSS+local Fire/Qwen及Qt主题/快捷键和识别settings SHA保留，Diari仍off/GUI许可回执未替用户创建；bootstrap仅更新程序/资源发现字段指向稳定日常目录，用户模型/工程/存储选择不变。42固定模型成员SHA后hardlink，物理权重复制0；稳定optional环境正式准备，main/MOSS旧有效环境保留。
+
+7B文件/环境完成，正式一次资源guard BLOCKED，load/infer未执行，无静默换版或重试；声学真值、Mac、真实删除/重下权重、全仓库回归未执行。Remotion豁免拒绝、精确native材料和组合权利开放，AI功能保留；本轮不公开发行、不push、不改旧Setup/候选/A/B/C及GPL历史分界。R1/源码阶段harness字段、自动SRT假设和异步确认窗失败原件保留，不用于最终签收。单独外部正常用户检查误找50px辅助窗，精确主窗/准确自有PID正常关闭后再验通过，未强杀。
+
+下列 R3 及更早“日常未替换”文字均是原轮次历史记录；最新本机入口以本节为准，公开发行状态仍分别记录。
+
+
 **2026-10-07 统一集成候选 R3：本轮工程实测完成，公开发行仍阻塞。** 唯一入口为 [R3 EXE](../releases/local-unified-candidate-20261007-r3/2ByteASR/2ByteASR.exe)，[交付与分项状态](../releases/local-unified-candidate-20261007-r3/README.zh-CN.md)。Build ID `P9A-R7 2026-10-07 05:31:13 UTC git 152e712+`；运行源 `17e3672b19370dd346a4e53344695805bd4cf2b0df654cfea14639501338f680`/1389，完整固定输入17149，EXE `917a398ce4b2a0e3a00fa7cecf2b717c4fd6739a857688e66f7410e76e216bbe`。源码ZIP4ca08d2d…3b48a/canonical材料4ab39bef…b3d5e实物配对；27共享实际源码差异、A独有运行源0、MOSS AST/worker字节核对，显式本轮50路径和范围外2729项保留。没有用全部共享dirty充当本轮修改，未拼接二进制，未改日常、旧Setup、旧候选/封存材料或GPL历史分界。
 
 同一223.296秒/SHA2bffbbbb…2367音频、all_dialogue、FireRed/Qwen本地开、云校对/AI断句关：源码A/冻结A各冷MOSS1/1/1、完整单上下文/8原生内部特征块/135原段、163cue且正文摘要0e1203d…abe18一致；B同一MOSS主稿缓存0/0/0，真实Diari105区间影响归属、141cue；C真实1.5B一次77原生连续块及尾部flush、MOSS0、133cue。随后host A155/B141/C131单列，B实际筛选135→135/匿名UNCONFIRMED保守全保留；C另一次原生会话筛选131→129，不能把133/131差归因准确率或全归因筛选。缓存A163/C133，主模型本轮调用0/空当前PID，辅助FireRed/Qwen按真实调用记录。全部degraded_success，封存工程审计219 PASS/0 FAIL/8声学身份NOT_EXECUTED；9组1323cue匿名听审human栏空。Vibe旧新65原生块文字差异，随机声学采样路径存在、未留RNG不能唯一归因；当前native Speaker0不证明声学分离正确。

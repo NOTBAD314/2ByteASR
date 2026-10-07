@@ -1,5 +1,16 @@
 # 验证方法与测试约定
 
+## 2026-10-07 本机日常工坊定向验收
+
+最新源66a4d9…84db/1391、实际dist EXEa8c594…64a43/Buildb77d1dd+，根launcher及两shortcut原SHA。固定17153项逐SHA无变化；同固定source脚本BuildTruth1374raw/590compiled/7inputs/8assets errors0。正常原根启动C#早退出0不代表GUI成功，外层回执同时跟踪实际QtGUI PID、正常退出与aboutToQuit。main37008→35444/job e816790e，72门/exit0；restart94540→92628，50门/exit0/无模型worker。真实无hook用户配置另2112正常主窗关闭0，原组合/settings/Qt主题键保留；runtime_paths只同步3类新程序定位字段，不假称字节全未改。
+
+新guarded workshop-daily仅接受cwd或launcher invoker cwd/tmp下owned project/profile；QSettings转INI到owned路径，不用TEST_ROOT过滤正式稳定外部env/model。正常Home点击实际choose/start，12.01s真实1.5B worker44604/冻结bundle workers/稳定3.12.13/固定权重；单流5块/尾空块完整，MOSS无观察调用，实际Fire37228/Qwen43852。3cue工程→真实Studio→显式SRT按钮、真实成功框、两文件回读字和时间匹配。degraded不是声学PASS。Studio准备层过渡帧不当作编辑页像素证据。首次Information框在初始dialog.exec退栈后才创建，审计器仅对已写产物的指定成功框允许确认，Warning仍FAIL。
+
+源码及冻结实际截图查看三宽度共享ModelCard、两版紧凑弹窗、技术字段；取消不写任何runtime/UI配置，下载不换主稿，独立7B卸载存储管理入口定向测试，无真实删除/重下。新UI17/资料17/optional19/原工坊17/独立存储入口1分别通过；既有technical40过4失败保留，不以before-source也FAIL免除影响、不签全仓库。7B正式一次预加载资源BLOCKED/load0/infer未执行；Mac/真值/公开许可未验。失败原件与外部driver辅助窗误定位保留，后者精确owned PID/实际主窗WM_CLOSE自然退出，不强杀。
+
+交付52小证据文件约6.4MB，不含private profile/凭据/weights/原视频；原绝对指针不改，main PNG重启前迁入main-images，并由INDEX与图片SHA精确映射，不能把重启图覆盖计作原main图。固定输入后来移动source-fixed保持指纹；最新[交付](../releases/local-model-workshop-daily-20261007/README.zh-CN.md)。
+
+
 ## 2026-10-07 R3 最终执行证据
 
 最终固定R3源17e367…f680/1389、EXE917a39…16bbe。独立正式PROFILE四角色底层Python/标准库均在本轮边界。新QA recognition-unified-final-r3-v3九组当前job/LIVE/封存/自然退出核验完成：219 PASS、0 FAIL、8人工质量NOT_EXECUTED；另存9组1323cue匿名听审，空human栏。MOSS冷1/1/1、cache0/0/0；Vibe真77块连续会话、尾flush/MOSS0，cachedC仅主模型0，FireRed/Qwen辅助调用按实际记录。

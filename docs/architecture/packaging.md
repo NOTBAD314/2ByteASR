@@ -1,5 +1,16 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-07 模型工坊本机日常接入
+
+原根C#launcher和两条StartMenu shortcut不变，日常实际dist/2ByteASR完整树由固定R2提升；原旧树单份同盘移动到releases/local-model-workshop-daily-20261007/previous-daily/2ByteASR，不合并旧DLL/worker/resources、不复制权重/cache。BuildID P9A-R7 2026-10-07 08:16:08 UTC gitb77d1dd+，Source66a4d9…84db/1391，固定source-fixed与17153项manifest配对，BuildTruth1374raw/590compiled/7inputs/8assets errors0。后续README/验收材料在交付外层，固定输入内保留当时状态。恢复脚本默认read-only，显式-Restore且无GUI时两次原生Move-Item，失败还原新程序，不触用户配置或模型。
+
+ModelCard直接共用旧MOSS/FireRed组件；Vibe仅单家族key，ModelVersionDialog动作期间选择1.5B/7B，取消不写配置，下载不改主稿，安装/权重/检查/卸载/实际backend各用variant key。技术资料由optional_model_details映射现有technical profile，版本条件和分层许可列入技术页，无虚构性能条、空章或新反复许可弹窗。Diari独立speaker_source，与主稿相互独立，首次权重许可确认原机制继续。
+
+optional Runtime通过正式pinned uv0.11.7/受管Python3.12.13和hash锁准备在LOCALAPPDATA/2ByteASR/runtimes/vibevoice或diarizen，保留既有有效main/MOSS注册；固定pyannote fork位于稳定Diari env/fixed-source。ROOT/models四optional目录42清单成员完整核SHA后逐文件hardlink，源临时目录清理不影响硬链接成员。冻结实际worker脚本位于日常bundle/workers，解释器/stdlib/weights不引用临时测试env、旧候选env或源码worker。7B权重完整与就绪BLOCKED分别记录，不能用小版receipt换7B状态。
+
+原根实际无hook用户启动使用原MOSS/local Fire/Qwen；bootstrap只将install_root/renderer_asset_root及发现列表同步到新稳定日常程序，用户models/project/storage选择保留。隔离profile同一原根的main72和restart50门与当前PID/job绑定，真实小版识别及Studio显式SRT回读通过；重启不算新推理。日常升级只为本机使用，原R3/Setup/封存许可不重写，Remotion和其他公开组合权利未清，不声称发行许可已解决。
+
+
 ## 2026-10-07 R3 最终交付与独立运行边界
 
 唯一新onedir入口releases/local-unified-candidate-20261007-r3/2ByteASR/2ByteASR.exe，BuildID P9A-R7 2026-10-07 05:31:13 UTC git152e712+；运行源17e367…f680/1389、完整输入17149，与同源源码ZIP4ca08…3b48a和canonical增补4ab39…b3d5e实物配对。构建输入开始后冻结不变，后续验收文档/证据在交付外层新增，不假称重新编入源码ZIP。50路径本轮显式差异和2729进入非本轮文件独立记录，未把全部共享dirty提交为本轮。
