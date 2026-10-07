@@ -31,7 +31,7 @@ def steps(a, window, output, inputs):
         if c is None and key=='firered_aed':c=p._cards.get('firered')
         a.check('actual shared ModelCard '+key,isinstance(c,ModelCard))
         a.check('no resident version/license controls '+key,not c.findChildren(QComboBox) and not any('可选模型许可' in x.text() for x in c.findChildren(QLabel)))
-        a.check('shared right action parent '+key,c.action.parentWidget() is c.action_host and c.uninstall.parentWidget() is c.action_host)
+        a.check('shared right action parent '+key,c.action_host.isAncestorOf(c.action) and c.action_host.isAncestorOf(c.uninstall) and c._row.indexOf(c.action_host)==p._cards['moss']._row.indexOf(p._cards['moss'].action_host))
         geometry.append(dict(key=key,height=c.height(),width=c.width(),actions=c.action_host.geometry().getRect(),margins=c._root.contentsMargins().left()))
     a.result['card_geometry']=geometry
     a.shot('daily-model-cards')
@@ -61,24 +61,24 @@ def steps(a, window, output, inputs):
         a.check('stable model path '+key,'/tmp/' not in str(model_path(key)).replace('\\','/').lower())
     a.check('small ready and large remains truthfully blocked',readiness('vibevoice_1_5b')=='installed' and readiness('vibevoice_7b') in ('load_failed','inference_pending'))
 
-    p._view_model('vibevoice');yield .15
+    a.click(p._cards['vibevoice']);yield .15
     QTimer.singleShot(0,lambda:a.click(p.detail_docs))
-    def tech():return next((x for x in QApplication.topLevelWidgets() if isinstance(x,ModelTechnicalDialog) and x.isVisible()),None)
+    def tech():return next((x for x in window.findChildren(ModelTechnicalDialog) if x.isVisible()),None)
     yield lambda:tech() is not None
     t=tech();text='\n'.join(x.text() for x in t.findChildren(QLabel))+'\n'+'\n'.join(x.toPlainText() for x in t.findChildren(QTextBrowser))
     a.check('technical info has developer and version license chapters','1.5B' in text and '7B' in text and '许可' in text and ('Microsoft' in text or '微软' in text))
-    a.shot('daily-vibevoice-technical',t);t.reject();yield .2
-    p._view_model('diarizen');yield .15
+    a.shot('daily-vibevoice-technical');a.click(next(x for x in t.findChildren(QPushButton) if x.text()=='关闭'));yield .2
+    a.click(p._cards['diarizen']);yield .15
     QTimer.singleShot(0,lambda:a.click(p.detail_docs));yield lambda:tech() is not None
     t=tech();text='\n'.join(x.text() for x in t.findChildren(QLabel))+'\n'+'\n'.join(x.toPlainText() for x in t.findChildren(QTextBrowser))
     a.check('Diari technical notice retains noncommercial restriction','非商用' in text or '非商业' in text or 'NonCommercial' in text)
-    a.shot('daily-diarizen-technical',t);t.reject();yield .2
+    a.shot('daily-diarizen-technical');a.click(next(x for x in t.findChildren(QPushButton) if x.text()=='关闭'));yield .2
 
     # The owned profile contains its prior confirmed research-use receipt.
     consent=_consent_path().resolve()
     a.check('Diari research consent belongs to owned profile',consent.is_relative_to(output) and consent.is_file())
     primary=window.legacy.RUNTIME_SETTINGS['models']['primary_asr_backend']
-    p._view_model('diarizen');yield .15;a.click(p._cards['diarizen'].action);yield .2
+    a.click(p._cards['diarizen']);yield .15;a.click(p._cards['diarizen'].action);yield .2
     a.check('Diari enabled independently of primary',window.legacy.RUNTIME_SETTINGS['models']['speaker_source']=='diarizen' and window.legacy.RUNTIME_SETTINGS['models']['primary_asr_backend']==primary)
     a.click(p._cards['diarizen'].action);yield .2
     a.check('Diari disabled without changing primary',window.legacy.RUNTIME_SETTINGS['models']['speaker_source']!='diarizen' and window.legacy.RUNTIME_SETTINGS['models']['primary_asr_backend']==primary)
@@ -91,15 +91,20 @@ def steps(a, window, output, inputs):
     saved=load_runtime_settings()[0]
     a.check('accepted small selection persisted across actual Home and workshop',saved['models']['primary_asr_backend']=='vibevoice_1_5b' and window.primary_asr_backend.currentData()=='vibevoice_1_5b' and p.runtime_settings['models']['primary_asr_backend']=='vibevoice_1_5b')
     a.shot('daily-applied-small')
+    if inputs.get('recognition'):
+        # Disable only the auxiliary roles in the owned profile via their
+        # existing Workshop controls, keeping the actual user combination.
+        for role,key,setting in [('review','qwen','qwen_asr_backend'),('timeline','firered','firered_asr_backend')]:
+            button=next(x for x in p.tab_group.buttons() if x.property('role')==role)
+            a.click(button);yield .15
+            c=p._cards[key];a.click(c.action);yield .15
+            a.check('owned basic run auxiliary role disabled '+role,window.legacy.RUNTIME_SETTINGS['models'][setting]=='none')
     a.click(p.workspace_navigation.buttons['recognition']);yield .3
     a.check('Home actual selected backend agrees',window.primary_asr_backend.currentData()=='vibevoice_1_5b')
     if not inputs.get('recognition'):return
     # Use normal Home controls. Only this owned profile disables cloud stages;
     # actual user API configuration is never copied into evidence or altered.
-    for widget in (window.ai_polish,window.ai_grouping):
-        if widget.isChecked():a.click(widget)
-    a.combo(window.qwen_asr_backend,'none');yield .1
-    a.combo(window.firered_asr_backend,'none');yield .1
+    a.check('owned basic run cloud stages explicitly off',not window.ai_polish.isChecked() and not window.ai_grouping.isChecked())
     sample=Path(inputs['sample']).resolve();a.check('short real media is owned by this audit',sample.is_relative_to(output) and sample.is_file())
     original=QFileDialog.getOpenFileNames
     QFileDialog.getOpenFileNames=lambda *x,**k:([str(sample)],'media')

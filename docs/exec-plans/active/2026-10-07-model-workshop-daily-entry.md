@@ -20,7 +20,7 @@
 ## Tasks
 - [x] 保全进入范围，核验R3/日常/shortcut/runtime/运行实例。
 - [x] 共用卡片、动作版本选择及状态/许可/技术资料修正。
-- [ ] 定向回归与源码正常窗口验证。
+- [x] 定向回归与源码正常窗口验证。
 - [ ] 固定完整构建、单备份、部署真实日常与稳定runtime。
 - [ ] 日常正常GUI/重启/1.5B短识别/Studio导出/Diari开关核验。
 - [ ] 准确交付、文档与计划归档。
@@ -43,3 +43,6 @@ R3当前ModelCard里新模型有独立special case重排，通栏version/license
 - 代码里程碑：UI独立基线084964d7→502e92a7，data r2 30790867已逐SHA统一集成；ROOT新UI17/optional19/既有工坊17通过，data17通过；首次两次测试仅临时路径合同/父目录命令错误，修正harness后17通过。既有技术测试40过4失败保留，不以baseline代替正常窗口验收。
 - 入口核验：两条实际StartMenu shortcut指根launcher→dist，用户PID96724已保存正常退出。实际user main/moss注册保留；四optional目录42固定SHA核验后稳定hardlink到ROOT/models，无物理权重复制。
 - 环境里程碑：正式uv0.11.7回执/稳定Python3.12.13；Vibe1.5和Diari稳定Runtime短样本PASS，7B只一次resource BLOCKED/推理未执行；用户settings/model_root SHA保持、Diari真实用户首次许可回执仍缺且默认关闭。
+
+- 正常quick_start源码UI 56门/8.359s/自然退出0/provider0，实际截图直接查看卡片/版本/技术字段。首轮审计容器直父假设FAIL、次轮技术面板topLevel假设超时均归审计器失误；实际改为既有action_controls祖先及ModalHost内容，原失败不覆盖，不当产品绿证据。自有改动patch按进入文件基线生成，未将1492行共享HEAD差异算成本轮。
+- 固定构建边界开始；后续不修改固定source-stage输入。日常提升待build及完整backup确认。
