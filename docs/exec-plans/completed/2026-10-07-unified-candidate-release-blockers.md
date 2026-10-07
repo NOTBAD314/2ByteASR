@@ -17,17 +17,17 @@
 - 失败/阻塞/未执行和公开发布剩余条件分列，既存失败若影响实际新用户须处理。
 
 ## Current state
-2026-10-07进入HEAD7094b317，数百既有dirty/untracked项；日常仍旧dist。MOSS候选Source1e652727…/1101，可选模型候选Source7966a7bf…/1386，不先假设包含关系。已有7B显存BLOCKED，Mac/人工声学质量未执行。
+本轮收口交付完成：唯一R3入口`releases/local-unified-candidate-20261007-r3/2ByteASR/2ByteASR.exe`，固定Source17e367…f680/1389，Build ID P9A-R7 2026-10-07 05:31:13 UTC git152e712+。工程执行与证据交付完成，公开发行BLOCKED；7B资源阻塞/推理未验证、声学真值/Mac未执行、完整AI迁移待确认。进入HEAD7094b317及既有dirty基线保留，日常仍旧dist。
 
 ## Tasks
-- [x] 保全进入基线、两固定输入/源码差异与独立子任务工作区；载荷复核继续。
-- [x] MOSS下游2cue差异追溯及实际合并；同配置真实复测待执行。
-- [x] Remotion真实依赖审计/拒绝状态/组件清单；新集成载荷及新B最后复核待执行。
-- [x] 保留现有设计的非Remotion最小替代验证及迁移影响；最终冻结Studio合成继续复验。
+- [x] 保全进入基线、两固定输入/源码差异、关键哈希及独立子任务工作区；载荷实际复核。
+- [x] MOSS下游2cue具体原因追溯、统一合同及同配置实际复测。
+- [x] Remotion真实依赖审计/拒绝状态/组件文件清单；源码ZIP/新集成载荷/配对材料实际复核。
+- [x] 保留现有设计的非Remotion最小验证、最终冻结Studio合成及迁移影响交付。
 - [x] 修复实际复现的 alternate 覆盖筛选与视频尾帧缺口；定向回归及本轮正常冻结 UI 验证。
-- [x] 冻结完整输入与同源集成onedir；新交付副本/最终验收继续执行。
+- [x] 冻结完整输入、真实同源独立onedir及新交付副本/最终验收。
 - [x] 独立正式环境及A/B/C/host_priority/冷缓存/取消/编辑导出验证；声学真值/Mac/7B推理单列未执行。
-- [ ] 配对材料、文档状态与准确分项交付。
+- [x] 配对材料、文档状态与通过/失败/阻塞/未执行的准确分项交付。
 
 ## Verification strategy
 所有本轮写入`tmp/unified-candidate-20261007`及新的release目录。子任务仅在各自独立源码工作区写入，由root合并显式差异；模型/GUI/GPU与最后构建串行。固定输入开始构建后禁止改；后续修订另一个全新固定输入。正式环境使用项目bootstrap/已SHA验证检查点独立定位，不用.pth引用开发环境。许可清单结合固定原文及官方资料，不凭名称定违法。
@@ -44,6 +44,8 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- 最终实物保护重新读字节验证PASS：6旧树144668文件+21封存项完全相同；原R3源码18548含Git、原/交付payload各17671完整集合与SHA相同，源1389指纹重算17e367。SourceZIP/canonical ZIP/EXE/两项目许可证均复算匹配，receipt b2b9d917…4299及完整actual inventories已交付。新增外层evidence/README不冒称编入固定源码ZIP，所有程序输入不变。
+- 非Remotion v6收集器已实际纯CPU成功：原117材料+2生成补充119文件逐SHA核验，ROOT另复制收据/工具形成123项新补充；20守卫通过。旧v4错误字段和v5同源截图重复引发的收集工具FAIL保留。v6仅同源同SHA去重记录引用2次，不捏造此前同名截图；真正GUI检查未放宽。功能最新表和迁移方案已交付，全部生产AI仍保留。
 - 最终 R3 v3 封存 CPU 分析实际完成：219 PASS、0 FAIL、0 BLOCKED、8声学/身份 NOT_EXECUTED；9组共1323cue匿名听审材料生成，human栏空。正式同输入 all_dialogue、host单列与主模型缓存0/辅助真实调用核验，不能把工程通过当声学质量通过。
 - v4完整源码副本隔离期间，正常冻结Studio181/工坊43/完成页11检查均PASS、各自然exit0/provider0；18628项隔离前后逐path/bytes/SHA相同恢复，运行源1389/17e367不变。已查看木刻1/.7/1.25缩放、中文手改、模型卡1.5B/7B、取消及完成页原图。真实2.117s请求写入/最终128帧、60fps、末PTS127/60，视频量化时长2.133333s；该GUI案例无音轨，音频原请求trim证明仅归真实CPU四例。正常编码取消、人工保存重开、分轨字幕及原件保护均有本轮回执。
 - 完整验收证据已复制至R3/evidence/acceptance-final-r3-v3：866项/379372059B，全部原→新逐SHA相同，排除权重、原输入视频、私有profile/环境/凭据，原绝对指针保持并另存相对索引。非Remotion最终GUI补充收集v4因模型verification字段名错误失败，实际GUI回执未变；另存v5工具并核验真实schema，不回写旧v4/历史FAIL。
@@ -94,3 +96,19 @@ R3预冻结：独立W提案逐文件进入SHA核验后集成，仅moss_firered_p
 新增交付目录`releases/local-unified-candidate-20261007`完成完整17671项onedir及配对源码/原生增补，原build-r1输入与产物全SHA未变。外置SOURCE-A r3实际完成223.296s任务：本轮MOSS应用/worker/generate=1/1/1、EOS3197tokens、8原生feature块、163最终cue；状态degraded_success且89个review，不能签声学质量。SOURCE-A r1/r2在推理前分别缺完整workbench jieba与source-only speechbrain门，0 MOSS调用，保留失败；按固定requirements-main及明示speechbrain1.0.3补齐正式main后执行r3。源码准备声明缺口另附准确材料，未改固定源或豁免新用户影响。冻结A及其余同配置矩阵执行中。
 
 已知7B参数BF16下限超过当前显存；Mac及人工标注不可由Windows工程测试替代。其他实际发布阻塞待审计。
+
+## Final acceptance review
+
+| 验收项 | 最终状态 | 证据与边界 |
+|---|---|---|
+| 固定A/B/基线/合并 | PASS | 实际源/EXE/SHA、27共享差异、MOSS AST/worker，50显式路径/2729进入非本轮文件保持 |
+| 同一真实R3候选 | PASS | 唯一新EXE、1389运行源/17149完整输入、配对ZIP/BuildTruth无差异；未替换日常 |
+| MOSS两cue原因 | PASS取证 | Qwen49/99不同context/token/PCM/执行合同，重放分别匹配，统一源码/冻结新正文一致；正确文字待人工 |
+| Remotion状态/依赖清单 | PASS审计，PUBLIC BLOCKED | 请求豁免REJECTED；精确原生材料和额外组合权利分别未提供未解决，实际19包/31inventory及原生/缓存/模板/自动路径清单 |
+| 保留设计最小替代 | PASS本例 | 原木刻CDP→指定帧→透明60fps→正常冻结三档缩放/128帧合成；许可和完整AI迁移不因此通过 |
+| 实际识别基础/host/缓存 | PASS工程 | 9当次job/LIVE/退出、219PASS/0FAIL/8声学身份NOTEXEC；1323cue human空，hostB保守保留/hostC另一原生会话差异单列 |
+| 独立环境与真实功能 | PASS所列范围 | 四managed角色/实际checkpoint定位、源副本隔离期间正常GUI181/43/11，编辑保存分轨/编码取消；模型worker同源bridge取消3项，不借称冻结模型UI按钮取消 |
+| 视频/音频/其他平台 | PASS视频；部分NOT_EXECUTED | 真128帧@60、尾帧解码；GUI音轨NONE、CPU音频trim单列；7B下载完成/资源BLOCKED/未验证推理，Mac未执行 |
+| 原件与准确交付 | PASS | 144668旧文件+21封存完全保持，fixed source/payload不变；新证据/README/许可和迁移状态、所有失败原件完整保留 |
+
+本计划的范围是统一候选、真实验证与发布阻塞交付，已完成；不表示公开Release获准或声学/全模板迁移已通过。实际证据集中于新候选README及evidence目录，较大迁移等待用户确认，未进行远端push/发布/Setup替换。
