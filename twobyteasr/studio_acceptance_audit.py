@@ -4,8 +4,17 @@ No arbitrary code is loaded. The audit requires an output and project under
 cwd/tmp and isolated APPDATA/LOCALAPPDATA; normal launches do not run it.
 """
 from __future__ import annotations
-import json, os, time
+import json, os, time, threading
 from pathlib import Path
+
+_audit_provider_scope = threading.local()
+
+def _audit_submit_gate(submit, scenario):
+    def checked(*args, **kwargs):
+        if scenario == 'glossary-execution' and getattr(_audit_provider_scope, 'public_glossary', False):
+            return submit(*args, **kwargs)
+        raise RuntimeError('Background provider requests are not authorized in this audit')
+    return checked
 
 def require(value, message='acceptance requirement failed'):
     """Frozen builds use optimize=1; acceptance gates must not be asserts."""
@@ -26,6 +35,17 @@ def audit_directory() -> Path | None:
     project = Path(os.environ.get('TWOBYTEASR_STARTUP_PROJECT', '')).resolve()
     if not project.is_file() or not project.is_relative_to(output):
         raise ValueError('Acceptance requires its own copied project')
+    profile_value=os.environ.get('TWOBYTEASR_ACCEPTANCE_PROFILE_DIR','')
+    if profile_value:
+        profile=Path(profile_value).resolve()
+        if (os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')!='unified-studio'
+                or not profile.is_relative_to(audit_tmp_root()) or not output.is_relative_to(profile)
+                or Path(os.environ.get('TWOBYTEASR_TEST_ROOT','')).resolve()!=profile):
+            raise ValueError('Acceptance requires its explicit owned unified tmp profile')
+        for key,leaf in (('LOCALAPPDATA','local'),('APPDATA','roaming')):
+            if Path(os.environ.get(key,'')).resolve()!=profile/leaf:
+                raise ValueError('Acceptance profile app data must match isolated paths exactly')
+        return output
     for key in ('LOCALAPPDATA', 'APPDATA'):
         if not Path(os.environ.get(key, '')).resolve().is_relative_to(output):
             raise ValueError('Acceptance requires isolated app data')
@@ -44,6 +64,14 @@ def isolate_acceptance_settings() -> None:
             from .blank_project_audit import install_offline_guards
             install_offline_guards()
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'unified-studio':
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'moss-full-context':
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+        return
     scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
     if scenario in {'real-glossary-repair','real-glossary-repair-live'}:
         output=audit_directory()
@@ -55,12 +83,92 @@ def isolate_acceptance_settings() -> None:
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
         return
-    output = audit_directory()
-    if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'blank-project', 'overlap-review-real'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-input','glossary-input-restore'}:
         from .blank_project_audit import install_offline_guards
         install_offline_guards()
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks', 'data-roots'}:
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'storage-settings':
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'storage-media':
+        from .media_storage_audit import install_offline_guards
+        install_offline_guards()
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'recognition-correctness':
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'five-fix-ui', 'persisted-layout', 'export-target-real'}:
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+    output = audit_directory()
+    if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-home':
+        from .glossary_live_resources import install
+        install(output)
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-recheck':
+        from .glossary_live_recheck_audit import install
+        install(output)
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-review-live':
+        from .glossary_review_live_guard import install
+        install(output)
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'completion-real':
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'login-json-production':
+        # Only the normal Studio review button spends the live test budget.
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'full-library-real':
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+        from . import llm_config
+        source=Path(os.environ['TWOBYTEASR_ACCEPTANCE_CREDENTIAL_SOURCE']).resolve()
+        operator=Path(os.environ['TWOBYTEASR_ACCEPTANCE_OPERATOR_PROFILE']).resolve()
+        if source!=(operator/'AppData/Local/2ByteASR/secrets.dat').resolve():
+            raise ValueError('Real full-build audit only reads the existing application credential store')
+        reader=llm_config._read_secrets
+        llm_config._read_secrets=lambda:reader(read_only_path=source)
+        from .provider_service import ProviderService
+        submit=ProviderService.submit
+        approved_store=json.loads((output/'local/2ByteASR/learned_game_terms.json').read_text('utf8'))
+        approved_names={str(row['to']) for row in approved_store['games']['瓦罗兰特']['mappings']}
+        request_count=[0]
+        def approved_build_submit(service, settings, stage, messages, **kwargs):
+            if kwargs.get('_adapter_stage')!='glossary_update' or request_count[0]>=2:
+                raise RuntimeError('Only two approved full-library model requests are authorized')
+            endpoint=llm_config.endpoint_from_settings(settings,'polish')
+            if endpoint.get('base_url')!='https://api.deepseek.com/v1' or endpoint.get('provider')!='deepseek':
+                raise RuntimeError('Only the approved official DeepSeek destination is authorized')
+            users=[json.loads(row['content']) for row in messages if row.get('role')=='user']
+            for body in users:
+                if set(body)!={'game','documents','existing_terms','collected_terms','phase'} or body['game']!='瓦罗兰特':
+                    raise RuntimeError('Unapproved private/project payload blocked')
+                if not set(body['existing_terms']).issubset(approved_names):
+                    raise RuntimeError('Unapproved existing terms blocked')
+                for document in body['documents']:
+                    from .smart_glossary import is_safe_web_url
+                    if not document['url'].startswith('https://') or not is_safe_web_url(document['url'])[0]:
+                        raise RuntimeError('Only actual public source documents are authorized')
+            request_count[0]+=1
+            (output/f'approved-model-input-{request_count[0]}.json').write_text(json.dumps(messages,ensure_ascii=False,indent=2),'utf8')
+            return submit(service,settings,stage,messages,**kwargs)
+        ProviderService.submit=approved_build_submit
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'project-entity-confirmation', 'external-project-entry', 'blank-project', 'terminology-effective', 'terminology-restore', 'real-correction-copy', 'full-library-replay', 'glossary-manual-case', 'glossary-manual-case-restore', 'glossary-chain', 'glossary-chain-restore', 'glossary-chain-apply', 'glossary-review-real', 'overlap-review-real'}:
+        from .blank_project_audit import install_offline_guards
+        install_offline_guards()
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'macos-desktop', 'home-release-flow'}:
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        from .provider_service import ProviderService
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+        ProviderService.submit=_audit_submit_gate(ProviderService.submit, os.environ['TWOBYTEASR_ACCEPTANCE_SCENARIO'])
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks', 'data-roots', 'product-brand', 'localization', 'support-entry', 'gpl-migration'}:
         from .ui import EndpointEditor
         from .studio_ai_flow import StudioAIFlowMixin
         from .provider_service import ProviderService
@@ -69,6 +177,21 @@ def isolate_acceptance_settings() -> None:
         def deny_cue_audit_provider(*a, **kw):
             raise RuntimeError('No provider calls authorized in cue/affix acceptance')
         ProviderService.submit=deny_cue_audit_provider
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'moss-cue-paging','config-audio-fidelity','installer-model-qa','glossary-execution','glossary-layout'}:
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        from .provider_service import ProviderService
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+        ProviderService.submit=_audit_submit_gate(ProviderService.submit, os.environ['TWOBYTEASR_ACCEPTANCE_SCENARIO'])
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='asr-backends':
+        from .ui import EndpointEditor
+        from .studio_ai_flow import StudioAIFlowMixin
+        from .provider_service import ProviderService
+        EndpointEditor._queue_model_discovery=lambda *a:None
+        StudioAIFlowMixin._start_ai_provider_probe=lambda *a,**kw:None
+        def denied(*a,**kw):raise RuntimeError('No model calls authorized by this local contract audit')
+        ProviderService.submit=denied
     # Windowed frozen builds have no stderr. Keep a dedicated descriptor alive
     # for the process lifetime so native faults in an opt-in audit retain stacks.
     import faulthandler
@@ -76,13 +199,13 @@ def isolate_acceptance_settings() -> None:
     phase=os.environ.get('TWOBYTEASR_NORMAL_AI_PHASE','audit')
     _audit_fault_stream=(output/(phase+'-native-fault.log')).open('w',encoding='utf8')
     faulthandler.enable(file=_audit_fault_stream,all_threads=True)
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'release-blockers','workflow-fixes'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'primary-native-home','audio-output-workflow','independent-caption-workflow','selection-transitions-workflow','release-blockers','workflow-fixes','workflow-sustained-audio','workflow-glossary-selection'}:
         from .ui import EndpointEditor
         EndpointEditor._queue_model_discovery = lambda *a: None
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='single-track-recognition':
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'cue-affix-checks','multisource','workflow-fixes','release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'primary-native-home','audio-output-workflow','independent-caption-workflow','selection-transitions-workflow','cue-affix-checks','moss-cue-paging','multisource','workflow-glossary-selection','workflow-sustained-audio','workflow-fixes','release-blockers','timeline-delivery', 'export-sync', 'gradient-word','cut-range-frame','cover-editor','cover-workflow','cover-gimp','cover-frame','workshop-playhead'}:
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
         import socket
@@ -92,7 +215,10 @@ def isolate_acceptance_settings() -> None:
                 raise RuntimeError('External network prohibited in timeline UI audit')
             return original_connect(sock,address)
         socket.socket.connect=local_only
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='normal-ai':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'normal-ai','r5-repair-live'}:
+        if os.environ.get('TWOBYTEASR_AI_TEXT_ONLY')=='1':
+            from .studio_ai_flow import StudioAIFlowMixin
+            StudioAIFlowMixin._capture_ai_vision_frame=lambda *a,**k:None
         credential_source=os.environ.get('TWOBYTEASR_ACCEPTANCE_CREDENTIAL_SOURCE')
         if credential_source:
             from . import llm_config
@@ -114,12 +240,12 @@ def isolate_acceptance_settings() -> None:
             if address[0] not in {'127.0.0.1','::1','localhost'}:raise RuntimeError('External network prohibited in r3 media audit')
             return connect(sock,address)
         socket.socket.connect=local_only
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','p62-regression','selection-geometry','caption-boundary','terminology-polish','user-failures'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'short-closeout','dual-track-recovery','visible-playback','speaker-workflow','caption-runtime','normal-ai','r5-repair-live','p62-regression','selection-geometry','caption-boundary','terminology-polish','user-failures'}:
         # Rendering saved themes must not spend the task's model-request
         # budget through an automatic readiness probe.
         from .studio_ai_flow import StudioAIFlowMixin
         StudioAIFlowMixin._start_ai_provider_probe=lambda *args,**kwargs:None
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'speaker-workflow', 'caption-runtime', 'p62-regression','selection-geometry','caption-boundary','user-failures'}:
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'speaker-workflow', 'caption-runtime', 'p62-regression','selection-geometry','caption-boundary','user-failures','support-entry','gpl-migration'}:
         import socket
         connect = socket.socket.connect
         def local_only(sock, address):
@@ -141,10 +267,11 @@ def isolate_acceptance_settings() -> None:
     settings.stable_settings_root = lambda: output/'config'
     from . import studio_project
     preferences=output/'studio-settings.json'
-    preferences.write_text(json.dumps({'recent_projects': [], 'project_root': str(output/'projects'),
-        'studio_preferences': {'autosave_enabled': False,
-            'auto_cover': os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes',
-            'recovery_policy': 'official'}}))
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') != 'external-project-entry' or not preferences.is_file():
+        preferences.write_text(json.dumps({'recent_projects': [], 'project_root': str(output/'projects'),
+            'studio_preferences': {'autosave_enabled': False,
+                'auto_cover': os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes',
+                'recovery_policy': 'official'}}))
     studio_project.studio_settings_path=lambda *a:preferences
     studio_project.project_library_root=lambda *a:output/'projects'
     if os.environ.get('TWOBYTEASR_READINESS_VISUAL')=='1':
@@ -171,6 +298,16 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None: start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'unified-studio':
+        from .unified_studio_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'moss-full-context':
+        from .moss_progress_ui_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     scenario=os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
     if scenario in {'real-glossary-repair','real-glossary-repair-live','toolbar-scope','storage-media-relink','real-storage-after'}:
         output=audit_directory()
@@ -185,8 +322,119 @@ def start_acceptance(window) -> None:
                 from .real_glossary_repair_audit import start
             start(window,output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-input','glossary-input-restore'}:
+        from .glossary_input_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'storage-settings':
+        from .storage_settings_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'storage-media':
+        from .media_storage_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'recognition-correctness':
+        from .recognition_correctness_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'export-target-real':
+        from .export_target_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'project-entity-confirmation':
+        from .project_entity_confirmation_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'five-fix-ui':
+        from .five_fix_ui_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'persisted-layout':
+        from .persisted_layout_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'login-json-production':
+        from .login_json_production_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'external-project-entry':
+        from .external_project_entry_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'overlap-review-real':
         from .overlap_review_real_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-review-real', 'glossary-review-live'}:
+        from .glossary_review_real_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'completion-real':
+        from .completion_real_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-manual-case', 'glossary-manual-case-restore'}:
+        from .glossary_manual_case_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'full-library-replay':
+        from .full_library_replay_audit import start
+        output=audit_directory()
+        if output is not None:start(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'real-correction-copy':
+        from .real_correction_copy_audit import start
+        output=audit_directory()
+        if output is not None:start(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'full-library-real':
+        from .full_library_flow_audit import start
+        output=audit_directory()
+        if output is not None:start(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'terminology-restore':
+        from .terminology_effective_studio_audit import start_restore
+        output = audit_directory()
+        if output is not None: start_restore(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'terminology-effective':
+        from .terminology_effective_studio_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-chain', 'glossary-chain-restore'}:
+        from .glossary_chain_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-home':
+        from .glossary_live_home_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-recheck':
+        from .glossary_live_recheck_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-chain-apply':
+        from .glossary_chain_apply_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return
@@ -194,6 +442,39 @@ def start_acceptance(window) -> None:
         from .blank_project_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'macos-desktop':
+        from .macos_desktop_audit import start
+        output=audit_directory()
+        if output is not None:start(window,output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'home-release-flow':
+        from .home_release_flow_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'gpl-migration':
+        from .gpl_migration_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'support-entry':
+        from .support_entry_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    if os.environ.get("TWOBYTEASR_ACCEPTANCE_SCENARIO") == "localization":
+        from .localization_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'product-brand':
+        from .product_brand_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'data-roots':
         from .data_roots_audit import start
@@ -204,6 +485,29 @@ def start_acceptance(window) -> None:
         output = audit_directory()
         if output is not None:
             start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'moss-cue-paging':
+        from .moss_cue_paging_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'config-audio-fidelity':
+        from .config_audio_fidelity_audit import start
+        output = audit_directory()
+        if output is not None:
+            start(window, output)
+        return
+    scenario = os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')
+    if scenario in {'primary-native-home', 'audio-output-workflow', 'independent-caption-workflow', 'selection-transitions-workflow'}:
+        from importlib import import_module
+        modules = {'primary-native-home': 'primary_native_home_audit',
+                   'audio-output-workflow': 'audio_output_workflow_audit',
+                   'independent-caption-workflow': 'independent_caption_workflow_audit',
+                   'selection-transitions-workflow': 'selection_transitions_workflow_audit'}
+        output = audit_directory()
+        if output is not None:
+            import_module('.' + modules[scenario], __package__).start(window, output)
         return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'multisource':
         from .studio_multisource_audit import start
@@ -217,8 +521,34 @@ def start_acceptance(window) -> None:
         if output is not None:
             start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'installer-model-qa':
+        from .installer_model_qa import start
+        start(window, audit_directory())
+        return
     output = audit_directory()
     if output is None: return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='glossary-layout':
+        from .glossary_layout_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='glossary-execution':
+        from .glossary_execution_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO')=='asr-backends':
+        from .asr_backends_acceptance_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'r5-repair-live':
+        from .r5_repair_acceptance_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'project-isolation':
+        from .project_isolation_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-glossary-selection':
+        from .workflow_glossary_selection_audit import start
+        start(window,output);return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-sustained-audio':
+        from .workflow_sustained_audio_audit import start
+        start(window,output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'workflow-fixes':
         from .workflow_acceptance_audit import start
         start(window,output)
