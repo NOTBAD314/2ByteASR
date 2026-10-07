@@ -2,8 +2,10 @@
 import os
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
+import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QToolButton, QWidget
+from PySide6.QtGui import QFontMetrics
+from PySide6.QtWidgets import QApplication, QToolButton, QWidget, QVBoxLayout, QStackedWidget
 from twobyteasr.i18n import apply_ui_language
 from twobyteasr.ui import MainWindow
 
@@ -30,7 +32,7 @@ def test_top_alignment_shared_three_columns_and_fold_growth():
     apply_ui_language(page, 'zh')
     APP.processEvents()
     viewport = page.viewport()
-    assert 20 <= shell.result_summary_card.mapTo(viewport, QPoint()).y() <= 28
+    assert shell.result_summary_card.mapTo(viewport, QPoint()).y() == 28
     assert shell.result_action_grid.columns == 3
     assert shell.result_secondary_layout is shell.result_action_grid.grid
     cards = shell.result_action_grid.cards
@@ -39,14 +41,14 @@ def test_top_alignment_shared_three_columns_and_fold_growth():
         assert abs(card.x()-button.x()) <= 1
         assert abs(card.width()-button.width()) <= 1
     assert max(card.width() for card in cards)-min(card.width() for card in cards) <= 1
-    assert buttons[0].y()-cards[0].geometry().bottom()-1 == 12
+    assert buttons[0].y()-cards[0].geometry().bottom()-1 == 16
     assert len({button.height() for button in buttons}) == 1
     # The normal translation pass protects text with nonzero minimum widths.
     # Their actual common-grid rectangles must still adapt when resized.
     assert any(button.minimumWidth() > 0 for button in buttons)
     assert all(button.minimumWidth() <= button.width() <= button.maximumWidth() for button in buttons)
     original_widths = [button.width() for button in buttons]
-    page.resize(1100, 940)
+    page.resize(1160, 940)
     APP.processEvents()
     assert shell.result_action_grid.columns == 3
     assert all(button.width() < before for button, before in zip(buttons, original_widths))
@@ -62,10 +64,109 @@ def test_top_alignment_shared_three_columns_and_fold_growth():
     title, arrow = shell.result_more_button.content_rects()
     assert arrow.center().y() == shell.result_more_button.height()/2
     assert title.width() > 0
-    page.close()
-    page.deleteLater()
-    shell.deleteLater()
+    page.close(); page.deleteLater(); shell.deleteLater(); APP.processEvents()
+
+
+@pytest.mark.parametrize('language', ['zh', 'en', 'ja'])
+def test_readable_fonts_and_short_window_keeps_card_sizes(language, monkeypatch):
+    monkeypatch.setattr('twobyteasr.i18n._CURRENT_LANGUAGE_CACHE', language)
+    shell, page = completion_page()
+    page.resize(1440, 940)
+    page.show()
+    apply_ui_language(page, language)
     APP.processEvents()
+    cards = shell.result_action_grid.cards
+    heights = [card.height() for card in cards]
+    assert len(set(heights)) == 1 and 196 <= heights[0] <= max(card.desired_height(card.width()) for card in cards)+24
+    assert 28 <= shell.result_title.font().pixelSize() <= 32
+    assert 14 <= shell.result_summary.font().pixelSize() <= 16
+    for card in cards:
+        assert 28 <= card.title_font().pixelSize() <= 32
+        assert 15 <= card.description_font().pixelSize() <= 17
+        icon, title, description = (rect.toRect() for rect in card.content_rects())
+        flags = Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap
+        from twobyteasr.i18n import translate
+        assert QFontMetrics(card.title_font()).boundingRect(title, flags, card.text()).height() <= title.height()
+        assert QFontMetrics(card.description_font()).boundingRect(description, flags,
+            translate(card.description, language)).height() <= description.height()
+        assert all(card.rect().contains(rect) for rect in (icon, title, description))
+        assert abs(icon.center().x()-card.rect().center().x()) <= 1
+        assert abs((icon.top()+description.bottom())/2-card.rect().center().y()) <= 1
+    assert all(48 <= button.height() <= 56 and 15 <= button.font().pixelSize() <= 17
+        for button in shell.result_action_grid.secondary_actions)
+    assert all(46 <= header.height() <= 54 for header in (shell.result_files_toggle, shell.result_log_toggle))
+    page.resize(1440, 400)
+    APP.processEvents()
+    assert [card.height() for card in cards] == heights
+    assert page.verticalScrollBar().maximum() > 0
+    assert page.horizontalScrollBar().maximum() == 0
+    page.close(); page.deleteLater(); shell.deleteLater(); APP.processEvents()
+
+
+@pytest.mark.parametrize('width', [1320, 1440, 1920, 2560, 3840])
+def test_common_desktop_width_uses_85_to_90_percent_of_viewport(width):
+    shell, page = completion_page()
+    page.resize(width, 940)
+    page.show()
+    APP.processEvents()
+    ratio = shell.result_content.width() / page.viewport().width()
+    assert .85 <= ratio <= .90
+    assert shell.result_action_grid.columns == 3
+    page.close(); page.deleteLater(); shell.deleteLater(); APP.processEvents()
+
+
+@pytest.mark.parametrize('language', ['zh', 'en', 'ja'])
+def test_intermediate_width_wraps_before_translated_supporting_labels_overflow(language):
+    shell, page = completion_page()
+    page.resize(1100, 620); page.show(); apply_ui_language(page, language); APP.processEvents()
+    for button in shell.result_action_grid.secondary_actions:
+        assert button.fontMetrics().horizontalAdvance(button.text())+40 <= button.width()
+        assert button.width() <= shell.result_content.width()
+    assert page.horizontalScrollBar().maximum() == 0
+    assert .85 <= shell.result_content.width()/page.viewport().width() <= .90
+    page.close(); page.deleteLater(); shell.deleteLater(); APP.processEvents()
+
+
+def test_actual_navigation_gap_uses_parent_chain_and_leaves_other_pages_padding_intact():
+    shell, completion = completion_page()
+    root = QVBoxLayout(shell); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(0)
+    shell.app_header = QWidget(); shell.app_header.setFixedHeight(104); root.addWidget(shell.app_header)
+    host = QWidget(); root.addWidget(host, 1)
+    shell.content_layout = QVBoxLayout(host); shell.content_layout.setContentsMargins(18, 12, 18, 14)
+    shell.pages = QStackedWidget(); shell.content_layout.addWidget(shell.pages)
+    shell.settings_scroll = QWidget(); shell.studio_page = QWidget()
+    shell.workshop_page = QWidget(); shell.term_library_page = QWidget(); shell.history_page = QWidget()
+    for page in (shell.settings_scroll, QWidget(), completion, shell.studio_page): shell.pages.addWidget(page)
+    for name in ('model_workshop_button', 'subtitle_studio_button', 'return_recognition_button'):
+        setattr(shell, name, QToolButton(shell.app_header))
+    shell.pages.currentChanged.connect(shell._page_changed)
+    shell.resize(1440, 900); shell.show(); shell.pages.setCurrentIndex(2); APP.processEvents()
+    summary_top = shell.result_summary_card.mapTo(shell, QPoint()).y()
+    header_bottom = shell.app_header.mapTo(shell, QPoint()).y() + shell.app_header.height()
+    assert 24 <= summary_top-header_bottom <= 32
+    assert summary_top-header_bottom == 28
+    shell.pages.setCurrentIndex(0); APP.processEvents()
+    assert shell.content_layout.contentsMargins().top() == 12
+    shell.close(); shell.deleteLater(); APP.processEvents()
+
+
+def test_audit_accepts_polished_minimum_50_with_actual_height_52_and_measures_real_text():
+    from twobyteasr.completion_real_audit import secondary_control_measurement
+    shell, page = completion_page()
+    page.resize(1320, 850); page.show(); apply_ui_language(page, 'zh'); APP.processEvents()
+    for button in shell.result_action_grid.secondary_actions:
+        button.setMinimumHeight(50)
+        APP.processEvents()
+        # Reproduce the observed headed receipt's legal min50/actual52/max52
+        # geometry. Offscreen QToolButton's preferred height differs by style.
+        button.resize(button.width(), 52)
+        measured = secondary_control_measurement(button)
+        assert measured['fits'], measured
+        assert measured['height'] == 52 and measured['minimum_height'] == 50 and measured['maximum_height'] == 52
+        assert measured['text_bounds']['height'] <= measured['available']['height']
+    shell.result_more_button.setFixedWidth(30)
+    assert not secondary_control_measurement(shell.result_more_button)['fits']
+    page.close(); page.deleteLater(); shell.deleteLater(); APP.processEvents()
 
 
 def test_narrow_page_stacks_all_operations_and_scrolls_without_horizontal_overflow():

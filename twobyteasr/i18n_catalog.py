@@ -1,6 +1,111 @@
-"""Reviewed additions to the shared UI catalog (Chinese source, English, Japanese)."""
+﻿"""Reviewed additions to the shared UI catalog (Chinese source, English, Japanese)."""
 
 STRINGS = {
+    '当前全文缺少局部证据': ('Current text lacks local evidence', '現在の全文に部分的な証拠がありません'),
+    '原始模型文字一致，但按当前时间范围投影后缺少部分字词。请检查字幕边界；已确认文字保留。': ('The original model texts agree, but projection onto the current time range omits some words. Check subtitle boundaries; confirmed text is retained.', '元のモデルの文字は一致していますが、現在の時間範囲に投影すると一部の語が欠けます。字幕の境界を確認してください。確認済みの文字は保持されます。'),
+    '当前全文与局部投影不一致／缺少完整字词范围证据': ('Current text differs from the local projection / complete word-range evidence is missing', '現在の全文と部分投影が一致しません／完全な語の範囲を示す証拠がありません'),
+    '本地磁盘占用': ('Local disk usage', 'ローカルディスク使用量'),
+    '无需本地下载': ('No local download required', 'ローカルのダウンロード不要'),
+    'OpenRouter MAI 2.1（模型映射待验证）': ('OpenRouter MAI 2.1 (model mapping unverified)', 'OpenRouter MAI 2.1（モデルの対応付けは未検証）'),
+    'Qwen Audio 3.1｜长音频转写': ('Qwen Audio 3.1 | Long audio transcription', 'Qwen Audio 3.1｜長時間音声の文字起こし'),
+    '长文件异步 · 保存 task_id 后继续查询': ('Asynchronous long files · Save task_id to resume checking', '長時間音声を非同期処理 · task_id を保存して照会を再開'),
+    '在线 · 百炼 Key + 用户 OSS': ('Online · Bailian key + your OSS storage', 'オンライン · 百炼キー＋ユーザーの OSS'),
+    '协议接入；真实服务验证待完成': ('Protocol integrated; live service verification pending', 'プロトコル対応済み・実サービスの検証待ち'),
+    'qwen-audio-3.1-asr-flash-filetrans：单文件不超过 12 小时；原生分离按官方建议限 2 小时单声道。临时对象与签名链接由你的 OSS 提供，结果成功持久化后清理。超时不会自动重新付费提交。': (
+        'qwen-audio-3.1-asr-flash-filetrans: up to 12 hours per file. Native diarization follows the official recommendation of mono audio up to 2 hours. Your OSS provides temporary objects and signed links; they are cleaned up after results are saved successfully. A timeout does not automatically submit another paid task.',
+        'qwen-audio-3.1-asr-flash-filetrans：1 ファイルは最長 12 時間。ネイティブ話者分離は公式推奨に従い、最長 2 時間のモノラル音声を使用します。一時オブジェクトと署名付きリンクにはユーザーの OSS を使用し、結果の保存成功後に削除します。タイムアウト時に有料タスクを自動で再送信しません。'),
+    'MAI 2.1｜待服务商验证': ('MAI 2.1 | Provider verification pending', 'MAI 2.1｜サービス提供元の検証待ち'),
+    'OpenRouter · 新版映射需验证': ('OpenRouter · New model mapping needs verification', 'OpenRouter · 新モデルの対応付けは要検証'),
+    '在线 · 需 OpenRouter Key': ('Online · OpenRouter key required', 'オンライン · OpenRouter キーが必要'),
+    '模型与原生能力待当前服务商验证': ('Model and native capabilities need current provider verification', 'モデルとネイティブ機能は現在のサービス提供元で要検証'),
+    'MAI 2.1 的当前 OpenRouter 模型 ID 尚未获得服务商确认。旧 microsoft/mai-transcribe-2 不会冒充新版；请在配置中填写服务商确认的新版 ID。实际通道是否提供词时间戳、说话人和原样转写须逐项验证。': (
+        'The provider has not confirmed a current OpenRouter model ID for MAI 2.1. The old microsoft/mai-transcribe-2 will not be presented as the new version. Enter a new ID confirmed by the provider. Word timestamps, speakers, and verbatim transcription must each be verified on the actual service.',
+        'MAI 2.1 の現在の OpenRouter モデル ID はサービス提供元が未確認です。旧 microsoft/mai-transcribe-2 を新版として扱いません。提供元が確認した新版 ID を設定してください。単語タイムスタンプ、話者、原文どおりの文字起こしは、実際のサービスで個別に検証する必要があります。'),
+    '永久清理历史模型残留': ('Permanently clean up old model files', '旧モデルの残存ファイルを完全に削除'),
+    '历史模型扫描失败': ('Old model scan failed', '旧モデルのスキャンに失敗しました'),
+    '历史模型残留': ('Old model files', '旧モデルの残存ファイル'),
+    '历史模型清理失败': ('Old model cleanup failed', '旧モデルの削除に失敗しました'),
+    '历史模型清理结果': ('Old model cleanup result', '旧モデルの削除結果'),
+    '没有发现本应用管理范围内的历史模型残留。': ('No old model files were found in the area managed by this app.', 'アプリの管理範囲内に旧モデルの残存ファイルは見つかりませんでした。'),
+    '请先等待任务结束或正常取消任务，再永久清理历史模型。': ('Wait for the task to finish or cancel it normally before permanently cleaning up old model files.', 'タスクが完了するまで待つか、通常の操作でキャンセルしてから旧モデルの残存ファイルを完全に削除してください。'),
+    '{key}: {path}（{count} 项，{size}）': ('{key}: {path} ({count} items, {size})', '{key}: {path}（{count} 項目、{size}）'),
+    '{preview}\n\n只删除清单中已登记的模型文件，保留共享或未知文件、模型运行环境和全局缓存。\n目录 .bin 与权重文件扩展名 .bin 分开处理。不会移入回收站。': (
+        '{preview}\n\nOnly registered model files in the list will be deleted. Shared or unknown files, model environments, and global caches will be kept.\nThe .bin directory and the .bin weight file extension are handled separately. Files will not be moved to the Recycle Bin.',
+        '{preview}\n\n一覧にある登録済みモデルファイルのみを削除します。共有または不明なファイル、実行環境、グローバルキャッシュは保持します。\n.bin ディレクトリと重みファイルの拡張子 .bin は個別に扱います。ごみ箱には移動しません。'),
+    '已永久删除 {count} 项，逻辑大小 {logical}。\n独占文件 {exclusive}，硬链接可能仍由其他目录持有。': (
+        'Permanently deleted {count} items, logical size {logical}.\nExclusive files: {exclusive}; hard links may still be held by other directories.',
+        '{count} 項目を完全に削除しました。論理サイズ {logical}。\n専有ファイル {exclusive}。ハードリンクは他のディレクトリに残っている場合があります。'),
+    '永久删除': ('Delete permanently', '完全に削除'),
+    '模型目录链接自身': ('The model directory link itself', 'モデルディレクトリのリンク自体'),
+    '…另有 {count} 项': ('…and {count} more items', '…ほか {count} 項目'),
+    '保留 {count} 项共享或未登记文件。': ('Keep {count} shared or unregistered items.', '共有または未登録の {count} 項目を保持します。'),
+    '再次使用需要下载。': ('Using this model again requires a download.', '再び使用するにはダウンロードが必要です。'),
+    '永久删除 {name}？\n\n{path}\n\n相对此目录的清单：\n{preview}\n\n删除清单：{count} 项，逻辑大小 {logical}。\n其中独占文件 {exclusive}；硬链接的实际空间由其他引用决定。{retained}\n\n不会移入回收站或备份目录。': (
+        'Permanently delete {name}?\n\n{path}\n\nItems relative to this directory:\n{preview}\n\nDelete {count} items, logical size {logical}.\nExclusive files: {exclusive}; space used by hard links depends on other references.{retained}\n\nFiles will not be moved to the Recycle Bin or a backup directory.',
+        '{name} を完全に削除しますか？\n\n{path}\n\nこのディレクトリからの相対一覧：\n{preview}\n\n削除対象 {count} 項目、論理サイズ {logical}。\n専有ファイル {exclusive}。ハードリンクの実際の使用容量は他の参照に依存します。{retained}\n\nごみ箱やバックアップディレクトリには移動しません。'),
+    '已永久删除 {count} 项，逻辑大小 {logical}。\n独占文件大小 {exclusive}。\n本磁盘可用空间变化 {delta:+d} B（包含同期其他磁盘活动）。': (
+        'Permanently deleted {count} items, logical size {logical}.\nExclusive file size: {exclusive}.\nFree space change on this disk: {delta:+d} B (includes other disk activity during deletion).',
+        '{count} 項目を完全に削除しました。論理サイズ {logical}。\n専有ファイルサイズ {exclusive}。\nこのディスクの空き容量の変化：{delta:+d} B（同時期の他のディスク処理も含みます）。'),
+    '未能删除：': ('Could not delete:', '削除できませんでした：'),
+    '保留共享或未登记文件：': ('Shared or unregistered files kept:', '共有または未登録のため保持したファイル：'),
+    '任务正在运行': ('Task running', 'タスク実行中'),
+    '请先等待任务结束或正常取消任务，再永久删除模型。': ('Wait for the task to finish or cancel it normally before permanently deleting the model.', 'タスクが完了するまで待つか、通常の操作でキャンセルしてからモデルを完全に削除してください。'),
+    '模型正在处理': ('Model operation in progress', 'モデル処理中'),
+    '请等待当前下载或删除完成。': ('Wait for the current download or deletion to finish.', '現在のダウンロードまたは削除が完了するまでお待ちください。'),
+    '无法确定删除范围': ('Cannot determine the deletion scope', '削除対象の範囲を特定できません'),
+    '正在永久删除…': ('Deleting permanently…', '完全に削除しています…'),
+    '永久删除失败': ('Permanent deletion failed', '完全削除に失敗しました'),
+    '永久删除完成': ('Permanent deletion complete', '完全削除が完了しました'),
+    '部分清理完成，仍有保留文件': ('Partial cleanup complete; some files remain', '一部の削除が完了しました。残っているファイルがあります'),
+    '永久删除已确认归属的模型文件；再次使用需要下载': ('Permanently delete files confirmed to belong to this model; using it again requires a download', 'このモデルの所有が確認できたファイルを完全に削除します。再使用にはダウンロードが必要です'),
+    '用户确认（本工程）': ('User confirmed (this project)', 'ユーザー確定（このプロジェクト）'),
+    '同一实体有不同确认写法，已跳过：{aliases}。请逐条确认。': ('Conflicting confirmations were skipped: {aliases}. Review each occurrence.', '異なる確定表記があるためスキップしました：{aliases}。各箇所を確認してください。'),
+    'JSON 答案始终进行本地校验；CLI 外层事件 JSON 与模型答案 JSON 分别校验。': ('JSON answers are always validated locally. CLI event JSON and model answer JSON are checked separately.', 'JSON の回答は必ずローカルで検証します。CLI のイベント JSON とモデルの回答 JSON は個別に検証します。'),
+    '启用时优先使用已检测支持的原生 JSON Schema；关闭时使用兼容 JSON／本地校验。': ('When enabled, use native JSON Schema if support has been detected. When disabled, use compatible JSON with local validation.', 'オンの場合、対応確認済みのネイティブ JSON Schema を優先します。オフの場合、互換 JSON とローカル検証を使用します。'),
+    '结构化能力：尚未检测；模型列表获取不决定 JSON 能力。': ('Structured output: not checked yet. The model list does not determine JSON support.', '構造化出力：未確認です。モデル一覧の取得は JSON 対応の判定ではありません。'),
+    '结构化能力：原生 JSON Schema 已验证；答案同时通过本地校验。': ('Structured output: native JSON Schema verified. The answer also passed local validation.', '構造化出力：ネイティブ JSON Schema を検証済みです。回答はローカル検証にも合格しました。'),
+    '结构化能力：本机 CLI 支持原生 JSON Schema；当前模型尚未通过请求验证。': ('Structured output: this CLI supports native JSON Schema. A request with the current model has not been verified yet.', '構造化出力：この CLI はネイティブ JSON Schema に対応しています。現在のモデルのリクエストは未検証です。'),
+    '结构化能力：本机 CLI 未提供原生 Schema；使用兼容 JSON／本地校验。': ('Structured output: this CLI does not provide native Schema. Compatible JSON with local validation is used.', '構造化出力：この CLI はネイティブ Schema を提供していません。互換 JSON とローカル検証を使用します。'),
+    '结构化能力：检测失败；保留 JSON 选项，可重新检测。': ('Structured output: detection failed. JSON options are preserved; check again to retry.', '構造化出力：対応の検出に失敗しました。JSON の設定は保持されます。再検出できます。'),
+    '连接测试通过（中文 JSON）': ('Connection test passed (Chinese JSON)', '接続テストに合格しました（中国語 JSON）'),
+    '原生 JSON Schema＋本地校验': ('Native JSON Schema + local validation', 'ネイティブ JSON Schema＋ローカル検証'),
+    '兼容 JSON／本地校验': ('Compatible JSON / local validation', '互換 JSON／ローカル検証'),
+    '连接测试通过 · 中文 JSON 字段正确 · {value0} · {value1}s': ('Connection test passed · Chinese JSON fields verified · {value0} · {value1}s', '接続テストに合格 · 中国語 JSON フィールドを検証済み · {value0} · {value1}秒'),
+    '记录为本工程已确认实体': ('Confirm this entity for this project', 'このプロジェクトの確定済み固有名詞として記録'),
+    '确认只用于本素材；其它出现位置仍需逐项预览，不写入全局词库。': ('This confirmation applies to this media. Review other occurrences individually; the global glossary is unchanged.', '確認はこの素材のみが対象です。他の出現箇所は個別にプレビューし、共通用語集には書き込みません。'),
+    '复核本工程已确认实体': ('Review confirmed entities in this project', 'このプロジェクトの確定済み固有名詞を再確認'),
+    '返回当前工程': ('Return to current project', '現在のプロジェクトに戻る'),
+    '启动后显示': ('Show on startup', '起動時に表示'),
+    '字幕识别主页': ('Recognition home', '字幕認識ホーム'),
+    '工程库': ('Project library', 'プロジェクトライブラリ'),
+    '双击工程文件时直接打开该工程': ('Double-clicking a project opens it directly', 'プロジェクトファイルをダブルクリックすると直接開きます'),
+    '关联／修复工程文件关联': ('Register / repair project association', 'プロジェクトの関連付けを登録・修復'),
+    '工程文件关联': ('Project file association', 'プロジェクトファイルの関連付け'),
+    '为 .2byteproj 注册当前程序；默认应用由 Windows 管理': ('Register this app for .2byteproj; Windows manages the default app', '.2byteproj にこのアプリを登録します。既定のアプリは Windows で管理します'),
+    '已注册工程打开入口：\n{path}': ('Project opening entry registered:\n{path}', 'プロジェクトを開く入口を登録しました：\n{path}'),
+    '已收到文件，正在打开…': ('Files received, opening…', 'ファイルを受信しました。開いています…'),
+    '校对：{polish} · 断句：{group}': ('Correction: {polish} · Grouping: {group}', '校正：{polish} · 文分割：{group}'),
+    '字幕校对使用 AI（可关闭）': ('Use AI for subtitle correction (optional)', '字幕校正に AI を使用（任意）'),
+    '关闭后不请求校对模型，也不需要校对 API Key；保留本地转写和文字规则。': ('When disabled, correction sends no AI requests and needs no API key; local transcription and text rules remain active.', 'オフの場合、校正モデルへのリクエストも API キーも不要です。ローカル文字起こしと文字ルールを使用します。'),
+    '{stage}（{provider}）缺少 API 密钥。请配置此步骤，或关闭此步骤后重新开始。': ('{stage} ({provider}) is missing an API key. Configure this step, or disable it and start again.', '{stage}（{provider}）の API キーがありません。この工程を設定するか、オフにしてから再実行してください。'),
+    '{stage}（{provider}）缺少模型名称。请配置此步骤，或关闭此步骤后重新开始。': ('{stage} ({provider}) is missing a model name. Configure this step, or disable it and start again.', '{stage}（{provider}）のモデル名がありません。この工程を設定するか、オフにしてから再実行してください。'),
+    '支持我！': ('Support me!', '開発者を応援！'),
+    '支持完全自愿，不影响任何功能的开发和使用。': ('Support is entirely optional and has no effect on the development or use of any feature.', '支援は完全に任意です。支援の有無が、機能の開発や利用に影響することはありません。'),
+    '如果兔白字幕帮到了你，而你也愿意支持，会让我开心一整天！': ('If 2ByteASR has helped you and you feel like supporting me, it would make my day!', '兔白字幕がお役に立ち、応援したいと思っていただけたら、とてもうれしいです！'),
+    '不支持也完全没关系，感谢你使用兔白字幕！': ('It’s completely fine not to contribute. Thank you for using 2ByteASR!', '支援なしでも、どうぞ気兼ねなくお使いください。兔白字幕をご利用いただき、ありがとうございます！'),
+    'PayPal': ('PayPal', 'PayPal'),
+    '爱发电': ('Afdian', 'Afdian'),
+    '在默认浏览器中打开：{url}': ('Open in your default browser: {url}', '既定のブラウザーで開く：{url}'),
+    '永久关闭「支持我」': ('Permanently hide “Support me”', '「開発者を応援」を今後表示しない'),
+    '永久关闭「支持我」？': ('Permanently hide “Support me”?', '「開発者を応援」を今後表示しませんか？'),
+    '这会让「支持我！」按钮从主页上永久消失。': ('The “Support me!” button will be permanently removed from the home screen.', 'ホーム画面の「開発者を応援！」ボタンが今後表示されなくなります。'),
+    '这同样不会影响任何功能的开发和使用。': ('This also has no effect on the development or use of any feature.', '非表示にしても、機能の開発や利用に影響はありません。'),
+    '也感谢你使用这款软件！': ('Thank you for using the app!', 'このアプリをご利用いただき、ありがとうございます！'),
+    '永久关闭': ('Hide permanently', '今後表示しない'),
+    '无法打开浏览器': ('Could not open browser', 'ブラウザーを開けませんでした'),
+    '未能打开浏览器。请手动访问：\n{url}': ('Could not open your browser. Please visit this address manually:\n{url}', 'ブラウザーを開けませんでした。次のアドレスを手動で開いてください：\n{url}'),
+    '无法保存设置': ('Could not save settings', '設定を保存できませんでした'),
+    '未能保存关闭状态，支持入口仍会保留。请稍后重试。': ('Could not save your choice. The support button is still available. Please try again later.', '非表示の設定を保存できなかったため、応援ボタンはそのまま表示されます。後でもう一度お試しください。'),
     '字幕自动避让 ⚠': ('Avoid subtitle overlap ⚠', '字幕の重なり回避 ⚠'),
     '发生遮挡的字幕稳定上移；手动固定位置优先。不会改动文字或时间。': ('Move overlapping subtitles upward. Manual positions take priority. Text and timing stay unchanged.', '字幕が重なる場合は上へ移動します。手動の位置指定を優先し、字幕の内容や時刻は変更しません。'),
     '始 ': ('In ', '開始 '),
@@ -41,14 +146,12 @@ STRINGS = {
     '说话人区分：{strategy} · 当前方案：{profile}\n{steps}': ('Speaker diarization: {strategy} · Current plan: {profile}\n{steps}', '話者分離：{strategy} · 現在のプラン：{profile}\n{steps}'),
     '当前默认配置': ('Current defaults', '現在の既定設定'),
     '统一分析音频 → 主转写 → 所选字词对齐/复核': ('Analyze audio → Transcribe → Align/review with selected models', '音声を分析 → 書き起こし → 選択したモデルで単語の時刻調整・確認'),
-    'Nemotron 加载 → 分析发声区间 → 同一时间基准匹配字幕 → 审阅说话人/选择主播': ('Load Nemotron → Analyze speech intervals → Match subtitles on the same timeline → Review speakers/select streamer', 'Nemotron を読み込み → 発話区間を分析 → 同じ時間軸で字幕に対応付け → 話者を確認・配信者を選択'),
     'MOSS · 本地 → 匹配字幕 → 审阅身份': ('MOSS · Local → Match subtitles → Review speakers', 'MOSS · ローカル → 字幕に対応付け → 話者を確認'),
     'ECAPA · 本地 → 匹配字幕 → 审阅身份': ('ECAPA · Local → Match subtitles → Review speakers', 'ECAPA · ローカル → 字幕に対応付け → 話者を確認'),
     '供应商原生标签 → 匹配字幕 → 审阅身份': ('Provider speaker labels → Match subtitles → Review speakers', 'プロバイダーの話者ラベル → 字幕に対応付け → 話者を確認'),
     'Filetrans 原生标签 → 匹配字幕 → 审阅身份': ('Filetrans speaker labels → Match subtitles → Review speakers', 'Filetrans の話者ラベル → 字幕に対応付け → 話者を確認'),
     'MOSS · 本地': ('MOSS · Local', 'MOSS · ローカル'),
     'ECAPA · 本地': ('ECAPA · Local', 'ECAPA · ローカル'),
-    'Nemotron 3 · 本地': ('Nemotron 3 · Local', 'Nemotron 3 · ローカル'),
     '供应商原生标签': ('Provider speaker labels', 'プロバイダーの話者ラベル'),
     'Filetrans 原生标签': ('Filetrans speaker labels', 'Filetrans の話者ラベル'),
     '已关闭 · 统一字幕轨': ('Off · Single subtitle track', 'オフ · 単一の字幕トラック'),
@@ -432,7 +535,6 @@ STRINGS.update({
     '跳到该说话人最长的一条字幕并播放': ("Jump to this speaker's longest subtitle and play", 'この話者の最も長い字幕に移動して再生'),
     '人工指定主讲说话人（不做自动身份推断）': ('Manually select the main speaker (no automatic identity inference)', '主な話者を手動で指定（人物を自動推定しません）'),
     '隐藏其它全部说话人（成片与导出不再包含；可撤销）': ('Hide all other speakers (excluded from video and subtitle export; undo available)', '他の話者をすべて非表示にする（動画・字幕の書き出しから除外。元に戻せます）'),
-    '打开当前工程识别设置，可选 Nemotron。会重新生成字幕，不是只补标签；请先保存人工编辑的工程副本。': ('Open recognition settings for this project, including Nemotron. This regenerates subtitles, not just labels. Save a copy of your edited project first.', '現在のプロジェクトの認識設定を開きます。Nemotron も選択できます。ラベルだけでなく字幕全体を再生成するため、先に編集済みプロジェクトのコピーを保存してください。'),
     '正在应用…': ('Applying…', '適用中…'),
     '正在从本地缓存恢复已选说话人并刷新当前工程…': ('Restoring selected speakers from local cache and updating the project…', '選択した話者をローカルキャッシュから復元し、プロジェクトを更新中…'),
     '已选 {value0} 人 / {count} 条字幕': ('Speakers selected: {value0} / Subtitles: {count}', '選択した話者 {value0} 人 / 字幕 {count} 件'),
@@ -826,7 +928,6 @@ STRINGS.update({
     '▸ 高级配置 · 模型': ('▸ Advanced Configuration · Models', '▸ 詳細設定 · モデル'),
     '统一字幕轨（默认，不额外运行说话人分离）': ('Single Subtitle Track (Default; No Extra Diarization)', '単一字幕トラック（既定・追加の話者分離なし）'),
     'Filetrans 原生分轨（使用所选 Filetrans 版本）': ('Filetrans Native Tracks (Selected Filetrans Version)', 'Filetrans の話者別トラック（選択したバージョンを使用）'),
-    'Nemotron 3 独立说话人分析（需可选运行环境和模型）': ('Nemotron 3 Separate Speaker Analysis (Optional Runtime and Model Required)', 'Nemotron 3 による独立した話者分析（追加の実行環境・モデルが必要）'),
     '说话人：ECAPA 快速分离 · 不重复转写（身份需复核）': ('Speakers: ECAPA Fast Diarization · No Retranscription (Review Identities)', '話者：ECAPA 高速分離 · 再書き起こしなし（人物は要確認）'),
     '高级：按接口原始标签整理说话人': ('Advanced: Organize Speakers by Raw API Labels', '詳細：API の元のラベルで話者を整理'),
     '说话人：MOSS · 保留模型身份（主稿为其它模型时额外运行 MOSS）': ('Speakers: MOSS · Keep Model Identities (Extra MOSS Run When Another Model Transcribes)', '話者：MOSS · モデルの話者 ID を保持（他モデルで書き起こす場合は MOSS を追加実行）'),
@@ -883,6 +984,20 @@ STRINGS.update({
     '选择颜色': ('Choose Color', '色を選択'),
     '在成片中显示此说话人的字幕': ("Show This Speaker's Subtitles in the Final Video", 'この話者の字幕を完成動画に表示'),
     '应用修改': ('Apply Changes', '変更を適用'),
+    '仅为新生成字幕保存初始避让位置；人工排版后保持位置。右键可按明确范围重新排版，一次撤销。': ('Save initial overlap positions only for newly generated subtitles. Manual layouts stay in place. Right-click to rearrange a specific scope with one undo.', '新規生成字幕にのみ初期の重なり回避位置を保存します。手動配置後は位置を維持します。右クリックで範囲を指定して再配置でき、1回で取り消せます。'),
+    '仅影响新生成字幕的初始布局；保存的人工位置保持不变。右键可按范围重新排版，一次撤销。': ('Affects only initial layouts of newly generated subtitles. Saved manual positions remain in place. Right-click to rearrange a scope with one undo.', '新規生成字幕の初期配置にのみ影響します。保存済みの手動位置は維持します。右クリックで範囲を指定して再配置でき、1回で取り消せます。'),
+    '新字幕自动避让': ('Initial overlap layout for new subtitles', '新規字幕の初期重なり回避'),
+    '新字幕自动避让 ⚠': ('Initial overlap layout for new subtitles ⚠', '新規字幕の初期重なり回避 ⚠'),
+    '重新排版当前字幕（重置此范围位置，可撤销）': ('Rearrange current subtitle (reset positions in this scope, undoable)', '現在の字幕を再配置（この範囲の位置をリセット、取り消し可能）'),
+    '重新排版已选字幕（重置此范围位置，可撤销）': ('Rearrange selected subtitles (reset positions in this scope, undoable)', '選択字幕を再配置（この範囲の位置をリセット、取り消し可能）'),
+    '重新排版当前说话人字幕（重置此范围位置，可撤销）': ('Rearrange current speaker subtitles (reset positions in this scope, undoable)', '現在の話者の字幕を再配置（この範囲の位置をリセット、取り消し可能）'),
+    '重新排版全部字幕（重置此范围位置，可撤销）': ('Rearrange all subtitles (reset positions in this scope, undoable)', 'すべての字幕を再配置（この範囲の位置をリセット、取り消し可能）'),
+    'AI文字检查已执行': ('AI text review executed', 'AIテキスト確認を実行済み'),
+    '{polish} · 采纳 {accepted} 处文字修改 · {count} 条字幕 · 本文件耗时 {elapsed}': ('{polish} · {accepted} text edits accepted · {count} subtitles · File time {elapsed}', '{polish} · 採用した文字修正 {accepted} 件 · 字幕 {count} 件 · ファイル処理時間 {elapsed}'),
+    '应用颜色与样式': ('Apply color and style', '色とスタイルを適用'),
+    '修改说话人名称': ('Rename speaker', '話者名を変更'),
+    '请先确认输入法中的姓名。': ('Finish composing the name in your input method first.', '入力中の話者名を先に確定してください。'),
+    '名称不能为空，原名称已保留。': ('The name cannot be empty. The previous name is kept.', '名前は空にできません。前の名前を保持しています。'),
     '合并所选说话人': ('Merge Selected Speakers', '選択した話者を統合'),
     '将选中字幕归给此人': ('Assign Selected Subtitles to This Speaker', '選択した字幕をこの話者に割り当て'),
     '试听代表性语音': ('Play Representative Speech', '代表的な発話を試聴'),
@@ -3233,6 +3348,10 @@ STRINGS.update({
 
 # Background notifications and generated-panel headings
 STRINGS.update({
+    '此 Qwen 云端短音频入口已移除，请选择 Qwen Audio 3.1 长音频转写。': ('This Qwen cloud short-audio entry has been removed. Select Qwen Audio 3.1 Filetrans.', 'このQwenクラウド短音声の入口は廃止されました。Qwen Audio 3.1 Filetransを選択してください。'),
+})
+
+STRINGS.update({
     '已将 {value0} 条建议加入《{value1}》词库。': ('Suggestions added to “{value1}”: {value0}.', '「{value1}」用語集に候補を{value0}件追加しました。'),
     '已忽略 {value0} 条建议。': ('Suggestions ignored: {value0}.', '候補を{value0}件無視しました。'),
     '「{value0}」更新失败：{value1}': ('Update failed for “{value0}”: {value1}', '「{value0}」の更新に失敗しました：{value1}'),
@@ -3301,5 +3420,89 @@ STRINGS.update({
 })
 
 STRINGS.update({'自定义方案': ('Custom plan', 'カスタムプラン')})
+STRINGS.update({
+    '连续流式转写 · 原生说话人': ('Continuous streaming transcription · native speakers', '連続ストリーミング転写・ネイティブ話者'),
+    '本地 · 独立 VibeVoice Runtime': ('Local · separate VibeVoice runtime', 'ローカル・独立 VibeVoice 実行環境'),
+    '文件元数据': ('File metadata', 'ファイルメタデータ'),
+    '本机推理与质量按版本分别验证': ('Local inference and quality verified per version', '本機の推論・品質はバージョン別に検証'),
+    '1.5B / 7B 官方 Streaming 检查点；块级时间范围，字级时间需真实对齐。': ('Official 1.5B / 7B streaming checkpoints. Native chunk ranges; word timing requires real alignment.', '公式 1.5B / 7B Streaming チェックポイント。ブロック範囲を使用し、単語時刻には実際のアライメントが必要です。'),
+    '独立说话人分析 · 研究/实验': ('Independent speaker analysis · research/experimental', '独立話者分析・研究・実験用'),
+    '本地 · 独立 DiariZen Runtime': ('Local · separate DiariZen runtime', 'ローカル・独立 DiariZen 実行環境'),
+    '权重 CC-BY-NC-4.0 · 默认关闭': ('CC-BY-NC-4.0 weights · off by default', '重みは CC-BY-NC-4.0・既定では無効'),
+    '完整音频滑窗分析及全局聚类；不识别文字、不分离人声。': ('Whole-task sliding windows and global clustering; no text recognition or voice separation.', 'タスク全体のスライディングウィンドウ分析・全体クラスタリング。文字認識・音声分離は行いません。'),
+    '权重完整 · 推理待验证': ('Weights complete · inference unverified', '重みは完全・推論は未検証'),
+    '权重下载量（固定清单）': ('Weight download size (pinned inventory)', '重みのダウンロード量（固定一覧）'),
+    '可运行': ('Runnable', '実行可能'),
+    '未下载': ('Not downloaded', '未ダウンロード'),
+    '环境待准备': ('Runtime required', '実行環境の準備が必要'),
+    '加载未通过': ('Loading not verified', 'ロード検証は未通過'),
+    '重试加载验证': ('Retry loading check', 'ロード検証を再試行'),
+    '文件与运行库已准备 · 加载或设备验证未通过': ('Files and runtime ready · loading or device check failed', 'ファイル・実行環境は準備済み・ロードまたはデバイス検証は未通過'),
+    '本机实际推理已完成': ('Local inference completed', '本機での実際の推論は完了'),
+})
 
 STRINGS.update({'使用所选主转写模型的原生说话人结果；没有该能力时保留一条字幕轨。本地 Qwen 通常识别更准确，会为每个时间片段增加一份独立文字与词汇证据；API 可选阿里百炼、Groq、OpenAI 或自定义兼容服务，更快且不占本地显存，但需要对应服务的 Key，识别精度和国内可访问性取决于服务商。两者都只提供文字复核；选择字幕时间轴后输出 SRT，关闭时只输出 TXT。': ('Use native speaker results from the selected primary recognizer; without this capability, keep one caption track. Local Qwen adds independent text and vocabulary evidence for each interval. API options include DashScope, Groq, OpenAI and compatible services; speed, accuracy and access depend on the provider and require its key. Both provide text review. Enable a subtitle timeline for SRT; otherwise export TXT.', '選択した主転写モデルのネイティブ話者結果を使用します。この機能がない場合は字幕トラックを一つに保ちます。ローカルQwenは各区間に独立したテキストと語彙の証拠を追加します。APIではDashScope、Groq、OpenAI、互換サービスを選べます。速度、精度、接続性は提供元に依存し、対応するキーが必要です。どちらもテキストの再確認を行います。字幕タイムラインを有効にするとSRT、無効の場合はTXTを出力します。'), '本模型原生说话人任务限2小时；请先选择不超过2小时的识别范围。': ('Native speaker tasks for this model are limited to two hours. Select a recognition range of at most two hours.', 'このモデルのネイティブ話者タスクは2時間以内です。認識範囲を2時間以内にしてください。')})
+
+
+# Completion outcomes keep core, content quality and optional web verification separate.
+STRINGS.update({'字幕已生成': ('Subtitles generated', '字幕を生成しました'), '确认结果已保存，返回主菜单': ('Confirm saved results and return to the main menu', '結果の保存を確認してメインメニューへ'), 'AI文字校对已完成': ('AI text correction complete', 'AI文字校正が完了しました'), '部分AI文字校对未完成': ('Some AI text correction is incomplete', 'AI文字校正が一部未完了です'), '文字校对状态待确认': ('Text correction status unconfirmed', '文字校正の状態は未確認です'), 'AI文字校对未启用': ('AI text correction disabled', 'AI文字校正は無効です'), 'AI文字校对已完成（复用文字缓存）': ('AI text correction complete (cached)', 'AI文字校正が完了しました（キャッシュ使用）'), '{polish} · {count} 条字幕 · 本文件耗时 {elapsed}': ('{polish} · {count} subtitles · File time {elapsed}', '{polish} · 字幕{count}件 · 処理時間 {elapsed}'), '整批：完成 {success} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 耗时 {elapsed} 秒': ('Batch: {success} complete · {failure} failed · {cancel} cancelled · {elapsed}s', '一括：完了{success}件 · 失敗{failure}件 · キャンセル{cancel}件 · {elapsed}秒'), '有待检查项 · {count} 项': ('{count} items to review', '要確認 {count}件'), '待检查问题 {count} 项': ('{count} issues to review', '確認事項 {count}件'), '任务与输出': ('Task and outputs', 'タスクと出力'), '运行日志': ('Run log', '実行ログ'), '联网核验未执行（当前通道不支持）': ('Web verification not run (unsupported channel)', 'Web検証は未実行（現在の接続は非対応）'), '联网核验未配置': ('Web verification not configured', 'Web検証は未設定です'), '联网核验未启用': ('Web verification disabled', 'Web検証は無効です'), '联网核验未执行': ('Web verification not run', 'Web検証は未実行です'), '联网核验未完成': ('Web verification incomplete', 'Web検証は未完了です'), '联网核验证据不足': ('Insufficient web evidence', 'Web検証の根拠が不足しています'), '联网核验超时': ('Web verification timed out', 'Web検証がタイムアウトしました'), '任务状态待确认': ('Task status unconfirmed', 'タスク状態は未確認です'), '识别未完成': ('Recognition incomplete', '認識は未完了です'), '结果尚未安全保存：{reason}。请先恢复已有识别结果。': ('Results are not safely saved: {reason}. Recover the recognition result first.', '結果を安全に保存できていません：{reason}。まず認識結果を復元してください。'), '结果尚未安全保存，请先恢复已有识别结果。': ('Results are not safely saved. Recover the recognition result first.', '結果を安全に保存できていません。まず認識結果を復元してください。'), '无法完成并返回': ('Unable to finish and return', '完了して戻ることができません'), '结果尚未安全保存，请先保存工作台修改。': ('Save your workbench changes before finishing.', '完了する前にワークベンチの変更を保存してください。'), '本次任务没有保存可用的工程文件': ('No usable project was saved for this task.', 'このタスクの有効なプロジェクトが保存されていません。'), '保存的工程没有可用字幕': ('The saved project has no usable subtitles.', '保存済みプロジェクトに有効な字幕がありません。'), '当前文件耗时 {elapsed} 秒': ('File processing time {elapsed}s', 'このファイルの処理時間 {elapsed}秒'), '已完成 · 有待检查项': ('Completed · Review needed', '完了 · 要確認'), '部分完成': ('Partially complete', '一部完了'), '已完成': ('Completed', '完了')})
+
+STRINGS.update({'字幕已生成 · 部分AI校对未完成': ('Subtitles generated · Some AI correction incomplete', '字幕を生成しました · AI校正が一部未完了'), '任务已跳过': ('Task skipped', 'タスクをスキップしました'), '正在生成字幕': ('Generating subtitles', '字幕を生成中'), '状态待确认': ('Unconfirmed', '未確認'), '联网核验已完成': ('Web verification complete', 'Web検証が完了しました'), '联网核验部分完成': ('Web verification partially complete', 'Web検証が一部完了しました'), '联网核验状态待确认': ('Web verification status unconfirmed', 'Web検証の状態は未確認です'), '历史报告未保留可验证的联网检索证据': ('This historical report has no verifiable search evidence.', '過去のレポートには検証可能な検索の証拠がありません。'), '处理结果': ('Processing result', '処理結果'), '核心处理': ('Core processing', '主要処理'), '文字校对': ('Text correction', '文字校正'), '联网核验': ('Web verification', 'Web検証'), '处理记录': ('Processing records', '処理レコード'), '实际接受修改': ('Accepted edits', '採用した変更'), '待检查问题': ('Issues to review', '確認事項'), '打开识别结果': ('Open recognition result', '認識結果を開く'), '处理记录 {records} 条 · 最终字幕 {cues} 条': ('{records} processing records · {cues} final subtitles', '処理レコード{records}件 · 最終字幕{cues}件'), '实际接受文字修改 {count} 处': ('{count} accepted text edits', '文字変更を{count}件採用'), '文字校对已完成 {success} 条处理记录；{fallback} 条回退到原文': ('Text correction: {success} records complete; {fallback} records use original text', '文字校正：完了{success}件、原文使用{fallback}件'), '联网范围：已核验 {verified} 条处理记录；未核验 {unverified} 条处理记录': ('Web scope: {verified} records verified; {unverified} records unverified', 'Web検証範囲：検証済み{verified}件、未検証{unverified}件'), '明确关联字幕 {count} 条': ('{count} explicitly linked subtitles', '明確に関連付けられた字幕{count}件'), '明确关联处理记录 {count} 条': ('{count} explicitly linked processing records', '明確に関連付けられた処理レコード{count}件'), '本文件耗时 {duration}': ('File processing time {duration}', 'ファイル処理時間 {duration}'), '素材时长 {duration}': ('Media duration {duration}', '素材の長さ {duration}'), '{count} 条字幕': ('{count} subtitles', '字幕{count}件'), '{count} 项待检查问题': ('{count} issues to review', '確認事項{count}件'), '{count} 条处理记录': ('{count} processing records', '処理レコード{count}件'), '{count} 处文字修改': ('{count} text edits', '文字変更{count}件'), '{count} 项检查问题': ('{count} review issues', '確認事項{count}件'), '可复核信息 {count} 项': ('{count} review notes', '確認情報{count}件'), '{count} 项问题': ('{count} issues', '問題{count}件'), 'AI文字校对：{success_batches} 批 / {success_records} 条处理记录完成；原文回退 {fallback_batches} 批 / {fallback_records} 条处理记录': ('AI correction: {success_batches} batches / {success_records} records complete; original text used for {fallback_batches} batches / {fallback_records} records', 'AI校正：{success_batches}バッチ・{success_records}件完了、原文使用{fallback_batches}バッチ・{fallback_records}件'), '{reason} {count} 条处理记录': ('{reason}: {count} records', '{reason}：処理レコード{count}件'), '文字校对失败原因：{reasons}': ('Text correction failures: {reasons}', '文字校正の失敗理由：{reasons}'), '可重试未完成的{stages}；复用已有识别和成功文字校对缓存。': ('Retry incomplete {stages}; reuse recognition and successful text correction.', '未完了の{stages}を再試行できます。認識と成功した文字校正のキャッシュを再利用します。'), '字幕生成部分完成': ('Subtitles partially generated', '字幕生成が一部完了しました'), '字幕任务状态待确认': ('Subtitle task status unconfirmed', '字幕タスクの状態は未確認です'), '字幕任务已结束': ('Subtitle task ended', '字幕タスクが終了しました'), '没有任务结果': ('No task results', 'タスク結果がありません'), '联网补充核验（可选）': ('Additional web verification (optional)', '追加のWeb検証（任意）'), '使用本批已确认词库进行本地匹配和文字校对；联网核验独立选择': ('Use confirmed glossary terms for matching and text correction; choose web verification separately.', '確定済み用語集で照合と文字校正を行います。Web検証は別途選択します。'), '已确认词库可直接参与校对，不需要每次重新联网。': ('Confirmed glossaries can be used directly without repeated web searches.', '確定済み用語集は、毎回検索せずに直接校正に使用できます。'), '本批已确认的术语库可直接参与文字校对。\n\n联网补充核验是独立的可选步骤，需要实际搜索能力；未配置时仍保留已完成的字幕和本地词库修改。\n\n网页信息只证明术语和语境，无法替代原音复核。': ('Confirmed glossaries can be used directly for text correction.\n\nAdditional web verification is optional and requires an actual search capability. Completed subtitles and local glossary edits are preserved when search is unconfigured.\n\nWeb information supports terminology and context; it does not replace checking the audio.', '確定済み用語集は文字校正に直接使用できます。\n\n追加のWeb検証は任意の独立した工程で、実際の検索機能が必要です。未設定でも生成済み字幕と用語集による変更は保持されます。\n\nWeb情報は用語と文脈の根拠であり、原音の確認の代わりにはなりません。'), '仅本次任务启用；需可验证的搜索能力。当前文字校对服务保持不变，未配置搜索时不会发送请求。': ('Enable for this task only. Requires verifiable search capability; keeps the current text provider and sends no search request when unconfigured.', '今回のみ有効にします。検証可能な検索機能が必要です。現在の文字校正サービスを維持し、未設定の場合は検索要求を送りません。'), '完成 {completed} 个 · 部分完成 {partial} 个 · 失败 {failed} 个 · 取消 {cancelled} 个': ('{completed} complete · {partial} partial · {failed} failed · {cancelled} cancelled', '完了{completed}件 · 一部完了{partial}件 · 失敗{failed}件 · キャンセル{cancelled}件'), '待检查问题 {review} 项 · 联网核验未完成或未执行 {search} 个任务': ('{review} review issues · Web verification incomplete or not run for {search} tasks', '確認事項{review}件 · Web検証が未完了または未実行のタスク{search}件')})
+
+STRINGS.update({'整批：完成 {success} 个 · 部分完成 {partial} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 跳过 {skipped} 个 · 待确认 {unknown} 个 · 耗时 {elapsed} 秒': ('Batch: {success} complete · {partial} partial · {failure} failed · {cancel} cancelled · {skipped} skipped · {unknown} unconfirmed · {elapsed}s', '一括：完了{success}件 · 一部{partial}件 · 失敗{failure}件 · キャンセル{cancel}件 · スキップ{skipped}件 · 未確認{unknown}件 · {elapsed}秒'), '任务正在运行': ('Task in progress', 'タスクを実行中'), '本批识别仍在运行。结束后可打开历史识别结果。': ('This recognition batch is still running. Open historical results after it finishes.', 'この一括認識は実行中です。完了後に過去の認識結果を開けます。'), '运行日志 · 本次报告事件': ('Run log · This report’s events', '実行ログ · このレポートのイベント'), '恢复工程': ('Recovered project', '復元プロジェクト'), '已有字幕结果已恢复': ('Saved subtitle results recovered', '保存済み字幕結果を復元しました'), '已有结果已恢复 · 原任务未完成': ('Results recovered · Original task incomplete', '結果を復元 · 元のタスクは未完了'), '已取消 · 已有结果已恢复': ('Cancelled · Saved results recovered', 'キャンセル済み · 保存済み結果を復元'), '恢复副本已保存并重新载入；原任务报告与诊断保持不变': ('Recovery copy saved and reloaded; the original report and diagnostics are preserved.', '復元コピーを保存し、再読み込みしました。元のレポートと診断は保持されています。'), '原任务诊断：{reason}': ('Original task diagnostics: {reason}', '元のタスクの診断：{reason}')})
+
+STRINGS.update({'只重试原任务未完成范围，完成后显示差异；原字幕尚未修改。': ('Retry only the incomplete original scope, then preview differences. Subtitles are unchanged.', '元のタスクの未完了範囲だけを再試行し、差分を表示します。字幕はまだ変更していません。'), '工程或文字已改变；重试结果未应用，请重新预览。': ('The project or text changed; retry results were not applied. Preview again.', 'プロジェクトまたは文字が変わりました。再試行結果は未適用です。再度プレビューしてください。'), '本次处理 {scope} 条原记录 · 未完成 {failed} 条 · 建议修改 {edits} 条字幕 · 待确认投影 {pending} 项；未核验原音。': ('Processed {scope} original records · {failed} incomplete · {edits} proposed subtitle edits · {pending} mappings to review; audio unverified.', '元レコード{scope}件を処理 · 未完了{failed}件 · 字幕変更案{edits}件 · 要確認の対応{pending}件。原音は未検証です。'), '重试未完成：{reason}。原字幕保持不变。': ('Retry incomplete: {reason}. Subtitles are unchanged.', '再試行は未完了です：{reason}。字幕は変更していません。')})
+
+STRINGS.update({
+    "已有校对或核验预览在进行中，请先完成或取消预览。": ("A correction or verification preview is running. Finish or cancel the preview first.", "校正または検証のプレビューが進行中です。先に完了またはキャンセルしてください。"),
+})
+
+# Exact completion-page strings; punctuation is part of each translation key.
+STRINGS.update({
+    '导出字幕': ('Export subtitles', '字幕を書き出し'),
+    '打开字幕工作台': ('Open subtitle workbench', '字幕ワークベンチを開く'),
+    '完成并返回主菜单': ('Finish and return to main menu', '完了してメインメニューへ'),
+    '保存 SRT、ASS、TXT 等字幕文件': ('Save SRT, ASS, TXT subtitle files', 'SRT・ASS・TXT形式などで字幕を保存'),
+    '检查字幕、调整时间轴与字幕样式': ('Review subtitles, timing and style', '字幕を確認し、タイミングとスタイルを調整'),
+    '开始优先审核': ('Start priority review', '優先レビューを開始'),
+    '按当前词库重新校对…': ('Correct with current glossary…', '現在の用語集で再校正…'),
+    '更多操作': ('More actions', 'その他の操作'),
+    '重试失败项': ('Retry failed tasks', '失敗したタスクを再試行'),
+    '重试未完成 AI 校对': ('Retry incomplete AI correction', '未完了のAI校正を再試行'),
+    '重试联网核验': ('Retry web verification', 'Web検証を再試行'),
+    '打开报告目录': ('Open report folder', 'レポートフォルダーを開く'),
+    '打开字幕目录': ('Open subtitle folder', '字幕フォルダーを開く'),
+    '恢复已有识别结果…': ('Recover recognition results…', '認識結果を復元…'),
+    '复制输出路径': ('Copy output paths', '出力パスをコピー'),
+    '复制完整运行日志': ('Copy full run log', '実行ログ全体をコピー'),
+    'AI 模型与密钥…': ('AI models and keys…', 'AIモデルとキー…'),
+    '打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照': ('Open this project, preview differences and choose edits to apply. The original task glossary snapshot is preserved.', '現在のプロジェクトで差分を確認し、適用する変更を選びます。元のタスクの用語集スナップショットは保持します。'),
+    '工程': ('Project', 'プロジェクト'),
+    '字幕': ('Subtitles', '字幕'),
+    'JSON 报告': ('JSON report', 'JSONレポート'),
+    '报告': ('Report', 'レポート'),
+})
+
+STRINGS.update({'有待检查项': ('Review needed', '要確認')})
+
+STRINGS.update({
+    '{minutes} 分 {seconds} 秒': ('{minutes} min {seconds} s', '{minutes}分 {seconds}秒'),
+    '{seconds} 秒': ('{seconds} s', '{seconds}秒'),
+    '恒定质量模式：文件大小随画面复杂度变化': ('Constant quality: file size varies with scene complexity', '固定品質：ファイルサイズは映像の複雑さによって変わります'),
+    '预计文件大小：~{value0} MB（十进制，音频复制及封装另计）': ('Estimated file size: ~{value0} MB (decimal; copied audio and container overhead are additional)', '推定ファイルサイズ：約{value0} MB（10進数。コピー音声とコンテナの容量は別途）'),
+    '无法可靠测量': ('Cannot measure reliably', '信頼できる測定ができません'),
+    '压制耗时 {elapsed}\n请求视频码率 {requested} kbps · 实测平均视频码率 {actual} · 实际模式 {mode}': ('Encoding time {elapsed}\nRequested video bitrate {requested} kbps · Measured average video bitrate {actual} · Actual mode {mode}', 'エンコード時間 {elapsed}\n指定映像ビットレート {requested} kbps · 実測平均映像ビットレート {actual} · 実際のモード {mode}'),
+    '导出完成，但码率目标未达到。成片与诊断信息已保留。': ('Export complete, but the bitrate target was not met. The video and diagnostics have been kept.', '書き出しは完了しましたが、目標ビットレートに達していません。映像と診断情報は保存されています。'),
+    '导出完成，视频码率无法可靠测量。成片与诊断信息已保留。': ('Export complete; video bitrate could not be measured reliably. The video and diagnostics have been kept.', '書き出しは完了しました。映像ビットレートを信頼できる形で測定できませんでした。映像と診断情報は保存されています。'),
+    '导出诊断目录：{path}': ('Export diagnostic folder: {path}', '書き出し診断フォルダー：{path}'),
+    '导出已取消，未生成可交付文件。诊断目录：{path}': ('Export cancelled; no deliverable file was produced. Diagnostic folder: {path}', '書き出しをキャンセルしました。納品可能なファイルは生成されていません。診断フォルダー：{path}'),
+    '快捷纠错 / 批量映射…': ('Quick correction / batch mappings…', '簡単修正 / 一括対応付け…'),
+    '规范写法 / 最终输出（保留大小写）': ('Canonical spelling / final output (preserve case)', '正式表記 / 最終出力（大文字・小文字を保持）'),
+    '规范写法 / 最终输出': ('Canonical spelling / final output', '正式表記 / 最終出力'),
+    '普通术语（保留完整多词名称）': ('Normal terms (preserve complete multiword names)', '通常の用語（複数語の名前をそのまま保持）'),
+    '快捷纠错 / 批量映射（别名 → 规范词）': ('Quick correction / batch mappings (alias → canonical)', '簡単修正 / 一括対応付け（別名 → 正式表記）'),
+    '预览与结果': ('Preview and result', 'プレビューと結果'),
+})
+
+# Optional checkpoint integration, shared by About and the workshop.
+STRINGS.update({'项目自有代码采用 GPL-3.0-only，允许依照该许可商用与收费分发。历史生效分界保持为 0.2.6-test.3。': ('Project-owned code uses GPL-3.0-only, permitting commercial use and paid distribution under that license. The historical boundary remains 0.2.6-test.3.', 'プロジェクト独自コードは GPL-3.0-only です。同ライセンスに従った商用利用・有料配布が可能です。適用開始は従来どおり 0.2.6-test.3 です。'), '第三方代码、工具和模型权重分别适用各自许可。DiariZen v2 模型权重采用 CC-BY-NC-4.0，并附上游研究用途说明；该限制不等于对整个项目重新许可。': ('Third-party code, tools and model weights retain their own licenses. DiariZen v2 weights use CC-BY-NC-4.0 with upstream research-use notes. This does not relicense the entire project.', '第三者コード・ツール・モデル重みには、それぞれ独自のライセンスが適用されます。DiariZen v2 重みは CC-BY-NC-4.0 と上流の研究用途の説明に従います。プロジェクト全体のライセンス変更ではありません。'), '可选模型许可': ('Optional model licenses', 'オプションモデルのライセンス'), 'DiariZen v2 可选模型许可': ('DiariZen v2 optional weight license', 'DiariZen v2 オプション重みのライセンス'), '本地许可原文与修改记录': ('Local license originals and modification record', 'ローカルのライセンス原文・変更記録'), '说话人来源': ('Speaker source', '話者情報のソース'), '跟随当前主模型': ('Follow the primary model', '主転写モデルに従う'), 'DiariZen v2（研究/实验，权重非商用）': ('DiariZen v2 (research/experimental, noncommercial weights)', 'DiariZen v2（研究・実験用、重みは非商用）'), '选择样本进行真实离线推理': ('Choose an audio sample for real offline inference', '実際のオフライン推論用音声を選択'), '当前平台未验证': ('Not verified on this platform', 'このプラットフォームでは未検証'), '权重下载量；运行环境体积与实际磁盘占用另计。': ('Weight download size; runtime and actual disk usage are separate.', '重みのダウンロード量。実行環境と実際のディスク使用量は別です。'), 'DiariZen v2 的模型权重采用 CC-BY-NC-4.0，上游另有研究用途与许可兼容性说明。本集成提供本地研究/实验入口，不授予额外商业权利。软件免费并不自动代表所有使用方式符合模型条款。商业制作、付费服务等用途应核实具体授权；程序不判定字幕输出的法律性质。': ('DiariZen v2 weights use CC-BY-NC-4.0. Upstream also includes research-use and license-compatibility notes. This local research/experimental integration grants no additional commercial rights. Free software does not automatically make every model use compliant. Commercial production and paid services require checking specific authorization; the application does not determine the legal status of subtitle outputs.', 'DiariZen v2 重みは CC-BY-NC-4.0 です。上流には研究用途・ライセンス互換性に関する説明もあります。本ローカル研究・実験用機能は追加の商用権利を与えません。無料ソフトウェアであることは、すべてのモデル利用が条件を満たすことを意味しません。商用制作や有料サービスでは具体的な許諾をご確認ください。字幕出力の法的性質をプログラムが判断するものではありません。')})

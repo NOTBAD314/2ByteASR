@@ -128,12 +128,12 @@ def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
     cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
              for title in ('导出字幕', '打开字幕工作台', '完成并返回主菜单')]
     grid = CompletionActionGrid(cards)
-    grid.resize(1100, 190)
+    grid.resize(1100, 196)
     grid.show()
     APP.processEvents()
     assert grid.columns == 3
     assert len({card.width() for card in cards}) <= 2
-    assert {card.height() for card in cards} == {190}
+    assert {card.height() for card in cards} == {196}
     for card in cards:
         monkeypatch.setattr(card, 'underMouse', lambda: False)
         image = card.grab().toImage()

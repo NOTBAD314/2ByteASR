@@ -12,7 +12,8 @@ import re
 import copy
 import threading
 import traceback
-from dataclasses import dataclass
+import uuid
+from dataclasses import dataclass, replace
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
@@ -118,7 +119,7 @@ from twobyteasr.ui_theme import (
     SURFACE,
     theme_definition,
 )
-from twobyteasr.i18n import apply_ui_language, current_language, save_language, translate
+from twobyteasr.i18n import apply_ui_language, current_language, save_language, translate, tr, bind_text, user_text
 from twobyteasr.hardware import detect_cuda_runtime
 from twobyteasr.model_workshop import (
     MODELS,
@@ -150,6 +151,8 @@ from twobyteasr.llm_config import (
     active_service_values,
     chat_completion_url,
     delete_api_key_for,
+    credential_storage_notice,
+    session_credentials_enabled,
     endpoint_from_settings,
     get_active_service,
     get_provider_profiles,
@@ -163,6 +166,7 @@ from twobyteasr.llm_config import (
     responses_url,
     qwen_asr_endpoint_from_settings,
     read_api_key,
+    read_asr_api_key,
     resolve_api_key,
     save_api_key_for,
     save_api_keys,
@@ -174,6 +178,8 @@ from twobyteasr.llm_config import (
 )
 from twobyteasr.ai_providers import AITransport
 from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
+
+from .i18n import bind_text, tr, user_text
 
 
 def provider_for_stage(settings, stage):
@@ -217,12 +223,15 @@ from twobyteasr.glossary_binding import GlossaryBindingResolver
 QWEN_API_KEY_HELP_URL = "https://help.aliyun.com/zh/model-studio/get-api-key"
 
 ASR_API_PRESETS = {
-    "dashscope": {
-        "short": "阿里云 Qwen",
-        "label": "阿里云百炼 Qwen ASR",
-        "protocol": "dashscope_multimodal",
-        "model": "qwen3-asr-flash",
-        "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+    "spark_asr_v2": {
+        "short": "讯飞 Spark V2", "label": "讯飞 Spark-ASR-2.0（原生 WSS）",
+        "protocol": "spark_wss", "model": "spark_asr_v2",
+        "url": "wss://iat.cn-huabei-1.xf-yun.com/v1",
+    },
+    "qwen31_filetrans": {
+        "short": "Qwen 3.1 Filetrans", "label": "Qwen Audio 3.1｜长音频转写",
+        "protocol": "dashscope_filetrans", "model": "qwen-audio-3.1-asr-flash-filetrans",
+        "url": "https://dashscope.aliyuncs.com/api/v1/services/audio/asr/transcription",
     },
     "groq": {
         "short": "Groq",
@@ -249,40 +258,28 @@ ASR_API_PRESETS = {
     # 要求移除）；settings 加载器把存量 provider=openrouter 迁移到字级通道。
     "openrouter_word": {
         "short": "OpenRouter",
-        "label": "OpenRouter 转写（MAI · 字级时间戳）",
+        "label": "OpenRouter MAI 2.1（模型映射待验证）",
         "protocol": "openrouter_verbose_json",
-        "model": "microsoft/mai-transcribe-2",
+        "model": "",
         "url": "https://openrouter.ai/api/v1/audio/transcriptions",
     },
     "azure": {
         "short": "Azure",
-        "label": "Azure 转写（MAI）",
+        "label": "Azure MAI 2.1（部署映射待验证）",
         "protocol": "azure_transcription",
-        "model": "microsoft/mai-transcribe-2",
+        "model": "",
         "url": "",
-    },
-    "dashscope_qwen_audio": {
-        "short": "Qwen-Audio",
-        "label": "阿里云 Qwen-Audio 3.0",
-        "protocol": "dashscope_multimodal",
-        "model": "qwen-audio-3.0-asr-flash",
-        "url": "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
     },
     # 四十轮：录音文件识别（异步 filetrans）——整段上传用户 OSS 临时对象，
     # 预签名 HTTPS URL 提交 Qwen；词级时间戳 + 说话人分离（speaker_id）。
     # 需要 OSS 配置（配置弹窗 OSS 分组），AccessKey 走 DPAPI。
     # 四十一轮：地址换用户推荐的工作台域名（四十分轮默认的 dashscope 中心域名
     # 对该模型在执行期报 InvalidParameter.ParseError）。
-    "qwen_filetrans": {
-        "short": "百炼 Filetrans",
-        "label": "阿里云 Qwen 录音文件识别（字级+说话人）",
-        "protocol": "dashscope_filetrans",
-        "model": "qwen-audio-3.0-asr-flash-filetrans",
-        "url": "https://llm-v4zdjopess7u3ohb.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/asr/transcription",
-    },
 }
 
 PRIMARY_MODEL_CHOICES = (
+    ('VibeVoice-ASR-Streaming 1.5B', 'vibevoice_1_5b', {'vibevoice_1_5b'}),
+    ('VibeVoice-ASR-Streaming 7B', 'vibevoice_7b', {'vibevoice_7b'}),
     ("MOSS（推荐，长音频与说话人区分）", "moss", {"moss", "firered_vad", "speaker_embedding"}),
     ("FireRedASR2-AED（中文与方言）", "firered", {"firered_aed"}),
     ("Qwen3-ASR 1.7B 本地（准确，多语种）", "qwen_local", {"qwen_asr"}),
@@ -291,6 +288,8 @@ PRIMARY_MODEL_CHOICES = (
     ("SenseVoice Small（轻量，CPU 友好）", "sensevoice", {"sensevoice"}),
     ("Paraformer（中文快速时间戳）", "paraformer", {"paraformer"}),
     ("Fun-ASR Nano（中文与方言）", "funasr_nano", {"funasr_nano"}),
+    ("GLM-ASR Nano（独立运行库）", "glm_asr_nano", {"glm_asr_nano"}),
+    ("Canary-Qwen（英语，独立运行库）", "canary_qwen", {"canary_qwen", "canary_qwen_tokenizer"}),
 )
 REVIEW_MODEL_CHOICES = (
     ("本地 Qwen3-ASR 1.7B（更准确，约 4.7 GB）", "local", {"qwen_asr"}),
@@ -582,44 +581,31 @@ def _acquire_instance_lock():
     return guard
 
 
-def _completion_notification_spec(result):
-    """Build a concise, user-visible completion message for every queue outcome."""
-    success_count = len(result.successes)
-    failure_count = len(result.failures)
-    cancel_count = len(result.cancelled)
-    skipped_count = len(result.skipped)
-    if failure_count:
-        title = "字幕生成部分失败" if success_count else "字幕生成失败"
-        icon = (
-            QMessageBox.Icon.Warning
-            if success_count
-            else QMessageBox.Icon.Critical
-        )
-        message = (
-            f"本批任务已结束：成功 {success_count} 个，失败 {failure_count} 个。"
-            "请查看结果页中的失败原因。"
-        )
-        details = "\n".join(
-            f"{Path(item.media_path).name}：{item.error or '任务失败但没有返回异常文本，请查看完整运行日志。'}"
-            for item in result.failures[:3]
-        )
-    elif cancel_count:
-        title = "字幕任务已取消"
-        icon = QMessageBox.Icon.Warning
-        message = (
-            f"任务已安全停止：成功 {success_count} 个，取消 {cancel_count} 个。"
-        )
-        details = "已完成的字幕会保留，尚未开始或未完成的素材不会写入成片。"
-    else:
-        title = "字幕生成完成"
-        icon = QMessageBox.Icon.Information
-        message = (
-            f"已成功生成 {success_count} 个素材的字幕。"
-            if success_count
-            else f"任务已完成，跳过 {skipped_count} 个已有结果。"
-        )
-        details = "可以在结果页查看字幕、分轨和任务报告路径。"
-    return title, message, icon, details
+def _completion_notification_spec(result, outcomes=None):
+    """Use the same terminal model as completion, reports and history."""
+    from .recognition_outcome import normalize_recognition_outcome, normalize_recognition_queue
+    if outcomes is None:
+        outcomes = []
+        for item in result.results:
+            payload = None
+            if item.report_json_path:
+                try:
+                    payload = json.loads(Path(item.report_json_path).read_text(encoding='utf-8-sig'))
+                except (OSError, ValueError, TypeError):
+                    pass
+            if not isinstance(payload, dict):
+                payload = dict(status=item.status, result=dict(outputs=dict(project=item.project_path, srt=item.srt_path)))
+                if item.error and item.status == 'failed':
+                    payload['result']['error'] = item.error
+            outcomes.append(normalize_recognition_outcome(payload))
+    queue = normalize_recognition_queue(outcomes)
+    icon = {'error': QMessageBox.Icon.Critical, 'warning': QMessageBox.Icon.Warning,
+            'information': QMessageBox.Icon.Information}[queue.notification_level]
+    message = tr('完成 {completed} 个 · 部分完成 {partial} 个 · 失败 {failed} 个 · 取消 {cancelled} 个',
+        completed=queue.completed_count, partial=queue.partial_count, failed=queue.failed_count, cancelled=queue.cancelled_count)
+    details = tr('待检查问题 {review} 项 · 联网核验未完成或未执行 {search} 个任务',
+        review=queue.review_issue_count, search=queue.search_incomplete_count)
+    return tr(queue.title), message, icon, details
 
 
 def _configure_windows_app_identity() -> None:
@@ -674,7 +660,7 @@ class WindowTitleBar(QFrame):
         # The product brand belongs to the main header below.  Keeping the
         # draggable chrome intentionally quiet prevents a duplicate wordmark
         # while the title bar still reads as part of the same warm surface.
-        self.title = QLabel("2ByteASR · 智能游戏字幕工作台")
+        self.title = QLabel("2ByteASR  兔白字幕")
         self.title.setObjectName("windowChromeTitle")
         self.title.hide()
         row.addStretch(1)
@@ -721,7 +707,7 @@ class WindowTitleBar(QFrame):
             "fa5s.compress-alt" if maximized else "fa5s.square",
             "window_control",
         )
-        self.maximize_button.setToolTip("还原窗口" if maximized else "最大化")
+        (bind_text(self.maximize_button, '还原窗口', property='toolTip') if maximized else bind_text(self.maximize_button, '最大化', property='toolTip'))
         self.maximize_button.setAccessibleName(self.maximize_button.toolTip())
 
     def mouseDoubleClickEvent(self, event):
@@ -996,25 +982,20 @@ def keep_log_view_at_left(edit) -> None:
 
 
 def append_log_html_keep_left(edit, fragment: str) -> None:
-    """Append one log block, keep vertical tail-follow AND the left edge.
-
-    QTextEdit.append() parks the text cursor at the END of the appended
-    block. Under NoWrap, any later ensureCursorVisible() pass (page reveal,
-    details-row expand, window resize) scrolls the view to the far right of
-    a long line — the 2026-09-10s run-signature lines made the completion
-    log open showing only line tails. Park the cursor at the line start so
-    every layout pass lands on column 0, then pin both scrollbars
-    explicitly: horizontal to the minimum, vertical to the tail.
-    """
-    edit.append(fragment)
-    cursor = edit.textCursor()
-    cursor.movePosition(
-        QTextCursor.MoveOperation.StartOfLine, QTextCursor.MoveMode.MoveAnchor
-    )
-    edit.setTextCursor(cursor)
+    """Follow a live tail, but preserve a user's place in earlier log entries."""
     vertical = edit.verticalScrollBar()
+    previous = vertical.value() if vertical is not None else 0
+    follow_tail = vertical is None or previous >= vertical.maximum() - 2
+    old_cursor = edit.textCursor()
+    edit.append(fragment)
+    if follow_tail:
+        cursor = edit.textCursor()
+        cursor.movePosition(QTextCursor.MoveOperation.StartOfLine, QTextCursor.MoveMode.MoveAnchor)
+        edit.setTextCursor(cursor)
+    else:
+        edit.setTextCursor(old_cursor)
     if vertical is not None:
-        vertical.setValue(vertical.maximum())
+        vertical.setValue(vertical.maximum() if follow_tail else previous)
     keep_log_view_at_left(edit)
 
 
@@ -1110,7 +1091,7 @@ class ProgressPhaseCard(QFrame):
         self._state = state
         _background, _border, _icon_color, label = self._state_palette(state)
         self._repaint_state()
-        self.state_label.setText(label)
+        bind_text(self.state_label, label)
         if state == "active":
             self._pulse_light = False
             self._pulse.start()
@@ -1143,7 +1124,7 @@ class RunningIndicator(QLabel):
 
     def _tick(self):
         self._step = (self._step + 1) % 4
-        self.setText("运行中" + " ·" * self._step)
+        bind_text(self, '运行中{value0}', value0=' ·' * self._step)
 
     def set_running(self, running: bool):
         running = bool(running)
@@ -1156,7 +1137,11 @@ class RunningIndicator(QLabel):
         else:
             self._timer.stop()
             self._step = 0
-            self.setText("阶段衔接")
+            bind_text(self, '阶段衔接')
+
+
+from .i18n import join_text
+from .recognition_status_text import recognition_event_text
 
 
 class TaskEventCard(QFrame):
@@ -1194,9 +1179,9 @@ class TaskEventCard(QFrame):
         row.addWidget(icon)
         text = QVBoxLayout()
         text.setSpacing(0)
-        badge_label = QLabel(str(badge))
+        badge_label = bind_text(QLabel(), badge)
         badge_label.setObjectName("eventBadge")
-        message_label = QLabel(str(message))
+        message_label = bind_text(QLabel(), message)
         message_label.setObjectName("eventMessage")
         message_label.setWordWrap(True)
         text.addWidget(badge_label)
@@ -1325,7 +1310,7 @@ class MediaPickCard(QFrame):
         self.setObjectName("mediaRow")
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.setAccessibleName("选择本地视频或音频")
+        bind_text(self, '选择本地视频或音频', property='accessibleName')
         self.setAccessibleDescription("按回车或空格打开文件选择，也可以把文件拖到这里")
 
     def mousePressEvent(self, event):
@@ -1536,8 +1521,8 @@ class EndpointEditor(QFrame):
         self.reveal_key.setIcon(_icon("fa5s.eye"))
         self.reveal_key.setFixedSize(36, 36)
         self.reveal_key.setCheckable(True)
-        self.reveal_key.setToolTip("显示或隐藏 API Key")
-        self.reveal_key.setAccessibleName("显示或隐藏 API Key")
+        bind_text(self.reveal_key, '显示或隐藏 API Key', property='toolTip')
+        bind_text(self.reveal_key, '显示或隐藏 API Key', property='accessibleName')
         self.reveal_key.toggled.connect(
             lambda visible: (
                 self.key.setEchoMode(
@@ -1560,12 +1545,12 @@ class EndpointEditor(QFrame):
         # placeholder 只是 UI metadata，绝不参与 secret 保存。
         self._key_state = "unchanged"
         self.key.textChanged.connect(self._on_key_text_changed)
-        self.key.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+        (bind_text(self.key, '已配置：{value0}', property='placeholderText', value0=source) if existing else bind_text(self.key, '请输入 API Key', property='placeholderText'))
         self.clear_key_button = QToolButton()
         self.clear_key_button.setIcon(_icon("fa5s.eraser"))
         self.clear_key_button.setFixedSize(36, 36)
-        self.clear_key_button.setToolTip("清除已保存的 API Key（保存时生效；环境变量不受影响）")
-        self.clear_key_button.setAccessibleName("清除已保存的 API Key")
+        bind_text(self.clear_key_button, '清除已保存的 API Key（保存时生效；环境变量不受影响）', property='toolTip')
+        bind_text(self.clear_key_button, '清除已保存的 API Key', property='accessibleName')
         self.clear_key_button.clicked.connect(self._request_key_clear)
         self.clear_key_button.setVisible(bool(existing))
         self.test_button = AnimatedButton("测试连接")
@@ -1602,16 +1587,19 @@ class EndpointEditor(QFrame):
         self.json_mode = QCheckBox("JSON Mode")
         self.structured_output = QCheckBox("Structured Output")
         self.stream_output = QCheckBox("stream")
-        self.json_mode.setChecked(True)
-        self.structured_output.setChecked(True)
+        self.json_mode.setChecked(active.get('json_mode', models.get(f'{prefix}_json_mode', True)))
+        self.structured_output.setChecked(active.get('structured_output', models.get(f'{prefix}_structured_output', True)))
         self.stream_output.setEnabled(False)
-        self.stream_output.setToolTip("当前字幕处理后端使用非流式结构化响应")
+        bind_text(self.stream_output, '当前字幕处理后端使用非流式结构化响应', property='toolTip')
         advanced.addWidget(self.json_mode)
         advanced.addWidget(self.structured_output)
         advanced.addWidget(self.stream_output)
         advanced.addStretch(1)
         self.capabilities_host = QWidget()
         self.capabilities_host.setLayout(advanced)
+        self.json_capability_status = QLabel()
+        self.json_capability_status.setObjectName('fieldHint')
+        self.json_capability_status.setWordWrap(True)
 
         self.cli_page = QWidget()
         self.cli_page.setObjectName("endpointCliPage")
@@ -1622,13 +1610,19 @@ class EndpointEditor(QFrame):
         self.cli_status.setObjectName("endpointCliStatus")
         self.account_status = QLabel("CLI Session：未知")
         self.account_status.setObjectName("endpointAccountStatus")
+        self.cli_status.setWordWrap(True)
+        self.account_status.setWordWrap(True)
+        self.cli_status.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
+        self.account_status.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         cli_layout.addWidget(self.cli_status)
         cli_layout.addWidget(self.account_status)
         cli_actions = QHBoxLayout()
         self.detect_cli_button = QPushButton("重新检测")
         self.login_button = QPushButton("登录")
         self.install_button = QPushButton("安装帮助")
-        for button in (self.detect_cli_button, self.login_button, self.install_button):
+        self.update_cli_button = QPushButton("更新 CLI / 查看方法")
+        self.update_cli_button.clicked.connect(self.start_cli_update)
+        for button in (self.detect_cli_button, self.login_button, self.install_button, self.update_cli_button):
             button.setObjectName("endpointSecondary")
             button.setCursor(Qt.CursorShape.PointingHandCursor)
             cli_actions.addWidget(button)
@@ -1643,6 +1637,17 @@ class EndpointEditor(QFrame):
         account_actions.addWidget(self.logout_button)
         account_actions.addWidget(self.copy_diagnostics_button)
         cli_layout.addLayout(account_actions)
+        self.diagnostics_toggle = QPushButton('展开诊断详情')
+        self.diagnostics_toggle.setCheckable(True)
+        self.diagnostics_toggle.setObjectName('endpointSecondary')
+        self.diagnostics_details = QPlainTextEdit()
+        self.diagnostics_details.setObjectName('endpointDiagnostics')
+        self.diagnostics_details.setReadOnly(True)
+        self.diagnostics_details.setMaximumHeight(180)
+        self.diagnostics_details.hide()
+        self.diagnostics_toggle.toggled.connect(self.diagnostics_details.setVisible)
+        cli_layout.addWidget(self.diagnostics_toggle)
+        cli_layout.addWidget(self.diagnostics_details)
 
         service_form = QFormLayout()
         service_form.setHorizontalSpacing(12)
@@ -1669,7 +1674,7 @@ class EndpointEditor(QFrame):
         model_row.addWidget(self.model, 1)
         self.discover_models_button = QPushButton("刷新模型")
         self.discover_models_button.setObjectName("endpointSecondary")
-        self.discover_models_button.setToolTip("后台获取模型列表；不支持时仍可手动输入")
+        bind_text(self.discover_models_button, '后台获取模型列表；不支持时仍可手动输入', property='toolTip')
         model_row.addWidget(self.discover_models_button)
         model_form.addRow(self.model_label, model_row)
         # 已下线模型的显式提示位：不静默换模型，也绝不把墓碑 id 当正常选项。
@@ -1682,6 +1687,7 @@ class EndpointEditor(QFrame):
         layout.addLayout(model_form)
         layout.addWidget(section_label("Capabilities"))
         layout.addWidget(self.capabilities_host)
+        layout.addWidget(self.json_capability_status)
 
         restored_service = active["service"] if active["service"] in AI_SERVICE_SPECS else self._service_for_settings(current_transport, str(current_provider), self.base_url.text())
         self.service.setCurrentIndex(max(0, self.service.findData(restored_service)))
@@ -1721,6 +1727,10 @@ class EndpointEditor(QFrame):
         self._discovery_pending = False
         self.base_url.textChanged.connect(self._invalidate_model_discovery)
         self.key.textChanged.connect(self._invalidate_model_discovery)
+        for signal in (self.model.currentTextChanged, self.base_url.textChanged,
+                self.key.textChanged, self.protocol.currentIndexChanged,
+                self.json_mode.toggled, self.structured_output.toggled):
+            signal.connect(self._invalidate_endpoint_tasks)
         self._queue_model_discovery()
         self.refresh_theme_palette()
 
@@ -1737,10 +1747,7 @@ class EndpointEditor(QFrame):
                 self._settings_ref.get("models", {}).get(f"{flat_prefix}_model", "") or ""
             ).strip()
         if model_is_retired(stored):
-            self.model_warning.setText(
-                f"此前选择的模型 {stored} 已不可用，请从当前可用模型中重新选择；"
-                "保存新选择后旧值会被移除。"
-            )
+            bind_text(self.model_warning, '此前选择的模型 {stored} 已不可用，请从当前可用模型中重新选择；保存新选择后旧值会被移除。', stored=stored)
             self.model_warning.show()
         else:
             self.model_warning.hide()
@@ -1768,6 +1775,8 @@ class EndpointEditor(QFrame):
 
     def _service_changed(self, _index: int = -1, *, initial: bool = False) -> None:
         self._invalidate_endpoint_tasks()
+        if hasattr(self, '_model_discovery_timer'):
+            self._invalidate_model_discovery()
         service_id = str(self.service.currentData() or "custom")
         spec = AI_SERVICE_SPECS[service_id]
         self._active_service_id = service_id
@@ -1783,7 +1792,7 @@ class EndpointEditor(QFrame):
             self.provider.blockSignals(False)
         is_api = transport == AITransport.OPENAI_COMPATIBLE.value
         self.settings_stack.setCurrentWidget(self.api_page if is_api else self.cli_page)
-        self.settings_stack.setMaximumHeight(16777215 if is_api else 190)
+        self.settings_stack.setMaximumHeight(16777215)
         self.custom_name.setVisible(service_id == "custom")
         self.custom_name_label.setVisible(service_id == "custom")
         if not initial:
@@ -1803,24 +1812,31 @@ class EndpointEditor(QFrame):
                 self.protocol.setCurrentIndex(protocol_index)
                 self.protocol.blockSignals(False)
             self._last_key_scope = (provider, values["base_url"])
+            self.json_mode.setChecked(values.get('json_mode', True))
+            self.structured_output.setChecked(values.get('structured_output', True))
             self.refresh_secret_status()
             self._queue_model_discovery()
         self._refresh_model_retirement_warning(service_id)
-        self.model.setPlaceholderText("默认模型" if not is_api else "模型名称")
-        self.login_button.setText("打开官方 Codex 登录" if service_id == "codex_cli" else "打开 Google 登录" if service_id == "antigravity" else "管理 Grok 登录")
+        (bind_text(self.model, '默认模型', property='placeholderText') if not is_api else bind_text(self.model, '模型名称', property='placeholderText'))
+        (bind_text(self.login_button, '打开官方 Codex 登录') if service_id == 'codex_cli' else (bind_text(self.login_button, '打开 Google 登录') if service_id == 'antigravity' else bind_text(self.login_button, '管理 Grok 登录')))
         self.logout_button.setVisible(service_id == "codex_cli")
         self.install_button.setVisible(not is_api)
-        self.cli_status.setText("CLI：未检测")
-        self.account_status.setText(
-            "Antigravity CLI Session：未知"
-            if service_id == "antigravity"
-            else f"{spec['label']} Session：未知"
-        )
+        self.update_cli_button.setVisible(service_id == 'grok_account')
+        self.diagnostics_details.clear()
+        self.diagnostics_toggle.setChecked(False)
+        self.json_mode.setEnabled(True)
+        self.structured_output.setEnabled(True)
+        bind_text(self.structured_output, 'Structured Output')
+        bind_text(self.json_mode, 'JSON 答案始终进行本地校验；CLI 外层事件 JSON 与模型答案 JSON 分别校验。', property='toolTip')
+        bind_text(self.structured_output, '启用时优先使用已检测支持的原生 JSON Schema；关闭时使用兼容 JSON／本地校验。', property='toolTip')
+        bind_text(self.json_capability_status, '结构化能力：尚未检测；模型列表获取不决定 JSON 能力。')
+        bind_text(self.cli_status, 'CLI：未检测')
+        (bind_text(self.account_status, 'Antigravity CLI Session：未知') if service_id == 'antigravity' else bind_text(self.account_status, '{value0} Session：未知', value0=spec['label']))
         if is_api:
             self.refresh_secret_status()
         else:
             self.status.setObjectName("statusWarn")
-            self.status.setText("请先检测 CLI 与登录状态")
+            bind_text(self.status, '请先检测 CLI 与登录状态')
         self._refresh_endpoint_hint()
 
     def _transport_changed(self) -> None:
@@ -1842,6 +1858,11 @@ class EndpointEditor(QFrame):
                 border-radius: 6px; padding: 6px 8px; selection-background-color: {theme.selected};
             }}
             QFrame#endpointCard QLineEdit:focus, QFrame#endpointCard QComboBox:focus {{ border-color: {theme.accent}; }}
+            QFrame#endpointCard QPlainTextEdit#endpointDiagnostics {{
+                color: {theme.text}; background: {theme.surface_input}; border: 1px solid {theme.border};
+                border-radius: 6px; padding: 6px; font-family: {UI_FONT_STACK}; font-size: 12px;
+                selection-background-color: {theme.selected};
+            }}
             QFrame#endpointCard QPushButton#endpointSecondary {{
                 color: {theme.text}; background: {theme.control_background}; border: 1px solid {theme.border};
                 border-radius: 6px; padding: 6px 10px;
@@ -1867,7 +1888,7 @@ class EndpointEditor(QFrame):
         base = normalize_base_url(self.base_url.text())
         protocol = str(self.protocol.currentData() or "auto")
         suffix = "/responses" if protocol == "responses" else "/chat/completions"
-        self.endpoint_hint.setText(f"实际请求：{base}{suffix}" if base else "填写 Base URL，程序会按所选协议补全请求路径。")
+        bind_text(self.endpoint_hint, "实际请求：{url}", url=base+suffix) if base else bind_text(self.endpoint_hint, "填写 Base URL，程序会按所选协议补全请求路径。")
 
     def _on_key_text_changed(self, text: str) -> None:
         # Manual editing (including select-all + delete) never clears the
@@ -1880,9 +1901,9 @@ class EndpointEditor(QFrame):
     def _request_key_clear(self) -> None:
         self._key_state = "clear"
         self.key.clear()
-        self.key.setPlaceholderText("将在保存时清除已保存的密钥（环境变量不受影响）")
+        bind_text(self.key, '将在保存时清除已保存的密钥（环境变量不受影响）', property='placeholderText')
         self.status.setObjectName("statusWarn")
-        self.status.setText("已请求清除：点击“保存 AI 配置”生效")
+        bind_text(self.status, '已请求清除：点击“保存 AI 配置”生效')
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
         self.clear_key_button.setVisible(False)
@@ -1894,10 +1915,10 @@ class EndpointEditor(QFrame):
         existing, source = read_api_key(prov, burl)
         if not existing and prov in {"bailian", "dashscope"}:
             existing, source = resolve_api_key(self.stage)
-        self.key.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+        (bind_text(self.key, '已配置：{value0}', property='placeholderText', value0=source) if existing else bind_text(self.key, '请输入 API Key', property='placeholderText'))
         self.clear_key_button.setVisible(bool(existing))
         self.status.setObjectName("statusGood" if existing else "statusWarn")
-        self.status.setText("密钥已保存" if existing else "尚未配置密钥")
+        (bind_text(self.status, credential_storage_notice() if session_credentials_enabled() else '密钥已保存') if existing else bind_text(self.status, '尚未配置密钥'))
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
 
@@ -1914,11 +1935,11 @@ class EndpointEditor(QFrame):
             # Only reset placeholder text; do not clear an explicitly typed value.
             typed = self.key.text().strip()
             if not typed:
-                self.key.setPlaceholderText(f"已配置：{source}" if existing else "请输入 API Key")
+                (bind_text(self.key, '已配置：{value0}', property='placeholderText', value0=source) if existing else bind_text(self.key, '请输入 API Key', property='placeholderText'))
             # If nothing typed, show hint of existing for this provider/url.
             if not typed and existing:
                 self.status.setObjectName("statusGood")
-                self.status.setText("密钥已保存（此服务商）")
+                bind_text(self.status, credential_storage_notice() if session_credentials_enabled() else '密钥已保存（此服务商）')
                 self.status.style().unpolish(self.status)
                 self.status.style().polish(self.status)
 
@@ -1958,7 +1979,7 @@ class EndpointEditor(QFrame):
             self.model.setCurrentText(values["model"])
             self.base_url.setText(values["base_url"])
             self.protocol.setCurrentIndex(max(0, self.protocol.findData(values.get("protocol") or "auto")))
-            self.custom_name.setText(values.get("provider_name") or "自定义服务")
+            bind_text(self.custom_name, values.get('provider_name') or '自定义服务')
             self.json_mode.setChecked(values.get("json_mode", True))
             self.structured_output.setChecked(values.get("structured_output", True))
             self.key.clear()
@@ -1978,16 +1999,7 @@ class EndpointEditor(QFrame):
         editor selection onto a copy of the live settings and activate the
         selected service in that copy — identical post-save resolution.
         """
-        values = self.values()
-        base = GLOBAL_PROVIDER_REGISTRY.settings()
-        overlay = json.loads(json.dumps(base)) if isinstance(base, dict) else {}
-        overlay.setdefault("models", {})
-        service_id = str(values.get("service") or "custom")
-        if service_id in AI_SERVICE_SPECS:
-            activate_ai_service(overlay, service_id, stage=self.stage)
-        overlay["models"][f"{self.stage}_transport"] = values["transport"]
-        overlay["models"][f"{self.stage}_model"] = values["model"]
-        return overlay
+        return self._provider_settings()
 
     def _provider_settings(self) -> dict:
         """Model discovery must resolve the same post-save world as _cli_settings.
@@ -1998,7 +2010,7 @@ class EndpointEditor(QFrame):
         与连接测试同构：live settings 拷贝 + activate_ai_service 覆盖层。
         """
         values = self.values()
-        base = GLOBAL_PROVIDER_REGISTRY.settings()
+        base = self._settings_ref
         overlay = json.loads(json.dumps(base)) if isinstance(base, dict) else {}
         overlay.setdefault("models", {})
         service_id = str(values.get("service") or "custom")
@@ -2010,7 +2022,8 @@ class EndpointEditor(QFrame):
         overlay["models"][f"{self.stage}_model"] = values["model"]
         overlay["models"][f"{self.stage}_base_url"] = values["base_url"]
         update_active_profile(overlay, stage=self.stage, base_url=values['base_url'],
-                              model=values['model'], protocol=values['protocol'])
+                              model=values['model'], protocol=values['protocol'],
+                              json_mode=values['json_mode'], structured_output=values['structured_output'])
         # Ephemeral only: persist_ai_configuration never serializes this key.
         overlay["models"][f"{self.stage}_api_key"] = values["key"]
         if overlay.get('switches',{}).get('unified_glm_processing'):
@@ -2025,6 +2038,7 @@ class EndpointEditor(QFrame):
         return identity(values['provider'], values['base_url'], key)+(values['service'],values['protocol'])
 
     def _invalidate_model_discovery(self, *_):
+        self._discovery_epoch = getattr(self, '_discovery_epoch', 0) + 1
         self._model_discovery_timer.stop()
         if self._model_discovery_running():
             self._model_discovery_worker.requestInterruption()
@@ -2034,7 +2048,7 @@ class EndpointEditor(QFrame):
     def _model_discovery_done(self, worker):
         if self._model_discovery_worker is worker:
             self._model_discovery_worker=None
-            self.discover_models_button.setText('刷新模型')
+            bind_text(self.discover_models_button, '刷新模型')
             self.discover_models_button.setEnabled(True)
             if self._discovery_pending:
                 self._discovery_pending=False
@@ -2066,17 +2080,17 @@ class EndpointEditor(QFrame):
         values = self.values()
         if not supports_model_discovery(values.get("service", "custom")):
             self.status.setObjectName("statusWarn")
-            self.status.setText("该服务不支持自动获取模型列表；可直接输入模型 ID")
+            bind_text(self.status, '该服务不支持自动获取模型列表；可直接输入模型 ID')
             return
         if values["transport"] == AITransport.OPENAI_COMPATIBLE.value:
             stored_key = read_api_key(values["provider"], values["base_url"])[0]
             if not values["base_url"] or (not values["key"] and not stored_key):
                 self.status.setObjectName("statusWarn")
-                self.status.setText("填写 Base URL 与 API Key 后可获取模型；也可手动输入模型 ID")
+                bind_text(self.status, '填写 Base URL 与 API Key 后可获取模型；也可手动输入模型 ID')
                 return
-        self.discover_models_button.setText("取消")
+        bind_text(self.discover_models_button, '取消')
         self.status.setObjectName("statusWarn")
-        self.status.setText("正在后台获取模型列表…")
+        bind_text(self.status, '正在后台获取模型列表…')
         worker = ProviderModelDiscoveryWorker(
             self._provider_settings(),
             self.stage,
@@ -2085,10 +2099,11 @@ class EndpointEditor(QFrame):
         )
         self._model_discovery_worker = worker
         scope=self._model_discovery_identity()
+        epoch = getattr(self, '_discovery_epoch', 0)
         worker.succeeded.connect(lambda models: self._model_discovery_succeeded(models)
-            if scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
+            if epoch==getattr(self, '_discovery_epoch', 0) and scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
         worker.failed.connect(lambda message: self._model_discovery_failed(message)
-            if scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
+            if epoch==getattr(self, '_discovery_epoch', 0) and scope==self._model_discovery_identity() and not worker.isInterruptionRequested() else None)
         worker.finished.connect(lambda:self._model_discovery_done(worker))
         worker.start()
 
@@ -2097,7 +2112,7 @@ class EndpointEditor(QFrame):
             return
         self._model_discovery_worker.requestInterruption()
         self.discover_models_button.setEnabled(False)
-        self.status.setText("正在取消模型发现…")
+        bind_text(self.status, '正在取消模型发现…')
 
     def _model_discovery_succeeded(self, models: list) -> None:
         current = self.model.currentText().strip()
@@ -2117,12 +2132,10 @@ class EndpointEditor(QFrame):
         discovered = [str(item).strip() for item in models]
         if current and discovered and current not in discovered:
             self.status.setObjectName("statusWarn")
-            self.status.setText(
-                f"已发现 {len(models)} 个模型 · 当前所选不在最新列表中，请确认后保存"
-            )
+            bind_text(self.status, '已发现 {value0} 个模型 · 当前所选不在最新列表中，请确认后保存', value0=len(models))
         else:
             self.status.setObjectName("statusGood")
-            self.status.setText(f"已发现 {len(models)} 个模型 · 可搜索选择或手动输入")
+            bind_text(self.status, '已发现 {value0} 个模型 · 可搜索选择或手动输入', value0=len(models))
         self.status.style().unpolish(self.status)
         self.status.style().polish(self.status)
 
@@ -2134,12 +2147,8 @@ class EndpointEditor(QFrame):
     def detect_cli(self) -> None:
         service_id = str(self.service.currentData() or "")
         self.detect_cli_button.setEnabled(False)
-        self.cli_status.setText("CLI：检测中…")
-        self.account_status.setText(
-            "Antigravity CLI Session：检测真实请求中…"
-            if service_id == "antigravity"
-            else str(AI_SERVICE_SPECS[service_id]["label"]) + " Session：检测中…"
-        )
+        bind_text(self.cli_status, 'CLI：检测中…')
+        (bind_text(self.account_status, 'Antigravity CLI Session：检测真实请求中…') if service_id == 'antigravity' else bind_text(self.account_status, '{value0} Session：检测中…', value0=str(AI_SERVICE_SPECS[service_id]['label'])))
         self._tester = ProviderConnectionTester(
             self._cli_settings(), self.stage, prompt_test=False, force_refresh=True
         )
@@ -2156,18 +2165,14 @@ class EndpointEditor(QFrame):
             self.model.addItems(list(dict.fromkeys(filter(None, (current_model, *detected_models)))))
             self.model.setCurrentText(current_model or detected_models[0])
             self.model.blockSignals(False)
-        installed = "未安装" not in message and "未检测到" not in message
+        diagnostics = dict(getattr(self._tester, 'diagnostics', {}) or {})
+        self._show_cli_diagnostics(diagnostics, ok=ok, request_test=False)
+        installed = bool(diagnostics.get('executable')) if diagnostics else "未安装" not in message and "未检测到" not in message
         self.install_button.setVisible(not installed)
-        self.cli_status.setText("CLI：已安装" if installed else "CLI：未检测到")
         service_id = str(self.service.currentData() or "")
         prefix = str(AI_SERVICE_SPECS[service_id]["label"]) + " Session"
         if ok and service_id == "codex_cli":
-            self.login_button.setText("重新登录或切换账号")
-        self.account_status.setText(
-            f"{prefix}：READY"
-            if ok
-            else (f"{prefix}：未知" if not installed else f"{prefix}：未登录或不可调用")
-        )
+            bind_text(self.login_button, '重新登录或切换账号')
         self.status.setObjectName("statusGood" if ok else "statusWarn")
         self.status.setText(message)
         self.status.style().unpolish(self.status)
@@ -2177,17 +2182,84 @@ class EndpointEditor(QFrame):
         from .provider_diagnostics import redact_diagnostics
         provider=provider_for_stage(self._provider_settings(),self.stage)
         payload=redact_diagnostics({"provider":self.values()["service"],"model":self.model.currentText(),
-            "status":self.status.text(),"trace":provider.invocation_trace()})
+            "status":self.status.text(),"diagnostics":getattr(self, '_last_cli_diagnostics', {}),
+            "trace":provider.invocation_trace()})
         QApplication.clipboard().setText(json.dumps(payload,ensure_ascii=False,indent=2))
+
+    def _show_cli_diagnostics(self, diagnostics, *, ok, request_test):
+        from .provider_diagnostics import redact_diagnostics
+        diagnostics = redact_diagnostics(diagnostics)
+        self._last_cli_diagnostics = diagnostics
+        self._show_json_capabilities(diagnostics.get('json_capabilities', {}))
+        path = diagnostics.get('executable') or '未检测到'
+        version = diagnostics.get('cli_version') or '版本未检测'
+        self.cli_status.setText(f'CLI：{version}\n{path}')
+        evidence = diagnostics.get('auth_evidence')
+        credential = {'model_catalog': '模型目录验证过凭据', 'successful_model_request': '实际请求验证过凭据',
+                      'official_auth_error': '官方 CLI 提示未登录'}.get(evidence, '凭据状态未知')
+        category = diagnostics.get('category')
+        request = ('连接测试通过（中文 JSON）' if ok and request_test else
+                   '需更新 CLI；本次请求失败' if category == 'upgrade_required' else
+                   '连接测试失败' if request_test else '当前配置真实请求尚未验证')
+        tested = diagnostics.get('last_tested_at')
+        self.account_status.setText(f'登录/凭据：{credential}\n请求：{request}' + (f' · {tested}' if tested else ''))
+        self.update_cli_button.setVisible(str(self.service.currentData()) == 'grok_account')
+        self.diagnostics_details.setPlainText(json.dumps(diagnostics, ensure_ascii=False, indent=2))
+
+    def _show_json_capabilities(self, evidence):
+        state = evidence.get('state', 'unverified')
+        if state == 'verified':
+            text = '结构化能力：原生 JSON Schema 已验证；答案同时通过本地校验。'
+        elif evidence.get('native_schema'):
+            text = '结构化能力：本机 CLI 支持原生 JSON Schema；当前模型尚未通过请求验证。'
+        elif state == 'unsupported':
+            text = '结构化能力：本机 CLI 未提供原生 Schema；使用兼容 JSON／本地校验。'
+        elif state == 'failed':
+            text = '结构化能力：检测失败；保留 JSON 选项，可重新检测。'
+        else:
+            text = '结构化能力：尚未检测；模型列表获取不决定 JSON 能力。'
+        bind_text(self.json_capability_status, text)
+
+    def start_cli_update(self):
+        settings = self._provider_settings()
+        provider = provider_for_stage(settings, self.stage)
+        try:
+            plan = provider.cli_update_plan()
+        except Exception as exc:
+            self.status.setText(str(exc))
+            return
+        target = plan.get('executable') or '未检测到 CLI'
+        command = ' '.join(f'"{arg}"' if ' ' in arg else arg for arg in plan.get('command', []))
+        if not plan.get('supported'):
+            QMessageBox.information(self, '查看 CLI 更新方法', f'实际目标：{target}\n\n{plan["message"]}\n\n更新后点击重新检测和测试连接。')
+            return
+        result = QMessageBox.question(self, '确认更新这份 CLI',
+            f'目标路径：{target}\n当前版本：{plan.get("version") or "未检测"}\n动作：{command}\n\n'
+            f'{plan["message"]}\n完成后将重新读取路径/版本并执行一次最小普通文本请求。',
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Cancel)
+        if result != QMessageBox.StandardButton.Yes:
+            return
+        self._invalidate_endpoint_tasks()
+        self._update_worker = ProviderCLIUpdateWorker(settings, self.stage, plan)
+        self._update_worker.finished_status.connect(self._endpoint_callback(self._update_worker, '_update_worker', self._cli_update_finished))
+        self.update_cli_button.setEnabled(False)
+        self.status.setText('正在更新已确认的 CLI…')
+        self._update_worker.start()
+
+    def _cli_update_finished(self, ok, message):
+        self.update_cli_button.setEnabled(True)
+        self._show_cli_diagnostics(self._update_worker.diagnostics, ok=ok, request_test=True)
+        self.status.setObjectName('statusGood' if ok else 'statusWarn')
+        self.status.setText(message)
 
     def start_login(self, _checked=False, *, action="login") -> None:
         if self._login_worker is not None and self._login_worker.isRunning():
             self._login_worker.requestInterruption()
-            self.status.setText("正在取消官方登录…")
+            bind_text(self.status, '正在取消官方登录…')
             return
-        self.login_button.setText("取消登录")
+        bind_text(self.login_button, '取消登录')
         self.logout_button.setEnabled(False)
-        self.account_status.setText("正在启动官方登录窗口…" if action == "login" else "正在退出官方 CLI 登录…")
+        (bind_text(self.account_status, '正在启动官方登录窗口…') if action == 'login' else bind_text(self.account_status, '正在退出官方 CLI 登录…'))
         self._login_worker = ProviderLoginWorker(self._cli_settings(), self.stage, action=action)
         self._login_worker.finished_status.connect(self._endpoint_callback(self._login_worker, '_login_worker', self._login_finished))
         self._login_worker.login_progress.connect(self._endpoint_callback(self._login_worker, '_login_worker', self._login_progress))
@@ -2210,10 +2282,7 @@ class EndpointEditor(QFrame):
         if text.startswith("http"):
             self.status.setTextFormat(Qt.TextFormat.RichText)
             self.status.setObjectName("statusInfo")
-            self.status.setText(
-                "在浏览器完成登录即可（窗口会自动收尾，无需保持任何外部窗口）：<br>"
-                + self._linkify(text)
-            )
+            bind_text(self.status, '在浏览器完成登录即可（窗口会自动收尾，无需保持任何外部窗口）：<br>{value0}', value0=self._linkify(text))
         else:
             self.status.setTextFormat(Qt.TextFormat.PlainText)
             self.status.setText(text)
@@ -2224,9 +2293,9 @@ class EndpointEditor(QFrame):
         self.login_button.setEnabled(True)
         service_id=str(self.service.currentData() or "custom")
         label=str(AI_SERVICE_SPECS[service_id]["label"])
-        self.login_button.setText(("重新登录或切换账号" if ok else "打开官方 Codex 登录") if service_id=="codex_cli" else "打开登录")
+        ((bind_text(self.login_button, '重新登录或切换账号') if ok else bind_text(self.login_button, '打开官方 Codex 登录')) if service_id == 'codex_cli' else bind_text(self.login_button, '打开登录'))
         self.logout_button.setEnabled(True)
-        self.account_status.setText(f"{label}："+("已登录/连接正常" if ok else "登录未完成，请重新检测"))
+        bind_text(self.account_status, f'{label}：' + ('登录流程完成；当前配置请求仍需测试' if ok else '登录未完成，请重新检测'))
         self.status.setObjectName("statusGood" if ok else "statusWarn")
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setText(html.unescape(str(message)))
@@ -2240,9 +2309,8 @@ class EndpointEditor(QFrame):
         name = str(AI_SERVICE_SPECS.get(service_id, {}).get("label") or "CLI")
         QMessageBox.information(
             self,
-            f"安装 {name}",
-            f"当前未由 2ByteASR 自动安装 {name}。请从该服务的官方发布渠道安装，完成后回到这里点击“检测 CLI”。\n\n"
-            "2ByteASR 不读取或保存 OAuth token。",
+            tr('安装 {value0}', value0=name),
+            tr('当前未由 2ByteASR 自动安装 {value0}。请从该服务的官方发布渠道安装，完成后回到这里点击“检测 CLI”。\n\n2ByteASR 不读取或保存 OAuth token。', value0=name),
         )
 
     def test_connection(self):
@@ -2251,12 +2319,12 @@ class EndpointEditor(QFrame):
             if self._tester is not None and self._tester.isRunning():
                 self._tester.requestInterruption()
                 self.test_button.setEnabled(False)
-                self.status.setText("正在取消测试…")
+                bind_text(self.status, '正在取消测试…')
                 return
             self._connection_started_at = time.monotonic()
             self.test_button.setEnabled(True)
-            self.test_button.setText("取消测试")
-            self.status.setText("正在执行最小连接测试…")
+            bind_text(self.test_button, '取消测试')
+            bind_text(self.status, '正在执行最小连接测试…')
             self._tester = ProviderConnectionTester(self._cli_settings(), self.stage, prompt_test=True)
             self._tester.finished_status.connect(self._endpoint_callback(self._tester, '_tester', self._connection_finished))
             self._tester.start()
@@ -2297,19 +2365,19 @@ class EndpointEditor(QFrame):
             self.status.style().polish(self.status)
             return
         self.test_button.setEnabled(False)
-        self.status.setText("正在测试…")
-        self._tester = ConnectionTester(endpoint)
+        bind_text(self.status, '正在测试…')
+        self._tester = ProviderConnectionTester(self._provider_settings(), self.stage, prompt_test=True)
         self._tester.finished_status.connect(self._endpoint_callback(self._tester, '_tester', self._connection_finished))
         self._tester.start()
 
     def _show_slow_connection_hint(self, tester) -> None:
         if tester is self._tester and tester is not None and tester.isRunning():
             elapsed = max(5, int(time.monotonic() - self._connection_started_at))
-            self.status.setText(f"模型响应较慢，仍在等待… {elapsed} 秒 · 可取消")
+            bind_text(self.status, '模型响应较慢，仍在等待… {elapsed} 秒 · 可取消', elapsed=elapsed)
 
     def _invalidate_endpoint_tasks(self) -> None:
         self._endpoint_epoch = getattr(self, '_endpoint_epoch', 0) + 1
-        for name in ('_tester', '_login_worker'):
+        for name in ('_tester', '_login_worker', '_update_worker'):
             worker = getattr(self, name, None)
             if worker is not None and worker.isRunning():
                 worker.requestInterruption()
@@ -2322,9 +2390,10 @@ class EndpointEditor(QFrame):
             setattr(self, name, None)
         if hasattr(self, 'test_button'):
             self.test_button.setEnabled(True)
-            self.test_button.setText('测试连接')
+            bind_text(self.test_button, '测试连接')
             self.detect_cli_button.setEnabled(True)
             self.logout_button.setEnabled(True)
+            self.update_cli_button.setEnabled(True)
 
     def _endpoint_callback(self, worker, slot, callback):
         epoch = getattr(self, '_endpoint_epoch', 0)
@@ -2337,11 +2406,12 @@ class EndpointEditor(QFrame):
 
     def _connection_finished(self, ok: bool, message: str):
         self.test_button.setEnabled(True)
-        self.test_button.setText("测试连接")
+        bind_text(self.test_button, '测试连接')
+        if self.values()['transport'] != AITransport.OPENAI_COMPATIBLE.value:
+            self._show_cli_diagnostics(dict(getattr(self._tester, 'diagnostics', {}) or {}), ok=ok, request_test=True)
         if ok:
             if str(self.service.currentData()) == "codex_cli":
-                self.login_button.setText("重新登录或切换账号")
-                self.account_status.setText("Codex：已登录/连接正常")
+                bind_text(self.login_button, '重新登录或切换账号')
             try:
                 base = GLOBAL_PROVIDER_REGISTRY.settings()
                 saved_service = get_active_service(base) if isinstance(base, dict) else "custom"
@@ -2404,24 +2474,27 @@ def persist_ai_configuration(
     share_key: bool,
     require_ready: bool,
     use_ai_grouping: bool = True,
+    enable_ai_polish: bool = True,
     dry_run: bool = False,
+    prefer_arabic_numbers: bool | None = None,
 ) -> dict:
     """Validate and persist AI form values without requiring a subtitle run."""
     use_ai_grouping = bool(use_ai_grouping)
-    unified = bool(unified and use_ai_grouping)
+    enable_ai_polish = bool(enable_ai_polish)
+    unified = bool(unified and use_ai_grouping and enable_ai_polish)
     polish = dict(group) if unified else dict(polish)
     group = dict(group)
     polish_key = str(polish.get("key", "") or "").strip()
     group_key = str(group.get("key", "") or "").strip()
     existing_polish_key = read_api_key(
         polish.get("provider", "custom"), polish.get("base_url", "")
-    )[0]
-    if not existing_polish_key and polish.get("provider") in {"bailian", "dashscope"}:
+    )[0] if enable_ai_polish else ""
+    if enable_ai_polish and not existing_polish_key and polish.get("provider") in {"bailian", "dashscope"}:
         existing_polish_key = resolve_api_key("polish")[0]
     existing_group_key = read_api_key(
         group.get("provider", "custom"), group.get("base_url", "")
-    )[0]
-    if not existing_group_key and group.get("provider") in {"bailian", "dashscope"}:
+    )[0] if use_ai_grouping or unified else ""
+    if use_ai_grouping and not existing_group_key and group.get("provider") in {"bailian", "dashscope"}:
         existing_group_key = resolve_api_key("group")[0]
     effective_polish_key = (
         group_key or existing_group_key
@@ -2434,19 +2507,21 @@ def persist_ai_configuration(
         else group_key or existing_group_key
     )
     missing_keys = []
-    endpoints = [("字幕校对模型", polish, effective_polish_key)]
+    endpoints = [("字幕校对模型", polish, effective_polish_key)] if enable_ai_polish else []
     if use_ai_grouping:
         endpoints.append(("全文断句模型", group, effective_group_key))
     for label, values, api_key in endpoints:
         if values.get("transport", AITransport.OPENAI_COMPATIBLE.value) == AITransport.OPENAI_COMPATIBLE.value:
-            if not api_key:
+            from .llm_config import endpoint_requires_key
+            if not api_key and endpoint_requires_key(values):
                 missing_keys.append(label)
             validate_endpoint(
                 {
                     **values,
-                    "api_key": api_key or ("save-without-key" if not require_ready else ""),
+                    "api_key": api_key,
                 },
                 label,
+                require_credentials=require_ready,
             )
     models = {
         "polish_transport": polish.get("transport", AITransport.OPENAI_COMPATIBLE.value),
@@ -2479,10 +2554,15 @@ def persist_ai_configuration(
             base_url=models["polish_base_url"],
             model=models["polish_model"],
             protocol=models["polish_protocol"],
+            json_mode=polish.get('json_mode', True),
+            structured_output=polish.get('structured_output', True),
             unified=bool(unified),
         )
         models["ai_service"] = active_service
         models["provider_profiles"] = profile_view["models"].get("provider_profiles", {})
+    for stage, values in (('polish', polish), ('group', group)):
+        models[f'{stage}_json_mode'] = bool(values.get('json_mode', True))
+        models[f'{stage}_structured_output'] = bool(values.get('structured_output', True))
     if dry_run:
         return {"models": models, "unified": unified, "missing_keys": tuple(missing_keys)}
     if polish_key and models["polish_transport"] == AITransport.OPENAI_COMPATIBLE.value:
@@ -2491,6 +2571,7 @@ def persist_ai_configuration(
         save_api_key_for(group["provider"], group["base_url"], group_key)
     elif share_key and polish_key and use_ai_grouping:
         save_api_key_for(group["provider"], group["base_url"], polish_key)
+    number_option = {} if prefer_arabic_numbers is None else {'prefer_arabic_numbers': prefer_arabic_numbers}
     legacy.configure_runtime_llms(
         models,
         polish_key=("" if unified else polish_key),
@@ -2498,6 +2579,8 @@ def persist_ai_configuration(
         share_key=(share_key and use_ai_grouping and not unified),
         unified_glm_processing=unified,
         use_ai_grouping=use_ai_grouping,
+        enable_ai_polish=enable_ai_polish,
+        **number_option,
     )
     live_runtime = getattr(legacy, "RUNTIME_SETTINGS", None)
     if isinstance(live_runtime, dict):
@@ -2530,29 +2613,37 @@ def persist_asr_configuration(
         "primary_asr_backend": str(values.get("primary_asr_backend", "moss")),
         "qwen_asr_backend": str(values.get("qwen_asr_backend", "local")),
         "qwen_asr_model": str(values.get("qwen_asr_model", "Qwen/Qwen3-ASR-1.7B")),
-        "qwen_asr_api_provider": str(values.get("qwen_asr_api_provider", "dashscope")),
-        "qwen_asr_api_protocol": str(values.get("qwen_asr_api_protocol", "dashscope_multimodal")),
-        "qwen_asr_api_model": str(values.get("qwen_asr_api_model", "qwen3-asr-flash")),
-        "qwen_asr_api_url": str(values.get("qwen_asr_api_url", "")).rstrip("/"),
+        "qwen_asr_api_provider": str(values.get("qwen_asr_api_provider", "qwen31_filetrans")),
+        "qwen_asr_api_protocol": str(values.get("qwen_asr_api_protocol", "dashscope_filetrans")),
+        "qwen_asr_api_model": str(values.get("qwen_asr_api_model", "qwen-audio-3.1-asr-flash-filetrans")),
+        "qwen_asr_api_url": str(values.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"])).rstrip("/"),
         "firered_asr_backend": str(values.get("firered_asr_backend", "local")),
         "api_transcribe_style": str(values.get("api_transcribe_style", "clean") or "clean"),
+        "speaker_source": str(values.get("speaker_source", legacy.RUNTIME_SETTINGS.get('models',{}).get('speaker_source','single')) or 'single'),
     }
+    from .speaker_strategy import resolve
+    resolve({'models':models})
     if models["api_transcribe_style"] not in {"clean", "verbatim"}:
         raise RuntimeError("转写风格选项无效。")
     if models["primary_asr_backend"] not in {
         "moss", "firered", "qwen_local", "firered_llm", "whisper_turbo", "sensevoice",
-        "paraformer", "funasr_nano", "api", "none",
+        "paraformer", "funasr_nano", "glm_asr_nano", "canary_qwen", "vibevoice_1_5b", "vibevoice_7b", "api", "none",
     }:
         raise RuntimeError("主力转写后端选项无效。")
     if models["qwen_asr_backend"] not in {
         "api", "local", "firered_llm", "whisper_turbo", "sensevoice", "funasr_nano", "off"
     }:
         raise RuntimeError("文字复核后端选项无效。")
-    if models["qwen_asr_api_provider"] not in ASR_API_PRESETS:
+    # A saved user deployment can outlive a removed preset. Retain its exact
+    # provider/protocol ownership; do not silently select another service.
+    saved_models = legacy.RUNTIME_SETTINGS.get("models", {})
+    retained_endpoint = (models["qwen_asr_api_provider"] == saved_models.get("qwen_asr_api_provider")
+                         and models["qwen_asr_api_protocol"] == saved_models.get("qwen_asr_api_protocol"))
+    if models["qwen_asr_api_provider"] not in ASR_API_PRESETS and not retained_endpoint:
         raise RuntimeError("ASR API 服务商选项无效。")
     if models["qwen_asr_api_protocol"] not in {
         "dashscope_multimodal", "openai_transcription", "azure_transcription",
-        "openrouter_verbose_json", "dashscope_filetrans",
+        "openrouter_verbose_json", "dashscope_filetrans", "dashscope_asr_flash", "spark_wss",
     }:
         raise RuntimeError("ASR API 协议选项无效。")
     if models["firered_asr_backend"] not in {"local", "qwen_aligner", "whisper_turbo", "paraformer", "off"}:
@@ -2565,6 +2656,9 @@ def persist_asr_configuration(
             models["qwen_asr_api_provider"], models["qwen_asr_api_url"]
         )[0]
         effective_key = str(qwen_key or "").strip() or existing_key
+        from .llm_config import read_spark_credentials
+        spark=read_spark_credentials(models['qwen_asr_api_url']) if models['qwen_asr_api_protocol']=='spark_wss' else {}
+        if spark:effective_key=spark['api_key']
         validate_qwen_asr_endpoint(
             {
                 "provider": models["qwen_asr_api_provider"],
@@ -2572,10 +2666,11 @@ def persist_asr_configuration(
                 "model": models["qwen_asr_api_model"],
                 "url": models["qwen_asr_api_url"],
                 "api_key": effective_key,
+                **spark,
             },
             require_key=require_ready,
         )
-        if not effective_key:
+        if not effective_key or (spark and not all(spark.values())):
             missing_keys.append("ASR API Key")
     legacy.configure_runtime_asr(models, qwen_asr_key=qwen_key)
     return {"models": models, "missing_keys": tuple(missing_keys)}
@@ -2615,12 +2710,46 @@ class ProviderConnectionTester(QThread):
         self.force_refresh = bool(force_refresh)
         self.models: tuple[str, ...] = ()
         self.timings: dict[str, float | bool] = {}
+        self.diagnostics: dict = {}
 
     def run(self):
         started = time.monotonic()
+        provider = None
+        import datetime
+        def finish(ok, message):
+            measured = getattr(provider, 'cli_diagnostics', lambda: {})() if provider is not None else {}
+            explicit = {key: self.diagnostics[key] for key in ('category', 'request_succeeded') if key in self.diagnostics}
+            self.diagnostics = {**self.diagnostics, **measured, **explicit}
+            self.diagnostics['last_tested_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+            self.finished_status.emit(ok, message)
         try:
             provider = provider_for_stage(self.settings, self.stage)
             validate_started = time.monotonic()
+            if self.prompt_test:
+                schema = {'type': 'object', 'properties': {
+                    'ok': {'type': 'boolean', 'const': True},
+                    'text': {'type': 'string', 'const': '兔白字幕'}},
+                    'required': ['ok', 'text'], 'additionalProperties': False}
+                answer = provider.structured_complete([
+                    {'role': 'user', 'content': '请只返回 JSON：{"ok":true,"text":"兔白字幕"}。'}],
+                    schema, max_tokens=80, temperature=0, timeout=45,
+                    cancel_check=self.isInterruptionRequested, stage='connection_test',
+                    operation_kind='polish')
+                from jsonschema import Draft202012Validator
+                Draft202012Validator(schema).validate(answer)
+                if self.isInterruptionRequested():
+                    finish(False, '连接测试已取消')
+                    return
+                self.timings = dict(getattr(provider, 'last_timings', {}) or {})
+                self.timings['total_seconds'] = time.monotonic() - started
+                self.diagnostics.update(request_succeeded=True, category='',
+                    auth_evidence='successful_model_request',
+                    json_capabilities=provider.json_capabilities())
+                mode = provider.structured_output_mode()
+                label = '原生 JSON Schema＋本地校验' if mode == 'STRICT_JSON_SCHEMA' else '兼容 JSON／本地校验'
+                finish(True, tr('连接测试通过 · 中文 JSON 字段正确 · {value0} · {value1}s',
+                    value0=label, value1=f'{self.timings["total_seconds"]:.2f}'))
+                return
             # 45s: an Antigravity cold start alone costs 3-10s per CLI call and
             # the readiness probe rides on top; 20s reported healthy sessions
             # as "未登录或不可调用" under load.
@@ -2632,44 +2761,62 @@ class ProviderConnectionTester(QThread):
             self.timings = dict(getattr(provider, "last_timings", {}) or {})
             self.timings["validation_seconds"] = time.monotonic() - validate_started
             self.models = tuple(status.models)
+            self.diagnostics = dict(getattr(status, 'diagnostics', {}) or {})
+            self.diagnostics['json_capabilities'] = provider.json_capabilities(
+                probe=True, cancel_check=self.isInterruptionRequested)
             if self.isInterruptionRequested():
-                self.finished_status.emit(False, "连接测试已取消")
+                finish(False, "连接测试已取消")
                 return
             measured_readiness = self.timings.get("readiness_request_seconds")
             if measured_readiness is not None and not self.timings.get("cache_hit"):
                 self.timings["response_seconds"] = measured_readiness
-            if self.prompt_test and status.available and status.authenticated and (measured_readiness is None or self.timings.get("cache_hit")):
-                response_started = time.monotonic()
-                reply = provider.complete(
-                    [{"role": "user", "content": "Return exactly: 2ByteASR_OK"}],
-                    max_tokens=32,
-                    temperature=0.0,
-                    timeout=45.0,
-                    cancel_check=self.isInterruptionRequested,
-                    stage="connection_test",
-                ).strip()
-                self.timings["response_seconds"] = time.monotonic() - response_started
-                if reply != "2ByteASR_OK":
-                    self.finished_status.emit(False, f"连接返回不符合预期：{reply[:80]}")
-                    return
-                status = type(status)(True, True, "连接正常 · 返回 2ByteASR_OK", status.models)
             self.timings["total_seconds"] = time.monotonic() - started
             cache_note = "缓存状态" if self.timings.get("cache_hit") else "实时检测"
             timing = f"{cache_note} {float(self.timings['validation_seconds']):.2f}s"
             if "response_seconds" in self.timings:
                 timing += f" · 模型响应 {float(self.timings['response_seconds']):.2f}s"
             timing += f" · 总计 {float(self.timings['total_seconds']):.2f}s"
-            self.finished_status.emit(
+            finish(
                 bool(status.available and status.authenticated),
                 f"{status.message} · {timing}",
             )
         except Exception as exc:
+            self.diagnostics['category'] = getattr(exc, 'category', 'provider_error')
+            self.diagnostics['request_succeeded'] = False if self.prompt_test else None
             compact = " ".join(str(exc).split())[:120]
             if self.isInterruptionRequested() or "取消" in compact:
-                self.finished_status.emit(False, "连接测试已取消")
+                finish(False, "连接测试已取消")
             else:
                 elapsed = time.monotonic() - started
-                self.finished_status.emit(False, f"{compact} · {elapsed:.2f}s")
+                finish(False, f"{str(exc) if getattr(exc, 'category', '') == 'upgrade_required' else compact} · {elapsed:.2f}s")
+        finally:
+            measured = getattr(provider, 'cli_diagnostics', lambda: {})() if provider is not None else {}
+            explicit = {key: self.diagnostics[key] for key in ('category', 'request_succeeded') if key in self.diagnostics}
+            self.diagnostics = {**self.diagnostics, **measured, **explicit}
+            self.diagnostics['last_tested_at'] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+class ProviderCLIUpdateWorker(QThread):
+    finished_status = Signal(bool, str)
+
+    def __init__(self, settings, stage, plan):
+        super().__init__()
+        self.settings = copy.deepcopy(settings)
+        self.stage = stage
+        self.plan = copy.deepcopy(plan)
+        self.diagnostics = {}
+
+    def run(self):
+        provider = provider_for_stage(self.settings, self.stage)
+        try:
+            status = provider.update_cli(self.plan, user_confirmed=True, cancel_check=self.isInterruptionRequested)
+            self.diagnostics = dict(status.diagnostics)
+            self.finished_status.emit(status.request_succeeded is True, status.message)
+        except Exception as exc:
+            from .provider_diagnostics import redact_diagnostics
+            self.diagnostics = provider.cli_diagnostics()
+            self.diagnostics.update(category=getattr(exc, 'category', 'cli_update_failed'), request_succeeded=False)
+            self.finished_status.emit(False, redact_diagnostics(str(exc)))
 
 
 class ProviderLoginWorker(QThread):
@@ -2860,7 +3007,7 @@ class PipelineWorker(QThread):
 class PromptDialog(SpringDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("项目内置提示词")
+        bind_text(self, '项目内置提示词', property='windowTitle')
         self.resize(720, 480)
         layout = QVBoxLayout(self)
         text = QPlainTextEdit()
@@ -2912,7 +3059,7 @@ class GuidedSetupDialog(SpringDialog):
         self._cuda_status = None
         self._cuda_probe_started = False
         self.cuda_probe_finished.connect(self._cuda_probe_ready)
-        self.setWindowTitle("首次使用设置 - 2ByteASR")
+        bind_text(self, '首次使用设置 - 2ByteASR', property='windowTitle')
         self.setMinimumSize(760, 610)
         self.resize(800, 640)
         layout = QVBoxLayout(self)
@@ -3120,14 +3267,12 @@ class GuidedSetupDialog(SpringDialog):
         if primary == "none":
             notes.append("运行字幕前必须在模型工坊选择主力模型")
         if primary == "none":
-            self.install_button.setText("保存并打开模型工坊")
+            bind_text(self.install_button, '保存并打开模型工坊')
         elif primary == "api":
-            self.install_button.setText("保存并配置在线模型")
+            bind_text(self.install_button, '保存并配置在线模型')
         else:
-            self.install_button.setText("确认组合并一键安装")
-        self.combo_summary.setText(
-            f"预计模型下载约 {size:.1f} GB。" + ("；".join(notes) if notes else "推荐用于中文长视频与多人内容。")
-        )
+            bind_text(self.install_button, '确认组合并一键安装')
+        bind_text(self.combo_summary, '预计模型下载约 {value0:.1f} GB。{value1}', value0=size, value1='；'.join(notes) if notes else tr('推荐用于中文长视频与多人内容。'))
         from twobyteasr.hardware import selected_cuda_components
 
         settings = {
@@ -3140,20 +3285,16 @@ class GuidedSetupDialog(SpringDialog):
         required = selected_cuda_components(settings)
         if not required:
             self.gpu_info.setObjectName("statusGood")
-            self.gpu_info.setText("这套组合不强制要求 NVIDIA CUDA，可在 CPU 或在线模式下开始。")
+            bind_text(self.gpu_info, '这套组合不强制要求 NVIDIA CUDA，可在 CPU 或在线模式下开始。')
         elif self._cuda_status is None:
             self.gpu_info.setObjectName("muted")
-            self.gpu_info.setText(
-                f"正在后台检查 CUDA；需要 CUDA 的组件：{'、'.join(required)}。选择组合时无需等待检查完成。"
-            )
+            bind_text(self.gpu_info, '正在后台检查 CUDA；需要 CUDA 的组件：{value0}。选择组合时无需等待检查完成。', value0='、'.join(required))
         elif self._cuda_status.ready:
             self.gpu_info.setObjectName("statusGood")
-            self.gpu_info.setText(
-                f"CUDA 已就绪：{self._cuda_status.gpu_name}。需要 CUDA 的组件：{'、'.join(required)}"
-            )
+            bind_text(self.gpu_info, 'CUDA 已就绪：{value0}。需要 CUDA 的组件：{value1}', value0=self._cuda_status.gpu_name, value1='、'.join(required))
         else:
             self.gpu_info.setObjectName("statusBad")
-            self.gpu_info.setText(f"当前设备还不能运行：{'、'.join(required)}。可换成轻量/在线组合，或修复 NVIDIA 驱动与 PyTorch。")
+            bind_text(self.gpu_info, '当前设备还不能运行：{value0}。可换成轻量/在线组合，或修复 NVIDIA 驱动与 PyTorch。', value0='、'.join(required))
         self.gpu_info.style().unpolish(self.gpu_info)
         self.gpu_info.style().polish(self.gpu_info)
 
@@ -3174,6 +3315,8 @@ class GuidedSetupDialog(SpringDialog):
             "sensevoice": "sensevoice",
             "paraformer": "paraformer",
             "funasr_nano": "funasr_nano",
+            "glm_asr_nano": "glm_asr_nano",
+            "canary_qwen": "canary_qwen",
         }
         timeline_keys = {
             "local": "firered_aed",
@@ -3282,11 +3425,7 @@ class DropOverlay(QFrame):
         )
 
     def set_file_count(self, count: int):
-        self.hint.setText(
-            f"松开鼠标即可放入 {count} 个可用文件"
-            if count > 1
-            else "松开鼠标即可添加这个视频或音频"
-        )
+        (bind_text(self.hint, '松开鼠标即可放入 {value0} 个可用文件', value0=count) if count > 1 else bind_text(self.hint, '松开鼠标即可添加这个视频或音频'))
 
     def set_active(self, active: bool):
         self._requested_visible = bool(active)
@@ -3389,9 +3528,16 @@ class ModalHost(QFrame):
         self.body.setObjectName("modalCardBody")
         self.body_lay = self.surface.body_layout
         self.surface.footer.hide()
+        from .window_constraints import EmbeddedCardInteraction
+        self._card_interaction = EmbeddedCardInteraction(self.card, self.header)
+        from PySide6.QtGui import QShortcut, QKeySequence
+        self._escape_shortcut = QShortcut(QKeySequence(Qt.Key_Escape), self)
+        self._escape_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        self._escape_shortcut.activated.connect(self._request_close)
 
         # Outside click closes.
-        self.backdrop.mousePressEvent = self._backdrop_pressed
+        self.backdrop.mousePressEvent = lambda event: event.accept()
+        self.backdrop.mouseReleaseEvent = self._backdrop_pressed
         self.backdrop.show()
         self.backdrop.lower()
 
@@ -3411,6 +3557,7 @@ class ModalHost(QFrame):
         return super().eventFilter(obj, ev)
 
     def _backdrop_pressed(self, e):
+        e.accept()
         if not self.card.geometry().contains(e.position().toPoint()):
             self._request_close()
 
@@ -3468,6 +3615,9 @@ class ModalHost(QFrame):
         from .design.presentation import prepare_controls
         prepare_controls(content)
         content.show()
+        content.setMinimumSize(0, 0)
+        from PySide6.QtWidgets import QLayout
+        self.surface.layout().setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
 
         # The body belongs to the shared host, not to any hosted page.  Restore
         # it defensively so one page's stale visibility state cannot blank the
@@ -3488,10 +3638,10 @@ class ModalHost(QFrame):
         parent = self.parentWidget()
         if parent:
             pr = parent.rect()
-            cw = min(target_w, max(360, pr.width() - 80))
-            ch = min(target_h, max(280, pr.height() - 80))
+            cw = min(target_w, max(1, pr.width() - 24))
+            ch = min(target_h, max(1, pr.height() - 24))
             cx = (pr.width() - cw) // 2
-            cy = max(36, (pr.height() - ch) // 2 - 10)
+            cy = max(12, (pr.height() - ch) // 2)
             self.card.setGeometry(cx, cy, cw, ch)
             self.setGeometry(pr)
         else:
@@ -3603,20 +3753,23 @@ class ModalHost(QFrame):
         if self.card.isVisible():
             cr = self.card.geometry()
             pr = parent.rect()
-            cx = (pr.width() - cr.width()) // 2
-            cy = max(36, (pr.height() - cr.height()) // 2 - 10)
-            self.card.move(cx, cy)
+            width = min(cr.width(), max(1, pr.width()-24))
+            height = min(cr.height(), max(1, pr.height()-24))
+            cx = max(12, (pr.width() - width) // 2)
+            cy = max(12, (pr.height() - height) // 2)
+            self.card.setGeometry(cx, cy, width, height)
         if self.backdrop.isVisible():
             self.backdrop.setGeometry(self.rect())
 
 
 class MainWindow(QWidget):
-    def __init__(self, media_paths, legacy, pipeline, startup_self_test):
+    def __init__(self, media_paths, legacy, pipeline, startup_self_test, *, startup_page="recognition"):
         super().__init__()
         self.media_paths = list(media_paths)
         self.legacy = legacy
         self.pipeline = pipeline
         self.startup_self_test = startup_self_test
+        self._recognition_page_deferred = startup_page == "project_library"
         self.profile_store = ProjectProfileStore()
         self.current_project_profile: ProjectProfile | None = None
         # 方案切换守卫与脏标：_applying_profile 期间控件信号不标记脏、不回写方案。
@@ -3638,6 +3791,7 @@ class MainWindow(QWidget):
         self._glossary_binding = None
         self._media_input_cards: dict[str, QWidget] = {}
         self._completion_dialog = None
+        self._support_dialog = None
         self.setAcceptDrops(True)
         self.setObjectName("appRoot")
         # Frameless but fully resizable (P0). Custom titlebar + edge resize.
@@ -3645,7 +3799,7 @@ class MainWindow(QWidget):
             Qt.WindowType.Window | Qt.WindowType.FramelessWindowHint
         )
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setWindowTitle("2ByteASR｜智能游戏字幕工作台" + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''))
+        bind_text(self, tr('2ByteASR  兔白字幕') + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''), property='windowTitle')
         self.setWindowIcon(_app_icon())
         self.setMinimumSize(900, 500)
         self.resize(1320, 880)
@@ -3690,7 +3844,8 @@ class MainWindow(QWidget):
         except Exception:
             pass
         self.pages = QStackedWidget()
-        self.settings_scroll = self._scrollable(self._settings_page())
+        self.settings_scroll = self._scrollable(
+            QWidget() if self._recognition_page_deferred else self._settings_page())
         self.pages.addWidget(self.settings_scroll)
         self.pages.addWidget(self._progress_page())
         self.pages.addWidget(self._result_page())
@@ -3727,6 +3882,7 @@ class MainWindow(QWidget):
         self.history_page.recognition_requested.connect(self._return_to_settings)
         self.history_page.workshop_requested.connect(self._open_model_workshop)
         self.history_page.terms_requested.connect(self._open_terms_from_history)
+        self.history_page.result_requested.connect(self._open_completion_from_history)
         self.pages.addWidget(self.history_page)
         self.studio_page = SubtitleStudioPage(self)
         self.studio_page.return_requested.connect(self._return_to_settings)
@@ -3756,6 +3912,8 @@ class MainWindow(QWidget):
         self.pages.currentChanged.connect(self._update_bottom_bar_visibility)
         # Apply sane default geometry once (after construction) to avoid tiny/offscreen windows.
         QTimer.singleShot(0, self, self._apply_sane_initial_geometry)
+        from .storage_ui import IdleStorageMaintenance
+        self._storage_maintenance = IdleStorageMaintenance(self)
         self.drop_overlay = DropOverlay(self)
         self.drop_overlay.setGeometry(self.rect().adjusted(16, 16, -16, -16))
         self.drop_overlay.hide()
@@ -3771,8 +3929,9 @@ class MainWindow(QWidget):
         self._popup_click_ts = None
         self._popup_first_paint_title = ""
 
-        self._refresh_media_summary()
-        self._refresh_ai_summary()
+        if not self._recognition_page_deferred:
+            self._refresh_media_summary()
+            self._refresh_ai_summary()
         self._create_resize_handles()
         self._apply_ui_language()
         self._encoder_capability_cancel = threading.Event()
@@ -3780,15 +3939,36 @@ class MainWindow(QWidget):
         self._startup_background_ready_thread = None
         # P0: background preload of model install status + term index after first paint.
         # Never on click path; cheap FS/metadata only. No spinners.
+        if self._recognition_page_deferred:
+            self._switch_page(self.studio_page)
+        else:
+            QTimer.singleShot(0, self, self._background_preload)
+            QTimer.singleShot(0, self, self._restore_last_project_profile)
+
+    def _ensure_recognition_page(self):
+        """Build recognition controls only when the user enters that workflow."""
+        if not self._recognition_page_deferred:
+            return
+        self._recognition_page_deferred = False
+        previous = self.settings_scroll.takeWidget()
+        self.settings_scroll.setWidget(self._settings_page())
+        if previous is not None:
+            previous.deleteLater()
+        self._refresh_media_summary()
+        self._refresh_ai_summary()
+        self._apply_ui_language()
+        self._restore_last_project_profile()
         QTimer.singleShot(0, self, self._background_preload)
-        QTimer.singleShot(0, self, self._restore_last_project_profile)
 
     def _on_modal_closed(self):
         # Lightweight hook for global post-close housekeeping if needed.
         # Individual show_content callers supply their on_closed callback.
         pass
 
-    def _apply_ui_language(self):
+    def retranslate_ui(self):
+        self._apply_ui_language(refresh_all=False)
+
+    def _apply_ui_language(self, *, refresh_all=True):
         # 冻结启动：早期 import 链可能把"设置就绪前"的默认语言(zh)读进缓存，
         # 这里强制失效重读，保证已保存的界面语言在启动时就生效（2026-09-19）。
         from .i18n import invalidate_language_cache
@@ -3813,12 +3993,17 @@ class MainWindow(QWidget):
                 self.language_combo.setCurrentIndex(index)
                 self.language_combo.blockSignals(False)
         self._ui_language = code
-        self.setWindowTitle("2ByteASR｜" + translate("智能游戏字幕工作台", code) + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''))
+        if hasattr(self, "phase_cards") and hasattr(self, "_active_stages"):
+            self._refresh_progress_cards()
+            self._update_progress_clock()
+        bind_text(self, tr('2ByteASR  兔白字幕') + ('【隔离测试】' if os.environ.get('TWOBYTEASR_TEST_ROOT') else ''), property='windowTitle')
         if hasattr(self, "window_title_bar"):
             self.window_title_bar.set_title(
-                "2ByteASR · " + translate("智能游戏字幕工作台", code)
+                tr("2ByteASR  兔白字幕")
             )
         apply_ui_language(self, code)
+        if getattr(self, '_completion_tasks', None):
+            self._select_completion_task(self.result_task_selector.currentIndex())
         self._refresh_project_profile_combo()
         if hasattr(self, "recognition_plan"):
             self.recognition_plan.retranslate(code)
@@ -3841,11 +4026,17 @@ class MainWindow(QWidget):
         if hasattr(self, "pages"):
             for index in range(self.pages.count()):
                 self.pages.widget(index).setProperty("_2b_language_applied", code)
+        if hasattr(self, "_refresh_studio_entry_card"):
+            self._refresh_studio_entry_card()
+        from .i18n_widgets import refresh_application
+        if refresh_all:
+            refresh_application(code)
+        if hasattr(self, "language_combo"):
+            self._refresh_header_density()
 
     def _change_language(self, index):
         code = self.language_combo.itemData(index) or "zh"
         save_language(code)
-        self._apply_ui_language()
 
     def _scrollable(self, widget: QWidget) -> QScrollArea:
         area = QScrollArea()
@@ -3906,7 +4097,7 @@ class MainWindow(QWidget):
         outer.setSpacing(8)
         mascot = HeaderMascot(full_artwork=True, logical_size=86)
         self.header_mascot = mascot
-        mascot.setAccessibleName("2ByteASR 品牌标志")
+        bind_text(mascot, '2ByteASR 品牌标志', property='accessibleName')
         outer.addWidget(mascot, 0, Qt.AlignmentFlag.AlignVCenter)
         chrome = QWidget()
         chrome_column = QVBoxLayout(chrome)
@@ -3929,25 +4120,30 @@ class MainWindow(QWidget):
         self.brand.setAccessibleName("2ByteASR")
         self.brand.setCursor(Qt.CursorShape.PointingHandCursor)
         self.brand.setToolTip("2ByteASR")
-        subtitle = QLabel("隔离测试 · 不显示日常模型与工程" if os.environ.get('TWOBYTEASR_TEST_ROOT') else "智能游戏字幕工作台")
+        subtitle = QLabel("兔白字幕")
+        self.header_subtitle = subtitle
         subtitle.setObjectName("headerSubtitle")
         self.header_status = QLabel("")
         self.header_status.setObjectName("headerStatus")
-        self.header_status.setAccessibleName("当前任务状态")
+        bind_text(self.header_status, '当前任务状态', property='accessibleName')
         self.header_status.hide()
         row.addWidget(self.brand)
-        separator = QFrame()
-        separator.setFrameShape(QFrame.Shape.VLine)
-        separator.setStyleSheet(f"color: {LINE};")
-        row.addWidget(separator)
-        row.addSpacing(5)
         row.addWidget(subtitle)
         row.addSpacing(12)
         row.addStretch(1)
+        from .support_entry import support_entry_hidden
+        from .design.presentation import button_role
+        self.support_button = button_role(QPushButton(), "secondary", size="compact")
+        self.support_button.setObjectName("supportEntry")
+        bind_text(self.support_button, "支持我！")
+        install_themed_icon(self.support_button, "fa5s.heart", "primary")
+        self.support_button.setVisible(not support_entry_hidden())
+        self.support_button.clicked.connect(self._open_support)
+        row.addWidget(self.support_button)
         self.update_button = AnimatedButton("检查更新")
         self.update_button.setObjectName("softAction")
         install_themed_icon(self.update_button, "fa5s.sync-alt", "accent")
-        self.update_button.setToolTip(f"当前版本 {current_version()} · 检查 GitHub Release")
+        bind_text(self.update_button, '当前版本 {value0} · 检查 GitHub Release', property='toolTip', value0=current_version())
         self.update_button.clicked.connect(self._check_updates)
         row.addWidget(self.update_button)
         self.subtitle_studio_button = AnimatedButton("字幕工作台")
@@ -3969,7 +4165,7 @@ class MainWindow(QWidget):
         self.app_settings_button = AnimatedButton("设置")
         self.app_settings_button.setObjectName("softAction")
         install_themed_icon(self.app_settings_button, "fa5s.cog", "accent")
-        self.app_settings_button.setToolTip("应用设置（界面主题、工程库、自动保存）")
+        bind_text(self.app_settings_button, '应用设置（界面主题、工程库、自动保存）', property='toolTip')
         self.app_settings_button.clicked.connect(self._open_application_settings)
         row.addWidget(self.app_settings_button)
         from .design.presentation import button_role
@@ -3977,7 +4173,7 @@ class MainWindow(QWidget):
             button_role(button, "secondary", size="default")
             button.setProperty("homeNavigation", True)
             button.setIconSize(QSize(20, 20))
-        self.language_combo = FramelessPopupCombo()
+        self.language_combo = user_text(FramelessPopupCombo())
         self.language_combo.setMinimumWidth(100)
         self.language_combo.setMaximumWidth(160)  # soft for CN labels
         self.language_combo.addItem("中文", "zh")
@@ -4044,7 +4240,9 @@ class MainWindow(QWidget):
 
     def _page_changed(self, index: int):
         current = self.pages.widget(index)
-        self.content_layout.setContentsMargins(*( (0, 0, 0, 0) if current is self.studio_page else (18, 12, 18, 14) ))
+        completion = current.objectName() == 'completionScroll'
+        self.content_layout.setContentsMargins(*( (0, 0, 0, 0) if current is self.studio_page
+            else (18, 0, 18, 14) if completion else (18, 12, 18, 14) ))
         self.content_layout.setSpacing(0 if current is self.studio_page else 12)
         self.app_header.setVisible(current is not self.studio_page)
         self.model_workshop_button.setVisible(current is self.settings_scroll)
@@ -4070,6 +4268,8 @@ class MainWindow(QWidget):
     def _switch_page(self, target) -> None:
         """Commit a stacked-page transition under one paint boundary."""
         widget = self.pages.widget(target) if isinstance(target, int) else target
+        if widget is self.settings_scroll:
+            self._ensure_recognition_page()
         if widget is None or self.pages.currentWidget() is widget:
             return
         from .ui_motion import atomic_layout, reveal_cue
@@ -4099,7 +4299,8 @@ class MainWindow(QWidget):
             screen = self.screen()
             avail = screen.availableGeometry() if screen else QApplication.primaryScreen().availableGeometry()
             # Reasonable defaults for supported resolutions
-            min_w, min_h = 900, 500
+            min_w, min_h = min(640, avail.width()-16), min(360, avail.height()-16)
+            self.setMinimumSize(min_w, min_h)
             def_w, def_h = 1320, 880
             w = max(min_w, min(def_w, avail.width() - 16))
             h = max(min_h, min(def_h, avail.height() - 16))
@@ -4133,6 +4334,8 @@ class MainWindow(QWidget):
                 g = QRect(0, 0, w, h)
                 g.moveCenter(avail.center())
                 self.setGeometry(g)
+            from .window_constraints import install_window_bounds
+            install_window_bounds(self)
             # Persist on close
             try:
                 self._persist_geometry = True
@@ -4157,12 +4360,19 @@ class MainWindow(QWidget):
         super().closeEvent(event)
 
     def _open_model_workshop(self):
+        self._ensure_recognition_page()
         self.workshop_page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
         self.workshop_page.restore_active_navigation()
         self._switch_page(self.workshop_page)
 
-    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None):
+    def open_studio_project(self, project_path=None, *, mode="edit", source="canonical", on_ready=None, expected_result_ref=None):
         """Canonical Studio navigation entry for every project-opening source."""
+        if source == "external" and project_path and self.studio_page.project is not None:
+            from .external_open import path_identity
+            current = self.studio_page.session.project_path
+            if current and path_identity(current) == path_identity(project_path):
+                self._switch_page(self.studio_page)
+                return
         if hasattr(self, "studio_page"):
             self.studio_page._studio_trace(
                 "ENTRY",
@@ -4171,7 +4381,8 @@ class MainWindow(QWidget):
                 project_path=str(project_path or ""),
             )
         self._open_subtitle_studio(project_path, mode=mode,
-            skip_dirty_guard=source == 'studio_recognition', on_ready=on_ready)
+            skip_dirty_guard=source == 'studio_recognition', on_ready=on_ready,
+            expected_result_ref=expected_result_ref)
 
     def _retry_pending_recognition_reload(self):
         """Reload a recognition handoff that failed to land earlier.
@@ -4193,11 +4404,19 @@ class MainWindow(QWidget):
             studio._studio_trace(
                 "StudioSubtitleRefresh", retry=True, project_path=str(target)
             )
-        self.open_studio_project(str(target), mode="edit", source="studio_recognition")
+        self.open_studio_project(str(target), mode="edit", source="studio_recognition",
+            expected_result_ref=getattr(studio, '_pending_recognition_result_ref', None))
 
-    def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False, on_ready=None):
+    def _open_subtitle_studio(self, project_path=None, *, mode="edit", skip_dirty_guard=False, on_ready=None, expected_result_ref=None):
+        if expected_result_ref:
+            from .recognition_result import verify_result_reference
+            try:
+                verify_result_reference(expected_result_ref, project_path=project_path)
+            except (OSError, ValueError, TypeError) as exc:
+                QMessageBox.warning(self, tr('无法确认本次识别工程'), str(exc))
+                return
         transition_started = time.perf_counter()
-        if self.pages.currentWidget() is not self.studio_page:
+        if self.pages.currentWidget() is not self.studio_page and not self._recognition_page_deferred:
             current = self.current_project_profile
             self._home_profile_snapshot = ProjectProfile.from_dict(dict(
                 self._profile_configuration(), id=current.id if current else '',
@@ -4226,13 +4445,16 @@ class MainWindow(QWidget):
             )
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Critical)
-            box.setWindowTitle("无法打开工程")
+            bind_text(box, '无法打开工程', property='windowTitle')
             box.setText(f"Project file not found:\n{candidate}")
             box.exec()
             return
         if candidate and Path(candidate).is_file():
             def ready():
                 project = self.studio_page.project
+                if expected_result_ref:
+                    from .recognition_result import verify_result_reference
+                    verify_result_reference(expected_result_ref, project=project, project_path=candidate)
                 if skip_dirty_guard:
                     self._refresh_progress_cards()
                     self.studio_page._studio_trace('RECOGNITION_LOADED', project_path=candidate,
@@ -4240,8 +4462,8 @@ class MainWindow(QWidget):
                         project_id=project.project_id if project else '')
                 profile_id = str(project.studio_state.get("profile_id", "")) if project else ""
                 profile = self.profile_store.get(profile_id)
-                if profile is not None:
-                    self._apply_project_profile(profile, mark_used=False)
+                # Opening an existing project is not an instruction to apply
+                # its historical recognition settings to future jobs.
                 if mode == "review":
                     self.studio_page._activate_filter("priority")
                 elif mode == "render":
@@ -4257,49 +4479,42 @@ class MainWindow(QWidget):
                         self.studio_page._studio_trace(
                             "RECOGNITION_RESTORE_FAILED", error=str(exc)
                         )
-            self.studio_page.open_project(candidate, on_ready=ready, skip_dirty_guard=skip_dirty_guard)
+            self.studio_page.open_project(candidate, on_ready=ready, skip_dirty_guard=skip_dirty_guard,
+                expected_result_ref=expected_result_ref)
         else:
             self.studio_page.show_project_hub()
             self._retry_pending_recognition_reload()
 
     def _return_to_settings(self):
+        self._ensure_recognition_page()
         self._refresh_available_asr_choices()
         self._restore_global_recognition_plan_for_home()
         self._switch_page(self.settings_scroll)
 
     def _restore_global_recognition_plan_for_home(self) -> None:
-        """返回主页时恢复全局上次使用的识别方案。
-
-        进 Studio 打开工程会临时应用该工程保存的方案（combo 被工程方案占
-        据）；用户回到主页准备新任务时应看到自己上次选的方案，而不是工
-        程方案（2026-09-20「总回 Qwen」的感知根因之一）。轻量恢复：只同
-        步控件与 ASR 快照，不写工程绑定、不动 glossary/studio 设置。
-        """
+        """返回主页只刷新当前设置的视图；历史方案书签不拥有设置写权限。"""
         try:
-            current = getattr(self, "current_project_profile", None)
-            explicit = getattr(self, '_home_profile_selection', None)
-            profile = (getattr(self, '_home_profile_snapshot', None) or self.profile_store.get(explicit)) if explicit is not None else self.profile_store.startup_profile()
+            profile = getattr(self, "current_project_profile", None)
             if profile is None:
                 return
-            if not self._apply_project_profile(profile, mark_used=False, bind_project=False):
-                return
-            self._asr_config_dirty = False
             self._refresh_project_profile_combo(profile.id)
             self._refresh_glossary_chips()
             self._refresh_asr_summary()
+            self._refresh_workshop_after_asr_change()
         except Exception:
             pass
 
     def _handle_studio_recognition_request(
         self, action: str, media_path: str, project_path: str
     ) -> None:
+        self._ensure_recognition_page()
         media = Path(str(media_path or ""))
         project = Path(str(project_path or ""))
         if not media.is_file() or not project.is_file():
             QMessageBox.warning(
                 self,
-                "无法开始识别",
-                "当前工程或媒体文件已经移动，请在 Studio 中重新关联后再试。",
+                tr('无法开始识别'),
+                tr('当前工程或媒体文件已经移动，请在 Studio 中重新关联后再试。'),
             )
             return
         if str(action) == "configure":
@@ -4311,7 +4526,7 @@ class MainWindow(QWidget):
         try:
             self.studio_page.save()
         except Exception as exc:
-            QMessageBox.critical(self, "工程保存失败", str(exc))
+            QMessageBox.critical(self, tr('工程保存失败'), str(exc))
             return
         request_options = self.studio_page.recognition_request_options()
         plan_key = str(request_options.get("recognition_plan") or "home")
@@ -4328,14 +4543,6 @@ class MainWindow(QWidget):
             value = str(models.get(key) or "")
             if value:
                 self._set_backend_combo(control, value)
-        if request_options.get('speaker_source') == 'filetrans':
-            # This is an explicit model selection in the recognition dialog.
-            provider_index = self.qwen_asr_api_provider.findData('qwen_filetrans')
-            self.qwen_asr_api_provider.setCurrentIndex(provider_index)
-            self._apply_asr_preset_fields('qwen_filetrans')
-            self.qwen_asr_api_model.setText('qwen-audio-3.0-asr-flash-filetrans')
-            self._set_backend_combo(self.primary_asr_backend, 'api')
-            models['primary'] = 'api'
         self._studio_recognition_context = {
             "media_path": str(media.resolve()),
             "project_path": str(project.resolve()),
@@ -4345,7 +4552,7 @@ class MainWindow(QWidget):
             "replace_policy": str(request_options.get("replace_policy") or "replace_cues"),
             "recognition_plan": plan_key,
             "models": dict(models),
-            "speaker_source": str(request_options.get("speaker_source") or "single"),
+            "speaker_source": str(models.get('speaker_source') or self.speaker_source.currentData() or 'native'),
         }
         from .recognition_input import capture_recognition_snapshot
         try:
@@ -4353,7 +4560,7 @@ class MainWindow(QWidget):
         except (OSError, ValueError, RuntimeError) as exc:
             self._studio_recognition_context = None
             self.studio_page.fail_recognition_runtime(str(exc))
-            QMessageBox.warning(self, "无法开始识别", str(exc))
+            QMessageBox.warning(self, tr('无法开始识别'), str(exc))
             return
         self._studio_recognition_context["snapshot"] = snapshot
         self.media_paths = [str(media.resolve())]
@@ -4371,7 +4578,7 @@ class MainWindow(QWidget):
                     str(self._run_block_reason or "识别未能启动，请查看运行日志")
                 )
 
-    def _finish_studio_recognition(self, project_path: str) -> None:
+    def _finish_studio_recognition(self, project_path: str, expected_result_ref=None) -> None:
         context = getattr(self, "_studio_recognition_context", None) or {}
         snapshot = context.get("snapshot")
         if snapshot:
@@ -4383,14 +4590,15 @@ class MainWindow(QWidget):
             studio.note_recognition_kept_in_memory()
             self._studio_recognition_context = None
             if unchanged:
-                self.open_studio_project(project_path, mode="edit", source="studio_recognition")
+                self.open_studio_project(project_path, mode="edit", source="studio_recognition",
+                    expected_result_ref=expected_result_ref)
             else:
                 self._show_task_notification("识别结果已保存", "当前工程已有变化；请从完成页打开独立识别结果。", QMessageBox.Icon.Information)
             return
         target = Path(str(project_path or ""))
         if not target.is_file():
-            self.progress_stage.setText('字幕已生成，工程载入失败')
-            self.progress_resource.setText(f'工程文件未找到：{target}；请从结果页打开已保存的字幕')
+            bind_text(self.progress_stage, '字幕已生成，工程载入失败')
+            bind_text(self.progress_resource, '工程文件未找到：{target}；请从结果页打开已保存的字幕', target=target)
             self._switch_page(2)
             return
         dialog = getattr(self, "_completion_dialog", None)
@@ -4432,13 +4640,10 @@ class MainWindow(QWidget):
             edited_during_run = False
         if same_open and edited_during_run:
             box = QMessageBox(self)
-            box.setWindowTitle("识别完成")
+            bind_text(box, '识别完成', property='windowTitle')
             box.setIcon(QMessageBox.Icon.Question)
-            box.setText("识别期间你对工程做了编辑。")
-            box.setInformativeText(
-                "重新加载将载入新字幕并丢弃这些编辑；"
-                "保留编辑则新字幕已写入工程文件，稍后重新打开工程即可加载。"
-            )
+            bind_text(box, '识别期间你对工程做了编辑。')
+            bind_text(box, '重新加载将载入新字幕并丢弃这些编辑；保留编辑则新字幕已写入工程文件，稍后重新打开工程即可加载。', property='informativeText')
             box.addButton("重新加载", QMessageBox.ButtonRole.AcceptRole)
             keep_button = box.addButton("保留编辑", QMessageBox.ButtonRole.DestructiveRole)
             box.exec()
@@ -4458,6 +4663,7 @@ class MainWindow(QWidget):
             # 就绪门超时/取消会让这次重载静默失败；挂起待重载，Studio 下次
             # 进入时自动重试，用户不必回工程库手动重开。
             studio._pending_recognition_reload = str(target)
+            studio._pending_recognition_result_ref = expected_result_ref
 
         def _restore_after_reload(page):
             cues = len(getattr(getattr(page, "project", None), "cues", ()) or ())
@@ -4485,12 +4691,12 @@ class MainWindow(QWidget):
                 if selected in cues_by_id:
                     page.select_cue(selected)
 
-        self.progress_stage.setText('正在载入 Studio')
+        bind_text(self.progress_stage, '正在载入 Studio')
         self.progress_resource.setText(str(target))
         self.studio_page._studio_trace('RECOGNITION_HANDOFF', project_path=str(target),
             same_open=bool(same_open), edited_during_run=bool(edited_during_run))
         self.open_studio_project(target, mode="edit", source="studio_recognition",
-                                 on_ready=_restore_after_reload)
+                                 on_ready=_restore_after_reload, expected_result_ref=expected_result_ref)
 
     def _open_application_settings(self, initial_section=None):
         """One shared settings entry for every workspace (Recognition/Library/Studio)."""
@@ -4555,7 +4761,7 @@ class MainWindow(QWidget):
         """Open the exact same AI configuration component used on the home page."""
         panel = self.ai_panel
         dialog = SpringDialog(self)
-        dialog.setWindowTitle("AI 模型 / 智能断句")
+        bind_text(dialog, 'AI 模型 / 智能断句', property='windowTitle')
         dialog.setWindowIcon(_app_icon())
         dialog.resize(980, 660)
         layout = QVBoxLayout(dialog)
@@ -4589,19 +4795,19 @@ class MainWindow(QWidget):
 
     def _reset_teach_hints(self) -> None:
         self.studio_page._teach_hints.reset()
-        self.term_hint.setText("教学提示已重置；下次进入相应功能时会再次显示。")
+        bind_text(self.term_hint, '教学提示已重置；下次进入相应功能时会再次显示。')
         self.term_hint.setVisible(bool(self.term_hint.text()))
 
     def _open_qwen_api_from_workshop(self):
-        self._apply_asr_api_preset("dashscope")
+        self._apply_asr_api_preset("qwen31_filetrans")
 
     def _saved_asr_api_endpoint(self) -> tuple[str, str, str]:
         """(provider, model, url) 已保存值——用户自定义地址不被预设强制刷新的依据。"""
         models = self.legacy.RUNTIME_SETTINGS.get("models", {})
         return (
-            str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope"),
+            str(models.get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans"),
             str(models.get("qwen_asr_api_model", "") or ""),
-            str(models.get("qwen_asr_api_url", "") or ""),
+            str(models.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"]) or ""),
         )
 
     def _apply_asr_preset_fields(self, preset_key: str):
@@ -4634,7 +4840,7 @@ class MainWindow(QWidget):
     def _apply_asr_api_preset(self, preset_key: str):
         preset = ASR_API_PRESETS.get(str(preset_key))
         if preset is None:
-            QMessageBox.warning(self, "无法配置 API", f"未知的 ASR API 预设：{preset_key}")
+            QMessageBox.warning(self, tr('无法配置 API'), tr('未知的 ASR API 预设：{value0}', value0=preset_key))
             return
         target_combo = (
             self.primary_asr_backend
@@ -4657,13 +4863,11 @@ class MainWindow(QWidget):
             self.qwen_asr_api_key.setText("")
             if self._save_asr_configuration(show_feedback=False):
                 self.asr_save_status.setObjectName("statusOk")
-                self.asr_save_status.setText(
-                    f"已使用 {preset['label']} · {self.qwen_asr_api_model.text().strip()}"
-                )
+                bind_text(self.asr_save_status, '已使用 {value0} · {value1}', value0=preset['label'], value1=self.qwen_asr_api_model.text().strip())
                 self._refresh_workshop_after_asr_change()
             return
         self.asr_save_status.setObjectName("statusWarn")
-        self.asr_save_status.setText(f"已载入 {preset['label']}；请填写该服务的 API Key 后保存")
+        bind_text(self.asr_save_status, '已载入 {value0}；请填写该服务的 API Key 后保存', value0=preset['label'])
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._open_api_key_dialog()
@@ -4674,6 +4878,8 @@ class MainWindow(QWidget):
             return
         try:
             workshop.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
+            active=getattr(self,'current_project_profile',None)
+            (bind_text(workshop.combo_title, active.name + (' · ' + tr('自定义方案') if active.recognition_plan == 'custom' else '')) if active else bind_text(workshop.combo_title, '自定义方案'))
         except Exception:
             pass
         try:
@@ -4683,6 +4889,11 @@ class MainWindow(QWidget):
             pass
 
     def _apply_workshop_backend(self, role: str, value: str):
+        if role == 'speaker':
+            self.speaker_source.setCurrentIndex(max(0,self.speaker_source.findData(value)))
+            if self._save_asr_configuration(show_feedback=False):
+                self.workshop_page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
+            return
         self._refresh_available_asr_choices()
         combo = (
             self.primary_asr_backend
@@ -4691,21 +4902,46 @@ class MainWindow(QWidget):
         )
         index = combo.findData(value)
         if index < 0:
-            QMessageBox.warning(self, "无法切换模型", f"不支持的识别后端：{role} / {value}")
+            QMessageBox.warning(self, tr('无法切换模型'), tr('不支持的识别后端：{value0} / {value1}', value0=role, value1=value))
             return
         combo.setCurrentIndex(index)
         if self._save_asr_configuration(show_feedback=False):
             self.workshop_page.update_runtime_settings(self.legacy.RUNTIME_SETTINGS)
 
+    def _open_support(self):
+        from .support_entry import SupportDialog, support_entry_hidden
+        if support_entry_hidden():
+            self.support_button.hide()
+            return
+        if self._support_dialog is not None:
+            target = self._support_dialog._confirmation or self._support_dialog
+            target.raise_()
+            target.activateWindow()
+            return
+        dialog = SupportDialog(self)
+        self._support_dialog = dialog
+        dialog.entry_hidden.connect(self._support_entry_hidden)
+        dialog.finished.connect(self._support_closed)
+        dialog.show()
+
+    def _support_closed(self, _result):
+        dialog, self._support_dialog = self._support_dialog, None
+        if dialog is not None:
+            dialog.deleteLater()
+
+    def _support_entry_hidden(self):
+        self.support_button.hide()
+        self._refresh_header_density()
+
     def _set_update_idle(self):
         self.update_button.setEnabled(True)
-        self.update_button.setText("检查更新")
+        bind_text(self.update_button, '检查更新')
 
     def _check_updates(self):
         if self.update_check_worker and self.update_check_worker.isRunning():
             return
         self.update_button.setEnabled(False)
-        self.update_button.setText("正在检查…")
+        bind_text(self.update_button, '正在检查…')
         worker = UpdateCheckWorker(self)
         self.update_check_worker = worker
         worker.result_ready.connect(self._update_check_finished)
@@ -4715,10 +4951,10 @@ class MainWindow(QWidget):
 
     def _update_check_failed(self, detail: str):
         message = QMessageBox(self)
-        message.setWindowTitle("检查更新失败")
+        bind_text(message, '检查更新失败', property='windowTitle')
         message.setIcon(QMessageBox.Icon.Warning)
-        message.setText("暂时无法连接更新服务器。")
-        message.setInformativeText(f"{detail}\n\n可稍后重试，或打开发布页手动下载。")
+        bind_text(message, '暂时无法连接更新服务器。')
+        bind_text(message, '{value0}\n\n可稍后重试，或打开发布页手动下载。', property='informativeText', value0=detail)
         open_release = message.addButton("打开发布页", QMessageBox.ButtonRole.AcceptRole)
         message.addButton("关闭", QMessageBox.ButtonRole.RejectRole)
         message.exec()
@@ -4729,16 +4965,15 @@ class MainWindow(QWidget):
         if not info.newer:
             QMessageBox.information(
                 self,
-                "已经是最新版",
-                f"当前版本 {info.current_version}，发布版 {info.latest_version}。",
+                tr('已经是最新版'),
+                tr('当前版本 {value0}，发布版 {value1}。', value0=info.current_version, value1=info.latest_version),
             )
             return
         if not info.can_self_update:
             answer = QMessageBox.question(
                 self,
-                "发现新版本",
-                f"发现 2ByteASR {info.latest_version}。这个旧版尚不支持一键增量更新，"
-                "可以下载新版安装包直接覆盖安装；模型、环境和设置都会保留。\n\n现在打开下载页吗？",
+                tr('发现新版本'),
+                tr('发现 2ByteASR {value0}。这个旧版尚不支持一键增量更新，可以下载新版安装包直接覆盖安装；模型、环境和设置都会保留。\n\n现在打开下载页吗？', value0=info.latest_version),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.Yes,
             )
@@ -4747,10 +4982,8 @@ class MainWindow(QWidget):
             return
         answer = QMessageBox.question(
             self,
-            "发现新版本",
-            f"发现 2ByteASR {info.latest_version}（当前 {info.current_version}）。\n\n"
-            "是否下载小型更新包？下载完成后程序会退出、覆盖程序文件并自动重新打开；"
-            "不会重新下载模型或 Python 环境。",
+            tr('发现新版本'),
+            tr('发现 2ByteASR {value0}（当前 {value1}）。\n\n是否下载小型更新包？下载完成后程序会退出、覆盖程序文件并自动重新打开；不会重新下载模型或 Python 环境。', value0=info.latest_version, value1=info.current_version),
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,
         )
@@ -4758,42 +4991,27 @@ class MainWindow(QWidget):
             self._download_update(info)
 
     def _download_update(self, info):
-        if self.update_download_worker and self.update_download_worker.isRunning():
-            return
-        local_data = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppLocalDataLocation))
-        destination = local_data / "updates"
-        self.update_button.setEnabled(False)
-        self.update_button.setText("下载更新 0%")
-        worker = UpdateDownloadWorker(info, destination)
-        self.update_download_worker = worker
-        worker.progress_changed.connect(self._update_download_progress)
-        worker.completed.connect(self._update_download_finished)
-        worker.failed.connect(self._update_download_failed)
-        worker.finished.connect(self._set_update_idle)
-        worker.start()
+        # The retired hot replacement path stays closed during this task.
+        QDesktopServices.openUrl(QUrl(info.release_url))
 
     def _update_download_progress(self, received: int, total: int):
         if total > 0:
             percent = min(100, int(received * 100 / total))
-            self.update_button.setText(f"下载更新 {percent}%")
+            bind_text(self.update_button, '下载更新 {percent}%', percent=percent)
         else:
-            self.update_button.setText(f"已下载 {received / 1048576:.1f} MB")
+            bind_text(self.update_button, '已下载 {value0:.1f} MB', value0=received / 1048576)
 
     def _update_download_failed(self, detail: str):
         QMessageBox.warning(
             self,
-            "更新下载失败",
-            f"更新未修改任何程序文件。可稍后重试或直接覆盖安装新版。\n\n{detail}",
+            tr('更新下载失败'),
+            tr('更新未修改任何程序文件。可稍后重试或直接覆盖安装新版。\n\n{value0}', value0=detail),
         )
 
     def _update_download_finished(self, package_path: str, checksum: str):
-        try:
-            launch_update_helper(Path(package_path), checksum, wait_pid=os.getpid())
-        except Exception as exc:  # noqa: BLE001 - retain verified package for retry
-            QMessageBox.critical(self, "无法启动更新", str(exc))
-            return
-        self.update_button.setText("正在重启…")
-        QApplication.quit()
+        # Legacy callback is retained for compatibility, never for self-replace.
+        QMessageBox.information(self, tr('更新已下载'),
+            tr('请保存工程并等待识别 / 导出结束后，手动运行官方安装包。') + '\n' + str(package_path))
 
     def _queue_workflow_show(self):
         return
@@ -4855,7 +5073,7 @@ class MainWindow(QWidget):
         self.media_drop_hint.setObjectName("dropHint")
         media_text.addWidget(self.media_name)
         media_text.addWidget(self.media_drop_hint)
-        self.media_origin_label = QLabel("来自优兔泊工程")
+        self.media_origin_label = QLabel("来自兔白字幕工程")
         self.media_origin_label.setObjectName("studioOrigin")
         self.media_origin_label.hide()
         media_text.addWidget(self.media_origin_label)
@@ -4868,7 +5086,7 @@ class MainWindow(QWidget):
         self.clear_single_media_button = QToolButton()
         self.clear_single_media_button.setAutoRaise(True)
         install_themed_icon(self.clear_single_media_button, "fa5s.times")
-        self.clear_single_media_button.setToolTip("移除素材")
+        bind_text(self.clear_single_media_button, '移除素材', property='toolTip')
         self.clear_single_media_button.clicked.connect(self._clear_media_paths)
         media_row.addWidget(self.clear_single_media_button)
         layout.addWidget(self.media_frame)
@@ -4911,7 +5129,7 @@ class MainWindow(QWidget):
             label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
         entry_text.addStretch(1)
         entry_layout.addLayout(entry_text, 1)
-        entry_open = AnimatedButton("进入优兔泊 Studio  →")
+        entry_open = AnimatedButton("进入兔白字幕 Studio  →")
         entry_open.setObjectName("studioEntryPrimary")
         install_themed_icon(entry_open, "fa5s.closed-captioning")
         entry_open.clicked.connect(lambda: self.open_studio_project())
@@ -4920,6 +5138,7 @@ class MainWindow(QWidget):
         self.studio_entry_open = entry_open
         entry_layout.addWidget(entry_open)
         self.studio_entry_card = studio_entry
+        studio_entry.refresh_requested.connect(self._refresh_studio_entry_card)
         self._refresh_studio_entry_card()
         surface = QFrame()
         surface.setObjectName("settingsSurface")
@@ -4953,7 +5172,7 @@ class MainWindow(QWidget):
         self.game_box = EditableHistoryCombo()
         choices = []
         seen = set()
-        for value in (*self.legacy.load_runtime_game_history(), *self.legacy.BUILTIN_GAME_PROFILES):
+        for value in (*term_library_game_names(self.legacy), *self.legacy.load_runtime_game_history()):
             canonical = self.legacy.canonicalize_runtime_game_name(value)
             identity = self.legacy.runtime_game_identity(canonical)
             if canonical and identity not in seen:
@@ -4961,16 +5180,17 @@ class MainWindow(QWidget):
                 seen.add(identity)
         self.game_box.addItems(choices)
         self.game_box.setCurrentIndex(-1)
-        self.game_box.setPlaceholderText("选择历史记录或内置游戏，也可以直接输入；留空为通用模式")
-        self.game_box.setToolTip("点击右侧箭头选择历史记录或内置游戏；输入新名称也会自动保存")
+        bind_text(self.game_box, '选择历史记录或内置游戏，也可以直接输入；留空为通用模式', property='placeholderText')
+        bind_text(self.game_box, '点击右侧箭头选择历史记录或内置游戏；输入新名称也会自动保存', property='toolTip')
         profile_layout.addWidget(self.game_box)
         self.terms = SwitchControl("游戏术语增强")
-        self.terms.setToolTip("本地图鉴候选 + 联网复核；PVP 内容建议开启")
+        self._restore_glossary_switch()
+        bind_text(self.terms, '使用本批已确认词库进行本地匹配和文字校对；联网核验独立选择', property='toolTip')
         self.game_box.currentTextChanged.connect(self._auto_enable_terms)
         self.terms.toggled.connect(lambda _checked: self._resolve_glossary_binding())
         self.game_box.currentTextChanged.connect(self._refresh_asr_summary)
         self.game_box.currentTextChanged.connect(
-            lambda value: self.current_content_title.setText(value.strip() or "通用内容")
+            lambda value: bind_text(self.current_content_title, value.strip() or '通用内容')
         )
         # 术语增强开关与术语库入口同区：两者是同一件事的深浅两级。
         terms_row = QHBoxLayout()
@@ -4979,17 +5199,12 @@ class MainWindow(QWidget):
         terms_help = AnimatedButton("ⓘ")
         terms_help.setObjectName("flat")
         terms_help.setFixedSize(28, 28)
-        terms_help.setToolTip(
-            "本地图鉴候选 + 联网复核，提高游戏专名识别准确度；PVP 等内容建议开启。"
-        )
+        bind_text(terms_help, '已确认词库可直接参与校对，不需要每次重新联网。', property='toolTip')
         terms_help.clicked.connect(
             lambda: QMessageBox.information(
                 self,
-                "术语增强说明",
-                "术语增强会把本批启用的词库和已确认专名作为识别参考。\n\n"
-                "本地图鉴只提供弱候选，不会仅凭名字相似强制改字；"
-                "联网复核时再结合上下文确认专名。\n\n"
-                "游戏、PVP 或专名密集的内容建议开启；通用闲聊可关闭。",
+                tr('术语增强说明'),
+                tr('本批已确认的术语库可直接参与文字校对。\n\n联网补充核验是独立的可选步骤，需要实际搜索能力；未配置时仍保留已完成的字幕和本地词库修改。\n\n网页信息只证明术语和语境，无法替代原音复核。'),
             )
         )
         terms_row.addWidget(terms_help)
@@ -5000,10 +5215,14 @@ class MainWindow(QWidget):
         terms_row.addWidget(manage)
         self.add_glossary_button = manage
         profile_layout.addLayout(terms_row)
+        self.term_search = SwitchControl('联网补充核验（可选）')
+        self.term_search.setChecked(False)
+        bind_text(self.term_search, '仅本次任务启用；需可验证的搜索能力。当前文字校对服务保持不变，未配置搜索时不会发送请求。', property='toolTip')
+        profile_layout.addWidget(self.term_search)
         # 手动添加术语：入口收敛到术语库；首页不再常驻添加框（批准图 #1/#2）。
         self.term_input = QLineEdit()
-        self.term_input.setPlaceholderText("添加专名（角色名 / 技能名 / 物品名），回车确认")
-        self.term_input.setToolTip("手动确认的专名会作为强参考参与本地校对，也会进入联网复核候选")
+        bind_text(self.term_input, '添加专名（角色名 / 技能名 / 物品名），回车确认', property='placeholderText')
+        bind_text(self.term_input, '手动确认的专名会作为强参考参与本地校对，也会进入联网复核候选', property='toolTip')
         self.term_input.returnPressed.connect(self._add_custom_term)
         self.term_input.hide()
         # 术语添加反馈行（平时为空，添加后由 _add_custom_term 填充）
@@ -5051,7 +5270,7 @@ class MainWindow(QWidget):
         self.home_task_settings_button = AnimatedButton("高级设置")
         self.home_task_settings_button.setObjectName("softAction")
         install_themed_icon(self.home_task_settings_button, "fa5s.cog")
-        self.home_task_settings_button.setToolTip("设置对白覆盖、说话人数、复核轨与缓存策略")
+        bind_text(self.home_task_settings_button, '设置对白覆盖、说话人数、复核轨与缓存策略', property='toolTip')
         self.home_task_settings_button.clicked.connect(
             self._open_task_settings_from_workshop
         )
@@ -5067,13 +5286,13 @@ class MainWindow(QWidget):
         profile_row.addWidget(profile_label)
         self.project_profile_combo = FramelessPopupCombo()
         self.project_profile_combo.setObjectName("projectProfileCombo")
-        self.project_profile_combo.setToolTip("保存并复用模型、词库、样式、输出与审核设置")
+        bind_text(self.project_profile_combo, '保存并复用模型、词库、样式、输出与审核设置', property='toolTip')
         self.project_profile_combo.currentIndexChanged.connect(self._project_profile_selected)
         profile_row.addWidget(self.project_profile_combo, 1)
         self.project_profile_manage = AnimatedButton("")
         self.project_profile_manage.setObjectName("softAction")
         install_themed_icon(self.project_profile_manage, "fa5s.ellipsis-h")
-        self.project_profile_manage.setToolTip("管理 Project / Game Profile")
+        bind_text(self.project_profile_manage, '管理 Project / Game Profile', property='toolTip')
         self.project_profile_manage.setFixedSize(34, 32)
         self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
         profile_row.addWidget(self.project_profile_manage)
@@ -5091,7 +5310,7 @@ class MainWindow(QWidget):
         self.recognition_mode_combo.setObjectName("recognitionPlanCombo")
         for plan in plan_options():
             self.recognition_mode_combo.addItem(plan.label, plan.key)
-        self.recognition_mode_combo.setToolTip("新手只需选择目标；高级用户可切换到自定义并继续使用模型卡")
+        bind_text(self.recognition_mode_combo, '新手只需选择目标；高级用户可切换到自定义并继续使用模型卡', property='toolTip')
         self.recognition_mode_combo.currentIndexChanged.connect(self._apply_recognition_plan_from_ui)
         plan_row.addWidget(self.recognition_mode_combo, 1)
         self.recognition_plan_hint = QLabel("")
@@ -5138,7 +5357,9 @@ class MainWindow(QWidget):
         self.qwen_asr_api_provider = FramelessPopupCombo()
         for key, preset in ASR_API_PRESETS.items():
             self.qwen_asr_api_provider.addItem(preset["label"], key)
-        api_provider = settings["models"].get("qwen_asr_api_provider", "dashscope")
+        api_provider = settings["models"].get("qwen_asr_api_provider", "qwen31_filetrans")
+        if api_provider not in ASR_API_PRESETS:
+            self.qwen_asr_api_provider.addItem(str(api_provider), api_provider)
         self.qwen_asr_api_provider.setCurrentIndex(
             max(0, self.qwen_asr_api_provider.findData(api_provider))
         )
@@ -5146,26 +5367,24 @@ class MainWindow(QWidget):
         self.primary_asr_backend.setProperty("selectedFirst", True)
         self.qwen_asr_api_provider.setProperty("selectedFirst", True)
         self.qwen_asr_api_model = QLineEdit(
-            settings["models"].get("qwen_asr_api_model", "qwen3-asr-flash")
+            settings["models"].get("qwen_asr_api_model", "qwen-audio-3.1-asr-flash-filetrans")
         )
         self.qwen_asr_api_url = QLineEdit(
-            settings["models"].get("qwen_asr_api_url", "")
+            settings["models"].get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"])
         )
         self.qwen_asr_api_key = QLineEdit()
         self.qwen_asr_api_key.setEchoMode(QLineEdit.EchoMode.Password)
         from .llm_config import read_asr_api_key
 
         qwen_key, qwen_key_source = read_asr_api_key(
-            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_provider", "dashscope") or "dashscope"),
-            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_url", "") or ""),
+            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans"),
+            str(self.legacy.RUNTIME_SETTINGS.get("models", {}).get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"]) or ""),
         )
-        self.qwen_asr_api_key.setPlaceholderText(
-            f"已保存（···{qwen_key[-4:]}，留空保持）" if qwen_key else "请输入当前 ASR 服务的 API Key"
-        )
+        (bind_text(self.qwen_asr_api_key, '已保存（···{value0}，留空保持）', property='placeholderText', value0=qwen_key[-4:]) if qwen_key else bind_text(self.qwen_asr_api_key, '请输入当前 ASR 服务的 API Key', property='placeholderText'))
         # P0-4: "获取模型" flow. Prefer dropdown from /v1/models; manual entry is fallback.
         self.qwen_fetch_models_btn = AnimatedButton("获取模型")
         self.qwen_fetch_models_btn.setObjectName("outline")
-        self.qwen_fetch_models_btn.setToolTip("调用该服务的 /v1/models 自动列出可用模型")
+        bind_text(self.qwen_fetch_models_btn, '调用该服务的 /v1/models 自动列出可用模型', property='toolTip')
         self.qwen_models_combo = FramelessPopupCombo()
         self.qwen_models_combo.setEditable(False)
         self.qwen_models_combo.setMinimumContentsLength(18)
@@ -5199,10 +5418,7 @@ class MainWindow(QWidget):
         self.api_transcribe_style.setCurrentIndex(
             max(0, self.api_transcribe_style.findData(saved_style))
         )
-        self.api_transcribe_style.setToolTip(
-            "转写风格：清爽=模型与本地成片规则都会去掉语气词；"
-            "逐字=按原话保留（含口误），孤立语气词不再省略。"
-        )
+        bind_text(self.api_transcribe_style, '转写风格：清爽=模型与本地成片规则都会去掉语气词；逐字=按原话保留（含口误），孤立语气词不再省略。', property='toolTip')
         self._missing_saved_asr_backends = populate_available_asr_choices(
             self.primary_asr_backend,
             self.qwen_asr_backend,
@@ -5232,7 +5448,7 @@ class MainWindow(QWidget):
         asr_form.addRow("字幕时间轴", self.firered_asr_backend)
         self.asr_panel.content_layout.addLayout(asr_form)
         asr_note = QLabel(
-            "MOSS 仍是长视频与多人内容的推荐主力；其它主力模型当前按单说话人输出，适合单人、轻量或多语种素材。"
+            "使用所选主转写模型的原生说话人结果；没有该能力时保留一条字幕轨。"
             "本地 Qwen 通常识别更准确，会为每个时间片段增加一份独立文字与词汇证据；"
             "API 可选阿里百炼、Groq、OpenAI 或自定义兼容服务，更快且不占本地显存，"
             "但需要对应服务的 Key，识别精度和国内可访问性取决于服务商。"
@@ -5242,15 +5458,15 @@ class MainWindow(QWidget):
         asr_note.setObjectName("muted")
         self.asr_panel.content_layout.addWidget(asr_note)
         asr_actions = QHBoxLayout()
-        self.asr_save_status = QLabel("可单独保存，API 密钥使用 Windows DPAPI 加密")
+        self.asr_save_status = QLabel(credential_storage_notice() if session_credentials_enabled() else "可单独保存，API 密钥使用 Windows DPAPI 加密")
         self.asr_save_status.setObjectName("muted")
         if self._missing_saved_asr_backends:
             self.asr_save_status.setObjectName("statusWarn")
-            self.asr_save_status.setText("原配置中的本地模型尚未安装，已自动切换到可用选项")
+            bind_text(self.asr_save_status, '原配置中的本地模型尚未安装，已自动切换到可用选项')
         # Inline help (ⓘ) preferred. Opens a compact popover; "查看完整教程" opens a proper dialog.
         self.qwen_api_help_button = AnimatedButton("ⓘ")
         self.qwen_api_help_button.setObjectName("outline")
-        self.qwen_api_help_button.setToolTip("API 帮助 · 悬停或点击查看简要说明")
+        bind_text(self.qwen_api_help_button, 'API 帮助 · 悬停或点击查看简要说明', property='toolTip')
         self.qwen_api_help_button.setFixedWidth(36)
         self.qwen_api_help_button.clicked.connect(self._show_qwen_asr_api_inline_help)
         self.save_asr_button = AnimatedButton("保存识别后端")
@@ -5288,6 +5504,7 @@ class MainWindow(QWidget):
         ):
             signal.connect(self._mark_asr_configuration_dirty)
         self._apply_asr_backend_mode()
+        self._refresh_content_choices()
         self._refresh_asr_summary()
         # Best-effort: prefill combo from cache on first paint if we have a base URL
         QTimer.singleShot(0, self, self._try_restore_asr_models_from_cache)
@@ -5303,14 +5520,21 @@ class MainWindow(QWidget):
             "fa5s.project-diagram",
             expanded=False,
         )
+        self.ai_polish = SwitchControl("字幕校对使用 AI（可关闭）")
+        self.ai_polish.setChecked(settings["switches"].get("enable_ai_polish", True))
+        bind_text(self.ai_polish, '关闭后不请求校对模型，也不需要校对 API Key；保留本地转写和文字规则。', property='toolTip')
+        self.ai_panel.content_layout.addWidget(self.ai_polish)
         self.ai_grouping = SwitchControl("全文断句使用 AI（关闭后使用本地规则）")
         self.ai_grouping.setChecked(
             settings["switches"].get("use_ai_grouping", True)
         )
-        self.ai_grouping.setToolTip(
-            "关闭后不请求断句模型，也不需要断句 API Key；将使用 MOSS 自然语句、FireRed 停顿与本地护栏断句。"
-        )
+        bind_text(self.ai_grouping, '关闭后不请求断句模型，也不需要断句 API Key；将使用 MOSS 自然语句、FireRed 停顿与本地护栏断句。', property='toolTip')
         self.ai_panel.content_layout.addWidget(self.ai_grouping)
+        self.prefer_arabic_numbers = SwitchControl('数字规范化（保留口语小数字）')
+        self.prefer_arabic_numbers.setChecked(settings['switches'].get('prefer_arabic_numbers', True))
+        bind_text(self.prefer_arabic_numbers, '只影响之后生成的字幕；普通整数1～9保留原文，明确数值从10开始转为阿拉伯数字；小数、百分比和比例除外。保留约数、成语和已确认术语，不求和或去重，不改已保存工程。', property='toolTip')
+        self.ai_panel.content_layout.addWidget(self.prefer_arabic_numbers)
+        self.prefer_arabic_numbers.toggled.connect(self._mark_ai_configuration_dirty)
         self.unified_glm = SwitchControl("同一云端模型负责字幕校对与全文断句（推荐）")
         self.unified_glm.setChecked(
             settings["switches"].get("unified_glm_processing", True)
@@ -5340,10 +5564,13 @@ class MainWindow(QWidget):
         prompt_row.addWidget(prompt_button)
         prompt_row.addWidget(self.save_ai_button)
         self.ai_panel.content_layout.addLayout(prompt_row)
-        self.ai_save_status = QLabel("供应商、模型、地址和新填写的密钥可在这里单独保存")
+        self.ai_save_status = QLabel(credential_storage_notice() if session_credentials_enabled() else "供应商、模型、地址和新填写的密钥可在这里单独保存")
         self.ai_save_status.setObjectName("muted")
         self.ai_panel.content_layout.addWidget(self.ai_save_status)
         self.ai_grouping.toggled.connect(self._apply_ai_grouping_mode)
+        self.ai_polish.toggled.connect(lambda _: self._apply_unified_glm_mode(self.unified_glm.isChecked()))
+        self.ai_polish.toggled.connect(self._mark_ai_configuration_dirty)
+        self.ai_polish.toggled.connect(self._mark_profile_configuration_dirty)
         self.unified_glm.toggled.connect(self._apply_unified_glm_mode)
         self.ai_panel.toggled.connect(self._schedule_ai_panel_visibility)
         self.ai_panel.animation.finished.connect(self._ensure_ai_panel_visible)
@@ -5360,6 +5587,8 @@ class MainWindow(QWidget):
             editor.base_url.textChanged.connect(self._mark_ai_configuration_dirty)
             editor.protocol.currentIndexChanged.connect(self._mark_ai_configuration_dirty)
             editor.key.textChanged.connect(self._mark_ai_configuration_dirty)
+            editor.json_mode.toggled.connect(self._mark_ai_configuration_dirty)
+            editor.structured_output.toggled.connect(self._mark_ai_configuration_dirty)
         self.ai_grouping.toggled.connect(self._mark_ai_configuration_dirty)
         self.unified_glm.toggled.connect(self._mark_ai_configuration_dirty)
         self.share_key.toggled.connect(self._mark_ai_configuration_dirty)
@@ -5383,30 +5612,42 @@ class MainWindow(QWidget):
         )
         coverage_index = self.dialogue_coverage.findData(coverage_mode)
         self.dialogue_coverage.setCurrentIndex(max(0, coverage_index))
-        self.dialogue_coverage.setToolTip(
-            "全部对白保留可信角色/NPC 对话；主播优先仅恢复有独立证据的其他说话人；仅主播沿用旧策略。"
-        )
+        bind_text(self.dialogue_coverage, '全部对白保留可信角色/NPC 对话；主播优先仅恢复有独立证据的其他说话人；仅主播沿用旧策略。', property='toolTip')
         coverage_row.addWidget(coverage_label)
         coverage_row.addWidget(self.dialogue_coverage)
         coverage_row.addStretch(1)
         self.advanced_disclosure.content_layout.addLayout(coverage_row)
         self.review_track = SwitchControl("输出疑似吞字幕复核轨")
         self.review_track.setChecked(self.legacy.RUNTIME_SETTINGS["switches"]["output_review_track"])
-        self.review_track.setToolTip("默认关闭；复核轨保存到项目 review_tracks/")
+        bind_text(self.review_track, '默认关闭；复核轨保存到项目 review_tracks/', property='toolTip')
         self.advanced_disclosure.content_layout.addWidget(self.review_track)
         self.jianying_txt = SwitchControl("同文件夹输出剪映文稿 txt")
         self.jianying_txt.setChecked(bool(self.legacy.RUNTIME_SETTINGS["switches"].get("output_jianying_txt", False)))
-        self.jianying_txt.setToolTip("默认关闭；识别完成后素材同目录只保留合并 SRT，文稿 txt 在需要导入剪映时再打开")
+        bind_text(self.jianying_txt, '默认关闭；识别完成后素材同目录只保留合并 SRT，文稿 txt 在需要导入剪映时再打开', property='toolTip')
         self.advanced_disclosure.content_layout.addWidget(self.jianying_txt)
         self.speaker_tracks = SwitchControl("同文件夹输出分主播 SRT")
         self.speaker_tracks.setChecked(bool(self.legacy.RUNTIME_SETTINGS["switches"].get("output_speaker_tracks", False)))
-        self.speaker_tracks.setToolTip("默认关闭；需要按主播分轨导入其它工具时再打开")
+        bind_text(self.speaker_tracks, '默认关闭；需要按主播分轨导入其它工具时再打开', property='toolTip')
         self.advanced_disclosure.content_layout.addWidget(self.speaker_tracks)
         speaker_row = QHBoxLayout()
+        source_row=QHBoxLayout()
+        source_row.addWidget(bind_text(QLabel(),'说话人来源'))
+        self.speaker_source=FramelessPopupCombo()
+        self.speaker_source.addItem(tr('跟随当前主模型'),'native')
+        self.speaker_source.addItem(tr('DiariZen v2（研究/实验，权重非商用）'),'diarizen')
+        self.speaker_source.setCurrentIndex(1 if settings['models'].get('speaker_source')=='diarizen' else 0)
+        def source_changed(index):
+            if self.speaker_source.currentData()=='diarizen':
+                from .optional_models import confirm_license
+                if not confirm_license(self):
+                    self.speaker_source.blockSignals(True);self.speaker_source.setCurrentIndex(0);self.speaker_source.blockSignals(False)
+        self.speaker_source.currentIndexChanged.connect(source_changed)
+        source_row.addWidget(self.speaker_source);source_row.addStretch(1)
+        self.advanced_disclosure.content_layout.addLayout(source_row)
         speaker_label = QLabel("预计说话人数")
         self.expected_speakers = FramelessPopupCombo()
         self.expected_speakers.addItems(["自动", "1", "2", "3", "4", "5", "6"])
-        self.expected_speakers.setToolTip("自动不等于单人。多个持续标签无法可靠判定时，需要在说话人管理中试听确认；指定人数也不代表自动确认真人身份。")
+        bind_text(self.expected_speakers, '自动不等于单人。多个持续标签无法可靠判定时，需要在说话人管理中试听确认；指定人数也不代表自动确认真人身份。', property='toolTip')
         self.expected_speakers.setMaximumWidth(220)  # soft; avoid CN truncation in forms
         speaker_row.addWidget(speaker_label)
         speaker_row.addWidget(self.expected_speakers)
@@ -5479,7 +5720,11 @@ class MainWindow(QWidget):
         self.ai_panel.set_expanded(self.ai_panel._expanded, animate=False)
         # NOTE: The primary "取消 / 开始生成字幕" bar is now owned as self.bottom_bar
         # at the content_host level (fixed, outside any scroll). Do not add another here.
-        if not self.ai_grouping.isChecked():
+        if not self.ai_polish.isChecked() and not self.ai_grouping.isChecked():
+            has_required_keys = True
+        elif not self.ai_polish.isChecked():
+            has_required_keys = bool(read_api_key(self.group_editor.values()['provider'], self.group_editor.values()['base_url'])[0])
+        elif not self.ai_grouping.isChecked():
             has_required_keys = bool(resolve_api_key("polish")[0])
         elif self.unified_glm.isChecked():
             has_required_keys = bool(resolve_api_key("group")[0])
@@ -5505,15 +5750,15 @@ class MainWindow(QWidget):
             except FileNotFoundError:
                 records = []
             except (OSError, ValueError) as exc:
-                self.studio_entry_recent.setText(f'工程记录读取失败：{exc}')
+                bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
+                self.studio_entry_card.set_cover_path("")
                 return
-        if records:
-            self.studio_entry_recent.setText(f"最近：{records[0].get('name', '未命名工程')}")
-        else:
-            self.studio_entry_recent.setText("最近：暂无工程")
+        from .home_studio_entry import latest_studio_entry
+        name, cover_path = latest_studio_entry(records)
+        bind_text(self.studio_entry_recent, "最近：{name}", name=name) if name else bind_text(self.studio_entry_recent, "最近：暂无工程")
         card = getattr(self, "studio_entry_card", None)
         if card is not None:
-            card.set_cover_path(str(records[0].get("cover_path") or "") if records else "")
+            card.set_cover_path(cover_path)
 
     def _action_bar(self):
         from .design.presentation import button_role
@@ -5531,7 +5776,7 @@ class MainWindow(QWidget):
         studio_button = AnimatedButton("字幕工作台")
         studio_button.setObjectName("studioFooterButton")
         studio_button.setIcon(_icon("fa5s.closed-captioning"))
-        studio_button.setToolTip("进入已有字幕工程与后期工作台")
+        bind_text(studio_button, '进入已有字幕工程与后期工作台', property='toolTip')
         studio_button.clicked.connect(lambda: self.open_studio_project())
         self.studio_footer_button = studio_button
         button_role(studio_button, "secondary", size="default")
@@ -5544,7 +5789,7 @@ class MainWindow(QWidget):
         self.start_button.setProperty("homeGenerate", True)
         self.start_button.setMinimumWidth(320)
         self.start_button.setShortcut(QKeySequence("Ctrl+Return"))
-        self.start_button.setToolTip("开始生成字幕 (Ctrl+Enter)")
+        bind_text(self.start_button, '开始生成字幕 (Ctrl+Enter)', property='toolTip')
         self.start_button.clicked.connect(self._start_run)
         # The dedicated Studio card owns this entrance; retain the attribute
         # for callers without a second competing footer action.
@@ -5699,14 +5944,14 @@ class MainWindow(QWidget):
         # context 存在时才显示）。
         self.back_to_studio_button = AnimatedButton("返回 Studio")
         self.back_to_studio_button.setObjectName("outline")
-        self.back_to_studio_button.setToolTip("回到字幕工程继续查看（识别仍在后台运行）")
+        bind_text(self.back_to_studio_button, '回到字幕工程继续查看（识别仍在后台运行）', property='toolTip')
         self.back_to_studio_button.clicked.connect(self._back_to_studio_from_progress)
         self.back_to_studio_button.hide()
         row.addWidget(self.back_to_studio_button)
         self.cancel_run_button = AnimatedButton("安全取消")
         self.cancel_run_button.setObjectName("danger")
         self.cancel_run_button.setShortcut(QKeySequence("Escape"))
-        self.cancel_run_button.setToolTip("安全取消当前任务 (Esc)")
+        bind_text(self.cancel_run_button, '安全取消当前任务 (Esc)', property='toolTip')
         self.cancel_run_button.clicked.connect(self._cancel_run)
         row.addWidget(self.cancel_run_button)
         layout.addLayout(row)
@@ -5754,204 +5999,318 @@ class MainWindow(QWidget):
             self.console_log.selectAll()
 
     def _result_page(self):
+        from .completion_widgets import (CompletionContent, CompletionActionCard, CompletionActionGrid,
+                                         CompletionMoreButton, CompletionTaskSelector, CompletionFilename,
+                                         CompletionAccordionHeader, CompletionInfoPanel, COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_SMALL,
+                                         COMPLETION_MAX_WIDTH, COMPLETION_TOP_GAP, CompletionSecondaryButton)
+        scroll = QScrollArea()
+        scroll.setObjectName('completionScroll')
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
         page = QWidget()
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(28, 18, 28, 20)
-        layout.setSpacing(11)
+        scroll.setWidget(page)
+        outer = QHBoxLayout(page)
+        outer.setContentsMargins(28, COMPLETION_TOP_GAP, 28, COMPLETION_TOP_GAP)
+        outer.addStretch(1)
+        self.result_content = CompletionContent()
+        self.result_content.setMaximumWidth(COMPLETION_MAX_WIDTH)
+        self.result_content.setMinimumWidth(0)
+        self.result_content.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        layout = QVBoxLayout(self.result_content)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        outer.addWidget(self.result_content, 1000)
+        outer.setAlignment(self.result_content, Qt.AlignmentFlag.AlignTop)
+        outer.addStretch(1)
         summary_card = QFrame()
-        summary_card.setObjectName("resultSummaryCard")
+        summary_card.setObjectName('resultSummaryCard')
+        summary_card.setProperty('completionRadius', COMPLETION_RADIUS_MAIN)
+        summary_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+        self.result_summary_card = summary_card
         summary_layout = QHBoxLayout(summary_card)
-        summary_layout.setContentsMargins(22, 18, 22, 18)
+        summary_layout.setContentsMargins(20, 16, 20, 16)
         summary_layout.setSpacing(16)
         self.result_icon = QLabel()
-        self.result_icon.setFixedSize(88, 88)
-        self.result_icon.setStyleSheet("padding:0; margin:0; border:none;")
+        self.result_icon.setFixedSize(44, 44)
+        self.result_icon.setStyleSheet('padding:0; margin:0; border:none;')
         self.result_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         summary_layout.addWidget(self.result_icon)
         summary_copy = QVBoxLayout()
-        summary_copy.setSpacing(4)
-        self.result_title = QLabel("任务完成")
+        summary_copy.setSpacing(6)
+        self.result_title = QLabel('字幕已生成')
         self.result_title.setWordWrap(True)
-        self.result_title.setStyleSheet(f"font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800;")
+        self.result_title.setStyleSheet(f'font-family: {TITLE_FONT_STACK}; font-size:30px; font-weight:800;')
         summary_copy.addWidget(self.result_title)
-        self.result_summary = QLabel("")
+        self.result_summary = QLabel('')
         self.result_summary.setWordWrap(True)
-        self.result_summary.setObjectName("muted")
+        self.result_summary.setObjectName('muted')
+        self.result_summary.setStyleSheet('font-size:15px;')
         summary_copy.addWidget(self.result_summary)
-        self.result_review_summary = QLabel("")
-        self.result_review_summary.setWordWrap(True)
-        self.result_review_summary.setObjectName("resultReviewSummary")
-        summary_copy.addWidget(self.result_review_summary)
-        summary_layout.addLayout(summary_copy, 1)
-        summary_host = QHBoxLayout()
-        summary_host.addWidget(summary_card, 1)
-        layout.addLayout(summary_host)
-        self.result_task_selector = QComboBox()
-        self.result_task_selector.setMinimumContentsLength(20)
+        self.result_single_filename = CompletionFilename('')
+        self.result_single_filename.setObjectName('muted')
+        self.result_single_filename.setMinimumWidth(0)
+        self.result_single_filename.setStyleSheet('font-size:14px;')
+        summary_copy.addWidget(self.result_single_filename)
+        self.result_task_selector = CompletionTaskSelector()
+        self.result_task_selector.setProperty("completionRole", "secondary")
+        self.result_task_selector.setProperty("completionRadius", COMPLETION_RADIUS_SMALL)
+        self.result_task_selector.setMinimumWidth(0)
+        self.result_task_selector.setMinimumContentsLength(12)
         self.result_task_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.result_task_selector.currentIndexChanged.connect(self._select_completion_task)
-        layout.addWidget(self.result_task_selector)
-        self.result_task_summary = QLabel("")
+        summary_copy.addWidget(self.result_task_selector)
+        self.result_review_summary = QLabel('')
+        self.result_review_summary.setWordWrap(True)
+        self.result_review_summary.hide()
+        summary_copy.addWidget(self.result_review_summary)
+        self.result_review_status = QToolButton()
+        self.result_review_status.setProperty("completionRole", "chip")
+        self.result_review_status.setProperty("completionRadius", COMPLETION_RADIUS_SMALL)
+        self.result_review_status.setText('有待检查项')
+        self.result_review_status.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.result_review_status.setMinimumHeight(32)
+        self.result_review_status.clicked.connect(self._show_completion_review_details)
+        summary_notices = QHBoxLayout()
+        summary_notices.setSpacing(12)
+        summary_notices.addWidget(self.result_review_status, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        self.result_exception_summary = QLabel('')
+        self.result_exception_summary.setWordWrap(True)
+        self.result_exception_summary.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+        summary_notices.addWidget(self.result_exception_summary, 1)
+        summary_copy.addLayout(summary_notices)
+        self.result_task_summary = QLabel('')
         self.result_task_summary.setWordWrap(True)
-        layout.addWidget(self.result_task_summary)
-
-        detail_row = QHBoxLayout()
-        detail_row.setSpacing(11)
-        files_card = QFrame()
-        files_card.setObjectName("resultFilesCard")
-        files_layout = QVBoxLayout(files_card)
-        files_layout.setContentsMargins(13, 10, 13, 12)
-        files_title = QLabel("任务与输出")
-        files_title.setStyleSheet("font-size: 15px; font-weight: 800;")
-        files_layout.addWidget(files_title)
+        summary_copy.addWidget(self.result_task_summary)
+        summary_layout.addLayout(summary_copy, 1)
+        layout.addWidget(summary_card)
+        self.result_files_toggle = CompletionAccordionHeader('任务与输出')
+        self.result_log_toggle = CompletionAccordionHeader('运行日志')
         self.result_files = QTextEdit()
-        self.result_files.setObjectName("resultFiles")
+        self.result_files.setObjectName('resultFiles')
+        self.result_files.setProperty('completionRadius', COMPLETION_RADIUS_MAIN)
         self.result_files.setReadOnly(True)
-        files_layout.addWidget(self.result_files, 1)
-        detail_row.addWidget(files_card, 5)
-
-        log_card = QFrame()
-        log_card.setObjectName("resultLogCard")
-        log_layout = QVBoxLayout(log_card)
-        log_layout.setContentsMargins(13, 10, 13, 12)
-        result_log_header = QHBoxLayout()
-        result_log_title = QLabel("本次完整运行日志")
-        result_log_title.setStyleSheet("font-size: 15px; font-weight: 800;")
-        result_log_header.addWidget(result_log_title)
-        result_log_header.addStretch(1)
-        result_log_badge = QLabel("成功与失败均保留")
-        result_log_badge.setObjectName("consoleBadge")
-        result_log_header.addWidget(result_log_badge)
-        log_layout.addLayout(result_log_header)
+        self.result_files_panel = CompletionInfoPanel(self.result_files_toggle, self.result_files)
+        layout.addWidget(self.result_files_panel)
         self.result_console = QTextEdit()
-        self.result_console.setObjectName("resultConsole")
+        self.result_console.setObjectName('resultConsole')
+        self.result_console.setProperty('completionRadius', COMPLETION_RADIUS_MAIN)
         self.result_console.setReadOnly(True)
         self.result_console.setWordWrapMode(QTextOption.WrapMode.NoWrap)
-        log_layout.addWidget(self.result_console, 1)
-        detail_row.addWidget(log_card, 7)
-        self.result_detail_row = QWidget()
-        self.result_detail_row.setLayout(detail_row)
-        self.result_detail_row.hide()
-
-        details_toggle = QToolButton()
-        details_toggle.setText("运行详情")
-        details_toggle.setCheckable(True)
-        details_toggle.setArrowType(Qt.ArrowType.RightArrow)
-        details_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
-        details_toggle.toggled.connect(
-            lambda expanded: (
-                self.result_detail_row.setVisible(expanded),
-                details_toggle.setArrowType(Qt.ArrowType.DownArrow if expanded else Qt.ArrowType.RightArrow),
-            )
-        )
-        self.result_details_toggle = details_toggle
-
-        primary_row = QHBoxLayout()
-        primary_row.setSpacing(14)
-        self.export_result_button = AnimatedButton("导出字幕")
-        self.export_result_button.setObjectName("primary")
-        self.export_result_button.setMinimumHeight(44)
-        self.export_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
-        self.export_result_button.clicked.connect(self._export_completion_result)
-        primary_row.addWidget(self.export_result_button, 1)
-        self.burn_subtitle_result_button = AnimatedButton("压制字幕视频")
-        self.burn_subtitle_result_button.setObjectName("softAction")
-        install_themed_icon(self.burn_subtitle_result_button, "fa5s.film")
-        self.burn_subtitle_result_button.setMinimumHeight(44)
-        self.burn_subtitle_result_button.setToolTip("进入工作台调整字幕与样式，确认后再导出视频")
-        self.burn_subtitle_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
-        self.burn_subtitle_result_button.clicked.connect(self._open_render_from_result)
-        primary_row.addWidget(self.burn_subtitle_result_button, 1)
-        close = AnimatedButton("完成并返回主菜单")
-        close.setObjectName("secondaryCTA")
-        close.setMinimumHeight(36)
-        close.setToolTip("保存工程并返回字幕识别")
-        close.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
-        close.clicked.connect(self._return_to_main_menu)
-        layout.addLayout(primary_row)
-
-        row = QHBoxLayout()
-        row.setSpacing(10)
-        self.open_studio_result_button = AnimatedButton("打开字幕工作台")
-        self.open_studio_result_button.setObjectName("softAction")
-        self.open_studio_result_button.setIcon(_icon("fa5s.closed-captioning"))
-        self.open_studio_result_button.clicked.connect(
-            lambda: self.open_studio_project(getattr(self, "_last_studio_project", ""), mode="edit", source="completion_edit")
-        )
-        open_reports = AnimatedButton("打开报告目录")
-        open_reports.setObjectName("softAction")
-        open_reports.setMinimumSize(150, 42)
-        open_reports.setIcon(_icon("fa5s.folder-open"))
-        open_reports.clicked.connect(
-            lambda: (
-                Path(self.legacy.task_reporting.REPORT_ROOT).mkdir(parents=True, exist_ok=True),
-                os.startfile(str(self.legacy.task_reporting.REPORT_ROOT)),
-            )
-        )
-        open_subtitles = AnimatedButton("打开字幕目录")
-        open_subtitles.setObjectName("softAction")
-        open_subtitles.setMinimumSize(150, 42)
-        open_subtitles.setIcon(_icon("fa5s.folder-open"))
-        open_subtitles.clicked.connect(self._open_subtitle_dir)
-        self.retry_failed_button = AnimatedButton("重试失败项")
-        self.retry_failed_button.setObjectName("softAction")
-        self.retry_failed_button.setIcon(_icon("fa5s.redo"))
+        self.result_log_panel = CompletionInfoPanel(self.result_log_toggle, self.result_console)
+        self.result_log_panel.mode_changed.connect(lambda: self._toggle_completion_log(self.result_log_panel.mode == 'full'))
+        layout.addWidget(self.result_log_panel)
+        self.result_details_toggle = self.result_log_toggle
+        self.result_detail_row = self.result_console
+        self.export_result_button = CompletionActionCard('导出字幕', '保存 SRT、ASS、TXT 等字幕文件', 'fa5s.file-export')
+        self.open_studio_result_button = CompletionActionCard('打开字幕工作台', '检查字幕、调整时间轴与字幕样式', 'fa5s.closed-captioning')
+        self.result_return_button = CompletionActionCard('完成并返回主菜单', '确认结果已保存，返回主菜单', 'fa5s.home')
+        self.export_result_button.clicked.connect(lambda: self._completion_action('export', self._export_completion_result))
+        self.open_studio_result_button.clicked.connect(lambda: self._completion_action('studio', self._open_studio_from_result))
+        self.result_return_button.clicked.connect(lambda: self._completion_action('return', self._return_to_main_menu))
+        self.result_action_grid = CompletionActionGrid((self.export_result_button, self.open_studio_result_button, self.result_return_button))
+        layout.addWidget(self.result_action_grid)
+        self.retry_failed_button = CompletionSecondaryButton('重试失败项')
+        self.retry_failed_button.setObjectName('softAction')
+        install_themed_icon(self.retry_failed_button, 'fa5s.redo')
         self.retry_failed_button.clicked.connect(self._retry_failed_items)
         self.retry_failed_button.hide()
-        row.addWidget(self.retry_failed_button)
-        self.open_priority_review_button = AnimatedButton("开始优先审核")
-        self.open_priority_review_button.setObjectName("softAction")
-        self.open_priority_review_button.setIcon(_icon("fa5s.flag"))
-        self.open_priority_review_button.clicked.connect(self._open_priority_review_from_result)
+        self.open_priority_review_button = CompletionSecondaryButton('开始优先审核')
+        self.open_priority_review_button.setObjectName('softAction')
+        install_themed_icon(self.open_priority_review_button, 'fa5s.flag')
+        self.open_priority_review_button.clicked.connect(lambda: self._completion_action('review', self._open_priority_review_from_result))
         self.open_priority_review_button.hide()
-        row.addWidget(self.open_priority_review_button)
-        self.open_studio_result_button.setMinimumHeight(44)
-        self.open_studio_result_button.setStyleSheet("font-size:14px; font-weight:800; padding:10px 18px;")
-        primary_row.insertWidget(1, self.open_studio_result_button, 1)
-        self.recover_recognition_button = AnimatedButton('恢复已有识别结果…')
-        self.recover_recognition_button.setObjectName('softAction')
-        self.recover_recognition_button.clicked.connect(self._recover_recognition_output)
-        self.open_subtitle_result_button = open_subtitles
-        open_subtitles.hide()
-        row.addStretch(1)
-        layout.addLayout(row)
-        navigation = QHBoxLayout()
-        navigation.addWidget(close)
-        navigation.addWidget(open_subtitles)
-        navigation.addWidget(open_reports)
-        navigation.addWidget(self.recover_recognition_button)
-        navigation.addStretch(1)
-        navigation.addWidget(details_toggle)
-        layout.addLayout(navigation)
-        layout.addWidget(self.result_detail_row, 1)
-        layout.addStretch(0)
-        return page
+        self.repolish_current_glossary_button = CompletionSecondaryButton('按当前词库重新校对…')
+        self.repolish_current_glossary_button.setObjectName('softAction')
+        bind_text(self.repolish_current_glossary_button, '打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照', property='toolTip')
+        self.repolish_current_glossary_button.clicked.connect(lambda: self._completion_action('repolish', self._repolish_completion_with_current_glossary))
+        self.result_more_button = CompletionMoreButton()
+        self.result_more_button.setText('更多操作')
+        self.result_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.result_more_menu = QMenu(self.result_more_button)
+        self.result_more_menu.setProperty("completionRole", "secondary")
+        self.result_more_menu.setProperty("completionRadius", COMPLETION_RADIUS_SMALL)
+        self.result_more_menu.addAction('打开报告目录', self._open_completion_report_directory)
+        self.open_subtitle_result_button = self.result_more_menu.addAction('打开字幕目录', self._open_subtitle_dir)
+        self.open_subtitle_result_button.setEnabled(False)
+        self.recover_recognition_button = self.result_more_menu.addAction('恢复已有识别结果…', self._recover_recognition_output)
+        self.result_more_menu.addAction('复制输出路径', self._copy_completion_output_paths)
+        self.result_more_menu.addAction('复制完整运行日志', self._copy_completion_log)
+        self.retry_term_action = self.result_more_menu.addAction('重试联网核验', lambda: self._retry_completion_stage('terminology'))
+        self.retry_term_action.setVisible(False)
+        self.result_more_menu.addSeparator()
+        self.result_more_menu.addAction('AI 模型与密钥…', self._open_ai_provider_config)
+        self.result_more_button.setMenu(self.result_more_menu)
+        self.result_action_grid.set_secondary_actions((self.open_priority_review_button,
+            self.repolish_current_glossary_button, self.result_more_button), retry_button=self.retry_failed_button)
+        self.result_secondary_bar = self.result_action_grid
+        self.result_secondary_layout = self.result_action_grid.grid
+        self.result_content.bind_actions(layout,
+            (self.export_result_button, self.open_studio_result_button, self.result_return_button),
+            viewport=scroll.viewport(), summary_layout=summary_layout, summary_copy=summary_copy, page_layout=outer,
+            panels=(self.result_files_panel, self.result_log_panel), action_grid=self.result_action_grid)
+        return scroll
+
+    def _open_completion_from_history(self, record):
+        if getattr(self, '_run_in_progress', False) or getattr(self, '_completion_retry_in_progress', False):
+            QMessageBox.information(self, tr('任务正在运行'), tr('本批识别仍在运行。结束后可打开历史识别结果。'))
+            return
+        from .service import MediaResult, QueueResult
+        payload = record.payload
+        result = payload.get('result') or {}
+        outputs = result.get('outputs') or {}
+        item = MediaResult(media_path=str((payload.get('media') or {}).get('path') or record.media_name),
+            status=str(payload.get('status') or 'unknown'), project_path=str(outputs.get('project') or ''),
+            srt_path=str(outputs.get('srt') or ''), report_json_path=str(record.path),
+            report_text_path=str(record.path.with_suffix('.txt')),
+            elapsed_seconds=float(result.get('elapsed_seconds') or 0))
+        self._last_run_options = None
+        self._handle_result(QueueResult((item,), item.elapsed_seconds))
+        events = payload.get('events') or []
+        self._completion_log_lines = tuple(json.dumps(row, ensure_ascii=False) for row in events)
+        self._completion_log_fragments = tuple(self._completion_plain_log_fragment(line) for line in self._completion_log_lines)
+        self._completion_log_loaded = 0
+        self._completion_log_generation += 1
+        self.result_console.clear()
+        bind_text(self.result_log_toggle, '运行日志 · 本次报告事件')
+
+    def _show_completion_review_details(self):
+        self.result_files_panel.set_mode('full')
+        self.result_files.setFocus()
+
+    @staticmethod
+    def _completion_task_key(item):
+        path = str(getattr(item, 'report_json_path', '') or getattr(item, 'project_path', '') or item.media_path)
+        return str(getattr(item, 'job_id', '') or '') + ':' + path
 
     def _select_completion_task(self, index):
-        tasks = getattr(self, "_completion_tasks", [])
+        tasks = getattr(self, '_completion_tasks', [])
         task = tasks[index] if 0 <= index < len(tasks) else None
-        self._last_studio_project = task[0].project_path if task and task[1] else ""
-        self._last_recognition_report = task[0].report_json_path if task else ""
-        available = bool(task and task[1])
-        for button in (self.export_result_button, self.open_studio_result_button, self.burn_subtitle_result_button):
+        self.result_task_selector.setVisible(len(tasks) > 1)
+        self.result_single_filename.setVisible(len(tasks) == 1)
+        self._last_studio_project = task[0].project_path if task and task[1] else ''
+        self._last_result_ref_json = getattr(task[0], 'result_ref_json', '') if task and task[1] else ''
+        self._last_recognition_report = task[0].report_json_path if task else ''
+        evidence = self._completion_task_evidence.get(self._completion_task_key(task[0]), {}) if task else {}
+        selected_outcome = evidence.get('outcome')
+        available = bool(task and task[1] and selected_outcome and selected_outcome.result_usable)
+        for button in (self.export_result_button, self.open_studio_result_button):
             button.setEnabled(available)
+        self.repolish_current_glossary_button.setVisible(True)
+        self.repolish_current_glossary_button.setEnabled(available)
+        self.result_return_button.setEnabled(True)
+        if not available:
+            self._last_studio_project = ''
         if not task:
-            self.result_task_summary.setProperty("i18nTemplate",None)
-            self.result_task_summary.clear()
+            self._last_srt_dir = ''
+            self.open_subtitle_result_button.setEnabled(False)
+            self.open_priority_review_button.show()
+            self.open_priority_review_button.setEnabled(False)
+            self.result_review_status.hide()
+            self.result_single_filename.clear()
+            self.result_task_selector.setToolTip('')
+            bind_text(self.result_task_summary, '')
+            self.result_task_summary.hide()
+            self._refresh_completion_summaries()
             return
         item, project = task
-        if project:
-            from .studio_edit_sequence import timeline_duration_ms, projected_cues
-            template = "时间轴 {duration} 秒 · {count} 条字幕 · 耗时 {elapsed} 秒"
-            arguments = dict(duration=f"{timeline_duration_ms(project)/1000:.1f}",
-                count=len(projected_cues(project)),elapsed=f"{item.elapsed_seconds:.1f}")
-            self.result_task_summary.setProperty("i18nTemplate",template)
-            self.result_task_summary.setProperty("i18nArguments",arguments)
-            self.result_task_summary.setText(
-                translate(template,getattr(self,"_ui_language","zh")).format(**arguments))
+        evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
+        outcome = evidence.get('outcome')
+        self._last_srt_dir = str(Path(item.srt_path).parent) if item.srt_path else ''
+        self.open_subtitle_result_button.setEnabled(bool(self._last_srt_dir))
+        self._completion_output_paths = list(evidence.get('output_paths', ()))
+        if evidence.get('display_payload') is not None:
+            detail_lines = list(outcome.localized_detail_lines(getattr(self, '_ui_language', 'zh')))
+            detail_lines.extend(outcome.problems + outcome.review_notes)
+            if 'path_entries' in evidence:
+                detail_lines.extend(translate(label, getattr(self, '_ui_language', 'zh')) + '：' + str(target)
+                                    for label, target in evidence['path_entries'])
+            else:
+                detail_lines.extend(evidence.get('path_lines', ()))
+            content = '<b>' + html.escape(translate(outcome.status_label, getattr(self, '_ui_language', 'zh'))) + '</b><br>' + '<br>'.join(html.escape(line) for line in detail_lines)
+            self.result_files.setHtml(content)
         else:
-            self.result_task_summary.setProperty("i18nTemplate",None)
-            self.result_task_summary.setText(item.error or item.status)
+            self.result_files.setHtml(evidence.get('details_html', ''))
+        filename = Path(item.media_path).name
+        self.result_single_filename.set_full_name(filename)
+        self.result_task_selector.setToolTip(filename)
+        self.open_priority_review_button.show()
+        self.open_priority_review_button.setEnabled(bool(available and outcome and outcome.has_review))
+        self.result_review_status.setVisible(bool(outcome and outcome.has_review))
+        if outcome:
+            bind_text(self.result_title, outcome.title)
+            elapsed = float(item.elapsed_seconds or outcome.elapsed_seconds)
+            minutes, seconds = divmod(round(elapsed), 60)
+            duration = f'{minutes}:{seconds:02d}' if minutes else f'{seconds}s'
+            bind_text(self.result_summary, '{polish} · 采纳 {accepted} 处文字修改 · {count} 条字幕 · 本文件耗时 {elapsed}',
+                      polish=translate('AI文字检查已执行' if outcome.polish_status == 'completed'
+                          else outcome.polish_label, getattr(self, '_ui_language', 'zh')),
+                      accepted=outcome.accepted_edits,
+                      count=outcome.final_cues, elapsed=duration)
+            if len(tasks) > 1:
+                batch = translate('整批：完成 {success} 个 · 部分完成 {partial} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 跳过 {skipped} 个 · 待确认 {unknown} 个 · 耗时 {elapsed} 秒', getattr(self, '_ui_language', 'zh')).format(**getattr(self, '_completion_batch_counts', {}))
+                self.result_summary.setText(self.result_summary.text() + '\n' + batch)
+            bind_text(self.result_review_status, '有待检查项 · {count} 项', count=outcome.review_issue_count)
+            self.result_review_status.setToolTip('\n'.join(outcome.problems + outcome.review_notes))
+            bind_text(self.result_review_summary, '待检查问题 {count} 项', count=outcome.review_issue_count)
+            self.result_review_summary.hide()
+            messages = []
+            if outcome.polish_status == 'partial':
+                messages.append(translate('部分AI文字校对未完成', getattr(self, '_ui_language', 'zh')))
+            if outcome.search_status in {'unsupported', 'not_configured', 'failed', 'partial', 'timeout', 'insufficient_evidence'}:
+                messages.append(translate(outcome.search_label, getattr(self, '_ui_language', 'zh')))
+            messages.extend(outcome.core_errors)
+            if item.error and outcome.core_status in {'failed', 'cancelled'}:
+                messages.append(str(item.error)[:220])
+            self.result_exception_summary.setProperty('i18nText', None)
+            self.result_exception_summary.setText(' · '.join(dict.fromkeys(messages)))
+            self.result_exception_summary.setVisible(bool(messages))
+            theme = _active_theme_definition()
+            color = theme.danger if outcome.core_status == 'failed' else theme.warning if outcome.core_status in {'partial', 'cancelled', 'unknown'} else theme.success
+            icon = 'fa5s.exclamation-circle' if outcome.core_status in {'failed', 'partial', 'unknown'} else 'fa5s.stop-circle' if outcome.core_status == 'cancelled' else 'fa5s.check-circle'
+            self.result_icon.setPixmap(_icon(icon, color).pixmap(QSize(36, 36)))
+            self.result_exception_summary.setStyleSheet(f'color:{theme.warning}; font-size:14px;')
+        project_error = evidence.get('project_error', '')
+        self.result_task_summary.setProperty('i18nTemplate', None)
+        self.result_task_summary.setProperty('i18nArguments', {})
+        self.result_task_summary.setToolTip(project_error)
+        if project_error:
+            bind_text(self.result_task_summary, '工程无法载入：{reason}\n请通过“更多操作 → 恢复已有识别结果”恢复副本。', reason=project_error[:200])
+        else:
+            bind_text(self.result_task_summary, '')
+        self.result_task_summary.setVisible(bool(project_error))
+        retryable = bool(outcome and (outcome.polish_retryable or outcome.search_retryable or outcome.core_status == 'failed'))
+        self.retry_failed_button.setVisible(bool(retryable and getattr(self, '_last_run_options', None)))
+        self.retry_failed_button.setEnabled(retryable)
+        if outcome and outcome.polish_retryable:
+            bind_text(self.retry_failed_button, '重试未完成 AI 校对')
+        elif outcome and outcome.search_retryable:
+            bind_text(self.retry_failed_button, '重试联网核验')
+        else:
+            bind_text(self.retry_failed_button, '重试失败项')
+        self.retry_term_action.setVisible(bool(outcome and outcome.search_retryable and getattr(self, '_last_run_options', None)))
+        self._refresh_completion_summaries()
+
+    def _refresh_completion_summaries(self):
+        from .completion_summary import completion_summary
+        tasks = getattr(self, '_completion_tasks', ())
+        index = self.result_task_selector.currentIndex()
+        if not tasks or not 0 <= index < len(tasks):
+            self._completion_summary = None
+            self.result_files_panel.set_summary_lines(())
+            self.result_log_panel.set_summary_lines(())
+            return
+        item, project = tasks[index]
+        evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
+        outcome = evidence.get('outcome')
+        if outcome is None:
+            return
+        summary = completion_summary(evidence.get('display_payload'), outcome,
+            media_path=item.media_path, project_path=item.project_path, project_loaded=project is not None,
+            project_error=evidence.get('project_error', ''), language=getattr(self, '_ui_language', 'zh'))
+        self._completion_summary = summary
+        self.result_files_panel.set_summary_lines(summary.task_lines)
+        self.result_log_panel.set_summary_lines(summary.log_lines)
 
     def _export_completion_result(self):
         from .completion_export import CompletionExportDialog
@@ -5960,12 +6319,141 @@ class MainWindow(QWidget):
         if not 0 <= index < len(tasks) or tasks[index][1] is None:
             return
         item, project = tasks[index]
+        # Export the currently saved project after Studio edits, never the
+        # stale object loaded when the original completion event arrived.
+        if item.project_path:
+            from .studio_project import load_project
+            try:
+                project = load_project(item.project_path)
+                self._completion_tasks[index] = (item, project)
+            except (OSError, ValueError, TypeError) as exc:
+                QMessageBox.warning(self, tr('无法导出字幕'), str(exc))
+                return
         dialog = CompletionExportDialog(project, Path(item.media_path).stem, self,
                                         getattr(self, "_ui_language", "zh"))
         if dialog.exec() and dialog.artifacts:
             self._last_srt_dir = str(dialog.artifacts[0].path.parent)
-            self.open_subtitle_result_button.show()
+            self.open_subtitle_result_button.setEnabled(True)
             self.result_files.append("\n".join(str(a.path) for a in dialog.artifacts))
+            self._completion_output_paths.extend(str(a.path) for a in dialog.artifacts)
+
+    def _completion_action(self, name, callback):
+        """One activation across reentrant dialogs and rapid double-clicks."""
+        if getattr(self, '_completion_action_busy', False):
+            return
+        now = time.monotonic()
+        interval = max(.65, QApplication.doubleClickInterval() / 1000 + .05)
+        last_actions = getattr(self, '_completion_action_last_by_name', {})
+        if now - last_actions.get(name, -1.0) < interval:
+            return
+        self._completion_action_busy = True
+        self._completion_action_last_by_name = {**last_actions, name: now}
+        try:
+            callback()
+        finally:
+            self._completion_action_busy = False
+
+    def _open_studio_from_result(self):
+        project = getattr(self, '_last_studio_project', '')
+        self._open_completion_project(project, mode='edit', source='completion_edit')
+
+    def _open_completion_project(self, project, *, mode, source, on_ready=None):
+        if not project or getattr(self, '_completion_project_opening', False):
+            return
+        self._completion_project_opening = True
+        reference = getattr(self, '_last_result_ref_json', '') if str(project) == str(getattr(self, '_last_studio_project', '')) else ''
+        def ready(studio):
+            self._completion_project_opening = False
+            if on_ready is not None:
+                on_ready(studio)
+        try:
+            kwargs = dict(mode=mode, source=source, on_ready=ready)
+            if reference:
+                kwargs['expected_result_ref'] = reference
+            self.open_studio_project(project, **kwargs)
+        finally:
+            # Failed readiness has no success callback. Release when the
+            # production readiness gate finishes or the open is rejected.
+            QTimer.singleShot(100, self, self._release_completion_project_opening)
+
+    def _release_completion_project_opening(self):
+        if not getattr(self, '_completion_project_opening', False):
+            return
+        readiness = getattr(getattr(self, 'studio_page', None), '_readiness', None)
+        if readiness is not None and readiness.active:
+            QTimer.singleShot(100, self, self._release_completion_project_opening)
+        else:
+            self._completion_project_opening = False
+
+    def _repolish_completion_with_current_glossary(self):
+        project = getattr(self, '_last_studio_project', '')
+        if not project:
+            return
+        if not self._prepare_glossary_for_task():
+            return
+        def preview(studio):
+            from .studio_find_replace import FindReplaceDialog
+            dialog = FindReplaceDialog(studio, studio)
+            dialog.tabs.setCurrentIndex(3)
+            dialog.exec()
+        self._open_completion_project(project, mode='edit', source='completion_current_glossary', on_ready=preview)
+
+    def _open_completion_report_directory(self):
+        report = getattr(self, '_last_recognition_report', '')
+        target = Path(report).parent if report else Path(self.legacy.task_reporting.REPORT_ROOT)
+        target.mkdir(parents=True, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+
+    def _copy_completion_output_paths(self):
+        QApplication.clipboard().setText('\n'.join(getattr(self, '_completion_output_paths', ())))
+
+    def _copy_completion_log(self):
+        QApplication.clipboard().setText('\n'.join(getattr(self, '_completion_log_lines', ())) or self.console_log.toPlainText())
+
+    def _completion_plain_log_fragment(self, line):
+        # QTextDocument defaults can retain an earlier page's dark ink. Give
+        # plain/history logs an explicit foreground on the console surface.
+        theme = _active_theme_definition()
+        background = QColor(theme.media)
+        foreground = theme.text
+        if QColor(foreground).lightnessF() < 0.5 and background.lightnessF() < 0.5:
+            foreground = '#edf0e9'
+        return f'<div style="white-space:pre; color:{foreground};">{html.escape(line)}</div>'
+
+    def _prepare_completion_log(self):
+        """Record the full run immediately; defer document layout until opened."""
+        if not hasattr(self, 'result_log_toggle'):
+            set_log_html_keep_left(self.result_console, self.console_log.toHtml())
+            return
+        bind_text(self.result_log_toggle, '运行日志')
+        self._completion_log_lines = tuple(getattr(self, '_console_lines', ()))
+        self._completion_log_fragments = tuple(getattr(self, '_console_fragments', ()))
+        if not self._completion_log_fragments:
+            self._completion_log_lines = tuple(self.console_log.toPlainText().splitlines())
+            self._completion_log_fragments = tuple(self._completion_plain_log_fragment(line)
+                                                   for line in self._completion_log_lines)
+        self._completion_log_loaded = 0
+        self._completion_log_generation = getattr(self, '_completion_log_generation', 0) + 1
+        self.result_console.clear()
+        self.result_log_panel.set_mode('summary')
+        self.result_files_panel.set_mode('summary')
+        self._refresh_completion_summaries()
+
+    def _toggle_completion_log(self, expanded):
+        if expanded and hasattr(self, '_completion_log_fragments'):
+            self._render_completion_log_batch(self._completion_log_generation)
+
+    def _render_completion_log_batch(self, generation):
+        if generation != self._completion_log_generation or not self.result_log_toggle.isChecked():
+            return
+        start = self._completion_log_loaded
+        end = min(start + 100, len(self._completion_log_fragments))
+        if end == start:
+            return
+        append_log_html_keep_left(self.result_console, ''.join(self._completion_log_fragments[start:end]))
+        self._completion_log_loaded = end
+        if end < len(self._completion_log_fragments):
+            QTimer.singleShot(0, self, lambda: self._render_completion_log_batch(generation))
 
     def _style_active_tasks_label(self) -> None:
         theme = _active_theme_definition()
@@ -5976,9 +6464,38 @@ class MainWindow(QWidget):
             )
 
     def _return_to_main_menu(self):
-        """Leave a completed/failed result on screen until the user is ready,
-        then return to recognition without terminating the workbench process."""
-        dialog = getattr(self, "_completion_dialog", None)
+        """Confirm persisted delivery before leaving, independent of startup preference."""
+        from .studio_project import load_project
+        from .studio_edit_sequence import projected_cues
+        studio = getattr(self, 'studio_page', None)
+        studio_path = str(getattr(studio, 'project_path', '') or '')
+        if studio and studio_path and any(str(item.project_path) == studio_path for item, _ in getattr(self, '_completion_tasks', ())):
+            stack = getattr(getattr(studio, 'session', None), 'undo_stack', None)
+            if (stack is not None and not stack.isClean()) or getattr(studio, '_recovered_autosave_pending', False):
+                studio.project_controller.save()
+                if (stack is not None and not stack.isClean()) or getattr(studio, '_recovered_autosave_pending', False):
+                    bind_text(self.result_task_summary, '结果尚未安全保存，请先保存工作台修改。')
+                    self.result_task_summary.show()
+                    return
+        for item, project in getattr(self, '_completion_tasks', ()):
+            expected = self._completion_task_evidence.get(self._completion_task_key(item), {}).get('outcome')
+            if item.status not in {'success', 'degraded_success', 'completed'} and not (expected and expected.delivery_recovered):
+                continue
+            try:
+                if not item.project_path:
+                    raise ValueError(tr('本次任务没有保存可用的工程文件'))
+                saved = load_project(item.project_path)
+                expected = self._completion_task_evidence.get(self._completion_task_key(item), {}).get('outcome')
+                if expected and expected.core_errors:
+                    raise ValueError('; '.join(expected.core_errors))
+                if expected and expected.final_cues and not projected_cues(saved):
+                    raise ValueError(tr('保存的工程没有可用字幕'))
+            except (OSError, ValueError, TypeError) as exc:
+                bind_text(self.result_task_summary, '结果尚未安全保存：{reason}。请先恢复已有识别结果。', reason=str(exc)[:220])
+                self.result_task_summary.show()
+                QMessageBox.warning(self, tr('无法完成并返回'), tr('结果尚未安全保存，请先恢复已有识别结果。') + '\n' + str(exc))
+                return
+        dialog = getattr(self, '_completion_dialog', None)
         if dialog is not None:
             dialog.close()
         self._switch_page(0)
@@ -5990,15 +6507,7 @@ class MainWindow(QWidget):
         project = getattr(self, "_last_studio_project", "")
         if not project:
             return
-        self.open_studio_project(project, mode="review", source="completion_review")
-
-    def _open_render_from_result(self) -> None:
-        project = getattr(self, "_last_studio_project", "")
-        if not project:
-            return
-        # 三十六轮：完成后主按钮落在工作台编辑区（用户要先调整字幕再导出），
-        # 不再直达导出对话框；导出仍可从工作台内发起。
-        self.open_studio_project(project, mode="edit", source="completion_studio")
+        self._open_completion_project(project, mode="review", source="completion_review")
 
     def _open_subtitle_dir(self):
         target = getattr(self, "_last_srt_dir", "") or str(Path(self.legacy.SCRIPT_DIR))
@@ -6018,9 +6527,46 @@ class MainWindow(QWidget):
             except Exception:
                 pass
 
+    def _retry_completion_stage(self, stage=None):
+        if getattr(self, '_run_in_progress', False) or getattr(self, '_completion_retry_in_progress', False):
+            return
+        tasks = getattr(self, '_completion_tasks', [])
+        index = self.result_task_selector.currentIndex()
+        if not 0 <= index < len(tasks) or not tasks[index][1]:
+            return
+        item, project = tasks[index]
+        evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
+        outcome = evidence.get('outcome')
+        stage = stage or ('polish' if outcome and outcome.polish_retryable else 'terminology')
+        if not outcome or not ((stage == 'polish' and outcome.polish_retryable) or (stage == 'terminology' and outcome.search_retryable)):
+            return
+        report = copy.deepcopy(evidence.get('display_payload') or {})
+        snapshot = getattr(self, '_last_run_options', None)
+        def review(studio):
+            from .completion_retry_ui import open_completion_retry_review
+            self._completion_retry_in_progress = True
+            try:
+                receipt = open_completion_retry_review(studio, report, snapshot, stage=stage)
+                if receipt is not None:
+                    evidence.setdefault('retry_receipts', []).append(receipt)
+            finally:
+                self._completion_retry_in_progress = False
+        self._open_completion_project(item.project_path, mode='edit', source='completion_failed_stage_retry', on_ready=review)
+
     def _retry_failed_items(self):
+        tasks = getattr(self, '_completion_tasks', [])
+        index = self.result_task_selector.currentIndex()
+        if 0 <= index < len(tasks) and tasks[index][1]:
+            outcome = self._completion_task_evidence.get(self._completion_task_key(tasks[index][0]), {}).get('outcome')
+            if outcome and outcome.result_usable and (outcome.polish_retryable or outcome.search_retryable):
+                self._retry_completion_stage()
+                return
         failed = getattr(self, "_last_failed_items", [])
-        if not failed:
+        if not failed or getattr(self, '_run_in_progress', False):
+            return
+        snapshot = getattr(self, '_last_run_options', None)
+        if snapshot is None:
+            QMessageBox.information(self, tr('无法重试原任务'), tr('本页没有原任务的配置快照。请返回识别页开始新任务，或按当前词库预览重新校对。'))
             return
         # 配置类失败（缺密钥/缺模型/未登录）盲目重排只会再失败一次；
         # 先引导用户打开 AI 模型与密钥（2026-09-03 用户实录：30 分钟转写
@@ -6032,13 +6578,8 @@ class MainWindow(QWidget):
         if config_failures:
             box = QMessageBox(self)
             box.setIcon(QMessageBox.Icon.Warning)
-            box.setWindowTitle("AI 模型配置缺失")
-            box.setText(
-                "上次失败与 AI 模型配置有关（示例："
-                f"{str(config_failures[0].error)[:160]}）。\n\n"
-                "请先在「AI 模型与密钥」中选择厂商并填写 API 密钥，"
-                "或使用 Grok 账号登陆；完成后再回本页重试失败项。"
-            )
+            bind_text(box, 'AI 模型配置缺失', property='windowTitle')
+            bind_text(box, '上次失败与 AI 模型配置有关（示例：{value0}）。\n\n请先在「AI 模型与密钥」中选择厂商并填写 API 密钥，或使用 Grok 账号登陆；完成后再回本页重试失败项。', value0=str(config_failures[0].error)[:160])
             open_button = box.addButton(
                 "打开 AI 模型与密钥", QMessageBox.ButtonRole.AcceptRole
             )
@@ -6049,6 +6590,9 @@ class MainWindow(QWidget):
                 return
         self.media_paths = _merge_media_paths([], [f.media_path for f in failed])
         self._retry_cached_failed=True
+        self._retry_run_options = replace(snapshot, force_refresh_polish=False,
+                                          force_refresh_group=False, overwrite_policy='error')
+        self.retry_failed_button.setEnabled(False)
         self._switch_page(0)
         self._refresh_media_summary()
         # 已完成阶段会命中阶段缓存，重试只重跑失败部分
@@ -6068,8 +6612,38 @@ class MainWindow(QWidget):
         if hasattr(self, "drop_overlay"):
             self.drop_overlay.set_active(bool(active))
 
+    def _refresh_header_density(self):
+        """Keep the full brand visible; compact navigation becomes icon buttons."""
+        if hasattr(self, "language_combo"):
+            navigation = ((self.support_button, "支持我！"),
+                          (self.update_button, "检查更新"),
+                          (self.subtitle_studio_button, "字幕工作台"),
+                          (self.model_workshop_button, "模型工坊"),
+                          (self.return_recognition_button, "返回字幕识别"),
+                          (self.app_settings_button, "设置"))
+            # Measure the current language, theme and visible controls before
+            # compacting. A fixed threshold alone clips longer translations.
+            for button, label in navigation:
+                button.setText(tr(label))
+                button.setMinimumWidth(0)
+            self.language_combo.setMinimumWidth(100)
+            self.header_content.layout().invalidate()
+            compact = (self.width() < 1050 or self.header_content.width()
+                       < self.header_content.layout().sizeHint().width())
+            self.header_mascot.setVisible(True)
+            self.brand.setVisible(True)
+            self.header_subtitle.setVisible(True)
+            self.language_combo.setMinimumWidth(72 if compact else 100)
+            self.app_header.setFixedHeight(104)
+            for button, label in navigation:
+                button.setAccessibleName(tr(label))
+                button.setToolTip(tr(label))
+                button.setText("" if compact else translate(label, current_language()))
+                button.setMinimumWidth(36 if compact else 0)
+
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        self._refresh_header_density()
         if hasattr(self, "drop_overlay"):
             self.drop_overlay.setGeometry(self.rect().adjusted(16, 16, -16, -16))
         if hasattr(self, "_modal_host") and self._modal_host.isVisible():
@@ -6347,20 +6921,13 @@ class MainWindow(QWidget):
                 preview += f" 等 {len(self.media_paths)} 个文件"
             self.media_name.setText(preview)
             self.media_name.setToolTip("\n".join(self.media_paths))
-            self.media_drop_hint.setText(
-                translate("可继续拖入另一批素材，或点击右侧重新选择", language)
-            )
-            self.header_status.setText(
-                f"●  {len(self.media_paths)} "
-                + ("media items ready" if language == "en" else "个素材已就绪")
-            )
+            bind_text(self.media_drop_hint, translate('可继续拖入另一批素材，或点击右侧重新选择', language))
+            bind_text(self.header_status, f'●  {len(self.media_paths)} ' + ('media items ready' if language == 'en' else '个素材已就绪'))
         else:
-            self.media_name.setText(translate("把视频或音频拖到这里", language))
+            bind_text(self.media_name, translate('把视频或音频拖到这里', language))
             self.media_name.setToolTip("")
-            self.media_drop_hint.setText(
-                translate("支持多选；也可以点击右侧“选择素材”", language)
-            )
-            self.header_status.setText("● " + translate("等待素材", language))
+            bind_text(self.media_drop_hint, translate('支持多选；也可以点击右侧“选择素材”', language))
+            bind_text(self.header_status, '● ' + translate('等待素材', language))
         if hasattr(self, "media_origin_label"):
             self.media_origin_label.setVisible(
                 bool(getattr(self, "_studio_recognition_context", None))
@@ -6389,10 +6956,10 @@ class MainWindow(QWidget):
             header = QFrame(host)
             header_layout = QHBoxLayout(header)
             header_layout.setContentsMargins(4, 0, 4, 0)
-            header_layout.addWidget(QLabel(f"已选择 {len(self.media_paths)} 个素材"), 1)
+            header_layout.addWidget(bind_text(QLabel(), '已选择 {value0} 个素材', value0=len(self.media_paths)), 1)
             clear = QToolButton(header)
-            clear.setText("清空全部")
-            clear.setToolTip("移除全部待处理素材")
+            bind_text(clear, '清空全部')
+            bind_text(clear, '移除全部待处理素材', property='toolTip')
             clear.clicked.connect(self._clear_media_paths)
             header_layout.addWidget(clear)
             self.media_input_list_layout.addWidget(header)
@@ -6417,19 +6984,19 @@ class MainWindow(QWidget):
             remove = QToolButton(row)
             remove.setObjectName("mediaInputRemove")
             remove.setIcon(_icon("fa5s.times"))
-            remove.setToolTip("移除素材")
+            bind_text(remove, '移除素材', property='toolTip')
             remove.setAutoRaise(True)
             remove.clicked.connect(lambda _checked=False, value=path: self._remove_media_path(value))
             row_layout.addWidget(remove)
             self.media_input_list_layout.addWidget(row)
             self._media_input_cards[path] = row
         if self.media_paths:
-            self.media_input_list.setToolTip("已选择 %d 个素材；拖入可追加，选择素材可重新选择" % len(self.media_paths))
+            bind_text(self.media_input_list, '已选择 %d 个素材；拖入可追加，选择素材可重新选择' % len(self.media_paths), property='toolTip')
 
     def _remove_media_path(self, path: str) -> bool:
         if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
             answer = QMessageBox.question(
-                self, "素材正在处理中", "该素材正在处理中，停止该素材任务后移除？",
+                self, tr('素材正在处理中'), tr('该素材正在处理中，停止该素材任务后移除？'),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -6459,7 +7026,7 @@ class MainWindow(QWidget):
         if not self.media_paths:
             return True
         if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
-            QMessageBox.information(self, "任务运行中", "请先结束当前识别任务，再清空素材。")
+            QMessageBox.information(self, tr('任务运行中'), tr('请先结束当前识别任务，再清空素材。'))
             return False
         self.media_paths = []
         self._refresh_media_summary()
@@ -6482,7 +7049,9 @@ class MainWindow(QWidget):
         self.project_profile_combo.clear()
         self.project_profile_combo.addItem(tr("自定义方案"), "")
         for profile in self.profile_store.list():
-            self.project_profile_combo.addItem(profile.name, profile.id)
+            label = profile.name + (' · ' + tr('自定义方案') if profile.recognition_plan == 'custom' else '')
+            self.project_profile_combo.addItem(label, profile.id)
+            self.project_profile_combo.setItemData(self.project_profile_combo.count()-1, True, Qt.ItemDataRole.UserRole+175)
         index = self.project_profile_combo.findData(selected_id)
         self.project_profile_combo.setCurrentIndex(max(0, index))
         self.project_profile_combo.blockSignals(False)
@@ -6523,6 +7092,7 @@ class MainWindow(QWidget):
         return normalize_llm_config({"polish": self.polish_editor.values(),
                                      "group": self.group_editor.values(),
                                      "unified": self.unified_glm.isChecked(),
+                                     "enable_ai_polish": self.ai_polish.isChecked(),
                                      "use_ai_grouping": self.ai_grouping.isChecked()})
 
     def _apply_profile_llm_config(self, snapshot: dict, *, persist: bool = True) -> bool:
@@ -6536,11 +7106,12 @@ class MainWindow(QWidget):
         if persist:
             persist_ai_configuration(self.legacy, snapshot["polish"], snapshot["group"],
                 unified=snapshot["unified"], share_key=False, require_ready=False,
-                use_ai_grouping=snapshot["use_ai_grouping"])
+                use_ai_grouping=snapshot["use_ai_grouping"], enable_ai_polish=snapshot["enable_ai_polish"])
         from PySide6.QtCore import QSignalBlocker
-        blockers = [QSignalBlocker(box) for box in (self.ai_grouping, self.unified_glm, self.share_key)]
+        blockers = [QSignalBlocker(box) for box in (self.ai_polish, self.ai_grouping, self.unified_glm, self.share_key)]
         try:
             self.ai_grouping.setChecked(snapshot["use_ai_grouping"])
+            self.ai_polish.setChecked(snapshot["enable_ai_polish"])
             self.unified_glm.setChecked(snapshot["unified"])
             self.share_key.setChecked(False)
             self.polish_editor.restore_profile_values(snapshot["polish"], self.legacy.RUNTIME_SETTINGS)
@@ -6559,12 +7130,32 @@ class MainWindow(QWidget):
         if not isinstance(asr_config, dict) or not asr_config:
             return
         models = {key: str(asr_config.get(key, "") or "") for key in ASR_CONFIG_KEYS}
+        models['speaker_source']=asr_config.get('speaker_source') or 'single'
+        # Profiles use the same exact ASR retirement migration as settings.
+        # Merge over the current snapshot to retain an omitted workspace URL;
+        # then project only fields owned by this ASR bookmark back to controls.
+        from .settings import DEFAULT_SETTINGS, _merge_known_settings
+        supplied = copy.deepcopy(self.legacy.RUNTIME_SETTINGS)
+        supplied.setdefault('models', {}).update({key:value for key,value in models.items() if value})
+        normalized, _ = _merge_known_settings(DEFAULT_SETTINGS, supplied)
+        migrated = (models.get('qwen_asr_api_provider') in {'qwen_filetrans','qwen31_flash','dashscope_qwen_audio'}
+                    or (models.get('qwen_asr_api_provider')=='dashscope' and models.get('qwen_asr_api_model')=='qwen3-asr-flash'))
+        for key,value in list(models.items()):
+            if value or (migrated and key.startswith('qwen_asr_api_')):
+                models[key] = normalized['models'][key]
         # 先落全局（configure_runtime_asr 内部深拷贝+落盘+刷新模块全局），
         # 这样后续 _apply_asr_preset_fields 读到的"已保存值"就是快照本身。
         if persist:
             self.legacy.configure_runtime_asr(models, qwen_asr_key="")
+        if hasattr(self,'speaker_source'):
+            self.speaker_source.blockSignals(True)
+            self.speaker_source.setCurrentIndex(1 if models.get('speaker_source')=='diarizen' else 0)
+            self.speaker_source.blockSignals(False)
         provider = models.get("qwen_asr_api_provider", "")
         provider_index = self.qwen_asr_api_provider.findData(provider) if provider else -1
+        if provider and provider_index < 0:
+            self.qwen_asr_api_provider.addItem(provider, provider)
+            provider_index = self.qwen_asr_api_provider.findData(provider)
         if provider_index >= 0 and provider_index != self.qwen_asr_api_provider.currentIndex():
             self.qwen_asr_api_provider.setCurrentIndex(provider_index)
         # 快照值拥有最终决定权（provider 切换信号可能刚按预设填过默认值）。
@@ -6583,14 +7174,10 @@ class MainWindow(QWidget):
         if not hasattr(self, "qwen_asr_api_key"):
             return
         try:
-            provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+            provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
             base = self.qwen_asr_api_url.text().strip()
-            existing, source = read_api_key(provider, base)
-            if not existing:
-                existing, source = resolve_api_key("qwen_asr")
-            self.qwen_asr_api_key.setPlaceholderText(
-                f"已配置：{source}" if existing else "请输入 DashScope API Key"
-            )
+            existing, source = read_asr_api_key(provider, base)
+            (bind_text(self.qwen_asr_api_key, '已配置：{value0}', property='placeholderText', value0=source) if existing else bind_text(self.qwen_asr_api_key, '请输入当前 ASR 服务的 API Key', property='placeholderText'))
         except Exception:
             pass
 
@@ -6611,6 +7198,9 @@ class MainWindow(QWidget):
         self._apply_profile_llm_config(getattr(profile, "llm_config", {}), persist=persist)
 
     def _apply_project_profile(self, profile: ProjectProfile, *, mark_used: bool = True, bind_project: bool = True) -> bool:
+        if self.worker is not None and self.worker.isRunning():
+            bind_text(self.profile_recommendation, '当前识别任务正在运行；请完成或取消后切换方案。')
+            return False
         previous = self.current_project_profile
         self._applying_profile = True
         try:
@@ -6622,6 +7212,8 @@ class MainWindow(QWidget):
             # profile, control or module global. One atomic settings write.
             settings = copy.deepcopy(self.legacy.RUNTIME_SETTINGS)
             asr = getattr(profile, 'asr_config', {}) or {}
+            if 'speaker_source' in asr:
+                settings['models']['speaker_source'] = asr['speaker_source']
             if asr:
                 settings['models'].update({k: str(v) for k, v in asr.items() if k in ASR_CONFIG_KEYS and str(v)})
                 settings['switches']['enable_qwen_asr_reference'] = settings['models']['qwen_asr_backend'] != 'off'
@@ -6631,9 +7223,9 @@ class MainWindow(QWidget):
             if llm:
                 prepared = persist_ai_configuration(self.legacy, llm['polish'], llm['group'],
                     unified=llm['unified'], share_key=False, require_ready=False,
-                    use_ai_grouping=llm['use_ai_grouping'], dry_run=True)
+                    use_ai_grouping=llm['use_ai_grouping'], enable_ai_polish=llm['enable_ai_polish'], dry_run=True)
                 settings['models'].update(prepared['models'])
-                settings['switches'].update(unified_glm_processing=prepared['unified'], use_ai_grouping=llm['use_ai_grouping'])
+                settings['switches'].update(unified_glm_processing=prepared['unified'], use_ai_grouping=llm['use_ai_grouping'], enable_ai_polish=llm['enable_ai_polish'])
             retired_ref = ""
             profile_ref = str(getattr(profile, "llm_config_ref", "") or "")
             if model_is_retired(profile_ref):
@@ -6653,11 +7245,12 @@ class MainWindow(QWidget):
             settings, _, warnings = save_runtime_settings(settings)
         except (OSError, ValueError, RuntimeError) as exc:
             self._refresh_project_profile_combo(previous.id if previous else '')
-            self.profile_recommendation.setText(f'方案切换失败，仍保留原方案：{exc}')
+            bind_text(self.profile_recommendation, '方案切换失败，仍保留原方案：{exc}', exc=exc)
             return False
         finally:
             self._applying_profile = False
         self.legacy.adopt_profile_runtime_settings(settings, warnings)
+        self._restore_glossary_switch()
         GLOBAL_PROVIDER_REGISTRY.bind(settings)
         self.current_project_profile = profile
         self._applying_profile = True
@@ -6680,15 +7273,10 @@ class MainWindow(QWidget):
         self._refresh_workshop_after_asr_change()
         if retired_ref and hasattr(self, "ai_save_status"):
             self.ai_save_status.setObjectName("statusWarn")
-            self.ai_save_status.setText(
-                f"方案中的断句模型 {retired_ref} 已不可用；已保留当前全局选择，"
-                "重新选择并保存后将更新方案。"
-            )
+            bind_text(self.ai_save_status, '方案中的断句模型 {retired_ref} 已不可用；已保留当前全局选择，重新选择并保存后将更新方案。', retired_ref=retired_ref)
             self.ai_save_status.style().unpolish(self.ai_save_status)
             self.ai_save_status.style().polish(self.ai_save_status)
-        self.profile_recommendation.setText(
-            translate("已应用：", getattr(self, "_ui_language", current_language())) + profile.name + usage_warning
-        )
+        bind_text(self.profile_recommendation, translate('已应用：', getattr(self, '_ui_language', current_language())) + profile.name + usage_warning)
         return True
 
     def _project_profile_selected(self, _index: int = -1) -> None:
@@ -6722,24 +7310,22 @@ class MainWindow(QWidget):
             self.profile_store.set_last_selected("")
         except Exception:
             pass
-        self.profile_recommendation.setText(
-            translate("自定义方案：当前配置未保存到方案", getattr(self, "_ui_language", current_language()))
-        )
+        bind_text(self.profile_recommendation, translate('自定义方案：当前配置未保存到方案', getattr(self, '_ui_language', current_language())))
 
     def _prompt_unsaved_profile_changes(self, current: ProjectProfile | None) -> str:
         """切换方案时有未保存修改：返回 save / discard / cancel。"""
         language = getattr(self, "_ui_language", current_language())
         box = QMessageBox(self)
-        box.setWindowTitle(translate("未保存的方案修改", language))
+        bind_text(box, translate('未保存的方案修改', language), property='windowTitle')
         if current is not None:
-            box.setText(translate("方案“{name}”有未保存的识别参数修改。", language).replace("{name}", current.name))
-            box.setInformativeText(translate("保存到当前方案后切换，或放弃修改。", language))
+            bind_text(box, translate('方案“{name}”有未保存的识别参数修改。', language).replace('{name}', current.name))
+            bind_text(box, translate('保存到当前方案后切换，或放弃修改。', language), property='informativeText')
             save_text = translate("保存并切换", language)
             box.addButton(save_text, QMessageBox.ButtonRole.AcceptRole)
             box.addButton(translate("放弃修改", language), QMessageBox.ButtonRole.DestructiveRole)
         else:
-            box.setText(translate("当前识别参数修改尚未保存为方案，切换后将按目标方案恢复。", language))
-            box.setInformativeText(translate("放弃当前修改并切换，或取消。", language))
+            bind_text(box, translate('当前识别参数修改尚未保存为方案，切换后将按目标方案恢复。', language))
+            bind_text(box, translate('放弃当前修改并切换，或取消。', language), property='informativeText')
             box.addButton(translate("放弃修改", language), QMessageBox.ButtonRole.DestructiveRole)
         box.addButton(translate("取消", language), QMessageBox.ButtonRole.RejectRole)
         box.exec()
@@ -6757,20 +7343,21 @@ class MainWindow(QWidget):
     def _restore_last_project_profile(self) -> None:
         if getattr(self, '_profile_explicitly_selected', False):
             return
-        profile = self.profile_store.startup_profile()
-        if profile is not None:
-            self._apply_project_profile(profile, mark_used=False)
-        else:
-            self._refresh_project_profile_combo()
+        # Restore the bookmark only. The current settings file owns the latest
+        # explicit edits; last_started is an immutable historical task receipt.
+        profile = self.profile_store.get(self.profile_store.last_selected_id())
+        self.current_project_profile = profile
+        self._refresh_project_profile_combo(profile.id if profile else '')
+        self._refresh_workshop_after_asr_change()
 
     def _new_project_profile(self) -> None:
-        name, accepted = QInputDialog.getText(self, "新建方案", "方案名称：")
+        name, accepted = QInputDialog.getText(self, tr('新建方案'), tr('方案名称：'))
         if not accepted or not name.strip():
             return
         try:
             profile = self.profile_store.create(name.strip(), **self._profile_configuration())
         except ValueError as exc:
-            QMessageBox.information(self, "无法新建方案", str(exc))
+            QMessageBox.information(self, tr('无法新建方案'), str(exc))
             return
         # 用户显式创建/采用 = 全局上次使用（2026-09-20：否则重启回旧方案）。
         self.profile_store.set_last_selected(profile.id)
@@ -6778,7 +7365,7 @@ class MainWindow(QWidget):
 
     def _save_project_profile_as(self) -> None:
         source = self.current_project_profile
-        name, accepted = QInputDialog.getText(self, "另存为方案", "新方案名称：")
+        name, accepted = QInputDialog.getText(self, tr('另存为方案'), tr('新方案名称：'))
         if not accepted or not name.strip():
             return
         try:
@@ -6787,7 +7374,7 @@ class MainWindow(QWidget):
             else:
                 profile = self.profile_store.save_as(source.id, name.strip(), **self._profile_configuration())
         except (KeyError, ValueError) as exc:
-            QMessageBox.information(self, "无法另存方案", str(exc))
+            QMessageBox.information(self, tr('无法另存方案'), str(exc))
             return
         self.profile_store.set_last_selected(profile.id)
         self._apply_project_profile(profile, mark_used=False)
@@ -6796,13 +7383,13 @@ class MainWindow(QWidget):
         profile = self.current_project_profile
         if profile is None:
             return
-        name, accepted = QInputDialog.getText(self, "重命名方案", "方案名称：", text=profile.name)
+        name, accepted = QInputDialog.getText(self, tr('重命名方案'), tr('方案名称：'), text=profile.name)
         if not accepted or not name.strip():
             return
         try:
             profile = self.profile_store.rename(profile.id, name.strip())
         except ValueError as exc:
-            QMessageBox.information(self, "无法重命名", str(exc))
+            QMessageBox.information(self, tr('无法重命名'), str(exc))
             return
         self.current_project_profile = profile
         self._refresh_project_profile_combo(profile.id)
@@ -6816,29 +7403,25 @@ class MainWindow(QWidget):
             profile = self.profile_store.update(profile.id, **self._profile_configuration())
             self.profile_store.set_last_selected(profile.id)
         except (OSError, ValueError) as exc:
-            self.profile_recommendation.setText(f"方案保存失败：{exc}")
+            bind_text(self.profile_recommendation, '方案保存失败：{exc}', exc=exc)
             return False
         self.current_project_profile = profile
         self._asr_config_dirty = False
         self._refresh_project_profile_combo(profile.id)
-        self.profile_recommendation.setText(
-            translate("已更新方案：", getattr(self, "_ui_language", current_language())) + profile.name
-        )
+        bind_text(self.profile_recommendation, translate('已更新方案：', getattr(self, '_ui_language', current_language())) + profile.name)
         return True
 
     def _delete_project_profile(self) -> None:
         profile = self.current_project_profile
         if profile is None:
             return
-        answer = QMessageBox.question(self, "删除方案", f"删除“{profile.name}”？模型文件不会被删除。")
+        answer = QMessageBox.question(self, tr('删除方案'), tr('删除“{value0}”？模型文件不会被删除。', value0=profile.name))
         if answer != QMessageBox.StandardButton.Yes:
             return
         self.profile_store.delete(profile.id)
         self.current_project_profile = None
         self._refresh_project_profile_combo()
-        self.profile_recommendation.setText(
-            translate("方案已删除；当前配置仍保留。", getattr(self, "_ui_language", current_language()))
-        )
+        bind_text(self.profile_recommendation, translate('方案已删除；当前配置仍保留。', getattr(self, '_ui_language', current_language())))
 
     def _show_project_profile_menu(self) -> None:
         menu = QMenu(self)
@@ -6863,7 +7446,7 @@ class MainWindow(QWidget):
             callback()
 
     def _apply_recognition_plan_from_ui(self, _index: int = -1) -> None:
-        if getattr(self, "_applying_recognition_plan", False):
+        if getattr(self, "_applying_recognition_plan", False) or getattr(self, "_applying_profile", False):
             return
         key = str(self.recognition_mode_combo.currentData() or "custom")
         plan = recognition_plan(key)
@@ -6896,30 +7479,25 @@ class MainWindow(QWidget):
         profile = lightweight_media_profile(self.media_paths)
         recommended = recognition_plan(str(profile["recommended_plan"]))
         current = recognition_plan(key)
-        self.recognition_plan_hint.setText(
-            f"{current.description} · 预计显存约 {current.estimated_vram_gb:.1f} GB。"
-            + (f" 当前素材更推荐：{recommended.label}。" if recommended.key != key and self.media_paths else "")
-        )
+        bind_text(self.recognition_plan_hint, '{value0} · 预计显存约 {value1:.1f} GB。{value2}', value0=current.description, value1=current.estimated_vram_gb, value2=f' 当前素材更推荐：{recommended.label}。' if recommended.key != key and self.media_paths else '')
         if hasattr(self, "profile_recommendation"):
             if self.current_project_profile is not None:
-                self.profile_recommendation.setText(f"当前使用：{self.current_project_profile.name}")
+                bind_text(self.profile_recommendation, '当前使用：{value0}', value0=self.current_project_profile.name)
             else:
                 suggested, reason = self.profile_store.recommend(
                     self.media_paths,
                     glossary_ids=self._enabled_glossary_ids(),
                 )
                 if suggested is not None:
-                    self.profile_recommendation.setText(
-                        f"最近用于类似素材：{suggested.name} · {reason}，可从上方一键采用。"
-                    )
+                    bind_text(self.profile_recommendation, '最近用于类似素材：{value0} · {reason}，可从上方一键采用。', value0=suggested.name, reason=reason)
                 elif key == "custom":
-                    self.profile_recommendation.setText("这套自定义配置可从右侧菜单保存为方案。")
+                    bind_text(self.profile_recommendation, '这套自定义配置可从右侧菜单保存为方案。')
                 else:
                     self.profile_recommendation.clear()
 
     def _choose_media(self):
         if self._run_in_progress or (self.worker is not None and self.worker.isRunning()):
-            QMessageBox.information(self, "任务运行中", "当前任务正在处理，请结束后再重新选择素材。")
+            QMessageBox.information(self, tr('任务运行中'), tr('当前任务正在处理，请结束后再重新选择素材。'))
             return
         paths = _select_media_paths(self)
         if paths:
@@ -6933,7 +7511,8 @@ class MainWindow(QWidget):
 
     def dragEnterEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        accepted = self._supported_paths(paths)
+        from .external_open import classify_open_paths
+        accepted = [path for kind, path in classify_open_paths(paths) if kind != 'unsupported']
         if accepted:
             event.acceptProposedAction()
             self.drop_overlay.set_file_count(len(accepted))
@@ -6943,7 +7522,8 @@ class MainWindow(QWidget):
 
     def dragMoveEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        accepted = self._supported_paths(paths)
+        from .external_open import classify_open_paths
+        accepted = [path for kind, path in classify_open_paths(paths) if kind != 'unsupported']
         if accepted:
             self.drop_overlay.set_file_count(len(accepted))
             event.acceptProposedAction()
@@ -6956,7 +7536,8 @@ class MainWindow(QWidget):
 
     def dropEvent(self, event):
         paths = [url.toLocalFile() for url in event.mimeData().urls() if url.isLocalFile()]
-        accepted = self._supported_paths(paths)
+        from .external_open import classify_open_paths
+        accepted = [path for kind, path in classify_open_paths(paths) if kind != 'unsupported']
         self._set_drop_active(False)
         if not accepted:
             event.ignore()
@@ -6965,8 +7546,8 @@ class MainWindow(QWidget):
             code = getattr(self, "_ui_language", "zh")
             QMessageBox.information(
                 self,
-                translate("任务运行中", code),
-                translate("当前任务正在处理，请结束后再拖入新素材。", code),
+                translate('任务运行中', code),
+                translate('当前任务正在处理，请结束后再拖入新素材。', code),
             )
             event.ignore()
             return
@@ -6974,43 +7555,86 @@ class MainWindow(QWidget):
         self.import_media(paths)
         event.acceptProposedAction()
 
+    def _restore_glossary_switch(self):
+        settings = self.legacy.RUNTIME_SETTINGS.get("glossary", {})
+        with QSignalBlocker(self.terms):
+            self.terms.setChecked(bool(settings.get("enable_domain_terms", False)))
+        self._refresh_glossary_chips()
+
+    def _task_glossary_selection(self):
+        context = getattr(self, "_studio_recognition_context", None) or {}
+        if "enabled_glossary_ids" in context:
+            ids = tuple(context["enabled_glossary_ids"])
+            checked = bool(context.get("enable_domain_terms", bool(ids)))
+            return ids if checked else (), checked
+        ids = tuple(self._enabled_glossary_ids())
+        checked = self.terms.isChecked()
+        return ids if checked else (), checked
+
     def _auto_enable_terms(self, value: str):
-        if self.legacy.clean_subtitle_text(value):
-            self.terms.setChecked(True)
+        # Editing the content name must preserve an explicit OFF choice.
         self._resolve_glossary_binding()
 
     def _resolve_glossary_binding(self) -> dict:
         name = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
         resolver = GlossaryBindingResolver(self.legacy)
-        result = resolver.resolve(name, self.legacy.runtime_game_identity(name), self.terms.isChecked())
+        content_id = self.game_box.currentData() if self.game_box.currentText() == self.game_box.itemText(self.game_box.currentIndex()) else ""
+        result = resolver.resolve(name, str(content_id or name), self.terms.isChecked())
         self._glossary_binding = result
         if self.terms.isChecked():
             settings = self.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
-            settings["enabled_glossary_ids"] = list(result["active_glossaries"])
-            settings["enable_domain_terms"] = bool(result["active_glossaries"])
-            if hasattr(self, "batch_glossary_status"):
-                labels = [item["label"] for item in result["matched_glossaries"]]
-                self.batch_glossary_status.setText(
-                    "术语增强 ON\n已绑定：" + "、".join(labels) if labels else "未找到匹配词库"
-                )
-            self._save_glossary_settings()
-        elif hasattr(self, "batch_glossary_status"):
-            self.batch_glossary_status.setText("术语增强 OFF")
+            settings["enabled_glossary_ids"] = list(dict.fromkeys([*self._enabled_glossary_ids(), *result["active_glossaries"]]))
+        self._save_glossary_settings()
         if hasattr(self, "_refresh_glossary_chips"):
             self._refresh_glossary_chips()
         return result
 
+    def _refresh_content_choices(self):
+        """Refresh the small catalog on library mutations, preserving content and batch."""
+        if not hasattr(self, "game_box"):
+            return
+        text = self.game_box.currentText()
+        identity = self.game_box.currentData()
+        catalog = getattr(self.legacy, "glossary_catalog", lambda: [])() or []
+        self.game_box.blockSignals(True)
+        try:
+            self.game_box.clear()
+            seen = set()
+            for row in catalog:
+                key = str(row.get("id", ""))
+                if key and key not in seen:
+                    self.game_box.addItem(str(row.get("name", key)), key)
+                    seen.add(key)
+            resolve = getattr(self.legacy, "resolve_glossary_identity", self.legacy.runtime_game_identity)
+            for name in self.legacy.load_runtime_game_history():
+                key = str(resolve(name) or self.legacy.runtime_game_identity(name))
+                if key and key not in seen:
+                    self.game_box.addItem(str(name), key)
+                    seen.add(key)
+            index = self.game_box.findData(identity) if identity else -1
+            if index >= 0:
+                self.game_box.setCurrentIndex(index)
+            else:
+                self.game_box.setCurrentIndex(-1)
+                self.game_box.setEditText(text)
+        finally:
+            self.game_box.blockSignals(False)
+        self._refresh_glossary_chips()
+
     def _asr_values(self):
-        provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
-        preset = ASR_API_PRESETS.get(provider, ASR_API_PRESETS["dashscope"])
+        provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
+        preset = ASR_API_PRESETS.get(provider)
+        protocol = (preset["protocol"] if preset else
+                    self.legacy.RUNTIME_SETTINGS["models"].get("qwen_asr_api_protocol", ""))
         return {
+            "speaker_source": str(self.speaker_source.currentData() or 'native'),
             "primary_asr_backend": str(self.primary_asr_backend.currentData()),
             "qwen_asr_backend": str(self.qwen_asr_backend.currentData()),
             "qwen_asr_model": self.legacy.RUNTIME_SETTINGS["models"].get(
                 "qwen_asr_model", "Qwen/Qwen3-ASR-1.7B"
             ),
             "qwen_asr_api_provider": provider,
-            "qwen_asr_api_protocol": preset["protocol"],
+            "qwen_asr_api_protocol": protocol,
             "qwen_asr_api_model": self.qwen_asr_api_model.text().strip(),
             "qwen_asr_api_url": self.qwen_asr_api_url.text().strip(),
             "firered_asr_backend": str(self.firered_asr_backend.currentData()),
@@ -7028,8 +7652,8 @@ class MainWindow(QWidget):
         Contains a '查看完整教程' action that opens a properly styled dialog.
         """
         btn = self.qwen_api_help_button
-        provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
-        label = ASR_API_PRESETS.get(provider, ASR_API_PRESETS["dashscope"])["label"]
+        provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
+        label = ASR_API_PRESETS.get(provider, ASR_API_PRESETS["qwen31_filetrans"])["label"]
 
         pop = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint)
         pop.setObjectName("apiHelpPopover")
@@ -7043,7 +7667,7 @@ class MainWindow(QWidget):
         # Header row with provider + close X
         head = QHBoxLayout()
         head.setSpacing(6)
-        title = QLabel(f"<b>API 帮助</b> · {label}")
+        title = bind_text(QLabel(), '<b>API 帮助</b> · {label}', label=label)
         title.setObjectName("muted")
         head.addWidget(title, 1)
 
@@ -7061,7 +7685,7 @@ class MainWindow(QWidget):
             "• 去哪里申请：各服务商控制台创建 Key（阿里百炼 / Groq / OpenAI 等）。\n"
             "• 是否收费：按服务商计费（通常按音频时长或 token）。\n"
             "• 是否需要联网：需要联网；识别时把音频发往服务商。\n"
-            "• Key 存在哪里：本机 Windows DPAPI 加密存储（secrets.dat），不会明文。"
+            f"• {credential_storage_notice()}"
         )
         bullets.setWordWrap(True)
         bullets.setStyleSheet("font-size: 13px; line-height: 1.35;")
@@ -7102,7 +7726,7 @@ class MainWindow(QWidget):
     def _open_asr_api_full_tutorial_dialog(self, provider: str):
         """Styled, non-system dialog for the full tutorial content. Has a real close X."""
         dlg = SpringDialog(self)
-        dlg.setWindowTitle("ASR API 设置 · 完整说明")
+        bind_text(dlg, 'ASR API 设置 · 完整说明', property='windowTitle')
         dlg.resize(520, 420)
 
         lay = QVBoxLayout(dlg)
@@ -7110,7 +7734,7 @@ class MainWindow(QWidget):
         lay.setSpacing(10)
 
         header = QHBoxLayout()
-        header.addWidget(QLabel(f"<b>当前选择</b>：{ASR_API_PRESETS.get(provider, ASR_API_PRESETS['dashscope'])['label']}"), 1)
+        header.addWidget(bind_text(QLabel(), '<b>当前选择</b>：{value0}', value0=ASR_API_PRESETS.get(provider, ASR_API_PRESETS['qwen31_filetrans'])['label']), 1)
         x = QPushButton("×")
         x.setObjectName("helpCloseX")
         x.setFixedSize(26, 26)
@@ -7134,7 +7758,7 @@ class MainWindow(QWidget):
             "1. 在所选服务商控制台创建并复制 API Key。\n"
             "2. 回到这里选择“API（更快、免下载，需配置 Key）”。\n"
             "3. 选择 API 服务；程序会预填模型名和地址，再粘贴对应 Key。\n"
-            "4. 点击“保存识别后端”。密钥会使用 Windows DPAPI 加密保存在本机。\n\n"
+            f"4. 点击“保存识别后端”。{credential_storage_notice()}\n\n"
             "本地版：通常更准确、增加独立文字和词汇证据，但约 4.7 GB，且占用 CUDA 显存。\n"
             "API 版：启动和处理更快、无需下载模型，但需要联网、账户额度与自行配置 Key。\n\n"
             "提示：常用说明使用 ⓘ 悬停/点击的轻量提示；只有复杂流程才打开本窗口。"
@@ -7151,7 +7775,7 @@ class MainWindow(QWidget):
         dlg.exec()
 
     def _asr_api_provider_changed(self, *_args):
-        provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+        provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
         # 四十一轮：切回用户已保存过的服务时恢复其保存的模型/地址，
         # 不强制刷回预设值（自定义工作台域名等用户输入必须留住）。
         self._apply_asr_preset_fields(provider)
@@ -7163,18 +7787,22 @@ class MainWindow(QWidget):
     # P0-4: Auto-fetch models from OpenAI-compatible /v1/models
     # ------------------------------------------------------------------
     def _fetch_asr_models(self):
-        provider = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+        provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
+        if provider in {'spark_asr_v2','qwen31_filetrans'}:
+            self.qwen_models_status.setVisible(True)
+            bind_text(self.qwen_models_status, '原生接口无模型列表；按官方固定型号调用，实际识别尚需验证。')
+            return
         base = self.qwen_asr_api_url.text().strip()
         typed_key = self.qwen_asr_api_key.text().strip()
         persisted, _ = read_api_key(provider, base)
         key = typed_key or persisted
         if not base:
             self.qwen_models_status.setVisible(True)
-            self.qwen_models_status.setText("请先填写 API 地址后再获取模型列表。")
+            bind_text(self.qwen_models_status, '请先填写 API 地址后再获取模型列表。')
             return
         self.qwen_fetch_models_btn.setEnabled(False)
         self.qwen_models_status.setVisible(True)
-        self.qwen_models_status.setText("正在获取模型列表…")
+        bind_text(self.qwen_models_status, '正在获取模型列表…')
         # Kick off worker
         self._asr_models_worker = AsrModelsFetchWorker(base, key)
         self._asr_models_worker.succeeded.connect(self._on_asr_models_fetched)
@@ -7184,11 +7812,11 @@ class MainWindow(QWidget):
     def _on_asr_models_fetched(self, models: list[str]):
         self.qwen_fetch_models_btn.setEnabled(True)
         if not models:
-            self.qwen_models_status.setText("服务未返回模型列表，可直接手动填写。")
+            bind_text(self.qwen_models_status, '服务未返回模型列表，可直接手动填写。')
             self.qwen_models_combo.setVisible(False)
             return
         # cache
-        prov = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+        prov = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
         set_cached_models(prov, self.qwen_asr_api_url.text().strip(), models)
         # populate UI
         self.qwen_models_combo.blockSignals(True)
@@ -7211,19 +7839,19 @@ class MainWindow(QWidget):
                 self.qwen_asr_api_model.setText(self.qwen_models_combo.currentText())
             except Exception:
                 pass
-        self.qwen_models_status.setText(f"已获取 {len(models)} 个模型；选择后自动填入“API 模型”。如列表不全可手动填写。")
+        bind_text(self.qwen_models_status, '已获取 {value0} 个模型；选择后自动填入“API 模型”。如列表不全可手动填写。', value0=len(models))
 
     def _on_asr_models_fetch_failed(self, err: str):
         self.qwen_fetch_models_btn.setEnabled(True)
         self.qwen_models_combo.setVisible(False)
         # Keep a friendly message; manual entry remains available
         short = " ".join(str(err).split())[:120]
-        self.qwen_models_status.setText(f"自动获取失败：{short}；请直接在“API 模型（可手动）”填写。")
+        bind_text(self.qwen_models_status, '自动获取失败：{short}；请直接在“API 模型（可手动）”填写。', short=short)
 
     def _try_restore_asr_models_from_cache(self):
         """If we have a cached list for current (provider, base), show the dropdown without network."""
         try:
-            prov = str(self.qwen_asr_api_provider.currentData() or "dashscope")
+            prov = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
             base = self.qwen_asr_api_url.text().strip()
             if not base:
                 return
@@ -7241,7 +7869,7 @@ class MainWindow(QWidget):
             if idx >= 0:
                 self.qwen_models_combo.setCurrentIndex(idx)
             self.qwen_models_status.setVisible(True)
-            self.qwen_models_status.setText(f"已从缓存载入 {len(cached)} 个模型（最近成功获取）。")
+            bind_text(self.qwen_models_status, '已从缓存载入 {value0} 个模型（最近成功获取）。', value0=len(cached))
         except Exception:
             pass
 
@@ -7297,6 +7925,9 @@ class MainWindow(QWidget):
             "off": translate("已关闭", language),
         }
         primary_backend = str(self.primary_asr_backend.currentData())
+        if sys.platform == 'darwin':
+            primary_short['sensevoice'] = 'SenseVoice · CPU'
+            review_short['sensevoice'] = 'SenseVoice · CPU'
         qwen_backend = str(self.qwen_asr_backend.currentData())
         firered_backend = str(self.firered_asr_backend.currentData())
         # 主页角色卡在 API 生效时显示具体服务商 · 模型（三十三轮：要能
@@ -7311,8 +7942,8 @@ class MainWindow(QWidget):
         _models_cfg = self.legacy.RUNTIME_SETTINGS.get("models", {})
         key_ready = bool(
             read_asr_api_key(
-                str(_models_cfg.get("qwen_asr_api_provider", "dashscope") or "dashscope"),
-                str(_models_cfg.get("qwen_asr_api_url", "") or ""),
+                str(_models_cfg.get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans"),
+                str(_models_cfg.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"]) or ""),
             )[0]
             or self.qwen_asr_api_key.text().strip()
         )
@@ -7336,6 +7967,10 @@ class MainWindow(QWidget):
                 "sensevoice": {"sensevoice"},
                 "paraformer": {"paraformer"},
                 "funasr_nano": {"funasr_nano"},
+                "glm_asr_nano": {"glm_asr_nano"},
+                "canary_qwen": {"canary_qwen", "canary_qwen_tokenizer"},
+                "vibevoice_1_5b": {"vibevoice_1_5b"},
+                "vibevoice_7b": {"vibevoice_7b"},
                 "api": set(),
             },
             "review": {
@@ -7391,6 +8026,12 @@ class MainWindow(QWidget):
                     tone,
                     translate(recovery, language),
                 )
+                if sys.platform == 'darwin' and backend == 'sensevoice':
+                    from .platform_macos import macos_copy
+                    card.setToolTip(macos_copy(
+                        '当前采用 CPU 路线；MPS 设备可用性与模型算子支持分开验证，模型 MPS 适配尚未验证。',
+                        'CPU is selected. MPS device availability and model/operator support require separate validation; model MPS support is not verified.',
+                        '現在は CPU を使用します。MPS の利用可否とモデル／演算子の対応は別々に検証します。モデルの MPS 対応は未検証です。'))
 
         # CTA 状态：识别方案与 N 个词库就绪
         if hasattr(self, "action_status"):
@@ -7587,7 +8228,7 @@ class MainWindow(QWidget):
     def _open_api_key_dialog(self):
         """ASR API Key 配置（批准图：密钥进 AI 与密钥，不再有识别增强卡）。"""
         dialog = SpringDialog(self)
-        dialog.setWindowTitle("配置在线 ASR API")
+        bind_text(dialog, '配置在线 ASR API', property='windowTitle')
         dialog.setWindowIcon(_app_icon())
         dialog.resize(520, 380)
         dialog_layout = QVBoxLayout(dialog)
@@ -7600,18 +8241,19 @@ class MainWindow(QWidget):
         from .design.presentation import button_role
         close_header = button_role(QPushButton("×"), "ghost")
         close_header.setFixedSize(32, 32)
-        close_header.setAccessibleName("关闭在线识别设置")
+        bind_text(close_header, '关闭在线识别设置', property='accessibleName')
         close_header.clicked.connect(dialog.reject)
         header.addWidget(close_header)
         dialog_layout.addLayout(header)
         hint = QLabel(
             "在线识别会使用所选服务商；本地模型组合不需要 Key。\n"
-            "密钥会加密保存在本机。"
+            f"{credential_storage_notice()}"
         )
         hint.setObjectName("muted")
         hint.setWordWrap(True)
         dialog_layout.addWidget(hint)
         provider = FramelessPopupCombo()
+        provider.setObjectName('asrCredentialProvider')
         for key, preset in ASR_API_PRESETS.items():
             provider.addItem(preset["label"], key)
         provider.setCurrentIndex(max(0, provider.findData(self.qwen_asr_api_provider.currentData())))
@@ -7620,6 +8262,7 @@ class MainWindow(QWidget):
         model = QLineEdit(self.qwen_asr_api_model.text())
         url = QLineEdit(self.qwen_asr_api_url.text())
         key_editor = QLineEdit()
+        model.setObjectName('asrCredentialModel');url.setObjectName('asrCredentialUrl');key_editor.setObjectName('asrCredentialKey')
         key_editor.setEchoMode(QLineEdit.EchoMode.Password)
         # 四十轮：转写风格同源下拉（用户实录在配置弹窗里找不到设置页才有的
         # 选项——"下拉的两个选项在哪呢？"）。保存时回写设置面板的同一控件。
@@ -7648,19 +8291,17 @@ class MainWindow(QWidget):
             str(oss_models.get("oss_endpoint") or "https://oss-cn-hangzhou.aliyuncs.com")
         )
         oss_bucket = QLineEdit(str(oss_models.get("oss_bucket") or ""))
-        oss_bucket.setPlaceholderText("例如 2byte")
+        bind_text(oss_bucket, '例如 2byte', property='placeholderText')
         oss_prefix = QLineEdit(str(oss_models.get("oss_prefix") or "asr-temp/"))
         oss_key_id = QLineEdit(saved_oss_id)
-        oss_key_id.setPlaceholderText("尚未保存，请输入 AccessKey ID（RAM 子账号即可）")
+        bind_text(oss_key_id, '尚未保存，请输入 AccessKey ID（RAM 子账号即可）', property='placeholderText')
         oss_secret = QLineEdit()
         oss_secret.setEchoMode(QLineEdit.EchoMode.Password)
         if saved_oss_secret:
             oss_secret.setText(saved_oss_secret)
-            oss_secret.setPlaceholderText(
-                f"已保存（···{saved_oss_secret[-4:]}；修改后保存即覆盖）"
-            )
+            bind_text(oss_secret, '已保存（···{value0}；修改后保存即覆盖）', property='placeholderText', value0=saved_oss_secret[-4:])
         else:
-            oss_secret.setPlaceholderText("尚未保存，请输入 AccessKey Secret")
+            bind_text(oss_secret, '尚未保存，请输入 AccessKey Secret', property='placeholderText')
         oss_ttl = QLineEdit(str(oss_models.get("oss_signed_url_ttl") or 86400))
         oss_auto_delete = QCheckBox("识别结束后自动删除临时对象（48 小时后启动清理兜底）")
         oss_auto_delete.setChecked(bool(oss_models.get("oss_auto_delete", True)))
@@ -7682,7 +8323,7 @@ class MainWindow(QWidget):
             oss_secret.setEchoMode(
                 QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
             )
-            secret_toggle.setText("隐藏" if checked else "显示")
+            (bind_text(secret_toggle, '隐藏') if checked else bind_text(secret_toggle, '显示'))
 
         secret_toggle.toggled.connect(_toggle_secret)
         secret_row.addWidget(secret_toggle)
@@ -7695,20 +8336,31 @@ class MainWindow(QWidget):
         oss_form.addRow("签名 URL 有效期（秒）", oss_ttl)
         oss_form.addRow("", oss_auto_delete)
         oss_form.addRow("", oss_note)
-        from .llm_config import read_asr_api_key
+        from .llm_config import read_asr_api_key, read_spark_credentials, save_spark_credentials
+        spark_group=QWidget()
+        spark_form=QFormLayout(spark_group); spark_form.setContentsMargins(0,0,0,0)
+        spark_app=QLineEdit(); spark_secret=QLineEdit()
+        spark_app.setObjectName('sparkAppId');spark_secret.setObjectName('sparkApiSecret')
+        spark_secret.setEchoMode(QLineEdit.EchoMode.Password)
+        spark_form.addRow('AppID',spark_app);spark_form.addRow('APISecret',spark_secret)
 
         def _scoped_key(provider_key: str, base_url: str) -> str:
+            if provider_key=='spark_asr_v2':return read_spark_credentials(base_url)['api_key']
             return read_asr_api_key(provider_key, base_url)[0]
 
         def _sync_key_field():
+            is_spark=provider.currentData()=='spark_asr_v2'
+            credentials=read_spark_credentials(url.text().strip()) if is_spark else {}
+            spark_app.setText(credentials.get('app_id',''));spark_secret.setText(credentials.get('api_secret',''))
+            spark_group.setVisible(is_spark)
             saved = _scoped_key(str(provider.currentData()), url.text().strip())
             if saved:
                 # 预填已保存的 key（可显示/隐藏），留空保存=保持不变
                 key_editor.setText(saved)
-                key_editor.setPlaceholderText(f"已保存（···{saved[-4:]}；修改后保存即覆盖）")
+                bind_text(key_editor, '已保存（···{value0}；修改后保存即覆盖）', property='placeholderText', value0=saved[-4:])
             else:
                 key_editor.clear()
-                key_editor.setPlaceholderText("尚未保存该服务商的 Key，请输入")
+                bind_text(key_editor, '尚未保存该服务商的 Key，请输入', property='placeholderText')
 
         _sync_key_field()
         key_editor.setCursorPosition(0)
@@ -7725,7 +8377,7 @@ class MainWindow(QWidget):
             key_editor.setEchoMode(
                 QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
             )
-            key_toggle.setText("隐藏" if checked else "显示")
+            (bind_text(key_toggle, '隐藏') if checked else bind_text(key_toggle, '显示'))
 
         key_toggle.toggled.connect(_toggle_key)
         key_row.addWidget(key_toggle)
@@ -7735,7 +8387,7 @@ class MainWindow(QWidget):
         original_provider = str(provider.currentData() or "")
         original_model = model.text()
         original_url = url.text()
-        url.setToolTip("可自行修改并保存；重新打开或切回该服务时会恢复你保存的地址")
+        bind_text(url, '可自行修改并保存；重新打开或切回该服务时会恢复你保存的地址', property='toolTip')
 
         def provider_changed():
             current = str(provider.currentData() or "")
@@ -7755,7 +8407,7 @@ class MainWindow(QWidget):
             _sync_oss_visibility()
 
         def _sync_oss_visibility():
-            uses_filetrans = str(provider.currentData()) == "qwen_filetrans"
+            uses_filetrans = ASR_API_PRESETS.get(str(provider.currentData()),{}).get('protocol')=='dashscope_filetrans'
             oss_group.setVisible(uses_filetrans)
             oss_test_button.setVisible(uses_filetrans)
             status.clear()
@@ -7775,6 +8427,7 @@ class MainWindow(QWidget):
         form.addRow("API 密钥", key_row)
         form.addRow("转写风格", style_combo)
         dialog_layout.addLayout(form)
+        dialog_layout.addWidget(spark_group)
         # OSS 中转存储区（默认隐藏；选中 filetrans 服务时显示）
         dialog_layout.addWidget(oss_group)
         oss_group.hide()
@@ -7812,10 +8465,10 @@ class MainWindow(QWidget):
             def run(self):
                 from .llm_config import fetch_openai_compatible_models
 
-                if self._protocol in {"dashscope_multimodal", "dashscope_filetrans"}:
+                if self._protocol in {"dashscope_multimodal", "dashscope_filetrans", "dashscope_asr_flash", "spark_wss"}:
                     self.finished_status.emit(
                         False,
-                        "百炼转写接口不支持模型列表；保存后直接识别即可验证"
+                        "此原生转写接口不支持模型列表；凭据已填写不代表实际识别已验证"
                         "（OSS 中转可用左侧「测试 OSS 连接」验证）。",
                     )
                     return
@@ -7838,7 +8491,7 @@ class MainWindow(QWidget):
 
         def _run_test():
             test_button.setEnabled(False)
-            status.setText("正在测试连接…")
+            bind_text(status, '正在测试连接…')
             protocol = str(ASR_API_PRESETS.get(str(provider.currentData()), {}).get("protocol", ""))
             typed = key_editor.text().strip()
             saved = _scoped_key(str(provider.currentData()), url.text().strip())
@@ -7888,7 +8541,7 @@ class MainWindow(QWidget):
 
         def _run_oss_test():
             oss_test_button.setEnabled(False)
-            status.setText("正在测试 OSS（上传探针 → 预签名下载 → 删除）…")
+            bind_text(status, '正在测试 OSS（上传探针 → 预签名下载 → 删除）…')
             worker = _OssTestWorker(
                 oss_region.text().strip(),
                 oss_endpoint.text().strip(),
@@ -7939,6 +8592,14 @@ class MainWindow(QWidget):
             return ""
 
         def save():
+            if provider.currentData()=='spark_asr_v2':
+                try:
+                    from .llm_config import validate_qwen_asr_endpoint
+                    credentials=dict(app_id=spark_app.text().strip(),api_key=key_editor.text().strip(),api_secret=spark_secret.text().strip())
+                    validate_qwen_asr_endpoint(dict(protocol='spark_wss',model=model.text().strip(),url=url.text().strip(),**credentials))
+                    save_spark_credentials(url.text().strip(),**credentials)
+                except Exception as exc:
+                    status.setText(str(exc));return
             self.qwen_asr_api_provider.setCurrentIndex(
                 max(0, self.qwen_asr_api_provider.findData(provider.currentData()))
             )
@@ -7948,7 +8609,7 @@ class MainWindow(QWidget):
             style_index = self.api_transcribe_style.findData(style_combo.currentData())
             if style_index >= 0:
                 self.api_transcribe_style.setCurrentIndex(style_index)
-            if str(provider.currentData()) == "qwen_filetrans":
+            if ASR_API_PRESETS.get(str(provider.currentData()),{}).get('protocol')=='dashscope_filetrans':
                 oss_error = _persist_oss_fields()
                 if oss_error:
                     status.setText(oss_error)
@@ -8006,12 +8667,13 @@ class MainWindow(QWidget):
             if widget is not None:
                 widget.deleteLater()
         enabled = self._enabled_glossary_ids()
+        effective = bool(getattr(getattr(self, "terms", None), "isChecked", lambda: False)())
         for identity in enabled:
             chip = AnimatedButton("")
             chip.setObjectName("glossaryChip")
             display = self._glossary_display_name(identity)
             chip.setText(f"{display}  ×")
-            chip.setToolTip(translate("点击移出本批词库", current_language()))
+            bind_text(chip, translate('点击移出本批词库', current_language()), property='toolTip')
             chip.clicked.connect(
                 lambda _checked=False, value=identity: self._remove_glossary(value)
             )
@@ -8019,30 +8681,32 @@ class MainWindow(QWidget):
         self.glossary_chips_layout.addStretch(1)
         terms_on = bool(getattr(getattr(self, "terms", None), "isChecked", lambda: False)())
         if hasattr(self, "batch_glossary_status"):
-            if enabled:
+            if enabled and effective:
                 names = [self._glossary_display_name(identity) for identity in enabled[:3]]
                 suffix = "…" if len(enabled) > 3 else ""
-                if current_language() == "en":
-                    self.batch_glossary_status.setText(
-                        f"Glossary ON\nBound: {', '.join(names)}{suffix}"
-                    )
-                else:
-                    self.batch_glossary_status.setText(
-                        f"术语增强 ON\n已绑定：{'、'.join(names)}{suffix}"
-                    )
+                from .terminology import snapshot_glossaries
+                catalog = getattr(self.legacy, 'glossary_catalog', lambda: [])()
+                key = (tuple(enabled), tuple((r['id'], r.get('revision', '')) for r in catalog))
+                if key != getattr(self, '_home_term_summary_key', None):
+                    self._home_term_summary = snapshot_glossaries(self.legacy, enabled).summary()
+                    self._home_term_summary_key = key
+                summary = self._home_term_summary
+                count = summary['effective_terms']
+                reason = ('；存在冲突，请检查术语库' if summary['conflicts'] else
+                          '；所选词库只有参考项、无已确认词，或词库已不存在' if count == 0 else '')
+                bind_text(self.batch_glossary_status, '术语增强 ON · 本批启用：{names}\n实际生效 {count} 个规范词{reason}', names='、'.join(names) + suffix, count=count, reason=reason)
+            elif enabled:
+                bind_text(self.batch_glossary_status, '术语增强 OFF · 已选择词库；本次不应用')
             elif terms_on:
-                self.batch_glossary_status.setText(
-                    translate("未找到匹配词库", current_language())
-                )
+                bind_text(self.batch_glossary_status, '术语增强 ON · 未选择词库，本次暂不应用')
             else:
-                self.batch_glossary_status.setText(
-                    translate("术语增强 OFF", current_language())
-                )
-            self.add_glossary_button.setText(
-                translate("管理术语库", current_language())
-            )
+                bind_text(self.batch_glossary_status, translate('术语增强 OFF', current_language()))
+            bind_text(self.add_glossary_button, translate('管理术语库', current_language()))
 
     def _glossary_display_name(self, identity: str) -> str:
+        display = getattr(self.legacy, "glossary_display_name", None)
+        if callable(display):
+            return str(display(identity) or identity)
         profiles = getattr(self.legacy, "load_game_profiles", lambda: {})()
         for name, profile in (profiles or {}).items():
             if self.legacy.runtime_game_identity(str(profile.get("identity", name))) == identity:
@@ -8057,22 +8721,26 @@ class MainWindow(QWidget):
         try:
             self.legacy.RUNTIME_SETTINGS.setdefault("glossary", {})
             self.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = self._enabled_glossary_ids()
-            self.legacy.RUNTIME_SETTINGS["glossary"]["enable_domain_terms"] = bool(
-                self._enabled_glossary_ids()
-            )
+            self.legacy.RUNTIME_SETTINGS["glossary"]["enable_domain_terms"] = bool(self.terms.isChecked())
             save_runtime_settings(self.legacy.RUNTIME_SETTINGS)
-        except Exception:
-            pass
+        except Exception as exc:
+            if hasattr(self, "term_hint"):
+                self.term_hint.setText(f"词库配置保存失败：{exc}")
+                self.term_hint.show()
+            raise
+        self._refresh_glossary_chips()
+        page = getattr(getattr(self, "term_library_page", None), "library", None)
+        if page is not None:
+            page._refresh_batch_bar()
         self._refresh_asr_summary()
 
     def _remove_glossary(self, identity: str):
         enabled = [i for i in self._enabled_glossary_ids() if i != identity]
         self.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = enabled
         self._save_glossary_settings()
-        self.term_hint.setText(
-            translate("已从本批词库移除", current_language())
-        )
-        self.term_hint.setVisible(bool(self.term_hint.text()))
+        # Chips and the persistent status already describe the current state.
+        self.term_hint.clear()
+        self.term_hint.hide()
 
     def _pick_glossaries(self):
         """打开可搜索的多选词库选择器。 P0: use ModalHost (no native window), skeleton first."""
@@ -8084,15 +8752,11 @@ class MainWindow(QWidget):
         QTimer.singleShot(0, picker, picker._populate)
 
         def _after_close():
-            chosen = picker.take_result() or []
-            if chosen:
+            chosen = picker.take_result()
+            if chosen is not None:
                 self.legacy.RUNTIME_SETTINGS["glossary"]["enabled_glossary_ids"] = chosen
                 self._save_glossary_settings()
-                self.term_hint.setText(
-                    f"{len(chosen)} term libraries enabled for this batch"
-                    if current_language() == "en"
-                    else f"本批已启用 {len(chosen)} 个词库"
-                )
+                (bind_text(self.term_hint, f'{len(chosen)} term libraries enabled for this batch') if current_language() == 'en' else bind_text(self.term_hint, '本批已启用 {value0} 个词库', value0=len(chosen)))
                 self.term_hint.setVisible(bool(self.term_hint.text()))
 
         self._modal_host.show_content(
@@ -8117,7 +8781,7 @@ class MainWindow(QWidget):
             return
         language = getattr(self, "_ui_language", current_language())
         self.asr_save_status.setObjectName("statusWarn")
-        self.asr_save_status.setText(translate("有未保存的识别后端修改", language))
+        bind_text(self.asr_save_status, translate('有未保存的识别后端修改', language))
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._refresh_asr_summary()
@@ -8129,13 +8793,16 @@ class MainWindow(QWidget):
         self._asr_config_dirty = True
 
     def _save_asr_configuration(self, *, show_feedback: bool, require_ready: bool = False) -> bool:
+        if self.worker is not None and self.worker.isRunning():
+            bind_text(self.asr_save_status, '当前任务仍使用启动配置；请任务结束后保存转写与对齐设置。')
+            return False
         try:
             qk = self.qwen_asr_api_key.text().strip()
             av = self._asr_values()
             # Provider-scoped ASR key persistence: key belongs to provider+base_url, not to model id.
             try:
                 if qk:
-                    save_api_key_for(av.get("qwen_asr_api_provider", "dashscope"), av.get("qwen_asr_api_url", ""), qk)
+                    save_api_key_for(av.get("qwen_asr_api_provider", "qwen31_filetrans"), av.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"]), qk)
             except Exception:
                 pass
             result = persist_asr_configuration(
@@ -8148,30 +8815,22 @@ class MainWindow(QWidget):
             self._run_block_reason = f"识别后端未保存：{exc}"
             self.asr_panel.set_expanded(True)
             self.asr_save_status.setObjectName("statusWarn")
-            self.asr_save_status.setText(f"保存失败：{exc}")
+            bind_text(self.asr_save_status, '保存失败：{exc}', exc=exc)
             self.asr_save_status.style().unpolish(self.asr_save_status)
             self.asr_save_status.style().polish(self.asr_save_status)
             if show_feedback:
-                QMessageBox.warning(self, "识别后端未保存", str(exc))
+                QMessageBox.warning(self, tr('识别后端未保存'), str(exc))
             return False
         self.qwen_asr_api_key.clear()
         # Read back using provider-scoped lookup to show correct placeholder for current provider/base.
-        prov = av.get("qwen_asr_api_provider", "dashscope")
-        burl = av.get("qwen_asr_api_url", "")
-        existing, source = read_api_key(prov, burl)
-        if not existing:
-            existing, source = resolve_api_key("qwen_asr")
-        self.qwen_asr_api_key.setPlaceholderText(
-            f"已配置：{source}" if existing else "请输入 DashScope API Key"
-        )
+        prov = av.get("qwen_asr_api_provider", "qwen31_filetrans")
+        burl = av.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"])
+        existing, source = read_asr_api_key(prov, burl)
+        (bind_text(self.qwen_asr_api_key, '已配置：{value0}', property='placeholderText', value0=source) if existing else bind_text(self.qwen_asr_api_key, '请输入当前 ASR 服务的 API Key', property='placeholderText'))
         missing = result["missing_keys"]
         language = getattr(self, "_ui_language", current_language())
         self.asr_save_status.setObjectName("statusWarn" if missing else "statusGood")
-        self.asr_save_status.setText(
-            translate("配置已保存；运行前还需填写：", language) + "、".join(missing)
-            if missing
-            else translate("识别后端与密钥已保存", language)
-        )
+        (bind_text(self.asr_save_status, translate('配置已保存；运行前还需填写：', language) + '、'.join(missing)) if missing else bind_text(self.asr_save_status, credential_storage_notice(language) if session_credentials_enabled() else translate('识别后端与密钥已保存', language)))
         self.asr_save_status.style().unpolish(self.asr_save_status)
         self.asr_save_status.style().polish(self.asr_save_status)
         self._asr_config_dirty = False
@@ -8185,42 +8844,54 @@ class MainWindow(QWidget):
                 )
             except Exception:
                 pass
+        self._refresh_project_profile_combo()
+        self._refresh_workshop_after_asr_change()
         self._refresh_asr_summary()
         return True
 
     def _refresh_ai_summary(self):
+        if getattr(self, '_recognition_page_deferred', False):
+            return
         language = getattr(self, "_ui_language", current_language())
-        group = self.group_editor.model.currentText().strip()
-        if hasattr(self, "ai_grouping") and not self.ai_grouping.isChecked():
-            summary = translate("已关闭 · 使用本地断句规则", language)
-        else:
-            group_transport = str(self.group_editor.transport.currentData() or AITransport.OPENAI_COMPATIBLE.value)
-            if group_transport == AITransport.ANTIGRAVITY_CLI.value:
-                summary = translate("Google Antigravity · 登录态由官方 CLI 管理", language)
-                self.ai_panel.set_summary(summary)
-                return
-            if group_transport == AITransport.GROK_CLI.value:
-                summary = translate("Grok Account · OAuth 由官方 CLI 管理", language)
-                self.ai_panel.set_summary(summary)
-                return
-            group_provider = str(self.group_editor.provider.currentData() or "custom")
-            group_base = normalize_base_url(self.group_editor.base_url.text())
-            configured = bool(read_api_key(group_provider, group_base)[0])
-            if not configured and group_provider in {"bailian", "dashscope"}:
-                configured = bool(resolve_api_key("group")[0])
-            if not configured or not group:
-                summary = translate("选择 API 厂商、模型并填写 API Key", language)
-            else:
-                base_url = self.group_editor.base_url.text().strip().casefold()
-                provider = (
-                    "DeepSeek"
-                    if "deepseek" in base_url or group.casefold().startswith("deepseek")
-                    else self.group_editor.provider.currentText().strip()
-                )
-                # P1: distinguish "key present" vs "verified live". We only know key presence here.
-                # After a successful test in the editor this session the ConnectionTester will have shown "连接正常".
-                # On first load with key we show 未验证 so user knows a live check is still useful.
-                summary = f"{provider} · {group} · " + translate("已配置 · 未验证", language)
+        from .llm_config import effective_ai_identity
+        saved = self.legacy.RUNTIME_SETTINGS
+        saved_values = {stage: effective_ai_identity(saved, stage) for stage in ('polish', 'group')}
+        def describe(identity, enabled):
+            if not enabled:
+                return translate('未启用', language)
+            return f"{identity['label']} · {identity['model'] or translate('默认模型', language)}"
+        draft_switches = {'unified': self.unified_glm.isChecked(),
+                          'polish': self.ai_polish.isChecked(), 'group': self.ai_grouping.isChecked()}
+        saved_switches = {'unified': bool(saved.get('switches', {}).get('unified_glm_processing', False)),
+                          'polish': bool(saved.get('switches', {}).get('enable_ai_polish', True)),
+                          'group': bool(saved.get('switches', {}).get('use_ai_grouping', True))}
+        def pair(values, switches):
+            if switches['unified'] and switches['polish'] and switches['group'] and values['polish'] == values['group']:
+                return describe(values['polish'], True)
+            return translate('校对：{polish} · 断句：{group}', language).format(
+                polish=describe(values['polish'], switches['polish']), group=describe(values['group'], switches['group']))
+        summary = translate('已保存', language) + '：' + pair(saved_values, saved_switches)
+        try:
+            # Use the save path's validation and unified editor authority. The
+            # preview does not write settings or keys, nor activate a provider.
+            preview = persist_ai_configuration(self.legacy,
+                self.polish_editor.values(), self.group_editor.values(),
+                unified=draft_switches['unified'], share_key=self.share_key.isChecked(),
+                use_ai_grouping=draft_switches['group'], enable_ai_polish=draft_switches['polish'],
+                require_ready=False, dry_run=True)
+            draft_settings = copy.deepcopy(saved)
+            draft_settings.pop('_asr_provider_snapshot', None)
+            draft_settings.setdefault('models', {}).update(preview['models'])
+            draft_settings.setdefault('switches', {}).update({
+                'unified_glm_processing': preview['unified'],
+                'enable_ai_polish': draft_switches['polish'], 'use_ai_grouping': draft_switches['group']})
+            draft_switches['unified'] = preview['unified']
+            drafts = {stage: effective_ai_identity(draft_settings, stage) for stage in ('polish', 'group')}
+            if drafts != saved_values or draft_switches != saved_switches:
+                summary += ' · ' + translate('未保存草稿', language) + '：' + pair(drafts, draft_switches)
+        except (ValueError, KeyError) as exc:
+            summary += ' · ' + translate('未保存草稿', language) + '：' + translate('配置未通过保存校验', language)
+        summary += ' · ' + translate('真实连接需单独测试', language)
         self.ai_panel.set_summary(summary)
         if hasattr(self, "setting_tiles"):
             self.setting_tiles["ai"].set_summary(summary)
@@ -8232,7 +8903,7 @@ class MainWindow(QWidget):
         if not hasattr(self, "ai_save_status"):
             return
         self.ai_save_status.setObjectName("statusWarn")
-        self.ai_save_status.setText("有未保存的 AI 配置修改")
+        bind_text(self.ai_save_status, '有未保存的 AI 配置修改')
         self.ai_save_status.style().unpolish(self.ai_save_status)
         self.ai_save_status.style().polish(self.ai_save_status)
 
@@ -8265,6 +8936,8 @@ class MainWindow(QWidget):
                 share_key=self.share_key.isChecked(),
                 require_ready=require_ready,
                 use_ai_grouping=self.ai_grouping.isChecked(),
+                enable_ai_polish=self.ai_polish.isChecked(),
+                prefer_arabic_numbers=self.prefer_arabic_numbers.isChecked() if hasattr(self,'prefer_arabic_numbers') else None,
             )
             _secret_save_trace("after_persist_ai_configuration", self.polish_editor, self.polish_editor.values(), extra={"editor": "polish"})
             _secret_save_trace("after_persist_ai_configuration", self.group_editor, self.group_editor.values(), extra={"editor": "group"})
@@ -8272,11 +8945,11 @@ class MainWindow(QWidget):
             self._run_block_reason = f"AI 配置未保存：{exc}"
             self.ai_panel.set_expanded(True)
             self.ai_save_status.setObjectName("statusWarn")
-            self.ai_save_status.setText(f"保存失败：{exc}")
+            bind_text(self.ai_save_status, '保存失败：{exc}', exc=exc)
             self.ai_save_status.style().unpolish(self.ai_save_status)
             self.ai_save_status.style().polish(self.ai_save_status)
             if show_feedback:
-                QMessageBox.warning(self, "AI 配置未保存", str(exc))
+                QMessageBox.warning(self, tr('AI 配置未保存'), str(exc))
             return False
         self.polish_editor.key.clear()
         self.group_editor.key.clear()
@@ -8314,19 +8987,17 @@ class MainWindow(QWidget):
         missing = result["missing_keys"]
         language = getattr(self, "_ui_language", current_language())
         self.ai_save_status.setObjectName("statusWarn" if missing else "statusGood")
-        self.ai_save_status.setText(
-            translate("配置已保存；运行前还需填写：", language) + "、".join(missing)
-            if missing
-            else translate("AI 配置与密钥已保存，重启后仍会保留", language)
-        )
+        (bind_text(self.ai_save_status, translate('配置已保存；运行前还需填写：', language) + '、'.join(missing)) if missing else bind_text(self.ai_save_status, credential_storage_notice(language) if session_credentials_enabled() else translate('AI 配置与密钥已保存，重启后仍会保留', language)))
         self.ai_save_status.style().unpolish(self.ai_save_status)
         self.ai_save_status.style().polish(self.ai_save_status)
         return True
 
     def _apply_unified_glm_mode(self, checked: bool):
         use_ai_grouping = self.ai_grouping.isChecked()
-        unified = bool(checked and use_ai_grouping)
-        self.polish_editor.setVisible(not unified)
+        enable_ai_polish = self.ai_polish.isChecked()
+        self.unified_glm.setEnabled(use_ai_grouping and enable_ai_polish)
+        unified = bool(checked and use_ai_grouping and enable_ai_polish)
+        self.polish_editor.setVisible(enable_ai_polish and not unified)
         self.group_editor.setVisible(use_ai_grouping)
         self.share_key.setVisible(use_ai_grouping and not unified)
         self.group_editor.title_label.setText(
@@ -8352,17 +9023,17 @@ class MainWindow(QWidget):
     def _add_custom_term(self):
         game_name = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
         if not game_name:
-            QMessageBox.information(self, "添加术语", "请先输入或选择游戏 / 内容名称。")
+            QMessageBox.information(self, tr('添加术语'), tr('请先输入或选择游戏 / 内容名称。'))
             return
         value = self.term_input.text().strip()
         if not value:
             return
         if self.legacy.add_learned_mapping(game_name, value, value):
             self.term_input.clear()
-            self.term_hint.setText(f"已添加术语：{value}（可在“术语库与学习记录”中删除）")
+            bind_text(self.term_hint, '已添加术语：{value}（可在“术语库与学习记录”中删除）', value=value)
             self.term_hint.setVisible(bool(self.term_hint.text()))
         else:
-            QMessageBox.information(self, "添加术语", "该术语已存在或内容为空。")
+            QMessageBox.information(self, tr('添加术语'), tr('该术语已存在或内容为空。'))
 
     def _manage_terms(self):
         # Full CRUD is a resident page. The lightweight per-batch selector
@@ -8404,7 +9075,7 @@ class MainWindow(QWidget):
                 details.setIcon(QMessageBox.Icon.Information)
                 details.setWindowTitle(copy.details_label)
                 details.setText(copy.subtitle)
-                details.setInformativeText(copy.details or "没有额外技术细节。")
+                bind_text(details, copy.details or '没有额外技术细节。', property='informativeText')
                 repair_from_details = details.addButton(
                     "立即修复", QMessageBox.ButtonRole.AcceptRole
                 )
@@ -8418,8 +9089,8 @@ class MainWindow(QWidget):
             progress = QMessageBox(self)
             progress.setIcon(QMessageBox.Icon.Information)
             progress.setWindowTitle(copy.title)
-            progress.setText("正在修复运行环境，请稍候…")
-            progress.setInformativeText("只重建不兼容的环境，成功后才会替换。")
+            bind_text(progress, '正在修复运行环境，请稍候…')
+            bind_text(progress, '只重建不兼容的环境，成功后才会替换。', property='informativeText')
             progress.setStandardButtons(QMessageBox.StandardButton.NoButton)
             progress.show()
             QApplication.processEvents()
@@ -8442,14 +9113,13 @@ class MainWindow(QWidget):
                 QMessageBox.warning(
                     self,
                     copy.title,
-                    "修复后重新检查仍未通过。\n\n"
-                    + (copy.details or "未能确定具体失败模块。"),
+                    tr('修复后重新检查仍未通过。\n\n{value0}', value0=copy.details or tr('未能确定具体失败模块。')),
                 )
                 return False
             QMessageBox.warning(
                 self,
                 copy.title,
-                "修复未完成，原环境已保留。\n\n" + (result.error or "请关闭 2ByteASR 后从配置器点击“重新检查”。"),
+                tr('修复未完成，原环境已保留。\n\n{value0}', value0=result.error or tr('请关闭 2ByteASR 后从配置器点击“重新检查”。')),
             )
             return False
 
@@ -8467,11 +9137,8 @@ class MainWindow(QWidget):
         if local_components and not local_status.ready:
             QMessageBox.critical(
                 self,
-                "本地模型运行库需要修复",
-                local_status.summary
-                + "\n\n"
-                + local_status.guidance
-                + "\n\n请打开模型工坊，选择当前模型并点击“校验并修复”。",
+                tr('本地模型运行库需要修复'),
+                tr('{value0}\n\n{value1}\n\n请打开模型工坊，选择当前模型并点击“校验并修复”。', value0=local_status.summary, value1=local_status.guidance),
             )
             return False
         required = selected_cuda_components(settings)
@@ -8482,21 +9149,10 @@ class MainWindow(QWidget):
             return True
         message = QMessageBox(self)
         message.setIcon(QMessageBox.Icon.Critical)
-        message.setWindowTitle("当前模型组合需要 NVIDIA CUDA GPU")
-        message.setText("当前组合中的以下组件需要 CUDA：\n" + "\n".join(f"• {item}" for item in required))
-        message.setInformativeText(
-            status.summary + "\n\n" + status.guidance
-            + "\n\n处理完成后请关闭并重新打开 2ByteASR。"
-            + "\nNVIDIA 驱动：https://www.nvidia.com/Download/index.aspx"
-        )
-        message.setDetailedText(
-            f"诊断代码：{status.code}\n"
-            f"GPU：{status.gpu_name or '未检测到'}\n"
-            f"显存：{status.memory_mb or 0} MB\n"
-            f"NVIDIA 驱动：{status.driver_version or '未检测到'}\n"
-            f"PyTorch：{status.torch_version or '未检测到'}\n"
-            f"PyTorch CUDA 构建：{status.cuda_version or '无'}"
-        )
+        bind_text(message, '当前模型组合需要 NVIDIA CUDA GPU', property='windowTitle')
+        bind_text(message, '当前组合中的以下组件需要 CUDA：\n{value0}', value0='\n'.join((f'• {item}' for item in required)))
+        bind_text(message, '{value0}\n\n{value1}\n\n处理完成后请关闭并重新打开 2ByteASR。\nNVIDIA 驱动：https://www.nvidia.com/Download/index.aspx', property='informativeText', value0=status.summary, value1=status.guidance)
+        bind_text(message, '诊断代码：{value0}\nGPU：{value1}\n显存：{value2} MB\nNVIDIA 驱动：{value3}\nPyTorch：{value4}\nPyTorch CUDA 构建：{value5}', property='detailedText', value0=status.code, value1=status.gpu_name or '未检测到', value2=status.memory_mb or 0, value3=status.driver_version or '未检测到', value4=status.torch_version or '未检测到', value5=status.cuda_version or '无')
         message.setStandardButtons(QMessageBox.StandardButton.Ok)
         message.exec()
         return False
@@ -8512,12 +9168,31 @@ class MainWindow(QWidget):
         self.start_button.setEnabled(bool(self.media_paths))
         self.cancel_run_button.setEnabled(False)
 
+    def _prepare_glossary_for_task(self):
+        """Commit an open library editor before a new task freezes its snapshot."""
+        dialog = getattr(self, '_term_library_dialog', None)
+        if dialog is None:
+            return True
+        if getattr(self, '_preparing_glossary_for_task', False):
+            return False
+        self._preparing_glossary_for_task = True
+        try:
+            return bool(dialog.prepare_for_task())
+        finally:
+            self._preparing_glossary_for_task = False
+
     def _start_run(self):
         # P1-4 重入守卫：任意时刻最多一个 active run。必须在任何耗时准备
         # （CUDA 探测、配置保存、文件检查、token/worker 构建）之前声明占用；
         # 重复调用为 no-op（不创建 token、不覆盖 worker、不重置 UI）。
+        if getattr(self, '_completion_retry_in_progress', False):
+            self._run_block_reason = "已有校对或核验预览在进行中，请先完成或取消预览。"
+            return
         if self._run_in_progress:
             self._run_block_reason = "已有识别任务在进行中，请等待完成或先取消。"
+            return
+        if getattr(self, '_retry_run_options', None) is None and not self._prepare_glossary_for_task():
+            self._run_block_reason = '词库编辑尚未提交；请保存或取消编辑后继续。'
             return
         # 四十二轮：早退分支的原因都记录在 _run_block_reason，供 Studio 后台
         # 识别把失败原因显示到字幕列表芯片（弹窗已关，看不到对话框的场景）。
@@ -8528,7 +9203,16 @@ class MainWindow(QWidget):
         try:
             if not self.media_paths:
                 self._run_block_reason = "还没有素材：请先拖入或选择视频 / 音频文件。"
-                QMessageBox.information(self, "还没有素材", "请先拖入或选择视频 / 音频文件。")
+                QMessageBox.information(self, tr('还没有素材'), tr('请先拖入或选择视频 / 音频文件。'))
+                return
+            retry_options = getattr(self, '_retry_run_options', None)
+            if retry_options is not None:
+                # Retrying failed stages has immutable task ownership. Do not
+                # save/read the currently edited Home settings or glossary.
+                self._launch_pipeline_worker(retry_options)
+                self._retry_run_options = None
+                self._retry_cached_failed = False
+                launched = True
                 return
             if self.primary_asr_backend.currentData() == "none":
                 self._run_block_reason = (
@@ -8536,9 +9220,9 @@ class MainWindow(QWidget):
                 )
                 message = QMessageBox(self)
                 message.setIcon(QMessageBox.Icon.Information)
-                message.setWindowTitle("请先选择主力模型")
-                message.setText("当前没有可运行的主力转写模型。")
-                message.setInformativeText("请先到模型工坊下载并选择模型，或配置在线 ASR API。")
+                bind_text(message, '请先选择主力模型', property='windowTitle')
+                bind_text(message, '当前没有可运行的主力转写模型。')
+                bind_text(message, '请先到模型工坊下载并选择模型，或配置在线 ASR API。', property='informativeText')
                 open_workshop = message.addButton("打开模型工坊", QMessageBox.ButtonRole.AcceptRole)
                 message.addButton("暂不处理", QMessageBox.ButtonRole.RejectRole)
                 message.exec()
@@ -8550,8 +9234,8 @@ class MainWindow(QWidget):
                 self._run_block_reason = "所选模型尚未下载完整：" + "、".join(missing_models)
                 message = QMessageBox(self)
                 message.setIcon(QMessageBox.Icon.Warning)
-                message.setWindowTitle("所选模型尚未下载完整")
-                message.setText("当前组合不能开始运行：")
+                bind_text(message, '所选模型尚未下载完整', property='windowTitle')
+                bind_text(message, '当前组合不能开始运行：')
                 message.setInformativeText("\n".join(f"• {item}" for item in missing_models))
                 open_workshop = message.addButton("打开模型工坊", QMessageBox.ButtonRole.AcceptRole)
                 message.addButton("返回设置", QMessageBox.ButtonRole.RejectRole)
@@ -8567,7 +9251,7 @@ class MainWindow(QWidget):
 
                 _models = self.legacy.RUNTIME_SETTINGS.get("models", {})
                 _profile = getattr(self, "current_project_profile", None)
-                _url = str(_models.get("qwen_asr_api_url", "") or "")
+                _url = str(_models.get("qwen_asr_api_url", ASR_API_PRESETS["qwen31_filetrans"]["url"]) or "")
                 GLOBAL_STUDIO_TRACE.emit(
                     "PROFILE_RUN",
                     {
@@ -8620,7 +9304,8 @@ class MainWindow(QWidget):
             except Exception:
                 pass
 
-            if not self._save_ai_configuration(show_feedback=True, require_ready=True):
+            local_analysis=(getattr(self,'_studio_recognition_context',None) or {}).get('recognition_purpose')=='analysis'
+            if not self._save_ai_configuration(show_feedback=True, require_ready=not local_analysis):
                 return
             game_name = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
             if game_name:
@@ -8637,11 +9322,7 @@ class MainWindow(QWidget):
                     or "all_dialogue"
                 )
             studio_context = getattr(self, "_studio_recognition_context", None) or {}
-            enabled_glossary_ids = tuple(
-                studio_context["enabled_glossary_ids"]
-                if "enabled_glossary_ids" in studio_context
-                else self._enabled_glossary_ids()
-            )
+            enabled_glossary_ids, terms_enabled = self._task_glossary_selection()
             # Persist output extras so the same-folder artifact set stays stable
             # between runs (merged SRT is always written; txt/per-speaker opt-in).
             try:
@@ -8651,9 +9332,15 @@ class MainWindow(QWidget):
                 save_runtime_settings(self.legacy.RUNTIME_SETTINGS)
             except Exception:
                 pass
+            from .terminology import snapshot_glossaries
             options = RunOptions(
+                settings_snapshot_json=json.dumps(self.legacy.RUNTIME_SETTINGS, ensure_ascii=False),
+                glossary_snapshot_json=json.dumps(
+                    snapshot_glossaries(self.legacy, enabled_glossary_ids if terms_enabled else ()).to_dict(),
+                    ensure_ascii=False),
                 content_name=game_name,
-                enable_domain_terms=bool(enabled_glossary_ids),
+                enable_domain_terms=terms_enabled,
+                enable_term_search=bool(getattr(self, 'term_search', None) and self.term_search.isChecked()),
                 enabled_glossary_ids=enabled_glossary_ids,
                 output_review_track=self.review_track.isChecked(),
                 output_jianying_txt=self.jianying_txt.isChecked(),
@@ -8681,62 +9368,72 @@ class MainWindow(QWidget):
                     (getattr(self, "_studio_recognition_context", None) or {}).get("snapshot", {}),
                     ensure_ascii=False,
                 ),
-                speaker_source=str((getattr(self, "_studio_recognition_context", None) or {}).get("speaker_source", "single")),
+                speaker_source=__import__('twobyteasr.speaker_strategy',fromlist=['resolve']).resolve(
+                    self.legacy.RUNTIME_SETTINGS,(getattr(self, "_studio_recognition_context", None) or {}).get("speaker_source")),
             )
-            self.token = CancellationToken()
-            self.worker = PipelineWorker(
-                self.media_paths,
-                options,
-                self.token,
-                self.legacy,
-                self.pipeline,
-                self.startup_self_test,
-            )
-            self.worker.event_received.connect(self._handle_event)
-            self.worker.console_received.connect(self._append_console_line)
-            self.worker.result_ready.connect(self._handle_result)
-            self.worker.unexpected_error.connect(self._handle_unexpected_error)
-            # P1-4 兜底：run() 中 try 之外的异常（如 SignalTextStream 构造
-            # 失败）不会触发 result_ready/unexpected_error；finished 幂等
-            # 释放保证 UI 不会永久锁在运行状态（正常路径 finished 晚于
-            # 上述信号，重复释放无害）。
-            self.worker.finished.connect(self._release_run_state)
-            self.started_at = time.perf_counter()
-            self._active_stages.clear()
-            self._completed_stages.clear()
-            self._skipped_stages = set()
-            self._recognition_terminal = ''
-            self._recognition_live_work = {}
-            if hasattr(self,'recognition_live_status'):
-                self.recognition_live_status.setText('正在准备识别任务；临时转写将在实际批次完成后显示')
-            self._failed_stages.clear()
-            self.event_log.clear()
-            self.console_log.clear()
-            self.progress_bar.setValue(0)
-            self.progress_percent.setText("0%")
-            self.cancel_run_button.setEnabled(True)
-            self._append_feed("准备", "配置已确认，正在建立任务队列", GREEN)
-            self._progress_timer.start()
-            self.workflow.set_active(0)
-            if not getattr(self, "_studio_recognition_context", None):
-                self._switch_page(1)
-                from .ui_motion import recognition_launch_cue
-                recognition_launch_cue(self.pages.currentWidget())
+            self._last_run_options = options
+            self._launch_pipeline_worker(options)
+            launched = True
             started_profile = getattr(self, 'current_project_profile', None)
             started_configuration = self._profile_configuration()
-            self.worker.start()
-            self._retry_cached_failed=False
-            launched = True
             try:
                 self.profile_store.record_started(started_profile.id if started_profile else '',
                     started_configuration, self.media_paths)
             except (OSError, ValueError) as exc:
-                self.profile_recommendation.setText(f'识别已启动；上次运行配置保存失败：{exc}')
+                bind_text(self.profile_recommendation, '识别已启动；上次运行配置保存失败：{exc}', exc=exc)
         finally:
             if not launched:
-                # 准备阶段（worker.start 前）的任何提前返回 / 异常都必须
-                # 释放占用，否则 UI 会永久锁死在运行状态。
                 self._release_run_state()
+
+    def _dispatch_recognition_job(self, job_id, callback, *args, allow_committed=False):
+        """Queued signals belong to the launching job, never the current title."""
+        if job_id != getattr(self, '_active_job_id', None):
+            return False
+        if not allow_committed and job_id in getattr(self, '_committed_job_ids', set()):
+            return False
+        callback(*args)
+        return True
+
+    def _launch_pipeline_worker(self, options):
+        options = replace(options, job_id=uuid.uuid4().hex)
+        self._last_run_options = options
+        self._active_job_id = options.job_id
+        self._committed_job_ids = getattr(self, '_committed_job_ids', set())
+        self._cancelled_job_ids = getattr(self, '_cancelled_job_ids', set())
+        self.token = CancellationToken()
+        self.worker = PipelineWorker(self.media_paths, options, self.token, self.legacy,
+                                     self.pipeline, self.startup_self_test)
+        job_id = options.job_id
+        self.worker.event_received.connect(lambda event: self._dispatch_recognition_job(job_id, self._handle_event, event))
+        self.worker.console_received.connect(lambda line: self._dispatch_recognition_job(job_id, self._append_console_line, line))
+        self.worker.result_ready.connect(lambda result: self._dispatch_recognition_job(job_id, self._handle_result, result))
+        self.worker.unexpected_error.connect(lambda error: self._dispatch_recognition_job(job_id, self._handle_unexpected_error, error))
+        self.worker.finished.connect(lambda: self._dispatch_recognition_job(job_id, self._release_run_state))
+        self.started_at = time.perf_counter()
+        self._active_stages.clear()
+        self._completed_stages.clear()
+        self._skipped_stages = set()
+        self._recognition_terminal = ''
+        self._recognition_live_work = {}
+        if hasattr(self, 'recognition_live_status'):
+            bind_text(self.recognition_live_status, '正在准备识别任务；临时转写将在实际批次完成后显示')
+        self._failed_stages.clear()
+        self.event_log.clear()
+        self.console_log.clear()
+        self._console_lines = []
+        self._console_fragments = []
+        self.progress_bar.setValue(0)
+        self.progress_percent.setText('0%')
+        self.cancel_run_button.setEnabled(True)
+        self._append_feed('准备', '配置已确认，正在建立任务队列', GREEN)
+        self._progress_timer.start()
+        self.workflow.set_active(0)
+        if not getattr(self, '_studio_recognition_context', None):
+            self._switch_page(1)
+            from .ui_motion import recognition_launch_cue
+            recognition_launch_cue(self.pages.currentWidget())
+        self.worker.start()
+        self._retry_cached_failed = False
 
     def _stage_group(self, stage_index: int) -> int:
         if stage_index <= 7:
@@ -8749,7 +9446,7 @@ class MainWindow(QWidget):
 
     def _append_feed(self, badge: str, message: str, color: str = MUTED):
         item = QListWidgetItem()
-        card = TaskEventCard(str(badge), str(message), color)
+        card = TaskEventCard(badge, message, color)
         item.setSizeHint(QSize(0, max(50, card.sizeHint().height())))
         self.event_log.addItem(item)
         self.event_log.setItemWidget(item, card)
@@ -8764,6 +9461,10 @@ class MainWindow(QWidget):
         compact = str(line or "").rstrip()
         if not compact:
             return
+        if not hasattr(self, '_console_lines'):
+            self._console_lines = []
+            self._console_fragments = []
+        self._console_lines.append(compact)
         lowered = compact.lower()
         if getattr(self, "_studio_recognition_context", None):
             if "cuda" in lowered or "显存" in compact:
@@ -8803,11 +9504,10 @@ class MainWindow(QWidget):
         else:
             color, background = "#edf0e9", "transparent"
         safe = html.escape(compact).replace(" ", "&nbsp;")
-        append_log_html_keep_left(
-            self.console_log,
-            f'<div style="color:{color}; background:{background}; margin:1px 0; '
-            f'padding:2px 4px; white-space:pre;">{safe}</div>',
-        )
+        fragment = (f'<div style="color:{color}; background:{background}; margin:1px 0; '
+                    f'padding:2px 4px; white-space:pre;">{safe}</div>')
+        self._console_fragments.append(fragment)
+        append_log_html_keep_left(self.console_log, fragment)
 
     def _refresh_progress_cards(self):
         language = getattr(self, "_ui_language", "zh")
@@ -8831,15 +9531,14 @@ class MainWindow(QWidget):
             card.set_state(state)
         if terminal:
             self.running_indicator.set_running(False)
-            self.progress_stage.setText({'success':'完成','degraded_success':'完成，有需复核项',
-                'failed':'任务结束，有失败项','cancelled':'任务已取消'}.get(terminal,'任务结束'))
-            self.progress_resource.setText('字幕文件与工程交付状态见结果页')
-            self.active_tasks_label.setText('识别子任务已退出')
+            bind_text(self.progress_stage, {'success': '完成', 'degraded_success': '完成，有需复核项', 'failed': '任务结束，有失败项', 'cancelled': '任务已取消'}.get(terminal, '任务结束'))
+            bind_text(self.progress_resource, '字幕文件与工程交付状态见结果页')
+            bind_text(self.active_tasks_label, '识别子任务已退出')
         elif active_ids:
             focus_id = max(active_ids)
             focus = self._active_stages[focus_id]
-            self.progress_stage.setText(translate(focus["label"], language))
-            self.progress_resource.setText(translate(focus["resource"], language))
+            bind_text(self.progress_stage, focus["label"])
+            bind_text(self.progress_resource, focus["resource"])
             rows = [
                 f'{translate(item["label"], language)}  ·  {translate(item["resource"], language)}'
                 for _, item in sorted(self._active_stages.items())
@@ -8850,13 +9549,9 @@ class MainWindow(QWidget):
             self.workflow.set_active(self._stage_group(focus_id))
         elif self._completed_stages:
             last_id = max(self._completed_stages)
-            self.progress_stage.setText(translate("正在衔接下一阶段", language))
-            self.progress_resource.setText(
-                translate(f"阶段 {last_id} 已完成，正在准备后续资源", language)
-            )
-            self.active_tasks_label.setText(
-                translate("当前没有并行子任务，正在进行阶段切换", language)
-            )
+            bind_text(self.progress_stage, translate('正在衔接下一阶段', language))
+            bind_text(self.progress_resource, '阶段 {stage} 已完成，正在准备后续资源', stage=last_id)
+            bind_text(self.active_tasks_label, translate('当前没有并行子任务，正在进行阶段切换', language))
             self.running_indicator.set_running(False)
         else:
             self.running_indicator.set_running(False)
@@ -8869,18 +9564,26 @@ class MainWindow(QWidget):
         value = max(0, min(1000, int(round(fraction * 1000))))
         if terminal in {'success', 'degraded_success'}:
             value = 1000
+        moss_work = getattr(self, '_recognition_live_work', {}).get('moss', {})
+        moss_payload = moss_work.get('payload', {})
+        if (not terminal and 2 in self._active_stages and moss_payload.get('phase')
+                not in {None, 'completed', 'needs_review'}):
+            self._progress_motion.stop()
+            self.progress_bar.setRange(0, 0)
+            self.progress_percent.setText('…')
+            bind_text(self.progress_stage, recognition_event_text('asr_worker_progress', moss_payload))
+            return
+        self.progress_bar.setRange(0, 1000)
         if self.progress_bar.value() != value:
             self._progress_motion.stop()
             self._progress_motion.setStartValue(self.progress_bar.value())
             self._progress_motion.setEndValue(value)
             self._progress_motion.start()
         self.progress_percent.setText(f"{round(value / 10):.0f}%")
-        self.progress_context.setText(
-            f"素材 {media_index} / {media_total}  ·  已完成 {finished} / {total_stages} 个阶段"
-        )
+        bind_text(self.progress_context, '素材 {media_index} / {media_total}  ·  已完成 {finished} / {total_stages} 个阶段', media_index=media_index, media_total=media_total, finished=finished, total_stages=total_stages)
         if terminal:
             skipped = len(getattr(self, '_skipped_stages', ()))
-            self.progress_context.setText(f'任务已结束 · {finished - skipped} 个阶段完成 · {skipped} 个阶段不适用')
+            bind_text(self.progress_context, '任务已结束 · {value0} 个阶段完成 · {skipped} 个阶段不适用', value0=finished - skipped, skipped=skipped)
 
     def _update_progress_clock(self):
         if not self.started_at:
@@ -8891,30 +9594,49 @@ class MainWindow(QWidget):
         work = getattr(self, '_recognition_live_work', {})
         if work and hasattr(self,'recognition_live_status'):
             now=time.monotonic()
-            self.recognition_live_status.setText('\n'.join(
-                row['label']+(f' · 距最近有效结果 {int(max(0,now-row["at"]))} 秒' if row['at'] else ' · 尚无转写结果')
-                for row in work.values()))
+            rows=[]
+            for row in work.values():
+                message=recognition_event_text(row['kind'],row['payload'])
+                rows.append(tr('{message} · 距最近有效结果 {seconds} 秒',message=message,seconds=int(max(0,now-row['at'])))
+                    if row['at'] else tr('{message} · 尚无转写结果',message=message))
+            bind_text(self.recognition_live_status, join_text(rows, separator='\n'))
 
     def _handle_event(self, event):
-        if event.kind in {'asr_progress','asr_evidence_delta','asr_worker_progress','asr_wait'}:
+        active_job = getattr(self, '_active_job_id', '')
+        if active_job and str(getattr(event, 'job_id', '') or '') != active_job:
+            return
+        if event.kind=='asr_provider_snapshot' and event.payload.get('stage')=='group':
+            payload=event.payload
+            speaker=payload.get('speaker_source','single')
+            label=tr('实际断句模型：{provider} / {model} · 说话人区分：{state}', provider=payload.get('provider',''), model=payload.get('model',''), state=tr('已关闭') if speaker=='single' else tr('已开启：{speaker}', speaker=speaker))
+            self._append_feed('任务配置',label,BLUE)
+        elif event.kind=='speaker_progress':
+            payload=event.payload
+            state=payload.get('state')
+            label=recognition_event_text(event.kind,payload)
+            if not hasattr(self,'_recognition_live_work'):self._recognition_live_work={}
+            self._recognition_live_work['speaker']={'kind':event.kind,'payload':dict(payload),'at':time.monotonic()}
+            self._append_feed('说话人区分',label,BLUE)
+            if getattr(self,'_studio_recognition_context',None):self.studio_page.set_recognition_runtime_stage(label,'')
+            self._update_progress_clock()
+        elif event.kind in {'asr_progress','asr_evidence_delta','asr_worker_progress','asr_wait'}:
             payload=event.payload; backend=str(payload.get('backend','asr'))
-            if event.kind=='asr_wait':
-                label=str(payload.get('message') or 'API请求进行中，等待真实返回')
-            elif event.kind=='asr_evidence_delta':
-                rows=payload.get('rows') or []
-                text=' / '.join(str(row.get('text',''))[:100] for row in rows[-2:])
-                label=(f'FireRed 独立临时证据 {payload.get("completed_chunks",0)}/{payload.get("total_chunks",0)} 批'
-                    f' · 音频 {payload.get("processed_start",0):.1f}–{payload.get("processed_end",0):.1f} 秒 · {text}')
-            elif event.kind=='asr_progress':
-                ranges=payload.get('processed_ranges_ms') or []
-                position=f' · 最近音频 {ranges[-1][0]/1000:.1f}–{ranges[-1][1]/1000:.1f} 秒' if ranges else ''
-                label=f'API 返回 {payload.get("completed_batches",0)}/{payload.get("total_batches",0)} 批 · {payload.get("cue_count",0)} 条临时转写'+position
-            else:
-                label='FireRed · '+{'loading':'正在加载模型','loaded':'模型加载完成，等待推理结果',
-                    'model_dtype':'设备与精度已确认','concurrency_reduced':'已降低批次并发，重试当前批次'}.get(payload.get('worker_state'),'准备中')
+            label=recognition_event_text(event.kind,payload)
             if not hasattr(self,'_recognition_live_work'):self._recognition_live_work={}
             prior=self._recognition_live_work.get(backend,{})
-            self._recognition_live_work[backend]={'label':label,'at':time.monotonic() if event.kind in {'asr_progress','asr_evidence_delta'} else prior.get('at')}
+            activity_at = (time.monotonic() - max(0, float(payload.get('elapsed_seconds', 0)) - float(payload.get('last_activity_elapsed_seconds', 0)))
+                           if backend == 'moss' else time.monotonic() if event.kind in {'asr_progress','asr_evidence_delta'} else prior.get('at'))
+            self._recognition_live_work[backend]={'kind':event.kind,'payload':dict(payload),'at':activity_at}
+            if backend == 'moss':
+                self._progress_motion.stop()
+                if payload.get('phase') in {'completed', 'needs_review'}:
+                    self.progress_bar.setRange(0, 1000)
+                else:
+                    self.progress_bar.setRange(0, 0)
+                    self.progress_percent.setText('…')
+                bind_text(self.progress_stage, label)
+                if getattr(self, '_studio_recognition_context', None):
+                    self.studio_page.set_recognition_runtime_stage(label, '')
             self._update_progress_clock()
         elif event.kind in {'studio_project_saving', 'studio_project_saved'}:
             label = '正在保存工程' if event.kind=='studio_project_saving' else '工程已保存，准备载入 Studio'
@@ -8926,7 +9648,7 @@ class MainWindow(QWidget):
                 self.studio_page.apply_recognition_cue_delta(event.payload)
             cue_count = len(event.payload.get("cues", ()) or ())
             label = "最终字幕" if event.payload.get("state") == "final" else "临时转写（待校对）"
-            self._append_feed(label, f"已接收 {cue_count} 条", BLUE)
+            self._append_feed(label, tr('已接收 {count} 条', count=cue_count), BLUE)
         elif event.kind == "stage_started":
             self._stage_total = max(1, event.stage_total)
             self._current_media_index = max(1, event.media_index)
@@ -8936,7 +9658,7 @@ class MainWindow(QWidget):
                 "resource": event.resource,
                 "started": time.perf_counter(),
             }
-            self._append_feed("开始", f"{event.label} · {event.resource}", self.phase_cards[self._stage_group(event.stage_index)].accent)
+            self._append_feed("开始", join_text((tr(event.label),tr(event.resource))), self.phase_cards[self._stage_group(event.stage_index)].accent)
             if getattr(self, "_studio_recognition_context", None):
                 label = str(event.label or "")
                 if "音频" in label or "VAD" in label or "人声" in label:
@@ -8954,27 +9676,27 @@ class MainWindow(QWidget):
             if event.kind == 'stage_skipped':
                 if not hasattr(self, '_skipped_stages'):self._skipped_stages=set()
                 self._skipped_stages.add(event.stage_index)
-                self._append_feed('跳过', f'{event.label} · 本次配置不适用', BLUE)
+                self._append_feed('跳过', tr('{stage} · 本次配置不适用', stage=tr(event.label)), BLUE)
             else:
-                self._append_feed("完成", f"{event.label} · {event.elapsed_seconds:.1f} 秒", GREEN)
+                self._append_feed("完成", tr('{stage} · {seconds:.1f} 秒', stage=tr(event.label), seconds=event.elapsed_seconds), GREEN)
         elif event.kind in {"stage_failed", "media_failed"}:
             if event.stage_index:
                 self._active_stages.pop(event.stage_index, None)
                 self._failed_stages.add(event.stage_index)
-            self._append_feed("失败", f"{event.label or Path(event.media_path).name} · {event.error}", CORAL)
+            self._append_feed("失败", join_text((tr(event.label) if event.label else Path(event.media_path).name, tr(event.error))), CORAL)
         elif event.kind == "cache_hit":
             stage = event.payload.get("stage", "")
-            self._append_feed("缓存", f"复用 {stage}，跳过重复计算", BLUE)
+            self._append_feed("缓存", tr('复用 {stage}，跳过重复计算', stage=tr(stage)), BLUE)
         elif event.kind == "cloud_batches_parallel":
             self._append_feed(
                 "并行",
-                f"{event.payload.get('batches', 0)} 个云端批次，最多 {event.payload.get('workers', 1)} 路",
+                tr('{count} 个云端批次，最多 {workers} 路', count=event.payload.get('batches',0), workers=event.payload.get('workers',1)),
                 PURPLE,
             )
         elif event.kind == "cloud_batch_completed":
             self._append_feed(
                 "批次",
-                f"{event.payload.get('batch_index', 0)} / {event.payload.get('batch_total', 0)} 完成 · {event.elapsed_seconds:.1f} 秒",
+                tr('{done} / {total} 完成 · {seconds:.1f} 秒', done=event.payload.get('batch_index',0), total=event.payload.get('batch_total',0), seconds=event.elapsed_seconds),
                 BLUE,
             )
         elif event.kind == "final_text_conservation_recovery":
@@ -8984,7 +9706,7 @@ class MainWindow(QWidget):
                 GREEN,
             )
         elif event.kind == "media_completed":
-            self._append_feed("素材", f"已完成 {Path(event.media_path).name}", GREEN)
+            self._append_feed("素材", tr('已完成 {name}', name=Path(event.media_path).name), GREEN)
             if getattr(self, "_studio_recognition_context", None):
                 self.studio_page.finish_recognition_runtime(event.elapsed_seconds)
         self._refresh_progress_cards()
@@ -8992,10 +9714,12 @@ class MainWindow(QWidget):
     def _cancel_run(self):
         if not self.token:
             return
+        job_id = getattr(self, '_active_job_id', '')
+        self._cancelled_job_ids = getattr(self, '_cancelled_job_ids', set()) | {job_id}
         self.token.cancel()
         self.cancel_run_button.setEnabled(False)
-        self.progress_stage.setText("正在安全取消…")
-        self.progress_resource.setText("将在当前可安全停止的阶段边界退出")
+        bind_text(self.progress_stage, '正在安全取消…')
+        bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
         self._append_feed("取消", "已发出安全取消请求，正在等待当前阶段收尾", AMBER)
         # 四十三轮：Studio 后台识别的取消此前只写主页进度页控件——留在
         # Studio 的用户完全看不到反馈（"点了取消没反应"）。同步落到
@@ -9040,184 +9764,193 @@ class MainWindow(QWidget):
         dialog.open()
 
     def _recover_recognition_output(self):
-        report_path=getattr(self,'_last_recognition_report','')
+        report_path = getattr(self, '_last_recognition_report', '')
         if not report_path or not Path(report_path).is_file():
-            report_path,_=QFileDialog.getOpenFileName(self,'选择已有字幕任务报告','','任务报告 (*.json)')
-        if not report_path:return
+            report_path, _ = QFileDialog.getOpenFileName(self, tr('选择已有字幕任务报告'), '', '任务报告 (*.json)')
+        if not report_path:
+            return
         try:
             from .recognition_recovery import recover_report
-            path=recover_report(report_path)
-            self._last_studio_project=str(path)
-            self.open_studio_project(path,mode='edit',source='recognition_recovery')
+            from .recognition_outcome import RecognitionDeliveryWitness, normalize_recognition_outcome
+            from .studio_project import load_project
+            from .studio_edit_sequence import projected_cues
+            import hashlib
+            path = recover_report(report_path)
+            project = load_project(path)
+            raw = Path(report_path).read_bytes()
+            payload = json.loads(raw.decode('utf-8-sig'))
+            witness = RecognitionDeliveryWitness(report_path=str(report_path),
+                report_sha256=hashlib.sha256(raw).hexdigest(), report_started_at=str(payload.get('started_at') or ''),
+                project_path=str(path), project_sha256=hashlib.sha256(Path(path).read_bytes()).hexdigest(),
+                cue_count=len(projected_cues(project)), verified_saved_project=True)
+            tasks = getattr(self, '_completion_tasks', [])
+            index = self.result_task_selector.currentIndex()
+            if 0 <= index < len(tasks) and str(tasks[index][0].report_json_path) == str(report_path):
+                item = replace(tasks[index][0], project_path=str(path))
+                tasks[index] = (item, project)
+                evidence = self._completion_task_evidence[self._completion_task_key(item)]
+                evidence.update(outcome=normalize_recognition_outcome(payload, delivery_witness=witness),
+                    delivery_witness=witness, display_payload=payload, project_error='')
+                evidence['output_paths'] = list(dict.fromkeys([str(path), *evidence.get('output_paths', ())]))
+                evidence['path_lines'] = [tr('恢复工程') + '：' + str(path), *evidence.get('path_lines', ())]
+                evidence['path_entries'] = [('恢复工程', str(path)), *evidence.get('path_entries', ())]
+                self._select_completion_task(index)
+            self._last_studio_project = str(path)
+            self.open_studio_project(path, mode='edit', source='recognition_recovery')
         except Exception as exc:
-            QMessageBox.warning(self,'恢复未完成',str(exc)+'\n原工程及字幕输出保持不变。')
+            QMessageBox.warning(self, tr('恢复未完成'), tr('{value0}\n原工程及字幕输出保持不变。', value0=str(exc)))
 
     def _handle_result(self, result):
+        from .recognition_outcome import normalize_recognition_outcome, normalize_recognition_queue
+        from .studio_project import load_project
+        from .studio_edit_sequence import projected_cues
+        job_id = str(getattr(result, 'job_id', '') or '')
+        active = getattr(self, '_active_job_id', '')
+        if active and job_id != active:
+            return
+        committed = getattr(self, '_committed_job_ids', set())
+        if job_id and job_id in committed:
+            return
+        if job_id in getattr(self, '_cancelled_job_ids', set()) and result.successes:
+            self._committed_job_ids = committed | {job_id}
+            self._handle_unexpected_error('任务已取消，迟到的识别结果未自动载入；可从识别记录检查已保存输出。')
+            return
+        if job_id:
+            self._committed_job_ids = committed | {job_id}
         self._release_run_state()
         self._progress_timer.stop()
         self.result_exit_code = result.exit_code
-        self._recognition_terminal = ('failed' if result.failures else 'cancelled' if result.cancelled
-            else 'degraded_success' if any(item.status=='degraded_success' for item in result.results) else 'success')
         self._active_stages.clear()
-        if hasattr(self, '_progress_motion'):self._progress_motion.stop()
+        if hasattr(self, '_progress_motion'):
+            self._progress_motion.stop()
         self._refresh_progress_cards()
         self.workflow.set_active(3, finished=True)
-        success_count = len(result.successes)
-        failure_count = len(result.failures)
-        cancel_count = len(result.cancelled)
-        if failure_count:
-            color, icon_name, title = CORAL, "fa5s.exclamation-circle", "部分任务失败"
-        elif cancel_count:
-            color, icon_name, title = AMBER, "fa5s.stop-circle", "任务已取消"
-        else:
-            color, icon_name, title = GREEN, "fa5s.check-circle", (
-                '完成，有需复核项' if self._recognition_terminal=='degraded_success' else '字幕生成完成')
-        self.result_icon.setPixmap(_icon(icon_name, color).pixmap(QSize(72, 72)))
-        self.result_title.setText(title)
-        self.result_title.setProperty("i18nText",title)
-        self.result_summary.setProperty("i18nTemplate","成功 {success} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 总耗时 {elapsed} 秒")
-        self.result_summary.setProperty("i18nArguments",dict(success=success_count,failure=failure_count,cancel=cancel_count,elapsed=f"{result.elapsed_seconds:.1f}"))
-        self.result_summary.setText(
-            f"成功 {success_count} 个 · 失败 {failure_count} 个 · 取消 {cancel_count} 个 · 总耗时 {result.elapsed_seconds:.1f} 秒"
-        )
-        review_total = 0
-        high_risk = 0
-        cue_total = 0
-        polish_details={}
-        retry_partial_paths=set()
-        from .main_ui_helpers import polishing_completion_details
-        for media_result in result.results:
-            report_path = getattr(media_result, "report_json_path", "")
-            if not report_path:
-                continue
-            try:
-                report = json.loads(Path(report_path).read_text(encoding="utf-8"))
-            except (OSError, ValueError, TypeError):
-                continue
-            report_result = report.get("result", {}) if isinstance(report, dict) else {}
-            lines,retry=polishing_completion_details(report if isinstance(report,dict) else {})
-            polish_details[media_result.media_path]=lines
-            if retry:
-                retry_partial_paths.add(media_result.media_path)
-            cue_total += int(report_result.get("cue_count", 0) or 0)
-            counts = report.get("review_severity_counts", {}) if isinstance(report, dict) else {}
-            review_total += sum(int(counts.get(key, 0) or 0) for key in ("error", "warning", "review"))
-            high_risk += sum(int(counts.get(key, 0) or 0) for key in ("error", "warning"))
-        if cue_total and hasattr(self, "result_review_summary"):
-            suggested = min(cue_total, review_total)
-            confident = max(0, cue_total - suggested)
-            minutes = 0 if suggested == 0 else max(1, round(suggested * 0.15))
-            self.result_review_summary.setText(
-                f"共 {cue_total} 条字幕 · 高置信度 {confident} 条 · 建议检查 {suggested} 条 · 高风险 {high_risk} 条 · 预计人工审核约 {minutes} 分钟"
-            )
-            self.result_review_summary.setProperty("i18nTemplate","共 {total} 条字幕 · 建议检查 {review} 条 · 高风险 {risk} 条")
-            self.result_review_summary.setProperty("i18nArguments",dict(total=cue_total,review=suggested,risk=high_risk))
-        elif hasattr(self, "result_review_summary"):
-            self.result_review_summary.setProperty("i18nTemplate",None)
-            self.result_review_summary.setText("")
-        if retry_partial_paths and not failure_count and not cancel_count:
-            self.result_title.setText('字幕已生成，部分校对待完成')
-            self.result_title.setProperty("i18nText",'字幕已生成，部分校对待完成')
-            self.result_icon.setPixmap(_icon('fa5s.exclamation-circle',AMBER).pixmap(QSize(72,72)))
-        rows = []
-        self._last_studio_project = ""
-        self._last_recognition_report = next((item.report_json_path for item in result.results if item.report_json_path),'')
-        completion_theme = _active_theme_definition()
+        self._completion_tasks = []
+        self._completion_task_evidence = {}
+        self._completion_output_paths = []
+        self._last_studio_project = ''
+        self._last_recognition_report = ''
+        self._last_srt_dir = ''
+        self._last_failed_items = []
+        outcomes = []
+        self.result_task_selector.blockSignals(True)
+        self.result_task_selector.clear()
         for item in result.results:
-            status_spec = {
-                "success": ("完成", completion_theme.success, completion_theme.accent_soft),
-                "degraded_success": ("完成，有需复核项", completion_theme.warning, completion_theme.warning_soft),
-                "failed": ("失败", completion_theme.danger, completion_theme.danger_soft),
-                "cancelled": ("取消", completion_theme.warning, completion_theme.warning_soft),
-                "skipped": ("跳过", completion_theme.focus, completion_theme.selected),
-            }.get(item.status, (item.status, completion_theme.text_muted, completion_theme.panel))
-            status_text, status_color, background = status_spec
-            details = []
-            details.extend(html.escape(line) for line in polish_details.get(item.media_path,[]))
-            if item.srt_path:
-                details.append(f"字幕：{html.escape(item.srt_path)}")
-                self._last_srt_dir = str(Path(item.srt_path).parent)
-            if getattr(item, "project_path", "") and Path(item.project_path).is_file():
-                self._last_studio_project = item.project_path
-                details.append(f'工程（可重新载入）：{html.escape(item.project_path)}')
-            if item.report_text_path:
-                details.append(f"报告：{html.escape(item.report_text_path)}")
-            if item.error:
-                details.append(f"原因：{html.escape(item.error)}")
-            detail_html = "<br>".join(details) or "没有额外输出信息"
-            rows.append(
-                f'<div style="background:{background}; border-left:4px solid {status_color}; '
-                f'margin:4px 0 10px 0; padding:9px 11px; border-radius:7px;">'
-                f'<span style="color:{status_color}; font-weight:800;">{html.escape(status_text)}</span>'
-                f'<span style="font-weight:700; color:{completion_theme.text};">&nbsp;&nbsp;{html.escape(Path(item.media_path).name)}</span>'
-                f'<div style="color:{completion_theme.text_muted}; margin-top:5px; line-height:1.55;">{detail_html}</div>'
-                "</div>"
-            )
-        self.result_files.setHtml("".join(rows))
-        if hasattr(self, "result_task_selector"):
-            from .studio_project import load_project
-            self._completion_tasks = []
-            self.result_task_selector.blockSignals(True)
-            self.result_task_selector.clear()
-            for item in result.results:
-                project = None
-                if item.project_path and Path(item.project_path).is_file():
-                    try:
+            report = {}
+            if item.report_json_path:
+                try:
+                    report = json.loads(Path(item.report_json_path).read_text(encoding='utf-8-sig'))
+                except (OSError, ValueError, TypeError):
+                    pass
+            report = dict(report) if isinstance(report, dict) else {}
+            report.setdefault('status', item.status)
+            report_result = dict(report.get('result') or {})
+            project = None
+            project_error = ''
+            if item.project_path:
+                try:
+                    if job_id:
+                        from .recognition_result import verify_result_reference
+                        if str(getattr(item, 'job_id', '')) != job_id:
+                            raise ValueError('素材结果不属于当前识别任务。')
+                        project = verify_result_reference(getattr(item, 'result_ref_json', ''), project_path=item.project_path)
+                    else:
                         project = load_project(item.project_path)
-                    except (OSError, ValueError, TypeError):
-                        pass
-                self._completion_tasks.append((item, project))
-                self.result_task_selector.addItem(Path(item.media_path).name)
-            self.result_task_selector.blockSignals(False)
-            self._select_completion_task(0)
-            self.open_subtitle_result_button.setVisible(False)
-        set_log_html_keep_left(self.result_console, self.console_log.toHtml())
-        apply_ui_language(self, getattr(self,"_ui_language","zh"))
-        # Completion can also be exercised by guard-level tests that build a
-        # deliberately minimal MainWindow shell without the full page stack.
-        if hasattr(self, "history_page"):
+                except (OSError, ValueError, TypeError) as exc:
+                    project_error = str(exc)
+            elif item.status in {'success', 'degraded_success'}:
+                project_error = tr('本次任务没有保存可用的工程文件')
+            if project:
+                report_result.setdefault('cue_count', len(projected_cues(project)))
+            report_result.setdefault('elapsed_seconds', item.elapsed_seconds)
+            report['result'] = report_result
+            outcome = normalize_recognition_outcome(report)
+            outcomes.append(outcome)
+            details = list(outcome.localized_detail_lines(getattr(self, '_ui_language', 'zh')))
+            details.extend(outcome.problems + outcome.review_notes)
+            details.append(translate('当前文件耗时 {elapsed} 秒', getattr(self, '_ui_language', 'zh')).format(elapsed=f'{item.elapsed_seconds or outcome.elapsed_seconds:.3f}'))
+            output_paths = []
+            for label, target in (('工程', item.project_path), ('字幕', item.srt_path),
+                                  ('JSON 报告', item.report_json_path), ('报告', item.report_text_path)):
+                if target:
+                    output_paths.append(target)
+                    details.append(f'{label}：{target}')
+            if item.error:
+                details.append(str(item.error))
+            content = '<b>' + html.escape(outcome.status_label) + '</b><br>' + '<br>'.join(html.escape(line) for line in details)
+            self._completion_task_evidence[self._completion_task_key(item)] = dict(outcome=outcome,
+                project_error=project_error, review_count=outcome.review_issue_count, output_paths=output_paths, details_html=content, display_payload=report, path_entries=[(label, target) for label, target in (('工程', item.project_path), ('字幕', item.srt_path), ('JSON 报告', item.report_json_path), ('报告', item.report_text_path)) if target], path_lines=[f'{label}：{target}' for label, target in (('工程', item.project_path), ('字幕', item.srt_path), ('JSON 报告', item.report_json_path), ('报告', item.report_text_path)) if target])
+            self._completion_tasks.append((item, project))
+            self.result_task_selector.addItem(Path(item.media_path).name)
+            self.result_task_selector.setItemData(self.result_task_selector.count()-1, Path(item.media_path).name, Qt.ItemDataRole.ToolTipRole)
+            if outcome.polish_retryable or outcome.search_retryable or outcome.core_status == 'failed':
+                self._last_failed_items.append(item)
+        self.result_task_selector.blockSignals(False)
+        queue_outcome = normalize_recognition_queue(outcomes)
+        success_count = queue_outcome.completed_count + queue_outcome.partial_count
+        failure_count = queue_outcome.failed_count
+        cancel_count = queue_outcome.cancelled_count
+        review_total = queue_outcome.review_issue_count
+        self._recognition_terminal = ('failed' if queue_outcome.core_status == 'failed' else
+            'cancelled' if queue_outcome.core_status == 'cancelled' else
+            'unknown' if queue_outcome.core_status == 'unknown' else
+            'degraded_success' if queue_outcome.core_status == 'partial' or queue_outcome.review_task_count else 'success')
+        self._completion_batch_counts = dict(success=queue_outcome.completed_count, partial=queue_outcome.partial_count,
+            failure=queue_outcome.failed_count, cancel=queue_outcome.cancelled_count, skipped=queue_outcome.skipped_count,
+            unknown=queue_outcome.unknown_count, elapsed=f'{result.elapsed_seconds:.1f}')
+        self.result_files_toggle.setChecked(False)
+        self._select_completion_task(0)
+        if not outcomes:
+            bind_text(self.result_title, '任务状态待确认')
+            bind_text(self.result_summary, '')
+            self.result_exception_summary.hide()
+            self.result_review_summary.clear()
+        studio_context = getattr(self, '_studio_recognition_context', None)
+        self._prepare_completion_log()
+        apply_ui_language(self, getattr(self, '_ui_language', 'zh'))
+        if hasattr(self, 'history_page'):
             self.history_page.refresh()
-        studio_context = getattr(self, "_studio_recognition_context", None)
         if not studio_context:
             self._switch_page(2)
-        if hasattr(self, "result_details_toggle"):
-            self.result_details_toggle.setChecked(bool(failure_count or cancel_count or polish_details))
-        self._last_failed_items = [
-            item for item in result.results if item.status == "failed" or item.media_path in retry_partial_paths
-        ]
-        self.retry_failed_button.setText('重试未完成校对' if retry_partial_paths else '重试失败项')
-        self.retry_failed_button.setVisible(bool(self._last_failed_items))
         if hasattr(self, "open_studio_result_button"):
-            self.open_studio_result_button.setVisible(bool(self._last_studio_project))
+            self.open_studio_result_button.setVisible(True)
         if hasattr(self, "open_priority_review_button"):
-            self.open_priority_review_button.setVisible(bool(self._last_studio_project and review_total))
+            if not hasattr(self, 'result_task_selector'):
+                self.open_priority_review_button.setVisible(bool(self._last_studio_project and review_total))
         if not studio_context:
-            self._show_task_notification(*_completion_notification_spec(result))
+            self._show_task_notification(*_completion_notification_spec(result, outcomes))
         elif failure_count or cancel_count:
             self.studio_page.fail_recognition_runtime(
                 "任务已取消" if cancel_count and not failure_count else "识别失败，请检查模型与运行日志"
             )
             # 四十二轮：识别转后台后用户可能已离开 Studio 页——失败/取消也要
             # 任务通知，否则只剩藏在字幕列表里的芯片，用户无感知。
-            self._show_task_notification(*_completion_notification_spec(result))
+            self._show_task_notification(*_completion_notification_spec(result, outcomes))
         if studio_context and result.successes:
-            target = str(next((item.project_path for item in result.successes
-                if os.path.normcase(os.path.abspath(item.media_path)) == os.path.normcase(os.path.abspath(studio_context.get('media_path','')))),''))
+            delivered = next((item for item, loaded in self._completion_tasks if loaded is not None
+                and os.path.normcase(os.path.abspath(item.media_path)) == os.path.normcase(os.path.abspath(studio_context.get('media_path','')))), None)
+            target = str(delivered.project_path) if delivered else ''
             if target and any(
                 os.path.normcase(os.path.abspath(item.media_path))
                 == os.path.normcase(os.path.abspath(studio_context.get("media_path", "")))
                 for item in result.successes
             ):
-                QTimer.singleShot(0, lambda path=target: self._finish_studio_recognition(path))
+                reference = getattr(delivered, 'result_ref_json', '')
+                QTimer.singleShot(0, lambda path=target, ref=reference, owner=job_id:
+                    self._dispatch_recognition_job(owner, self._finish_studio_recognition, path, ref, allow_committed=True)
+                    if owner else self._finish_studio_recognition(path, ref))
             elif not target:
                 self.studio_page.fail_recognition_runtime('字幕输出已保存，工程交付未完成；请在结果页点击“恢复已有识别结果”')
                 self._switch_page(2)
 
     def _handle_unexpected_error(self, message: str):
+        active_job = getattr(self, '_active_job_id', '')
+        if active_job:
+            self._committed_job_ids = getattr(self, '_committed_job_ids', set()) | {active_job}
         self._release_run_state()
         self._progress_timer.stop()
         self.result_icon.setPixmap(_icon("fa5s.exclamation-circle", CORAL).pixmap(QSize(72, 72)))
-        self.result_title.setText("任务未能启动")
+        bind_text(self.result_title, '任务未能启动')
         self.result_title.setProperty("i18nText","任务未能启动")
         self.result_summary.setProperty("i18nTemplate",None)
         self.result_summary.setText(message)
@@ -9226,13 +9959,27 @@ class MainWindow(QWidget):
             f'<div style="background:{error_theme.danger_soft}; border-left:4px solid {error_theme.danger}; '
             f'padding:10px; border-radius:7px;"><b>启动失败</b><br>{html.escape(message)}</div>'
         )
-        set_log_html_keep_left(self.result_console, self.console_log.toHtml())
+        self._prepare_completion_log()
+        if hasattr(self, 'result_task_selector'):
+            self._completion_tasks = []
+            self.result_task_selector.clear()
+            self._select_completion_task(-1)
+            self.repolish_current_glossary_button.setEnabled(False)
+            self.open_priority_review_button.show()
+            self.open_priority_review_button.setEnabled(False)
+            self.retry_failed_button.hide()
+            self.result_exception_summary.setText(message)
+            self.result_exception_summary.show()
+            self.result_review_summary.setProperty('i18nTemplate', None)
+            self.result_review_summary.setProperty('i18nArguments', {})
+            bind_text(self.result_review_summary, '')
+            self._completion_output_paths = []
         if getattr(self, "_studio_recognition_context", None):
             self.studio_page.fail_recognition_runtime(message)
             return
         self._switch_page(2)
         if hasattr(self, "result_details_toggle"):
-            self.result_details_toggle.setChecked(True)
+            self.result_details_toggle.setChecked(False)
         apply_ui_language(self, getattr(self, "_ui_language", "zh"))
         self._show_task_notification(
             "字幕任务异常中止",
@@ -9298,12 +10045,15 @@ class MainWindow(QWidget):
         ):
             event.ignore()
             return
+        if not getattr(self, "_studio_close_finalizing", False) and not self._prepare_glossary_for_task():
+            event.ignore()
+            return
         worker_running = bool(self.worker and self.worker.isRunning())
         if worker_running:
             answer = QMessageBox.question(
                 self,
-                "任务仍在运行",
-                "要安全取消当前任务并关闭窗口吗？",
+                tr('任务仍在运行'),
+                tr('要安全取消当前任务并关闭窗口吗？'),
                 QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                 QMessageBox.StandardButton.No,
             )
@@ -9412,7 +10162,7 @@ class GlossaryPickerDialog(QWidget):
         hint.setWordWrap(True)
         layout.addWidget(hint)
         self.search = QLineEdit()
-        self.search.setPlaceholderText("搜索词库…")
+        bind_text(self.search, '搜索词库…', property='placeholderText')
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         layout.addWidget(self.search)
@@ -9492,6 +10242,9 @@ class GlossaryPickerDialog(QWidget):
 
     def _available_entries(self) -> list[tuple[str, str]]:
         """(display_name, identity) 可用词库：profiles + learned + history。"""
+        catalog = getattr(self.legacy, "glossary_catalog", None)
+        if callable(catalog):
+            return [(str(row["name"]), str(row["id"])) for row in catalog()]
         entries: dict[str, str] = {}
         profiles = getattr(self.legacy, "load_game_profiles", lambda: {})() or {}
         for name in profiles:
@@ -9679,7 +10432,8 @@ def run_desktop_app(
     from .application_settings import read_studio_preferences
     from .ui_motion import system_reduced_motion
 
-    motion_preference = read_studio_preferences().get("reduce_motion")
+    preferences = read_studio_preferences()
+    motion_preference = preferences.get("reduce_motion")
     app.setProperty(
         "reduceMotion",
         system_reduced_motion() if motion_preference is None else bool(motion_preference),
@@ -9708,35 +10462,26 @@ def run_desktop_app(
     app._instance_guard = instance_guard
     app.aboutToQuit.connect(instance_guard.release)
     media_paths = []
-    # 四十八轮（agy EXE 评审发现）：argv 里的 .2byteproj 工程此前被
-    # _supported_paths（只认媒体后缀）丢弃 → 传工程启动回退识别首页。
-    # 工程参数直接进 Studio 编辑态（与"最近工程卡片"同一条 open_studio_project 链）。
-    startup_project_path = ""
-    for raw_path in initial_paths or ():
-        candidate = Path(str(raw_path)).expanduser()
-        if candidate.is_file() and candidate.suffix.lower() in {".2byteasrproj", ".2byteproj"}:
-            startup_project_path = str(candidate.resolve())
-            break
-    if select_media and not initial_paths and not startup_project_path:
+    from .external_open import startup_destination
+    startup_page = startup_destination(initial_paths, preferences,
+        explicit_operation=bool(select_media))
+    if select_media and not initial_paths:
         media_paths = _select_media_paths()
         if not media_paths:
             instance_guard.release()
             return 0
     _startup_mark("SETTINGS_LOADED")
-    window = MainWindow([], legacy, pipeline, startup_self_test)
+    window = MainWindow([], legacy, pipeline, startup_self_test, startup_page=startup_page)
     from .desktop_intake import DesktopIntake
     window._desktop_intake = DesktopIntake(window)
     instance_guard.paths_received.connect(window._desktop_intake.receive_external)
-    QTimer.singleShot(0, instance_guard.enable_receiver)
-    if media_paths or (initial_paths and not startup_project_path):
-        QTimer.singleShot(0, lambda: window.import_media(media_paths or initial_paths))
-    if startup_project_path:
-        # 首帧后再开工程：窗口刚 show 时 splitter 尺寸未定，立即打开会把
-        # 时间线宿主压扁（EXE 实测 39px）。等布局稳定后走同一条编辑链。
-        QTimer.singleShot(
-            800,
-            lambda: window.open_studio_project(startup_project_path, mode="edit", source="argv"),
-        )
+    def accept_startup_requests():
+        # One queue owns cold arguments and messages received during startup.
+        # The first layout has settled before either starts loading a project.
+        if media_paths or initial_paths:
+            window._desktop_intake.submit(media_paths or initial_paths)
+        instance_guard.enable_receiver()
+    QTimer.singleShot(0, accept_startup_requests)
     _startup_mark("MAIN_WINDOW_CREATED")
 
     class _FirstPaintProbe(QObject):
@@ -9754,7 +10499,8 @@ def run_desktop_app(
     window.installEventFilter(paint_probe)
     window.show()
     _startup_mark("FIRST_SHOW")
-    _run_first_run_wizard(window)
+    if startup_page == "recognition":
+        _run_first_run_wizard(window)
     if os.environ.get("TWOBYTEASR_STARTUP_OPEN_STUDIO") == "1" or os.environ.get("TWOBYTEASR_STARTUP_RAISE") == "1":
         # Instrumented startup route: navigate to the Studio Project Library as
         # if the user clicked the workbench entry, keeping the audit on the
@@ -9920,8 +10666,8 @@ def _preview(screenshot_path: str, state: str = "settings") -> int:
         window.pages.setCurrentIndex(2)
         window.workflow.set_active(3, finished=True)
         window.result_icon.setPixmap(_icon("fa5s.check-circle", GREEN).pixmap(QSize(72, 72)))
-        window.result_title.setText("字幕生成完成")
-        window.result_summary.setText("成功 1 个 · 失败 0 个 · 取消 0 个 · 总耗时 168.4 秒")
+        bind_text(window.result_title, '字幕生成完成')
+        bind_text(window.result_summary, '成功 1 个 · 失败 0 个 · 取消 0 个 · 总耗时 168.4 秒')
         window.result_files.setHtml(
             f'<div style="background:#edf5e9; border-left:4px solid {GREEN}; '
             f'padding:10px; border-radius:7px;"><b style="color:{GREEN};">完成</b>'
@@ -9944,7 +10690,7 @@ def _preview(screenshot_path: str, state: str = "settings") -> int:
         window._open_model_workshop()
         if state == "workshop-api":
             window.workshop_page._set_role("api")
-            window.workshop_page._view_model("qwen_api")
+            window.workshop_page._view_model("qwen31_filetrans")
         elif state == "workshop-timeline":
             window.workshop_page._set_role("timeline")
             window.workshop_page._view_model("firered")

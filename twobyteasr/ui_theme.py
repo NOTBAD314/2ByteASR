@@ -284,7 +284,7 @@ THEMES = {
     ),
 }
 
-DEFAULT_THEME_KEY = "warm"
+DEFAULT_THEME_KEY = "grape"
 
 
 def hex_luminance(value: str) -> float:

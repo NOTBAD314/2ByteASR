@@ -12,9 +12,10 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 from datetime import datetime
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import qtawesome as qta
@@ -61,6 +62,10 @@ from twobyteasr.model_task_metadata import (
     ModelCopy, MODEL_COPY, COMPARISON_NOTE, SPEED_NOTE, SIZE_NOTE, task_for,
 )
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 GUI_PROFILE_ENABLED = os.environ.get("TWOBYTEASR_GUI_PROFILE") == "1"
 
@@ -78,7 +83,7 @@ def _play_download_result_sound(ok: bool) -> None:
 
 
 class _HiddenProcessBridge(QObject):
-    """Small QProcess-compatible bridge for hidden Windows console children."""
+    """QProcess-compatible child bridge; Mac preparation owns a process group."""
 
     readyReadStandardOutput = Signal()
     finished = Signal(int, object)
@@ -130,6 +135,7 @@ class _HiddenProcessBridge(QObject):
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 bufsize=0,
+                **({'start_new_session': True} if sys.platform == 'darwin' else {}),
             )
         except OSError:
             self._process = None
@@ -156,11 +162,25 @@ class _HiddenProcessBridge(QObject):
 
     def terminate(self) -> None:
         if self._process is not None and self._process.poll() is None:
-            self._process.terminate()
+            if sys.platform == 'darwin':
+                import signal
+                try:
+                    os.killpg(self._process.pid, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+            else:
+                self._process.terminate()
 
     def kill(self) -> None:
         if self._process is not None and self._process.poll() is None:
-            self._process.kill()
+            if sys.platform == 'darwin':
+                import signal
+                try:
+                    os.killpg(self._process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                self._process.kill()
 
     def waitForFinished(self, timeout_ms: int) -> bool:
         process = self._process
@@ -248,6 +268,7 @@ class WorkshopModel:
     icon_name: str = "fa5s.wave-square"
     icon_color: str = "#577d4d"
     icon_background: str = "#e4ebdd"
+    variants: tuple[str, ...] = ()
     # P1-10: explicit supported languages for badges (concise, user-facing)
     languages: tuple[str, ...] = ()  # e.g. ("中文",) or ("多语言", "中文", "English")
     # P1-11: soft "recommended for role" marker (subtle green border + small tag)
@@ -263,6 +284,26 @@ class WorkshopModel:
 
 
 MODELS = (
+    WorkshopModel('vibevoice','primary','VibeVoice-ASR-Streaming','VV',
+        '连续流式转写 · 原生说话人','本地 · 独立 VibeVoice Runtime','文件元数据',
+        '本机推理与质量按版本分别验证','1.5B / 7B 官方 Streaming 检查点；块级时间范围，字级时间需真实对齐。',(),
+        install_keys=('vibevoice_1_5b',),download_key='vibevoice_1_5b',asr_capabilities=('ASR_TEXT','DIARIZATION'),
+        adapter_bindings=(('primary','vibevoice_1_5b'),),variants=('vibevoice_1_5b','vibevoice_7b')),
+    WorkshopModel('diarizen','primary','DiariZen v2','DZ',
+        '独立说话人分析 · 研究/实验','本地 · 独立 DiariZen Runtime','文件元数据',
+        '权重 CC-BY-NC-4.0 · 默认关闭','完整音频滑窗分析及全局聚类；不识别文字、不分离人声。',(),
+        install_keys=('diarizen','diarizen_embedding'),download_key='diarizen',asr_capabilities=('DIARIZATION',),
+        model_type='diarization'),
+    WorkshopModel('spark_asr_v2','api','Spark-ASR-2.0','S2',
+        '讯飞原生 WSS · 中英听写 V2','在线 · AppID + APIKey + APISecret','不占本地空间',
+        '协议接入；真实服务验证待完成',
+        '单会话不超过 60 秒，长音频连续切块，动态修订替换。没有原生说话人能力；时间证据不足时由所选对齐模型补充。可保留已有字幕的说话人标签。',(),
+        api_preset='spark_asr_v2',asr_capabilities=('ASR_TEXT',),adapter_bindings=(('primary','api'),('review','api'))),
+    WorkshopModel('qwen31_filetrans','api','Qwen Audio 3.1｜长音频转写','QF',
+        '长文件异步 · 保存 task_id 后继续查询','在线 · 百炼 Key + 用户 OSS','不占本地空间',
+        '协议接入；真实服务验证待完成',
+        'qwen-audio-3.1-asr-flash-filetrans：单文件不超过 12 小时；原生分离按官方建议限 2 小时单声道。临时对象与签名链接由你的 OSS 提供，结果成功持久化后清理。超时不会自动重新付费提交。',(),
+        api_preset='qwen31_filetrans',asr_capabilities=('ASR_TEXT','TIMESTAMP','DIARIZATION'),adapter_bindings=(('primary','api'),('review','api'))),
     WorkshopModel(
         "moss",
         "primary",
@@ -366,13 +407,14 @@ MODELS = (
         "本地 · 独立 GLM Runtime",
         "预计下载 4.21 GiB",
         "1.5B 官方架构 · OpenASR 评测另列",
-        "GLM 的轻量语音识别模型。权重可独立下载；Transformers 5.x Adapter 通过 Windows 实测前不会加入当前识别方案。",
+        "GLM 的轻量语音识别模型。使用独立 Python 3.12 与 Transformers 5 运行库，支持本地中文、粤语与英文转写。",
         (("准确度", 95), ("多语言", 88), ("运行速度", 90)),
         (),
         ("glm_asr_nano",),
         "glm_asr_nano",
-        runtime_available=False,
-        runtime_roles=(),
+        runtime_available=True,
+        runtime_roles=('primary',),
+        adapter_bindings=(('primary','glm_asr_nano'),),
         logo_asset="zai.png",
         icon_name="fa5s.wave-square",
         icon_color="#ffffff",
@@ -389,13 +431,14 @@ MODELS = (
         "本地 · 独立 NVIDIA NeMo Runtime",
         "预计下载 4.77 GiB",
         "英语 OpenASR 榜单同表最佳（Mean WER 5.63% / RTFx 418）",
-        "FastConformer + Qwen 的英文语音模型。权重可独立下载；NeMo Adapter 通过 Windows 实测前不会加入当前识别方案。",
+        "FastConformer + Qwen 的英文语音模型。自动准备独立 NeMo 运行库、模型和 tokenizer，并通过真实样本任务验证；不支持中文。",
         (("英文准确度", 97), ("英文速度", 100), ("多语言", 12)),
         (),
-        ("canary_qwen",),
+        ("canary_qwen", "canary_qwen_tokenizer"),
         "canary_qwen",
-        runtime_available=False,
-        runtime_roles=(),
+        runtime_available=True,
+        runtime_roles=('primary',),
+        adapter_bindings=(('primary','canary_qwen'),),
         logo_asset="nvidia.png",
         icon_name="fa5s.microchip",
         icon_color="#ffffff",
@@ -409,10 +452,10 @@ MODELS = (
         "Omnilingual ASR LLM 7B",
         "Om",
         "1600+ 语言 · 高显存",
-        "本地 · 独立 omnilingual-asr Runtime",
+        "仅权重 · 原生 Windows 推理不支持",
         "预计下载 29.06 GiB",
         "超广语言覆盖 · 约 17 GiB BF16 显存",
-        "Meta 的 7.8B 多语言 ASR。权重可独立下载；fairseq2 Adapter 通过 Windows 实测前不会加入当前识别方案。",
+        "Meta 的 7.8B 多语言 ASR。权重可校验下载，但上游 fairseq2 不支持原生 Windows，因此当前 Windows 版不能加载或推理。下载完成不会加入识别方案。",
         (("语言覆盖", 100), ("参考准确度", 92), ("运行速度", 25)),
         (),
         ("omni_asr_llm_7b",),
@@ -425,45 +468,6 @@ MODELS = (
         icon_background="#596f7c",
         languages=("1600+ 语言",),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
-    ),
-    WorkshopModel(
-        "qwen_api",
-        "api",
-        "Qwen ASR API",
-        "API",
-        "无需下载 · 配置密钥后使用",
-        "在线 · 按量计费",
-        "不占本地空间",
-        "速度快 · 占用低",
-        "无需安装本地模型，适合希望快速开始的用户；需要联网、账户额度与自行配置 API Key。",
-        (("启动速度", 96), ("本地占用", 98), ("文字精度", 76)),
-        api_preset="dashscope",
-        logo_asset="qwen.png",
-        icon_name="fa5s.cloud",
-        icon_color="#ffffff",
-        icon_background="#59839a",
-        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
-        adapter_bindings=(("primary", "api"), ("review", "api")),
-    ),
-    WorkshopModel(
-        "qwen_audio_asr_flash",
-        "api",
-        "Qwen-Audio-3.0-ASR-Flash",
-        "QA",
-        "阿里云 DashScope · 免下载即用",
-        "在线 · 需阿里云 API Key",
-        "不占本地空间",
-        "新一代 Qwen-Audio 转写 · 中文强",
-        "阿里云 Qwen-Audio 3.0 ASR Flash 在线转写：免本地安装，配置 DashScope API Key 即可使用，适合中文游戏实况的快速转写与复核。",
-        (("启动速度", 96), ("本地占用", 98), ("中文精度", 88)),
-        api_preset="dashscope_qwen_audio",
-        logo_asset="qwen.png",
-        icon_name="fa5s.cloud",
-        icon_color="#ffffff",
-        icon_background="#59839a",
-        languages=("中文", "多语言"),
-        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
-        adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
     WorkshopModel(
         "groq_api",
@@ -506,44 +510,22 @@ MODELS = (
     WorkshopModel(
         # 三十七轮：OpenRouter JSON input_audio + timestamp_granularities(word)
         # 字级时间戳通道（三十八轮起是 OpenRouter 唯一通道，旧 multipart 已删）。
-        "mai_transcribe_2_word",
+        "mai_latest",
         "api",
-        "MAI-Transcribe-2",
+        "MAI 2.1｜待服务商验证",
         "MA",
-        "OpenRouter 字级时间戳 · 说话人分离",
+        "OpenRouter · 新版映射需验证",
         "在线 · 需 OpenRouter Key",
         "不占本地空间",
-        "字级时间戳 · 说话人分离",
-        "MAI-Transcribe-2 在线转写：请求片段和词时间戳及 Azure 说话人分离。说话人标签来自片段级判断，词标签继承所在片段；短应答和抢话仍需复核。每次请求的编号独立，跨请求身份需确认。也可选择完整 MOSS 时间轴提供说话人。",
-        (("启动速度", 95), ("时间戳精度", 98), ("通用性", 87)),
+        "模型与原生能力待当前服务商验证",
+        "MAI 2.1 的当前 OpenRouter 模型 ID 尚未获得服务商确认。旧 microsoft/mai-transcribe-2 不会冒充新版；请在配置中填写服务商确认的新版 ID。实际通道是否提供词时间戳、说话人和原样转写须逐项验证。",
+        (),
         api_preset="openrouter_word",
         logo_asset=None,
         icon_name="fa5b.microsoft",
         icon_color="#ffffff",
         icon_background="#0078d4",
         languages=("多语言",),
-        asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
-        adapter_bindings=(("primary", "api"), ("review", "api")),
-    ),
-    WorkshopModel(
-        # 四十轮：Qwen 录音文件识别（异步 filetrans）——整段上传用户 OSS
-        # 临时对象，预签名 HTTPS URL 提交；词级时间戳 + speaker_id。
-        "qwen_audio_filetrans",
-        "api",
-        "Qwen-Audio 3.0 Filetrans",
-        "QF",
-        "阿里云录音文件识别 · 字级时间戳 · 说话人分离",
-        "在线 · 需百炼 Key + 用户 OSS",
-        "不占本地空间",
-        "词级时间戳 · 说话人分离",
-        "Qwen-Audio-3.0-ASR-Flash-Filetrans：整段音频经你的 OSS 临时存储提交异步转写。单声道必须显式开启 diarization_enabled 才请求说话人分离；speaker_id 仅在本次请求内有效，缺失标签需确认。普通 Flash 的 channel_id 是音频通道，不代表说话人。结束后按设置清理临时对象。",
-        (("中文识别", 93), ("时间戳精度", 92), ("长音频", 97)),
-        api_preset="qwen_filetrans",
-        logo_asset=None,
-        icon_name="fa5s.cloud-upload-alt",
-        icon_color="#ffffff",
-        icon_background="#c46a2b",
-        languages=("中文", "English", "多语言"),
         asr_capabilities=("ASR_TEXT", "LANGUAGE_ID"),
         adapter_bindings=(("primary", "api"), ("review", "api")),
     ),
@@ -694,6 +676,7 @@ MODELS = (
 
 
 ROLE_CAPABILITY_REQUIREMENTS = {
+    'speaker': (('DIARIZATION',),),
     "primary": (("ASR_TEXT",),),
     "review": (("ASR_TEXT",),),
     "timeline": (("TIMESTAMP",), ("ALIGNMENT",)),
@@ -728,6 +711,7 @@ def _browser_groups(model: WorkshopModel) -> tuple[str, ...]:
     produced the "api" role (三十二轮用户实录）。
     """
 
+    if model.key=='diarizen':return ('primary',)
     if model.api_preset:
         return ("api",)
     return _model_roles(model)
@@ -739,7 +723,7 @@ def _api_combo_label(models: dict) -> tuple[str, bool]:
     from .ui import ASR_API_PRESETS
     from .llm_config import read_asr_api_key
 
-    provider = str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope")
+    provider = str(models.get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans")
     model_id = str(models.get("qwen_asr_api_model", "") or "")
     preset = ASR_API_PRESETS.get(provider, {})
     # 组合卡窄列：短服务商名 + 模型 id 最后一段（microsoft/mai-transcribe-2 →
@@ -766,6 +750,8 @@ def _stars(score: int) -> str:
 
 
 CANONICAL_MODEL_ORDER = (
+    'vibevoice','diarizen',
+    'spark_asr_v2','qwen31_filetrans',
     "moss",
     "firered",
     "qwen_local",
@@ -778,12 +764,9 @@ CANONICAL_MODEL_ORDER = (
     "whisper",
     "funasr_nano",
     "qwen_aligner",
-    "qwen_api",
-    "qwen_audio_asr_flash",
     "groq_api",
     "openai_api",
-    "mai_transcribe_2_word",
-    "qwen_audio_filetrans",
+    "mai_latest",
     "custom_asr_api",
 )
 
@@ -1098,7 +1081,7 @@ def model_task_badges(model: WorkshopModel) -> tuple[str, ...]:
     if languages:
         badges.append(str(languages))
     badges.append("在线 API" if model.api_preset else "本地")
-    return tuple(dict.fromkeys(badges))[:5]
+    return tuple(translate(text, current_language()) for text in dict.fromkeys(badges))[:5]
 
 
 def model_workflow(model: WorkshopModel) -> str:
@@ -1111,20 +1094,25 @@ def model_workflow(model: WorkshopModel) -> str:
         if "DIARIZATION" in model.asr_capabilities:
             operation = "转写 + 说话人分析"
             output += " + 说话人标签"
-    lines = [f"{task.input} → {operation} → {output}"]
+    lines = [f"{translate(task.input, current_language())} → {translate(operation, current_language())} → {translate(output, current_language())}"]
     lines.append("可独立转写" if task.standalone_asr else "不能独立转写")
     if copy.best_for:
-        lines.append(f"适合：{copy.best_for}")
+        lines.append(tr("适合：{use}", use=tr(copy.best_for)))
     if copy.workflow_note:
         lines.append(copy.workflow_note)
     if copy.limitations:
         lines.append(copy.limitations)
     if not model.runtime_available:
         lines.append("本软件当前适配尚未完成，暂不能用于识别。")
-    return "\n".join(lines)
+    return "\n".join(translate(line, current_language()) for line in lines)
 
 
 def _technical_profile(model: WorkshopModel) -> dict[str, str]:
+    if model.key in {"vibevoice", "diarizen"}:
+        from .optional_model_details import optional_model_technical_info
+        # The family technical page compares both versions. Browsing a version
+        # is not evidence that it is the configured ASR backend.
+        return optional_model_technical_info(model.key)
     if _get_eval_profile is not None:
         try:
             profile = _get_eval_profile(model.key, current_language())
@@ -1167,8 +1155,8 @@ def _reference_evidence(
 
     score = int(entry["score"])
     approx = bool(entry.get("approx"))
-    value = f"约 {score}" if approx else str(score)
-    note = f"{entry['label']} · {entry['reason']}"
+    value = tr("约 {score}", score=score) if approx else str(score)
+    note = f"{translate(entry['label'], language)} · {translate(entry['reason'], language)}"
     if suffix:
         note = f"{suffix} · {note}"
     tooltip = "\n".join((
@@ -1177,9 +1165,9 @@ def _reference_evidence(
         (translate("估算分（约）：依据间接证据的档位/校准推导，不是官方同台成绩。", language)
          if approx else translate("换算分：来自公开评测表的相对换算。", language)),
         f"{translate('比较场景', language)}: {scene_name}",
-        f"{translate('依据类型', language)}: {entry['label']}",
-        f"{translate('推导', language)}: {entry['reason']}",
-        entry["detail"],
+        f"{translate('依据类型', language)}: {translate(entry['label'], language)}",
+        f"{translate('推导', language)}: {translate(entry['reason'], language)}",
+        translate(entry["detail"], language),
         f"{translate('来源', language)}: {' ; '.join(entry['sources'])}",
         f"{translate('参考版本', language)}: {REFERENCE_INDEX_VERSION} · "
         + translate("核实 2026-09-18", language),
@@ -1258,13 +1246,14 @@ def _metric_evidence(
     if entry is not None and entry.get("unsupported"):
         return {
             "available": False,
+            "unsupported": True,
             "value": "不支持该语言",
             "note": f"{scene_name} · " + translate("不支持该场景语言", language)
-            + f"（{entry['reason']}）",
+            + f"（{translate(entry['reason'], language)}）",
             "score": None,
             "tooltip": "\n".join((
                 translate("该模型在当前场景明确不支持，不给参考分。", language),
-                entry["reason"],
+                translate(entry["reason"], language),
                 f"{translate('比较场景', language)}: {scene_name}",
             )),
             "caption": caption,
@@ -1289,10 +1278,10 @@ def _metric_evidence(
             f"{translate(caption, language)}：{score}/100",
             translate("同组相对指数：100 = 该基准组相对最佳，不是识别正确率百分比。", language),
             f"{translate('比较场景', language)}: {scene_name}",
-            f"{translate('基准组', language)}: {group.label if language == 'zh' else group.label_en}",
+            f"{translate('基准组', language)}: {translate(group.label, language)}",
             f"{translate('原始指标', language)}: {raw}（{translate('越低越好', language) if group.direction == 'lower' else translate('越高越好', language)}）",
-            f"{translate('评测口径', language)}: {group.protocol}",
-            f"{translate('来源', language)}: {group.source_name}",
+            f"{translate('评测口径', language)}: {translate(group.protocol, language)}",
+            f"{translate('来源', language)}: {translate(group.source_name, language)}",
             f"URL: {group.source_url}",
             f"{translate('核实日期', language)}: {group.verified} · {translate('公式', language)}: {result['formula']}",
         ))
@@ -1306,7 +1295,7 @@ def _metric_evidence(
             "group_id": group.group_id,
         }
     # 真缺失：写明具体缺口，不编分（不造 0/50/100）。
-    gap = _benchmark_reference_gap(model.key, kind)
+    gap = translate(_benchmark_reference_gap(model.key, kind), language)
     if kind == "speed":
         rtf_note = _official_rtf_note(model, language)
         parts = [gap or translate("暂无公开速度数据 · 待本机实测", language)]
@@ -1321,7 +1310,7 @@ def _metric_evidence(
             note += (
                 " · " + translate("另有同表数据", language)
                 + f" {secondary.metric} {secondary.entries[model.key]:g}{secondary.unit}"
-                + f"（{secondary.label}，{translate('见技术说明', language)}）"
+                + f"（{translate(secondary.label, language)}，{translate('见技术说明', language)}）"
             )
         value = translate("暂无可比数据", language)
     return {
@@ -1341,7 +1330,7 @@ def _metric_evidence(
 
 def _rating_word(value: int) -> str:
     table = _RATING_WORDS_EN if current_language() == "en" else _RATING_WORDS
-    return table.get(value, table[3])
+    return translate(table.get(value, table[3]), current_language())
 
 
 def model_is_online(model: WorkshopModel) -> bool:
@@ -1476,11 +1465,7 @@ class RatingBar(QWidget):
         self._word.setToolTip(value)
         self._note.setText(note)
         self.setAccessibleName(f"{translate(caption, current_language())}, {value}, {note}")
-        self.setToolTip(str(evidence.get("tooltip") or translate(
-            "仅展示可追溯官方证据；不同数据集、指标和硬件不换算成统一分数。",
-            current_language(),
-        )) + "\n" + translate(COMPARISON_NOTE, current_language())
-            + ("\n" + translate(SPEED_NOTE, current_language()) if caption == "速度指数" else ""))
+        bind_text(self, str(evidence.get('tooltip') or translate('仅展示可追溯官方证据；不同数据集、指标和硬件不换算成统一分数。', current_language())) + '\n' + translate(COMPARISON_NOTE, current_language()) + ('\n' + translate(SPEED_NOTE, current_language()) if caption == '速度指数' else ''), property='toolTip')
 
     def apply_compact(self, compact: bool):
         self._caption.setMinimumWidth(42 if compact else 48)
@@ -1566,78 +1551,20 @@ def installed_model_keys(root: Path) -> set[str]:
 
 
 def cleanup_orphan_download_temps(root: Path, active_download_keys: set[str] | None = None) -> int:
-    """P1-9: Background safe cleanup of orphan download temps.
-
-    - Never deletes anything belonging to keys currently being downloaded.
-    - Keeps resumable partials that have sidecar metadata (.download.json) or belong to known models.
-    - Only removes obvious orphans: zero-byte or very old stray .part / .tmp / .download.json
-      that do not map to any known model and have no resume metadata.
-    - Runs on a timer in the workshop; also called once at startup.
-    Returns number of files removed.
-    """
+    """Maintain receipted staging only when enabled, idle and past policy TTL."""
+    # Receipt/state and OS lock establish ownership. Legacy unknown files are
+    # inventoried for manual review, rather than guessed from a .part suffix.
+    from .runtime_paths import get_runtime_paths
+    from .model_download_cache import scan_download_transactions, cleanup_download_transaction
+    from .storage_service import StorageService
+    policy = StorageService().policy()
+    if not policy['enabled']: return 0
+    staging = get_runtime_paths().model_root / '.downloads'
     removed = 0
-    active = set(active_download_keys or set())
-    try:
-        lock = _load_lock(root)
-        known = set(lock.get("models", {}).keys())
-    except Exception:
-        known = set()
-
-    import time as _time
-    now = _time.time()
-    MAX_AGE = 24 * 3600  # keep fresh unknowns briefly; old pure orphans may go
-
-    roots = []
-    mdir = (root / "models").resolve()
-    if mdir.is_dir():
-        roots.append(mdir)
-    tdir = (root / "tmp").resolve()
-    if tdir.is_dir():
-        roots.append(tdir)
-
-    for base in roots:
-        for p in list(base.rglob("*")):
-            if not p.is_file():
-                continue
-            n = p.name.lower()
-            if not (n.endswith(".part") or ".part." in n or n.endswith(".tmp") or n.endswith(".download.json")):
-                continue
-            # Determine owning model key from path under models/
-            model_key = ""
-            try:
-                rel = p.relative_to(mdir)
-                if rel.parts:
-                    top = rel.parts[0]
-                    if top in known:
-                        model_key = top
-            except Exception:
-                pass
-
-            if model_key and model_key in active:
-                continue  # do not touch active download tree
-
-            # If it has resume sidecar metadata next to it, keep (explicit resumable)
-            has_meta = any(x.is_file() for x in p.parent.glob("*.download.json"))
-            if has_meta:
-                continue
-
-            # Known model partials are precious for later resume even if not active now
-            if model_key and model_key in known:
-                continue
-
-            # Orphan heuristics: zero size, or unknown + old
-            try:
-                size = p.stat().st_size
-                age = now - p.stat().st_mtime
-            except Exception:
-                size, age = 0, 0
-
-            if size == 0 or (not model_key and age > MAX_AGE):
-                try:
-                    p.unlink()
-                    removed += 1
-                except Exception:
-                    pass
+    for transaction in scan_download_transactions(staging):
+        result = cleanup_download_transaction(transaction, staging_root=staging,
+            active_keys=set(active_download_keys or ()), expired_only=True, resume_days=policy['resume_days'])
+        removed += len(result['removed'])
     return removed
 
 
@@ -1654,23 +1581,6 @@ def model_install_path(root: Path, download_key: str) -> Path | None:
     return record.installation_path if record.installation_path.is_dir() else None
 
 
-def move_model_to_trash(root: Path, download_key: str) -> Path:
-    """Recoverably uninstall one locked model without touching unrelated files."""
-    source = model_install_path(root, download_key)
-    if source is None or not source.exists():
-        raise RuntimeError("模型目录不存在或不在项目 models 目录内。")
-    trash_root = (root / "model_trash").resolve()
-    trash_root.mkdir(parents=True, exist_ok=True)
-    destination = trash_root / f"{download_key}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
-    shutil.move(str(source), str(destination))
-    manifest_path = root / "models" / ".twobyteasr-models.json"
-    try:
-        payload = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
-        payload.get("models", {}).pop(str(download_key), None)
-        manifest_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    except (OSError, ValueError, TypeError):
-        pass
-    return destination
 
 
 WORKSHOP_QSS = NAVIGATION_QSS + """
@@ -2386,6 +2296,7 @@ def build_workshop_qss(theme=None) -> str:
 class ModelCard(QFrame):
     selected = Signal(str)
     action_requested = Signal(str)
+    download_requested = Signal(str)
     uninstall_requested = Signal(str)
     api_configure_requested = Signal(str)
 
@@ -2439,6 +2350,8 @@ class ModelCard(QFrame):
             self.title_label.setToolTip(model.name)
         else:
             self.title_label = ElideLabel(model.name)
+        bind_text(self.title_label, model.name)
+        bind_text(self.title_label, model.name, property='toolTip')
         self.title_label.setObjectName("workshopModelTitle")
         title_row.addWidget(self.title_label, 1)
         self.recommendation_badge = None
@@ -2450,7 +2363,6 @@ class ModelCard(QFrame):
                 self.recommendation_badge, 0, Qt.AlignmentFlag.AlignVCenter
             )
         text.addLayout(title_row)
-
         summary_row = QHBoxLayout()
         summary_row.setContentsMargins(0, 0, 0, 0)
         summary_row.setSpacing(7)
@@ -2469,7 +2381,7 @@ class ModelCard(QFrame):
         size_row.setContentsMargins(0, 0, 0, 0)
         size_text = _install_size_label(model.size)
         self.size_label = PillLabel(size_text, "workshopSizeBadge")
-        self.size_label.setAccessibleName(f"体积 {size_text}")
+        bind_text(self.size_label, '体积 {size_text}', property='accessibleName', size_text=size_text)
         self.size_label.setToolTip(SIZE_NOTE)
         size_row.addWidget(self.size_label, 0, Qt.AlignmentFlag.AlignLeft)
         size_row.addStretch(1)
@@ -2546,9 +2458,14 @@ class ModelCard(QFrame):
         self.action.setMinimumWidth(82)
         self.action.clicked.connect(lambda: self.action_requested.emit(model.key))
         action_controls.addWidget(self.action)
+        self.download = bind_text(QPushButton(), "下载")
+        self.download.setObjectName("workshopAction")
+        self.download.clicked.connect(lambda: self.download_requested.emit(model.key))
+        self.download.setVisible(bool(model.variants))
+        action_controls.addWidget(self.download)
         self.uninstall = QPushButton("卸载")
         self.uninstall.setObjectName("workshopCardUninstall")
-        self.uninstall.setToolTip("把模型文件移入可恢复的 model_trash 目录")
+        bind_text(self.uninstall, '永久删除已确认归属的模型文件；再次使用需要下载', property='toolTip')
         self.uninstall.clicked.connect(lambda: self.uninstall_requested.emit(model.key))
         self.uninstall.hide()
         action_controls.addWidget(self.uninstall)
@@ -2556,7 +2473,7 @@ class ModelCard(QFrame):
         # 再次打开 key/模型/地址编辑窗（"使用"已不再弹窗）。
         self.configure = QPushButton("配置")
         self.configure.setObjectName("workshopCardUninstall")
-        self.configure.setToolTip("打开该服务的模型、地址与 API Key 配置窗口")
+        bind_text(self.configure, '打开该服务的模型、地址与 API Key 配置窗口', property='toolTip')
         self.configure.setCursor(Qt.CursorShape.PointingHandCursor)
         self.configure.clicked.connect(
             lambda: self.api_configure_requested.emit(model.api_preset or "")
@@ -2568,14 +2485,22 @@ class ModelCard(QFrame):
         action_box.addWidget(self.action_controls, 1)
         self._row.addWidget(self.action_host, 0)
         self._root.addWidget(self.metrics_host)
+        # Unavailable evidence never acquires a synthetic score. The shared
+        # card layout still owns the right-side controls for every model.
+        self.metrics_host.setVisible(any(
+            bool(_metric_evidence(model, kind).get("available"))
+            for kind in ("accuracy", "speed")
+        ))
+        self.info_host.setMinimumWidth(0)
+        self.info_host.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         available_width = self.width()
         ancestor = self.parentWidget()
         while ancestor is not None:
-            if ancestor.objectName() == "qt_scrollarea_viewport":
-                available_width = min(available_width, ancestor.width())
+            if isinstance(ancestor,QScrollArea):
+                available_width = min(available_width, ancestor.viewport().width())
                 break
             ancestor = ancestor.parentWidget()
         self._apply_compact_layout(available_width < 760)
@@ -2644,13 +2569,186 @@ class ModelCard(QFrame):
     ):
         # role 保留给卡片其它语义；评分随「比较场景 + 实际解析型号」变化。
         scope = model_metric_scene(self.model, scene or _DEFAULT_BENCHMARK_SCENE)
-        self.reference_index_label.setText("2ByteASR 参考指数 · " + _benchmark_scene_label(scope, current_language()))
+        bind_text(self.reference_index_label, '2ByteASR 参考指数 · {value0}', value0=_benchmark_scene_label(scope, current_language()))
         self.accuracy_bar.set_evidence(
             _metric_evidence(self.model, "accuracy", role, scene, api_model)
         )
         self.speed_bar.set_evidence(
             _metric_evidence(self.model, "speed", role, scene, api_model)
         )
+
+
+def _variant_label(key: str) -> str:
+    return "1.5B" if key == "vibevoice_1_5b" else "7B"
+
+
+def _optional_state_label(state: str, *, compact: bool = False) -> str:
+    return {
+        "selected": "使用中", "installed": "已就绪", "missing": "未安装",
+        "partial": "不完整", "runtime_missing": "待装环境",
+        "inference_pending": "待验证", "load_failed": "验证未通过",
+        "downloading": "下载中", "platform_unverified": "平台未验证",
+    }.get(state, state) if compact else {
+        "selected": "当前使用 · 已验证", "installed": "文件、环境与推理已验证",
+        "missing": "未安装", "partial": "权重不完整，保留已有文件",
+        "runtime_missing": "权重完整 · 独立环境未就绪",
+        "inference_pending": "权重与环境已准备 · 推理待验证",
+        "load_failed": "权重与环境已准备 · 加载或资源验证未通过",
+        "downloading": "正在下载或验证", "platform_unverified": "当前平台未验证",
+    }.get(state, state)
+
+
+def _optional_weights_complete(key: str, root: Path) -> bool:
+    """Check the pinned file sizes without downloading or reading large weights."""
+    from .optional_models import component, model_path
+    spec = component(key, root)
+    for dependency in (key, *spec.get("dependencies", ())):
+        check = component(dependency, root)
+        folder = model_path(dependency)
+        sizes = check["integrity_provenance"]["files"]
+        for name in check["required_files"]:
+            try:
+                path = folder / name
+                if not path.is_file() or path.stat().st_size != sizes[name]["size"]:
+                    return False
+            except OSError:
+                return False
+    return True
+
+
+from .main_ui_dialogs import SpringDialog, DialogSurface
+
+
+class ModelVersionDialog(SpringDialog):
+    """Action-local choice: radio changes never mutate Workshop or ASR settings."""
+
+    ENTRY_ANIMATED = False
+
+    def __init__(self, controller, *, intent: str, role: str | None = None):
+        super().__init__(controller)
+        self.controller = controller
+        self.intent = intent
+        self.role = role or controller.browser_role
+        self.requested_action = None
+        self.setObjectName("workshopVersionDialog")
+        self.setWindowTitle(tr("选择 VibeVoice 版本"))
+        self.resize(570, 500)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        surface = DialogSurface(self, title=tr("选择 VibeVoice 版本"), close_callback=self.reject)
+        surface.setStyleSheet(surface.styleSheet() + build_workshop_qss())
+        surface.body_layout.setContentsMargins(18, 12, 18, 12)
+        surface.body_layout.setSpacing(10)
+        layout.addWidget(surface)
+        note = bind_text(QLabel(), "下载只准备所选版本；使用前需完成文件、环境与推理验证。\n独立 Python 3.12 Runtime · CUDA/BF16；激活与 KV cache 显存另计。")
+        note.setWordWrap(True)
+        surface.body_layout.addWidget(note)
+        model = controller._cards["vibevoice"].model
+        actual = str(controller.runtime_settings.get("models", {}).get("primary_asr_backend", ""))
+        self.variant = actual if actual in model.variants else model.download_key
+        self.choices = {}
+        self.states = {}
+        self.complete = {}
+        group = QButtonGroup(self)
+        from .optional_models import component, model_path
+        from .optional_model_details import optional_model_technical_info
+        for variant in model.variants:
+            variant_model = replace(model, download_key=variant, install_keys=(variant,),
+                                    adapter_bindings=(("primary", variant),))
+            state = controller._model_state(variant_model, self.role)
+            self.states[variant] = state
+            self.complete[variant] = _optional_weights_complete(variant, controller.root)
+            spec = component(variant, controller.root)
+            option = QFrame()
+            option.setObjectName("workshopModelCard")
+            box = QVBoxLayout(option)
+            box.setContentsMargins(12, 9, 12, 9)
+            box.setSpacing(4)
+            radio = QRadioButton(f"{_variant_label(variant)} · {spec['expected_bytes'] / 1024**3:.2f} GiB")
+            radio.setObjectName("workshopVersionChoice")
+            radio.setProperty("variant", variant)
+            group.addButton(radio)
+            self.choices[variant] = radio
+            box.addWidget(radio)
+            status = QLabel(tr(_optional_state_label(state)))
+            status.setObjectName("workshopMuted")
+            status.setWordWrap(True)
+            box.addWidget(status)
+            profile = optional_model_technical_info("vibevoice", variant)
+            entries = profile.get("variants") or {}
+            entry = entries.get(variant, {}) if isinstance(entries, dict) else next(
+                (item for item in entries if item.get("key") == variant or item.get("variant") == variant), {})
+            conditions = entry.get("conditions") or profile.get("resources") or ""
+            if isinstance(conditions, (list, tuple)):
+                conditions = "；".join(str(item) for item in conditions)
+            condition = bind_text(QLabel(), str(entry.get("conditions_short") or conditions))
+            condition.setToolTip(str(conditions))
+            condition.setObjectName("workshopTiny")
+            condition.setWordWrap(True)
+            if conditions:
+                box.addWidget(condition)
+            installed_path = model_path(variant)
+            path = QLabel(tr("目录：{name}", name=installed_path.name))
+            path.setToolTip(str(installed_path))
+            path.setAccessibleName(str(installed_path))
+            path.setObjectName("workshopTiny")
+            path.setWordWrap(True)
+            path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            box.addWidget(path)
+            radio.toggled.connect(lambda checked, key=variant: self._choose(key) if checked else None)
+            surface.body_layout.addWidget(option)
+        self.action_note = QLabel()
+        self.action_note.setObjectName("workshopVersionNotice")
+        self.action_note.setWordWrap(True)
+        surface.body_layout.addWidget(self.action_note)
+        self.cancel = bind_text(QPushButton(), "取消")
+        self.cancel.setObjectName("workshopVersionCancel")
+        self.cancel.clicked.connect(self.reject)
+        self.download = bind_text(QPushButton(), "下载所选版本")
+        self.download.setObjectName("workshopVersionDownload")
+        self.download.clicked.connect(lambda: self._accept_action("download"))
+        self.use = bind_text(QPushButton(), "使用所选版本")
+        self.use.setObjectName("workshopVersionUse")
+        self.use.clicked.connect(lambda: self._accept_action(self.use.property("action")))
+        surface.footer_layout.addWidget(self.cancel)
+        surface.footer_layout.addStretch(1)
+        surface.footer_layout.addWidget(self.download)
+        surface.footer_layout.addWidget(self.use)
+        from .design.presentation import button_role
+        button_role(self.download, "primary" if intent == "download" else "secondary")
+        button_role(self.use, "primary" if intent == "use" else "secondary")
+        self.choices[self.variant].setChecked(True)
+        self._choose(self.variant)
+
+    def _choose(self, variant):
+        self.variant = variant
+        state = self.states[variant]
+        busy = state == "downloading" or "vibevoice" in self.controller._removing
+        self.download.setEnabled(not self.complete[variant] and not busy)
+        self.use.setProperty("action", "use")
+        self.use.setText(tr("使用所选版本"))
+        self.use.setEnabled(state in {"installed", "selected"} and not busy)
+        notice = "权重下载量不包含独立运行环境；两个版本分别保存、验证和卸载。"
+        if state in {"missing", "partial"}:
+            notice = "请先下载所选版本，完成独立环境和推理验证后再使用。"
+        elif state == "runtime_missing":
+            self.use.setText(tr("安装独立环境"))
+            self.use.setProperty("action", "runtime")
+            self.use.setEnabled(not busy)
+            notice = "权重已完整，无需重复下载；先准备此版本的独立环境。"
+        elif state in {"inference_pending", "load_failed"}:
+            self.use.setText(tr("选择样本验证"))
+            self.use.setProperty("action", "verify")
+            self.use.setEnabled(not busy)
+            notice = "验证只针对所选版本；资源不足不会切换其他版本或自动重试。"
+        self.action_note.setText(tr(notice))
+
+    def _accept_action(self, action):
+        button = self.download if action == "download" else self.use
+        if not button.isEnabled():
+            return
+        self.requested_action = str(action)
+        self.accept()
 
 
 class _DownloadTitleBar(QFrame):
@@ -2670,8 +2768,8 @@ class _DownloadTitleBar(QFrame):
         close.setObjectName("modelDownloadChromeClose")
         close.setIcon(qta.icon("fa5s.times", color="#9b5c4f"))
         close.setIconSize(QSize(14, 14))
-        close.setToolTip("关闭")
-        close.setAccessibleName("关闭下载窗口")
+        bind_text(close, '关闭', property='toolTip')
+        bind_text(close, '关闭下载窗口', property='accessibleName')
         close.clicked.connect(dialog._hide_without_stopping)
         row.addWidget(close)
 
@@ -2726,15 +2824,12 @@ class ModelDownloadDialog(QDialog):
         self._paused = False
         self._finished_ok = False
         self._result_sound_played = False
-        self.process = _HiddenProcessBridge(self) if os.name == "nt" else QProcess(self)
+        self._phase = 'preparing'
+        self.process = _HiddenProcessBridge(self) if os.name == "nt" or sys.platform == 'darwin' else QProcess(self)
         self.process.setProcessChannelMode(QProcess.ProcessChannelMode.MergedChannels)
         self.process.readyReadStandardOutput.connect(self._read_output)
         self.process.finished.connect(self._finished_v2)
-        self.setWindowTitle(
-            f"Download {self.display_name} - 2ByteASR"
-            if language == "en"
-            else f"下载 {self.display_name} - 2ByteASR"
-        )
+        (bind_text(self, f'Download {self.display_name} - 2ByteASR', property='windowTitle') if language == 'en' else bind_text(self, '下载 {value0} - 2ByteASR', property='windowTitle', value0=self.display_name))
         self.setObjectName("modelDownloadDialog")
         self.setWindowFlags(Qt.WindowType.Dialog | Qt.WindowType.FramelessWindowHint)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
@@ -2743,7 +2838,9 @@ class ModelDownloadDialog(QDialog):
         # We allow closing the window without stopping the task.
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose, False)
         self.resize(760, 520)
-        self.setMinimumSize(640, 420)
+        self.setMinimumSize(420, 280)
+        from .window_constraints import install_window_bounds
+        install_window_bounds(self, within_parent=True)
         self.setStyleSheet(build_workshop_qss())
 
         shell = QVBoxLayout(self)
@@ -2764,6 +2861,13 @@ class ModelDownloadDialog(QDialog):
         title.setObjectName("workshopDetailTitle")
         layout.addWidget(title)
         note = QLabel("窗口会一直保留；可断点续传，不需要重新安装 2ByteASR。")
+        if sys.platform == 'darwin':
+            from .platform_macos import macos_copy
+            note.setText(macos_copy(
+                '当前使用 SenseVoice CPU：模型 MPS 适配尚未验证。首次准备自动联网；取消后已校验资源保持。',
+                'SenseVoice uses CPU: model support for MPS is not verified. Initial preparation connects automatically; verified resources remain after cancellation.',
+                'SenseVoice は CPU を使用します。モデルの MPS 対応は未検証です。初回は自動で接続し、中止後も検証済みリソースは保持します。'))
+            note.setWordWrap(True)
         note.setObjectName("workshopMuted")
         layout.addWidget(note)
         source_row = QHBoxLayout()
@@ -2791,7 +2895,20 @@ class ModelDownloadDialog(QDialog):
         self.log = QPlainTextEdit()
         self.log.setObjectName("workshopDownloadLog")
         self.log.setReadOnly(True)
+        self.log.setMinimumHeight(0)
+        self.log_toggle = QPushButton('查看原始日志')
+        self.log_toggle.setCheckable(True)
+        self.log_toggle.toggled.connect(self.log.setVisible)
+        layout.addWidget(self.log_toggle, 0, Qt.AlignmentFlag.AlignLeft)
         layout.addWidget(self.log, 1)
+        self.log.hide()
+        self.activity_status = QLabel('尚未启动')
+        self.activity_status.setWordWrap(True)
+        layout.addWidget(self.activity_status)
+        self._last_log_at = 0.0
+        self._activity_timer = QTimer(self)
+        self._activity_timer.timeout.connect(self._refresh_activity_clock)
+        self._activity_timer.start(1000)
         # Structured runtime state for real progress (P0-5 / P0-6)
         self._current_file = ""
         self._files_seen: list[str] = []
@@ -2806,6 +2923,8 @@ class ModelDownloadDialog(QDialog):
         actions = QHBoxLayout()
         actions.addStretch(1)
         self.start_button = QPushButton("开始下载")
+        if sys.platform == 'darwin' and self.download_keys == ('sensevoice',):
+            self.start_button.setProperty('platformPrepare', 'sensevoice-cpu')
         self.start_button.setObjectName("workshopPrimary")
         self.start_button.clicked.connect(self.start)
         actions.addWidget(self.start_button)
@@ -2823,29 +2942,61 @@ class ModelDownloadDialog(QDialog):
         layout.addLayout(actions)
         apply_ui_language(self, language)
 
+
     def start(self):
         if self._finished_ok:
             self.close()
             return
         if self.process.state() != QProcess.ProcessState.NotRunning:
             return
+        from .runtime_paths import get_runtime_paths, model_folder_name
+        from .model_associations import is_model_detached
+        paths = get_runtime_paths()
+        lock = _load_lock(self.root)
+        detached = [key for key in self.download_keys if is_model_detached(
+            paths.model_root / model_folder_name(str((lock.get('models', {}).get(key) or {}).get('path', key))))]
+        if detached:
+            self._finish_with_error(tr('模型外部目录已解除关联。请在模型存储管理中选择受管存储位置，或重新关联原目录后再下载；不会覆盖已解除关联的外部文件。'))
+            return
+        if sys.platform == 'darwin':
+            if self.download_keys != ('sensevoice',):
+                from .platform_macos import macos_copy
+                self._finish_with_error(macos_copy(
+                    '本次 macOS 实验仅支持 SenseVoice CPU；其他本地模型尚未完成原生适配。',
+                    'This macOS experiment supports SenseVoice CPU. Other local models are not yet adapted.',
+                    '今回の macOS 実験版は SenseVoice CPU のみ対応しています。他のローカルモデルは未対応です。'))
+                return
+        elif os.name != "nt":
+            self.log.appendPlainText(
+                "The automatic model workshop installer requires Windows. "
+                "For the macOS experiment use scripts/macos_prepare_runtime.py "
+                "and scripts/macos_prepare_model.py for SenseVoice CPU. "
+                "No Windows installer was started."
+            )
+            return
         self._finished_ok = False
+        import time
+        self._started_at = time.monotonic()
+        self._last_log_at = 0.0
+        self._phase = 'preparing'
+        self._output_buffer = ''
+        self._files_seen.clear()
+        self._current_file = ''
         self._paused = False
         self._result_sound_played = False
         self.progress.setRange(0, 0)
         language = current_language()
-        self.progress_status.setText(
-            translate("正在准备下载来源…", language)
-        )
+        bind_text(self.progress_status, translate('正在准备下载来源…', language))
         self.start_button.show()
         self.source_combo.setEnabled(False)
         self.start_button.setEnabled(False)
-        self.start_button.setText(translate("正在下载…", language))
-        self.close_button.setText(
-            translate("关闭窗口（后台继续）", language)
-        )
+        bind_text(self.start_button, translate('正在下载…', language))
+        bind_text(self.close_button, translate('关闭窗口（后台继续）', language))
         self.pause_button.setVisible(True)
-        self.pause_button.setText(translate("暂停下载", language))
+        bind_text(self.pause_button, translate('暂停下载', language))
+        if sys.platform == 'darwin':
+            self._start_macos_cpu()
+            return
         script = self.root / "scripts" / "download_models.ps1"
         powershell = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe"
         program = str(powershell if powershell.is_file() else "powershell.exe")
@@ -2861,6 +3012,11 @@ class ModelDownloadDialog(QDialog):
             "-Source",
             str(self.source_combo.currentData() or "AUTO"),
         ]
+        if self.download_keys[0] in {'diarizen','vibevoice_1_5b','vibevoice_7b'}:
+            arguments=['-NoProfile','-ExecutionPolicy','Bypass','-File',str(self.root/'scripts/setup_managed_backend.ps1'),
+                '-ModelKey',self.download_keys[0],'-OptionalModelKey',self.download_keys[0],'-Source',str(self.source_combo.currentData() or 'AUTO')]
+            sample=getattr(self,'verification_sample','')
+            if sample:arguments+=['-Sample',sample]
         self.log.appendPlainText(
             f"[模型工坊] 开始准备 {self.display_name}：{'、'.join(self.download_keys)}\n"
         )
@@ -2879,9 +3035,39 @@ class ModelDownloadDialog(QDialog):
         if not self.process.waitForStarted(5000):
             self._finish_with_error("无法启动模型下载器。请运行“配置或修复 2ByteASR”后重试。")
 
+    def _start_macos_cpu(self):
+        from twobyteasr.runtime_paths import get_runtime_paths, user_data_root
+        from twobyteasr.processes import sanitized_child_environment
+        arguments = ['--macos-prepare-cpu', '--root', str(self.root), '--models',
+                     str(get_runtime_paths().model_root), '--source', str(self.source_combo.currentData() or 'AUTO')]
+        if getattr(sys, 'frozen', False):
+            program = sys.executable
+        else:
+            program = sys.executable
+            arguments.insert(0, str(self.root / 'scripts/macos_launch.py'))
+        environment = QProcessEnvironment()
+        for key, value in sanitized_child_environment().items():
+            environment.insert(key, value)
+        environment.insert('PYTHONUTF8', '1')
+        environment.insert('PYTHONIOENCODING', 'utf-8')
+        environment.insert('_PYI_RESET_ENVIRONMENT', '1')
+        self.process.setProcessEnvironment(environment)
+        user_data_root().mkdir(parents=True, exist_ok=True)
+        self.process.setWorkingDirectory(str(user_data_root()))
+        from .platform_macos import macos_copy
+        self.log.appendPlainText(macos_copy(
+            '[模型工坊] 准备私有原生 CPU 运行库并校验 SenseVoice；首次使用需要联网。',
+            '[Model Workshop] Preparing a private native CPU runtime and verifying SenseVoice. Initial preparation requires Internet access.',
+            '[モデル工房] 専用 CPU 実行環境と SenseVoice を準備・検証します。初回はインターネット接続が必要です。'))
+        self.process.start(program, arguments)
+        if not self.process.waitForStarted(5000):
+            self._finish_with_error('无法启动 Mac 原生准备进程；已有运行库和模型文件保持。')
+
     def _read_output(self):
         raw = bytes(self.process.readAllStandardOutput())
         if raw:
+            import time
+            self._last_log_at = time.monotonic()
             decoded = raw.decode("utf-8", errors="replace")
             self._output_buffer += decoded
             lines = self._output_buffer.split("\n")
@@ -2898,6 +3084,16 @@ class ModelDownloadDialog(QDialog):
             from .ui import keep_log_view_at_left
 
             keep_log_view_at_left(self.log)
+
+    def _refresh_activity_clock(self):
+        if not self._started_at:
+            return
+        import time
+        now = time.monotonic()
+        active = self.process.state() != QProcess.ProcessState.NotRunning
+        age = f'{int(now-self._last_log_at)} 秒前' if self._last_log_at else '尚无日志'
+        state = '任务进程存活' if active else '任务进程已结束'
+        bind_text(self.activity_status, '{state} · 已用 {value1} 秒 · 最后日志：{age}', state=state, value1=int(now - self._started_at), age=age)
 
     def _handle_progress_line(self, line: str):
         # Structured file marker emitted by downloaders: reveals the real filename immediately
@@ -2945,29 +3141,15 @@ class ModelDownloadDialog(QDialog):
             if language == "en":
                 host_bit = f" ({host})" if host else ""
             if status == "selected":
-                self.progress_status.setText(
-                    f"Selected {label}{host_bit}"
-                    if language == "en"
-                    else f"已选用 {label}{host_bit}"
-                )
+                (bind_text(self.progress_status, f'Selected {label}{host_bit}') if language == 'en' else bind_text(self.progress_status, '已选用 {value0}{value1}', value0=label, value1=host_bit))
+            elif status == 'skipped':
+                bind_text(self.progress_status, '跳过 {label}：{value1}', label=label, value1=payload.get('detail', tr('版本不匹配')))
             elif status == "unavailable":
-                self.progress_status.setText(
-                    f"{label}{host_bit} does not host this file"
-                    if language == "en"
-                    else f"{label}{host_bit} 没有该文件"
-                )
+                (bind_text(self.progress_status, f'{label}{host_bit} does not host this file') if language == 'en' else bind_text(self.progress_status, '{value0}{value1} 没有该文件', value0=label, value1=host_bit))
             elif attempt and total and int(total) > 1:
-                self.progress_status.setText(
-                    f"Automatic fallback {attempt}/{total}: trying {label}{host_bit}"
-                    if language == "en"
-                    else f"自动回退 {attempt}/{total}：正在尝试 {label}{host_bit}"
-                )
+                (bind_text(self.progress_status, f'Automatic fallback {attempt}/{total}: trying {label}{host_bit}') if language == 'en' else bind_text(self.progress_status, '自动回退 {value0}/{value1}：正在尝试 {value2}{value3}', value0=attempt, value1=total, value2=label, value3=host_bit))
             else:
-                self.progress_status.setText(
-                    f"Downloading from {label}{host_bit}"
-                    if language == "en"
-                    else f"正在从 {label}{host_bit} 下载"
-                )
+                (bind_text(self.progress_status, f'Downloading from {label}{host_bit}') if language == 'en' else bind_text(self.progress_status, '正在从 {value0}{value1} 下载', value0=label, value1=host_bit))
             return
         phase_marker = "[2BYTEASR_PHASE] "
         if line.startswith(phase_marker):
@@ -2976,39 +3158,54 @@ class ModelDownloadDialog(QDialog):
             except json.JSONDecodeError:
                 return
             phase = str(payload.get("phase") or "")
+            self._phase = phase
             label = {
+                "tools_preparing": "正在准备应用私有工具…",
                 "preparing": "正在准备…",
                 "weights_downloading": "正在下载模型权重…",
                 "weights_ready": "权重已就绪，正在检查 Runtime 与 Adapter…",
                 "runtime_installing": "Runtime 安装中…",
+                "interpreter_preparing": "正在准备应用私有 Python…",
+                "dependencies_installing": "正在安装所选模型的独立依赖…",
+                "model_loading": "权重已校验，正在实际加载模型…",
+                "files_verifying": "正在校验必需文件与锁定版本…",
+                "model_forward": "正在验证设备张量运算与模型前向…",
+                "inference_verifying": "正在运行本地人声样本验证…",
                 "runtime_ready": "Runtime 已就绪，正在验证 Adapter…",
                 "adapter_verifying": "Adapter 验证中…",
                 "ready": "模型已安装 · 可使用",
+                "downloading": "正在下载模型权重…",
+                "environment": "正在安装所选模型的独立依赖…",
+                "loading": "权重已校验，正在实际加载模型…",
+                "completed": "模型已安装 · 可使用" if payload.get('inference_success') else "权重完整 · 推理待验证",
             }.get(phase)
             if label:
                 self.progress_status.setText(label)
+            if phase in {'environment','loading'}:self.progress.setRange(0,0)
+            if phase=='completed' and payload.get('inference_success'):self._phase='ready'
+            if payload.get('file'):
+                done, total = int(payload.get('downloaded', 0)), int(payload.get('total', 0))
+                speed = float(payload.get('bytes_per_second', 0)) / (1024**2)
+                self.progress_status.setText(f"{payload['file']} · {done/(1024**2):.1f}/{total/(1024**2):.1f} MiB · {speed:.1f} MiB/s")
+                if total:
+                    self.progress.setRange(0, 100)
+                    self.progress.setValue(min(99, int(done * 100 / total)))
             return
         marker = "[2BYTEASR_PROGRESS] "
         if not line.startswith(marker):
             language = current_language()
             if line.startswith("[回退]") or line.startswith("[自动]"):
-                self.progress_status.setText(
-                    "Trying download sources in order..."
-                    if language == "en"
-                    else line.lstrip("[回退]").lstrip("[自动]").strip()
-                    or "正在按顺序尝试下载源…"
-                )
+                (bind_text(self.progress_status, 'Trying download sources in order...') if language == 'en' else bind_text(self.progress_status, line.lstrip('[回退]').lstrip('[自动]').strip() or '正在按顺序尝试下载源…'))
             elif line.startswith("[下载]"):
                 self.progress_status.setText(
                     "Downloading..." if language == "en" else line
                 )
             elif "SHA-256" in line or "校验" in line:
-                self.progress_status.setText(
-                    translate("正在校验模型文件完整性…", language)
-                )
+                bind_text(self.progress_status, translate('正在校验模型文件完整性…', language))
             return
         try:
             payload = json.loads(line[len(marker):])
+            if payload.get('phase')=='verify':self._phase='files_verifying'
             percent = int(round(float(payload.get("percent", 0))))
             downloaded = float(payload.get("downloaded", 0))
             total = float(payload.get("total", 0))
@@ -3049,8 +3246,9 @@ class ModelDownloadDialog(QDialog):
         elif percent_hint is not None:
             pct = int(max(0, min(100, percent_hint)))
 
-        self.progress.setRange(0, 100)
-        self.progress.setValue(max(0, min(pct, 100)))
+        self.progress.setRange(0, 100 if total and total > 0 else 0)
+        if total and total > 0:
+            self.progress.setValue(max(0, min(pct, 100)))
 
         # Compose a rich status line:
         # e.g. 正在下载 model.safetensors  (2 / 5)
@@ -3072,20 +3270,18 @@ class ModelDownloadDialog(QDialog):
                 else f"文件 {fi} / {self._overall_file_total}"
             )
         if phase == "verify":
-            self.progress_status.setText(
-                translate("下载完成，正在校验 SHA-256 与固定版本…", language)
-            )
+            bind_text(self.progress_status, translate('下载完成，正在校验 SHA-256 与固定版本…', language))
             return
 
         size_part = ""
         if total and total > 0:
             d_mb = (downloaded or 0) / (1024 * 1024)
             t_mb = total / (1024 * 1024)
-            size_part = f"{d_mb:.2f} GB / {t_mb:.2f} GB" if t_mb >= 1024 else f"{d_mb:.2f} MB / {t_mb:.2f} MB"
+            size_part = f"{d_mb/1024:.2f} GiB / {t_mb/1024:.2f} GiB" if t_mb >= 1024 else f"{d_mb:.2f} MiB / {t_mb:.2f} MiB"
         elif self._total_bytes_hint > 0:
             t_mb = self._total_bytes_hint / (1024 * 1024)
             d_mb = (downloaded or 0) / (1024 * 1024)
-            size_part = f"{d_mb:.2f} GB / {t_mb:.2f} GB" if t_mb >= 1024 else f"{d_mb:.2f} MB / {t_mb:.2f} MB"
+            size_part = f"{d_mb/1024:.2f} GiB / {t_mb/1024:.2f} GiB" if t_mb >= 1024 else f"{d_mb:.2f} MiB / {t_mb:.2f} MiB"
 
         pct_part = f"{pct}%" if pct else ""
         spd_part = ""
@@ -3128,23 +3324,49 @@ class ModelDownloadDialog(QDialog):
         if line:
             self.progress_status.setText(f"{prefix}\n{line}")
         else:
-            self.progress_status.setText(
-                prefix or translate("下载中…", language)
-            )
+            bind_text(self.progress_status, prefix or translate('下载中…', language))
 
     def _actionable_failure_message(self, exit_code: int) -> str:
         output = self.log.toPlainText()
         lowered = output.lower()
+        if self._paused:
+            return '任务已取消；已校验文件可复用。下次准备会检查文件并在来源支持时续传。'
+        # Structured installer failures take precedence over normal log words
+        # such as “Qwen 已存在，纳入校验”. Preserve the first failed stage.
+        for line in output.splitlines():
+            if line.startswith(('[2BYTEASR_INSTALL_ERROR] ', '[2BYTEASR_ERROR] ')):
+                try:
+                    failure = json.loads(line.split(' ', 1)[1])
+                except (ValueError, TypeError):
+                    continue
+                detail=str(failure.get('message') or failure.get('detail') or '').partition('\n')[0][:220]
+                category=failure.get('category','')
+                summaries={'permission':'准备目录不可写或文件被占用，请检查日志中的具体路径后重试。',
+                    'disk_space':'磁盘空间不足，请为应用数据目录释放空间后重试。',
+                    'hardware_unsupported':'当前硬件无法执行此模型，已校验权重和运行库会保留。',
+                    'dependency_conflict':'依赖版本冲突，请保留包名与版本日志；更换模型下载源不能解决此问题。'}
+                if not category and ('no solution found' in lowered or 'unsatisfiable' in lowered):category='dependency_conflict'
+                if category in summaries:return summaries[category]+'\n'+detail
+                stage = {'tools_preparing':'工具准备失败', 'interpreter_preparing':'解释器准备失败', 'dependencies_installing':'依赖安装失败',
+                         'weights_downloading':'权重下载或校验失败', 'model_loading':'模型加载失败',
+                         'model_forward':'设备/模型前向验证失败', 'inference_verifying':'真实样本推理失败'}.get(failure.get('phase'), '运行库安装失败')
+                return f"{stage}：{detail}\n已校验的文件会保留。请展开日志查看该阶段的具体错误后重试。"
+        if 'no python available to start repair' in lowered:
+            return '解释器准备失败：安装器未发现可用于启动修复的 Python。\n这不代表权重损坏；请使用支持私有 Python 自举的安装入口。'
         if "os error 5" in lowered or "拒绝访问" in output or "access is denied" in lowered:
             return (
-                "PyTorch 文件正被另一个 2ByteASR 或 Python 进程占用，模型运行库未安装完成。\n\n"
-                "请关闭其他 2ByteASR、模型下载器及相关 Python 进程，再点击“继续重试”。"
+                "运行库文件无法写入，可能是目录权限不足或文件被占用。\n\n"
+                "展开日志查看具体路径，确认该应用数据目录可写后重试。"
             )
         if "no solution found" in lowered or "unsatisfiable" in lowered:
             return (
-                "当前下载源没有解析到所需的 PyTorch 版本，模型运行库未安装完成。\n\n"
-                "请更换下载源后重试；已下载的模型文件会继续复用。"
+                "运行库依赖版本无法兼容，安装尚未完成。\n\n"
+                "请保留日志中的包名与版本冲突信息；模型权重下载源不会解决依赖冲突。"
             )
+        if '磁盘空间不足' in output or 'no space left' in lowered or 'disk full' in lowered:
+            return '磁盘空间不足，准备已停止。请为应用数据目录所在磁盘释放空间后重试。'
+        if self._phase in {'preparing', 'runtime_installing', 'tools_preparing', 'interpreter_preparing', 'dependencies_installing'}:
+            return f'运行环境准备失败（退出码 {exit_code}）。\n展开日志查看工具、Python 或依赖安装的具体错误；模型下载尚未完成。'
         mode = str(self.source_combo.currentData() or "AUTO")
         host = ""
         for line in reversed(output.splitlines()):
@@ -3170,20 +3392,22 @@ class ModelDownloadDialog(QDialog):
         ok = exit_code == 0 and not self._paused
         self.progress.setRange(0, 100)
         self.progress.setValue(100 if ok else self.progress.value())
-        self.close_button.setText("关闭")
+        bind_text(self.close_button, '关闭')
         self.pause_button.setVisible(False)
         self._finished_ok = ok
-        self.start_button.setText("完成" if ok else "继续重试")
+        (bind_text(self.start_button, '完成') if ok else bind_text(self.start_button, '继续重试'))
         self.start_button.setEnabled(True)
         self.start_button.setVisible(True)
         self.source_combo.setEnabled(not ok)
         if self._paused:
-            message = "下载已暂停。已完成分片会保留，点击继续重试即可续传。"
+            message = "任务已暂停。重试会校验已有资源；同一版本且来源支持续传时复用分片。"
         elif ok:
             message = (
-                "✓ 已安装 · 可使用"
+                "✓ 已完成真实加载与样本验证"
+                if self._phase == 'ready' else
+                "✓ 文件与运行库准备完成 · 使用时验证模型加载"
                 if self.model.runtime_available
-                else "✓ 权重已下载 · 正在接入"
+                else "✓ 权重已校验 · Windows 推理适配不可用"
             )
         else:
             message = self._actionable_failure_message(exit_code)
@@ -3204,8 +3428,8 @@ class ModelDownloadDialog(QDialog):
         ok = exit_code == 0
         self.progress.setRange(0, 100)
         self.progress.setValue(100 if ok else 0)
-        self.close_button.setText("已完成" if ok else "关闭")
-        self.start_button.setText("已完成" if ok else "继续重试")
+        (bind_text(self.close_button, '已完成') if ok else bind_text(self.close_button, '关闭'))
+        (bind_text(self.start_button, '已完成') if ok else bind_text(self.start_button, '继续重试'))
         self.start_button.setEnabled(not ok)
         self.start_button.setVisible(not ok)
         self.source_combo.setEnabled(not ok)
@@ -3217,11 +3441,12 @@ class ModelDownloadDialog(QDialog):
         self._finished_ok = False
         self.progress.setRange(0, 100)
         self.progress.setValue(0)
-        self.close_button.setText("关闭")
-        self.start_button.setText("继续重试")
+        bind_text(self.close_button, '关闭')
+        bind_text(self.start_button, '继续重试')
         self.start_button.setEnabled(True)
         self.start_button.show()
         self.source_combo.setEnabled(True)
+        self.pause_button.setVisible(False)
         self.log.appendPlainText(f"[错误] {message}")
         self._notify_result_sound(False)
         self.completed.emit(False, message)
@@ -3312,7 +3537,7 @@ class ModelTechnicalDialog(QWidget):
         self.api_model = str(api_model or "")
         self.setObjectName("technicalDetails")
         self.setStyleSheet(build_workshop_qss())
-        self.setMinimumSize(590, 500)
+        self.setMinimumSize(0, 0)
         # Detect hosting by MainWindow ModalHost body to avoid assuming QDialog API.
         self._hosted = False
         try:
@@ -3326,6 +3551,9 @@ class ModelTechnicalDialog(QWidget):
             pass
         self._rendered_language = current_language()
         self._build()
+
+    def retranslate_ui(self):
+        self.retranslate(current_language())
 
     def retranslate(self, language: str | None = None):
         """Refresh localized content while preserving the cached panel object."""
@@ -3395,7 +3623,7 @@ class ModelTechnicalDialog(QWidget):
         # Fetch profile early so 4 param cards and later sections use the same data.
         profile = _technical_profile(self.model)
         try:
-            if _get_eval_profile is not None:
+            if _get_eval_profile is not None and self.model.key not in {"vibevoice", "diarizen"}:
                 extra = _get_eval_profile(self.model.key, current_language())
                 if isinstance(extra, dict) and extra:
                     # The external module is the audited source of truth.  A
@@ -3433,7 +3661,9 @@ class ModelTechnicalDialog(QWidget):
             langs = ", ".join(langs)
         elif not langs:
             langs = "—"
-        if model_is_online(self.model):
+        if profile.get("model_type"):
+            mtype = translate(str(profile["model_type"]), language)
+        elif model_is_online(self.model):
             mtype = translate("在线 ASR", language)
         elif self.model.key == "moss":
             mtype = translate("ASR · 说话人", language)
@@ -3472,8 +3702,8 @@ class ModelTechnicalDialog(QWidget):
         facts = [
             (translate("架构", language), off.get("architecture")),
             (translate("支持方言", language), off.get("dialects")),
-            ("Audio Type", off.get("audio_type")),
-            ("License", off.get("license")),
+            (tr("音频类型"), off.get("audio_type")),
+            (tr("许可协议"), off.get("license")),
             (translate("官方 Runtime", language), off.get("runtime")),
         ]
         self._add_facts_section(
@@ -3495,18 +3725,17 @@ class ModelTechnicalDialog(QWidget):
         language_items = off.get("languages") or []
         if isinstance(language_items, str):
             language_items = [language_items]
-        language_lines = [
-            f"{translate('语言摘要', language)}: {off.get('language_summary') or '—'}",
-            f"{translate('语言列表', language)}: {', '.join(map(str, language_items)) or '—'}",
-            f"{translate('方言与口音', language)}: {off.get('dialects') or '—'}",
-            f"{translate('代码切换', language)}: {off.get('code_switching') or '—'}",
-            f"{translate('歌唱支持', language)}: {off.get('singing_support') or '—'}",
-            f"{translate('枚举状态', language)}: " + translate(
-                "官方已完整枚举" if off.get("languages_fully_enumerated") else "官方仅提供摘要或未完整枚举",
-                language,
-            ),
-            f"Source: {off.get('language_source') or off.get('repo') or '—'}",
-        ]
+        language_lines = [f"{translate(label, language)}: {value}" for label, value in (
+            ('语言摘要', off.get('language_summary')),
+            ('语言列表', ', '.join(map(str, language_items))),
+            ('方言与口音', off.get('dialects')),
+            ('代码切换', off.get('code_switching')),
+            ('歌唱支持', off.get('singing_support')),
+            ('来源', off.get('language_source') or off.get('repo')),
+        ) if value]
+        if "languages_fully_enumerated" in off:
+            language_lines.append(f"{translate('枚举状态', language)}: " + translate(
+                "官方已完整枚举" if off["languages_fully_enumerated"] else "官方仅提供摘要或未完整枚举", language))
         self._add_section(
             body,
             translate("支持语言与方言", language),
@@ -3518,7 +3747,8 @@ class ModelTechnicalDialog(QWidget):
             item for item in benchmarks
             if self._has_concrete_benchmark_value(str(item.get("value", "")))
         ]
-        self._add_benchmark_section(
+        if concrete_benchmarks or self.model.key not in {"vibevoice", "diarizen"}:
+            self._add_benchmark_section(
             body,
             translate("官方 Benchmark", language),
             concrete_benchmarks,
@@ -3560,9 +3790,10 @@ class ModelTechnicalDialog(QWidget):
             if values:
                 condition_lines.append(f"{label}：{'；'.join(values)}")
         condition_text = "\n".join(condition_lines)
-        if not condition_text:
+        if not condition_text and self.model.key not in {"vibevoice", "diarizen"}:
             condition_text = translate("官方未单独提供可核对的测试条件。", language)
-        self._add_section(body, translate("Benchmark 测试条件", language), condition_text)
+        condition_heading = "资料与评测口径" if self.model.key in {"vibevoice", "diarizen"} else "Benchmark 测试条件"
+        self._add_section(body, translate(condition_heading, language), condition_text)
 
         principles = str(profile.get("principles") or "").strip()
         if principles:
@@ -3581,6 +3812,20 @@ class ModelTechnicalDialog(QWidget):
         resources = str(profile.get("resources") or "").strip()
         if resources:
             self._add_section(body, translate("硬件 / Runtime", language), resources)
+
+        for section in profile.get("sections") or []:
+            if isinstance(section, dict):
+                self._add_section(body, translate(str(section.get("heading") or ""), language),
+                                  str(section.get("body") or ""))
+
+        for document in profile.get("license_documents") or []:
+            if not isinstance(document, dict) or not document.get("path"):
+                continue
+            button = QPushButton("↗ " + translate(str(document.get("title") or "许可原文"), language))
+            button.setObjectName("workshopSecondary")
+            from .license_documents import show_document
+            button.clicked.connect(lambda _=False, path=str(document["path"]): show_document(self, path))
+            body.addWidget(button, 0, Qt.AlignmentFlag.AlignLeft)
 
         # Keep product recommendation separate from official evidence. Unlike
         # datasets, metrics and hardware are never normalized into a score.
@@ -3602,15 +3847,10 @@ class ModelTechnicalDialog(QWidget):
             "\n" + translate("推荐理由", language) + "：" +
             str(reason or translate("2ByteASR 工作流选型评价，并非官方统一跑分。", language))
         )
-        self._add_section(
-            body,
-            translate("2ByteASR 评价", language),
-            eval_text,
-            tone="evaluation",
-        )
-
-        self._add_reference_index_section(body, language)
-        self._add_scoring_basis_section(body, language)
+        if self.model.key not in {"vibevoice", "diarizen"}:
+            self._add_section(body, translate("2ByteASR 评价", language), eval_text, tone="evaluation")
+            self._add_reference_index_section(body, language)
+            self._add_scoring_basis_section(body, language)
 
         # Official resources stay with the scrollable technical content; only
         # the close command remains fixed at the bottom of the modal.
@@ -3628,7 +3868,10 @@ class ModelTechnicalDialog(QWidget):
         if profile.get("modelscope"):
             urls.append(("ModelScope", str(profile.get("modelscope"))))
         if profile.get("paper"):
-            urls.append(("Paper", str(profile.get("paper"))))
+            urls.append((tr("论文"), str(profile.get("paper"))))
+        if profile.get("sources"):
+            urls = [(translate(str(item.get("title") or item.get("label") or "官方资料"), language), str(item["url"]))
+                    for item in profile["sources"] if isinstance(item, dict) and item.get("url")]
 
         if urls:
             self._add_links_section(
@@ -3693,6 +3936,8 @@ class ModelTechnicalDialog(QWidget):
 
     @staticmethod
     def _add_capability_section(layout: QVBoxLayout, heading: str, capabilities: list[str]):
+        if not capabilities:
+            return
         section = QWidget()
         section.setObjectName("technicalSection")
         box = QVBoxLayout(section)
@@ -3779,10 +4024,7 @@ class ModelTechnicalDialog(QWidget):
             table_box.addWidget(empty)
         box.addWidget(table)
         if source_url:
-            link = QLabel(
-                f'<a href="{source_url}" style="color:#4b7043; text-decoration:none;">'
-                "查看完整官方 Benchmark ↗</a>"
-            )
+            link = bind_text(QLabel(), '<a href="{source_url}" style="color:#4b7043; text-decoration:none;">查看完整官方 Benchmark ↗</a>', source_url=source_url)
             link.setObjectName("technicalLink")
             link.setOpenExternalLinks(True)
             box.addWidget(link, 0, Qt.AlignmentFlag.AlignLeft)
@@ -3824,9 +4066,9 @@ class ModelTechnicalDialog(QWidget):
                         f"   {scene_name}: {evidence['value']}/100"
                         f"（{translate('依据', language)}: {evidence['note']}）"
                     )
-                elif evidence.get("group_id") == "" and "不支持" in str(evidence.get("note")):
+                elif evidence.get("unsupported"):
                     lines.append(f"   {scene_name}: {evidence['note']}")
-            gap = _benchmark_reference_gap(self.model.key, kind)
+            gap = translate(_benchmark_reference_gap(self.model.key, kind), language)
             if gap:
                 found = True
                 lines.append(f"   {translate('缺口', language)}: {gap}")
@@ -3852,7 +4094,7 @@ class ModelTechnicalDialog(QWidget):
             translate(
                 "分数绑定「比较场景 + 基准组 + 参照集合 + 公式版本」，与搜索/筛选/安装状态无关。",
                 language,
-            ) + f"  公式 {SCORE_FORMULA_VERSION}",
+            ) + f"  {translate('公式', language)} {SCORE_FORMULA_VERSION}",
         ]
         if not groups:
             lines.append(
@@ -3877,16 +4119,16 @@ class ModelTechnicalDialog(QWidget):
             scene_name = _benchmark_scene_label(group.scene, language)
             lines.append("")
             lines.append(
-                f"◆ {scene_name} · {group.label if language == 'zh' else group.label_en}"
+                f"◆ {scene_name} · {translate(group.label, language)}"
             )
             lines.append(
                 f"   {translate('原始指标', language)}: {group.metric} "
                 f"{group.entries[self.model.key]:g}{group.unit}（{direction}） · "
                 f"{translate('评分', language)}: {score_text}"
             )
-            lines.append(f"   {translate('评测口径', language)}: {group.protocol}")
+            lines.append(f"   {translate('评测口径', language)}: {translate(group.protocol, language)}")
             lines.append(
-                f"   {translate('来源', language)}: {group.source_name} · "
+                f"   {translate('来源', language)}: {translate(group.source_name, language)} · "
                 f"{_benchmark_source_type_label(group.source_type, language)}"
             )
             lines.append(f"   URL: {group.source_url}")
@@ -3895,11 +4137,11 @@ class ModelTechnicalDialog(QWidget):
             )
             if group.reference_rows:
                 refs = "；".join(
-                    f"{row.label} {row.value:g}{group.unit}" for row in group.reference_rows
+                    f"{translate(row.label, language)} {row.value:g}{group.unit}" for row in group.reference_rows
                 )
                 lines.append(f"   {translate('同表外部参照', language)}: {refs}")
             if group.notes and group.notes != "solo_source":
-                lines.append(f"   {translate('备注', language)}: {group.notes}")
+                lines.append(f"   {translate('备注', language)}: {translate(group.notes, language)}")
         self._add_section(
             layout,
             translate("评分依据（同组相对分）", language),
@@ -3913,6 +4155,8 @@ class ModelTechnicalDialog(QWidget):
         heading: str,
         facts: list[tuple[str, str]],
     ):
+        if not facts:
+            return
         section = QWidget()
         section.setObjectName("technicalSection")
         box = QVBoxLayout(section)
@@ -3952,16 +4196,17 @@ class ModelTechnicalDialog(QWidget):
         label = QLabel(heading)
         label.setObjectName("technicalDetailsHeading")
         box.addWidget(label)
-        row = QHBoxLayout()
-        row.setContentsMargins(0, 0, 0, 0)
-        row.setSpacing(6)
-        for text, url in urls:
-            button = QPushButton(f"↗ {text}")
-            button.setObjectName("workshopSecondary")
-            button.clicked.connect(lambda _=None, value=url: opener(value))
-            row.addWidget(button, 0)
-        row.addStretch(1)
-        box.addLayout(row)
+        for start in range(0, len(urls), 2):
+            row = QHBoxLayout()
+            row.setContentsMargins(0, 0, 0, 0)
+            row.setSpacing(6)
+            for text, url in urls[start:start + 2]:
+                button = QPushButton(f"↗ {text}")
+                button.setObjectName("workshopSecondary")
+                button.clicked.connect(lambda _=None, value=url: opener(value))
+                row.addWidget(button, 0)
+            row.addStretch(1)
+            box.addLayout(row)
         layout.addWidget(section)
 
     @staticmethod
@@ -3972,6 +4217,8 @@ class ModelTechnicalDialog(QWidget):
         *,
         tone: str = "plain",
     ):
+        if not str(heading or "").strip() or not str(text or "").strip():
+            return
         section = QFrame() if tone == "evaluation" else QWidget()
         section.setObjectName(
             "technicalEvaluation" if tone == "evaluation" else "technicalSection"
@@ -4006,6 +4253,9 @@ class ModelWorkshopPage(QWidget):
     api_preset_requested = Signal(str)
     api_configure_requested = Signal(str)
     models_refreshed = Signal()
+    removal_finished = Signal(object)
+    removal_planned = Signal(object)
+    mac_cpu_runtime_checked = Signal(object)
 
     def __init__(self, root: Path, runtime_settings: dict, parent=None):
         super().__init__(parent)
@@ -4013,10 +4263,16 @@ class ModelWorkshopPage(QWidget):
         self.runtime_settings = runtime_settings
         self._installed: set[str] = set()
         self._cards: dict[str, ModelCard] = {}
+        self._removing: set[str] = set()
+        self.removal_finished.connect(self._removal_finished)
+        self.removal_planned.connect(self._confirm_model_removal)
         self._download_dialogs: list[ModelDownloadDialog] = []
         self._technical_cache: dict[str, ModelTechnicalDialog] = {}
         self._density_comfortable = None
         self._filter_signature = None
+        self._mac_cpu_probe_running = False
+        self._mac_cpu_probe_result = None
+        self.mac_cpu_runtime_checked.connect(self._mac_cpu_runtime_checked)
         self.browser_role = "primary"
         self.detail_model_key = "moss"
         self.api_target_role = "primary"
@@ -4050,6 +4306,12 @@ class ModelWorkshopPage(QWidget):
 
     def refresh_theme_palette(self) -> None:
         self.setStyleSheet(build_workshop_qss())
+
+
+    def _mac_cpu_runtime_checked(self, result):
+        self._mac_cpu_probe_running = False
+        self._mac_cpu_probe_result = result
+        self.refresh()
 
     def _periodic_temp_cleanup(self):
         """P1-9: periodic safe orphan cleanup. Never touches active/resumable."""
@@ -4107,6 +4369,47 @@ class ModelWorkshopPage(QWidget):
         # Initial sizes give list room and lock detail ~360px; user resize of splitter is allowed but model switch won't push.
         split.setSizes([620, 360])
         outer.addWidget(split, 1)
+        self._responsive_split = split
+        self._responsive_detail = detail_scroll
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        split = getattr(self, '_responsive_split', None)
+        if split is None:
+            return
+        compact = self.width() < 1050
+        self.sidebar.setVisible(not compact)
+        split.setOrientation(Qt.Orientation.Horizontal)
+        self._responsive_detail.setMinimumWidth(0 if compact else 300)
+        self._responsive_detail.setMaximumWidth(16777215 if compact else 400)
+        if self._responsive_detail.parentWidget() is split:
+            self._responsive_detail.setVisible(not compact)
+        self.compact_details_button.setVisible(compact)
+        self.role_subtitle.setVisible(self.height() >= 480)
+
+    def _show_compact_details(self):
+        if self._responsive_detail.parentWidget() is not self._responsive_split:
+            self._responsive_detail.window().show()
+            return
+        from .main_ui_dialogs import SpringDialog, DialogSurface
+        dialog=SpringDialog(self)
+        dialog.setWindowTitle(self.detail_title.text())
+        dialog.resize(min(600,self.width()),min(640,self.height()))
+        layout=QVBoxLayout(dialog);layout.setContentsMargins(0,0,0,0)
+        surface=DialogSurface(dialog,title=self.detail_title.text(),close_callback=dialog.reject)
+        layout.addWidget(surface)
+        surface.body_layout.setContentsMargins(0,0,0,0)
+        surface.body_layout.addWidget(self._responsive_detail)
+        self._responsive_detail.show()
+        close=QPushButton('关闭');close.clicked.connect(dialog.reject)
+        surface.footer_layout.addStretch();surface.footer_layout.addWidget(close)
+        def restore(_result):
+            self._responsive_split.addWidget(self._responsive_detail)
+            self._responsive_detail.setVisible(self.width() >= 1050)
+            dialog.deleteLater()
+        dialog.finished.connect(restore)
+        dialog.show()
+        self._compact_detail_dialog=dialog
 
     def _build_sidebar(self) -> QFrame:
         sidebar = QFrame()
@@ -4222,7 +4525,10 @@ class ModelWorkshopPage(QWidget):
             "sensevoice": "sensevoice",
             "paraformer": "paraformer",
             "funasr_nano": "funasr_nano",
-            "api": "qwen_api",
+            "glm_asr_nano": "glm_asr_nano",
+            "api": next((m.key for m in MODELS if m.api_preset ==
+                         self.runtime_settings.get("models", {}).get("qwen_asr_api_provider", "qwen31_filetrans")),
+                        "custom_asr_api"),
         }.get(str(backend))
         self._set_role("api" if backend == "api" else "primary")
         if key in self._cards:
@@ -4231,7 +4537,7 @@ class ModelWorkshopPage(QWidget):
     def _build_content(self) -> QFrame:
         content = QFrame()
         content.setObjectName("workshopContent")
-        content.setMinimumWidth(420)
+        content.setMinimumWidth(0)
         layout = QVBoxLayout(content)
         layout.setContentsMargins(16, 12, 16, 12)
         layout.setSpacing(8)
@@ -4251,6 +4557,10 @@ class ModelWorkshopPage(QWidget):
         self.available_badge = QLabel()
         self.available_badge.setObjectName("workshopBadge")
         top.addWidget(self.available_badge, 0, Qt.AlignmentFlag.AlignTop)
+        self.compact_details_button=QPushButton('模型详情')
+        self.compact_details_button.clicked.connect(self._show_compact_details)
+        self.compact_details_button.hide()
+        top.addWidget(self.compact_details_button,0,Qt.AlignmentFlag.AlignTop)
         layout.addLayout(top)
 
         self.download_activity = QFrame()
@@ -4312,7 +4622,7 @@ class ModelWorkshopPage(QWidget):
         search_row = QHBoxLayout()
         self.search = QLineEdit()
         self.search.setObjectName("workshopSearch")
-        self.search.setPlaceholderText("搜索模型或使用场景")
+        bind_text(self.search, '搜索模型或使用场景', property='placeholderText')
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self._apply_filter)
         search_row.addWidget(self.search, 1)
@@ -4350,9 +4660,7 @@ class ModelWorkshopPage(QWidget):
             radio = QRadioButton(label_zh)
             radio.setProperty("scene", key)
             radio.setChecked(key == self._benchmark_scene)
-            radio.setToolTip(
-                "相对评分的比较口径；无该场景同组数据的模型会如实显示“暂无同组数据”"
-            )
+            bind_text(radio, '相对评分的比较口径；无该场景同组数据的模型会如实显示“暂无同组数据”', property='toolTip')
             self._scene_group.addButton(radio)
             radio.toggled.connect(self._scene_changed)
             pop.addWidget(radio)
@@ -4415,8 +4723,14 @@ class ModelWorkshopPage(QWidget):
             if model is None:
                 continue
             card = ModelCard(model)
+            if model.variants:
+                selected=str(self.runtime_settings.get('models',{}).get('primary_asr_backend',''))
+                viewed=str(QSettings('2ByteASR','ModelWorkshop').value('vibevoice_view_version',selected if selected in model.variants else model.variants[0]))
+                if viewed not in model.variants:viewed=model.variants[0]
+                card.model=replace(model,download_key=viewed,install_keys=(viewed,),adapter_bindings=(('primary',viewed),))
             card.selected.connect(self._select_model)
             card.action_requested.connect(self._perform_action)
+            card.download_requested.connect(self._download_card)
             card.uninstall_requested.connect(self._uninstall_model)
             card.api_configure_requested.connect(self.api_configure_requested.emit)
             self._cards[model.key] = card
@@ -4441,7 +4755,7 @@ class ModelWorkshopPage(QWidget):
         # Never mutate geometry from content. Title and body only wrap.
         # P0: lock detail width so model switch never changes panel width (content wraps only).
         detail.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
-        detail.setMinimumWidth(340)
+        detail.setMinimumWidth(0)
         detail.setMaximumWidth(380)
         layout = QVBoxLayout(detail)
         layout.setContentsMargins(18, 14, 18, 16)
@@ -4543,7 +4857,7 @@ class ModelWorkshopPage(QWidget):
         self.detail_repair.setObjectName("workshopSecondary")
         self.detail_repair.clicked.connect(self._repair_selected)
         manage_row.addWidget(self.detail_repair)
-        self.detail_uninstall = QPushButton("卸载模型")
+        self.detail_uninstall = QPushButton("永久删除模型文件")
         self.detail_uninstall.setObjectName("workshopSecondary")
         self.detail_uninstall.clicked.connect(self._uninstall_selected)
         manage_row.addWidget(self.detail_uninstall)
@@ -4636,10 +4950,7 @@ class ModelWorkshopPage(QWidget):
         from .model_registry import scan_model_registry
         self._registry = scan_model_registry(install_root=Path(self.root))
         self._installed = self._registry.installed_keys()
-        self.available_badge.setText(
-            f"{self._available_count()} "
-            + ("models available" if language == "en" else "个模型可用")
-        )
+        bind_text(self.available_badge, f'{self._available_count()} ' + ('models available' if language == 'en' else '个模型可用'))
         local_models = tuple(model for model in MODELS if model.install_keys)
         installed_count = sum(
             1
@@ -4656,14 +4967,20 @@ class ModelWorkshopPage(QWidget):
             state = self._model_state(model, self.browser_role)
             text, enabled = self._action_text(model, state)
             card.action.setText(translate(text, language))
+            if model.variants:
+                card.action.setText(tr("使用"))
+                card.uninstall.setText(tr('卸载') + ' ' + _variant_label(model.download_key))
+                enabled = model.key not in self._removing
+                card.download.setEnabled(enabled)
+            if model.key in {'vibevoice','diarizen'}:
+                from .optional_models import component
+                spec=component(model.download_key,self.root)
+                card.size_label.setText(f"{spec['expected_bytes']/1024**3:.2f} GiB")
+                card.size_label.setToolTip(tr('权重下载量；运行环境体积与实际磁盘占用另计。'))
             card.action.setEnabled(enabled)
             card.set_selected(state == "selected")
-            manageable = bool(
-                model.download_key
-                and model.download_key in self._installed
-                and state in {"downloaded", "installed", "selected"}
-            )
-            card.set_uninstall_available(manageable, state != "selected")
+            manageable = self._has_managed_local_files(model)
+            card.set_uninstall_available(manageable, not self._model_is_current(model) and key not in self._removing)
             if model.api_preset:
                 ready = state in {"configured", "selected"}
                 card.set_state_badge(
@@ -4680,8 +4997,17 @@ class ModelWorkshopPage(QWidget):
                     if state == "downloading"
                     else ("已安装" if ready else "未安装")
                 )
+                if state=='checking':badge_text='检查独立环境'
+                if state=='runtime_missing':badge_text='权重已安装 · 环境未就绪'
+                if state=='inference_pending':badge_text='模型已加载 · 人声推理待验证'
+                if state=='load_failed':badge_text='文件已校验 · 加载未通过'
                 if state=='partial':badge_text='权重不完整'
                 if state=='unreadable':badge_text='目录无法读取'
+                if state=='platform_unverified':badge_text='当前平台未验证'
+                if model.key in {"vibevoice", "diarizen"}:
+                    badge_text = _optional_state_label(state, compact=True)
+                    if model.variants:
+                        badge_text = _variant_label(model.download_key) + ' ' + badge_text
                 card.set_state_badge(
                     translate(badge_text, language),
                     "ready"
@@ -4692,17 +5018,70 @@ class ModelWorkshopPage(QWidget):
         self._refresh_detail()
         self.models_refreshed.emit()
 
+    def _view_variant(self,key,variant):
+        card=self._cards[key]
+        if variant not in card.model.variants:return
+        card.model=replace(card.model,download_key=variant,install_keys=(variant,),adapter_bindings=(('primary',variant),))
+        QSettings('2ByteASR','ModelWorkshop').setValue('vibevoice_view_version',variant)
+        self.refresh()
+
+    def _model_is_current(self, model: WorkshopModel) -> bool:
+        if model.variants:
+            return self.runtime_settings.get("models", {}).get("primary_asr_backend") == model.download_key
+        return model.key in self._current_model_keys()
+
+    def _download_card(self, key: str):
+        if key in self._cards:
+            self._view_model(key)
+            self._download(self._cards[key].model)
+
+    def _choose_variant_action(self, model: WorkshopModel, *, intent: str, role: str | None = None):
+        dialog = ModelVersionDialog(self, intent=intent, role=role)
+        self._version_dialog = dialog
+        try:
+            if dialog.exec() != QDialog.DialogCode.Accepted or not dialog.requested_action:
+                return
+            variant, action = dialog.variant, dialog.requested_action
+        finally:
+            self._version_dialog = None
+            dialog.deleteLater()
+        # Only an explicit accepted action updates the browsing version. ASR
+        # persistence stays in the existing backend_requested pathway.
+        self._view_variant(model.key, variant)
+        chosen = self._cards[model.key].model
+        state = self._model_state(chosen, role)
+        if action == "download":
+            if _optional_weights_complete(variant, self.root):
+                return
+            self._download(chosen, chosen_variant=True)
+        elif action == "use":
+            if state == "installed":
+                self._request_model_selection(chosen, state, role=role)
+            elif state != "selected":
+                QMessageBox.information(self, tr("版本尚未就绪"), tr("请先下载并完成所选版本的独立环境和推理验证。"))
+        elif action == "runtime" and state == "runtime_missing":
+            self.download_combination([variant], chosen.name + ' ' + _variant_label(variant))
+        elif action == "verify" and state in {"inference_pending", "load_failed"}:
+            self._verify_optional_model(chosen)
+
+    def _verify_optional_model(self, model: WorkshopModel):
+        from PySide6.QtWidgets import QFileDialog
+        sample, _ = QFileDialog.getOpenFileName(self, tr('选择样本进行真实离线推理'), '', 'Audio (*.wav *.flac)')
+        if not sample:
+            return
+        display_name = model.name + ' ' + _variant_label(model.download_key) if model.variants else model.name
+        dialog = self.download_combination([model.download_key], display_name)
+        if dialog and dialog.download_keys == (model.download_key,):
+            dialog.verification_sample = sample
+
     def set_health(self, installed_count: int, total_count: int):
         missing = max(0, int(total_count) - int(installed_count))
-        self.health_summary.setText(
-            f"Installed {installed_count} · Not installed {missing}"
-            if current_language() == "en"
-            else f"已安装 {installed_count} · 未安装 {missing}"
-        )
+        (bind_text(self.health_summary, f'Installed {installed_count} · Not installed {missing}') if current_language() == 'en' else bind_text(self.health_summary, '已安装 {value0} · 未安装 {value1}', value0=installed_count, value1=missing))
 
     def _current_model_keys(self) -> set[str]:
         models = self.runtime_settings.get("models", {})
         current: set[str] = set()
+        from .speaker_strategy import resolve
         selected = {
             "primary": str(models.get("primary_asr_backend", "moss")),
             "timeline": str(models.get("firered_asr_backend", "local")),
@@ -4712,17 +5091,35 @@ class ModelWorkshopPage(QWidget):
             if not model.download_key:
                 continue
             bindings = dict(model.adapter_bindings)
-            if any(bindings.get(role) == backend for role, backend in selected.items()):
+            if (any(bindings.get(role) == backend for role, backend in selected.items())
+                    or (model.variants and selected['primary'] in model.variants)
+                    or (model.key == 'diarizen' and resolve(self.runtime_settings) == 'diarizen')):
                 current.add(model.key)
         return current
 
     def _show_storage_manager(self):
+        models=[]
+        for model in MODELS:
+            if model.variants:
+                for variant in model.variants:
+                    label='1.5B' if variant=='vibevoice_1_5b' else '7B'
+                    models.append(replace(model,key=variant,name=model.name+' '+label,download_key=variant,install_keys=(variant,)))
+            else:models.append(model)
+        def current_keys():
+            keys=self._current_model_keys()
+            selected=self.runtime_settings.get('models',{}).get('primary_asr_backend')
+            if selected in {'vibevoice_1_5b','vibevoice_7b'}:keys.add(selected)
+            return keys
+        def remove(key):
+            if key in {'vibevoice_1_5b','vibevoice_7b'}:
+                self._view_variant('vibevoice',key);key='vibevoice'
+            self._uninstall_model(key)
         dialog = ModelStorageDialog(
             self.root,
-            MODELS,
-            self._current_model_keys,
+            tuple(models),
+            current_keys,
             lambda key, name: self.download_combination([key], name),
-            self._uninstall_model,
+            remove,
             self,
         )
         dialog.exec()
@@ -4730,14 +5127,28 @@ class ModelWorkshopPage(QWidget):
 
     def _available_count(self) -> int:
         return sum(
-            self._model_state(model) in {"installed", "selected", "configured"}
+            self._model_state(self._cards[model.key].model) in {"installed", "selected", "configured"}
             for model in MODELS
             if model.available and model.runtime_available
         )
 
+    def _has_managed_local_files(self, model: WorkshopModel) -> bool:
+        if not model.download_key:return False
+        record=self._registry.record(model.download_key) if self._registry else None
+        return bool(model.download_key in self._installed or
+                    (record and record.installation_path.exists()))
+
     def _model_state(self, model: WorkshopModel, role: str | None = None) -> str:
         role = role or self.browser_role
         models = self.runtime_settings.get("models", {})
+        if model.key in {'vibevoice','diarizen'}:
+            if self._active_download_dialog(model.download_key):return 'downloading'
+            from .optional_models import readiness
+            state=readiness(model.download_key)
+            setting='speaker_source' if model.key=='diarizen' else 'primary_asr_backend'
+            return 'selected' if state=='installed' and models.get(setting)==model.download_key else state
+        if sys.platform == 'darwin' and model.download_key and model.download_key != 'sensevoice':
+            return 'platform_unavailable'
         if not model.available:
             return "planned"
         if model.download_key and self._active_download_dialog(model.download_key):
@@ -4752,12 +5163,18 @@ class ModelWorkshopPage(QWidget):
             return 'partial'
         if model.api_preset:
             from .llm_config import read_asr_api_key
+            if model.key == 'mai_latest' and self._api_model_for(model) in {'', 'microsoft/mai-transcribe-2'}:
+                return 'configure'
 
             configured = bool(
                 read_asr_api_key(
                     model.api_preset, str(models.get("qwen_asr_api_url", "") or "")
                 )[0]
             )
+            if model.api_preset=='spark_asr_v2':
+                from .llm_config import read_spark_credentials
+                from .spark_asr import URL
+                configured=all(read_spark_credentials(URL).values())
             if role == "primary":
                 role_backend = models.get("primary_asr_backend")
             elif role in {"api", "review"}:
@@ -4775,7 +5192,7 @@ class ModelWorkshopPage(QWidget):
                 role_backend = models.get("qwen_asr_backend")
             active = (
                 role_backend == "api"
-                and models.get("qwen_asr_api_provider", "dashscope") == model.api_preset
+                and models.get("qwen_asr_api_provider", "qwen31_filetrans") == model.api_preset
             )
             if active and configured:
                 return "selected"
@@ -4785,8 +5202,37 @@ class ModelWorkshopPage(QWidget):
         installed = bool(model.install_keys) and all(key in self._installed for key in model.install_keys)
         if not installed:
             return "missing"
+        if sys.platform == 'darwin' and model.download_key == 'sensevoice':
+            from .environment import fast_preflight
+            runtime_check = fast_preflight('main')
+            if runtime_check is None:
+                runtime_check = self._mac_cpu_probe_result
+                if runtime_check is None and not self._mac_cpu_probe_running:
+                    self._mac_cpu_probe_running = True
+                    def probe_cpu():
+                        from .environment import preflight, PreflightResult
+                        try:
+                            result = preflight('main')
+                        except Exception as exc:
+                            result = PreflightResult(role='main', ok=False, problems=[str(exc)])
+                        try:
+                            self.mac_cpu_runtime_checked.emit(result)
+                        except RuntimeError:
+                            pass
+                    threading.Thread(target=probe_cpu, daemon=True, name='macos-cpu-runtime-check').start()
+                if runtime_check is None:
+                    return 'checking'
+            if not runtime_check.ok:
+                return 'runtime_missing'
         if not _runtime_role_available(model, role):
             return "downloaded"
+        from .runtime_paths import user_data_root
+        receipt=user_data_root()/'model-readiness'/(str(model.download_key)+'.json')
+        try:
+            readiness=json.loads(receipt.read_text('utf8')) if receipt.is_file() else {}
+        except (OSError,ValueError):readiness={}
+        if readiness.get('status') in {'FAIL','BLOCKED'}:
+            return 'load_failed'
         setting_key = {
             "primary": "primary_asr_backend",
             "timeline": "firered_asr_backend",
@@ -4800,8 +5246,17 @@ class ModelWorkshopPage(QWidget):
         )
 
     def _action_text(self, model: WorkshopModel, state: str) -> tuple[str, bool]:
+        if state=='platform_unverified':return '当前平台未验证',False
+        if model.key in self._removing: return '正在永久删除…', False
+        if state == 'platform_unavailable':
+            from .platform_macos import macos_copy
+            return macos_copy('尚未适配 macOS', 'Not yet adapted to macOS', 'macOS 未対応'), False
         if state == 'partial': return '补齐缺失文件', True
         if state == 'unreadable': return '请检查目录权限', False
+        if state=='checking':return '检查独立环境…',False
+        if state=='runtime_missing':return '安装 / 修复独立环境',True
+        if state=='inference_pending':return '选择样本验证推理',True
+        if state=='load_failed':return '重试加载验证',True
         if state == "planned":
             return "尚未接入", False
         if state == "missing":
@@ -4884,12 +5339,15 @@ class ModelWorkshopPage(QWidget):
         }
         primary_options = {
             "moss": ("MOSS", moss_ready),
+            "vibevoice_1_5b": ("VibeVoice-ASR-Streaming 1.5B", "vibevoice_1_5b" in self._installed),
+            "vibevoice_7b": ("VibeVoice-ASR-Streaming 7B", "vibevoice_7b" in self._installed),
             "firered": ("FireRed", "firered_aed" in self._installed),
             "qwen_local": ("Qwen3-ASR", "qwen_asr" in self._installed),
             "whisper_turbo": ("Whisper Turbo", "whisper_turbo" in self._installed),
             "sensevoice": ("SenseVoice", "sensevoice" in self._installed),
             "paraformer": ("Paraformer", "paraformer" in self._installed),
             "funasr_nano": ("Fun-ASR Nano", "funasr_nano" in self._installed),
+            "glm_asr_nano": ("GLM-ASR Nano", "glm_asr_nano" in self._installed),
             "api": _api_combo_label(models),
         }
         primary_name, primary_ready = primary_options.get(
@@ -4900,6 +5358,12 @@ class ModelWorkshopPage(QWidget):
             "已安装" if primary_ready else "未安装",
             primary_ready,
         )
+        if primary_backend in {'vibevoice_1_5b','vibevoice_7b'}:
+            from .optional_models import readiness
+            state=readiness(primary_backend)
+            label={'installed':'可运行','missing':'未下载','partial':'权重不完整','runtime_missing':'环境待准备',
+                   'inference_pending':'权重完整 · 推理待验证','load_failed':'加载未通过','platform_unverified':'当前平台未验证'}[state]
+            combo_values['primary']=(primary_name,label,state=='installed')
 
         if qwen_backend == "local":
             qwen_ready = "qwen_asr" in self._installed
@@ -4949,6 +5413,7 @@ class ModelWorkshopPage(QWidget):
             "sensevoice": ("sensevoice", "SenseVoice 约 0.9 GB"),
             "paraformer": ("paraformer", "Paraformer 约 1.0 GB"),
             "funasr_nano": ("funasr_nano", "Fun-ASR Nano 约 2.4 GB"),
+            "glm_asr_nano": ("glm_asr_nano", "GLM-ASR Nano 约 4.21 GiB"),
         }
         if primary_backend in primary_downloads:
             add_missing(*primary_downloads[primary_backend])
@@ -4974,9 +5439,7 @@ class ModelWorkshopPage(QWidget):
                 "Estimated additional download: " + (sizes or "No download needed")
             )
         else:
-            self.download_estimate.setText(
-                "预计新增下载：" + ("、".join(missing_sizes) if missing_sizes else "无需下载")
-            )
+            bind_text(self.download_estimate, '预计新增下载：{value0}', value0='、'.join(missing_sizes) if missing_sizes else tr('无需下载'))
 
     def _set_role(self, role: str):
         self.browser_role = role
@@ -5003,10 +5466,10 @@ class ModelWorkshopPage(QWidget):
         from .ui import ASR_API_PRESETS
         from .llm_config import read_asr_api_key
 
-        provider = str(models.get("qwen_asr_api_provider", "dashscope") or "dashscope")
+        provider = str(models.get("qwen_asr_api_provider", "qwen31_filetrans") or "qwen31_filetrans")
         preset = ASR_API_PRESETS.get(provider, {})
         model_id = str(models.get("qwen_asr_api_model", "") or "")
-        label.setText(f"当前使用：{preset.get('label', provider)} · {model_id}" if model_id else f"当前使用：{preset.get('label', provider)}")
+        (bind_text(label, '当前使用：{value0} · {value1}', value0=tr(preset.get('label', provider)), value1=model_id) if model_id else bind_text(label, '当前使用：{value0}', value0=tr(preset.get('label', provider))))
         del read_asr_api_key
 
     def _toggle_sort_filter(self):
@@ -5068,7 +5531,7 @@ class ModelWorkshopPage(QWidget):
         self._apply_filter()
 
     def _ordered_models(self):
-        models = list(MODELS)
+        models = [self._cards[m.key].model if m.key in self._cards else m for m in MODELS]
         if self._sort_mode == "size":
             models.sort(key=lambda item: (item.size, CANONICAL_MODEL_ORDER.index(item.key) if item.key in CANONICAL_MODEL_ORDER else 99))
         else:
@@ -5139,6 +5602,10 @@ class ModelWorkshopPage(QWidget):
         model = self._cards[key].model
         effective_role = role or self.browser_role
         state = self._model_state(model, effective_role)
+        if model.key in {'vibevoice','diarizen'}:
+            # Optional model card clicks focus details. Configuration, consent
+            # and verification require their explicit action buttons.
+            return
         if state in {"selected", "installed", "configured"}:
             self._request_model_selection(model, state, role=effective_role)
 
@@ -5159,7 +5626,16 @@ class ModelWorkshopPage(QWidget):
             "downloading": "正在下载",
             "downloaded": "已下载 · 接入中",
             "planned": "规划中",
+            "checking": "正在检查独立环境",
+            "runtime_missing": "权重已安装 · 环境未就绪",
+            "inference_pending": "模型已加载 · 人声推理待验证",
+            "load_failed": "文件与运行库已准备 · 加载或设备验证未通过",
+            "platform_unavailable": "尚未适配 macOS",
+            "platform_unverified": "当前平台未验证",
         }[state]
+        if state == 'platform_unavailable':
+            badge = self._action_text(model,state)[0]
+        if model.key in {'vibevoice','diarizen'} and state=='inference_pending':badge='权重完整 · 推理待验证'
         self.detail_badge.setText(translate(badge, language))
         badge_tone = "ready" if state in {"selected", "installed", "configured"} else "missing"
         if state in {"downloaded", "downloading", "planned"}:
@@ -5167,10 +5643,14 @@ class ModelWorkshopPage(QWidget):
         self.detail_badge.setProperty("tone", badge_tone)
         self.detail_badge.style().unpolish(self.detail_badge)
         self.detail_badge.style().polish(self.detail_badge)
-        self.detail_title.setText(model.name)
+        bind_text(self.detail_title, model.name)
         is_online = model_is_online(model)
         size_heading = "本地磁盘占用" if is_online else "本地磁盘占用（预计）"
         size_value = "无需本地下载" if is_online else _install_size_label(model.size)
+        if model.key in {'vibevoice','diarizen'}:
+            from .optional_models import component
+            size_heading='权重下载量（固定清单）'
+            size_value=f"{component(model.download_key,self.root)['expected_bytes']/1024**3:.2f} GiB"
         self.install_size_card.setText(
             f"{translate(size_heading, language)}\n"
             f"{translate(size_value, language)}"
@@ -5198,11 +5678,7 @@ class ModelWorkshopPage(QWidget):
                 self._api_model_for(model),
             ),
         )
-        self.detail_metric_section.setText(
-            translate("2ByteASR 参考指数", language)
-            + " · "
-            + _benchmark_scene_label(model_metric_scene(model, self._benchmark_scene), language)
-        )
+        bind_text(self.detail_metric_section, translate('2ByteASR 参考指数', language) + ' · ' + _benchmark_scene_label(model_metric_scene(model, self._benchmark_scene), language))
         for bar, evidence in zip(self.capability_rows, detail_evidence):
             bar.set_evidence(evidence)
         compatibility = translate(model.mode, language)
@@ -5212,10 +5688,27 @@ class ModelWorkshopPage(QWidget):
                 compatibility += f"\n{translate('模型文件可先下载；当前角色适配尚未完成，不会替换现有后端。', language)}"
         elif model.api_preset:
             compatibility += "\n" + translate("在设置页保存对应服务的模型、地址与 API Key。", language)
+        if model.key in {'vibevoice','diarizen'}:
+            from .runtime_paths import user_data_root
+            try:
+                receipt=json.loads((user_data_root()/'model-readiness'/(model.download_key+'.json')).read_text('utf8'))
+                if receipt.get('status') in {'FAIL','BLOCKED'} and state=='load_failed':
+                    compatibility+='\n'+str(receipt.get('error',''))
+            except (OSError,ValueError):pass
         self.detail_install.setText(compatibility)
         registry = getattr(self, '_registry', None)
         records = [registry.record(key) for key in model.install_keys] if registry else []
-        issues = [f'{r.installation_path}：' + '、'.join(r.missing_files) for r in records if r and r.missing_files]
+        issues = []
+        complete_issues = []
+        for record in records:
+            if not record or not record.missing_files: continue
+            missing = record.missing_files
+            summary = '、'.join(missing[:8])
+            if len(missing) > 8:
+                summary += str(tr('…另有 {count} 项（悬停查看完整路径与清单）', count=len(missing)-8))
+            issues.append(f'{record.installation_path}：' + summary)
+            complete_issues.append(str(record.installation_path)+'\n'+'\n'.join(missing))
+        self.detail_install.setToolTip('\n\n'.join(complete_issues))
         if issues:
             self.detail_install.setText(compatibility + '\n' + '\n'.join(issues))
         if registry and registry.error:
@@ -5223,22 +5716,18 @@ class ModelWorkshopPage(QWidget):
         action_text, enabled = self._action_text(model, state)
         if state == "missing":
             action_text = f"{translate('下载', language)} {model.name}"
-        self.detail_action.setText(translate(action_text, language))
+        self.detail_action.setText(tr("使用") if model.variants else translate(action_text, language))
         from .design.presentation import button_role
         self.detail_action.setObjectName('studioButton' if state == 'selected' else 'studioPrimary')
         button_role(self.detail_action, 'secondary' if state == 'selected' else 'primary')
         self.detail_action.style().unpolish(self.detail_action)
         self.detail_action.style().polish(self.detail_action)
-        self.detail_action.setEnabled(enabled)
-        manageable = bool(
-            model.download_key
-            and model.download_key in self._installed
-            and state in {"downloaded", "installed", "selected"}
-        )
+        self.detail_action.setEnabled(model.key not in self._removing if model.variants else enabled)
+        manageable = self._has_managed_local_files(model)
         self.detail_repair.setVisible(bool(model.download_key))
-        self.detail_repair.setEnabled(manageable and state != "downloading")
+        self.detail_repair.setEnabled(manageable and state != "downloading" and model.key not in self._removing)
         self.detail_uninstall.setVisible(bool(model.download_key))
-        self.detail_uninstall.setEnabled(manageable and state != "selected")
+        self.detail_uninstall.setEnabled(manageable and not self._model_is_current(model) and model.key not in self._removing)
 
     def _perform_action(self, key: str, *, role: str | None = None):
         if key not in self._cards:
@@ -5251,13 +5740,23 @@ class ModelWorkshopPage(QWidget):
             # _selection_target 的角色字典直接 KeyError、被 Qt 吞掉——点多少次
             # "使用/取消使用"都没有任何反应（三十四轮用户实录）。
             effective_role = "primary"
+        if model.variants:
+            self._choose_variant_action(model, intent="use", role=effective_role)
+            return
         state = self._model_state(model, effective_role)
         if state == "planned":
             return
         if state == "downloading":
             self._show_active_download(model.download_key)
             return
-        if state in {"missing", "partial"} and model.download_key:
+        if model.key in {'vibevoice','diarizen'} and state in {'inference_pending','load_failed'}:
+            if model.key == "diarizen":
+                from .optional_models import confirm_license
+                if not confirm_license(self, self.root):
+                    return
+            self._verify_optional_model(model)
+            return
+        if state in {"missing","partial","runtime_missing","inference_pending","load_failed"} and model.download_key:
             self._download(model)
             return
         if state == "configure" and model.api_preset:
@@ -5265,11 +5764,16 @@ class ModelWorkshopPage(QWidget):
             self.api_preset_requested.emit(model.api_preset)
             return
         if state in {"selected", "installed", "configured"}:
+            if model.key == "diarizen" and state != "selected":
+                from .optional_models import confirm_license
+                if not confirm_license(self, self.root):
+                    return
             self._request_model_selection(model, state, role=effective_role)
 
     def _selection_target(
         self, model: WorkshopModel, role: str | None = None
     ) -> tuple[str, str] | None:
+        if model.key=='diarizen':return ('speaker','diarizen')
         role = role or self.browser_role
         if role == "api":
             role = "primary"
@@ -5289,8 +5793,10 @@ class ModelWorkshopPage(QWidget):
             "review": "qwen_asr_backend",
         }[role]
         selected_backend = str(models.get(setting_key, ""))
-        selected_provider = str(models.get("qwen_asr_api_provider", "dashscope"))
+        selected_provider = str(models.get("qwen_asr_api_provider", "qwen31_filetrans"))
         for candidate in MODELS:
+            if role == 'primary' and selected_backend in candidate.variants:
+                return candidate.key
             if _adapter_backend(candidate, role) != selected_backend:
                 continue
             if selected_backend == "api" and candidate.api_preset != selected_provider:
@@ -5310,16 +5816,15 @@ class ModelWorkshopPage(QWidget):
             if self._selected_model_key_for_role(other_role) == model.key:
                 answer = QMessageBox.warning(
                     self,
-                    "重复 ASR 证据",
-                    "主力转写与文字复核使用同一模型时，无法提供独立 ASR 证据。\n\n"
-                    "默认不推荐这样配置；高级用户仍可继续。",
+                    tr('重复 ASR 证据'),
+                    tr('主力转写与文字复核使用同一模型时，无法提供独立 ASR 证据。\n\n默认不推荐这样配置；高级用户仍可继续。'),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
                     return
         role, backend = target
-        disabled_backend = "none" if role == "primary" else "off"
+        disabled_backend = 'native' if role=='speaker' else "none" if role == "primary" else "off"
         self.backend_requested.emit(
             role,
             disabled_backend if state == "selected" else backend,
@@ -5329,7 +5834,13 @@ class ModelWorkshopPage(QWidget):
             self.api_preset_requested.emit(model.api_preset)
         self.refresh()
 
-    def _download(self, model: WorkshopModel):
+    def _download(self, model: WorkshopModel, *, chosen_variant: bool = False):
+        if model.variants and not chosen_variant:
+            self._choose_variant_action(model, intent="download")
+            return
+        if model.key=='diarizen':
+            from .optional_models import confirm_license
+            if not confirm_license(self,self.root):return
         if model.key == "omni_asr_llm_7b":
             try:
                 from twobyteasr.hardware import _visible_nvidia_gpu
@@ -5340,16 +5851,15 @@ class ModelWorkshopPage(QWidget):
             if memory_mb and memory_mb < 17 * 1024:
                 answer = QMessageBox.warning(
                     self,
-                    "显存可能不足",
-                    f"检测到 {gpu_name or 'NVIDIA GPU'}（{memory_mb / 1024:.1f} GiB）。\n\n"
-                    "Omnilingual ASR LLM 7B 官方 BF16 推理约需 17 GiB 显存，"
-                    "当前 GPU 可能无法完整加载。你仍然可以先下载模型文件。",
+                    tr('显存可能不足'),
+                    tr('检测到 {value0}（{value1:.1f} GiB）。\n\nOmnilingual ASR LLM 7B 官方 BF16 推理约需 17 GiB 显存，当前 GPU 可能无法完整加载。你仍然可以先下载模型文件。', value0=gpu_name or 'NVIDIA GPU', value1=memory_mb / 1024),
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
                     QMessageBox.StandardButton.No,
                 )
                 if answer != QMessageBox.StandardButton.Yes:
                     return
-        self.download_combination([model.download_key], model.name)
+        display_name = model.name + ' ' + _variant_label(model.download_key) if model.variants else model.name
+        self.download_combination([model.download_key], display_name)
 
     def download_combination(
         self,
@@ -5360,6 +5870,9 @@ class ModelWorkshopPage(QWidget):
     ):
         keys = tuple(dict.fromkeys(str(key) for key in download_keys if key))
         if not keys:
+            return None
+        if any(card.model.download_key in keys for key, card in self._cards.items() if key in self._removing):
+            QMessageBox.information(self, tr('模型正在处理'), tr('请等待当前删除范围扫描或删除完成，再下载或修复。'))
             return None
         for existing in self._download_dialogs:
             same_keys = (existing.download_keys == keys)
@@ -5419,31 +5932,163 @@ class ModelWorkshopPage(QWidget):
         model = self._cards[key].model
         if not model.download_key:
             return
-        if model.key in self._current_model_keys():
+        main = self._find_main_window()
+        if main and (getattr(main, '_run_in_progress', False) or
+                     (getattr(main, 'worker', None) is not None and main.worker.isRunning())):
+            QMessageBox.information(self, tr('任务正在运行'), tr('请先等待任务结束或正常取消任务，再永久删除模型。'))
+            return
+        if key in self._removing or self._active_download_dialog(model.download_key):
+            QMessageBox.information(self, tr('模型正在处理'), tr('请等待当前下载或删除完成。'))
+            return
+        if self._model_is_current(model):
             QMessageBox.information(
                 self,
-                "正在使用这个模型",
-                "请先为当前角色选择另一个模型，再卸载。",
+                tr('正在使用这个模型'),
+                tr('请先为当前角色选择另一个模型，再卸载。'),
             )
             return
-        answer = QMessageBox.question(
-            self,
-            "卸载模型",
-            f"确定卸载 {model.name} 吗？\n\n文件会移动到项目的 model_trash 目录，可手动恢复。",
-            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
-        )
+        from .model_removal import plan_model_removal
+        self._removing.add(key)
+        self._cards[key].action.setEnabled(False)
+        self._cards[key].action.setText(tr('正在扫描删除范围…'))
+        def scan():
+            try: payload = (key, plan_model_removal(self.root, model.download_key), '')
+            except Exception as exc: payload = (key, None, str(exc))
+            try: self.removal_planned.emit(payload)
+            except RuntimeError: pass
+        threading.Thread(target=scan, daemon=True, name='model-removal-plan').start()
+
+    def _model_removal_busy(self, download_key):
+        main = self._find_main_window()
+        return bool((main and (getattr(main, '_run_in_progress', False) or
+                    (getattr(main, 'worker', None) is not None and main.worker.isRunning()))) or
+                    self._active_download_dialog(download_key))
+
+    def _confirm_model_removal(self, payload):
+        key, plan, error = payload
+        self._removing.discard(key)
+        self.refresh()
+        model = self._cards[key].model
+        from .model_removal import plan_model_removal, execute_removal
+        from .model_storage import format_bytes
+        if error:
+            QMessageBox.warning(self, tr('无法确定删除范围'), error)
+            return
+        if self._model_removal_busy(model.download_key) or self._model_is_current(model):
+            QMessageBox.information(self, tr('任务正在运行'), tr('请先等待任务结束或正常取消任务，再永久删除模型。'))
+            return
+        if plan.model_key != model.download_key:
+            QMessageBox.information(self, tr('模型选择已变化'), tr('请重新选择需要卸载的版本，再查看删除范围。'))
+            return
+        preview = '\n'.join(str(p.relative_to(plan.root)) if p != plan.root else tr('模型目录链接自身') for p in plan.paths[:8])
+        if len(plan.paths) > 8:
+            preview += '\n' + tr('…另有 {count} 项', count=len(plan.paths) - 8)
+        retained = '\n' + tr('保留 {count} 项共享或未登记文件。', count=len(plan.retained)) if plan.retained else ''
+        prompt = tr('永久删除 {name}？\n\n{path}\n\n相对此目录的清单：\n{preview}\n\n'
+                    '模型文件总逻辑大小 {actual}。\n'
+                    '删除清单：{count} 项，逻辑大小 {logical}。\n'
+                    '其中独占文件 {exclusive}；硬链接的实际空间由其他引用决定。{retained}\n\n'
+                    '不会移入回收站或备份目录。',
+                    name=model.name, path=str(plan.root), preview=preview, count=len(plan.paths), actual=format_bytes(plan.installed_bytes),
+                    logical=format_bytes(plan.logical_bytes), exclusive=format_bytes(plan.exclusive_bytes), retained=retained)
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Question)
+        dialog.setWindowTitle(tr('永久删除模型文件'))
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(str(prompt) + '\n' + tr('再次使用需要下载。字幕工程、个人词库、配置和其他模型保持；共享运行环境不删除。'))
+        dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        dialog.button(QMessageBox.StandardButton.Yes).setText(tr('永久删除模型文件'))
+        dialog.button(QMessageBox.StandardButton.No).setText(tr('取消'))
+        delete_external = None
+        if plan.mode == 'detach':
+            dialog.setWindowTitle(tr('解除外部模型关联'))
+            dialog.setText(tr('此模型来自手动关联的外部目录：\n{name}\n{path}\n模型逻辑大小 {size}。\n\n默认只解除关联，文件保留，预计释放 0 B。\n如要删除外部文件，请选择单独的永久删除操作并再次确认。',
+                              name=model.name, path=str(plan.root), size=format_bytes(plan.installed_bytes)))
+            dialog.button(QMessageBox.StandardButton.Yes).setText(tr('仅解除关联'))
+            delete_external = dialog.addButton(tr('永久删除外部模型文件…'), QMessageBox.ButtonRole.DestructiveRole)
+        elif plan.mode == 'unlink':
+            dialog.setText(tr('模型目录是链接：\n{name}\n{path}\n\n只移除链接，外部权重文件保持。预计释放 0 B；共享运行环境不删除。',
+                              name=model.name, path=str(plan.root)))
+            dialog.button(QMessageBox.StandardButton.Yes).setText(tr('仅解除关联'))
+        answer = dialog.exec()
+        if delete_external is not None and dialog.clickedButton() == delete_external:
+            try: explicit = plan_model_removal(self.root, model.download_key, allow_external_delete=True)
+            except Exception as exc:
+                QMessageBox.warning(self, tr('无法确定删除范围'), str(exc)); return
+            confirm = QMessageBox(self)
+            confirm.setWindowTitle(tr('永久删除外部模型文件'))
+            confirm.setTextFormat(Qt.TextFormat.PlainText)
+            confirm.setText(tr('永久删除外部模型 {name}？\n实际路径：{path}\n删除 {count} 项，逻辑大小 {logical}，预计独占大小 {exclusive}。\n保留 {retained} 项共享或未登记文件。\n删除后需要重新下载；不会删除字幕工程、词库、配置或共享运行环境。',
+                               name=model.name, path=str(explicit.root), count=len(explicit.paths),
+                               logical=format_bytes(explicit.logical_bytes), exclusive=format_bytes(explicit.exclusive_bytes), retained=len(explicit.retained)))
+            confirm.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+            confirm.setDefaultButton(QMessageBox.StandardButton.No)
+            confirm.button(QMessageBox.StandardButton.Yes).setText(tr('永久删除外部模型文件'))
+            confirm.button(QMessageBox.StandardButton.No).setText(tr('取消'))
+            answer = confirm.exec()
+            plan = explicit
         if answer != QMessageBox.StandardButton.Yes:
             return
-        try:
-            destination = move_model_to_trash(self.root, model.download_key)
-        except Exception as exc:
-            QMessageBox.warning(self, "卸载失败", str(exc))
+        if self._model_is_current(model):
+            QMessageBox.information(self, tr('正在使用这个模型'), tr('请先为当前角色选择另一个模型，再卸载。'))
             return
+        self._removing.add(key)
+        self._cards[key].action.setEnabled(False)
+        self._cards[key].action.setText(tr('正在永久删除…'))
+        def remove():
+            try:
+                from .asr import end_local_asr_session
+                result = execute_removal(plan, release=lambda: end_local_asr_session(force=True),
+                                         busy_check=lambda: self._model_removal_busy(model.download_key) or self._model_is_current(model))
+                payload = (key, result, '')
+            except Exception as exc:
+                payload = (key, None, str(exc))
+            try: self.removal_finished.emit(payload)
+            except RuntimeError: pass
+        threading.Thread(target=remove, daemon=False, name='model-permanent-removal').start()
+
+    def _removal_finished(self, payload):
+        from .model_storage import format_bytes
+        key, result, error = payload
+        self._removing.discard(key)
         self.refresh()
-        QMessageBox.information(self, "模型已卸载", f"已移动到：\n{destination}")
+        self.models_refreshed.emit()
+        if error:
+            QMessageBox.warning(self, tr('永久删除失败'), error)
+            return
+        if result.detached:
+            QMessageBox.information(self, tr('关联已解除'), tr('已解除此模型的关联，外部文件保持，释放 0 B。\n{path}', path='\n'.join(result.detached)))
+            return
+        message = str(tr('已永久删除 {count} 项，逻辑大小 {logical}。\n'
+                         '预计独占文件大小 {exclusive}（稀疏文件、共享或压缩文件可能更少）。\n'
+                         '本磁盘可用空间变化 {delta}（包含同期其他磁盘活动）。',
+                         count=len(result.removed), logical=format_bytes(result.logical_bytes),
+                         exclusive=format_bytes(result.exclusive_bytes), delta=(f'{result.disk_free_delta:+d} B' if result.disk_free_delta is not None else tr('未测量'))))
+        if result.failures:
+            message += '\n\n' + tr('未能删除：') + '\n' + '\n'.join(f'{p}: {why}' for p, why in result.failures.items())
+        if result.retained:
+            message += '\n\n' + tr('保留共享或未登记文件：') + '\n' + '\n'.join(result.retained[:15])
+        dialog = QMessageBox(self)
+        dialog.setIcon(QMessageBox.Icon.Information if result.completed else QMessageBox.Icon.Warning)
+        dialog.setWindowTitle(tr('永久删除完成') if result.completed else tr('部分清理完成，仍有保留文件'))
+        dialog.setTextFormat(Qt.TextFormat.PlainText)
+        dialog.setText(message)
+        dialog.setStandardButtons(QMessageBox.StandardButton.Ok)
+        dialog.button(QMessageBox.StandardButton.Ok).setText(tr('确定'))
+        retry = None
+        if result.failures:
+            retry = dialog.addButton(tr('重试未删除文件'), QMessageBox.ButtonRole.ActionRole)
+        dialog.exec()
+        if retry is not None and dialog.clickedButton() == retry:
+            QTimer.singleShot(0, lambda: self._uninstall_model(key))
 
     def _download_completed(self, dialog: ModelDownloadDialog, ok: bool, message: str):
+        self._mac_cpu_probe_result=None
+        from .environment import reset_preflight_cache
+        from .runtime_registry import reset_runtime_registry_cache
+        reset_runtime_registry_cache()
+        reset_preflight_cache()
         self.refresh()
         self._sync_download_activity()
         # Completion and failure remain in the persistent download dialog. A
@@ -5500,7 +6145,7 @@ class ModelWorkshopPage(QWidget):
                 host_parent = mw._modal_host.body
             except Exception:
                 host_parent = None
-        cache_key = (model.key, self.browser_role, self._benchmark_scene, self._api_model_for(model))
+        cache_key = (model.key, model.download_key, self.browser_role, self._benchmark_scene, self._api_model_for(model))
         content = self._technical_cache.get(cache_key)
         if content is None:
             content = ModelTechnicalDialog(
@@ -5527,7 +6172,7 @@ class ModelWorkshopPage(QWidget):
             # Fallback: wrap in a lightweight dialog if not hosted (tests/capture).
             from twobyteasr.ui import SpringDialog
             host = SpringDialog(self)
-            host.setWindowTitle(f"{model.name} · 技术说明")
+            bind_text(host, '{value0} · 技术说明', property='windowTitle', value0=model.name)
             lay = QVBoxLayout(host)
             lay.setContentsMargins(0, 0, 0, 0)
             lay.addWidget(content, 1)
@@ -5620,7 +6265,7 @@ class ModelPickerPanel(QWidget):
         self.cards_layout = cards_layout
         cards_layout.setContentsMargins(0, 0, 0, 0)
         cards_layout.setSpacing(10)  # P0-2: consistent 8-12px spacing in picker too
-        by_key = {model.key: model for model in MODELS}
+        by_key = {key: card.model for key, card in self.controller._cards.items()}
         for key in CANONICAL_MODEL_ORDER:
             model = by_key.get(key)
             if model is None or self.role not in _model_roles(model):
@@ -5628,6 +6273,7 @@ class ModelPickerPanel(QWidget):
             card = ModelCard(model)
             card.selected.connect(self._select)
             card.action_requested.connect(self._perform_action)
+            card.download_requested.connect(self.controller._download_card)
             # 三十八轮：主页选择弹窗此前没接"配置"红链的信号——点了没有任何
             # 反应（工坊页有接，弹窗漏了）。转发给 controller 的同名信号，
             # 由 MainWindow 打开对应服务商的密钥窗口。
@@ -5662,22 +6308,25 @@ class ModelPickerPanel(QWidget):
     def refresh(self):
         language = current_language()
         role_label = translate(self.ROLE_LABELS[self.role], language)
-        self.breadcrumb.setText(
-            f"Recognition plan · {role_label}"
-            if language == "en"
-            else f"识别方案 · {role_label}"
-        )
+        (bind_text(self.breadcrumb, f'Recognition plan · {role_label}') if language == 'en' else bind_text(self.breadcrumb, '识别方案 · {value0}', value0=role_label))
         selected_name = "尚未选择"
         for key, card in self.cards.items():
+            current_model = self.controller._cards[key].model
+            if current_model.variants:
+                card.model = current_model
             state = self.controller._model_state(card.model, self.role)
             text, enabled = self.controller._action_text(card.model, state)
             if state == "selected":
                 selected_name = card.model.name
+                if card.model.variants:selected_name+=(' 1.5B' if card.model.download_key=='vibevoice_1_5b' else ' 7B')
                 if key not in self._pinned_keys:
                     self._pinned_keys.append(key)
             elif state == "missing":
                 text = "下载并安装"
-            card.action.setText(translate(text, language))
+            card.action.setText(tr("使用") if card.model.variants else translate(text, language))
+            if card.model.variants:
+                enabled = key not in self.controller._removing
+                card.download.setEnabled(enabled)
             card.action.setEnabled(enabled)
             card.set_selected(state == "selected")
             card.set_uninstall_available(False)
@@ -5689,16 +6338,25 @@ class ModelPickerPanel(QWidget):
                 )
             else:
                 ready = state in {"selected", "installed", "downloaded"}
+                badge_text = {'partial': '权重不完整', 'unreadable': '目录无法读取',
+                              'runtime_missing': '权重已安装 · 环境未就绪',
+                              'checking': '检查运行库', 'inference_pending': '推理待验证',
+                              'load_failed': '权重已校验 · 加载未通过'}.get(state, "已安装" if ready else "未安装")
+                if card.model.key in {"vibevoice", "diarizen"}:
+                    badge_text = _optional_state_label(state, compact=True)
+                    if card.model.variants:
+                        badge_text = _variant_label(card.model.download_key) + ' ' + badge_text
                 card.set_state_badge(
-                    translate({'partial': '权重不完整', 'unreadable': '目录无法读取',
-                               'runtime_missing': '权重已安装 · 环境未就绪',
-                               'checking': '检查运行库', 'inference_pending': '推理待验证',
-                               'load_failed': '权重已校验 · 加载未通过'}.get(state, "已安装" if ready else "未安装"), language),
+                    translate(badge_text, language),
                     "ready" if ready else "missing",
                 )
-        self.current_badge.setText(
-            f"Current: {selected_name}" if language == "en" else f"当前：{selected_name}"
-        )
+        selected_key = self.controller._selected_model_key_for_role(self.role)
+        if selected_key in self.cards:
+            actual = self.controller.runtime_settings.get("models", {}).get("primary_asr_backend")
+            selected_name = self.cards[selected_key].model.name
+            if actual in self.cards[selected_key].model.variants:
+                selected_name += ' ' + _variant_label(actual)
+        (bind_text(self.current_badge, f'Current: {selected_name}') if language == 'en' else bind_text(self.current_badge, '当前：{value0}', value0=selected_name))
         # Pin for this opening. Canceling a model must not move the button
         # away under the pointer; begin_session restores catalog order.
         selected = [key for key, card in self.cards.items() if card.property("selected")]

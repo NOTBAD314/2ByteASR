@@ -1,12 +1,14 @@
 """A quiet, cached project-cover backdrop for the Home Studio entrance."""
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtCore import QRectF, Qt, Signal, QTimer
 from PySide6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame
 
 from .theme_manager import theme_key
 from .ui_theme import theme_definition
+
+from .i18n import bind_text
 
 
 def studio_paper_colors(theme):
@@ -24,8 +26,29 @@ def studio_paper_colors(theme):
     return theme.surface_elevated, theme.selected, theme.border_strong, theme.text, theme.text_secondary
 
 
+def latest_studio_entry(records):
+    """Use recent-open order and the same canonical cover as the project library."""
+    for item in records if isinstance(records, list) else []:
+        record = item if isinstance(item, dict) else {"path": str(item)}
+        value = str(record.get("path") or "")
+        project = Path(value)
+        if not value or not project.is_file():
+            continue
+        canonical = project.parent / "preview" / "project-cover.jpg"
+        cover_value = str(record.get("cover_path") or "")
+        cover = Path(cover_value) if cover_value else None
+        if cover and not cover.is_absolute():
+            cover = project.parent / cover
+        if canonical.is_file():
+            cover = canonical
+        from .project_display_name import display_project_name
+        return display_project_name(record), str(cover) if cover else ""
+    return "", ""
+
+
 class StudioEntryCard(QFrame):
     clicked = Signal()
+    refresh_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -34,7 +57,20 @@ class StudioEntryCard(QFrame):
         self._pressed = False
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.setAccessibleName("进入字幕工作台")
+        bind_text(self, '进入字幕工作台', property='accessibleName')
+        # Only visible Home polls metadata/stat values, also catching async covers.
+        self._refresh_timer = QTimer(self)
+        self._refresh_timer.setInterval(1500)
+        self._refresh_timer.timeout.connect(self.refresh_requested)
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_requested.emit()
+        self._refresh_timer.start()
+
+    def hideEvent(self, event):
+        self._refresh_timer.stop()
+        super().hideEvent(event)
 
     def mousePressEvent(self, event):
         if event.button() == Qt.MouseButton.LeftButton:
@@ -63,7 +99,8 @@ class StudioEntryCard(QFrame):
     def set_cover_path(self, path: str) -> None:
         target = Path(path) if path else None
         try:
-            key = (str(target), target.stat().st_mtime_ns) if target and target.is_file() else None
+            stat = target.stat() if target and target.is_file() else None
+            key = (str(target), stat.st_mtime_ns, stat.st_size) if stat else None
         except OSError:
             key = None
         if key == self._cover_key:
