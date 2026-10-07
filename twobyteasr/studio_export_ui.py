@@ -33,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 from .studio_project import SubtitleProject
+from .platform_media import ffmpeg_tool
 
 
 class ProcessedFrameView(QLabel):
@@ -485,7 +486,8 @@ class StudioExportWorkspace(QWidget):
         super().__init__(parent)
         self.project, self.ass_path = project, str(ass_path)
         self.project_path = Path(project_path).resolve() if project_path else None
-        self.ffmpeg = Path(__file__).resolve().parents[1] / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
+        self.ffmpeg = ffmpeg_tool()
+        self._updating_export_controls = False
         self._settings = QSettings("2ByteASR", "2ByteASR")
         try:
             self._saved_export_preferences = json.loads(str(self._settings.value('render/preferences_v1', '{}')))
@@ -630,7 +632,7 @@ class StudioExportWorkspace(QWidget):
         root.setContentsMargins(24, 28, 24, 20)
         root.setSpacing(12)
         header = QHBoxLayout()
-        back = QPushButton("← 返回优兔泊")
+        back = QPushButton("← 返回兔白字幕")
         back.setObjectName("exportBackButton")
         back.setMinimumHeight(34)
         back.clicked.connect(self._back)
@@ -1067,6 +1069,8 @@ class StudioExportWorkspace(QWidget):
         field_width(self.max_bitrate, "numeric", size="compact")
         self.max_bitrate_label = QLabel("最大码率")
         form.addRow(self.max_bitrate_label, self.max_bitrate)
+        for widget in (self.quality_value, self.bitrate, self.max_bitrate):
+            widget.valueChanged.connect(self._manual_encoding_changed)
         self.encoder_preset = self._combo((("最快", "fastest"), ("快速", "fast"), ("均衡（推荐）", "balanced"),
                                            ("高质量", "quality"), ("最高质量", "best")))
         self.encoder_preset.setCurrentIndex(self.encoder_preset.findData("balanced"))
@@ -1110,6 +1114,7 @@ class StudioExportWorkspace(QWidget):
         self.summary = QLabel(); self.summary.setWordWrap(True)
         self.summary.setObjectName("exportSummaryBody")
         self.estimated_size = QLabel(); self.estimated_size.setObjectName("cardMeta")
+        self.estimated_size.setWordWrap(True)
         box.addWidget(self.renderer_badge); box.addWidget(self.summary); box.addWidget(self.estimated_size)
         layout.addWidget(group)
 
@@ -1422,6 +1427,8 @@ class StudioExportWorkspace(QWidget):
     def _rate_control_changed(self, *_args) -> None:
         if not hasattr(self, "rate_control"):
             return
+        if _args:
+            self._mark_custom_export()
         mode = str(self.rate_control.currentData() or "crf")
         quality_visible = mode in {"crf", "cq"}
         bitrate_visible = mode in {"target", "limited", "vbr", "cbr"}
@@ -1432,6 +1439,28 @@ class StudioExportWorkspace(QWidget):
         self.bitrate_label.setVisible(bitrate_visible); self.bitrate.setVisible(bitrate_visible)
         self.max_bitrate_label.setVisible(max_visible); self.max_bitrate.setVisible(max_visible)
         self._target_changed()
+
+    def _mark_custom_export(self) -> None:
+        if self._updating_export_controls:
+            return
+        if hasattr(self, 'quality'):
+            self.quality.setCurrentIndex(max(0, self.quality.findData('custom')))
+        if hasattr(self, 'preset'):
+            previous = self.preset.blockSignals(True)
+            self.preset.setCurrentIndex(max(0, self.preset.findData('custom')))
+            self.preset.blockSignals(previous)
+
+    def _manual_encoding_changed(self, *_args) -> None:
+        self._mark_custom_export()
+        self._target_changed()
+
+    def _commit_export_fields(self) -> None:
+        # QSpinBox's editor can hold a newer value than value() until focus leaves.
+        for name in ('quality_value', 'bitrate', 'max_bitrate', 'custom_resolution_width',
+                     'custom_resolution_height', 'custom_fps', 'gop'):
+            widget = getattr(self, name, None)
+            if widget is not None:
+                widget.interpretText()
 
     def _apply_codec_capabilities(self) -> None:
         try: cached = load_encoder_capabilities(self.ffmpeg)
@@ -1484,6 +1513,7 @@ class StudioExportWorkspace(QWidget):
         return next((item for item in self._preset_catalog() if str(item.get("id")) == preset_id), None)
 
     def _capture_export_preset(self, preset_id: str, label: str) -> dict:
+        self._commit_export_fields()
         resolution = self.resolution.currentData() or (0, 0)
         return {
             "id": preset_id,
@@ -1495,6 +1525,9 @@ class StudioExportWorkspace(QWidget):
             "quality": int(self.quality_value.value()),
             "bitrate_kbps": int(self.bitrate.value()),
             "max_bitrate_kbps": int(self.max_bitrate.value()),
+            "custom_resolution_width": self.custom_resolution_width.value(),
+            "custom_resolution_height": self.custom_resolution_height.value(),
+            "custom_fps": self.custom_fps.value(),
             "preset_speed": str(self.encoder_preset.currentData() or "balanced"),
             "resolution": list(resolution) if isinstance(resolution, (list, tuple)) else [0, 0],
             "fps": float(self.fps.currentData() or 0.0),
@@ -1506,12 +1539,20 @@ class StudioExportWorkspace(QWidget):
     def _apply_preset_payload(self, payload: dict) -> None:
         if not hasattr(self, "encoder"):
             return
+        self._updating_export_controls = True
+        try:
+            self._apply_preset_controls(payload)
+        finally:
+            self._updating_export_controls = False
+        self._target_changed()
+
+    def _apply_preset_controls(self, payload: dict) -> None:
         self.extension.setCurrentIndex(max(0, self.extension.findData(payload.get("container", "mp4"))))
         self.codec.setCurrentIndex(max(0, self.codec.findData(payload.get("codec", "h264"))))
         self._populate_encoders()
         encoder = str(payload.get("encoder") or "auto")
         self.encoder.setCurrentIndex(max(0, self.encoder.findData(encoder)))
-        quality = int(payload.get("quality") or 20)
+        quality = int(payload['quality']) if payload.get('quality') is not None else 20
         if quality <= 17:
             self.quality.setCurrentIndex(max(0, self.quality.findData("high")))
         elif quality >= 26:
@@ -1521,8 +1562,28 @@ class StudioExportWorkspace(QWidget):
         if str(payload.get("id")) == "custom" or payload.get("user"):
             self.quality.setCurrentIndex(max(0, self.quality.findData("custom")))
         self.quality_value.setValue(quality)
+        mode = str(payload.get('quality_mode') or 'cq')
+        if self._resolved_encoder().startswith('lib') and mode == 'cq':
+            mode = 'crf'
+        index = self.rate_control.findData(mode)
+        if index >= 0:
+            self.rate_control.setCurrentIndex(index)
         if payload.get("bitrate_kbps"):
             self.bitrate.setValue(int(payload["bitrate_kbps"]))
+        if payload.get('max_bitrate_kbps'):
+            self.max_bitrate.setValue(int(payload['max_bitrate_kbps']))
+        resolution = tuple(payload.get('resolution') or (0, 0))
+        resolution_index = next((i for i in range(self.resolution.count())
+            if tuple(self.resolution.itemData(i) or ()) == resolution), -1)
+        if resolution_index < 0 and len(resolution) == 2 and min(resolution) > 0:
+            resolution_index = next(i for i in range(self.resolution.count())
+                if tuple(self.resolution.itemData(i) or ()) == (-1, -1))
+            self.custom_resolution_width.setValue(int(resolution[0]))
+            self.custom_resolution_height.setValue(int(resolution[1]))
+        self.resolution.setCurrentIndex(max(0, resolution_index))
+        for name in ('custom_resolution_width', 'custom_resolution_height', 'custom_fps'):
+            if name in payload:
+                getattr(self, name).setValue(int(payload[name]))
         speed = str(payload.get("preset_speed") or "balanced")
         self.encoder_preset.setCurrentIndex(max(0, self.encoder_preset.findData(speed)))
         fps = float(payload.get("fps") or 0.0)
@@ -1573,7 +1634,16 @@ class StudioExportWorkspace(QWidget):
         self._preset_changed()
 
     def _quality_changed(self, *_args) -> None:
-        custom = str(self.quality.currentData() or "recommended") == "custom"
+        selected = str(self.quality.currentData() or 'recommended')
+        custom = selected == "custom"
+        if not custom and hasattr(self, 'rate_control') and not self._updating_export_controls:
+            self._updating_export_controls = True
+            try:
+                mode = 'target' if selected == 'size' else ('crf' if self._resolved_encoder().startswith('lib') else 'cq')
+                self.rate_control.setCurrentIndex(max(0, self.rate_control.findData(mode)))
+                self.quality_value.setValue({'very_high':16, 'high':18, 'recommended':20, 'size':28}[selected])
+            finally:
+                self._updating_export_controls = False
         if custom:
             self.advanced_button.setChecked(True)
             QTimer.singleShot(0, lambda: self.settings_scroll.ensureWidgetVisible(self.advanced_panel, 0, 24))
@@ -1587,6 +1657,8 @@ class StudioExportWorkspace(QWidget):
         if resolution[0] < 0: resolution = (self.custom_resolution_width.value(), self.custom_resolution_height.value())
         resolution_text = f"{resolution[0]} × {resolution[1]}" if resolution[0] > 0 else (f"{self.project.media.width} × {self.project.media.height}" if self.project.media.width else "跟随源视频")
         fps_text = f"{self.custom_fps.value()} fps" if float(self.fps.currentData() or 0.0) < 0 else self.fps.currentText()
+        effective = self._render_settings(commit=False)
+        self._effective_export_settings = effective
         from .export_timeline import export_project_snapshot
         advanced = project_requires_advanced(export_project_snapshot(self.project),
             start_ms=self.in_ms, end_ms=self.out_ms)
@@ -1595,9 +1667,15 @@ class StudioExportWorkspace(QWidget):
         self.renderer_badge.style().unpolish(self.renderer_badge)
         self.renderer_badge.style().polish(self.renderer_badge)
         self.renderer_badge.setText(route)
-        bind_text(self.summary, '{resolution_text} · {fps_text}\n{value2} · {value3} · {value4}\n{value5} · 字幕烧录 · 范围 {value6}', resolution_text=tr(resolution_text), fps_text=tr(fps_text), value2=self.codec.currentText(), value3=tr(self.encoder.currentText()), value4=tr(self.quality.currentText()), value5=tr(self.audio.currentText()), value6=_clock(duration))
+        mode_text = (f'{effective.quality_mode.upper()} {effective.quality}' if effective.quality_mode in {'crf', 'cq'}
+                     else f'{tr(self.rate_control.currentText())} {effective.bitrate_kbps} kbps')
+        bind_text(self.summary, '{resolution_text} · {fps_text}\n{value2} · {value3} · {value4}\n{value5} · 字幕烧录 · 范围 {value6}', resolution_text=tr(resolution_text), fps_text=tr(fps_text), value2=self.codec.currentText(), value3=effective.encoder, value4=mode_text, value5=tr(self.audio.currentText()), value6=_clock(duration))
         audio_rate = int(self.audio_bitrate.currentData() or 0) if self.audio.currentData() == "aac" else 0
-        bind_text(self.estimated_size, '预计文件大小：~{value0} MB', value0=max(1, round((self.bitrate.value() + audio_rate) * duration / 8000000)))
+        if effective.quality_mode in {'crf', 'cq'}:
+            bind_text(self.estimated_size, '恒定质量模式：文件大小随画面复杂度变化')
+        else:
+            bind_text(self.estimated_size, '预计文件大小：~{value0} MB（十进制，音频复制及封装另计）',
+                value0=max(1, round((effective.bitrate_kbps + audio_rate) * duration / 8000000)))
         hints = {"recommended":"推荐：适合普通上传", "high":"高质量：更高码率，文件较大", "very_high":"极高质量：适合存档", "size":"体积优先：更小文件", "custom":"自定义：使用高级参数"}
         bind_text(self.quality_hint, hints.get(str(self.quality.currentData()), ""))
 
@@ -1611,6 +1689,14 @@ class StudioExportWorkspace(QWidget):
         return ExportTarget(directory, base, str(self.extension.currentData() or "mp4"))
 
     def _restore_export_preferences(self):
+        self._updating_export_controls = True
+        try:
+            self._restore_export_controls()
+        finally:
+            self._updating_export_controls = False
+        self._target_changed()
+
+    def _restore_export_controls(self):
         values = self._saved_export_preferences
         if not values:
             self._preset_changed()
@@ -1623,6 +1709,9 @@ class StudioExportWorkspace(QWidget):
             widget = getattr(self, name)
             value = tuple(values[name]) if name == 'resolution' else values[name]
             index = widget.findData(value)
+            if name == 'resolution':
+                index = next((i for i in range(widget.count())
+                    if tuple(widget.itemData(i) or ()) == tuple(value)), -1)
             if index >= 0:
                 blocked = widget.blockSignals(name == 'preset')
                 widget.setCurrentIndex(index)
@@ -1635,6 +1724,7 @@ class StudioExportWorkspace(QWidget):
         self._target_changed()
 
     def _confirm_export_preferences(self):
+        self._commit_export_fields()
         self._confirm_affixes()
         values = {name: getattr(self,name).currentData() for name in (
             'extension','codec','encoder','quality','rate_control','resolution','fps','audio','audio_bitrate',
@@ -1667,16 +1757,13 @@ class StudioExportWorkspace(QWidget):
         path = QFileDialog.getExistingDirectory(self, tr('选择导出目录'), self.directory.text())
         if path: self.directory.setText(path)
 
-    def _render_settings(self) -> RenderSettings:
+    def _render_settings(self, *, commit=True) -> RenderSettings:
+        if commit:
+            self._commit_export_fields()
         codec, encoder = str(self.codec.currentData() or "h264"), self._resolved_encoder()
-        mode = str(self.quality.currentData() or "recommended")
-        quality = {"very_high":16, "high":18, "recommended":20, "size":28}.get(mode, self.quality_value.value())
-        if mode == "custom":
-            rate_mode = str(self.rate_control.currentData() or ("crf" if encoder.startswith("lib") else "cq"))
-        elif mode == "size":
-            rate_mode = "target"
-        else:
-            rate_mode = "crf" if encoder.startswith("lib") else "cq"
+        # Presets update visible controls; the visible mode owns execution.
+        quality = self.quality_value.value()
+        rate_mode = str(self.rate_control.currentData() or ('crf' if encoder.startswith('lib') else 'cq'))
         resolution = self.resolution.currentData() or (0, 0)
         width, height = (self.custom_resolution_width.value(), self.custom_resolution_height.value()) if resolution[0] < 0 else resolution
         fps_value = float(self.custom_fps.value()) if float(self.fps.currentData() or 0.0) < 0 else float(self.fps.currentData() or 0.0)
@@ -1691,7 +1778,7 @@ class StudioExportWorkspace(QWidget):
             encoder_preset = {"fastest":"ultrafast", "fast":"fast", "balanced":"medium", "quality":"slow", "best":"slower"}[speed]
         return RenderSettings(container=str(self.extension.currentData()), codec=codec, encoder=encoder,
             quality_mode=rate_mode, quality=quality,
-            bitrate_kbps=self.bitrate.value(), max_bitrate_kbps=max(self.bitrate.value(), self.max_bitrate.value()),
+            bitrate_kbps=self.bitrate.value(), max_bitrate_kbps=self.max_bitrate.value(),
             width=int(width), height=int(height), fps=max(0.0, fps_value),
             audio_codec=str(self.audio.currentData()), audio_bitrate_kbps=int(self.audio_bitrate.currentData() or 192),
             preset=encoder_preset, profile=str(self.profile.currentData()), level=str(self.level.currentData()),
@@ -1703,7 +1790,7 @@ class StudioExportWorkspace(QWidget):
         duration = (end-start)/1000.0
         return start/1000.0,duration,duration
 
-    def _job(self, output: Path) -> RenderJob:
+    def _job(self, output: Path, settings=None) -> RenderJob:
         from .video_export import capture_video_graph
         start, duration, effective = self._range_seconds()
         sequence = sequence_of(self.project)
@@ -1717,14 +1804,22 @@ class StudioExportWorkspace(QWidget):
         cover_dir = studio_data_root()/'cache/export-completion'
         cover_dir.mkdir(parents=True, exist_ok=True)
         from .export_timeline import write_export_ass
-        settings = self._render_settings()
+        from dataclasses import asdict, replace
+        import hashlib
+        settings = replace(settings or self._render_settings())
         export_ass = cover_dir / (uuid.uuid4().hex + '.ass')
         self._export_project = write_export_ass(self.project, export_ass, fps=settings.fps or None)
+        project_data = self._export_project.to_dict()
+        revision = hashlib.sha256(json.dumps(project_data, ensure_ascii=False, sort_keys=True,
+            separators=(',', ':')).encode('utf-8')).hexdigest()
         return RenderJob(
             self.project.media.path, str(export_ass), str(output), settings,
             start_seconds=start, duration_seconds=effective, edit_segments=slices,
             video_graph=capture_video_graph(self.project),
-            export_project_data=self._export_project.to_dict(),
+            export_project_data=project_data,
+            export_context=dict(job_id=uuid.uuid4().hex, project_revision='sha256:' + revision,
+                project_path=str(self.project_path or ''), requested_encoder=str(self.encoder.currentData() or 'auto'),
+                requested_settings=asdict(settings)),
             completion_preview_path=str(cover_dir/(uuid.uuid4().hex+'.jpg')),
             preview_callback=self._receive_export_preview,
         )
@@ -1761,7 +1856,8 @@ class StudioExportWorkspace(QWidget):
                 start_ms = None if start is None else round(float(start) * 1000)
                 duration_ms = None if duration is None else round(float(effective_duration) * 1000)
                 slices = tuple(export_source_slices(sequence, start_ms, duration_ms))
-            job = self._job(output)
+            job = self._job(output, settings=settings)
+            settings = job.settings
             validate_export_config(job)
             self._advanced_route = project_requires_advanced(self._export_project,
                 start_ms=round((start or 0)*1000), end_ms=round(((start or 0)+effective_duration)*1000))
@@ -2013,8 +2109,14 @@ class StudioExportWorkspace(QWidget):
         # A delayed callback must never display metadata from another output.
         if receipt.get('output_path') != str(output.resolve()):
             receipt={}
-        from .export_success import elapsed_text
-        bind_text(self.success_meta, '压制耗时  {value0}', value0=elapsed_text(receipt.get('elapsed_seconds')))
+        from .export_validation import positive_number
+        elapsed = positive_number(receipt.get('elapsed_seconds'))
+        elapsed_display = '—'
+        if elapsed is not None:
+            minutes, tenths = divmod(round(elapsed * 10), 600)
+            elapsed_display = (tr('{minutes} 分 {seconds} 秒', minutes=minutes, seconds=f'{tenths / 10:.1f}')
+                if minutes else tr('{seconds} 秒', seconds=f'{tenths / 10:.1f}'))
+        bind_text(self.success_meta, '压制耗时  {value0}', value0=elapsed_display)
         stream=next((s for s in receipt.get('streams',[]) if s.get('codec_type')=='video'),{})
         resolution_text=f"{stream['width']} × {stream['height']}" if stream.get('width') and stream.get('height') else '—'
         fps=stream.get('avg_frame_rate')
@@ -2037,7 +2139,19 @@ class StudioExportWorkspace(QWidget):
             panel.preview.image=QPixmap(thumbnail);panel.preview.update()
             Path(thumbnail).unlink(missing_ok=True)
         panel.preview.update()
-        panel.error.hide()
+        request = receipt.get('requested_video_bitrate_bps')
+        measured = (receipt.get('video_bitrate') or {}).get('average_bitrate_bps')
+        if request:
+            actual = f'{measured / 1000:.0f} kbps' if measured is not None else tr('无法可靠测量')
+            mode = str(receipt.get('actual_rate_control') or getattr(getattr(job, 'settings', None), 'quality_mode', ''))
+            bind_text(self.success_meta, '压制耗时 {elapsed}\n请求视频码率 {requested} kbps · 实测平均视频码率 {actual} · 实际模式 {mode}',
+                elapsed=elapsed_display, requested=f'{request / 1000:g}', actual=actual, mode=mode)
+        if request and receipt.get('bitrate_target_met') is False:
+            bind_text(panel.error, '导出完成，但码率目标未达到。成片与诊断信息已保留。'); panel.error.show()
+        elif request and receipt.get('bitrate_target_met') is None:
+            bind_text(panel.error, '导出完成，视频码率无法可靠测量。成片与诊断信息已保留。'); panel.error.show()
+        else:
+            panel.error.hide()
         self._success_output = output
         self.pages.setCurrentWidget(self.success_page)
         panel.play.setFocus()
@@ -2076,7 +2190,11 @@ class StudioExportWorkspace(QWidget):
         detail = detail.split('（cue.style_id=',1)[0]
         bind_text(self.failure_reason, '失败阶段：{phase}\n{value1}\n请返回设置修正后重试；完整诊断可在“查看详情”中查看。', phase=tr(phase), value1=tr(detail[:220]))
         self.install_renderer_button.setVisible("高级字幕渲染环境尚未安装" in str(message))
-        self.details.setPlainText(str(message)); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
+        diagnostics = (getattr(getattr(self, '_last_job', None), 'export_context', {}) or {}).get('diagnostics_path')
+        details = str(message)
+        if diagnostics:
+            details += '\n\n' + tr('导出诊断目录：{path}', path=diagnostics)
+        self.details.setPlainText(details); self.details.hide(); self.details_button.setChecked(False); self.pages.setCurrentWidget(self.failure_page)
 
     def _install_renderer_environment(self) -> None:
         self.install_renderer_button.setEnabled(False)
@@ -2102,7 +2220,13 @@ class StudioExportWorkspace(QWidget):
         self.details.setPlainText(detail)
 
     def _show_cancelled(self) -> None:
-        self._running = False; self._move_preview_to_setup(); bind_text(self.status, '导出已取消，未生成可交付文件。'); self.pages.setCurrentWidget(self.setup_page)
+        self._running = False; self._move_preview_to_setup()
+        diagnostics = (getattr(getattr(self, '_last_job', None), 'export_context', {}) or {}).get('diagnostics_path')
+        if diagnostics:
+            bind_text(self.status, '导出已取消，未生成可交付文件。诊断目录：{path}', path=diagnostics)
+        else:
+            bind_text(self.status, '导出已取消，未生成可交付文件。')
+        self.pages.setCurrentWidget(self.setup_page)
 
     def _cancel_export(self) -> None:
         if self._running: self._cancelled.set(); bind_text(self.processing_info, '正在取消导出…')

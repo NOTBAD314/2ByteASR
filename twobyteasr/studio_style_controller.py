@@ -3049,7 +3049,12 @@ class StudioStyleController:
                 if hasattr(page, "_load_style_inspector"):
                     page._load_style_inspector()
                 return
-        current_cue = cue_by_id(self.session.project, cue_ids[0]) if len(cue_ids) == 1 else None
+        # A shared user recipe remains the source for a scoped batch edit too.
+        # Dropping it when more than one cue is targeted rebuilt rich legacy
+        # recipes from the preset store (which may not contain this project).
+        source_cue_id = (self.session.selected_cue_id
+                         if self.session.selected_cue_id in cue_ids else cue_ids[0])
+        current_cue = cue_by_id(self.session.project, source_cue_id)
         current_recipe_payload = self.session.project.style_recipes.get(current_cue.style_id) if current_cue else None
         preserve_advanced = bool(
             not replace_preset
@@ -3068,12 +3073,27 @@ class StudioStyleController:
         # folded back into a preset-switch transaction.
         if hasattr(page, "style_font") and not replace_preset:
             preset = page._style_from_controls(preset)
+        selected_cue = cue_by_id(self.session.project, self.session.selected_cue_id)
+        from .visual_snapshot import _anchor
+        selected_style = resolve_cue_visual(self.session.project, selected_cue).style
+        play_width = int(self.session.project.render_settings.get('play_res_x', 1920))
+        play_height = int(self.session.project.render_settings.get('play_res_y', 1080))
+        previous_x, previous_y, _, _ = _anchor(selected_style, play_width, play_height)
+        next_x, next_y, _, _ = _anchor(preset, play_width, play_height)
+        position_edited = not replace_preset and (
+            abs(next_x-previous_x) > .5 or abs(next_y-previous_y) > .5)
         target_style_id = current_cue.style_id if preserve_advanced else preset_id
         if preserve_advanced:
             preset.id = target_style_id
         scope = str(page.style_scope.currentData() or "current")
         base_preset = StylePresetStore().all().get(preset_id)
-        pristine_base = copy.deepcopy(base_preset) if base_preset is not None else copy.deepcopy(preset)
+        project_base = next((s for s in self.session.project.styles if s.id == preset_id), None)
+        # Manual edits cannot rewrite the appearance base of unselected peers.
+        # In particular, an imported user preset may be absent from this
+        # machine's store; the edited controls are never its pristine source.
+        base_source = (project_base if not replace_preset and project_base is not None
+                       else base_preset if base_preset is not None else preset)
+        pristine_base = copy.deepcopy(base_source)
         pristine_base.id = preset_id
         appearance_override = (
             {}
@@ -3089,10 +3109,13 @@ class StudioStyleController:
         if base_preset is not None:
             comparable = tuple(
                 field for field in preset.__dataclass_fields__
-                if field not in {"id", "name", "position_x", "position_y"}
+                if field not in {"id", "name"}
             )
             style_modified = any(getattr(preset, field) != getattr(base_preset, field) for field in comparable)
-        if not preserve_advanced and scope != "all" and len(cue_ids) < len(self.session.project.cues) and style_modified:
+        shared_outside_scope = any(c.id not in cue_ids and c.style_id == target_style_id
+                                   for c in self.session.project.cues)
+        if (scope != "all" and len(cue_ids) < len(self.session.project.cues)
+                and (style_modified or preserve_advanced or shared_outside_scope)):
             signature = hashlib.sha1("\0".join(sorted(cue_ids)).encode("utf-8")).hexdigest()[:10]
             target_style_id = f"{preset_id}-scope-{signature}"
             preset.id = target_style_id
@@ -3219,9 +3242,19 @@ class StudioStyleController:
         apply_geometry_checked = bool(
             getattr(page, "style_apply_geometry", None)
             and page.style_apply_geometry.isChecked()
+            and (position_edited or replace_preset)
         )
         geometry_fields = ("position_x", "position_y", "alignment", "margin_l", "margin_r", "margin_v", "scale_x", "scale_y")
         transform_overrides: dict[str, dict | None] = {}
+        # Inspector coordinates are the final submitted video anchors. Scope
+        # applies exactly to cue_ids; an initial allocation can never offset
+        # these coordinates a second time or move another arranged caption.
+        if position_edited or (apply_geometry_checked and len(cue_ids) > 1):
+            for cue_id in cue_ids:
+                cue = cue_by_id(self.session.project, cue_id)
+                transform = copy.deepcopy(cue.transform or {})
+                transform.update(position_x=next_x, position_y=next_y)
+                transform_overrides[cue_id] = transform
         if len(cue_ids) > 1:
             existing_styles = {item.id: item for item in self.session.project.styles}
             common_recipe = copy.deepcopy(style_recipes.get(target_style_id))
@@ -3240,7 +3273,7 @@ class StudioStyleController:
                 )
                 if not preserve_position:
                     batch_style_ids[cue_id] = target_style_id
-                    if apply_geometry_checked and (not replace_preset):
+                    if apply_geometry_checked and (not replace_preset) and cue_id not in transform_overrides:
                         cleaned = dict(cue.transform) if cue.transform else {}
                         transform_overrides[cue_id] = {
                             key: value
@@ -3291,6 +3324,8 @@ class StudioStyleController:
                         "base_preset_id": preset_id,
                         "appearance_override": appearance_override,
                         "effect_id": effect,
+                        **({'transform': transform_overrides[cue_ids[0]]}
+                           if cue_ids[0] in transform_overrides else {}),
                     },
                     styles=styles,
                     effects=effects,
