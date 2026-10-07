@@ -2222,7 +2222,7 @@ QFrame#workshopModelCard[selected="true"]:hover {{
 }}
 QPushButton#workshopNav {{ color: {theme.text_secondary}; }}
 QPushButton#workshopNav:hover {{ background: {theme.control_hover}; color: {theme.text}; }}
-QPushButton#workshopNav:checked {{ background: {theme.control_checked}; color: {theme.accent}; }}
+QPushButton#workshopNav:checked {{ background: {theme.accent_tint}; color: {theme.text}; }}
 QPushButton#workshopTab,
 QPushButton#workshopAction,
 QPushButton#workshopSecondary {{
@@ -2231,9 +2231,11 @@ QPushButton#workshopSecondary {{
 QPushButton#workshopTab:hover,
 QPushButton#workshopAction:hover,
 QPushButton#workshopSecondary:hover {{
-    background: {theme.control_hover}; border-color: {theme.accent};
+    background: {theme.control_hover}; border-color: {theme.border_strong};
 }}
-QPushButton#workshopTab:checked,
+QPushButton#workshopTab:checked {{
+    background: {theme.accent_tint}; color: {theme.text}; border-color: {theme.accent};
+}}
 QPushButton#workshopPrimary {{
     background: {theme.accent}; color: {theme.text_on_accent}; border-color: {theme.accent};
 }}
@@ -2324,14 +2326,7 @@ class ModelCard(QFrame):
         self.monogram.setFixedSize(52, 52)
         self.monogram.setToolTip(model.name)
         logo_size = QSize(44, 44) if model.logo_asset else QSize(28, 28)
-        self.monogram.setPixmap(_model_logo(model, logo_size).pixmap(logo_size))
-        if not model.logo_asset:
-            # 品牌图标卡（如 MAI 的 fa5b.microsoft）需要实心底色块；
-            # QSS 的 workshopMonogram 默认透明，白线框在深色主题下发空
-            #（三十三轮 agy）。
-            self.monogram.setStyleSheet(
-                f"background: {model.icon_background}; border-radius: 10px;"
-            )
+        self._paint_monogram(logo_size)
         self._row.addWidget(self.monogram, 0, Qt.AlignmentFlag.AlignVCenter)
 
         self.info_host = QWidget(self)
@@ -2550,6 +2545,33 @@ class ModelCard(QFrame):
             self.uninstall.setVisible(visible)
         if self.uninstall.isEnabled() != enabled:
             self.uninstall.setEnabled(enabled)
+
+    def _paint_monogram(self, logo_size=None):
+        """Vendor logos keep their own look; the generic placeholder (models
+        without a logo or a vendor colour) follows the active theme instead of
+        a light-green tile that glares on dark themes (2026-10-07)."""
+        model = self.model
+        logo_size = logo_size or (QSize(44, 44) if model.logo_asset else QSize(28, 28))
+        generic = not model.logo_asset and model.icon_background == WorkshopModel.icon_background
+        if generic:
+            from .theme_manager import theme_key
+            from .ui_theme import theme_definition
+            theme = theme_definition(theme_key())
+            self.monogram.setPixmap(_icon(model.icon_name, theme.accent_text).pixmap(logo_size))
+            self.monogram.setStyleSheet(
+                f"background: {theme.surface_elevated}; border: 1px solid {theme.border}; border-radius: 10px;")
+            return
+        self.monogram.setPixmap(_model_logo(model, logo_size).pixmap(logo_size))
+        if not model.logo_asset:
+            # 品牌图标卡（如 MAI 的 fa5b.microsoft）需要实心底色块；
+            # QSS 的 workshopMonogram 默认透明，白线框在深色主题下发空
+            #（三十三轮 agy）。
+            self.monogram.setStyleSheet(
+                f"background: {model.icon_background}; border-radius: 10px;"
+            )
+
+    def refresh_theme_palette(self):
+        self._paint_monogram()
 
     def set_state_badge(self, text: str, tone: str = "muted"):
         label = str(text or "").strip()
@@ -4451,7 +4473,7 @@ class ModelWorkshopPage(QWidget):
         title_row.addWidget(self.combo_title)
         title_row.addStretch(1)
         badge = QLabel("推荐")
-        badge.setObjectName("workshopBadge")
+        badge.setObjectName("workshopRecommendationBadge")
         title_row.addWidget(badge)
         combo_layout.addLayout(title_row)
         rule = QFrame()

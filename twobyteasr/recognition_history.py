@@ -527,8 +527,8 @@ QLabel#historyConfigValue {{ color: {INK}; font-size: 12px; font-weight: 600; }}
 # 状态色/边框色到语义 token，让四种主题下都不残留浅色硬编码。
 _HISTORY_TOKEN_OVERRIDES = {
     # hover/边框（绿系）
-    "#b9cdb4": "focus",
-    "#d4e1cf": "focus",
+    "#b9cdb4": "border_strong",
+    "#d4e1cf": "border",
     "#8eaf8e": "accent",
     "#eef5eb": "accent_soft",
     "#e1eddd": "accent_soft",
@@ -573,7 +573,8 @@ def build_history_page_qss(theme=None) -> str:
     qss = HISTORY_QSS
     for literal, token in _HISTORY_TOKEN_OVERRIDES.items():
         qss = qss.replace(literal, getattr(active, token, literal))
-    return retheme_qss(qss, active)
+    from twobyteasr.design.semantic_qss import build_semantic_qss
+    return retheme_qss(qss, active) + build_semantic_qss(active)
 
 
 def _duration_label(seconds: float) -> str:

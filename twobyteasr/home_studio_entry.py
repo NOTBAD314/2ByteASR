@@ -18,7 +18,11 @@ def studio_paper_colors(theme):
     if theme.key == "warm":
         return "#F2E3C4", "#F8EBD2", "#BE9A60", "#46351F", "#78603F"
     if theme.key == "grape":
-        return "#593344", "#714053", "#B9819C", "#FFF1F6", "#E6BFD1"
+        # 2026-10-07: a quiet brand wash over the card surface instead of a
+        # saturated pink slab; ink and secondary text follow the theme.
+        from .ui_theme import blend_hex
+        return (blend_hex(theme.surface, theme.accent, 0.13), blend_hex(theme.surface, theme.accent, 0.2),
+                theme.border_strong, theme.text, theme.text_secondary)
     if theme.key == "lavender":
         return "#494361", "#5A5274", "#A79BC4", "#FAF3FF", "#D9CEE9"
     if theme.key == "slate":

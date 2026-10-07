@@ -307,6 +307,15 @@ class _TermMappingsModel(QAbstractTableModel):
         return None
 
 
+def _glossary_theme():
+    from .theme_manager import theme_key
+    from .ui_theme import theme_definition
+    return theme_definition(theme_key())
+
+
+from .design.semantic_qss import pill_palette  # noqa: E402
+
+
 class _CategoryPillDelegate(QStyledItemDelegate):
     """Paint a compact category pill without creating a QWidget per row."""
 
@@ -316,13 +325,12 @@ class _CategoryPillDelegate(QStyledItemDelegate):
             index.data(Qt.ItemDataRole.DisplayRole)
             or translate("其他", current_language())
         )
-        bg = QColor("#e6f0df")
-        fg = QColor("#4a7040")
-        br = QColor("#d4e1cf")
+        theme = _glossary_theme()
+        bg, fg, br = (QColor(value) for value in pill_palette(theme)["category"])
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, QColor(GREEN_SUBTLE))
+            painter.fillRect(option.rect, QColor(theme.selected))
         elif option.state & QStyle.StateFlag.State_MouseOver:
-            painter.fillRect(option.rect, QColor("#f3f7ef"))
+            painter.fillRect(option.rect, QColor(theme.selected))
         painter.setFont(option.font)
         fm = painter.fontMetrics()
         pill_width = min(option.rect.width() - 12, max(46, fm.horizontalAdvance(text) + 20))
@@ -365,9 +373,11 @@ class _StatusPillDelegate(QStyledItemDelegate):
         painter.save()
         text = str(index.data(Qt.ItemDataRole.DisplayRole) or "")
         status = str(index.data(Qt.ItemDataRole.UserRole + 2) or "reference")
-        bg, fg, br = self.PALETTE.get(status, self.PALETTE["reference"])
+        theme = _glossary_theme()
+        palette = pill_palette(theme)
+        bg, fg, br = palette.get(status, palette["reference"])
         if option.state & QStyle.StateFlag.State_Selected:
-            painter.fillRect(option.rect, QColor(GREEN_SUBTLE))
+            painter.fillRect(option.rect, QColor(theme.selected))
         painter.setFont(option.font)
         fm = painter.fontMetrics()
         pill_width = min(option.rect.width() - 10, max(44, fm.horizontalAdvance(text) + 18))

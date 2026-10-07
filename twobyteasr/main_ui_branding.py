@@ -109,6 +109,16 @@ class HeaderMascot(QLabel):
         self._rendered_dpr = -1.0
         self._refresh_pixmap()
 
+    def set_logical_size(self, size: int) -> None:
+        """Resize the full-artwork variant (compact headers on short windows)."""
+        size = max(32, int(size))
+        if self._header_crop or size == self._logical_size:
+            return
+        self._logical_size = size
+        self.setFixedSize(size, size)
+        self._rendered_dpr = -1.0
+        self._refresh_pixmap()
+
     def _refresh_pixmap(self) -> None:
         screen = self.screen() or QApplication.primaryScreen()
         ratio = max(1.0, float(screen.devicePixelRatio()) if screen else 1.0)

@@ -20,6 +20,9 @@ from .ui_theme import ThemeDefinition, theme_definition
 
 # warm palette constants + every literal used by APP_QSS / STUDIO_QSS /
 # SECONDARY_SURFACE_QSS, classified to one semantic token each.
+# 2026-10-07: the warm "active border" greens (formerly -> focus) are
+# decorative hover/selected outlines and map to border_strong; the keyboard
+# focus ring is owned by design.control_qss.
 _HEX_TOKENS: dict[str, str] = {
     # --- warm palette constants (baked by f-strings at import time) ---
     "#faf7f1": "app_background",
@@ -29,7 +32,7 @@ _HEX_TOKENS: dict[str, str] = {
     "#ffffff": "surface_elevated",  # only reached via background: rule below
     "#e1d7c8": "border",
     "#d2c3ae": "border_strong",
-    "#9fbd9f": "focus",
+    "#9fbd9f": "border_strong",
     "#292a27": "text",
     "#494943": "text_secondary",
     "#65645d": "text_muted",
@@ -182,23 +185,23 @@ _HEX_TOKENS: dict[str, str] = {
     "#d5e0cb": "selected",
     "#dcead2": "selected",
     # --- focus borders ---
-    "#b9c8b9": "focus",
-    "#b9cfbb": "focus",
-    "#a9c0ac": "focus",
-    "#9eb8a2": "focus",
-    "#aabdab": "focus",
-    "#76a080": "focus",
-    "#6f9a7d": "focus",
-    "#6e9b73": "focus",
-    "#709a78": "focus",
-    "#71987a": "focus",
-    "#9bbd9e": "focus",
-    "#c8d2c6": "focus",
-    "#9db092": "focus",
-    "#9eaa98": "focus",
-    "#9fb994": "focus",
-    "#bfd2bd": "focus",
-    "#c4d3ba": "focus",
+    "#b9c8b9": "border_strong",
+    "#b9cfbb": "border_strong",
+    "#a9c0ac": "border_strong",
+    "#9eb8a2": "border_strong",
+    "#aabdab": "border_strong",
+    "#76a080": "border_strong",
+    "#6f9a7d": "border_strong",
+    "#6e9b73": "border_strong",
+    "#709a78": "border_strong",
+    "#71987a": "border_strong",
+    "#9bbd9e": "border_strong",
+    "#c8d2c6": "border_strong",
+    "#9db092": "border_strong",
+    "#9eaa98": "border_strong",
+    "#9fb994": "border_strong",
+    "#bfd2bd": "border_strong",
+    "#c4d3ba": "border_strong",
     # --- accent greens (text + fills) ---
     "#4f8a61": "accent",
     "#3e714f": "accent_pressed",

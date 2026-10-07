@@ -66,7 +66,7 @@ def icon_role_color(role: str, theme: ThemeDefinition | None = None) -> str:
         "muted": active.text_muted,
         "disabled": active.disabled,
         "on_accent": active.text_on_accent,
-        "accent": active.accent,
+        "accent": active.accent_text,
         "window_control": active.text,
         "toolbar_primary": active.text,
         "toolbar_secondary": active.text_secondary,

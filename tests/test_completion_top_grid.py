@@ -4,6 +4,7 @@ os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtGui import QFontMetrics
 from PySide6.QtWidgets import QApplication, QToolButton, QWidget, QVBoxLayout, QStackedWidget
 from twobyteasr.i18n import apply_ui_language
@@ -57,8 +58,9 @@ def test_top_alignment_shared_three_columns_and_fold_growth():
     APP.processEvents()
     assert [button.width() for button in buttons] == original_widths
     assert not shell.result_files_toggle.isChecked() and not shell.result_log_toggle.isChecked()
+    assert shell.result_files_panel.mode == 'collapsed' and shell.result_log_panel.mode == 'collapsed'
     before = shell.result_action_grid.mapTo(viewport, QPoint()).y()
-    shell.result_files_toggle.setChecked(True)
+    QTest.mouseClick(shell.result_files_toggle, Qt.MouseButton.LeftButton)
     APP.processEvents()
     assert shell.result_action_grid.mapTo(viewport, QPoint()).y() > before
     title, arrow = shell.result_more_button.content_rects()
@@ -77,12 +79,14 @@ def test_readable_fonts_and_short_window_keeps_card_sizes(language, monkeypatch)
     APP.processEvents()
     cards = shell.result_action_grid.cards
     heights = [card.height() for card in cards]
-    assert len(set(heights)) == 1 and 196 <= heights[0] <= max(card.desired_height(card.width()) for card in cards)+24
-    assert 28 <= shell.result_title.font().pixelSize() <= 32
+    from twobyteasr.completion_widgets import COMPLETION_MAIN_HEIGHT
+    assert len(set(heights)) == 1 and COMPLETION_MAIN_HEIGHT <= heights[0] <= max(card.desired_height(card.width()) for card in cards)+24
+    # 2026-10-07 type scale: display title 24-28, card title 18-22, body 13-16.
+    assert 24 <= shell.result_title.head_font().pixelSize() <= 28
     assert 14 <= shell.result_summary.font().pixelSize() <= 16
     for card in cards:
-        assert 28 <= card.title_font().pixelSize() <= 32
-        assert 15 <= card.description_font().pixelSize() <= 17
+        assert 18 <= card.title_font().pixelSize() <= 22
+        assert 13 <= card.description_font().pixelSize() <= 15
         icon, title, description = (rect.toRect() for rect in card.content_rects())
         flags = Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap
         from twobyteasr.i18n import translate
@@ -90,11 +94,15 @@ def test_readable_fonts_and_short_window_keeps_card_sizes(language, monkeypatch)
         assert QFontMetrics(card.description_font()).boundingRect(description, flags,
             translate(card.description, language)).height() <= description.height()
         assert all(card.rect().contains(rect) for rect in (icon, title, description))
-        assert abs(icon.center().x()-card.rect().center().x()) <= 1
-        assert abs((icon.top()+description.bottom())/2-card.rect().center().y()) <= 1
-    assert all(48 <= button.height() <= 56 and 15 <= button.font().pixelSize() <= 17
+        # Icon chip + text group is centered in the card, icon and text block
+        # each vertically centered.
+        group_right = max(title.right(), description.right())
+        assert abs((icon.left()+group_right)/2-card.rect().center().x()) <= 2
+        assert abs(icon.center().y()-card.rect().center().y()) <= 1
+        assert abs((title.top()+description.bottom())/2-card.rect().center().y()) <= 1
+    assert all(40 <= button.height() <= 48 and 13 <= button.font().pixelSize() <= 16
         for button in shell.result_action_grid.secondary_actions)
-    assert all(46 <= header.height() <= 54 for header in (shell.result_files_toggle, shell.result_log_toggle))
+    assert all(44 <= header.height() <= 52 for header in (shell.result_files_toggle, shell.result_log_toggle))
     page.resize(1440, 400)
     APP.processEvents()
     assert [card.height() for card in cards] == heights
@@ -154,15 +162,16 @@ def test_audit_accepts_polished_minimum_50_with_actual_height_52_and_measures_re
     from twobyteasr.completion_real_audit import secondary_control_measurement
     shell, page = completion_page()
     page.resize(1320, 850); page.show(); apply_ui_language(page, 'zh'); APP.processEvents()
+    from twobyteasr.completion_widgets import COMPLETION_SECONDARY_HEIGHT as height
     for button in shell.result_action_grid.secondary_actions:
-        button.setMinimumHeight(50)
+        button.setMinimumHeight(height - 2)
         APP.processEvents()
-        # Reproduce the observed headed receipt's legal min50/actual52/max52
-        # geometry. Offscreen QToolButton's preferred height differs by style.
-        button.resize(button.width(), 52)
+        # Reproduce a legal min(h-2)/actual h/max h receipt geometry.
+        # Offscreen QToolButton's preferred height differs by style.
+        button.resize(button.width(), height)
         measured = secondary_control_measurement(button)
         assert measured['fits'], measured
-        assert measured['height'] == 52 and measured['minimum_height'] == 50 and measured['maximum_height'] == 52
+        assert measured['height'] == height and measured['minimum_height'] == height - 2 and measured['maximum_height'] == height
         assert measured['text_bounds']['height'] <= measured['available']['height']
     shell.result_more_button.setFixedWidth(30)
     assert not secondary_control_measurement(shell.result_more_button)['fits']

@@ -55,6 +55,7 @@ def secondary_control_measurement(button):
             available.adjust(button.iconSize().width()+6, 0, 0, 0)
     else:
         available = button.content_rects()[0].toRect()
+    from .completion_widgets import COMPLETION_SECONDARY_HEIGHT
     text = button.fontMetrics().boundingRect(available,
         int(Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextSingleLine), button.text())
     return dict(text=button.text(), width=button.width(), height=button.height(),
@@ -65,7 +66,7 @@ def secondary_control_measurement(button):
         available=dict(x=available.x(),y=available.y(),width=available.width(),height=available.height()),
         fits=(button.minimumWidth() <= button.width() <= button.maximumWidth()
             and button.minimumHeight() <= button.height() <= button.maximumHeight()
-            and button.height() == 52 and 15 <= button.font().pixelSize() <= 17
+            and button.height() == COMPLETION_SECONDARY_HEIGHT and 13 <= button.font().pixelSize() <= 16
             and text.width() <= available.width() and text.height() <= available.height()))
 
 

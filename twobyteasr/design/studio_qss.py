@@ -122,4 +122,44 @@ QPlainTextEdit#performanceDetails {{
     border-radius: {t.control_radius}px; padding: {t.input_padding}px; font-family: {MONO_FONT_STACK};
     font-size: {t.label_size}px;
 }}
+/* 2026-10-07 visual system: Studio chrome stays quiet so preview, timeline
+   and the user's subtitles carry the colour. Toolbar text commands are ghost
+   until hovered; panel toggles show a neutral "on" lift, never a pink wash. */
+QFrame#studioToolbar QPushButton[buttonRole="secondary"], QFrame#studioToolbar QPushButton[buttonRole="ghost"],
+QFrame#studioToolbar QPushButton[buttonRole="toggle"] {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid transparent;
+    border-radius: {t.control_radius}px; min-height: 32px; max-height: 32px; padding: 0 10px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
+}}
+QFrame#studioToolbar QPushButton[buttonRole="secondary"]:hover, QFrame#studioToolbar QPushButton[buttonRole="ghost"]:hover,
+QFrame#studioToolbar QPushButton[buttonRole="toggle"]:hover {{ background: {theme.selected}; color: {theme.text}; border-color: transparent; }}
+QFrame#studioToolbar QPushButton[buttonRole="toggle"]:checked {{
+    background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QFrame#studioToolbar QPushButton[buttonRole="secondary"]:focus, QFrame#studioToolbar QPushButton[buttonRole="ghost"]:focus,
+QFrame#studioToolbar QPushButton[buttonRole="toggle"]:focus {{ border-color: {theme.focus}; }}
+QFrame#studioToolbar QPushButton[buttonRole="primary"] {{ min-height: 32px; max-height: 32px; padding: 0 14px; font-size: {t.label_size}px; }}
+QFrame#studioToolbar QLabel#studioFilename {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 15px; font-weight: 600; }}
+QFrame#studioToolbar QLabel#studioSaveState {{ color: {theme.text_muted}; font-size: {t.caption_size}px; font-weight: 500; }}
+QWidget#studioTimelineCommandBar QPushButton#studioButton {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid {theme.border};
+    border-radius: {t.control_radius}px; font-weight: 500;
+}}
+QWidget#studioTimelineCommandBar QPushButton#studioButton:hover {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QWidget#studioTimelineCommandBar QPushButton#studioButton:checked {{ background: {theme.accent_tint}; color: {theme.text}; border-color: {theme.accent}; }}
+QPushButton#filterChip {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid {theme.border};
+    border-radius: {t.control_radius}px; min-height: 32px; padding: 0 10px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500;
+}}
+QPushButton#filterChip:hover {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QPushButton#filterChip:checked {{ background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.text_muted}; font-weight: 600; }}
+QPushButton#filterChip:focus {{ border-color: {theme.focus}; }}
+QPushButton#reviewEntryButton {{
+    background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid transparent;
+    border-radius: {t.control_radius}px; min-height: 32px; padding: 0 10px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 600;
+}}
+QPushButton#reviewEntryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
+QPushButton#reviewEntryButton:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
+QPushButton#reviewEntryButton:focus {{ border-color: {theme.focus}; }}
 """

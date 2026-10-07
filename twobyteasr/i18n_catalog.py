@@ -3506,3 +3506,27 @@ STRINGS.update({
 
 # Optional checkpoint integration, shared by About and the workshop.
 STRINGS.update({'项目自有代码采用 GPL-3.0-only，允许依照该许可商用与收费分发。历史生效分界保持为 0.2.6-test.3。': ('Project-owned code uses GPL-3.0-only, permitting commercial use and paid distribution under that license. The historical boundary remains 0.2.6-test.3.', 'プロジェクト独自コードは GPL-3.0-only です。同ライセンスに従った商用利用・有料配布が可能です。適用開始は従来どおり 0.2.6-test.3 です。'), '第三方代码、工具和模型权重分别适用各自许可。DiariZen v2 模型权重采用 CC-BY-NC-4.0，并附上游研究用途说明；该限制不等于对整个项目重新许可。': ('Third-party code, tools and model weights retain their own licenses. DiariZen v2 weights use CC-BY-NC-4.0 with upstream research-use notes. This does not relicense the entire project.', '第三者コード・ツール・モデル重みには、それぞれ独自のライセンスが適用されます。DiariZen v2 重みは CC-BY-NC-4.0 と上流の研究用途の説明に従います。プロジェクト全体のライセンス変更ではありません。'), '可选模型许可': ('Optional model licenses', 'オプションモデルのライセンス'), 'DiariZen v2 可选模型许可': ('DiariZen v2 optional weight license', 'DiariZen v2 オプション重みのライセンス'), '本地许可原文与修改记录': ('Local license originals and modification record', 'ローカルのライセンス原文・変更記録'), '说话人来源': ('Speaker source', '話者情報のソース'), '跟随当前主模型': ('Follow the primary model', '主転写モデルに従う'), 'DiariZen v2（研究/实验，权重非商用）': ('DiariZen v2 (research/experimental, noncommercial weights)', 'DiariZen v2（研究・実験用、重みは非商用）'), '选择样本进行真实离线推理': ('Choose an audio sample for real offline inference', '実際のオフライン推論用音声を選択'), '当前平台未验证': ('Not verified on this platform', 'このプラットフォームでは未検証'), '权重下载量；运行环境体积与实际磁盘占用另计。': ('Weight download size; runtime and actual disk usage are separate.', '重みのダウンロード量。実行環境と実際のディスク使用量は別です。'), 'DiariZen v2 的模型权重采用 CC-BY-NC-4.0，上游另有研究用途与许可兼容性说明。本集成提供本地研究/实验入口，不授予额外商业权利。软件免费并不自动代表所有使用方式符合模型条款。商业制作、付费服务等用途应核实具体授权；程序不判定字幕输出的法律性质。': ('DiariZen v2 weights use CC-BY-NC-4.0. Upstream also includes research-use and license-compatibility notes. This local research/experimental integration grants no additional commercial rights. Free software does not automatically make every model use compliant. Commercial production and paid services require checking specific authorization; the application does not determine the legal status of subtitle outputs.', 'DiariZen v2 重みは CC-BY-NC-4.0 です。上流には研究用途・ライセンス互換性に関する説明もあります。本ローカル研究・実験用機能は追加の商用権利を与えません。無料ソフトウェアであることは、すべてのモデル利用が条件を満たすことを意味しません。商用制作や有料サービスでは具体的な許諾をご確認ください。字幕出力の法的性質をプログラムが判断するものではありません。')})
+
+
+# 2026-10-07 visual system refresh: progress page, completion page and shared UI.
+STRINGS.update({
+    '已用时': ('Elapsed', '経過時間'),
+    '实时识别输出': ('Live recognition output', 'リアルタイム認識出力'),
+    '复制全部': ('Copy all', 'すべてコピー'),
+    '放大日志': ('Expand log', 'ログを拡大'),
+    '还原布局': ('Restore layout', 'レイアウトを戻す'),
+    '放大日志，暂时收起左侧步骤与任务动态（会记住选择）': ('Expand the log and temporarily hide the step and task feed (remembered)', 'ログを拡大し、左側の手順とタスク状況を一時的に隠します（選択は保存されます）'),
+    '服务': ('Service', 'サービス'),
+    '运行方式': ('Mode', '実行方式'),
+    '运行设备': ('Device', '実行デバイス'),
+    '完成 · 有回退': ('Done · with fallback', '完了 · フォールバックあり'),
+    '已回退': ('Fell back', 'フォールバック'),
+    '{fallback}/{total} 条回退原文': ('{fallback}/{total} kept original text', '{fallback}/{total} 件は原文のまま'),
+    '部分断句改用本地规则': ('Some segmentation used local rules', '一部の区切りはローカル規則を使用'),
+    'AI 校对未完成，保留原文': ('AI proofreading incomplete; original text kept', 'AI 校正は未完了。原文を保持'),
+    'AI 断句未完成，使用本地规则': ('AI segmentation incomplete; local rules used', 'AI 区切りは未完了。ローカル規則を使用'),
+    '{stage} · {seconds:.1f} 秒 · {detail}': ('{stage} · {seconds:.1f} s · {detail}', '{stage} · {seconds:.1f} 秒 · {detail}'),
+    '{stage} · {error}': ('{stage} · {error}', '{stage} · {error}'),
+    '{count} 条字幕 · 采纳 {accepted} 处文字修改 · 本文件耗时 {elapsed}{polish}': ('{count} subtitles · {accepted} text edits accepted · File time {elapsed}{polish}', '字幕 {count} 件 · 採用した文字修正 {accepted} 件 · ファイル処理時間 {elapsed}{polish}'),
+    '{done} / {total} · {fallback} 条回退原文 · {seconds:.1f} 秒': ('{done} / {total} · {fallback} kept original text · {seconds:.1f} s', '{done} / {total} · {fallback} 件は原文のまま · {seconds:.1f} 秒'),
+})

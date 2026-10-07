@@ -220,7 +220,9 @@ class RecognitionRoleCard(QFrame):
 
     def _icon_color(self):
         theme = theme_definition(theme_key())
-        return theme.app_background if self.role == "timeline" and theme.key == "grape" else theme.text_on_accent
+        # Every role uses the same brand chip; the timeline role is no longer
+        # an amber (status-coloured) card.
+        return theme.text_on_accent
 
     # ------------------------------------------------------------ 事件
 

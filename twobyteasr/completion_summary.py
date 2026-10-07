@@ -10,6 +10,7 @@ _COPY = {
     '全部 · 返回摘要': ('Full · Back to summary', '全体 · 要約に戻る'),
     '已收起 · 展开摘要': ('Collapsed · Show summary', '折りたたみ · 要約を表示'),
     '收起': ('Collapse', '折りたたむ'),
+    '展开': ('Expand', '展開'),
     '有效音频 {seconds} 秒': ('Audio processed: {seconds}s', '処理音声 {seconds} 秒'),
     '有效时长未记录': ('Processed duration unrecorded', '処理時間の記録なし'),
     '字幕工程已保存并载入': ('Subtitle project saved and loaded', '字幕プロジェクトを保存・読込済み'),

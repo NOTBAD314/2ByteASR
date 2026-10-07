@@ -29,7 +29,8 @@ def test_actual_mainwindow_translation_then_short_resize_keeps_supporting_height
     app.processEvents()
     scroll = window.pages.widget(2)
     buttons = window.result_action_grid.secondary_actions
-    assert [button.height() for button in buttons] == [52, 52, 52]
+    from twobyteasr.completion_widgets import COMPLETION_SECONDARY_HEIGHT as height
+    assert [button.height() for button in buttons] == [height] * 3
     # Reproduce all three native translation/resize cycles from the headed run.
     for _ in range(3):
         window.result_files_toggle.setChecked(True); app.processEvents()
@@ -37,7 +38,7 @@ def test_actual_mainwindow_translation_then_short_resize_keeps_supporting_height
         window._apply_ui_language()
         window.resize(900, 620); app.processEvents()
         assert window.result_action_grid.columns == 1
-        assert [button.height() for button in buttons] == [52, 52, 52]
+        assert [button.height() for button in buttons] == [height] * 3
         assert all(secondary_control_measurement(button)['fits'] for button in buttons)
         assert scroll.verticalScrollBar().maximum() > 0
         assert scroll.horizontalScrollBar().maximum() == 0
@@ -45,5 +46,5 @@ def test_actual_mainwindow_translation_then_short_resize_keeps_supporting_height
         assert all(scroll.viewport().rect().contains(button.mapTo(scroll.viewport(), QPoint())) for button in buttons)
         scroll.verticalScrollBar().setValue(0)
         window.resize(1320, 850); app.processEvents()
-        assert [button.height() for button in buttons] == [52, 52, 52]
+        assert [button.height() for button in buttons] == [height] * 3
     window.close(); window.deleteLater(); app.processEvents()

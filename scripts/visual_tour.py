@@ -1,0 +1,471 @@
+"""Real-window visual tour of the desktop UI (development tool, no product logic).
+
+Runs the normal ``MainWindow`` on a private Windows desktop with an isolated
+profile under ``tmp/`` and offline guards, replays retained real task data
+(progress events / completion report / Studio project) and saves native
+window captures.  No ASR, provider request, user profile or project is
+touched: fixtures are copied into the fresh output directory first.
+
+    .venv-main\\Scripts\\python.exe scripts\\visual_tour.py --output tmp\\<fresh>
+        --fixtures tmp\\visual-refresh-20261007\\fixtures [--scenes home,progress,...]
+        [--size 1920x1080 --size 1366x768] [--lang zh] [--theme grape] [--scale 1]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import shutil
+import sys
+import time
+import traceback
+
+ROOT = Path(__file__).resolve().parents[1]
+SCENES = ('home', 'home-media', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
+          'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
+          'settings', 'storage', 'design')
+
+# Console lines visible in the retained real GE run screenshot (stdout is not
+# persisted by the pipeline); used only to populate the log surface.
+CONSOLE_LINES = (
+    '[阶段 1/11] 统一 16k 音频采样时钟 (CPU)',
+    '[阶段完成] 统一 16k 音频采样时钟: 0秒',
+    '[阶段 2/11] MOSS 全局说话人与粗时间转写 (GPU)',
+    '   [缓存写入] moss',
+    '[阶段完成] MOSS 全局说话人与粗时间转写: 56秒',
+    '   [稳定优先] FireRed 与 Qwen3 同为本地 GPU 重模型，串行加载以避免 meta/并发初始化失败。',
+    '[阶段 4/11] FireRedASR2-AED 独立文字证据 (GPU)',
+    '[阶段完成] FireRedASR2-AED 独立文字证据: 38秒',
+    '[阶段 5/11] 筛选 MOSS 主播并建立主稿 (CPU)',
+    '   [说话人候选] raw_label=S01 label_source=MOSS timeline_span_ratio=0.9988 candidate_min_span_ratio=0.60 identity_confirmed=false',
+    '   [说话人候选] raw_label=S02 label_source=MOSS timeline_span_ratio=0.7766 candidate_min_span_ratio=0.60 identity_confirmed=false',
+    '   [主播筛选] 自动筛选，暂用 S01(跨2分钟窗/100%)；未确认的标签保存在工程候选中，不自动认定为节目角色声。',
+    '   [完成] MOSS 对白主稿: 50 段; 覆盖模式 host_priority; 未再补入 8 个段外 FireRed 字词。',
+    '   [缓存写入] firered_primary',
+    '[阶段完成] 筛选 MOSS 主播并建立主稿: 0秒',
+    '[阶段 6/11] Qwen3-ASR VAD短块复核 (GPU)',
+    '[阶段完成] Qwen3-ASR VAD短块复核: 31秒',
+    '   [完成] Qwen3-ASR 复核: 50/50 段获得独立文字证据。',
+    '   [三路仲裁] 本地双模型共识核对 50 段 (每 40 段报告一次进度) …',
+    '[阶段 7/11] FireRedASR2-LLM 争议片段复核 (可选远程/高显存 GPU)',
+    '[阶段完成] FireRedASR2-LLM 争议片段复核: 0秒',
+    '[阶段 8/11] 云端模型受限校对 (grok_oauth/grok-4.7 · grok_cli+本地安全裁决)',
+    '[校对] grok_oauth/grok-4.7 对照 FireRed-AED/MOSS/Qwen3/争议 LLM 与上下文，再由本地规则裁决...',
+    '   已读取 9 个弱参考专名。',
+    '   [项目背景] domain=瓦罗兰特; source=user_selected; type=game_commentary; language=zh-CN; glossaries=瓦罗兰特@53',
+    '   校对批次 1/1',
+    '[警告] 云端校对失败，当前批次保留 ASR 原文: AI CLI 达到单次总预算; 已接收的过程与来源保留，请按检查点继续。',
+    '      [逐批缓存跳过] polished 当前批次使用回退。',
+    '   [缓存跳过] polished 使用了回退结果，下次仍会重试。',
+    '[阶段完成] 云端模型受限校对: 2分01秒',
+    '[阶段 9/11] 云端模型全文智能断句 (grok_oauth/grok-4.7 · grok_cli+说话人插话保护)',
+    '   云端模型阅读全稿并选择同一说话人内部的语义断点，不修改任何字幕文字...',
+    '   断句批次 1/1, 说话人 mixed',
+    '   [断句] grok_oauth/grok-4.7 · grok_cli (数字 boundaries, 原文不可变)',
+)
+
+
+def _parse_size(text):
+    width, height = text.lower().split('x')
+    return int(width), int(height)
+
+
+def outer(args):
+    output = args.output.resolve()
+    if not output.is_relative_to(ROOT / 'tmp') or output.exists():
+        raise SystemExit('Choose a fresh output directory under repository tmp')
+    output.mkdir(parents=True)
+    fixtures = output / 'fixtures'
+    shutil.copytree(args.fixtures.resolve(), fixtures)
+    spec = dict(scenes=args.scenes, sizes=args.size or ['1920x1080'], lang=args.lang, theme=args.theme,
+                scale=args.scale, fixtures=str(fixtures), started=time.strftime('%Y-%m-%dT%H:%M:%S'))
+    (output / 'spec.json').write_text(json.dumps(spec, ensure_ascii=False, indent=2), 'utf8')
+    # Non-secret UI/settings/glossary copies so pages show the operator's real
+    # configuration shape. Credentials (secrets.dat) are never copied.
+    user_root = Path(os.environ.get('LOCALAPPDATA', '')) / '2ByteASR'
+    seeded = output / 'profile' / 'local' / '2ByteASR'
+    seeded.mkdir(parents=True, exist_ok=True)
+    for name in ('2byteasr_settings.json', 'learned_game_terms.json', 'content_profiles.json',
+                 'profiles.json', 'glossary-update-history.json'):
+        if (user_root / name).is_file() and not args.no_seed:
+            shutil.copy2(user_root / name, seeded / name)
+    env = os.environ.copy()
+    for key in ('TWOBYTEASR_STARTUP_PROJECT', 'TWOBYTEASR_ACCEPTANCE_SCENARIO', 'TWOBYTEASR_ACCEPTANCE_DIR'):
+        env.pop(key, None)
+    env.update(TWOBYTEASR_TEST_ROOT=str(output / 'profile'), TWOBYTEASR_VISUAL_TOUR=str(output),
+               TWOBYTEASR_SKIP_FIRST_RUN_WIZARD='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1',
+               PYTHONUTF8='1', QT_QPA_PLATFORM='windows', TWOBYTEASR_STARTUP_TRACE=str(output / 'startup.jsonl'))
+    for key in ('QT_SCALE_FACTOR', 'QT_ENABLE_HIGHDPI_SCALING', 'QT_FONT_DPI', 'QT_SCALE_FACTOR_ROUNDING_POLICY'):
+        env.pop(key, None)
+    if args.scale != 'natural':
+        env.update(QT_SCALE_FACTOR=args.scale, QT_ENABLE_HIGHDPI_SCALING='0', QT_FONT_DPI='96',
+                   QT_SCALE_FACTOR_ROUNDING_POLICY='PassThrough')
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    from isolated_windows_desktop import run_on_desktop
+    command = [sys.executable, '-B', str(Path(__file__).resolve()), '--inner', str(output)]
+    code = run_on_desktop(command, cwd=ROOT, env=env, output=output / 'process', timeout=args.timeout)
+    result_path = output / 'result.json'
+    result = json.loads(result_path.read_text('utf8')) if result_path.is_file() else dict(error='no receipt')
+    result['process_exit'] = code
+    result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), 'utf8')
+    print(json.dumps(dict(exit=code, shots=len(result.get('shots', [])), errors=result.get('errors', [])),
+                     ensure_ascii=False, indent=1))
+    return 0 if code == 0 else 1
+
+
+def inner(output: Path):
+    sys.path.insert(0, str(ROOT))
+    spec = json.loads((output / 'spec.json').read_text('utf8'))
+    from twobyteasr.test_isolation import install
+    install()
+    from twobyteasr.blank_project_audit import install_offline_guards
+    install_offline_guards()
+    from PySide6.QtCore import QObject, QTimer, Qt
+    from PySide6.QtWidgets import QApplication
+    import moss_firered_pipeline
+    import subtitle_core
+    from twobyteasr import ui
+    from twobyteasr.theme_manager import apply_application_theme
+    from twobyteasr.i18n import save_language
+
+    ui._configure_windows_app_identity()
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName('2ByteASR')
+    app.setWindowIcon(ui._app_icon())
+    app.setStyle('Fusion')
+    save_language(spec['lang'])
+    apply_application_theme(app, spec['theme'])
+    ui._register_bundled_fonts()
+    app.setFont(ui._app_font())
+    window = ui.MainWindow([], subtitle_core, moss_firered_pipeline, {'id': 'visual-tour', 'checks': 0})
+    window.show()
+    fixtures = Path(spec['fixtures'])
+    result = dict(shots=[], errors=[], dpr=None, spec=spec, pid=os.getpid())
+
+    def write():
+        (output / 'result.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), 'utf8')
+
+    def shot(name, widget=None):
+        from twobyteasr.blank_project_audit import _capture
+        widget = widget or window
+        QApplication.processEvents()
+        target = output / 'shots' / f"{name}.png"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            _capture(widget, target)
+        except Exception:
+            widget.grab().save(str(target), 'PNG')
+        result['shots'].append(dict(name=name, path=str(target), logical=[widget.width(), widget.height()],
+                                    dpr=widget.devicePixelRatioF()))
+        write()
+
+    def close_modals():
+        for widget in QApplication.topLevelWidgets():
+            if widget is not window and widget.isVisible() and widget.isWindow():
+                if type(widget).__name__ in {'QMenu'}:
+                    widget.close()
+                elif hasattr(widget, 'reject'):
+                    widget.reject()
+                elif type(widget).__name__ == 'CompletionDialog':
+                    widget.close()
+        host = getattr(window, '_modal_host', None)
+        if host is not None and host.isVisible():
+            host.hide_content()
+
+    report_path = fixtures / 'ge-report.json'
+    project_path = fixtures / 'ge-project.2byteproj'
+
+    def replay_progress(stop_after_index=9):
+        from twobyteasr.service import _event_from_payload
+        rows = [json.loads(line) for line in (fixtures / 'ge-run.jsonl').read_text('utf8').splitlines() if line.strip()]
+        window._switch_page(window.pages.widget(1)) if hasattr(window, '_switch_page') else None
+        window.pages.setCurrentIndex(1)
+        window._active_job_id = ''
+        window.started_at = time.perf_counter() - 390
+        state = dict(media_path='', media_index=1, media_total=1, job_id='')
+        console = list(CONSOLE_LINES)
+        for row in rows:
+            kind = row.get('event')
+            payload = dict(row)
+            payload.pop('event', None)
+            payload.pop('job_id', None)
+            try:
+                window._handle_event(_event_from_payload(kind, payload, state))
+            except Exception:
+                result['errors'].append(dict(scene='progress-replay', event=kind, error=traceback.format_exc()[-800:]))
+            if kind == 'stage_started' and int(row.get('index') or 0) == stop_after_index:
+                break
+        for line in console:
+            window._append_console_line(line)
+        window._update_progress_clock()
+
+    def complete():
+        from twobyteasr.service import MediaResult, QueueResult
+        report = json.loads(report_path.read_text('utf8'))
+        actual = MediaResult(media_path=report['media']['path'], status=report['status'],
+                             project_path=str(project_path), report_json_path=str(report_path),
+                             elapsed_seconds=float(report['result'].get('elapsed_seconds', 0)))
+        for line in CONSOLE_LINES:
+            window._append_console_line(line)
+        window._handle_result(QueueResult((actual,), actual.elapsed_seconds))
+
+    def sized(scene_gen):
+        for size in spec['sizes']:
+            width, height = _parse_size(size)
+            window.showNormal()
+            window.resize(width, height)
+            window.move(0, 0)
+            yield 0.35
+            yield from scene_gen(f'{size}')
+
+    def scene_home(tag):
+        window._return_to_settings() if hasattr(window, '_return_to_settings') else window.pages.setCurrentIndex(0)
+        yield 0.5
+        window.settings_scroll.verticalScrollBar().setValue(0)
+        yield 0.2
+        shot(f'home_{tag}')
+
+    def scene_home_media(tag):
+        media = json.loads(report_path.read_text('utf8'))['media']['path']
+        if Path(media).is_file() and not window.media_paths:
+            window.import_media([media], replace=True)
+        window._return_to_settings()
+        yield 1.5
+        window.settings_scroll.verticalScrollBar().setValue(0)
+        yield 0.3
+        shot(f'home-media_{tag}')
+        window.settings_scroll.verticalScrollBar().setValue(window.settings_scroll.verticalScrollBar().maximum())
+        yield 0.3
+        shot(f'home-media-bottom_{tag}')
+        window.settings_scroll.verticalScrollBar().setValue(0)
+
+    def scene_progress(tag):
+        if not getattr(window, '_tour_progress_ready', False):
+            replay_progress()
+            window._tour_progress_ready = True
+        window.pages.setCurrentIndex(1)
+        yield 0.6
+        shot(f'progress_{tag}')
+
+    def scene_completion(tag):
+        if not getattr(window, '_tour_completion_ready', False):
+            complete()
+            window._tour_completion_ready = True
+            yield 1.2
+            close_modals()
+        window.pages.setCurrentIndex(2)
+        yield 0.6
+        shot(f'completion_{tag}')
+
+    def scene_completion_retry(tag):
+        # Retry is only offered for retryable outcomes with the original run
+        # options; give the replay the options object the real run would hold.
+        from twobyteasr.service import RunOptions
+        window._last_run_options = RunOptions.from_legacy(subtitle_core)
+        window._tour_completion_ready = False
+        yield from scene_completion(tag)
+        window._last_run_options = None
+
+    def scene_completion_open(tag):
+        if not getattr(window, '_tour_completion_ready', False):
+            yield from scene_completion(tag)
+        window.pages.setCurrentIndex(2)
+        for panel in (window.result_files_panel, window.result_log_panel):
+            panel.set_mode('summary')
+        yield 0.5
+        shot(f'completion-open_{tag}')
+        window.result_log_panel.set_mode('full')
+        yield 0.6
+        shot(f'completion-log_{tag}')
+        for panel in (window.result_files_panel, window.result_log_panel):
+            panel.set_mode('collapsed')
+
+    def scene_history(tag):
+        history = window.history_page
+        history.report_root = fixtures / 'reports'
+        history.extra_roots = []
+        getattr(history, '_record_cache', {}).clear()
+        window._open_recognition_history()
+        yield 1.0
+        shot(f'history_{tag}')
+
+    def scene_workshop(tag):
+        window._open_model_workshop()
+        yield 1.2
+        shot(f'workshop_{tag}')
+
+    def scene_terms(tag):
+        window._manage_terms()
+        yield 1.5
+        shot(f'terms_{tag}')
+
+    def open_studio():
+        if getattr(window, '_tour_studio_open', False):
+            return
+        window._tour_studio_open = True
+        window.open_studio_project(str(project_path))
+
+    def studio_ready():
+        page = window.studio_page
+        readiness = getattr(page, '_readiness', None)
+        return bool(page.project is not None and readiness is not None and readiness.ready
+                    and not readiness.active and page._project_view_state == 'open')
+
+    def scene_studio(tag):
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        yield 2.5
+        shot(f'studio_{tag}')
+
+    def scene_library(tag):
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        page._request_return_library()
+        yield 1.2
+        shot(f'library_{tag}')
+
+    def scene_settings(tag):
+        QTimer.singleShot(0, window._open_application_settings)
+        yield 1.5
+        modal = QApplication.activeModalWidget() or next((w for w in QApplication.topLevelWidgets()
+                                                          if w is not window and w.isVisible() and w.isWindow()), None)
+        shot(f'settings_{tag}', window if modal is None else window)
+        if modal is not None and modal is not window:
+            shot(f'settings-dialog_{tag}', modal)
+        close_modals()
+        yield 0.4
+
+    def scene_export(tag):
+        if not getattr(window, '_tour_completion_ready', False):
+            yield from scene_completion(tag)
+        window.pages.setCurrentIndex(2)
+        yield 0.3
+        QTimer.singleShot(0, window._export_completion_result)
+        yield 1.5
+        modal = QApplication.activeModalWidget()
+        shot(f'export_{tag}')
+        if modal is not None:
+            shot(f'export-dialog_{tag}', modal)
+        close_modals()
+        yield 0.4
+
+    def top_dialog():
+        candidates = [w for w in QApplication.topLevelWidgets()
+                      if w is not window and w.isVisible() and w.isWindow() and w.width() > 120
+                      and type(w).__name__ not in {'QMenu', 'QToolTip'}]
+        return candidates[-1] if candidates else None
+
+    def dialog_scene(name, opener, settle=1.6):
+        def scene(tag):
+            if name.startswith('studio') or name in {'render', 'speakers', 'find', 'shortcuts'}:
+                open_studio()
+                deadline = time.monotonic() + 45
+                while not studio_ready() and time.monotonic() < deadline:
+                    yield 0.4
+                yield 1.0
+            QTimer.singleShot(0, opener)
+            yield settle
+            shot(f'{name}_{tag}')
+            dialog = top_dialog()
+            if dialog is not None:
+                shot(f'{name}-dialog_{tag}', dialog)
+            close_modals()
+            yield 0.5
+        return scene
+
+    def open_ai_tab():
+        window.studio_page.context_drawer.setCurrentIndex(0)
+
+    def open_technical():
+        workshop = window.workshop_page
+        window._open_model_workshop()
+        QTimer.singleShot(400, workshop._show_technical_details)
+
+    handlers = {'home': scene_home, 'home-media': scene_home_media, 'progress': scene_progress,
+                'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
+                'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
+                'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,
+                'export': scene_export,
+                'studio-ai': dialog_scene('studio-ai', open_ai_tab),
+                'render': dialog_scene('render', lambda: window.studio_page._open_render_dialog(), 2.5),
+                'speakers': dialog_scene('speakers', lambda: window.studio_page._open_speaker_manager()),
+                'find': dialog_scene('find', lambda: window.studio_page._open_find_replace()),
+                'shortcuts': dialog_scene('shortcuts', lambda: window.studio_page._show_shortcut_settings()),
+                'storage': dialog_scene('storage', lambda: window._open_application_settings(initial_section='存储与缓存'), 2.5),
+                'appearance': dialog_scene('appearance', lambda: window._open_application_settings(initial_section='外观')),
+                'technical': dialog_scene('technical', open_technical, 2.4)}
+
+    def steps():
+        yield 1.5
+        result['dpr'] = window.devicePixelRatioF()
+        for name in spec['scenes']:
+            handler = handlers.get(name)
+            if handler is None:
+                result['errors'].append(dict(scene=name, error='unknown scene'))
+                continue
+            try:
+                yield from sized(handler)
+            except Exception:
+                result['errors'].append(dict(scene=name, error=traceback.format_exc()[-1500:]))
+                close_modals()
+            write()
+        yield 0.2
+
+    class Runner(QObject):
+        def __init__(self):
+            super().__init__(window)
+            self.gen = steps()
+            self.until = 0.0
+            self.timer = QTimer(self)
+            self.timer.timeout.connect(self.tick)
+            self.timer.start(50)
+
+        def tick(self):
+            if time.monotonic() < self.until:
+                return
+            try:
+                delay = next(self.gen)
+                self.until = time.monotonic() + float(delay or 0)
+            except StopIteration:
+                self.timer.stop()
+                result['finished'] = True
+                write()
+                os._exit(0)
+            except Exception:
+                result['errors'].append(dict(scene='runner', error=traceback.format_exc()[-1500:]))
+                write()
+                self.timer.stop()
+                QTimer.singleShot(200, app.quit)
+
+    runner = Runner()  # noqa: F841
+    code = app.exec()
+    result['exit'] = code
+    write()
+    os._exit(0)
+
+
+def main():
+    if len(sys.argv) == 3 and sys.argv[1] == '--inner':
+        return inner(Path(sys.argv[2]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--fixtures', type=Path, required=True)
+    parser.add_argument('--scenes', type=lambda text: [item for item in text.split(',') if item],
+                        default=list(SCENES))
+    parser.add_argument('--size', action='append')
+    parser.add_argument('--lang', default='zh')
+    parser.add_argument('--theme', default='grape')
+    parser.add_argument('--scale', default='1')
+    parser.add_argument('--timeout', type=int, default=420)
+    parser.add_argument('--no-seed', action='store_true')
+    return outer(parser.parse_args())
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

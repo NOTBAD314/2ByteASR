@@ -86,6 +86,11 @@ def test_default_real_rows_use_viewport_height_and_manual_collapse_survives_resi
     page.resize(1440, 1040); page.show(); settle()
     viewport = page.viewport()
     panels = (shell.result_files_panel, shell.result_log_panel)
+    # 2026-10-07: both folds start collapsed; one header click opens the summary.
+    assert all(panel.mode == 'collapsed' and panel.summary.isHidden() and panel.detail.isHidden() for panel in panels)
+    for panel in panels:
+        QTest.mouseClick(panel.header, Qt.MouseButton.LeftButton)
+    settle()
     assert all(panel.mode == 'summary' and panel.summary.isVisible() and panel.detail.isHidden() for panel in panels)
     assert len(panels[0].visible_summary_rows()) == 4
     assert len(panels[1].visible_summary_rows()) == 6

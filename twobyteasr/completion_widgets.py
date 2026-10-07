@@ -12,6 +12,15 @@ from .themed_icons import themed_icon
 from .ui_theme import theme_definition
 from .ui_widgets import AnimatedButton
 from .completion_summary import completion_translate
+from .typography import TITLE_FONT_FAMILIES, UI_FONT_FAMILIES
+
+
+def _ui_font(base, size, weight=QFont.Weight.Medium):
+    font = QFont(base)
+    font.setFamilies(list(UI_FONT_FAMILIES))
+    font.setPixelSize(size)
+    font.setWeight(weight)
+    return font
 
 
 COMPLETION_RADIUS_MAIN = 12
@@ -19,8 +28,13 @@ COMPLETION_RADIUS_SMALL = 8
 COMPLETION_SECONDARY_GAP = 16
 COMPLETION_SECONDARY_HORIZONTAL_GAP = 18
 COMPLETION_SECONDARY_WIDTH = 272
-COMPLETION_SECONDARY_HEIGHT = 52
-COMPLETION_MAIN_HEIGHT = 196
+COMPLETION_SECONDARY_HEIGHT = 44
+COMPLETION_MAIN_HEIGHT = 128
+# Main action card inner geometry: padding, icon chip, gaps (2026-10-07).
+CARD_PAD = 20
+CARD_ICON = 40
+CARD_ICON_GAP = 12
+CARD_TEXT_GAP = 4
 COMPLETION_MAX_WIDTH = 3400
 COMPLETION_TOP_GAP = 28
 
@@ -74,6 +88,96 @@ class CompletionFilename(QLabel):
         self._elide()
 
 
+class CompletionTitle(QLabel):
+    """Result headline plus a status qualifier pill.
+
+    ``text()`` keeps the shared outcome title (history/report use the same
+    string); the qualifier after " · " is painted as a tone pill so the
+    usable result and the unfinished part read as two facts, not one shout.
+    """
+
+    TONES = ('success', 'warning', 'danger', 'muted')
+
+    def __init__(self, text='', parent=None):
+        super().__init__(text, parent)
+        self._tone = 'warning'
+        self.setObjectName('resultTitle')
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.setMinimumWidth(0)
+
+    def set_tone(self, tone):
+        self._tone = tone if tone in self.TONES else 'warning'
+        self.update()
+
+    def parts(self):
+        head, _, tail = self.text().partition(' · ')
+        return head, tail
+
+    def head_font(self):
+        font = QFont(self.font())
+        font.setFamilies(list(TITLE_FONT_FAMILIES))
+        font.setPixelSize(26)
+        font.setWeight(QFont.Weight.ExtraBold)
+        return font
+
+    def pill_font(self):
+        return _ui_font(self.font(), 13)
+
+    def _geometry(self, width):
+        head, tail = self.parts()
+        head_metrics, pill_metrics = QFontMetrics(self.head_font()), QFontMetrics(self.pill_font())
+        head_width = head_metrics.horizontalAdvance(head)
+        head_rect = QRectF(0, 0, min(width, head_width), head_metrics.height())
+        if not tail:
+            return head_rect, None
+        pill_width = pill_metrics.horizontalAdvance(tail) + 22
+        pill_height = pill_metrics.height() + 8
+        if head_width + 14 + pill_width <= width:
+            pill = QRectF(head_width + 14, (head_metrics.height() - pill_height) / 2 + 1, pill_width, pill_height)
+        else:
+            pill = QRectF(0, head_metrics.height() + 6, min(width, pill_width), pill_height)
+        return head_rect, pill
+
+    def hasHeightForWidth(self):
+        return True
+
+    def heightForWidth(self, width):
+        head, pill = self._geometry(max(1, width))
+        return int(max(head.bottom(), pill.bottom() if pill else 0)) + 2
+
+    def sizeHint(self):
+        head, tail = self.parts()
+        width = QFontMetrics(self.head_font()).horizontalAdvance(head) + (
+            QFontMetrics(self.pill_font()).horizontalAdvance(tail) + 36 if tail else 0)
+        return QSize(width, self.heightForWidth(width))
+
+    def minimumSizeHint(self):
+        return QSize(0, self.heightForWidth(max(1, self.width())))
+
+    def paintEvent(self, event):
+        t = theme_definition(theme_key())
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        head, tail = self.parts()
+        head_rect, pill = self._geometry(self.width())
+        painter.setFont(self.head_font())
+        painter.setPen(QColor(t.text))
+        painter.drawText(head_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                         QFontMetrics(self.head_font()).elidedText(head, Qt.TextElideMode.ElideRight, int(head_rect.width())))
+        if pill is not None:
+            color = {'success': t.success, 'warning': t.warning, 'danger': t.danger}.get(self._tone, t.text_secondary)
+            fill = {'success': t.success_soft, 'warning': t.warning_soft, 'danger': t.danger_soft}.get(self._tone, t.surface_elevated)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(fill))
+            painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+            painter.setFont(self.pill_font())
+            painter.setPen(QColor(color))
+            painter.drawText(pill.adjusted(11, 0, -11, 0), Qt.AlignmentFlag.AlignCenter,
+                             QFontMetrics(self.pill_font()).elidedText(tail, Qt.TextElideMode.ElideRight, int(pill.width()) - 22))
+        painter.end()
+
+
 class CompletionContent(QWidget):
     """Page-scoped surfaces and responsive spacing, without result semantics."""
     def __init__(self, parent=None):
@@ -85,21 +189,27 @@ class CompletionContent(QWidget):
         t = theme_definition(theme_key())
         self.setStyleSheet(f"""
 QFrame#resultSummaryCard {{ background:{t.surface}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_MAIN}px; }}
-QTextEdit#resultFiles, QTextEdit#resultConsole {{ background:transparent; color:{t.text}; border:0; border-radius:0; padding:18px; }}
+QFrame#resultSummaryRule {{ background:{t.border}; border:0; min-height:1px; max-height:1px; }}
+QLabel#resultSummaryStats {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
+QLabel#resultSummaryFile {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
+QLabel#resultSummaryNote {{ color:{t.text_secondary}; font-size:13px; font-weight:500; background:transparent; }}
+QTextEdit#resultFiles, QTextEdit#resultConsole {{ background:transparent; color:{t.text}; border:0; border-radius:0; padding:16px 18px; }}
+QTextEdit#resultConsole {{ background:{t.log_background}; color:{t.log_text}; }}
 QPushButton[completionRole="secondary"], QToolButton[completionRole="secondary"] {{
- background:{t.selected}; color:{t.text}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_SMALL}px;
- font-size:16px; font-weight:600; padding:10px 20px;
+ background:{t.surface}; color:{t.text}; border:1px solid {t.border_strong}; border-radius:{COMPLETION_RADIUS_SMALL}px;
+ font-size:14px; font-weight:500; padding:6px 16px;
 }}
-QPushButton[completionRole="secondary"]:hover, QToolButton[completionRole="secondary"]:hover {{ background:{t.accent_soft}; border-color:{t.accent}; }}
-QPushButton[completionRole="secondary"]:pressed, QToolButton[completionRole="secondary"]:pressed {{ background:{t.border}; }}
-QPushButton[completionRole="secondary"]:focus, QToolButton[completionRole="secondary"]:focus {{ border:2px solid {t.focus}; }}
-QPushButton[completionRole="secondary"]:disabled, QToolButton[completionRole="secondary"]:disabled {{ color:{t.text_muted}; }}
-QToolButton[completionRole="chip"] {{ background:{t.selected}; color:{t.text}; border:1px solid {t.border}; border-radius:{COMPLETION_RADIUS_SMALL}px; font-size:13px; padding:4px 10px; }}
-QToolButton[completionRole="chip"]:hover {{ background:{t.accent_soft}; border-color:{t.accent}; }}
-QToolButton[completionRole="chip"]:focus {{ border-color:{t.focus}; }}
+QPushButton[completionRole="secondary"]:hover, QToolButton[completionRole="secondary"]:hover {{ background:{t.selected}; border-color:{t.text_muted}; }}
+QPushButton[completionRole="secondary"]:pressed, QToolButton[completionRole="secondary"]:pressed {{ background:{t.accent_tint}; border-color:{t.accent}; }}
+QPushButton[completionRole="secondary"]:focus, QToolButton[completionRole="secondary"]:focus {{ border:1px solid {t.focus}; }}
+QPushButton[completionRole="secondary"]:disabled, QToolButton[completionRole="secondary"]:disabled {{ color:{t.disabled}; border-color:{t.border}; background:{t.panel}; }}
+QToolButton[completionRole="chip"], QPushButton[completionRole="chip"] {{ background:{t.surface_elevated}; color:{t.text}; border:1px solid {t.border_strong};
+ border-radius:{COMPLETION_RADIUS_SMALL}px; font-size:13px; font-weight:500; padding:4px 12px; min-height:30px; }}
+QToolButton[completionRole="chip"]:hover, QPushButton[completionRole="chip"]:hover {{ background:{t.selected}; border-color:{t.text_muted}; }}
+QToolButton[completionRole="chip"]:focus, QPushButton[completionRole="chip"]:focus {{ border-color:{t.focus}; }}
 QComboBox[completionRole="secondary"] {{ border-radius:{COMPLETION_RADIUS_SMALL}px; }}
 QMenu[completionRole="secondary"] {{ border-radius:{COMPLETION_RADIUS_SMALL}px; }}
-QMenu[completionRole="secondary"]::item {{ border-radius:{COMPLETION_RADIUS_SMALL}px; }}
+QMenu[completionRole="secondary"]::item {{ border-radius:6px; }}
 """)
 
     def bind_actions(self, layout, cards, *, viewport=None,
@@ -192,7 +302,8 @@ class CompletionAccordionHeader(QToolButton):
         self.setProperty('completionRadius', COMPLETION_RADIUS_MAIN)
         self.setObjectName('completionAccordionHeader')
         self.setStyleSheet('font-size:15px; font-weight:600;')
-        self.setFixedHeight(50)
+        self.setFixedHeight(48)
+        self.preview_text = ''
         self.setMinimumWidth(0)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -201,10 +312,10 @@ class CompletionAccordionHeader(QToolButton):
         self.refresh_theme_palette()
 
     def sizeHint(self):
-        return QSize(300, 50)
+        return QSize(300, 48)
 
     def minimumSizeHint(self):
-        return QSize(0, 50)
+        return QSize(0, 48)
 
     def refresh_theme_palette(self):
         self._theme = theme_definition(theme_key())
@@ -217,7 +328,7 @@ class CompletionAccordionHeader(QToolButton):
 
     def _mode_text(self):
         return completion_translate({'summary': '摘要 · 查看全部', 'full': '全部 · 返回摘要',
-            'collapsed': '已收起 · 展开摘要'}[self.mode], current_language())
+            'collapsed': '展开'}[self.mode], current_language())
 
     def _mode_rect(self):
         font = QFont(self.font()); font.setPixelSize(13)
@@ -230,7 +341,7 @@ class CompletionAccordionHeader(QToolButton):
         t = self._theme
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        fill = t.selected if self.isDown() or self.isChecked() else t.surface_elevated if self.underMouse() else t.surface
+        fill = t.selected if self.isDown() else t.surface_elevated if self.underMouse() else t.surface
         in_panel = isinstance(self.parentWidget(), CompletionInfoPanel)
         expanded = in_panel and getattr(self, 'mode', 'collapsed') != 'collapsed'
         painter.setPen(Qt.PenStyle.NoPen if in_panel else QPen(QColor(t.border), 1))
@@ -250,13 +361,22 @@ class CompletionAccordionHeader(QToolButton):
             painter.setPen(QPen(QColor(t.focus), 2))
             painter.drawRoundedRect(rect.adjusted(3, 3, -3, -3), COMPLETION_RADIUS_MAIN-3, COMPLETION_RADIUS_MAIN-3)
         title, arrow = self.content_rects()
-        font = QFont(self.font());font.setPixelSize(15);font.setWeight(QFont.Weight.DemiBold)
+        font = _ui_font(self.font(), 15, QFont.Weight.DemiBold)
         painter.setFont(font)
         painter.setPen(QColor(t.text if self.isEnabled() else t.text_muted))
         painter.drawText(title, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self.text())
+        small = _ui_font(self.font(), 13)
+        if getattr(self, 'mode', '') == 'collapsed' and self.preview_text:
+            # A folded section still states its first real fact.
+            offset = QFontMetrics(font).horizontalAdvance(self.text()) + 16
+            preview = title.adjusted(offset, 0, 0, 0)
+            painter.setFont(small)
+            painter.setPen(QColor(t.text_muted))
+            painter.drawText(preview, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                             QFontMetrics(small).elidedText(self.preview_text, Qt.TextElideMode.ElideRight, int(max(0, preview.width()))))
         if hasattr(self, 'mode'):
             painter.setPen(QColor(t.text_secondary))
-            small = QFont(self.font()); small.setPixelSize(13); painter.setFont(small)
+            painter.setFont(small)
             painter.drawText(self._mode_rect(),
                 Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                 self._mode_text())
@@ -276,7 +396,8 @@ class CompletionInfoPanel(QWidget):
     def __init__(self, header, detail, parent=None):
         super().__init__(parent)
         self.header, self.detail = header, detail
-        self.mode = 'summary'
+        # 2026-10-07: both completion folds start collapsed (user contract).
+        self.mode = 'collapsed'
         self._summary_limit = 6
         self._extra_height = 0
         self._rows = []
@@ -330,7 +451,7 @@ class CompletionInfoPanel(QWidget):
 
     def _place_collapse(self):
         width = self.collapse_button.fontMetrics().horizontalAdvance(self.collapse_button.text()) + 12
-        self.collapse_button.setGeometry(max(0, self.header.width()-48-width), 9, width, 32)
+        self.collapse_button.setGeometry(max(0, self.header.width()-48-width), 8, width, 32)
 
     def set_mode(self, mode):
         if mode not in {'summary', 'full', 'collapsed'}:
@@ -370,6 +491,8 @@ class CompletionInfoPanel(QWidget):
             row.set_full_name(str(text))
             self.summary_box.addWidget(row)
             self._rows.append(row)
+        self.header.preview_text = ' · '.join(str(text) for text in list(lines)[:2])
+        self.header.update()
         self._refresh_rows()
         self._apply_mode()
         self.content_changed.emit()
@@ -427,10 +550,10 @@ class CompletionActionCard(QPushButton):
         self.refresh_theme_palette()
 
     def sizeHint(self):
-        return QSize(290, self.height())
+        return QSize(300, self.height())
 
     def minimumSizeHint(self):
-        return QSize(230, self.height())
+        return QSize(240, self.height())
 
     def refresh_theme_palette(self):
         self._theme = theme_definition(theme_key())
@@ -438,19 +561,14 @@ class CompletionActionCard(QPushButton):
         self.update()
 
     def title_font(self):
-        font = QFont(self.font())
-        font.setPixelSize(30)
-        font.setWeight(QFont.Weight.Bold)
-        return font
+        return _ui_font(self.font(), 19, QFont.Weight.DemiBold)
 
     def description_font(self):
-        font = QFont(self.font())
-        font.setPixelSize(16)
-        return font
+        return _ui_font(self.font(), 13)
 
     def _text_heights(self, width):
-        available = max(1, int(width) - 48)
-        flags = Qt.AlignmentFlag.AlignHCenter | Qt.TextFlag.TextWordWrap
+        available = max(1, int(width) - 2 * CARD_PAD - CARD_ICON - CARD_ICON_GAP)
+        flags = Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap
         title_metrics = QFontMetrics(self.title_font())
         description_metrics = QFontMetrics(self.description_font())
         title = title_metrics.boundingRect(QRect(0, 0, available, 10000), flags, self.text()).height()
@@ -467,46 +585,58 @@ class CompletionActionCard(QPushButton):
         title, description = self._text_heights(width)
         if getattr(self, '_slots_width', None) == width:
             title, description = self._content_slots
-        return max(COMPLETION_MAIN_HEIGHT, 48 + 36 + 14 + title + 10 + description)
+        return max(COMPLETION_MAIN_HEIGHT, 2 * CARD_PAD + title + CARD_TEXT_GAP + description)
 
     def content_rects(self):
         title_height, description_height = getattr(self, '_content_slots', self._text_heights(self.width()))
-        group_height = 36 + 14 + title_height + 10 + description_height
-        top = (self.height()-group_height)/2
-        title_top = top + 36 + 14
-        description_top = title_top + title_height + 10
+        group_height = title_height + CARD_TEXT_GAP + description_height
+        top = (self.height() - group_height) / 2
+        # Center the icon + text group in wide cards; wrap from the padding
+        # edge when the copy is longer than the card.
+        available = max(0, self.width() - 2 * CARD_PAD - CARD_ICON - CARD_ICON_GAP)
+        natural = max(QFontMetrics(self.title_font()).horizontalAdvance(self.text()),
+                      QFontMetrics(self.description_font()).horizontalAdvance(
+                          translate(self.description, self.copy_language())))
+        text_width = min(available, natural + 2)
+        left = max(CARD_PAD, (self.width() - (CARD_ICON + CARD_ICON_GAP + text_width)) / 2)
+        text_left = left + CARD_ICON + CARD_ICON_GAP
         return (
-            QRectF((self.width()-36)/2, top, 36, 36),
-            QRectF(24, title_top, max(0, self.width()-48), title_height),
-            QRectF(24, description_top, max(0, self.width()-48), description_height),
+            QRectF(left, (self.height() - CARD_ICON) / 2, CARD_ICON, CARD_ICON),
+            QRectF(text_left, top, text_width, title_height),
+            QRectF(text_left, top + title_height + CARD_TEXT_GAP, text_width, description_height),
         )
 
     def paintEvent(self, event):
         theme = self._theme
-        background = (theme.disabled if not self.isEnabled() else
-                      theme.accent_pressed if self.isDown() else
-                      theme.accent_hover if self.underMouse() else theme.accent)
-        foreground = theme.text_muted if not self.isEnabled() else theme.text_on_accent
+        enabled = self.isEnabled()
+        background = (theme.panel if not enabled else theme.accent_tint if self.isDown()
+                      else theme.selected if self.underMouse() else theme.surface_elevated)
+        border = (theme.border if not enabled else theme.accent if (self.isDown() or self.underMouse())
+                  else theme.border_strong)
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(Qt.PenStyle.NoPen)
+        frame = QRectF(self.rect()).adjusted(1.5, 1.5, -1.5, -1.5)
+        painter.setPen(QPen(QColor(border), 1))
         painter.setBrush(QColor(background))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_MAIN)
+        painter.drawRoundedRect(frame, COMPLETION_RADIUS_MAIN, COMPLETION_RADIUS_MAIN)
         if self.hasFocus():
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(theme.focus), 2))
-            painter.drawRoundedRect(QRectF(self.rect()).adjusted(5, 5, -5, -5), COMPLETION_RADIUS_MAIN-3, COMPLETION_RADIUS_MAIN-3)
+            painter.drawRoundedRect(frame.adjusted(2, 2, -2, -2), COMPLETION_RADIUS_MAIN-2, COMPLETION_RADIUS_MAIN-2)
         icon_rect, title_rect, description_rect = self.content_rects()
-        icon_rect = icon_rect.toRect()
-        self._card_icon.paint(painter, icon_rect, mode=self._card_icon.Mode.Normal if self.isEnabled() else self._card_icon.Mode.Disabled)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(theme.accent if enabled else theme.surface))
+        painter.drawRoundedRect(icon_rect, 10, 10)
+        self._card_icon.paint(painter, icon_rect.adjusted(10, 10, -10, -10).toRect(),
+                              mode=self._card_icon.Mode.Normal if enabled else self._card_icon.Mode.Disabled)
         painter.setFont(self.title_font())
-        painter.setPen(QColor(foreground))
-        painter.drawText(title_rect,
-            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self.text())
+        painter.setPen(QColor(theme.text if enabled else theme.disabled))
+        painter.drawText(title_rect, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, self.text())
         painter.setFont(self.description_font())
+        painter.setPen(QColor(theme.text_secondary if enabled else theme.disabled))
         description = translate(self.description, self.copy_language())
         painter.drawText(description_rect,
-            Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, description)
+            Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, description)
 
 
 class CompletionMoreButton(QToolButton):
@@ -519,16 +649,16 @@ class CompletionMoreButton(QToolButton):
         theme = theme_definition(theme_key())
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setPen(QPen(QColor(theme.focus if self.hasFocus() else theme.border), 2 if self.hasFocus() else 1))
-        painter.setBrush(QColor(theme.accent_soft if self.underMouse() else theme.selected))
-        painter.drawRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), COMPLETION_RADIUS_SMALL, COMPLETION_RADIUS_SMALL)
+        border = theme.focus if self.hasFocus() else theme.text_muted if self.underMouse() else theme.border_strong
+        painter.setPen(QPen(QColor(border), 1))
+        painter.setBrush(QColor(theme.selected if self.underMouse() or self.isDown() else theme.surface))
+        painter.drawRoundedRect(QRectF(self.rect()).adjusted(.5, .5, -.5, -.5), COMPLETION_RADIUS_SMALL, COMPLETION_RADIUS_SMALL)
         title, arrow = self.content_rects()
-        font = QFont(self.font()); font.setPixelSize(16); font.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(font)
-        painter.setPen(QColor(theme.text if self.isEnabled() else theme.text_muted))
+        painter.setFont(_ui_font(self.font(), 14))
+        painter.setPen(QColor(theme.text if self.isEnabled() else theme.disabled))
         painter.drawText(title, Qt.AlignmentFlag.AlignCenter, self.text())
         x, y = arrow.left(), arrow.top()
-        pen = QPen(QColor(theme.text_secondary), 2)
+        pen = QPen(QColor(theme.text_secondary), 1.6)
         pen.setCapStyle(Qt.PenCapStyle.RoundCap)
         painter.setPen(pen)
         painter.drawPolyline(QPolygonF([QPointF(x+3, y+5), QPointF(x+8, y+10), QPointF(x+13, y+5)]))
@@ -584,7 +714,7 @@ class CompletionActionGrid(QWidget):
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setProperty('completionRole', 'secondary')
             button.setProperty('completionRadius', COMPLETION_RADIUS_SMALL)
-            button.setStyleSheet('font-size:16px; padding:10px 20px;')
+            button.setStyleSheet('font-size:14px; padding:6px 16px;')
         columns = self.columns
         self.columns = 0
         self._arrange(columns)
@@ -614,7 +744,7 @@ class CompletionActionGrid(QWidget):
         width = (self.width() - (self.columns-1)*self.grid.horizontalSpacing()) // self.columns
         measured = [card._text_heights(width) for card in self.cards]
         slots = (max(item[0] for item in measured), max(item[1] for item in measured))
-        height = max(COMPLETION_MAIN_HEIGHT, 48 + 36 + 14 + slots[0] + 10 + slots[1]) + self._height_allowance
+        height = max(COMPLETION_MAIN_HEIGHT, 2 * CARD_PAD + slots[0] + CARD_TEXT_GAP + slots[1]) + self._height_allowance
         for card in self.cards:
             card._content_slots = slots
             card._slots_width = width
@@ -630,8 +760,8 @@ class CompletionActionGrid(QWidget):
             self.updateGeometry()
 
     def _reflow(self):
-        minimum = max((max(308, button.minimumWidth(), button.fontMetrics().horizontalAdvance(button.text())
-            + (64 if isinstance(button, CompletionMoreButton) else 40)) for button in self.secondary_actions), default=308)
+        minimum = max((max(280, button.minimumWidth(), button.fontMetrics().horizontalAdvance(button.text())
+            + (64 if isinstance(button, CompletionMoreButton) else 40)) for button in self.secondary_actions), default=280)
         self._arrange(3 if self.width() >= minimum*3+2*self.grid.horizontalSpacing() else 1)
         self._refresh_card_heights()
 
@@ -671,7 +801,7 @@ class CompletionSecondaryGroup(QWidget):
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             button.setProperty('completionRole', 'secondary')
             button.setProperty('completionRadius', COMPLETION_RADIUS_SMALL)
-            button.setStyleSheet('font-size:16px; padding:10px 20px;')
+            button.setStyleSheet('font-size:14px; padding:6px 16px;')
             self.grid.addWidget(button, 0, self.grid.count())
             button.installEventFilter(self)
         self._reflow()

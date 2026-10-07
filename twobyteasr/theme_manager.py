@@ -159,26 +159,47 @@ QFrame#dropTarget {{
 }}
 QLabel#dropOverlayTitle {{ color: {theme.text}; }}
 QLabel#dropOverlayHint {{ color: {theme.text_muted}; }}
-QFrame#recognitionRoleCard {{ background: {theme.surface_muted}; border-color: {theme.border}; }}
-QFrame#recognitionRoleCard[role="primary"] {{
-    background: {theme.accent_soft}; border: 2px solid {theme.primary_role};
+/* 2026-10-07: the three recognition roles share one neutral card; the
+   brand icon chip identifies them and state lives in real status chips. No
+   role is painted with a status colour (the old amber timeline card). */
+QFrame#recognitionRoleCard, QFrame#recognitionRoleCard[role="primary"],
+QFrame#recognitionRoleCard[role="timeline"], QFrame#recognitionRoleCard[role="review"] {{
+    background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 14px;
 }}
-QFrame#recognitionRoleCard[role="timeline"] {{
-    background: {theme.warning_soft}; border: 1px solid {theme.warning};
+QFrame#recognitionRoleCard:hover, QFrame#recognitionRoleCard[role="primary"]:hover,
+QFrame#recognitionRoleCard[role="timeline"]:hover, QFrame#recognitionRoleCard[role="review"]:hover {{
+    background: {theme.surface_elevated}; border-color: {theme.border_strong};
 }}
-QFrame#recognitionRoleCard[role="review"] {{
-    background: {theme.surface_muted}; border: 1px solid {theme.border};
+QFrame#recognitionRoleCard:focus {{ border: 1px solid {theme.focus}; }}
+QLabel#recognitionRoleIcon, QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon,
+QFrame#recognitionRoleCard[role="review"] QLabel#recognitionRoleIcon {{
+    background: {theme.accent}; color: {theme.text_on_accent};
 }}
-/* 五十二轮：暗色 accent（夜炭绿/岩灰橘）亮度高，图标/徽章上的固定白字
-   对比不足——与 QSS text_on_accent 契约对齐（暖色主题仍为白字，不变）。 */
-QLabel#recognitionRoleIcon {{ color: {theme.text_on_accent}; }}
-QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon {{
-    background: {theme.warning};
+QLabel#recognitionRoleLabel, QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel,
+QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel,
+QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{
+    color: {theme.text_secondary}; font-size: 15px; font-weight: 600;
 }}
-QLabel#recognitionStatusWarn {{ color: {theme.text_on_accent}; }}
-QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{
-    color: {theme.text}; font-weight: {WEIGHT_SCALE['heavy']};
+QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{ color: {theme.text}; }}
+QLabel#recognitionModelDescription {{ color: {theme.text_secondary}; }}
+QLabel#recognitionKindBadge {{ background: {theme.surface_elevated}; color: {theme.text_secondary};
+    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
+QLabel#recognitionStatusGood {{ background: {theme.success_soft}; color: {theme.success};
+    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
+QLabel#recognitionStatusWarn {{ background: {theme.warning_soft}; color: {theme.warning};
+    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
+QLabel#recognitionStatusMuted {{ background: {theme.surface_elevated}; color: {theme.text_secondary};
+    border: 0; border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 500; }}
+QPushButton#recognitionRecovery {{ background: {theme.surface_elevated}; color: {theme.text};
+    border: 1px solid {theme.border_strong}; border-radius: 8px; padding: 4px 12px; min-height: 26px;
+    font-size: 12px; font-weight: 500; }}
+QPushButton#recognitionRecovery:hover {{ background: {theme.selected}; border-color: {theme.text_muted}; }}
+QPushButton#recognitionRecovery:focus {{ border-color: {theme.focus}; }}
+QLabel#recognitionChangeHint {{ color: {theme.text_muted}; }}
+QFrame#settingTile[checked="true"], QFrame#settingTile:checked {{
+    background: {theme.surface}; border: 1px solid {theme.border_strong};
 }}
+QFrame#settingTile:hover {{ background: {theme.surface_elevated}; border-color: {theme.border_strong}; }}
 QLabel#contentHeroTitle, QLabel#sectionTitle, QLabel#pageSubtitle,
 QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle,
 QLabel#headerSubtitle, QLabel#recognitionRoleLabel, QLabel#recognitionModelName,
@@ -219,10 +240,10 @@ QFrame#homeContentProfile QLabel#muted, QFrame#homeBatchGlossary QLabel#muted {{
 }}
 QLabel#homeCardTitle, QLabel#homeGlossaryStatus {{ color: {theme.text}; }}
 QFrame#actionBar {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
-QPushButton:hover, QToolButton:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
+QPushButton:hover, QToolButton:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; }}
 QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
     background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border};
-    selection-background-color: {theme.accent}; selection-color: #ffffff;
+    selection-background-color: {theme.accent}; selection-color: {theme.text_on_accent};
 }}
 QComboBox QAbstractItemView, QAbstractItemView {{
     background: {theme.input_surface}; color: {theme.text}; border-color: {theme.border};

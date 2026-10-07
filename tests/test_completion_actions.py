@@ -128,16 +128,20 @@ def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
     cards = [CompletionActionCard(title, '用途说明', 'fa5s.film')
              for title in ('导出字幕', '打开字幕工作台', '完成并返回主菜单')]
     grid = CompletionActionGrid(cards)
-    grid.resize(1100, 196)
+    grid.resize(1100, controls.COMPLETION_MAIN_HEIGHT)
     grid.show()
     APP.processEvents()
     assert grid.columns == 3
     assert len({card.width() for card in cards}) <= 2
-    assert {card.height() for card in cards} == {196}
+    assert {card.height() for card in cards} == {controls.COMPLETION_MAIN_HEIGHT}
     for card in cards:
         monkeypatch.setattr(card, 'underMouse', lambda: False)
         image = card.grab().toImage()
-        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(theme_definition(key).accent)
+        # 2026-10-07: quiet raised card; the shared accent is the icon chip.
+        theme = theme_definition(key)
+        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(theme.surface_elevated)
+        chip = card.content_rects()[0]
+        assert image.pixelColor(int(chip.left()) + 4, int(chip.center().y())) == QColor(theme.accent)
     grid.resize(700, 600)
     APP.processEvents()
     assert grid.columns == 1
