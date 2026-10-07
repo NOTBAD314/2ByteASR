@@ -24,9 +24,9 @@
 - [x] MOSS下游2cue差异追溯及实际合并；同配置真实复测待执行。
 - [x] Remotion真实依赖审计/拒绝状态/组件清单；新集成载荷及新B最后复核待执行。
 - [x] 保留现有设计的非Remotion最小替代验证及迁移影响；最终冻结Studio合成继续复验。
-- [ ] 修复影响新用户的实际阻塞、定向回归/正常UI。
+- [x] 修复实际复现的 alternate 覆盖筛选与视频尾帧缺口；定向回归及本轮正常冻结 UI 验证。
 - [x] 冻结完整输入与同源集成onedir；新交付副本/最终验收继续执行。
-- [ ] 独立正式环境及A/B/C/host_priority/冷缓存/取消/编辑导出验证。
+- [x] 独立正式环境及A/B/C/host_priority/冷缓存/取消/编辑导出验证；声学真值/Mac/7B推理单列未执行。
 - [ ] 配对材料、文档状态与准确分项交付。
 
 ## Verification strategy
@@ -44,6 +44,13 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- 最终 R3 v3 封存 CPU 分析实际完成：219 PASS、0 FAIL、0 BLOCKED、8声学/身份 NOT_EXECUTED；9组共1323cue匿名听审材料生成，human栏空。正式同输入 all_dialogue、host单列与主模型缓存0/辅助真实调用核验，不能把工程通过当声学质量通过。
+- v4完整源码副本隔离期间，正常冻结Studio181/工坊43/完成页11检查均PASS、各自然exit0/provider0；18628项隔离前后逐path/bytes/SHA相同恢复，运行源1389/17e367不变。已查看木刻1/.7/1.25缩放、中文手改、模型卡1.5B/7B、取消及完成页原图。真实2.117s请求写入/最终128帧、60fps、末PTS127/60，视频量化时长2.133333s；该GUI案例无音轨，音频原请求trim证明仅归真实CPU四例。正常编码取消、人工保存重开、分轨字幕及原件保护均有本轮回执。
+- 完整验收证据已复制至R3/evidence/acceptance-final-r3-v3：866项/379372059B，全部原→新逐SHA相同，排除权重、原输入视频、私有profile/环境/凭据，原绝对指针保持并另存相对索引。非Remotion最终GUI补充收集v4因模型verification字段名错误失败，实际GUI回执未变；另存v5工具并核验真实schema，不回写旧v4/历史FAIL。
+- R3 v3九组实际controller PASS，当前任务LIVE全齐/无锁/无模型残留；cancel3（固定源production bridge的MODEL_LOADED/首confirmed块取消）均真实PASS，7B单次正式加载前guard PASS证明BLOCKED/load0/generate0/推理未执行。hostB实际executed135→135/匿名UNCONFIRMED保守保留，hostC另一77块原生会话131→129真实筛选、最终131cue；不以allC133/hostC131数量称准确率。B141完整cue仅job身份前缀变化，旧新文字时间相同；C旧新65块原生文字不同、Qwen一致/allDialogue130→130全部保留，已有65区间听审CSV，随机声学代码路径存在但无RNG回执不能唯一归因。
+- 首次本轮外置源码GUI隔离包装器NO_GUI_LAUNCHED：实际改名后plain env SystemRoot大小写KeyError，finally恢复完整18628项逐SHA保持、运行源17e367不变。相对正式prepare18548项，新增80个pyc（78个第三方、model_integrity/runtime_paths两个自有helper，含CPython3.10/3.12）、变化仅.git/index、无缺失，准确runtime副本delta回执73159587…abd9c；原build-r3/source不动，不删除生成文件掩盖。仅新v4测试包装器修订，原FAIL保留；最新正常冻结结果见上条，旧条目是过程记录。
+- v3冻结A实际新job99635386b5f34e64910b58bbc45e840b也已PASS冷MOSS1/1/1与完整当前MOSS/Qwen LIVE，204.1999s、163cue、正文摘要与source-A同为0e1203d…abe18。控制器继续同稿Diari B，原输入/源/EXE/工具均固定不变；这证明同合同工程一致性，不签声学文字正确率。
+- 新v3采集器双方canonical+samefile/private边界核验解决Python junction alias误拒绝，13项CPU守卫在ROOT实际复验通过；初次受限运行只因独立W夹具访问拒绝，后以明确自有夹具范围的正常权限执行通过，无用户数据写入。新工具3文件独立命名，原产品/旧工具/旧FAIL不改。fresh配置SHA c3b969b0…41cafc、QA recognition-unified-final-r3-v3，实际source-A新joba3c5ac1b3a6a4623949ebae90d181aa2已PASS执行与LIVE门，冷MOSS1/1/1、202.8078s、163cue、正文摘要0e1203d…abe18；Qwen与MOSS两份真实当前CIM均捕获，控制器继续冻结A及其余矩阵，不签声学准确率。
 - R3固定构建及完整交付已完成：git152e712/dirty，2026-10-07T05:31:13Z；Source17e367…f680/1389，完整输入17149，EXE917a398c…16bbe；BuildTruth1372/588/7/8 errors0，配对SourceZIP4ca08d2d…3b48a/native增补4ab39bef…b3d5e均逐SHA闭合。六棵旧产物树及封存文件保持，进入基线非本轮2729项保持；纠正明确本轮Qwen文件归属清单的root路径，不把共享dirty归为本轮。
 - R3独立环境/检查点正式准备及逐文件副本核验完成，runtime1389源码合同与完整17149构建输入分开。实际第一组source-A新job056d42036a834b9d8cf5050ebe9e7ad7 driver exit0、degraded_success、冷MOSS1/1/1及当前worker退出核验通过；新LIVE采集器未捕获真实native子进程，控制器BLOCKED，后续8组和补充取消队列立即停止。原失败证据保留，不能追补旧PID或冒称全矩阵已执行；在独立W修订采集核验工具，再由ROOT全新QA实际重跑。
 - R3最终只读许可/环境审计实际完成：19 Remotion包源码ZIP/onedir逐SHA一致、31native、canonical1238成员及25Rust/93crate/386展开、1067proof文件/297runtime及四角色底层环境核验；receipt7aa08ecc…1e7c3。只签实物配对/环境身份，公开BLOCKED，特殊豁免REJECTED、准确材料/额外组合权利分别NOT_PROVIDED_UNRESOLVED。R2产品FAIL与R3GUI未执行分别保留。
@@ -74,6 +81,8 @@
 - 外置木刻原型自身Node/CDP/Chrome/FFmpeg实际重渲染126帧/60fps/透明MOV通过，所有126PNG与原canonical逐SHA一致，影片同SHA e7233979…d7245。这是本次实际复现结果，保留先前独立浏览器重复125/126一致的微差原值，不泛称全部渲染永久逐字节确定性。仅本轮自有bootstrap-source可恢复改名隔离，原用户素材/环境未动；正式识别环境下一步验证不依赖其安装来源路径。
 
 ## Blockers
+当前R3：固定构建、配对材料、独立正式环境、九组实际识别、三worker取消及三正常冻结GUI工程验收完成。公开发行仍BLOCKED：Remotion所请求GPL下游特殊豁免REJECTED，准确原生材料及额外组合权利分别NOT_PROVIDED_UNRESOLVED；替代浏览器/编码器/GSAP及其他原生组件的精确构建/许可条件未全部关闭。7B下载完成/资源阻塞/未验证推理，人工声学真值与Mac未执行；完整AI迁移待用户确认。以下原样保留历史失败/阻塞，不能据旧记录把新R3签失败，也不能把旧失败改PASS。
+
 R3预冻结：独立W提案逐文件进入SHA核验后集成，仅moss_firered_pipeline.py与四视频模块、两项新测试为本次增量，保留共享进入dirty。HOST11门通过；frame-clock18门通过；实际CPU四案例、专设尾帧与原音频区间通过，回执`tmp/unified-candidate-20261007/workspaces/non-remotion-proof/prototype/export-frame-count-r3/cpu-actual-r1/result.json` SHA c99c5b91697196053c0f77ab239488b0c5be864a44ef7665b3d0c995c3b523fb。隔离原生11门/高级5门通过。错误未隔离测试调用的3个沙箱目录拒绝原输出保留，未向用户日志目录授权写入。仍待全新固定build-r3、same-input八项识别、新job缓存/CIM、正常EXE编辑/合成/128帧导出/取消/工坊/完成页、最终材料审计；固定R2的真实三项FAIL不改判。公开许可与声学/Mac未执行边界继续保持。
 
 已主集成最小grouping修订及正式optional bootstrap修订：逐文件baseline SHA核对，保留进入dirty。12项重叠/缓存、15项Qwen/人数/context及19项可选模型工程回归分别PASS（范围不累加）；managed边界11门PASS含真实PS5/7子进程。失败缓存CPU14批复放成功、3/7/11批保留完整源句并warning，最终匿名标签显示去碰撞局限仍明确。修订的正式PS准备正在私有profile执行，Diari107包及本地pyannote实际安装已完成，Vibe继续；不把安装当推理成功。之后全新build-r2冻结，再执行同配置完整矩阵。

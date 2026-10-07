@@ -1,5 +1,13 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-07 R3 最终交付与独立运行边界
+
+唯一新onedir入口releases/local-unified-candidate-20261007-r3/2ByteASR/2ByteASR.exe，BuildID P9A-R7 2026-10-07 05:31:13 UTC git152e712+；运行源17e367…f680/1389、完整输入17149，与同源源码ZIP4ca08…3b48a和canonical增补4ab39…b3d5e实物配对。构建输入开始后冻结不变，后续验收文档/证据在交付外层新增，不假称重新编入源码ZIP。50路径本轮显式差异和2729进入非本轮文件独立记录，未把全部共享dirty提交为本轮。
+
+独立profile正式准备四角色managed底层解释器/stdlib并逐SHA定位模型，默认不包Diari权重；正常冻结GUI运行期间外置源码副本原路径缺席，18628完整文件恢复不变。实际source比较产生80pyc与Git index元数据变化单列，不伪称完整副本从prepare起没有生成文件。识别当前worker命令/基座不引用源码ROOT、旧dist或其他候选env；取消补充桥接走固定源，结论范围明确。866验收文件不包含原视频/权重/private profile/凭据，原指针保留另加相对索引。
+
+Remotion实物19包/锁/自动安装/模板/原生/源码材料审计只签内容身份：请求豁免拒绝、精确原生材料及组合权利未解决。旧材料不删除，新最小非Remotion证明不能签全候选许可已清。日常/Setup/旧A/B/C均保持，不发布Release或推送；最新分项结论见新README。
+
 ## 2026-10-06 可选模型环境与交付边界
 
 DiariZen/VibeVoice各有独立Py3.12环境及哈希锁；DiariZen从固定官方pyannote fork构建。显式准备脚本沿现有续传/SHA/原子下载器，GUI不升级主环境。冻结包附fixed source、完整分层许可及pyd隔离worker入口；权重默认不入包。回执绑定revision、worker/环境锁和模型元数据；7B的真实资源阻塞独立于小版通过状态。Windows本机实测与Mac未验证分列。

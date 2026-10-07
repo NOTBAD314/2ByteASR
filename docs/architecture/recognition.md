@@ -1,5 +1,11 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+## 2026-10-07 R3 最终实际识别合同
+
+同输入all_dialogue的源码/冻结MOSS冷调用1/1/1、完整223.296s上下文、8原生feature块与相同163cue正文已实际核验；缓存0/0/0，旧独立块不恢复。Diari同稿真实105区间分析影响最终141cue归属；重叠混合正文保守单来源待审，不复制给所有活动身份。Vibe实际1.5B固定版本77原生连续块/尾flush、MOSS0、133cue，家族选择、worker、缓存/报告一致。
+
+alternate host筛选已实际执行且留存到工程诊断：B135→135，匿名UNCONFIRMED保守全保留；C131→129，另一冷原生会话与all_dialogue有文字差异，不能仅凭数量评价。Vibe tokenizer高斯声学采样不因文本temperature0而保证重复原生文字一致；旧新65块有待听审材料，未记录RNG不能唯一归因。所有真人身份/声学质量未签收。最终9组/219工程门与1323匿名cue材料见R3交付；缓存主模型0与辅助真实调用分别记录。历史过程段不代表最新验收状态。
+
 ## 2026-10-06 可选模型与证据精度
 
 `optional_model_worker.py` 固定上游接口与断网加载；`optional_model_process.py` 沿既有可取消进程runner传完整任务PCM、冻结任务模型/术语。DiariZen v2独立全局身份分析，`optional_speaker_evidence.py` 保存区间/RTTM/重叠并保守逐段归属；没有可靠文字的活动不补词。VibeVoice两版本一次官方连续streaming_generate，配置决定帧/块/lookahead，原生文字/身份/块范围可追踪。检查点版本不共享结果身份；DiariZen缓存绑定完整PCM SHA、revision和worker输入。

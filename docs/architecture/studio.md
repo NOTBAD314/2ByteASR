@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-07 R3 最终冻结与保留作品验证
+
+源码验证副本隔离后，正常冻结Studio181门/exit0通过并看过实际三档缩放、中文编辑及取消截图。2.117s请求实际写入/成片128帧@60fps，末PTS127/60；视频量化时长128/60=2.133333s，首尾帧真实解码，旧R2 127帧失败原件保留。原工程/原字幕时轴不重写。GUI案例无音轨；按原请求trim音频的证据归CPU四例，不能合并成GUI音频通过。
+
+认可木刻v5原字/字体/双框/材质/420ms入场与315ms退场，经独立Node/CDP/私有Chrome/项目FFmpeg9求帧、60fps透明输出再由冻结Studio三档缩放合成；不调用Remotion compositor/Rust/n7媒体二进制。完整生产AI、HTML高保真、VisualGraph、模板和安装回退仍保留，最小验证不代表完整迁移。替代组件原生构建/许可门与大迁移确认继续开放。人工编辑保存重开、分轨输出、真实编码取消及源文件保护有本轮回执，历史PENDING/FAIL不回写。
+
 ## 2026-10-06 可选识别证据
 
 VibeVoice主稿和DiariZen身份沿现有Recognition结果进入Studio，不改工程版本或人工编辑契约。模型原生未知概率在附加evidence为null，保留`timing_precision`、`speaker_evidence`、原生块序号及timestamp来源；本地仲裁不得丢弃这些键。可靠字级对齐与块级待审分别标注。DiariZen不复制重叠文字，也不强制重命名已有人工speaker；名字/颜色/位置与重叠仍由Studio编辑及保存/export流程拥有。实际冻结150cue工程经正常窗口保存重开、名字/颜色与三组手动style位置、8份combined/per-speaker SRT/JSON导出保持；位置经真实模型设置后进入GUI保存，未冒称鼠标拖拽已验。剪辑使用生产snapshot/render/attach链和实际冻结识别队列验证，无原工程写回。像素截图、源码/冻结工程证据及听审未执行范围见本轮交付。

@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-10-07 R3 最终执行证据
+
+最终固定R3源17e367…f680/1389、EXE917a39…16bbe。独立正式PROFILE四角色底层Python/标准库均在本轮边界。新QA recognition-unified-final-r3-v3九组当前job/LIVE/封存/自然退出核验完成：219 PASS、0 FAIL、8人工质量NOT_EXECUTED；另存9组1323cue匿名听审，空human栏。MOSS冷1/1/1、cache0/0/0；Vibe真77块连续会话、尾flush/MOSS0，cachedC仅主模型0，FireRed/Qwen辅助调用按实际记录。
+
+外置源码副本可恢复隔离期间正常冻结Studio181、工坊43、完成页11门均PASS、自然exit0/provider0；完整18628项前后SHA相同恢复。原prepare18548项与运行副本80pyc/.git/index差异不掩盖。正常窗口128帧/60fps/末帧解码、三档木刻透明缩放、中文手改、保存重开、分轨字幕、真实编码取消已执行且原图已看；音轨none，CPU音频trim证明单列。3个模型worker取消为同固定源production bridge实测，不当作模型UI取消。7B仅1次实际预加载guard/load0/gen0，下载完成/资源BLOCKED/推理未验证。
+
+定向自动回归按文件offscreen隔离：host11、frame18、原生11、高级5、静态3、MOSS17、optional19、selection9/cache2分别PASS，重叠不累加为全仓库结果。首次未隔离测试沙箱拒绝/首次LIVE别名采集失败/SystemRoot包装器NO_GUI_LAUNCHED/旧R2 host未执行与127尾帧FAIL均保留原件，新实测独立签收。声学真值、Mac、完整AI迁移及许可清关不随工程测试通过。证据复制目录与各原SHA见R3/evidence/acceptance-final-r3-v3。
+
 ## 2026-10-06 MOSS full_context 验证
 
 本机本轮实际已有 `.venv-main`（Python3.10.11/Torch2.11.0+cu128/Transformers4.57.6）和 `.venv-moss`（Python3.12/Torch2.11.0+cu128/Transformers5.14.1），无需重建或升级。下方早期“无现成环境”陈述不作为本机当前事实。官方 processor 30s 特征块是同一生成的内部输入，不能按其数量判断应用转写次数。
