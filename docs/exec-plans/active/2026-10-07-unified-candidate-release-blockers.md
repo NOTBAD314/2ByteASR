@@ -44,6 +44,10 @@
 保留功能审计与最小验证并行在独立源码工作区，统一集成/冻结/GUI与真实GPU由主任务串行。所有QA是工程证明，未经人工标注不声明人物/文字准确率。
 
 ## Progress
+- R2 独立正式环境与基础对照实际完成：四角色底层解释器/标准库/sys.path 均在本轮 private profile；main 3.10.19，其余 3.12.13。source-A 与 frozen-A 各自新 job 冷运行 MOSS 1/1/1、135 原段、8 原生 feature 块、EOS3197、最终163 cue，正文摘要相同 `0e1203d…abe18`。frozen-B 复用同一封存 MOSS 主稿，MOSS 0/0/0、空当前 PID；真实 Diari105分析影响归属，最终141 cue，三批正文边界保守保留进入待审，旧 batch3 FAIL 已在新输入消除。frozen-C 实际小版 checkpoint/code 固定版本、一次77块原生连续会话与尾部收口，MOSS0、最终157 cue；原生目前均 Speaker0，不签说话人声学质量。全部为 degraded_success，不以数量比较准确率。
+- extra cached-C 实际队列成功、Vibe 主稿缓存命中且本轮小版/MOSS均0；旧审计误把本轮新 FireRed/Qwen辅助 PID 算历史 PID，原 FAIL 保留，独立 v2 审计按模型与当前 job 收口中。FireRed/Qwen实际调用不得写成0。
+- 权限切换/主动 turn interruption 中断剩余 cached-A 控制器，本轮 live CIM 两次确认无剩余 Python/EXE；r4 原 partial run/lock 原样保留。新增独立 QA r5，仅逐 SHA复制 A/B/C 已封存 cache seed 与原回执，保存 recovery-preparation.json；剩余四项以新 job 串行执行，不原地覆盖失败或改固定输入。
+- R2 配对材料恢复完成：原中断的自有部分 ZIP/metadata 可恢复封存，完整固定 source/build/onedir 前后逐 SHA保持。新 source ZIP `2f51e7a0…2919` /1,037,204,621B、canonical paired native supplement `3d20882e…d372` /123,266,949B；实际源ZIP/载荷/材料审计 identity 匹配。木刻原型完整1018文件/297 runtime/13对应生产输入已复制核验，最终 frozen 正常窗口仍待执行。R1 与 A/B/C、旧 Setup、日常未替换。
 - 第二次固定构建已完成：`build-r2` / channel `local-unified-candidate-20261007-r2` / HEAD `68983d197fa3862cb41e21340906425dda59f3b8` / dirty=true / build_time `2026-10-06T19:11:48Z`。源指纹 `176f01e9e51e002c40674415b13061f7a02b8d3ab8b14f5c3bc6553921f5a102` / 1389 runtime files，完整材料输入17147项。EXE 16,377,710B / `c21bbcaac942a5656519b47572e9568469afa03bbcfc10b3cf288e8532d8cff9`；固定源码脚本对其Build Truth：1372 raw、588 compiled、7 build inputs、8 theme assets、errors=[]。正式optional准备r4已完成Diari107包（含私有pyannote构建）/Vibe58包，二者均管理Python3.12.13；只签环境准备，不签推理。全新交付复制/材料及本轮矩阵继续。
 - 初始化：读项目规则、当前状态、验证约定及两组实际交付入口；保留既有工作区。
 - 进入基线：2762项实际文件SHA与完整dirty列表保存在本轮before/；三个子任务工作区从该实际基线复制，主任务逐文件集成。
