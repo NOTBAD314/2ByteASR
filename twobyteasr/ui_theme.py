@@ -194,6 +194,18 @@ class ThemeDefinition:
         return blend_hex(self.surface, self.border, 0.7)
 
     @property
+    def role_colors(self) -> dict[str, str]:
+        """Identity hues of the three recognition roles: category, never status."""
+        if self.key == "warm":
+            return {"primary": "#3f6cc2", "timeline": "#1f8a7c", "review": "#8a4cc0"}
+        return {"primary": "#82aaf6", "timeline": "#4cc6b2", "review": "#c896f2"}
+
+    @property
+    def on_vivid(self) -> str:
+        """Icon color on a vivid role/status chip."""
+        return "#ffffff" if self.key == "warm" else self.app_background
+
+    @property
     def log_background(self) -> str:
         return self.media if self.key != "warm" else "#2b2d29"
 

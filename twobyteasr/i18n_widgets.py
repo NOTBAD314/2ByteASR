@@ -98,7 +98,10 @@ def apply(root, language):
         seen.add(id(obj))
         if isinstance(obj, (QLabel, QAbstractButton, QAction)):
             property_text(obj, "text", obj.text(), obj.setText)
-        if isinstance(obj, QPushButton) and obj.text() and obj.minimumWidth() != obj.maximumWidth():
+        # flexibleWidth: the owner reflows the button itself (it must not pin a
+        # parent's minimum width); every other button keeps its full text.
+        if (isinstance(obj, QPushButton) and obj.text() and obj.minimumWidth() != obj.maximumWidth()
+                and not obj.property('flexibleWidth')):
             if not hasattr(obj, '_i18n_base_minimum'):
                 obj._i18n_base_minimum = obj.minimumWidth()
             content = obj.fontMetrics().horizontalAdvance(obj.text()) + 28 + (obj.iconSize().width()+6 if not obj.icon().isNull() else 0)

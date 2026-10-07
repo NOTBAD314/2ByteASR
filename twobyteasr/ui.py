@@ -1155,6 +1155,47 @@ class MediaPickCard(QFrame):
         super().keyPressEvent(event)
 
 
+class MediaNameLabel(QLabel):
+    """Media file name that elides in the middle instead of widening the page."""
+
+    def __init__(self, text="", parent=None):
+        super().__init__(parent)
+        self._full_text = ""
+        self.setText(text)
+
+    def text(self):
+        return self._full_text
+
+    def setText(self, text):
+        self._full_text = str(text)
+        self._elide()
+        self.updateGeometry()
+
+    def sizeHint(self):
+        margins = self.contentsMargins()
+        width = self.fontMetrics().horizontalAdvance(self._full_text) + margins.left() + margins.right() + 4
+        return QSize(width, super().sizeHint().height())
+
+    def minimumSizeHint(self):
+        return QSize(min(self.sizeHint().width(), 120), super().minimumSizeHint().height())
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._elide()
+
+    def changeEvent(self, event):
+        super().changeEvent(event)
+        if event.type() in (QEvent.Type.FontChange, QEvent.Type.StyleChange):
+            self._elide()
+
+    def _elide(self):
+        shown = self.fontMetrics().elidedText(
+            self._full_text, Qt.TextElideMode.ElideMiddle, max(20, self.contentsRect().width())
+        )
+        if shown != super().text():
+            super().setText(shown)
+
+
 class CollapsibleFrame(QFrame):
     toggled = Signal(bool)
 
@@ -4891,18 +4932,30 @@ class MainWindow(QWidget):
         media_row = QHBoxLayout(self.media_frame)
         media_row.setContentsMargins(12, 8, 12, 8)
         media_icon = QLabel()
+        media_icon.setObjectName("mediaIcon")
+        media_icon.setFixedSize(36, 36)
+        media_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.media_type_icon = media_icon
-        media_icon.setPixmap(themed_icon("fa5s.file-audio").pixmap(QSize(20, 20)))
         media_row.addWidget(media_icon)
+        media_row.addSpacing(4)
         media_row.addWidget(QLabel("本地素材"))
         media_row.addSpacing(20)
         media_text = QVBoxLayout()
         media_text.setSpacing(1)
-        self.media_name = QLabel("")
+        self.media_name = MediaNameLabel("")
         self.media_name.setObjectName("mediaName")
         self.media_drop_hint = QLabel("可把视频 / 音频拖到窗口，或按回车选择")
         self.media_drop_hint.setObjectName("dropHint")
-        media_text.addWidget(self.media_name)
+        media_name_row = QHBoxLayout()
+        media_name_row.setSpacing(8)
+        media_name_row.addWidget(self.media_name)
+        self.media_ready_badge = QLabel()
+        self.media_ready_badge.setObjectName("mediaReadyBadge")
+        bind_text(self.media_ready_badge, '已就绪')
+        self.media_ready_badge.hide()
+        media_name_row.addWidget(self.media_ready_badge, 0, Qt.AlignmentFlag.AlignVCenter)
+        media_name_row.addStretch(1)
+        media_text.addLayout(media_name_row)
         media_text.addWidget(self.media_drop_hint)
         self.media_origin_label = QLabel("来自兔白字幕工程")
         self.media_origin_label.setObjectName("studioOrigin")
@@ -6910,9 +6963,22 @@ class MainWindow(QWidget):
 
     def _style_media_summary(self) -> None:
         theme = _active_theme_definition()
+        ready = bool(getattr(self, "media_paths", None))
         if hasattr(self, "media_type_icon"):
-            self.media_type_icon.setPixmap(themed_icon("fa5s.file-audio", theme=theme).pixmap(QSize(20, 20)))
-        self.media_name.setStyleSheet(f"font-weight: 700; color: {theme.text};")
+            import qtawesome as qta
+
+            # Ready: check on the success chip; empty: brand import glyph.
+            icon = (qta.icon("fa5s.check", color=theme.on_vivid) if ready
+                    else qta.icon("fa5s.file-import", color=theme.accent_text))
+            self.media_type_icon.setPixmap(icon.pixmap(QSize(18, 18)))
+            # Descendant rules keyed on the card's [empty] state need a re-polish.
+            self.media_type_icon.style().unpolish(self.media_type_icon)
+            self.media_type_icon.style().polish(self.media_type_icon)
+        if hasattr(self, "media_ready_badge"):
+            self.media_ready_badge.setVisible(ready)
+        self.media_name.setStyleSheet(
+            f"font-size: {16 if ready else 15}px; font-weight: 600; color: {theme.text};"
+        )
         self.media_drop_hint.setStyleSheet(
             f"color: {theme.text_secondary}; font-size: 13px;"
         )

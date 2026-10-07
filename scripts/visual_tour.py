@@ -170,6 +170,27 @@ def inner(output: Path):
                 window_min_hint=[window.minimumSizeHint().width(), window.minimumSizeHint().height()],
                 page=type(page).__name__, page_min_hint=[page.minimumSizeHint().width(), page.minimumSizeHint().height()],
                 drivers=min_heights(page)))
+            if page is getattr(window, 'settings_scroll', None):
+                content = page.widget()
+                widest = sorted(
+                    ((child.minimumSizeHint().width(), type(child).__name__, child.objectName(), child.width())
+                     for child in content.findChildren(QWidget) if child.isVisible()),
+                    reverse=True)[:12]
+                result['geometry'][-1].update(viewport_w=page.viewport().width(), content_w=content.width(),
+                                              content_min_w=content.minimumSizeHint().width(), widest=widest)
+                plan = getattr(window, 'recognition_plan_widget', None) or next(
+                    (w for w in content.findChildren(QWidget) if type(w).__name__ == 'RecognitionPlanWidget'), None)
+                if plan is not None:
+                    result['geometry'][-1]['cards'] = [dict(
+                        role=role, profile=card._responsive_profile, w=card.width(), h=card.height(),
+                        min_w=card.minimumSizeHint().width(), wrapped=getattr(card, '_status_wrapped', None),
+                        status_min_w=card._status_layout.minimumSize().width(),
+                        model_min_w=card.model_label.minimumSizeHint().width(),
+                        role_min_w=card.role_label.minimumSizeHint().width(),
+                        rec_min=card.recovery.minimumWidth(), rec_hint=card.recovery.sizeHint().width(),
+                        rec_vis=not card.recovery.isHidden(), kind_min=card.kind_badge.minimumSizeHint().width(),
+                        status_hint=card.status_badge.minimumSizeHint().width(), rec_text=card.recovery.text())
+                        for role, card in plan.cards.items()]
         target = output / 'shots' / f"{name}.png"
         target.parent.mkdir(parents=True, exist_ok=True)
         try:

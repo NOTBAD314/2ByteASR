@@ -141,6 +141,21 @@ def _palette(theme: ThemeDefinition) -> QPalette:
 def _global_qss(theme: ThemeDefinition) -> str:
     """Override semantic surfaces while retaining existing component geometry."""
     from .design.tokens import WEIGHT_SCALE
+    from .ui_theme import blend_hex
+    role_rules = "\n".join(
+        f'QFrame#recognitionRoleCard[role="{role}"] {{ background: {blend_hex(theme.surface, color, 0.12)};'
+        f' border: 1px solid {blend_hex(theme.surface, color, 0.5)}; border-radius: 14px; }}\n'
+        f'QFrame#recognitionRoleCard[role="{role}"]:hover {{ background: {blend_hex(theme.surface, color, 0.17)};'
+        f' border-color: {color}; }}\n'
+        f'QFrame#recognitionRoleCard[role="{role}"]:focus {{ border: 1px solid {theme.focus}; }}\n'
+        f'QFrame#recognitionRoleCard[role="{role}"] QLabel#recognitionRoleIcon {{ background: {color};'
+        f' color: {theme.on_vivid}; }}\n'
+        f'QFrame#recognitionRoleCard[role="{role}"] QLabel#recognitionRoleLabel {{ color: {color}; }}'
+        for role, color in theme.role_colors.items()
+    )
+    media_ready = blend_hex(theme.surface, theme.success, 0.16)
+    media_ready_edge = blend_hex(theme.surface, theme.success, 0.55)
+    media_empty_edge = blend_hex(theme.surface, theme.accent_text, 0.45)
     return f"""
 QMainWindow, QWidget#appRoot, QWidget#appContent, QStackedWidget,
 QStackedWidget > QWidget, QScrollArea, QAbstractScrollArea,
@@ -159,27 +174,16 @@ QFrame#dropTarget {{
 }}
 QLabel#dropOverlayTitle {{ color: {theme.text}; }}
 QLabel#dropOverlayHint {{ color: {theme.text_muted}; }}
-/* 2026-10-07: the three recognition roles share one neutral card; the
-   brand icon chip identifies them and state lives in real status chips. No
-   role is painted with a status colour (the old amber timeline card). */
-QFrame#recognitionRoleCard, QFrame#recognitionRoleCard[role="primary"],
-QFrame#recognitionRoleCard[role="timeline"], QFrame#recognitionRoleCard[role="review"] {{
-    background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 14px;
-}}
-QFrame#recognitionRoleCard:hover, QFrame#recognitionRoleCard[role="primary"]:hover,
-QFrame#recognitionRoleCard[role="timeline"]:hover, QFrame#recognitionRoleCard[role="review"]:hover {{
-    background: {theme.surface_elevated}; border-color: {theme.border_strong};
-}}
-QFrame#recognitionRoleCard:focus {{ border: 1px solid {theme.focus}; }}
-QLabel#recognitionRoleIcon, QFrame#recognitionRoleCard[role="timeline"] QLabel#recognitionRoleIcon,
-QFrame#recognitionRoleCard[role="review"] QLabel#recognitionRoleIcon {{
-    background: {theme.accent}; color: {theme.text_on_accent};
-}}
+/* 2026-10-07: each recognition role has its own identity hue (blue / teal /
+   orchid, theme.role_colors) on a light wash, icon chip and role label, so the
+   plan reads as three distinct steps. Identity hues are never status colours:
+   readiness stays in the success/warning chips below. */
 QLabel#recognitionRoleLabel, QFrame#recognitionRoleCard[density="compact"] QLabel#recognitionRoleLabel,
 QFrame#recognitionRoleCard[density="large"] QLabel#recognitionRoleLabel,
 QFrame#recognitionRoleCard[density="extra_large"] QLabel#recognitionRoleLabel {{
     color: {theme.text_secondary}; font-size: 15px; font-weight: 600;
 }}
+{role_rules}
 QFrame#recognitionRoleCard[role="primary"] QLabel#recognitionModelName {{ color: {theme.text}; }}
 QLabel#recognitionModelDescription {{ color: {theme.text_secondary}; }}
 QLabel#recognitionKindBadge {{ background: {theme.surface_elevated}; color: {theme.text_secondary};
@@ -205,7 +209,7 @@ QLabel#termLibraryTitle, QLabel#termGameTitle, QLabel#smartDialogTitle,
 QLabel#headerSubtitle, QLabel#recognitionRoleLabel, QLabel#recognitionModelName,
 QLabel#settingTileTitle, QLabel#settingTileSummary {{ color: {theme.text}; }}
 QLabel#pageSubtitle, QLabel#settingTileSummary {{ color: {theme.text_muted}; }}
-QLabel#headerStatus, QLabel#recognitionStatusGood {{ background: {theme.accent_soft}; color: {theme.success}; }}
+QLabel#headerStatus {{ color: {theme.success}; }}
 QLabel#headerStatus {{ padding: 0; min-width: 0; min-height: 0; background: transparent; }}
 QPushButton, QToolButton {{ color: {theme.text}; border-color: {theme.border}; }}
 QPushButton#outline, QPushButton#softAction {{
@@ -264,10 +268,22 @@ QPushButton#windowControl:pressed {{ background: {theme.border}; color: {theme.t
 QPushButton#windowControl:disabled {{ color: {theme.disabled}; }}
 QPushButton#windowControlClose:hover {{ background: {theme.danger}; color: #ffffff; }}
 QPushButton#windowControlClose:pressed {{ background: {theme.danger}; color: #ffffff; }}
-QLabel#mediaName, QFrame#mediaRow QLabel#mediaName {{ color: {theme.text}; font-weight: 700; }}
+QLabel#mediaName, QFrame#mediaRow QLabel#mediaName {{ color: {theme.text}; font-weight: 600; }}
 QLabel#dropHint, QFrame#mediaRow QLabel#dropHint {{ color: {theme.text_secondary}; }}
 QFrame#mediaRow QLabel {{ color: {theme.text}; }}
-QFrame#mediaRow[empty="true"] {{ background: {theme.input_surface}; border-color: {theme.border_strong}; }}
+/* Media card: an inviting dashed drop zone while empty; a green "ready" card
+   (real state: files are loaded) once media is chosen. */
+QFrame#mediaRow[empty="true"] {{ background: {theme.input_surface}; border: 2px dashed {media_empty_edge}; }}
+QFrame#mediaRow[empty="true"]:hover {{ border-color: {theme.accent_text}; }}
+QFrame#mediaRow[empty="false"] {{ background: {media_ready}; border: 1px solid {media_ready_edge}; }}
+QFrame#mediaRow[empty="false"]:hover {{ border-color: {theme.success}; }}
+QFrame#mediaRow:focus {{ border-color: {theme.focus}; }}
+QFrame#mediaRow[dropActive="true"] {{ background: {theme.accent_tint}; border: 2px dashed {theme.accent_text}; }}
+QFrame#mediaRow QLabel#mediaIcon {{ border-radius: 10px; min-width: 36px; max-width: 36px;
+    min-height: 36px; max-height: 36px; background: {theme.accent_tint}; }}
+QFrame#mediaRow[empty="false"] QLabel#mediaIcon {{ background: {theme.success}; }}
+QFrame#mediaRow QLabel#mediaReadyBadge {{ background: {theme.success}; color: {theme.on_vivid};
+    border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }}
 QLabel#muted {{ color: {theme.text_muted}; }}
 QLabel#pageSubtitle {{ color: {theme.text_secondary}; }}
 QFrame#studioEntryCard {{

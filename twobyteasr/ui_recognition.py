@@ -167,6 +167,11 @@ class RecognitionRoleCard(QFrame):
         self.recovery.setObjectName("recognitionRecovery")
         self.recovery.setCursor(Qt.CursorShape.PointingHandCursor)
         self.recovery.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        # Beside the chips the button must not pin the card's minimum width:
+        # otherwise a card widened once (maximized window) can never narrow
+        # again, so it never wraps the button below and the page overflows.
+        self.recovery.setProperty("flexibleWidth", True)
+        self.recovery.setMinimumWidth(1)
         self.recovery.hide()
         self.recovery.clicked.connect(
             lambda: self.recovery_requested.emit(self.role, self._recovery_action)
@@ -220,9 +225,8 @@ class RecognitionRoleCard(QFrame):
 
     def _icon_color(self):
         theme = theme_definition(theme_key())
-        # Every role uses the same brand chip; the timeline role is no longer
-        # an amber (status-coloured) card.
-        return theme.text_on_accent
+        # The chip is painted with the role's identity hue (theme.role_colors).
+        return theme.on_vivid
 
     # ------------------------------------------------------------ 事件
 

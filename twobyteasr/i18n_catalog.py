@@ -3511,6 +3511,7 @@ STRINGS.update({'项目自有代码采用 GPL-3.0-only，允许依照该许可�
 # 2026-10-07 visual system refresh: progress page, completion page and shared UI.
 STRINGS.update({
     '已用时': ('Elapsed', '経過時間'),
+    '已就绪': ('Ready', '準備完了'),
     '实时识别输出': ('Live recognition output', 'リアルタイム認識出力'),
     '复制全部': ('Copy all', 'すべてコピー'),
     '放大日志': ('Expand log', 'ログを拡大'),

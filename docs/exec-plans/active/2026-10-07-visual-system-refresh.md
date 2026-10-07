@@ -50,6 +50,8 @@
 - 回归：UI 定向 25 文件 + 12 补充文件与入口基线一致；p53_stage 3、completion_recovery 2 失败经入口基线代码复跑同样失败（既有）。
 - 既有限制（入口基线实测）：Studio 打开工程后最小 1355×847（现 1319×843），<1366 宽或 1280×720@150% 时字幕列表区被压缩；主窗口 QStackedWidget 继承该最小值。
 
+- 2026-10-07 M4（用户反馈“首页太平淡、全同色、没有重点”）：识别方案三卡各有身份色（蓝/青/兰紫：浅底、描边、图标芯片、角色名，五主题含 warm 加深版）；素材卡载入后为绿色就绪态（对勾芯片 +“已就绪”胶囊 + 文件名 16px），空态为品牌色虚线投放区；文件名改为中间省略不撑宽页面。顺带修复既有缺陷：窗口最大化后再缩回 1366，卡片恢复按钮由 i18n 宽度守卫钉住最小宽度、状态行不再换行导致首页横向溢出（按钮加 `flexibleWidth` 豁免）。真实窗口 iter-17…26：五主题、EN 1366/1920（含 1920→1366 回缩）。
+
 ## 剩余（未完成）
 - [ ] 冻结构建：`scripts/build_release.py --output tmp/visual-refresh-20261007/build-r1 --channel local-visual-refresh-20261007`（构建期间不改源码）。
 - [ ] 日常接入：确认无 2ByteASR 进程→原 dist/2ByteASR 同盘移入 releases/local-visual-refresh-20261007/previous-daily→payload 移入 dist；写 deployment.json 与 restore 脚本（参照上一轮）。

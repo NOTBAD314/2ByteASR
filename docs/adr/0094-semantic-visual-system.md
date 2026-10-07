@@ -16,7 +16,8 @@
 2. **旧字面量**：原映射到 `focus` 的暖色“活动边框”统一映射到 `border_strong`（它们是悬停/选中轮廓，真实焦点由公共控件层负责）。旧页面按颜色无法表达的含义由 `design/semantic_qss.py` 在页面样式末尾重新声明（导航选中、成功/警告/错误胶囊、分类中性胶囊）。
 3. **字重规则**（`typography`）：400/500 → Medium 真实字面（正文、控件、标签）；600 → 唯一强调档（区块标题、主按钮、选中项）；Heavy 只经 `TITLE_FONT_STACK` 用于展示标题。日志/时间码等宽栈以随包思源黑体作 CJK 回退。用户字幕作品字体不受影响。
 4. **最后一层**：`design/control_qss.py`（控件）、`design/surface_qss.py`（表面 + 语义层）、`design/studio_qss.py`（Studio 组件）按此顺序追加在所有旧 QSS 之后，是公共组件外观的唯一所有者；页面局部样式只处理布局与页面专属表面。
-5. **真实状态**：进度类界面只显示事件支撑的状态。AI 阶段若出现 `polishing_summary.fallback_*`、`grouping_api_fallback` 或 `text_ai_terminal_failure`，阶段显示“完成 · 有回退”而非“已完成”；不显示没有依据的剩余时间。
+5. **身份色（类别，非状态）**：首页识别方案三角色各有一个身份色相 `theme.role_colors`（主力转写=蓝、字幕时间轴=青、文字复核=兰紫；`warm` 用加深版本），用于卡片浅底色、描边、图标芯片与角色名，`on_vivid` 为芯片上图标色。身份色避开 amber/coral 等状态色，就绪/缺失仍只由卡内 success/warning 胶囊表达。素材卡“已载入”是真实状态，使用 success（绿底芯片 + 对勾 +“已就绪”胶囊）；空态为品牌色虚线投放区。（2026-10-07 用户反馈：首页全同色、缺重点。）
+6. **真实状态**：进度类界面只显示事件支撑的状态。AI 阶段若出现 `polishing_summary.fallback_*`、`grouping_api_fallback` 或 `text_ai_terminal_failure`，阶段显示“完成 · 有回退”而非“已完成”；不显示没有依据的剩余时间。
 
 ## 后果
 
