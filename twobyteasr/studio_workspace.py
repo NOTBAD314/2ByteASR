@@ -56,6 +56,10 @@ from .themed_icons import install_themed_tabs, install_themed_icon
 from .studio_widgets import ScrubDoubleSpinBox
 from .design.components import StatusBadge
 
+from .i18n import bind_text
+
+from .i18n import tr
+
 
 class ResponsiveCueTableView(QTableView):
     first_selected_rows_painted = Signal(int)
@@ -81,6 +85,7 @@ class ResponsiveCueTableView(QTableView):
         compact = self.viewport().width() < 370
         self.setColumnHidden(4, compact)
         widths = (32, 88, 52) if compact else (36, 88, 66)
+        widths = tuple(max(width, self.fontMetrics().horizontalAdvance(str(self.model().headerData(column, Qt.Orientation.Horizontal))) + 14) for column, width in enumerate(widths))
         for column, width in enumerate(widths):
             self.setColumnWidth(column, width)
         if not compact:
@@ -143,22 +148,30 @@ class StudioWorkspaceBuilder:
         bar = QHBoxLayout(toolbar)
         bar.setContentsMargins(12, 7, 12, 7)
         bar.setSpacing(5)
+        page._studio_command_layout = bar
         back = page._tool_button("fa5s.arrow-left", "返回上一层", page._request_back)
         page.studio_back_button = back
         bar.addWidget(back)
-        page.filename = QLabel("优兔泊")
+        page.filename = QLabel("兔白字幕")
         page.filename.setObjectName("studioFilename")
+        page.filename.setMinimumWidth(170)
+        page.filename.setMaximumWidth(240)
         bar.addWidget(page.filename)
         page.filename.installEventFilter(page)
-        page.save_state = QLabel("未打开项目")
+        from .studio_widgets import StudioStatusLabel
+        page.save_state = StudioStatusLabel("未打开项目")
         page.save_state.setObjectName("studioSaveState")
+        page.save_state.setMinimumWidth(110)
+        page.save_state.setMaximumWidth(220)
+        page.save_state.setWordWrap(False)
+        page.save_state.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
         bar.addWidget(page.save_state)
         page.save_state.installEventFilter(page)
         bar.addStretch(1)
         home = page._tool_button("fa5s.home", "返回字幕识别", page._request_return_home)
         page.studio_home_button = home
         bar.addWidget(home)
-        library = page._tool_button("fa5s.th-large", "优兔泊工程库", page._request_return_library)
+        library = page._tool_button("fa5s.th-large", "兔白字幕工程库", page._request_return_library)
         library.setCheckable(True)
         page.studio_library_button = library
         bar.addWidget(library)
@@ -205,7 +218,7 @@ class StudioWorkspaceBuilder:
         page.cue_list_toggle_button.setIcon(_icon("fa5s.list", GREEN))
         page.cue_list_toggle_button.setCheckable(True)
         page.cue_list_toggle_button.setChecked(True)
-        page.cue_list_toggle_button.setToolTip("显示或收起左侧字幕列表")
+        bind_text(page.cue_list_toggle_button, '显示或收起左侧字幕列表', property='toolTip')
         page.cue_list_toggle_button.clicked.connect(
             lambda checked: page._set_major_panel_visible("cue_list", checked)
         )
@@ -215,7 +228,7 @@ class StudioWorkspaceBuilder:
         page.context_expand_button.setIcon(_icon("fa5s.columns", GREEN))
         page.context_expand_button.setCheckable(True)
         page.context_expand_button.setChecked(True)
-        page.context_expand_button.setToolTip("显示或收起右侧工具面板")
+        bind_text(page.context_expand_button, '显示或收起右侧工具面板', property='toolTip')
         page.context_expand_button.clicked.connect(page._toggle_context_panel)
         bar.addWidget(page.context_expand_button)
         page.review_mode_button = QPushButton("进入审核模式")
@@ -224,7 +237,7 @@ class StudioWorkspaceBuilder:
         # 按钮；与行内其它工具按钮统一走 themed role 图标（随主题重着色）。
         install_themed_icon(page.review_mode_button, "fa5s.glasses", "primary")
         page.review_mode_button.setCheckable(True)
-        page.review_mode_button.setToolTip("R 进入 / 退出审核模式")
+        bind_text(page.review_mode_button, 'R 进入 / 退出审核模式', property='toolTip')
         page.review_mode_button.toggled.connect(page._set_review_mode)
         page.review_mode_button.setParent(page)
         page.review_mode_button.hide()
@@ -233,7 +246,7 @@ class StudioWorkspaceBuilder:
         find_replace.setObjectName("studioButton")
         find_replace.setStyleSheet("min-width: 86px; padding: 0 4px;")
         find_replace.setIcon(_icon("fa5s.exchange-alt", GREEN))
-        find_replace.setToolTip("查找并替换字幕文字 (Ctrl+H)")
+        bind_text(find_replace, '查找并替换字幕文字 (Ctrl+H)', property='toolTip')
         find_replace.clicked.connect(page._open_find_replace)
         bar.addWidget(find_replace)
         bar.addWidget(page._toolbar_divider())
@@ -242,16 +255,14 @@ class StudioWorkspaceBuilder:
         page.speaker_manager_button = QPushButton("说话人管理")
         page.speaker_manager_button.setObjectName("studioButton")
         page.speaker_manager_button.setIcon(_icon("fa5s.users", GREEN))
-        page.speaker_manager_button.setToolTip("打开 Speaker Manager")
+        bind_text(page.speaker_manager_button, '打开 Speaker Manager', property='toolTip')
         page.speaker_manager_button.clicked.connect(page._open_speaker_manager)
         bar.addWidget(page.speaker_manager_button)
         page.bilingual_toggle_button = QPushButton("双语")
         page.bilingual_toggle_button.setObjectName("studioButton")
         page.bilingual_toggle_button.setIcon(_icon("fa5s.language", GREEN))
         page.bilingual_toggle_button.setCheckable(True)
-        page.bilingual_toggle_button.setToolTip(
-            "切换单语 / 双语显示模式；菜单里可打开 AI 字幕翻译"
-        )
+        bind_text(page.bilingual_toggle_button, '切换单语 / 双语显示模式；菜单里可打开 AI 字幕翻译', property='toolTip')
         from PySide6.QtWidgets import QMenu
 
         bilingual_menu = create_studio_menu(page)
@@ -267,7 +278,7 @@ class StudioWorkspaceBuilder:
         page.studio_clip_assistant_button = clip_assistant
         clip_assistant.setObjectName("studioButton")
         clip_assistant.setIcon(_icon("fa5s.film", GREEN))
-        clip_assistant.setToolTip("录播爆点候选 / 剪辑助手")
+        bind_text(clip_assistant, '录播爆点候选 / 剪辑助手', property='toolTip')
         clip_assistant.clicked.connect(page._open_clip_assistant)
         clip_assistant.setParent(page)
         clip_assistant.hide()
@@ -279,7 +290,7 @@ class StudioWorkspaceBuilder:
         shortcut_entry.setObjectName("studioButton")
         shortcut_entry.setStyleSheet("min-width: 86px; padding: 0 4px;")
         shortcut_entry.setIcon(_icon("fa5s.keyboard", GREEN))
-        shortcut_entry.setToolTip("配置 Studio 快捷键")
+        bind_text(shortcut_entry, '配置 Studio 快捷键', property='toolTip')
         shortcut_entry.clicked.connect(page._show_shortcut_settings)
         bar.addWidget(shortcut_entry)
         find_replace_shortcut = QShortcut(QKeySequence("Ctrl+H"), page)
@@ -302,14 +313,14 @@ class StudioWorkspaceBuilder:
         # signal/shortcut ownership and are used by the menu actions.
         page._studio_toolbar_overflow_widgets = (open_button,
             page.bilingual_toggle_button, page.review_mode_button, clip_assistant)
-        page._studio_compact_commands = (page.speaker_manager_button,)
+        page._studio_compact_commands = (page.speaker_manager_button, shortcut_entry, find_replace)
         overflow=page._tool_button('fa5s.ellipsis-h', '更多工作区操作', lambda: None)
         overflow_menu=create_studio_menu(overflow)
         def update_workspace_menu():
             overflow_menu.clear()
             sources = page._studio_toolbar_overflow_widgets
-            if page.width() < 1480:
-                sources += page._studio_compact_commands
+            if any(not button.isVisible() for button in page._studio_compact_commands):
+                sources += tuple(b for b in page._studio_compact_commands if not b.isVisible())
             for source in sources:
                 if source.menu() is not None:
                     submenu = source.menu()
@@ -520,7 +531,7 @@ class StudioWorkspaceBuilder:
         page.subtitle_edit_input.setObjectName("subtitleEditCardInput")
         page.subtitle_edit_input.setMinimumHeight(52)
         page.subtitle_edit_input.setMaximumHeight(84)
-        page.subtitle_edit_input.setPlaceholderText("选中时间轴上的字幕后，在这里直接改文字")
+        bind_text(page.subtitle_edit_input, '选中时间轴上的字幕后，在这里直接改文字', property='placeholderText')
         page.subtitle_edit_input.setTabChangesFocus(False)
         option = page.subtitle_edit_input.document().defaultTextOption()
         option.setAlignment(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignVCenter)
@@ -561,7 +572,7 @@ class StudioWorkspaceBuilder:
         strip_header.addWidget(page.review_queue_label, 0)
         review_confirm = QPushButton("当前正确")
         review_confirm.setObjectName("studioPrimary")
-        review_confirm.setToolTip("确认当前字幕，不修改文本 (Enter)")
+        bind_text(review_confirm, '确认当前字幕，不修改文本 (Enter)', property='toolTip')
         review_confirm.clicked.connect(page._confirm_current_review)
         strip_header.addWidget(review_confirm)
         review_replay = QPushButton("重听")
@@ -575,7 +586,7 @@ class StudioWorkspaceBuilder:
         review_collapse = QToolButton()
         review_collapse.setObjectName("reviewCollapseButton")
         review_collapse.setText("⌃")
-        review_collapse.setToolTip("收起或展开审核面板")
+        bind_text(review_collapse, '收起或展开审核面板', property='toolTip')
         review_collapse.setCheckable(True)
         review_collapse.toggled.connect(page._toggle_review_dock)
         strip_header.addWidget(review_collapse)
@@ -632,6 +643,7 @@ class StudioWorkspaceBuilder:
         page.speaker = StudioComboBox()
         page.speaker.setMinimumWidth(104)
         page.speaker.setMaximumWidth(150)
+        page.speaker.setProperty("i18nUserText", True)
         page.speaker.currentIndexChanged.connect(page._speaker_changed)
         fields.addWidget(page.speaker)
         page.editor_field_widgets = {"speaker": (page.speaker_label, page.speaker)}
@@ -655,8 +667,8 @@ class StudioWorkspaceBuilder:
         fields.addStretch(1)
         page.mono_button = QPushButton("单语")
         page.bilingual_button = QPushButton("双语")
-        page.mono_button.setToolTip("单语显示模式")
-        page.bilingual_button.setToolTip("双语显示模式")
+        bind_text(page.mono_button, '单语显示模式', property='toolTip')
+        bind_text(page.bilingual_button, '双语显示模式', property='toolTip')
         page.language_group = QButtonGroup(page)
         page.language_group.setExclusive(True)
         for button in (page.mono_button, page.bilingual_button):
@@ -677,12 +689,12 @@ class StudioWorkspaceBuilder:
 
         page.cue_text = QPlainTextEdit(page.cue_editor)
         page.cue_text.setObjectName("cueText")
-        page.cue_text.setPlaceholderText("当前字幕文本")
+        bind_text(page.cue_text, '当前字幕文本', property='placeholderText')
         page.cue_text.setMinimumHeight(58)
         page.cue_text.textChanged.connect(page._text_changed)
         page.translation_text = QPlainTextEdit(page.cue_editor)
         page.translation_text.setObjectName("cueText")
-        page.translation_text.setPlaceholderText("第二语言文本")
+        bind_text(page.translation_text, '第二语言文本', property='placeholderText')
         page.translation_text.setMinimumHeight(54)
         page.translation_text.textChanged.connect(page._translation_changed)
         page.translation_text.hide()
@@ -788,9 +800,9 @@ class StudioWorkspaceBuilder:
             lambda:page.timeline.playhead_ms, lambda ms:page._seek(ms/1000.0),
             page.undo_stack, page)
         timeline_layout.addWidget(page.project_range_bar)
-        page.auto_stacking_toggle=QCheckBox('字幕自动避让')
+        page.auto_stacking_toggle=QCheckBox('新字幕自动避让')
         page.auto_stacking_toggle.setChecked(True)
-        page.auto_stacking_toggle.setToolTip('保持说话时间不变，把发生空间遮挡的字幕稳定上移；手动固定位置优先')
+        bind_text(page.auto_stacking_toggle, '仅为新生成字幕保存初始避让位置；人工排版后保持位置。右键可按明确范围重新排版，一次撤销。', property='toolTip')
         def toggle_stacking(checked):
             if page.project:
                 page.project.studio_state['auto_subtitle_stacking']=bool(checked)
@@ -801,6 +813,24 @@ class StudioWorkspaceBuilder:
             from PySide6.QtWidgets import QMenu
             from .theme_visual_bounds import start_studio_calibration
             menu = QMenu(page.auto_stacking_toggle)
+            from .subtitle_layout_ui import open_layout_preview
+            def rearrange(scope):
+                if not page.project:return
+                from .studio_edit_sequence import source_cue_id_of
+                current_id = source_cue_id_of(str(page.selected_cue_id or ''))
+                current = next((c for c in page.project.cues if c.id == current_id), None)
+                if scope == 'all':ids=[c.id for c in page.project.cues]
+                elif scope == 'speaker':ids=[c.id for c in page.project.cues if current and c.speaker_id == current.speaker_id]
+                elif scope == 'selected':
+                    rows=page.cue_table.selectionModel().selectedRows()
+                    ids=[str(page.cue_model.data(page.cue_model.index(row.row(),0),Qt.UserRole)) for row in rows]
+                else:ids=[page.selected_cue_id] if page.selected_cue_id else []
+                open_layout_preview(page, ids)
+            for label,scope in [('当前字幕','current'),('已选字幕','selected'),('当前说话人字幕','speaker'),('全部字幕','all')]:
+                menu.addAction(f'预览重新排版{label}（可撤销）…',lambda _checked=False,s=scope:rearrange(s))
+            menu.addSeparator()
+            from .display_handoff_ui import open_handoff_preview
+            menu.addAction('预览说话人交接边界（可撤销）…', lambda: open_handoff_preview(page))
             menu.addAction('测量重叠 HTML 主题装饰…', lambda: start_studio_calibration(page))
             menu.exec(page.auto_stacking_toggle.mapToGlobal(point))
         page.auto_stacking_toggle.customContextMenuRequested.connect(stacking_menu)
@@ -812,8 +842,8 @@ class StudioWorkspaceBuilder:
             control.setChecked(page.project.studio_state.get('auto_subtitle_stacking',True))
             control.blockSignals(False)
             warnings=project_stack_layout(page.project).warnings
-            control.setText('字幕自动避让 ⚠' if warnings else '字幕自动避让')
-            control.setToolTip('\n'.join(warnings[:8]) if warnings else '发生遮挡的字幕稳定上移；手动固定位置优先。不会改动文字或时间。')
+            bind_text(control, '新字幕自动避让 ⚠' if warnings else '新字幕自动避让')
+            bind_text(control, '\n'.join(warnings[:8]) if warnings else '仅影响新生成字幕的初始布局；保存的人工位置保持不变。右键可按范围重新排版，一次撤销。', property='toolTip')
         page.project_range_bar._timer.timeout.connect(refresh_stacking)
         page.project_range_bar.layout().insertWidget(0,page.auto_stacking_toggle)
         from .frame_export_ui import install_frame_button
@@ -888,13 +918,13 @@ class StudioWorkspaceBuilder:
         page.timecode_input.setPlaceholderText("hh:mm:ss.ms")
         page.timecode_input.setText("00:00:00.000")
         page.timecode_input.setFixedWidth(128)
-        page.timecode_input.setToolTip("输入时间码并回车跳转（mm:ss.ms 或 hh:mm:ss.ms）")
+        bind_text(page.timecode_input, '输入时间码并回车跳转（mm:ss.ms 或 hh:mm:ss.ms）', property='toolTip')
         page.timecode_input.returnPressed.connect(page._go_to_timecode)
         timeline_toolbar.addWidget(page.timecode_input)
         # 五十二轮：当前时间/总时长构成读数层级——当前可输入（chip）、总时长 muted。
         page.timeline_duration_label = QLabel("")
         page.timeline_duration_label.setObjectName("timelineDuration")
-        page.timeline_duration_label.setToolTip("时间轴总时长（当前时间可编辑跳转）")
+        bind_text(page.timeline_duration_label, '时间轴总时长（当前时间可编辑跳转）', property='toolTip')
         timeline_toolbar.addWidget(page.timeline_duration_label)
         page.speed_box = StudioComboBox()
         page.speed_box.setFixedWidth(68)
@@ -910,9 +940,15 @@ class StudioWorkspaceBuilder:
         page.volume_slider.setRange(0, 100)
         page.volume_slider.setValue(70)
         page.volume_slider.setFixedWidth(72)
-        page.volume_slider.setToolTip("播放音量")
+        bind_text(page.volume_slider, '播放音量', property='toolTip')
         page.volume_slider.valueChanged.connect(page._set_volume)
         timeline_toolbar.addWidget(page.volume_slider)
+        page.audio_diagnostic_button=QPushButton('声音诊断')
+        page.audio_diagnostic_button.setObjectName('studioButton')
+        bind_text(page.audio_diagnostic_button, '启动最多 120 秒本应用状态诊断；再次点击标记异常，不录音', property='toolTip')
+        from .audio_diagnostic_marker import AudioDiagnosticMarker
+        page.audio_diagnostic_marker=AudioDiagnosticMarker(page,page.audio_diagnostic_button)
+        timeline_toolbar.addWidget(page.audio_diagnostic_button)
         timeline_toolbar.addStretch(1)
         timeline_toolbar.addWidget(page._toolbar_divider())
         view_start = page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25))
@@ -920,16 +956,16 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page._tool_button("fa5s.search-plus", "放大时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(0.8)))
         fit_button = QPushButton("适应窗口")
         fit_button.setObjectName("studioButton")
-        fit_button.setToolTip("时间轴适应窗口")
+        bind_text(fit_button, '时间轴适应窗口', property='toolTip')
         fit_button.clicked.connect(page._fit_timeline)
         timeline_toolbar.addWidget(fit_button)
         page.waveform_toggle = QCheckBox("显示波形")
         page.waveform_toggle.setChecked(True)
-        page.waveform_toggle.setToolTip("显示或隐藏紧凑波形轨道")
+        bind_text(page.waveform_toggle, '显示或隐藏紧凑波形轨道', property='toolTip')
         timeline_toolbar.addWidget(page.waveform_toggle)
         page.filmstrip_toggle = QCheckBox('缩略图')
         page.filmstrip_toggle.setChecked(True)
-        page.filmstrip_toggle.setToolTip('显示视频缩略图；按视口在后台生成，播放时暂停生成')
+        bind_text(page.filmstrip_toggle, '显示视频缩略图；按视口在后台生成，播放时暂停生成', property='toolTip')
         def toggle_filmstrip(checked):
             page.timeline.filmstrip_visible=bool(checked)
             if page.project:page.project.studio_state['video_thumbnails_visible']=bool(checked)
@@ -940,17 +976,17 @@ class StudioWorkspaceBuilder:
         timeline_toolbar.addWidget(page.filmstrip_toggle)
         page.follow_playhead_toggle = QCheckBox("跟随播放头")
         page.follow_playhead_toggle.setChecked(True)
-        page.follow_playhead_toggle.setToolTip("开启时连续跟随；关闭时仅越界翻页，播放头左对齐。字幕选择保持不变。")
+        bind_text(page.follow_playhead_toggle, '开启时连续跟随；关闭时仅越界翻页，播放头左对齐。字幕选择保持不变。', property='toolTip')
         page.follow_playhead_toggle.toggled.connect(page._follow_toggle_changed)
         timeline_toolbar.addWidget(page.follow_playhead_toggle)
         page.snap_toggle = QCheckBox("吸附")
         page.snap_toggle.setChecked(True)
-        page.snap_toggle.setToolTip("拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）")
+        bind_text(page.snap_toggle, '拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）', property='toolTip')
         page.snap_toggle.toggled.connect(page._toggle_timeline_snap)
         timeline_toolbar.addWidget(page.snap_toggle)
         refine_button = QPushButton("AI 断句")
         refine_button.setObjectName("studioButton")
-        refine_button.setToolTip("LLM 优化断句与句内节奏：拆分长句、给独立语气词加空格（可撤销）")
+        bind_text(refine_button, 'LLM 优化断句与句内节奏：拆分长句、给独立语气词加空格（可撤销）', property='toolTip')
         refine_menu = QMenu(refine_button)
         act_selected = refine_menu.addAction("选中范围试跑")
         act_all = refine_menu.addAction("全工程执行")
@@ -963,7 +999,7 @@ class StudioWorkspaceBuilder:
         hidden_timeline=[]
         for i in range(timeline_toolbar.count()):
             widget=timeline_toolbar.itemAt(i).widget()
-            if isinstance(widget,QToolButton) and widget.toolTip() in {
+            if isinstance(widget,QToolButton) and widget.property('commandSource') in {
                 '拆分当前字幕 (Ctrl+Shift+S)', '与下一条合并 (Ctrl+Shift+M)',
                 '波纹向前合并 (Shift+Q)', '波纹向后合并 (Shift+W)',
                 '删除当前字幕 (Delete)', '智能修轴当前字幕',
@@ -993,8 +1029,15 @@ class StudioWorkspaceBuilder:
                 timeline_toolbar.removeWidget(widget);widget.hide()
         timeline_toolbar.insertStretch(timeline_toolbar.indexOf(page.cue_more_button)+1,1)
         timeline_toolbar.setSpacing(4)
-        page.waveform_toggle.setText('波形')
-        page.follow_playhead_toggle.setText('跟随')
+        page._timeline_command_layout = timeline_toolbar
+        for index in range(timeline_toolbar.count()):
+            widget = timeline_toolbar.itemAt(index).widget()
+            if isinstance(widget, QPushButton):
+                widget.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+            if isinstance(widget, QCheckBox):
+                widget.setSizePolicy(QSizePolicy.Policy.Minimum, QSizePolicy.Policy.Fixed)
+        bind_text(page.waveform_toggle, '波形')
+        bind_text(page.follow_playhead_toggle, '跟随')
         from .studio_toolbar_layout import install_command_groups
         install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
                                diagnostics_start=page.audio_diagnostic_button,
@@ -1243,7 +1286,7 @@ class StudioWorkspaceBuilder:
         library_toolbar.addWidget(page.project_sort)
         page.project_search = QLineEdit()
         page.project_search.setObjectName("projectLibrarySearch")
-        page.project_search.setPlaceholderText("搜索工程...")
+        bind_text(page.project_search, '搜索工程...', property='placeholderText')
         page.project_search.setClearButtonEnabled(True)
         page.project_search.setMinimumHeight(40)
         page.project_search.setMaximumWidth(280)
@@ -1264,7 +1307,7 @@ class StudioWorkspaceBuilder:
         # _icon() 在创建时烘焙主题色、切主题不刷新——暗色 hub 下残留深色
         # 图标≈不可见（用户"卡片/列表切换图标几乎看不见"根因）。
         install_themed_icon(page.project_card_view_button, "fa5s.th-large")
-        page.project_card_view_button.setToolTip("卡片视图")
+        bind_text(page.project_card_view_button, '卡片视图', property='toolTip')
         page.project_card_view_button.setCheckable(True)
         page.project_card_view_button.clicked.connect(lambda: page._set_project_library_view("card"))
         page.project_view_group.addButton(page.project_card_view_button)
@@ -1272,7 +1315,7 @@ class StudioWorkspaceBuilder:
         page.project_list_view_button = QToolButton()
         page.project_list_view_button.setObjectName("projectViewButton")
         install_themed_icon(page.project_list_view_button, "fa5s.list")
-        page.project_list_view_button.setToolTip("紧凑列表视图")
+        bind_text(page.project_list_view_button, '紧凑列表视图', property='toolTip')
         page.project_list_view_button.setCheckable(True)
         page.project_list_view_button.clicked.connect(lambda: page._set_project_library_view("list"))
         page.project_view_group.addButton(page.project_list_view_button)
@@ -1285,7 +1328,7 @@ class StudioWorkspaceBuilder:
         page.project_manage_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.project_manage_button.setMinimumHeight(40)
         page.project_manage_button.setCheckable(True)
-        page.project_manage_button.setToolTip("批量选择工程，可一键清理空工程")
+        bind_text(page.project_manage_button, '批量选择工程，可一键清理空工程', property='toolTip')
         page.project_manage_button.clicked.connect(
             lambda checked=False: page._set_library_manage_mode(bool(checked))
         )
@@ -1305,7 +1348,7 @@ class StudioWorkspaceBuilder:
         manage_bar_layout.addStretch(1)
         page.project_select_empty_button = QPushButton("选中空工程")
         page.project_select_empty_button.setObjectName("libraryManageAction")
-        page.project_select_empty_button.setToolTip("选中 0 条字幕且无源媒体的工程")
+        bind_text(page.project_select_empty_button, '选中 0 条字幕且无源媒体的工程', property='toolTip')
         page.project_select_empty_button.setCursor(Qt.CursorShape.PointingHandCursor)
         page.project_select_empty_button.clicked.connect(lambda: page._library_select_empty_projects())
         manage_bar_layout.addWidget(page.project_select_empty_button)
@@ -1411,7 +1454,7 @@ class StudioWorkspaceBuilder:
         page.recognition_cancel_button = QPushButton("取消识别")
         page.recognition_cancel_button.setObjectName("studioButton")
         page.recognition_cancel_button.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.recognition_cancel_button.setToolTip("安全取消当前识别任务（在阶段边界退出）")
+        bind_text(page.recognition_cancel_button, '安全取消当前识别任务（在阶段边界退出）', property='toolTip')
         page.recognition_cancel_button.clicked.connect(page.recognition_cancel_requested.emit)
         chip_layout.addWidget(page.recognition_cancel_button)
         page.recognition_chip.hide()
@@ -1435,18 +1478,18 @@ class StudioWorkspaceBuilder:
         page.cue_filter_buttons["all"].setChecked(True)
         page.review_entry_button = QPushButton("▶ 开始审核")
         page.review_entry_button.setObjectName("reviewEntryButton")
-        page.review_entry_button.setToolTip("进入优先审核；快捷键 R")
+        bind_text(page.review_entry_button, '进入优先审核；快捷键 R', property='toolTip')
         page.review_entry_button.clicked.connect(lambda: page._set_review_mode(not page._review_mode))
         filters.addWidget(page.review_entry_button, 1, 1)
         layout.addLayout(filters)
         page.continuous_review_toggle = QCheckBox("连续审核")
-        page.continuous_review_toggle.setToolTip("播放当前审核字幕前后语境，并在片段结束后暂停")
+        bind_text(page.continuous_review_toggle, '播放当前审核字幕前后语境，并在片段结束后暂停', property='toolTip')
         page.continuous_review_toggle.toggled.connect(page._set_continuous_review)
         layout.addWidget(page.continuous_review_toggle)
         search_row = QHBoxLayout()
         page.cue_search = QLineEdit()
         page.cue_search.setObjectName("cueSearch")
-        page.cue_search.setPlaceholderText("搜索文本、说话人...")
+        bind_text(page.cue_search, '搜索文本、说话人...', property='placeholderText')
         page.cue_search.setClearButtonEnabled(True)
         page.cue_search.textChanged.connect(lambda value: page.cue_model.set_query(value))
         search_row.addWidget(page.cue_search, 1)
@@ -1534,13 +1577,13 @@ class StudioWorkspaceBuilder:
         page.recognition_zero_cancel = QPushButton("取消识别")
         page.recognition_zero_cancel.setObjectName("studioButton")
         page.recognition_zero_cancel.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.recognition_zero_cancel.setToolTip("安全取消当前识别任务（在阶段边界退出）")
+        bind_text(page.recognition_zero_cancel, '安全取消当前识别任务（在阶段边界退出）', property='toolTip')
         page.recognition_zero_cancel.clicked.connect(page.recognition_cancel_requested.emit)
         zero_recognition_row.addWidget(page.recognition_zero_cancel)
         page.recognition_zero_detail = QPushButton("查看详细进度")
         page.recognition_zero_detail.setObjectName("studioButton")
         page.recognition_zero_detail.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.recognition_zero_detail.setToolTip("跳转到主页的识别进度页查看阶段与日志，可返回 Studio")
+        bind_text(page.recognition_zero_detail, '跳转到主页的识别进度页查看阶段与日志，可返回 Studio', property='toolTip')
         page.recognition_zero_detail.clicked.connect(page.recognition_detail_requested.emit)
         zero_recognition_row.addWidget(page.recognition_zero_detail)
         zero_recognition_layout.addLayout(zero_recognition_row)
@@ -1670,7 +1713,7 @@ class StudioWorkspaceBuilder:
         page.video_scale_link.setCheckable(True)
         page.video_scale_link.setChecked(True)
         page.video_scale_link.setFixedSize(24, 24)
-        page.video_scale_link.setToolTip("等比缩放：锁定时修改 X/Y 任一值，另一值同步")
+        bind_text(page.video_scale_link, '等比缩放：锁定时修改 X/Y 任一值，另一值同步', property='toolTip')
         install_themed_icon(page.video_scale_link, "fa5s.link", "primary")
 
         def _scale_link_toggled(checked: bool) -> None:
@@ -1722,7 +1765,7 @@ class StudioWorkspaceBuilder:
         page.video_fit_mode.addItem("完整显示", "contain")
         page.video_fit_mode.addItem("填满画布", "cover")
         page.video_fit_mode.addItem("拉伸", "stretch")
-        page.video_fit_mode.setToolTip("按所选方式适配整个画布，并重置位置、缩放与旋转；可撤销。")
+        bind_text(page.video_fit_mode, '按所选方式适配整个画布，并重置位置、缩放与旋转；可撤销。', property='toolTip')
         page.video_fit_mode.activated.connect(page._video_fit_mode_committed)
         grid.addWidget(page.video_fit_mode, row, 1)
         row += 1
@@ -1760,7 +1803,7 @@ class StudioWorkspaceBuilder:
         page.video_key_color = QPushButton()
         page.video_key_color.setFixedSize(44, 24)
         page.video_key_color.setCursor(Qt.CursorShape.PointingHandCursor)
-        page.video_key_color.setToolTip("点击选择键控颜色（默认抠绿）")
+        bind_text(page.video_key_color, '点击选择键控颜色（默认抠绿）', property='toolTip')
         page.video_key_color.clicked.connect(page._video_key_color_clicked)
         page.video_key_color_hex = QLabel("#00FF00")
         key_color_row.addWidget(page.video_key_color)
@@ -1781,11 +1824,11 @@ class StudioWorkspaceBuilder:
 
         page.video_key_similarity = key_spin("video_key_similarity", 100.0)
         page.video_key_similarity.setValue(32)
-        page.video_key_similarity.setToolTip("颜色距离阈值：越大抠得越狠")
+        bind_text(page.video_key_similarity, '颜色距离阈值：越大抠得越狠', property='toolTip')
         chroma_form.addRow("相似度", page.video_key_similarity)
         page.video_key_smoothness = key_spin("video_key_smoothness", 100.0)
         page.video_key_smoothness.setValue(10)
-        page.video_key_smoothness.setToolTip("边缘渐变带宽：越大过渡越柔和")
+        bind_text(page.video_key_smoothness, '边缘渐变带宽：越大过渡越柔和', property='toolTip')
         chroma_form.addRow("平滑度", page.video_key_smoothness)
         page.video_key_spill = QCheckBox("抑制颜色溢出（边缘去绿边）")
         page.video_key_spill.setChecked(True)
@@ -1871,6 +1914,7 @@ class StudioWorkspaceBuilder:
                 page._wheel_scroll_owners[control] = area
         return area
 
+
     def _ai_panel(self) -> QWidget:
         page = self.page
         panel = QWidget()
@@ -1922,7 +1966,20 @@ class StudioWorkspaceBuilder:
         page.ai_provider_health = QLabel("状态：未检测")
         page.ai_provider_health.setObjectName("contextMeta")
         page.ai_provider_health.setWordWrap(True)
-        provider_grid.addWidget(page.ai_provider_health, 3, 0, 1, 2)
+        provider_details=QWidget()
+        details_layout=QVBoxLayout(provider_details)
+        details_layout.setContentsMargins(0,0,0,0)
+        details_layout.addWidget(page.ai_provider_health)
+        page.ai_network_detail_toggle=QPushButton("技术详情 / 网络诊断")
+        page.ai_network_detail_toggle.setCheckable(True)
+        details_layout.addWidget(page.ai_network_detail_toggle)
+        page.ai_network_detail=QPlainTextEdit()
+        page.ai_network_detail.setReadOnly(True)
+        page.ai_network_detail.setMaximumHeight(150)
+        page.ai_network_detail.hide()
+        page.ai_network_detail_toggle.toggled.connect(page.ai_network_detail.setVisible)
+        details_layout.addWidget(page.ai_network_detail)
+        provider_grid.addWidget(provider_details, 3, 0, 1, 2)
         page.ai_provider_credential = QLabel("凭据：正在解析")
         page.ai_provider_credential.setObjectName("contextMeta")
         page.ai_provider_settings = QPushButton("前往设置")
@@ -1931,7 +1988,7 @@ class StudioWorkspaceBuilder:
         provider_grid.addWidget(page.ai_provider_credential, 4, 0)
         provider_grid.addWidget(page.ai_provider_settings, 4, 1)
         page.ai_provider_status = StatusBadge("REQUESTING")
-        page.ai_provider_status.setText("● 检测中")
+        bind_text(page.ai_provider_status, '● 检测中')
         provider_grid.addWidget(page.ai_provider_status, 5, 0, 1, 2)
         provider_layout.addLayout(provider_grid)
         page.ai_provider.currentIndexChanged.connect(page._ai_design_provider_changed)
@@ -1949,10 +2006,7 @@ class StudioWorkspaceBuilder:
         prompt_layout.addWidget(prompt_hint)
         page.ai_prompt = QPlainTextEdit()
         page.ai_prompt.setObjectName("aiPromptInput")
-        page.ai_prompt.setPlaceholderText(
-            "输入主题即可，例如：初音未来风格 / Minecraft像素风格。\n"
-            "也可以补充构图、色彩、动作或参考；系统会展开成完整作品。"
-        )
+        bind_text(page.ai_prompt, '输入主题即可，例如：初音未来风格 / Minecraft像素风格。\n也可以补充构图、色彩、动作或参考；系统会展开成完整作品。', property='placeholderText')
         # 十六轮用户反馈：原框过高且不像输入框——收敛为两行高的明确输入区。
         page.ai_prompt.setMinimumHeight(58)
         page.ai_prompt.setMaximumHeight(88)
@@ -1965,11 +2019,21 @@ class StudioWorkspaceBuilder:
         page.ai_effect_scope.addItem("效果范围：动效丰富视频画面（全画面大动效）", "fullscreen")
         scope_row.addWidget(page.ai_effect_scope, 1)
         prompt_layout.addLayout(scope_row)
+        page.ai_candidate_mode = QComboBox()
+        for label,value in [('先生成1个完整候选','single'),('比较3个组件草案（一次设计请求）','drafts'),('生成3个完整候选','full3')]:
+            page.ai_candidate_mode.addItem(label,value)
+        bind_text(page.ai_candidate_mode, '草案来自可运行定义，可直接采用；后续只按明确选择增补。3个完整候选会增加模型调用与费用。', property='toolTip')
+        prompt_layout.addWidget(page.ai_candidate_mode)
+        page.ai_candidate_concurrency = QComboBox()
+        from .i18n_widgets import add_combo_item
+        for count in (1,2,3):add_combo_item(page.ai_candidate_concurrency, tr('完整候选并发：{count}', count=count), count)
+        page.ai_candidate_concurrency.setCurrentIndex(1)
+        prompt_layout.addWidget(page.ai_candidate_concurrency)
         page.ai_wait_mode = QComboBox()
         for label, value in [('完整设计 · 最长30分钟','long30'),('完整设计 · 最长15分钟','long15'),
                              ('复杂设计 · 最长60分钟','long60'),('使用设置中的自定义时限','configured')]:
             page.ai_wait_mode.addItem(label,value)
-        page.ai_wait_mode.setToolTip('总预算包含生成与技术修复。网络活动、收到正文和完成候选分别显示；可随时安全取消并保留草稿。')
+        bind_text(page.ai_wait_mode, '总预算包含生成与技术修复。网络活动、收到正文和完成候选分别显示；可随时安全取消并保留草稿。', property='toolTip')
         page.ai_wait_mode.setCurrentIndex(max(0,page.ai_wait_mode.findData(
             models.get('ai_design_wait_mode','long30'))))
         prompt_layout.addWidget(page.ai_wait_mode)
@@ -2025,6 +2089,10 @@ class StudioWorkspaceBuilder:
             button.setVisible(str(page.ai_provider.currentData())=="codex_cli")
             account_row.addWidget(button)
         actions.addLayout(account_row)
+        page.ai_application_status = QLabel('当前字幕尚未应用方案')
+        page.ai_application_status.setObjectName('cardMeta')
+        page.ai_application_status.setWordWrap(True)
+        actions.addWidget(page.ai_application_status)
         result_row = QHBoxLayout()
         result_row.setSpacing(7)
         apply_scope = QComboBox()
@@ -2034,12 +2102,16 @@ class StudioWorkspaceBuilder:
         apply_scope.addItem("应用到全部字幕", "all")
         page.ai_apply_scope = apply_scope
         result_row.addWidget(apply_scope, 1)
-        apply_button = QPushButton("应用")
+        actions.addLayout(result_row)
+        apply_button = QPushButton("应用到当前字幕")
         page.ai_apply_button = apply_button
         apply_button.setEnabled(False)
-        apply_button.setObjectName("studioButton")
+        apply_button.setObjectName("studioPrimary")
+        apply_button.setMinimumHeight(40)
+        apply_button.setStyleSheet('min-height:40px;')
         apply_button.clicked.connect(page._apply_ai_preview)
-        result_row.addWidget(apply_button, 1)
+        actions.addWidget(apply_button)
+        result_row = QHBoxLayout()
         save_button = QPushButton("保存样式")
         page.ai_save_style_button = save_button
         save_button.setEnabled(False)
@@ -2051,6 +2123,19 @@ class StudioWorkspaceBuilder:
         ignore_button.clicked.connect(page._ignore_ai_preview)
         result_row.addWidget(ignore_button, 1)
         actions.addLayout(result_row)
+        page.ai_transform_hint = QLabel('可编辑主题 · 拖动字幕移动，拖动角点等比缩放；双击改字。')
+        page.ai_transform_hint.setObjectName('cardMeta')
+        page.ai_transform_hint.setWordWrap(True)
+        page.ai_transform_hint.hide()
+        actions.addWidget(page.ai_transform_hint)
+        page.ai_local_polish_button = QPushButton('本地精修文字…')
+        page.ai_local_polish_button.setObjectName('studioButton')
+        from .theme_local_polish import open_polish_dialog
+        page.ai_local_polish_button.clicked.connect(lambda: open_polish_dialog(page))
+        page.ai_local_polish_button.setEnabled(False)
+        actions.addWidget(page.ai_local_polish_button)
+        from .theme_application_ui import install_application_status
+        install_application_status(page)
         layout.addLayout(actions)
 
         suggestion_card, suggestion_layout = page._context_card("设计草稿")
@@ -2084,7 +2169,7 @@ class StudioWorkspaceBuilder:
         six_grid.setSpacing(4)
         page.ai_storyboard_six_labels = []
         for index in range(6):
-            label = QLabel(f'分镜 {index+1}')
+            label = bind_text(QLabel(), '分镜 {value0}', value0=index + 1)
             label.setMinimumSize(90,55)
             label.setMaximumHeight(90)
             label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -2105,7 +2190,7 @@ class StudioWorkspaceBuilder:
         page.ai_preview = QPlainTextEdit()
         page.ai_preview.setObjectName("contextText")
         page.ai_preview.setReadOnly(True)
-        page.ai_preview.setPlaceholderText("生成后，这里会显示视觉设计配方，不会修改字幕文本。")
+        bind_text(page.ai_preview, '生成后，这里会显示视觉设计配方，不会修改字幕文本。', property='placeholderText')
         page.ai_preview.setMinimumHeight(90)
         page.ai_preview.setMaximumHeight(180)
         suggestion_layout.addWidget(page.ai_preview)
@@ -2124,7 +2209,7 @@ class StudioWorkspaceBuilder:
         suggestion_layout.addWidget(concepts_toggle)
         suggestion_layout.addWidget(page.ai_concept_details)
         page.ai_concept_choice=StudioComboBox()
-        page.ai_concept_choice.setToolTip('选择已保存的方向；不会重新请求候选')
+        bind_text(page.ai_concept_choice, '选择已保存的方向；不会重新请求候选', property='toolTip')
         page.ai_concept_choice.hide()
         page.ai_concept_choice.currentIndexChanged.connect(lambda _index:page._theme_drafts().select_concept(page.ai_concept_choice.currentData()))
         suggestion_layout.addWidget(page.ai_concept_choice)
@@ -2183,9 +2268,7 @@ class StudioWorkspaceBuilder:
         page.ai_stream_console.setMaximumHeight(320)
         page.ai_stream_console.setMaximumBlockCount(800)
         page.ai_stream_console.setVisible(False)
-        page.ai_stream_console.setPlaceholderText(
-            "AI 输出流（HTML/CSS 代码将实时显示在这里）"
-        )
+        bind_text(page.ai_stream_console, 'AI 输出流（HTML/CSS 代码将实时显示在这里）', property='placeholderText')
         page.ai_stream_console.setSizePolicy(
             QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding
         )
@@ -2207,23 +2290,19 @@ class StudioWorkspaceBuilder:
         page.ai_export_archive_button = QPushButton("导出档案")
         page.ai_export_archive_button.setEnabled(False)
         page.ai_export_archive_button.setObjectName("studioButton")
-        page.ai_export_archive_button.setToolTip(
-            "导出为独立档案（theme.html 双击即可播放动画演示 + theme.json）"
-        )
+        bind_text(page.ai_export_archive_button, '导出为独立档案（theme.html 双击即可播放动画演示 + theme.json）', property='toolTip')
         page.ai_export_archive_button.clicked.connect(page._export_ai_theme_archive)
         refine_layout.addWidget(page.ai_export_archive_button, 1)
         page.ai_import_archive_button = QPushButton("导入档案")
         page.ai_import_archive_button.setObjectName("studioButton")
-        page.ai_import_archive_button.setToolTip("从 .2byte-theme 档案（theme.html/theme.json）载入主题")
+        bind_text(page.ai_import_archive_button, '从 .2byte-theme 档案（theme.html/theme.json）载入主题', property='toolTip')
         page.ai_import_archive_button.clicked.connect(page._import_ai_theme_archive)
         # Existing archives must be importable before any AI draft exists.
         # The draft card and refinement row are deliberately hidden initially.
         layout.addWidget(page.ai_import_archive_button)
         page.ai_workshop_button = QPushButton("AI 字幕工坊…")
         page.ai_workshop_button.setObjectName("studioButton")
-        page.ai_workshop_button.setToolTip(
-            "对话式精修已应用的特效字幕：预览真实动画 + 自然语言修改（也可双击视频画面）"
-        )
+        bind_text(page.ai_workshop_button, '对话式精修已应用的特效字幕：预览真实动画 + 自然语言修改（也可双击视频画面）', property='toolTip')
         page.ai_workshop_button.clicked.connect(page._open_web_theme_workshop)
         refine_layout.addWidget(page.ai_workshop_button, 1)
         page.ai_refine_row = refine_row
