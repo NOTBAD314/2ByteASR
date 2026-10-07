@@ -54,3 +54,4 @@ R3当前ModelCard里新模型有独立special case重排，通栏version/license
 - 同profile原根restart50/6.75s/GUI92628/exit0，版本/Home/工坊/组合/详情一致，无新推理；Diari独立开关保持主稿。原真实用户无hook2112/正常主窗关闭0，MOSS/local Fire/Qwen和settings/Qt主题键SHA保留，GUI首次同意未替用户写；正常bootstrap只更新install_root/renderer_asset_root/discovered_roots，用户存储/工程/模型选择保留。
 - 外部真实用户第一次driver误找50px helper窗口，正常主窗未退出；准确owned98960/mainWindow WM_CLOSE退出0后新检查通过，未强杀。只读分析首版错误混用restart launcher94540与main35444，保留勘误，新V2准确main37008→35444 / restart94540→92628，不冒借PID。
 - source-fixed同盘移动后66a4d9…84db/1391不变；BuildTruth1374raw/590compiled/7inputs/8assets errors0。52份/6.4MB targeted材料保留原SHA与绝对路径，并显式PNG迁移映射；无private配置/凭据/原视频/权重。ROOTREADME/PROJECT_STATE/packaging/VERIFICATION更新，旧17422单backup及默认只读恢复脚本交付，最后归档本计划。
+- 最后按封存R3实际SOURCE_SNAPSHOT清单比较本次全部1391运行项：1385相同，修改4（工坊、build_release、studio_acceptance、unified_audit），新增2（技术helper、daily_audit）。差异范围仅本轮已核内容，不依赖GitHEAD/版本猜测，记录在交付r3-runtime-delta.json。
