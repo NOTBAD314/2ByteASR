@@ -141,7 +141,7 @@ def test_three_cards_share_theme_accent_and_reflow(key, monkeypatch):
         # 2026-10-07: equal cards, each with its identity hue (wash + chip).
         theme = theme_definition(key)
         hue = card.hue_color()
-        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(blend_hex(theme.surface, hue, 0.13))
+        assert image.pixelColor(card.width()-25, card.height()-25) == QColor(blend_hex(theme.surface, hue, theme.role_wash[0]))
         chip = card.content_rects()[0]
         assert image.pixelColor(int(chip.left()) + 4, int(chip.center().y())) == QColor(hue)
     assert len({card.hue_color() for card in cards}) == 3

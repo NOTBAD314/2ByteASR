@@ -142,10 +142,11 @@ def _global_qss(theme: ThemeDefinition) -> str:
     """Override semantic surfaces while retaining existing component geometry."""
     from .design.tokens import WEIGHT_SCALE
     from .ui_theme import blend_hex
+    rest, hover, edge = theme.role_wash
     role_rules = "\n".join(
-        f'QFrame#recognitionRoleCard[role="{role}"] {{ background: {blend_hex(theme.surface, color, 0.12)};'
-        f' border: 1px solid {blend_hex(theme.surface, color, 0.5)}; border-radius: 14px; }}\n'
-        f'QFrame#recognitionRoleCard[role="{role}"]:hover {{ background: {blend_hex(theme.surface, color, 0.17)};'
+        f'QFrame#recognitionRoleCard[role="{role}"] {{ background: {blend_hex(theme.surface, color, rest)};'
+        f' border: 1px solid {blend_hex(theme.surface, color, edge)}; border-radius: 14px; }}\n'
+        f'QFrame#recognitionRoleCard[role="{role}"]:hover {{ background: {blend_hex(theme.surface, color, hover)};'
         f' border-color: {color}; }}\n'
         f'QFrame#recognitionRoleCard[role="{role}"]:focus {{ border: 1px solid {theme.focus}; }}\n'
         f'QFrame#recognitionRoleCard[role="{role}"] QLabel#recognitionRoleIcon {{ background: {color};'

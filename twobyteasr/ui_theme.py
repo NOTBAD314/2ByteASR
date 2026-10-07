@@ -197,20 +197,27 @@ class ThemeDefinition:
     def role_colors(self) -> dict[str, str]:
         """Each theme's own companion palette (identity hues, never status).
 
-        A colour card per theme around its brand: grape = sunset (violet,
-        apricot, butter beside raspberry); warm = garden (cornflower, berry
+        A colour card per theme around its brand: grape = sunset (dusty violet,
+        apricot, mauve beside raspberry); warm = garden (cornflower, berry
         rose, mustard beside forest green); plum = orchard (mauve, dusty aqua,
         apricot beside sage); lavender = pastel (sky, peach, lemon beside
         lilac); slate = nordic (sea glass, dusty rose, soft lavender beside
         peach). Readiness is always a labelled chip, never these hues.
         """
+        # Dark themes use dusty, lower-chroma tones: noticeable above the
+        # surface but never louder than the brand action (user, 2026-10-08).
         return {
-            "grape": {"primary": "#b18cff", "timeline": "#ff9e6d", "review": "#ffd970"},
+            "grape": {"primary": "#a48ad9", "timeline": "#d6957c", "review": "#c48cb4"},
             "warm": {"primary": "#4a6fc2", "timeline": "#b44d7a", "review": "#a8841c"},
-            "plum": {"primary": "#d38fc0", "timeline": "#7ec4c9", "review": "#e8a46c"},
-            "lavender": {"primary": "#8ec5ff", "timeline": "#ffb38a", "review": "#f6e08a"},
-            "slate": {"primary": "#7fd1c7", "timeline": "#e6a9c8", "review": "#c9b6f2"},
-        }.get(self.key, {"primary": "#b18cff", "timeline": "#ff9e6d", "review": "#ffd970"})
+            "plum": {"primary": "#bc8fb0", "timeline": "#86b3b4", "review": "#d0a07c"},
+            "lavender": {"primary": "#93bbe4", "timeline": "#e3a68c", "review": "#d9c78f"},
+            "slate": {"primary": "#86bfb7", "timeline": "#d3a2b9", "review": "#b5a7da"},
+        }.get(self.key, {"primary": "#a48ad9", "timeline": "#d6957c", "review": "#c48cb4"})
+
+    @property
+    def role_wash(self) -> tuple[float, float, float]:
+        """(rest, hover, border) blend amounts for identity-tinted cards."""
+        return (0.12, 0.18, 0.5) if self.key == "warm" else (0.08, 0.13, 0.32)
 
     @property
     def on_vivid(self) -> str:

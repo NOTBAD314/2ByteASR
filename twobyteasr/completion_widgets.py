@@ -599,11 +599,12 @@ class CompletionActionCard(QPushButton):
         theme, hue = self._theme, self.hue_color()
         if not self.isEnabled():
             return theme.panel, theme.border
+        rest, hover, edge = theme.role_wash
         if self.isDown():
-            return blend_hex(theme.surface, hue, 0.26), hue
+            return blend_hex(theme.surface, hue, hover + 0.06), hue
         if self.underMouse():
-            return blend_hex(theme.surface, hue, 0.20), hue
-        return blend_hex(theme.surface, hue, 0.13), blend_hex(theme.surface, hue, 0.5)
+            return blend_hex(theme.surface, hue, hover), hue
+        return blend_hex(theme.surface, hue, rest), blend_hex(theme.surface, hue, edge)
 
     def title_font(self):
         return _ui_font(self.font(), 22, QFont.Weight.DemiBold)

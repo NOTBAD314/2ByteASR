@@ -295,7 +295,7 @@ GRAPE_TIMELINE = TimelinePalette(
     inline_editor_bg="#252028", inline_editor_border="#86b4f7", inline_editor_text="#f4eee9",
     # 2026-10-07: distinct speaker hues (UI fallback only; a speaker's own
     # colour in the project always wins) and a slate-blue main video lane.
-    speaker_accents=("#b18cff", "#f0789e", "#ff9e6d", "#f5d66e", "#6fd0d8"),
+    speaker_accents=("#a990e0", "#e0809f", "#dc9a7c", "#c9b27e", "#7fb8c2"),
     video_accent="#7f97c2", video_clip="#4a536b", video_clip_border="#7f97c2",
 )
 
