@@ -120,9 +120,15 @@ def test_gap_local_scope_and_nonripple_delete(tmp_path):
     overlay_before = copy.deepcopy(p.video_tracks[1])
     edit(p, 'V1', 'trim', start=1800000, end=3000000)
     assert lane_gap(p,'V1',1000) == (0,1800000)
+    before = copy.deepcopy(p.to_dict())
+    with pytest.raises(ValueError, match='在所选空隙内有素材'):
+        edit(p,'V1','gap',start=0,end=1800000)
+    assert p.to_dict() == before
+    from twobyteasr.studio_selection import ClipSelection, delete_selection_command
+    delete_selection_command(p, ClipSelection(video_ids={clip(p,lane).id})).redo()
     command = edit(p,'V1','gap',start=0,end=1800000)
     assert (clip(p).timeline_in_ms,clip(p).source_in_ms) == (0,1800000)
-    assert not p.video_tracks[1].clips  # The same workspace ripple range applies once to V2.
+    assert not p.video_tracks[1].clips
     command.undo()
     assert clip(p).timeline_in_ms == 1800000
     command.redo()
@@ -238,6 +244,9 @@ def test_gap_preserves_unlinked_music_and_independent_caption():
     p.cues=[StudioCue('independent',7000,9000,'独立字幕')]
     p.audio_tracks.append(AudioTrack('music','背景音乐',[AudioClip('music-clip',p.media_pool[0].asset_id,0,10000,0,10000)]))
     before=copy.deepcopy(p.audio_tracks[-1])
-    edit(p,'V2','gap',start=0,end=5000)
+    original = copy.deepcopy(p.to_dict())
+    with pytest.raises(ValueError, match='在所选空隙内有素材'):
+        edit(p,'V2','gap',start=0,end=5000)
+    assert p.to_dict() == original
     assert p.audio_tracks[-1]==before
-    assert [(c.start_ms,c.end_ms) for c in projected_cues(p)]==[(2000,4000)]
+    assert [(c.start_ms,c.end_ms) for c in projected_cues(p)]==[(7000,9000)]

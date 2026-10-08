@@ -23,7 +23,7 @@ def available_rect(widget, *, within_parent=False):
 
 
 def constrain(widget, *, within_parent=False):
-    if widget.isMaximized() or widget.isMinimized():
+    if widget.isMaximized() or widget.isMinimized() or widget.isFullScreen():
         return
     bounds = available_rect(widget, within_parent=within_parent)
     if bounds.isEmpty():
@@ -49,6 +49,7 @@ class WindowBounds(QObject):
         super().__init__(widget)
         self.widget, self.within_parent = widget, within_parent
         self.pending = False
+        self.resume_state = None
         self.grip = None
         widget.installEventFilter(self)
         parent = widget.parentWidget()
@@ -69,23 +70,35 @@ class WindowBounds(QObject):
         if not hasattr(self, 'widget') or not isValid(self.widget):
             return
         self.pending = False
-        constrain(self.widget, within_parent=self.within_parent)
+        if self.resume_state is not None and not self.widget.isMinimized():
+            # Windows' SC_RESTORE may report Normal between the native restore
+            # and Qt's final state. Never resize that transient normal window.
+            # Consume this once; a later user restore-to-normal remains valid.
+            wanted, self.resume_state = self.resume_state, None
+            if wanted and self.widget.windowState() != wanted:
+                self.widget.setWindowState(wanted)
+        else:
+            constrain(self.widget, within_parent=self.within_parent)
         backdrop = getattr(self.widget, '_modal_backdrop', None)
         if backdrop is not None and self.widget.parentWidget() is not None:
             backdrop.setGeometry(self.widget.parentWidget().window().rect())
         if self.grip:
-            self.grip.setVisible(not (self.widget.isMaximized() or self.widget.isMinimized()))
+            self.grip.setVisible(not (self.widget.isMaximized() or self.widget.isMinimized() or self.widget.isFullScreen()))
             self.grip.setGeometry(max(0,self.widget.width()-16), max(0,self.widget.height()-16), 16, 16)
             self.grip.raise_()
 
     def eventFilter(self, obj, event):
         if not hasattr(self, 'widget') or not hasattr(self, 'grip'):
             return False
+        if obj is self.widget and event.type() == QEvent.Type.WindowStateChange:
+            if self.widget.isMinimized() and not (event.oldState() & Qt.WindowMinimized):
+                self.resume_state = event.oldState() & (Qt.WindowMaximized | Qt.WindowFullScreen)
         if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.ScreenChangeInternal, QEvent.Type.WindowStateChange):
             self.schedule()
         # Border resize is limited to the outer 5 logical pixels. The rest of
         # the content remains interactive; the visible corner grip works too.
-        if obj is self.widget and self.grip and event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.LeftButton:
+        if (obj is self.widget and self.grip and not (obj.isMaximized() or obj.isFullScreen())
+                and event.type() == QEvent.Type.MouseButtonPress and event.button() == Qt.LeftButton):
             p = event.position()
             edges = Qt.Edge(0)
             if p.x() < 5: edges |= Qt.LeftEdge

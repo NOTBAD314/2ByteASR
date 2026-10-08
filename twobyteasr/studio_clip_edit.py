@@ -160,7 +160,7 @@ def merge_ranges(ranges):
     return merged
 
 
-def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), label='压缩口播停顿'):
+def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), label='压缩口播停顿', empty_project_gap=False):
     ranges = merge_ranges(ranges)
     if not ranges:
         raise ValueError('没有可删除的有效区间')
@@ -192,6 +192,11 @@ def ripple_ranges_command(project, ranges, *, page=None, locked_speakers=(), lab
                 if clip.timeline_in_ms >= b:
                     _shift(clip, a - b)
             track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+        if empty_project_gap:
+            for track in working.audio_tracks:
+                for clip in track.clips:
+                    if clip.timeline_in_ms >= b:
+                        _shift(clip, a-b)
         def close_time(value):
             return value if value < a else a if value < b else value - (b - a)
         if point is not None:
@@ -446,6 +451,23 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
             if gap != (int(start), int(end)):
                 raise ValueError('所选空白已改变，请重新选择')
             removed = gap
+            # A lane hole is not permission to erase content in another lane.
+            # Project ripple is atomic: an affected locked lane blocks it.
+            a, b = gap
+            for tracks in (project.video_tracks, project.audio_tracks):
+                for other in tracks:
+                    if any(c.timeline_in_ms < b and c.timeline_out_ms > a for c in other.clips):
+                        raise ValueError(f'{other.name or other.id} 在所选空隙内有素材，不能删除这段工程时间')
+                    locked = video_track_locked(project, other) if tracks is project.video_tracks else other.locked
+                    if locked and any(c.timeline_out_ms > a for c in other.clips):
+                        raise ValueError(f'{other.name or other.id} 已锁定，不能同步闭合工程空隙')
+            from .studio_caption_timeline import locked_caption_speakers
+            locks = locked_caption_speakers(project, page, locked_speakers)
+            if any(c.end_ms > a and c.speaker_id in locks for c in project.cues):
+                raise ValueError('受影响的字幕轨道已锁定，不能同步闭合工程空隙')
+            disabled=set(project.studio_state.get('caption_ripple_disabled_speakers', ()))
+            if any(c.end_ms>a and c.speaker_id in disabled for c in project.cues):
+                raise ValueError('受影响的字幕轨关闭了波纹同步，不能同步闭合工程空隙')
         else:
             target = next((c for c in original_track.clips if c.id == clip_id), None)
             if target is None:
@@ -455,6 +477,7 @@ def clip_edit_command(project, track_id, action, *, clip_id='', start=None, end=
                 raise ValueError('播放头不在目标片段内，未波纹裁切')
             removed = (target.timeline_in_ms, point) if action == 'ripple_start' else (point, target.timeline_out_ms)
         return ripple_ranges_command(project, [removed], page=page, locked_speakers=locked_speakers,
+                                     empty_project_gap=action == 'gap',
                                      label='删除轨道间隙' if action == 'gap' else ('Q 波纹裁切片段前部' if action == 'ripple_start' else 'W 波纹裁切片段后部'))
     working = _working_copy(project, independent=action != 'split')
     sequence = sequence_of(working)

@@ -43,6 +43,9 @@ def ensure_independent_captions(project):
             'word_base_words': [asdict(w) for w in words],
             'word_base_alignment': reason,
         }
+        prior = (project.studio_state.get(KEY) or {}).get('instances', {}).get(source.id, {})
+        if prior.get('source_spans'):
+            instances[cue.id]['source_spans'] = copy.deepcopy(prior['source_spans'])
     project.studio_state[KEY] = {
         'version': 1, 'source_archive': [asdict(c) for c in original],
         'instances': instances,
@@ -76,7 +79,7 @@ def _remember(project, cue, parent, words, reason, review=None):
     receipt = copy.deepcopy(receipts.get(parent.id, {}))
     receipt.update(text=cue.text, words=copy.deepcopy(words), word_alignment=reason,
                    word_base_interval=[cue.start_ms, cue.end_ms], word_base_words=copy.deepcopy(words),
-                   word_base_alignment=reason)
+                   word_base_alignment=reason, word_clock_offset_ms=0)
     if review:
         receipt['needs_review'] = review
         from .studio_edit_sequence import source_cue_id_of
@@ -94,7 +97,7 @@ def shift_caption(project, cue, delta):
 
 
 def sync_caption_interval_words(project, cue, previous):
-    """Keep exact words only for an affine translation, never invent trim words."""
+    """Trim only the display envelope; move measured words by a rigid offset."""
     if not independent_captions(project):
         return
     receipt = project.studio_state.get(KEY, {}).get('instances', {}).get(cue.id)
@@ -103,15 +106,15 @@ def sync_caption_interval_words(project, cue, previous):
     base_start, base_end = receipt.setdefault('word_base_interval', list(previous))
     base_words = receipt.setdefault('word_base_words', copy.deepcopy(receipt.get('words', ())))
     base_alignment = receipt.setdefault('word_base_alignment', receipt.get('word_alignment', 'missing_word_timestamps'))
-    if cue.end_ms-cue.start_ms == base_end-base_start:
-        delta = cue.start_ms-base_start
-        receipt['words'] = copy.deepcopy(base_words)
-        for word in receipt['words']:
-            word['start_ms'] += delta; word['end_ms'] += delta
-        receipt['word_alignment'] = base_alignment
-    else:
-        receipt['words'] = []
-        receipt['word_alignment'] = 'manual_interval_changed_requires_acoustic_alignment'
+    offset = int(receipt.get('word_clock_offset_ms', 0))
+    if cue.end_ms-cue.start_ms == previous[1]-previous[0]:
+        offset += cue.start_ms-previous[0]
+    receipt['word_clock_offset_ms'] = offset
+    receipt['words'] = copy.deepcopy(base_words)
+    for word in receipt['words']:
+        word['start_ms'] += offset; word['end_ms'] += offset
+    receipt['word_alignment'] = base_alignment
+    receipt['display_interval'] = [cue.start_ms, cue.end_ms]
 
 
 
@@ -152,10 +155,17 @@ def caption_replacement_receipts(project, removed, inserted):
         receipt=copy.deepcopy(receipts.get(parent.id,{})) if parent else {}
         ids=list(dict.fromkeys(source for c in removed for source in receipts.get(c.id,{}).get(
             'source_cue_ids',[receipts.get(c.id,{}).get('source_cue_id',c.id)])))
+        spans = []
+        for original in removed:
+            for span in receipts.get(original.id, {}).get('source_spans', []):
+                if span not in spans:
+                    spans.append(copy.deepcopy(span))
+        if spans:
+            receipt['source_spans'] = spans
         reason='exact_token_text' if words else 'structural_edit_requires_acoustic_alignment'
         receipt.update(text=cue.text,words=words,word_alignment=reason,
             word_base_interval=[cue.start_ms,cue.end_ms],word_base_words=copy.deepcopy(words),
-            word_base_alignment=reason,source_cue_ids=ids)
+            word_base_alignment=reason,source_cue_ids=ids,word_clock_offset_ms=0)
         after[cue.id]=receipt;cursor=end
     return before,after
 

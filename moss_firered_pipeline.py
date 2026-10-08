@@ -2946,6 +2946,7 @@ def build_moss_host_primary_segments(
         )
         if firered_window:
             segment.caption_arbitration = dict(segment.caption_arbitration or {}, timing_evidence=dict(firered_window))
+        segment.caption_arbitration['word_timing'] = {'basis': 'uniform_display_estimate', 'source': 'moss_sentence_bounds'}
         if overlap_conflict:
             legacy.add_review_item(
                 start,
@@ -4546,6 +4547,12 @@ def process_media(
         # Preserve each model's own evidence.  ``reference_consensus`` is a
         # lexical similarity score and must never overwrite FireRed timing or
         # Qwen confidence.
+        segment.caption_arbitration = dict(segment.caption_arbitration or {})
+        segment.caption_arbitration['acoustic_words'] = [
+            {'text': str(token.get('text') or ''), 'start_ms': round(float(token['start'])*1000),
+             'end_ms': round(float(token['end'])*1000), 'model': 'firered'}
+            for token in (firered_tokens or []) if token.get('text') and float(token['end']) > segment.start
+            and float(token['start']) < segment.end]
         segment.moss_start = float(segment.moss_start or segment.start)
         segment.moss_end = float(segment.moss_end or segment.end)
         if segment.firered_text and segment.firered_end > segment.firered_start:

@@ -161,6 +161,16 @@ def attach_timeline_result(result, snapshot):
             "duration_ms": snapshot["duration_ms"], "sequence": snapshot["sequence"],
             "cue_ids": [cue.id for cue in result.cues],
             "original_cues": original["cues"], "original_speakers": original["speakers"]}}
+    from .caption_source_receipts import initialize_recognition_receipts
+    prior_domain = captured.render_settings.get('_cue_domain')
+    initialize_recognition_receipts(captured, result)
+    if prior_domain != 'timeline':
+        # Retain source-domain projection for legacy consumers until the
+        # existing independent-caption migration runs at Studio open.
+        if prior_domain is None:
+            captured.render_settings.pop('_cue_domain', None)
+        else:
+            captured.render_settings['_cue_domain'] = prior_domain
     return captured
 
 

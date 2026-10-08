@@ -2191,14 +2191,17 @@ class WaveformTimeline(QWidget):
             highlight(*self._resize_hover)
         if self._drag and self._drag[1] in {"left", "right"}:
             highlight(self._drag[0], self._drag[1])
-        target = self._snap_target if self._drag or self._clip_drag else None
+        if self._drag and self._drag[1] == 'roll':
+            highlight(self._roll_pair[0], 'right')
+            highlight(self._roll_pair[1], 'left')
+        target = self._snap_target if self._drag or self._clip_drag or self._group_drag else None
         if target:
-            highlight(target["cue_id"], target["edge"])
+            highlight(target.get("cue_id", ""), target.get("edge", ""))
             x = round(self._time_to_x(target["time"]))
             painter.setPen(QPen(QColor(palette.clip_selected_border), 2))
             viewport = self._track_viewport()
             painter.drawLine(x, round(viewport.top()), x, round(viewport.bottom()))
-            label = f"吸附：{target['label']} {_format_ms(target['time'])}  · Alt 临时关闭"
+            label = target['label'] if self._drag and self._drag[1]=='roll' else f"吸附：{target['label']} {_format_ms(target['time'])}  · Alt 临时关闭"
             font = painter.font(); font.setPointSize(10); painter.setFont(font)
             width = min(self._content_right()-self.TRACK_HEADER_WIDTH, QFontMetrics(font).horizontalAdvance(label)+20)
             left = max(self.TRACK_HEADER_WIDTH, min(x+8, self._content_right()-width))
@@ -3150,6 +3153,53 @@ class WaveformTimeline(QWidget):
             copy=bool(event.modifiers() & Qt.AltModifier))
         self.interaction_changed.emit(True)
 
+    def select_all_clips(self):
+        if self.project:
+            from .studio_selection import forward_selection
+            self._publish_clip_selection(forward_selection(self.project, 0, locked_speakers=self.locked_speakers))
+
+    def _caption_seam_at(self, point):
+        speaker = self._speaker_at(point)
+        if not speaker or speaker in self.locked_speakers or point.x() < self.TRACK_HEADER_WIDTH:
+            return None
+        cues = sorted((c for c in self._cues_by_start if c.speaker_id == speaker), key=lambda c:(c.start_ms,c.end_ms))
+        candidates = []
+        for left, right in zip(cues, cues[1:]):
+            if not 0 <= right.start_ms-left.end_ms <= 250:
+                continue
+            if min(left.end_ms-left.start_ms, right.end_ms-right.start_ms) < 50:
+                continue
+            a, b = self._time_to_x(left.end_ms), self._time_to_x(right.start_ms)
+            if a-7 <= point.x() <= b+7:
+                candidates.append((abs(point.x()-(a+b)/2),left,right))
+        return min(candidates,key=lambda x:x[0])[1:] if candidates else None
+
+    def _begin_caption_roll(self, pair, x, boundary=None):
+        left, right = pair
+        previous_preview = dict(self._timing_preview) if boundary is not None else {}
+        self._group_drag = None
+        self._ctrl_duration_drag = False
+        self._roll_pair = (left.id, right.id)
+        self._roll_boundary = int(boundary if boundary is not None else self._x_to_time(x))
+        self._drag = (left.id, 'roll', x, left.start_ms, left.end_ms)
+        self._drag_origin_time = self._x_to_time(x)
+        self._drag_originals = {c.id:CueInterval(c.start_ms,c.end_ms,c.speaker_id) for c in pair}
+        self._timing_preview = dict(self._drag_originals)
+        # Modifier changes retain the already visible single-edge preview;
+        # the next pointer movement closes only this particular seam.
+        self._timing_preview.update({key:value for key,value in previous_preview.items()
+                                     if key in self._drag_originals})
+        self._pending_timing_pointer = None
+        self.selected_ids = {left.id, right.id}
+        self.selection_scope = SelectionScope.explicit(self.selected_ids,left.id)
+        self._drag_speaker_preview = left.speaker_id
+        self.timing_preview_metrics = []
+        self.selection_changed.emit(set(self.selected_ids))
+        self.timing_edit_started.emit(dict(self._drag_originals))
+        self.interaction_changed.emit(True)
+        self.setCursor(Qt.SizeHorCursor)
+        self.setFocus(Qt.MouseFocusReason)
+
     @staticmethod
     def _selection_highlight_rect(rect):
         rect=QRectF(rect)
@@ -3178,6 +3228,13 @@ class WaveformTimeline(QWidget):
         self._selection_before_press = self.clip_selection()
         self.selected_gap = None
         point = event.position().toPoint()
+        self._seam_candidate = None
+        if event.button() == Qt.LeftButton and self.tool_mode == 'selection':
+            self._seam_candidate = self._caption_seam_at(point)
+            if self._seam_candidate and event.modifiers() & Qt.ControlModifier:
+                self._begin_caption_roll(self._seam_candidate, event.position().x())
+                event.accept()
+                return
         # 2026-09-18 VIII：泳道分界线拖动调轨高（优先于其它命中）。
         if (
             event.button() == Qt.MouseButton.LeftButton
@@ -3216,6 +3273,15 @@ class WaveformTimeline(QWidget):
                 if self.clip_selection().count:
                     self.setFocus(Qt.MouseFocusReason)
                     self._begin_group_drag(event)
+                event.accept()
+                return
+            if key and lane[0]=='subtitle' and self.tool_mode=='selection' and event.modifiers() & Qt.ControlModifier and self._cue_at(point)[1]=='move':
+                selection=self.clip_selection()
+                if key in selection.cue_ids:selection.cue_ids.remove(key)
+                elif self._timeline_cue_by_id[key].speaker_id not in self.locked_speakers:selection.cue_ids.add(key)
+                self._publish_clip_selection(selection)
+                self.setFocus(Qt.MouseFocusReason)
+                if key in selection.cue_ids:self._begin_group_drag(event)
                 event.accept()
                 return
             ctrl_duration = bool(key and lane[0] == 'subtitle' and self.tool_mode == 'selection'
@@ -3346,7 +3412,7 @@ class WaveformTimeline(QWidget):
                 edges = [(abs(event.position().x()-self._time_to_x(value)), c.id != self.selected_video_clip_id, c.id, c)
                          for c in row.clips for value in (c.timeline_in_ms,c.timeline_out_ms)
                          if abs(event.position().x()-self._time_to_x(value)) <= self.VIDEO_CLIP_TRIM_HANDLE_PX]
-                if edges:
+                if edges and (clip is not None or min(e[0] for e in edges) <= 1):
                     clip = min(edges,key=lambda item:item[:3])[3]
             previous_selection = set(self.selected_segment_ids)
             previous_anchor = self.selected_segment_id
@@ -3374,7 +3440,7 @@ class WaveformTimeline(QWidget):
                     self._marquee_modifiers=event.modifiers()
                     self._marquee_candidates=self._selection_items()
                 if self.selected_gap:
-                    self.edit_blocked.emit(f'已选择 {track_id} 空白：Delete 闭合此轨及关联音频；其他轨道保持原位')
+                    self.edit_blocked.emit(f'已选择 {track_id} 空白：Delete 同步闭合工程时间；其他轨道有素材或受锁定保护时停止')
                 self.update()
                 return
             if self.tool_mode == 'selection':
@@ -3566,6 +3632,11 @@ class WaveformTimeline(QWidget):
                 if event.pos().x() >= self.TRACK_HEADER_WIDTH
                 else None
             )
+            if clip is None and event.pos().x() >= self.TRACK_HEADER_WIDTH:
+                from .studio_clip_edit import lane_gap
+                gap=lane_gap(self.project,track_id,self._x_to_time(event.pos().x()))
+                self.selected_gap=(track_id,*gap) if gap else None
+                self.update()
             self.video_track_menu_requested.emit(
                 track_id,
                 clip.id if clip is not None else "",
@@ -3692,6 +3763,12 @@ class WaveformTimeline(QWidget):
                 drag['selection']=selection
                 self._publish_clip_selection(selection)
             drag['delta']=max(-drag['minimum'],self._x_to_time(event.position().x())-drag['origin_ms'])
+            held, self._snap_target = self._snap_target, None
+            if moved and self.snap_enabled and not self._snap_bypass:
+                from .studio_group_snap import snap_group_delta
+                threshold = 8.0 * self.visible_duration_ms / max(1, self._content_right()-self.TRACK_HEADER_WIDTH)
+                drag['delta'], self._snap_target = snap_group_delta(self.project, drag['selection'], drag['delta'],
+                    playhead=self.playhead_ms, threshold=threshold, held=held)
             drag['moved']=moved
             self.setCursor(Qt.ClosedHandCursor)
             self.update()
@@ -3930,9 +4007,24 @@ class WaveformTimeline(QWidget):
         if not self._drag or self._pending_timing_pointer is None:
             return
         point, received = self._pending_timing_pointer
+        self._last_timing_pointer_x = point.x()
         self._pending_timing_pointer = None
         started = perf_counter()
         cue_id, mode, _origin_x, start_ms, end_ms = self._drag
+        if mode == 'roll':
+            left_id, right_id = self._roll_pair
+            left, right = self._drag_originals[left_id], self._drag_originals[right_id]
+            boundary = self._roll_boundary + self._x_to_time(point.x())-self._drag_origin_time
+            boundary = max(left.start_ms+50, min(right.end_ms-50, boundary))
+            self._timing_preview = {left_id:CueInterval(left.start_ms,boundary,left.speaker_id),
+                                   right_id:CueInterval(boundary,right.end_ms,right.speaker_id)}
+            self._drag_preview = (left.start_ms,boundary)
+            self._snap_target = dict(time=boundary,label=f'接缝 {boundary} ms · 左 {boundary-left.start_ms} ms · 右 {right.end_ms-boundary} ms',cue_id='',edge='')
+            self.setToolTip(self._snap_target['label'])
+            self._visible_cue_window_key = None
+            self.timing_preview_changed.emit(dict(self._timing_preview))
+            QWidget.update(self)
+            return
         target_speaker = self._speaker_at(point.toPoint())
         if target_speaker and target_speaker not in self.locked_speakers:
             self._drag_speaker_preview = target_speaker
@@ -3966,6 +4058,10 @@ class WaveformTimeline(QWidget):
         self._timing_frame_timer.stop()
         self._pending_timing_pointer = None
         self._drag = None
+        self._seam_candidate = None
+        self._roll_pair = None
+        if hasattr(self, '_last_timing_pointer_x'):
+            del self._last_timing_pointer_x
         self._drag_preview = None
         self._drag_speaker_preview = ""
         self._drag_originals = {}
@@ -3984,6 +4080,7 @@ class WaveformTimeline(QWidget):
         busy=self._group_drag is not None or self._marquee_origin is not None
         if not busy:return False
         self._group_drag=None
+        self._snap_target=None
         if self._marquee_origin is not None and self._marquee_base is not None:
             self._publish_clip_selection(self._marquee_base)
         self._marquee_origin=self._marquee_rect=None
@@ -3993,6 +4090,20 @@ class WaveformTimeline(QWidget):
         return True
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        if event.key() == Qt.Key_Control and self._drag and self._drag[1] != 'roll' and getattr(self, '_seam_candidate', None):
+            self._flush_timing_preview()
+            cue_id, mode, origin_x, _, _ = self._drag
+            current = self._timing_preview.get(cue_id, self._drag_originals[cue_id])
+            boundary = current.start_ms if mode == 'left' else current.end_ms
+            # Rebase to the current pointer/edge; pressing Ctrl alone has no edit.
+            x = getattr(self, '_last_timing_pointer_x', origin_x)
+            self._begin_caption_roll(self._seam_candidate, x, boundary)
+            event.accept()
+            return
+        if event.key() == Qt.Key_A and event.modifiers() == Qt.ControlModifier:
+            self.select_all_clips()
+            event.accept()
+            return
         if event.key() == Qt.Key.Key_Escape:
             self.selected_gap = None
             self.cancel_selection_gesture()
@@ -4045,6 +4156,7 @@ class WaveformTimeline(QWidget):
     def mouseReleaseEvent(self, event: QMouseEvent):
         if event.button()==Qt.LeftButton and self._group_drag is not None:
             drag,self._group_drag=self._group_drag,None
+            self._snap_target=None
             self.interaction_changed.emit(False)
             self.set_tool_mode(self.tool_mode)
             self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
@@ -4207,7 +4319,11 @@ class WaveformTimeline(QWidget):
             self._marquee_rect = None
             self.interaction_changed.emit(False)
             moved = rect.width() >= QApplication.startDragDistance() or rect.height() >= QApplication.startDragDistance()
-            if not moved:
+            if not moved and self.selected_gap is not None:
+                # Selecting a media hole must not become a cue-selection/seek
+                # callback that immediately clears the just-selected hole.
+                self.set_selected('')
+            elif not moved:
                 milliseconds = self._bounded_time_ms(self._x_to_time(event.position().x()))
                 self.playhead_ms = milliseconds
                 self.seek_requested.emit(milliseconds / 1000.0)

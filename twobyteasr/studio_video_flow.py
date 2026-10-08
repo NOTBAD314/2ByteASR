@@ -939,6 +939,10 @@ class StudioVideoFlowMixin:
         except KeyError:
             return
         menu = create_studio_menu(self)
+        gap=self.timeline.selected_gap
+        if not clip_id and gap and gap[0]==track_id:
+            menu.addAction('波纹删除空隙',self._delete_timeline_gap).setEnabled(not track.locked)
+            menu.addSeparator()
         from .studio_track_delete import delete_track, delete_clips, delete_label
         menu.addAction(delete_label(project,'video',track_id)+"    Delete",lambda:delete_track(self,'video',track_id)).setEnabled(not track.locked)
         primary_id = primary_video_track_id(project)

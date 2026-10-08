@@ -160,7 +160,8 @@ def test_independent_timing_does_not_touch_locked_v1_and_words_restore_on_undo()
     before_words=cue_words(p,next(c for c in p.cues if c.id=='cross'))[0]
     c=SetCueFieldsCommand(p,'cross',{'start_ms':9001,'end_ms':13000},'字幕自身裁切')
     c.redo();assert p.video_tracks[0]==v1
-    assert not cue_words(p,next(c for c in p.cues if c.id=='cross'))[0]
+    # A display trim retains the measured words, including words outside its envelope.
+    assert cue_words(p,next(c for c in p.cues if c.id=='cross'))[0]==before_words
     c.undo();assert cue_words(p,next(c for c in p.cues if c.id=='cross'))[0]==before_words
     move=EditCueIntervalsCommand(p,{'cross':CueInterval(10000,14000,'S2')})
     move.redo()

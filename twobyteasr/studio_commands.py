@@ -60,6 +60,7 @@ def _commit_mutation(
     changed: ChangedCallback | None,
     selection_after: str | None = None,
     snapshot_cues: bool = True,
+    sync_caption_words: bool = True,
 ) -> None:
     if project.render_settings.get('_cue_domain') == 'timeline' and dirty & DirtyDomain.CUE_TIMING:
         dirty |= DirtyDomain.PROJECT_METADATA
@@ -86,7 +87,7 @@ def _commit_mutation(
             if cue.id in target_id_set
         }
         from .studio_caption_timeline import independent_captions, sync_caption_interval_words
-        if independent_captions(project):
+        if sync_caption_words and independent_captions(project):
             for cue in project.cues:
                 if cue.id in before_ranges and cue.id in after_ranges and before_ranges[cue.id] != after_ranges[cue.id]:
                     sync_caption_interval_words(project, cue, before_ranges[cue.id])
@@ -551,6 +552,7 @@ class SpliceCuesCommand(QUndoCommand):
             changed=self.changed,
             selection_after=selection_after,
             snapshot_cues=False,
+            sync_caption_words=caption_receipts is None,
         )
 
     def redo(self) -> None:

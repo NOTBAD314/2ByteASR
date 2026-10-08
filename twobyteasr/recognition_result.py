@@ -100,6 +100,9 @@ def stamp_result(project, path, *, job_id, media_identity):
     base["result_revision"] = digest_payload(base)
     project.generation_metadata["recognition_result"] = dict(base)
     project.generation_metadata["media_identity"] = identity
+    for receipt in (project.studio_state.get('caption_timeline') or {}).get('instances', {}).values():
+        for span in receipt.get('source_spans', ()):
+            span.update(job_id=base['job_id'], result_revision=base['result_revision'])
     return base
 
 

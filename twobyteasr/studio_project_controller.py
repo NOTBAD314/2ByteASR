@@ -532,6 +532,8 @@ class StudioProjectController:
         # revisions capture them. A later timeline hydration is too late.
         from .studio_caption_timeline import ensure_independent_captions
         ensure_independent_captions(project)
+        from .caption_source_receipts import recover_caption_sources
+        recover_caption_sources(project)
         page.project = project
         page._manual_selection_hold = False
         visibility = project.studio_state.get("subtitle_track_visibility", {})

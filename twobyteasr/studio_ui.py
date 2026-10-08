@@ -1273,10 +1273,14 @@ class SubtitleStudioPage(
         if (
             sequence.casefold() == "ctrl+a"
             and self.project
-            and self._cue_list_has_focus()
         ):
-            self._select_all_timeline_cues()
-            return True
+            focus = QApplication.focusWidget()
+            if focus is self.timeline or (focus and self.timeline.isAncestorOf(focus)):
+                self.timeline.select_all_clips()
+                return True
+            if self._cue_list_has_focus():
+                self._select_all_timeline_cues()
+                return True
         if sequence in {"E", "e"} and self.project:
             self._studio_trace(
                 "KEY_E",

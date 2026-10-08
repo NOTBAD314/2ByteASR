@@ -154,19 +154,30 @@ def project_row_observations(reference, row, cue, *, role_models=None):
     return output
 
 
-def _timeline_row_observations(project, cue, reference, row, role_models):
+def _timeline_row_observations(project, cue, reference, row, role_models, receipt=None):
     """Recover source character ranges from the existing caption receipt.
 
     Caption word clocks may have moved after ripple editing; the evidence_ref
     and immutable source words identify the original observation. This avoids
     confusing the current video's clock with an independently moved caption.
     """
-    receipt = ((project.studio_state.get('caption_timeline') or {}).get('instances') or {}).get(cue.id) or {}
+    if receipt is None:
+        receipt = ((project.studio_state.get('caption_timeline') or {}).get('instances') or {}).get(cue.id) or {}
+        spans = receipt.get('source_spans') or []
+        if spans:
+            return [observation for span in spans if reference in span.get('evidence_refs', ())
+                for observation in _timeline_row_observations(project, cue, reference, row, role_models,
+                    {**receipt, **span})]
     words = receipt.get('word_base_words') or receipt.get('words') or []
     selected = [word for word in words if word.get('evidence_ref') == reference]
     if words and not selected:
         return []
-    original_words = row.get('words') or []
+    acoustic = receipt.get('acoustic_word_observation') or {}
+    original_words = (acoustic.get('words') if reference in acoustic.get('evidence_refs', ()) else None) or (
+        (row.get('caption_arbitration') or {}).get('acoustic_words')) or row.get('words') or []
+    from .word_timing_provenance import estimated_word_timing
+    if estimated_word_timing(row) and not acoustic and not (row.get('caption_arbitration') or {}).get('acoustic_words'):
+        original_words = []
     wanted = ''.join(content(word.get('text') or '') for word in selected)
     base = ''.join(content(word.get('text') or '') for word in original_words)
     matches = []
@@ -218,17 +229,29 @@ def _timeline_row_observations(project, cue, reference, row, role_models):
         source_start, source_end = frozen_start, frozen_end
         if source_end <= source_start:
             return []
-        def project_clock(value):
-            return int(cue.start_ms) + round((value-source_start)*(cue.end_ms-cue.start_ms)/(source_end-source_start))
+        # Without a proven word mapping this is context for the whole display
+        # cue, never a proportional estimate of acoustic word positions.
     source_cue = SimpleNamespace(start_ms=source_start, end_ms=source_end, text=cue.text)
     observations = project_row_observations(reference, row, source_cue, role_models=role_models)
+    if not observations:
+        # An exact task/parent receipt still owns the original transcript when
+        # its old word stream cannot be sliced (e.g. corrected text differs).
+        # Expose context explicitly; it cannot vote as cue-local alignment.
+        context_cue = SimpleNamespace(start_ms=int(row.get('start_ms', source_start)),
+            end_ms=int(row.get('end_ms', source_end)), text=cue.text)
+        observations = project_row_observations(reference, row, context_cue, role_models=role_models)
+        for observation in observations:
+            observation.update(context_only=True, coverage_unknown=True)
     for observation in observations:
         a, b = observation['start_ms'], observation['end_ms']
         observation['source_start_ms'], observation['source_end_ms'] = a, b
-        observation['start_ms'] = max(int(cue.start_ms), project_clock(a))
-        observation['end_ms'] = min(int(cue.end_ms), project_clock(b))
+        observation['start_ms'] = max(int(cue.start_ms), project_clock(a)) if proven else int(cue.start_ms)
+        observation['end_ms'] = min(int(cue.end_ms), project_clock(b)) if proven else int(cue.end_ms)
         observation['cue_start_ms'], observation['cue_end_ms'] = int(cue.start_ms), int(cue.end_ms)
         observation['projection_basis'] = 'existing_caption_receipt_word_clock' if proven else 'frozen_caption_source_interval'
+        for key in ('job_id', 'result_revision', 'task_fingerprint', 'source_cue_id', 'instances'):
+            if key in receipt:
+                observation[key] = receipt[key]
         observation['coverage_unknown'] = observation['coverage_unknown'] or not proven
     return observations
 

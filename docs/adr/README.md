@@ -82,3 +82,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0094 — 语义视觉体系：状态色与品牌色分离、两字面字重、最后一层公共组件](0094-semantic-visual-system.md)（Accepted；语义属性、旧字面量重映射、字重规则、真实阶段状态）
 
 - [0095 — 剪后任务与导出绑定逐素材连续内容时钟](0095-edited-media-content-clock.md)（Accepted；逐源代理、v2任务缓存、保留原稿）
+
+- [0096 — 字幕来源回执与可编辑呈现区间分离](0096-caption-source-and-display-intervals.md)（Accepted；验证任务恢复、多父来源、真字时间、滚动编辑）

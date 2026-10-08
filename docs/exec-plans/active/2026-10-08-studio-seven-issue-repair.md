@@ -47,6 +47,11 @@
 7. 窗口：本机自然175%，正常system minimize/restore保持；max状态2/geometry[0,0,2194,1194]恢复成state0/[8,8,2178,1178]。fullscreen在验证前已被constrain退成normal，必须按未通过处理。window_constraints遗漏fullscreen及原生restore过渡保护。实际系统消息/前后geometry/截图在headed-before-r3，非实际任务栏点击验收。
 
 ## Progress
+- 数据/编辑里程碑：194条均恢复可验证父来源且三路可读，当前cue/asr_evidence原样；source_archive保留独立模型原文。均分MOSS字戳不再冒充声学证据；本地FireRed仅对5+7秒问题音频真实重跑，原始回执留存。Ctrl接缝、Ctrl正文多选、组吸附、窄gap点击/Delete/右键、锁/其他媒体保护均有定向事件回归；显示trim保留词，结构撤销避免二次移动。
+- headed-matrix-r2：49门/自然exit0，6种gap（0/1/17/23/500/2000ms）各连续/尺标/回跳；旧源钟未进入工程尾。final-source-r1发现验证器在迟到seek前算出屏外接缝坐标6602，原样保留失败记录；r2先等真实seek完成再命中可见接缝，并增加真实QMenu点击。
+- 导出：exports-r4使用生产RenderJob真实导出当前194副本12–18秒接缝视频，双边改到14638ms后SRT/JSON一致，原来源不变。与正确任务WAV四窗相关性0.99963–0.99977、相位偏移0ms；不是人工听审或全片质量签收。
+- 定向23文件回归中三条multisource历史断言在入口基线精确模块复跑同样失败（3 failed/15 passed）；本轮词回执失败已修后30项通过。各文件独立日志保留。原文档记录的其他旧失败不代替本轮基线复验。
+- 真实DeepSeek：用户明确授权2次及追加1次。首两次HTTP200但没有有效results；补显式JSON结构后第三次格式正确，第一句space索引被字段护栏拒绝，第二句仅重复已有空格。最后一项已改为幂等keep；不再追加联网。原请求/回复/所选provider/model/字段拒绝均记录，首句断句质量仍未闭环。
 - P0 第一轮：gap 进入事务先撤销源时钟所有权、递增 generation，再清媒；待刷新 UI 样本携带 generation/mode。第二轮真实 GUI 又发现 gap 退出目标缺 asset_id，导致仍按代理路径查素材失败并用工程时长 clamp 深源位置。补齐 video/audio/salvage target 的 asset_id 后 48 项相关回归通过，headed-clock-r2 连续播放终点7549ms、无跳尾；多长度/回跳尚待扩展。
 - 来源：新识别结果不再继承空 caption receipt；严格校验原任务引用后，在副本恢复194个父来源区间，原文、用户 cues 均保持原样。18条旧字流无法局部切片的情况继续保留为原始段上下文，禁止整段一键替换。本机音频工具明确返回不支持音频输入，problem-speech.wav/mp3 已从正确任务音频提取；不得宣称人工听审通过。
 - headed-interactions-r1：当前194、三来源读取、Ctrl+A组吸附、Ctrl双边、normal/max/fullscreen系统消息恢复、gap播放均通过；gap选择仍失败（松手 seek/selection 回调清空），正在补修。此为源码正常入口验证，非冻结版本/任务栏点击验收。

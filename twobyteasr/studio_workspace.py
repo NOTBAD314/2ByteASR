@@ -1018,6 +1018,11 @@ class StudioWorkspaceBuilder:
             # AI 断句 moved here from its own bar button (2026-10-08).
             cue_menu.addAction('AI 断句 · 选中范围试跑', lambda: page.run_sentence_refine(whole_project=False))
             cue_menu.addAction('AI 断句 · 全工程执行', lambda: page.run_sentence_refine(whole_project=True))
+            retry = cue_menu.addAction('AI 断句 · 仅重试失败范围', lambda: page.run_sentence_refine(whole_project=False, retry_failed=True))
+            retry.setEnabled(bool(page.project and (page.project.studio_state.get('ai_sentence_refine') or {}).get('failed_cue_ids')))
+            cancel = cue_menu.addAction('取消本次 AI 断句', page.cancel_sentence_refine)
+            worker = getattr(page, '_refine_worker', None)
+            cancel.setEnabled(bool(worker is not None and worker.isRunning()))
             cue_menu.addSeparator();cue_menu.addAction('所有字幕操作…',page._show_cue_more_menu)
         cue_menu.aboutToShow.connect(update_cue_menu)
         page.cue_more_button.clicked.disconnect()

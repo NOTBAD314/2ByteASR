@@ -359,6 +359,7 @@ def segmentation_equivalent(current: str, evidence: str) -> bool:
 class QCCandidate:
     text: str
     sources: tuple[str, ...]
+    context_only: bool = False
 
 
 def _review_candidates_from_evidence(
@@ -383,7 +384,8 @@ def _review_candidates_from_evidence(
             normalized = normalize_candidate_text(cue.text)
         if not normalized:
             continue
-        row = grouped.setdefault(normalized, {"text": str(text).strip(), "sources": []})
+        row = grouped.setdefault(normalized, {"text": str(text).strip(), "sources": [], "context_only": True})
+        row['context_only'] = row['context_only'] and bool(item and item.context_only)
         if label not in row["sources"]:
             row["sources"].append(label)
     rows = list(grouped.values())
@@ -397,7 +399,7 @@ def _review_candidates_from_evidence(
             item[0],
         )
     )
-    return tuple(QCCandidate(row["text"], tuple(row["sources"])) for _index, row in indexed_rows)
+    return tuple(QCCandidate(row["text"], tuple(row["sources"]), row['context_only']) for _index, row in indexed_rows)
 
 
 def review_candidates(project: SubtitleProject, cue: StudioCue) -> tuple[QCCandidate, ...]:
