@@ -1,5 +1,10 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-08 模型下载目录设置
+
+本机日常完整包已由固定1130输入构建提升；source8149fb8c…728fec、EXEb907db7e…4e2da，17416文件。原入口不变、前版同盘保留；提升后BuildTruth与原根实际GUI24门/exit0通过。相同构建环境的Python许可证按build_release.py规则补齐，运行指纹保持。见[交付与恢复](../../releases/local-user-feedback-20261008/README.zh-CN.md)。
+
+应用设置→存储与缓存增加模型下载目录文本与浏览入口。save_model_download_root要求绝对路径、实际写探针和无占用任务后复用set_model_root；沿用runtime_paths.json v1的model_root/discovered_model_roots，没有新schema或搬迁协议。新模型与`.downloads`均沿当前根；既有PowerShell/QProcess环境传入MODEL_ROOT_ENV。保存后刷新工坊发现，重启读取持久根；发现列表合并历史明确根，旧自定义目录中的现有权重继续可用，不自动复制或删除。无效路径/活动任务保持原配置，取消走既有Save/Discard/Cancel。
 
 ## 2026-10-08 当前日常交付移除两家族
 

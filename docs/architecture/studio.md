@@ -1,5 +1,11 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-08 工程库删除、窗口恢复与编辑手势
+
+卡片和批量删除共用 `_remove_recent_project_metadata_batch`，以绝对路径和Windows大小写归一清理recent、索引与内存列表；删除后递增扫描代次。索引落盘与删除由锁串行，旧代次不得写回，过期扫描回调重扫。已连接磁盘上尚未创建的库目录显示空态，盘不可达/其他读取异常继续显示诊断。
+
+DesktopIntake与完成通知恢复最小化窗口只清除WindowMinimized位，保留最大化/全屏；尺寸柄随窗口状态更新。选择工具Alt从块中部或边缘拖动通过group_copy_committed→copy_selection_command完成：深拷贝选中字幕/AV，新UUID，关联视频与音频重绑，声学来源receipt保留；原内容保持。使用既有交易校验与一次undo，锁轨、负时间、媒体碰撞沿用命令约束。Ctrl字幕中部拖动转换为终点调整，选中字幕起点不变，同增量改变终点，最短50ms；预览不写工程，Ctrl单击仍切换多选。时间轴“添加字幕”与T共用controller，在播放头创建并进入文字编辑，锁轨禁止创建，短素材剩余时长夹取。没有增加工程schema字段。
+
 ## 2026-10-07 全应用语义视觉体系（ADR0094）
 
 样式分层不变（旧 QSS → `qss_retheme` 映射 → token 生成层），但最后一层的所有权明确：`design/control_qss.py`（控件状态）、`design/surface_qss.py` + `design/semantic_qss.py`（表面与语义：导航选中、状态胶囊、分类胶囊）、`design/studio_qss.py`（Studio 组件）。页面局部 QSS 只管布局。`ThemeDefinition` 冻结字段不变，新增只读语义属性 `accent_text/accent_tint/info/success_soft/info_soft/hairline/log_background/log_text/role_colors/on_vivid`；旧暖色“活动边框”字面量映射到 `border_strong`，焦点环只由控件层用 `focus`。字重：Medium 正文/控件、600 唯一强调、Heavy 只做展示标题。

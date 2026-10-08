@@ -1,5 +1,11 @@
 # 验证方法与测试约定
 
+## 2026-10-08 用户反馈编辑/存储验证
+
+`scripts/verify_user_feedback_headed.py --output <全新仓库tmp目录> [--exe <实际EXE>] [--scale natural|1.25]`在私有Windows桌面运行正常quick_start/冻结入口；仅自建10秒测试片、工程、profile、配置，离线守卫，不切换用户桌面。实际WindowState/DesktopIntake恢复、Ctrl与Alt鼠标事件、添加/文字确认/保存回读、设置Save、QMenu删除及QMessageBox Yes均记录结果与PNG。要求每门pass、gui_shutdown和exit0；截图另人工查看。冻结optimize=1，验收不可依赖assert。
+
+源码r4自然175%23门通过；r5受控Qt1.25加入播放头严格门24通过。6个定向测试文件47项通过，test_studio_timing两项旧失败用入口baseline逐字模块复跑同样出现，证据位于tmp/user-feedback-20261008。受控Qt倍率不冒充物理DPI/多屏；模型保存与进程缓存重启、历史根发现由测试核验，没有下载整套权重或搬迁用户模型。冻结自然175%24门与原根launcher受控Qt1.25实际GUI24门/exit0通过；提升后BuildTruth无差异。根入口需桥接器等待实际EARLY_INSTANCE_OWNER PID，不能用launcher先退出0签GUI结果；本轮桥接器/driver及结果保留于releases/local-user-feedback-20261008/evidence。最终入口以PROJECT_STATE最新条目为准。
+
 ## 2026-10-07 视觉体系精修验证
 
 源码真实窗口：`scripts/visual_tour.py`（开发工具）在私有 Windows 桌面运行正常 `MainWindow`，隔离 profile 在输出目录内（只复制非密钥设置，不复制 `secrets.dat`），离线守卫，回放保留的真实 GE 任务事件/报告/工程副本，原生 PrintWindow 截图；`--scale` 用 Qt 受控缩放（`QT_ENABLE_HIGHDPI_SCALING=0`），`--lang/--theme/--size` 可重复。首页场景另记录最小宽度驱动与三卡密度/换行（`geometry[].widest/cards`）。退出码 0xC0000005 为 `os._exit` 时 mpv/Qt 卸载，以 `result.json finished` 为准。
