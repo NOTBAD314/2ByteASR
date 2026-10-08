@@ -215,3 +215,47 @@ def test_manual_add_respects_playhead_short_media_and_undo(monkeypatch, duration
     assert p.cues[0].end_ms==min(playhead+2000,duration) if duration else p.cues[0].end_ms==playhead+2000
     stack.undo()
     assert not p.cues
+
+
+def test_uncreated_library_is_empty_and_stale_scan_cannot_restore_index(tmp_path, monkeypatch):
+    import twobyteasr.studio_hub as hub
+    root = tmp_path/'uncreated-library'
+    page = SimpleNamespace(_hub_scan_generation=0, recent_project_records=lambda: [])
+    monkeypatch.setattr(hub, 'project_library_root', lambda: root)
+    monkeypatch.setattr(hub, 'load_library_index', lambda **kw: {})
+    written = []
+    monkeypatch.setattr(hub, 'save_library_index', lambda value: written.append(value))
+    assert hub.StudioHubMixin._project_library_records(page) == []
+    root.mkdir(); target = root/'last.2byteproj'; target.write_text('fixture')
+    def snapshot(path, record):
+        # A deletion invalidates the worker after it took a filesystem snapshot.
+        target.unlink(); page._hub_scan_generation += 1
+        return None, {'name': 'last'}, False
+    monkeypatch.setattr(hub, 'library_project_snapshot', snapshot)
+    hub.StudioHubMixin._project_library_records(page)
+    assert not written and not target.exists()
+
+
+def test_ctrl_multi_selection_changes_only_unlocked_selected_ends():
+    p, widget, origin = timeline_fixture()
+    widget._publish_clip_selection(ClipSelection(cue_ids={'a','b'}))
+    widget.locked_speakers = set()
+    mouse(widget, QEvent.MouseButtonPress, origin, Qt.ControlModifier)
+    mouse(widget, QEvent.MouseMove, origin + QPointF(80,0), Qt.ControlModifier)
+    widget._flush_timing_preview()
+    a, b = widget._timing_preview['a'], widget._timing_preview['b']
+    assert (a.start_ms, b.start_ms) == (1000,5000)
+    assert a.end_ms-3000 == b.end_ms-6500 > 0
+    widget.cancel_timing_edit(); widget.close()
+
+
+def test_manual_add_on_locked_selected_speaker_creates_nothing(monkeypatch):
+    monkeypatch.setattr('twobyteasr.studio_cue_controller.bind_text', lambda *a: None)
+    from twobyteasr.studio_cue_controller import StudioCueController
+    p = project(); stack = QUndoStack()
+    session = SimpleNamespace(project=p, selected_cue_id='', _cue_lookup={}, undo_stack=stack)
+    page = SimpleNamespace(save_state=None, timeline=SimpleNamespace(playhead_ms=8000,
+        selected_track_header=('subtitle','S1'), locked_speakers={'S1'}, speaker_ids=lambda: ['S1']))
+    before = copy.deepcopy(p.to_dict())
+    StudioCueController(page,session)._add_subtitle_at_playhead()
+    assert p.to_dict() == before and stack.count() == 0
