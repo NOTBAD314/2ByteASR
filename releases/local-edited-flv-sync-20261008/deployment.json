@@ -1,0 +1,18 @@
+{
+  "daily": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR",
+  "candidate": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\edited-flv-sync-20261008\\build-r1\\payload\\2ByteASR",
+  "previous_exe_sha256": "b907db7ea245cab5060640fa6110e3a43d8b5cf0cbeb49a7f1b2f6627174e2da",
+  "new_exe_sha256": "e93c6376806ebc941e43ab0bd9a081d6a54437a270756ec9415db54d28d7ca26",
+  "launcher_sha256": "53772f41ad8c7371b4eccbdbb97240157abf9e1bfdf5fa30578c32de1e78c525",
+  "identity": {
+    "schema_version": 1,
+    "app_version": "0.5.0",
+    "git_sha": "807eb1c665719718d936473c96e10fb6c171e421",
+    "git_dirty": true,
+    "build_time": "2026-10-08T12:59:17Z",
+    "build_channel": "local-edited-flv-sync-20261008",
+    "source_sha256": "0f2550066f3d923a3d02492e5f9595ac171017b126e629c7237b5f56d4a1263f",
+    "source_file_count": 1133
+  },
+  "promoted": true
+}

@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-10-08 剪后FLV同步验证
+
+`tests/test_timeline_flv_content_clock.py` 使用真实非周期音频、两个不同PTS空洞FLV及独立从头解码参考，覆盖剪头/换序/重复/留空/健康FLV/MP4/取消/坏代理；12项通过。连同任务音频、音频图、结果投递、字词、Q/W与撤销、60/59.94fps实码导出等共13组132项，见 `releases/local-edited-flv-sync-20261008/evidence/tests`。
+
+`scripts/verify_timeline_sync_headed.py --project <工程副本> --output <全新仓库tmp目录> --seek-cache <隔离代理目录> [--exe <实际EXE>]` 使用正常GUI私有桌面/独立profile，17处QTest时间码跳转、三剪点实际播放/音频消费遥测、真实字幕像素、保存回读及SRT/分轨/JSON解析。必须passed/gui_shutdown/exit0，不依赖assert。原根launcher还须使用交付evidence中的bridge等待实际EARLY_INSTANCE_OWNER的GUI退出。源码旧159cue59门、新API59门、冻结MOSS57门、原根API59门通过。
+
+实际两生产队列MOSS/FireRed/localQwen与Qwen31_filetrans/FireRed/localQwen已运行，均因DeepSeek校对total_timeout标为degraded_success。不能将回退计为远程校对成功。22窗口相关定位不是人工发音起点标注；运动参考帧50–83ms、静止歧义133ms与音频+21/+26ms分账。此工程effect=none，没有动画逐字高亮像素签收。配置隔离须在**任何应用模块导入前**建立；本轮首脚本顺序错误误写两配置，已按SHA门控恢复并记录。原始素材/工程/报告/最终配置SHA与取证一致。
+
 ## 2026-10-08 用户反馈编辑/存储验证
 
 `scripts/verify_user_feedback_headed.py --output <全新仓库tmp目录> [--exe <实际EXE>] [--scale natural|1.25]`在私有Windows桌面运行正常quick_start/冻结入口；仅自建10秒测试片、工程、profile、配置，离线守卫，不切换用户桌面。实际WindowState/DesktopIntake恢复、Ctrl与Alt鼠标事件、添加/文字确认/保存回读、设置Save、QMenu删除及QMessageBox Yes均记录结果与PNG。要求每门pass、gui_shutdown和exit0；截图另人工查看。冻结optimize=1，验收不可依赖assert。
