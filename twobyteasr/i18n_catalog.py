@@ -3513,6 +3513,7 @@ STRINGS.update({
     '已用时': ('Elapsed', '経過時間'),
     '已就绪': ('Ready', '準備完了'),
     '字幕预览': ('Subtitle preview', '字幕プレビュー'),
+    '样式库': ('Styles', 'スタイル'),
     '{count} 条字幕 · {value1} · 上次编辑 {edited}': ('Subtitles: {count} · {value1} · Last edited {edited}', '字幕 {count} 件 · {value1} · 最終編集 {edited}'),
     '前 {shown} 条 · 共 {total} 条': ('First {shown} of {total}', '先頭 {shown} 件 · 全 {total} 件'),
     '{count} 条字幕 · {value1}': ('Subtitles: {count} · {value1}', '字幕 {count} 件 · {value1}'),

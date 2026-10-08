@@ -124,7 +124,7 @@ class StylePropertyRow(QFrame):
         self.setProperty("expanded", False)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(8, 8, 8, 8)
+        outer.setContentsMargins(10, 10, 8, 10)
         outer.setSpacing(4)
         header = QFrame()
         header.setObjectName("stylePropertyRowHeader")
@@ -505,9 +505,20 @@ class StylePreview(QWidget):
     def paintEvent(self, _event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        painter.fillRect(self.rect(), QColor("#343a38"))
-        painter.setPen(QPen(QColor("#5e6963"), 1))
-        painter.drawRect(self.rect().adjusted(0, 0, -1, -1))
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QLinearGradient
+        from .theme_manager import theme_key
+        from .ui_theme import theme_definition
+        theme = theme_definition(theme_key())
+        stage = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        backdrop = QLinearGradient(stage.topLeft(), stage.bottomRight())
+        backdrop.setColorAt(0.0, QColor("#4a4458"))
+        backdrop.setColorAt(1.0, QColor("#2c3440"))
+        stage_path = QPainterPath()
+        stage_path.addRoundedRect(stage, 10, 10)
+        painter.fillPath(stage_path, backdrop)
+        painter.setPen(QPen(QColor(theme.border_strong), 1))
+        painter.drawPath(stage_path)
         if self._style is None:
             return
         style = self._style

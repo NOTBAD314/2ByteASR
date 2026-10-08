@@ -163,6 +163,26 @@ QPushButton#reviewEntryButton {{
 QPushButton#reviewEntryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:focus {{ border-color: {theme.focus}; }}
+/* 2026-10-08 style inspector: flat sections with clear headers, quiet field
+   captions, flat property rows (no card-in-card), brand accent only on the
+   row being edited and on checked emphasis toggles. */
+QFrame#styleSection {{ background: transparent; border: 0; border-top: 1px solid {theme.hairline}; border-radius: 0; }}
+QToolButton#styleSectionHeader {{ background: transparent; border: 0; color: {theme.text};
+    font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; padding: 2px 0; text-align: left; }}
+QToolButton#styleSectionHeader:hover {{ color: {theme.accent_text}; }}
+QLabel#styleFieldLabel {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
+QPushButton#styleLibraryButton {{ background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid transparent;
+    border-radius: {t.control_radius}px; min-height: {t.field_height}px; padding: 0 12px; font-weight: 600; }}
+QPushButton#styleLibraryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
+QPushButton#styleLibraryButton:focus {{ border-color: {theme.focus}; }}
+QToolButton#styleEmphasis:checked, QToolButton#styleAnchor:checked {{
+    background: {theme.accent_tint}; color: {theme.accent_text}; border-color: {theme.accent_text}; }}
+QFrame#stylePropertyRow {{ background: transparent; border: 0; border-top: 1px solid {theme.hairline};
+    border-left: 3px solid transparent; border-radius: 0; }}
+QFrame#stylePropertyRow:hover {{ background: {theme.surface}; }}
+QFrame#stylePropertyRow[expanded="true"] {{ background: {theme.surface}; border-left: 3px solid {theme.accent_text}; }}
+QLabel#stylePropertyRowTitle {{ font-size: 14px; font-weight: 600; }}
+QLabel#stylePropertyRowSummary {{ font-size: 12px; }}
 QFrame#resumeProjectCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.07)};
     border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.40)}; }}
 QLabel#resumeProjectEyebrow {{ color: {theme.accent_text}; font-size: 13px; font-weight: 600; }}

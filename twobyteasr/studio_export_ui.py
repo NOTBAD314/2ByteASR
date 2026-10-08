@@ -152,14 +152,35 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QGroupBox {{ background: {theme.surface}; border: 1px solid {theme.border};
             border-radius: 10px; margin-top: 10px; padding-top: 8px; color: {theme.text}; }}
         QGroupBox::title {{ subcontrol-origin: margin; left: 12px; padding: 0 4px; color: {theme.text}; }}
+        QGroupBox[exportCard="true"] {{ background: {theme.surface}; border: 1px solid {theme.border};
+            border-radius: 12px; margin-top: 0; padding: 0; }}
+        QGroupBox[exportCard="true"][nested="true"] {{ background: transparent; border: 0;
+            border-top: 1px solid {theme.hairline}; border-radius: 0; }}
+        QFrame#exportPreviewPanel {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+        QFrame#exportPreviewPanel QGroupBox[exportCard="true"] {{ background: transparent; border: 0;
+            border-top: 1px solid {theme.hairline}; border-radius: 0; }}
+        QFrame#exportPreviewCard, QFrame#exportRangeCard, QFrame#exportFooter {{
+            background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+        QWidget#exportCardHeader {{ background: transparent; }}
+        QLabel#exportCardTitle {{ color: {theme.text}; font-size: 15px; font-weight: 600; background: transparent; }}
+        QLabel#exportCardIcon {{ background: {theme.accent_tint}; border-radius: 8px; }}
+        QLabel#exportFieldLabel {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 500; background: transparent; }}
+        QLabel#exportPageContext {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; }}
+        QLabel#exportOutputPath {{ color: {theme.text_secondary}; font-size: 13px; }}
+        QPushButton#exportBackButton {{ background: transparent; color: {theme.text_secondary};
+            border: 1px solid {theme.border}; border-radius: 8px; padding: 4px 12px; font-weight: 500; }}
+        QPushButton#exportBackButton:hover {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border_strong}; }}
+        QPushButton#exportPlayButton {{ background: {theme.accent_tint}; color: {theme.accent_text};
+            border: 1px solid transparent; border-radius: 8px; padding: 5px 14px; font-weight: 600; }}
+        QPushButton#exportPlayButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
         QLabel#exportPageTitle, QLabel#exportFailureTitle {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-weight: {WEIGHT_SCALE['heavy']}; }}
-        QLabel#exportSummaryBody {{ color: {theme.text_secondary}; font-size: 13px; font-variant-numeric: tabular-nums; }}
+        QLabel#exportSummaryBody {{ color: {theme.text}; font-size: 14px; font-variant-numeric: tabular-nums; }}
         QLabel#exportRendererBadge {{
-            background: {theme.accent_soft}; color: {theme.success}; border: 1px solid {theme.border};
-            border-radius: 11px; padding: 3px 10px; font-weight: 750;
+            background: {theme.success_soft}; color: {theme.success}; border: 0;
+            border-radius: 7px; padding: 3px 10px; font-weight: 600;
         }}
         QLabel#exportRendererBadge[rendererKind="advanced"] {{
-            background: {theme.selected}; color: {theme.focus}; border-color: {theme.border_strong};
+            background: {theme.info_soft}; color: {theme.info};
         }}
         QToolButton#exportAdvancedToggle {{
             background: transparent; color: {theme.text_secondary};
@@ -170,11 +191,11 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QPushButton#exportQueueButton {{ font-size: 14px; font-weight: {WEIGHT_SCALE['medium']}; }}
         QPushButton#exportStartButton {{ font-size: 16px; font-weight: {WEIGHT_SCALE['bold']}; color: {theme.text_on_accent}; }}
         QFrame#exportPreviewHost, QFrame#renderPreviewHost {{
-            background: {theme.media}; border: 1px solid {theme.border_strong};
+            background: {theme.media}; border: 1px solid {theme.border}; border-radius: 10px;
         }}
         QLabel#exportPreviewFallback, QLabel#renderPreviewFallback {{ color: {theme.text}; }}
         QLabel#exportPreviewTime {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
-        QLabel#exportRangeLabel {{ color: {theme.success}; font-variant-numeric: tabular-nums; }}
+        QLabel#exportRangeLabel {{ color: {theme.text_secondary}; font-size: 13px; font-variant-numeric: tabular-nums; }}
         QFrame#exportRunningHeader {{ background: {theme.panel}; border: 1px solid {theme.border}; border-radius: 12px; }}
         QLabel#exportPercentBadge {{
             color: {theme.text}; background: {theme.selected}; border: 1px solid {theme.border_strong};
@@ -182,11 +203,11 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         }}
         QLabel[exportStage="true"] {{ border-radius: 10px; padding: 9px; font-weight: 700; }}
         QLabel[stageState="waiting"] {{ background: {theme.panel}; color: {theme.text_muted}; border: 1px solid {theme.border}; }}
-        QLabel[stageState="running"] {{ background: {theme.warning_soft}; color: {theme.warning}; border: 2px solid {theme.warning}; }}
-        QLabel[stageState="complete"] {{ background: {theme.accent_soft}; color: {theme.success}; border: 1px solid {theme.success}; }}
+        QLabel[stageState="running"] {{ background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid {theme.accent_text}; }}
+        QLabel[stageState="complete"] {{ background: {theme.success_soft}; color: {theme.success}; border: 1px solid {theme.success}; }}
         QLabel#exportCurrentStage {{
-            font-weight: 800; color: {theme.warning}; background: {theme.warning_soft};
-            border: 1px solid {theme.warning}; border-radius: 8px; padding: 8px;
+            font-weight: 600; color: {theme.accent_text}; background: {theme.accent_tint};
+            border: 1px solid {theme.accent_text}; border-radius: 8px; padding: 8px;
         }}
         QLabel#exportProcessingInfo {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
         QToolButton#exportRunningDetails {{
@@ -551,6 +572,8 @@ class StudioExportWorkspace(QWidget):
 
     def refresh_theme_palette(self) -> None:
         self._apply_workspace_theme()
+        if hasattr(self, "preview_panel"):
+            self._refresh_card_icons()
 
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
@@ -580,8 +603,8 @@ class StudioExportWorkspace(QWidget):
             self.preview_scroll.setMinimumWidth(520)
             self.preview_host.setMinimumSize(520, 292)
             self.preview_host.setMaximumSize(820, 410)
-            self.queue_button.setFixedSize(170, 58)
-            self.export_button.setFixedSize(220, 58)
+            self.queue_button.setFixedSize(170, 50)
+            self.export_button.setFixedSize(220, 50)
             self.splitter.setSizes([560, 980])
 
     def _export_trace(self, event: str, value: object = None, **fields: object) -> None:
@@ -640,8 +663,14 @@ class StudioExportWorkspace(QWidget):
         title = QLabel("导出字幕视频")
         title.setObjectName("exportPageTitle")
         title.setStyleSheet(f"font-size:23px;font-weight:{WEIGHT_SCALE['heavy']}")
+        header.addSpacing(6)
         header.addWidget(title)
-        header.addStretch(1)
+        from .elided_label import ElidedLabel
+        self.export_context = ElidedLabel(
+            f"{Path(self.project.media.path).name} · {_clock(self._duration_ms(), True)}", minimum=60)
+        self.export_context.setObjectName("exportPageContext")
+        header.addSpacing(12)
+        header.addWidget(self.export_context, 1, Qt.AlignmentFlag.AlignVCenter)
         root.addLayout(header)
 
         self.splitter = QSplitter(Qt.Orientation.Horizontal)
@@ -673,16 +702,84 @@ class StudioExportWorkspace(QWidget):
         self.splitter.setStretchFactor(1, 64)
         self.splitter.setSizes([560, 980])
         root.addWidget(self.splitter, 1)
-        footer = QHBoxLayout()
+        footer_bar = QFrame()
+        footer_bar.setObjectName("exportFooter")
+        footer = QHBoxLayout(footer_bar)
+        footer.setContentsMargins(18, 10, 12, 10)
+        footer.setSpacing(12)
         self.status = QLabel()
+        self.status.setObjectName("exportOutputPath")
         self.status.setWordWrap(True)
         self.status.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         footer.addWidget(self.status, 1)
         # Export actions stay reachable even when either column must scroll.
         footer.addLayout(self._export_actions)
-        root.addLayout(footer)
+        root.addWidget(footer_bar)
+        self._polish_export_cards(settings)
         QTimer.singleShot(0, self._restore_export_preferences)
         return page
+
+    # Section icon per settings card (titles stay the translated group titles).
+    _CARD_ICONS = {
+        "文件": "fa5s.file-video", "字幕文件": "fa5s.closed-captioning", "视频": "fa5s.film",
+        "音频": "fa5s.volume-up", "质量控制": "fa5s.sliders-h", "兼容性与关键帧": "fa5s.microchip",
+        "输出摘要": "fa5s.clipboard-list",
+    }
+
+    def _polish_export_cards(self, settings: QWidget) -> None:
+        """Group boxes become titled cards: icon + title inside, aligned field labels."""
+        groups = [*settings.findChildren(QGroupBox), *self.preview_panel.findChildren(QGroupBox)]
+        for group in groups:
+            title = group.title()
+            if not title or group.property("exportCard"):
+                continue
+            group.setTitle("")
+            group.setProperty("exportCard", True)
+            nested = group is getattr(self, "expert_panel", None) or self.preview_panel.isAncestorOf(group)
+            group.setProperty("nested", nested)
+            header = QWidget(group)
+            header.setObjectName("exportCardHeader")
+            row = QHBoxLayout(header)
+            row.setContentsMargins(0, 0, 0, 2)
+            row.setSpacing(10)
+            icon = QLabel(header)
+            icon.setObjectName("exportCardIcon")
+            icon.setFixedSize(28, 28)
+            icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            icon.setProperty("iconName", self._CARD_ICONS.get(title, "fa5s.circle"))
+            caption = QLabel(title, header)
+            caption.setObjectName("exportCardTitle")
+            row.addWidget(icon)
+            row.addWidget(caption)
+            row.addStretch(1)
+            layout = group.layout()
+            if isinstance(layout, QFormLayout):
+                layout.insertRow(0, header)
+                layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+                layout.setHorizontalSpacing(16)
+                layout.setVerticalSpacing(10)
+                for index in range(layout.rowCount()):
+                    item = layout.itemAt(index, QFormLayout.ItemRole.LabelRole)
+                    label = item.widget() if item is not None else None
+                    if isinstance(label, QLabel) and not label.objectName():
+                        label.setObjectName("exportFieldLabel")
+            elif layout is not None:
+                layout.insertWidget(0, header)
+                layout.setSpacing(max(layout.spacing(), 10))
+                for label in group.findChildren(QLabel):
+                    if label.parentWidget() is group and not label.objectName() and label.text() in {"格式", "说话人"}:
+                        label.setObjectName("exportFieldLabel")
+            if layout is not None:
+                layout.setContentsMargins(*((0, 10, 0, 0) if nested else (18, 16, 18, 18)))
+        # The setup page is not parented to the workspace yet; paint from it.
+        self._refresh_card_icons(self.splitter)
+
+    def _refresh_card_icons(self, root: QWidget | None = None) -> None:
+        import qtawesome as qta
+        theme = _workspace_theme()
+        for icon in (root or self).findChildren(QLabel, "exportCardIcon"):
+            icon.setPixmap(qta.icon(str(icon.property("iconName") or "fa5s.circle"),
+                                    color=theme.accent_text).pixmap(QSize(15, 15)))
 
     def _file_settings(self, layout: QVBoxLayout) -> None:
         group, form = QGroupBox("文件"), QFormLayout()
@@ -1107,6 +1204,7 @@ class StudioExportWorkspace(QWidget):
     def _summary_box(self, layout: QVBoxLayout) -> None:
         group, box = QGroupBox("输出摘要"), QVBoxLayout()
         group.setLayout(box)
+        box.setSpacing(8)
         group.setMinimumHeight(132)
         self.renderer_badge = QLabel()
         self.renderer_badge.setObjectName("exportRendererBadge")
@@ -1124,7 +1222,7 @@ class StudioExportWorkspace(QWidget):
         panel.setObjectName("exportPreviewPanel")
         panel.setLayout(layout); layout.setContentsMargins(20, 18, 20, 18); layout.setSpacing(10)
         panel.setMinimumHeight(620)
-        title = QLabel("导出预览"); title.setStyleSheet("font-size:16px;font-weight:700"); layout.addWidget(title)
+        title = QLabel("导出预览"); title.setObjectName("exportCardTitle"); layout.addWidget(title)
         self.preview_host = QFrame(); self.preview_host.setObjectName("exportPreviewHost")
         self.preview_host.setMinimumSize(520, 292); self.preview_host.setMaximumSize(820, 410)
         self.preview_host.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -1141,6 +1239,7 @@ class StudioExportWorkspace(QWidget):
         layout.addWidget(self.preview_host, 0, Qt.AlignmentFlag.AlignHCenter)
         controls = QHBoxLayout()
         self.preview_play_button = QPushButton("▶ 播放"); self.preview_play_button.clicked.connect(self._toggle_preview)
+        self.preview_play_button.setObjectName("exportPlayButton")
         self.preview_time = QLabel(_clock(0, True)); self.preview_time.setObjectName("exportPreviewTime")
         self.preview_scrub = ExportTimelineSlider(); self.preview_scrub.setRange(0, self._duration_ms())
         self.preview_scrub.seek_requested.connect(self._seek_preview)
@@ -1153,6 +1252,10 @@ class StudioExportWorkspace(QWidget):
         set_in, set_out, clear = QPushButton("设置入点  I"), QPushButton("设置出点  O"), QPushButton("清除范围")
         set_in.clicked.connect(self._set_in); set_out.clicked.connect(self._set_out); clear.clicked.connect(self._clear_range)
         actions.addWidget(set_in); actions.addWidget(set_out); actions.addStretch(1); actions.addWidget(clear); layout.addLayout(actions)
+        # The shared project range bar below already offers mark in/out, jump
+        # and clear (I/O shortcuts stay bound); keep one visible range control.
+        for duplicate in (set_in, set_out, clear):
+            duplicate.hide()
         self.range_label = QLabel(); self.range_label.setObjectName("exportRangeLabel")
         self.range_label.setWordWrap(True)
         layout.addWidget(self.range_label)
@@ -1166,12 +1269,12 @@ class StudioExportWorkspace(QWidget):
         cta = QHBoxLayout(); cta.addStretch(1)
         self.queue_button = QPushButton("加入队列")
         self.queue_button.setObjectName("exportQueueButton")
-        self.queue_button.setFixedSize(170, 58)
+        self.queue_button.setFixedSize(170, 50)
         self.queue_button.clicked.connect(self._enqueue)
         cta.addWidget(self.queue_button)
         self.export_button = QPushButton("开始导出")
         self.export_button.setObjectName("exportStartButton")
-        self.export_button.setFixedSize(220, 58)
+        self.export_button.setFixedSize(220, 50)
         self.export_button.setProperty("studioPrimary", True)
         button_role(self.export_button, "primary", size="large")
         self.export_button.clicked.connect(self._start)

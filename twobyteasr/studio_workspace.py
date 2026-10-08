@@ -152,10 +152,11 @@ class StudioWorkspaceBuilder:
         back = page._tool_button("fa5s.arrow-left", "返回上一层", page._request_back)
         page.studio_back_button = back
         bar.addWidget(back)
-        page.filename = QLabel("兔白字幕")
+        from .elided_label import ElidedLabel
+        page.filename = ElidedLabel("兔白字幕", minimum=120)
         page.filename.setObjectName("studioFilename")
-        page.filename.setMinimumWidth(170)
-        page.filename.setMaximumWidth(240)
+        page.filename.setMinimumWidth(120)
+        page.filename.setMaximumWidth(420)
         bar.addWidget(page.filename)
         page.filename.installEventFilter(page)
         from .studio_widgets import StudioStatusLabel

@@ -170,6 +170,30 @@ def inner(output: Path):
                 window_min_hint=[window.minimumSizeHint().width(), window.minimumSizeHint().height()],
                 page=type(page).__name__, page_min_hint=[page.minimumSizeHint().width(), page.minimumSizeHint().height()],
                 drivers=min_heights(page)))
+            export = getattr(getattr(window, 'studio_page', None), 'export_workspace', None)
+            if export is not None and export.isVisible():
+                def box(widget):
+                    top_left = widget.mapTo(window, widget.rect().topLeft())
+                    return [top_left.x(), top_left.y(), widget.width(), widget.height(), widget.isVisible()]
+                result['geometry'][-1]['export'] = {name: box(widget) for name, widget in (
+                    ('workspace', export), ('pages', export.pages), ('setup', export.setup_page),
+                    ('splitter', export.splitter), ('footer', export.queue_button.parentWidget()))}
+                export.grab().save(str(output / 'shots' / f'{name}-qtgrab.png'))
+                import ctypes
+                from ctypes import wintypes as W
+                native = []
+                for item in [export, *export.findChildren(QWidget)]:
+                    if item.testAttribute(Qt.WidgetAttribute.WA_NativeWindow) or item.internalWinId():
+                        rect = W.RECT(); ctypes.windll.user32.GetWindowRect(W.HWND(int(item.winId())), ctypes.byref(rect))
+                        top_left = item.mapTo(window, item.rect().topLeft())
+                        native.append((type(item).__name__, item.objectName(), [top_left.x(), top_left.y(), item.width(), item.height()],
+                                       [rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top], item.isVisible()))
+                win_rect = W.RECT(); ctypes.windll.user32.GetWindowRect(W.HWND(int(window.winId())), ctypes.byref(win_rect))
+                result['geometry'][-1]['native'] = dict(window=[win_rect.left, win_rect.top], widgets=native[:30])
+                result['geometry'][-1]['export']['siblings'] = [
+                    (type(child).__name__, child.objectName(), box(child)) for child in
+                    export.parentWidget().findChildren(QWidget, options=Qt.FindChildOption.FindDirectChildrenOnly)
+                    if child.isVisible()]
             if page is getattr(window, 'settings_scroll', None):
                 content = page.widget()
                 widest = sorted(
@@ -445,6 +469,7 @@ def inner(output: Path):
                 'export': scene_export,
                 'studio-ai': dialog_scene('studio-ai', open_ai_tab),
                 'render': dialog_scene('render', lambda: window.studio_page._open_render_dialog(), 2.5),
+                'render-late': dialog_scene('render-late', lambda: window.studio_page._open_render_dialog(), 7.0),
                 'speakers': dialog_scene('speakers', lambda: window.studio_page._open_speaker_manager()),
                 'find': dialog_scene('find', lambda: window.studio_page._open_find_replace()),
                 'shortcuts': dialog_scene('shortcuts', lambda: window.studio_page._show_shortcut_settings()),
