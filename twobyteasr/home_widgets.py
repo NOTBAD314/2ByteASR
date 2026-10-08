@@ -51,18 +51,20 @@ class QuickPickRow(QWidget):
         self.setVisible(bool(self.chips))
         self._relayout()
 
+    CHIP = 32
+
     def sizeHint(self):
-        return QSize(320, 30)
+        return QSize(320, self.CHIP + 2)
 
     def minimumSizeHint(self):
-        return QSize(0, 30)
+        return QSize(0, self.CHIP + 2)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
         self._relayout()
 
     def _relayout(self) -> None:
-        height = self.height() or 30
+        height = self.height() or self.CHIP + 2
         caption = self.caption.sizeHint()
         self.caption.setGeometry(0, (height - caption.height()) // 2, caption.width(), caption.height())
         x = caption.width() + 10
@@ -73,6 +75,6 @@ class QuickPickRow(QWidget):
             if full:
                 chip.hide()
                 continue
-            chip.setGeometry(x, (height - 28) // 2, size.width(), 28)
+            chip.setGeometry(x, (height - self.CHIP) // 2, size.width(), self.CHIP)
             chip.show()
             x += size.width() + self.GAP

@@ -3926,8 +3926,10 @@ class MainWindow(QWidget):
             and self.settings_page_widget.isAncestorOf(self.ai_panel)
         ):
             return
-        self.settings_scroll.ensureWidgetVisible(self.ai_panel.header, 24, 24)
-        panel_top = self.ai_panel.mapTo(self.settings_page_widget, QPoint(0, 0)).y()
+        # The tile is the visible header of the in-place form.
+        anchor = self.setting_tiles["ai"] if hasattr(self, "setting_tiles") else self.ai_panel
+        self.settings_scroll.ensureWidgetVisible(anchor, 24, 24)
+        panel_top = anchor.mapTo(self.settings_page_widget, QPoint(0, 0)).y()
         scroll_bar = self.settings_scroll.verticalScrollBar()
         scroll_bar.setValue(
             min(scroll_bar.maximum(), max(scroll_bar.minimum(), panel_top - 12))
@@ -4649,6 +4651,7 @@ class MainWindow(QWidget):
         layout.addWidget(note)
         panel.setVisible(True)
         panel.set_expanded(True, animate=False)
+        self.ai_panel_collapse.hide()
         layout.addWidget(panel, 1)
         close = AnimatedButton("完成")
         close.setObjectName("primary")
@@ -4656,9 +4659,7 @@ class MainWindow(QWidget):
         layout.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
         dialog.exec()
         layout.removeWidget(panel)
-        panel.setParent(self.settings_page_widget)
-        insert_at = max(0, self.settings_page_layout.indexOf(self.settings_action_bar))
-        self.settings_page_layout.insertWidget(insert_at, panel)
+        self._dock_ai_panel()
         panel.set_expanded(False, animate=False)
         panel.hide()
         self.setting_tiles["ai"].setChecked(False)
@@ -5056,6 +5057,7 @@ class MainWindow(QWidget):
         entry_layout.addWidget(self.studio_recent_caption)
         self.studio_recent_list = RecentProjectList(studio_entry)
         self.studio_recent_list.open_requested.connect(open_recent)
+        self.studio_recent_list.preview_requested.connect(self._preview_recent_project)
         entry_layout.addWidget(self.studio_recent_list)
         entry_open = AnimatedButton("进入字幕工作台")
         entry_open.setObjectName("studioEntryPrimary")
@@ -5092,32 +5094,36 @@ class MainWindow(QWidget):
         # 2026-10-08: the content name lives once, in the combo; the term
         # switch and its state line live once, in the term panel below.
         content_head = QHBoxLayout()
-        content_head.setSpacing(10)
+        content_head.setSpacing(12)
+        self.content_icon = QLabel()
+        self.content_icon.setObjectName("homeCardIcon")
+        self.content_icon.setFixedSize(40, 40)
+        self.content_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        content_head.addWidget(self.content_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         current_eyebrow = QLabel("内容与术语")
         current_eyebrow.setObjectName("homeSectionTitle")
         content_head.addWidget(current_eyebrow)
         content_head.addStretch(1)
         profile_layout.addLayout(content_head)
-        # Wide right column: content choice on the left, terms on the right.
+        # Two framed panels of equal height: content choice | terms
+        # (glossary correction and the optional web check as parallel rows).
         content_body = QHBoxLayout()
-        content_body.setSpacing(20)
-        content_choice = QVBoxLayout()
-        content_choice.setSpacing(9)
-        content_terms = QVBoxLayout()
-        content_terms.setSpacing(9)
-        content_body.addLayout(content_choice, 1)
-        content_body.addLayout(content_terms, 1)
+        content_body.setSpacing(14)
+        choice_panel = QFrame()
+        choice_panel.setObjectName("homeContentPanel")
+        self.content_choice_panel = choice_panel
+        content_choice = QVBoxLayout(choice_panel)
+        content_choice.setContentsMargins(16, 14, 16, 14)
+        content_choice.setSpacing(10)
+        content_body.addWidget(choice_panel, 1)
         profile_layout.addLayout(content_body)
         self.current_content_title = QLabel("通用内容")
         self.current_content_title.setObjectName("contentHeroTitle")
         self.current_content_title.setParent(content_profile)
         self.current_content_title.hide()
-        # The combo's placeholder already names the field; the label stays
-        # as the accessible name only (2026-10-08).
         name_label = QLabel("游戏 / 内容名称")
         name_label.setObjectName("homeFieldLabel")
-        name_label.setParent(content_profile)
-        name_label.hide()
+        content_choice.addWidget(name_label)
         bind_text(self.content_profile_card, '游戏 / 内容名称', property='accessibleDescription')
         self.game_box = EditableHistoryCombo()
         choices = []
@@ -5141,6 +5147,7 @@ class MainWindow(QWidget):
         content_choice.addWidget(self.content_quick_picks)
         self.game_box.currentTextChanged.connect(self._sync_content_quick_picks)
         self.terms = SwitchControl("术语库校对")
+        self.terms.setObjectName("homeSwitch")
         self._restore_glossary_switch()
         bind_text(self.terms, '使用本批已确认词库进行本地匹配和文字校对；联网核验独立选择', property='toolTip')
         self.game_box.currentTextChanged.connect(self._auto_enable_terms)
@@ -5154,7 +5161,7 @@ class MainWindow(QWidget):
         batch_glossary.setObjectName("homeBatchGlossary")
         self.batch_glossary_card = batch_glossary
         batch_layout = QVBoxLayout(batch_glossary)
-        batch_layout.setContentsMargins(12, 8, 12, 12)
+        batch_layout.setContentsMargins(16, 12, 16, 12)
         batch_layout.setSpacing(6)
         terms_row = QHBoxLayout()
         terms_row.setSpacing(8)
@@ -5188,6 +5195,7 @@ class MainWindow(QWidget):
         self.term_state_label.setContentsMargins(46, 0, 0, 0)
         batch_layout.addWidget(self.term_state_label)
         self.term_search = SwitchControl('联网补充核验（可选）')
+        self.term_search.setObjectName("homeSwitch")
         self.term_search.setChecked(False)
         bind_text(self.term_search, '仅本次任务启用；需可验证的搜索能力。当前文字校对服务保持不变，未配置搜索时不会发送请求。', property='toolTip')
         # 手动添加术语：入口收敛到术语库；首页不再常驻添加框（批准图 #1/#2）。
@@ -5213,13 +5221,22 @@ class MainWindow(QWidget):
         self.glossary_chips_layout.setSpacing(6)
         self.glossary_chips_layout.setContentsMargins(46, 0, 0, 0)
         batch_layout.addLayout(self.glossary_chips_layout)
-        content_terms.addWidget(batch_glossary)
-        # The optional web check sits in the card header beside the library
-        # entry: same subject, no extra row (2026-10-08).
-        content_head.insertWidget(content_head.indexOf(manage), self.term_search)
-        content_head.insertSpacing(content_head.indexOf(manage), 6)
+        terms_rule = QFrame()
+        terms_rule.setObjectName("homePanelRule")
+        terms_rule.setFixedHeight(1)
+        batch_layout.addSpacing(4)
+        batch_layout.addWidget(terms_rule)
+        batch_layout.addSpacing(4)
+        batch_layout.addWidget(self.term_search)
+        self.term_search_note = QLabel("仅本次任务启用；需可验证的搜索能力")
+        self.term_search_note.setObjectName("homeTermState")
+        self.term_search_note.setProperty("tone", "off")
+        self.term_search_note.setWordWrap(True)
+        self.term_search_note.setContentsMargins(46, 0, 0, 0)
+        batch_layout.addWidget(self.term_search_note)
+        batch_layout.addStretch(1)
+        content_body.addWidget(batch_glossary, 1)
         content_choice.addStretch(1)
-        content_terms.addStretch(1)
         # AI segmentation card; filled once the AI tile exists.
         self.home_process_card = QFrame()
         self.home_process_card.setObjectName("homeProcessCard")
@@ -5231,7 +5248,7 @@ class MainWindow(QWidget):
         plan_block.setObjectName("homePlanBlock")
         right = QVBoxLayout(plan_block)
         right.setContentsMargins(0, 0, 0, 0)
-        right.setSpacing(10)
+        right.setSpacing(14)
         recognition_header = QHBoxLayout()
         recognition_header.setSpacing(8)
         recognition_heading = QLabel("识别方案")
@@ -5552,6 +5569,13 @@ class MainWindow(QWidget):
         prompt_row.addStretch(1)
         prompt_row.addWidget(prompt_button)
         prompt_row.addWidget(self.save_ai_button)
+        # In-place expansion (2026-10-08): the form folds back where it opened.
+        self.ai_panel_collapse = AnimatedButton("收起")
+        self.ai_panel_collapse.setObjectName("homeHeaderAction")
+        install_themed_icon(self.ai_panel_collapse, "fa5s.chevron-up", "secondary")
+        self.ai_panel_collapse.clicked.connect(
+            lambda: self.setting_tiles["ai"].setChecked(False) if hasattr(self, "setting_tiles") else None)
+        prompt_row.addWidget(self.ai_panel_collapse)
         self.ai_panel.content_layout.addLayout(prompt_row)
         self.ai_save_status = QLabel(credential_storage_notice() if session_credentials_enabled() else "供应商、模型、地址和新填写的密钥可在这里单独保存")
         self.ai_save_status.setObjectName("muted")
@@ -5696,7 +5720,11 @@ class MainWindow(QWidget):
         self._build_home_process_card(tiles[0])
         self._refresh_ai_summary()
         for key, panel, _t, _i in self._tile_panels:
-            layout.addWidget(panel)
+            if key == "ai":
+                self._dock_ai_panel()
+                panel.toggled.connect(self._sync_ai_card)
+            else:
+                layout.addWidget(panel)
             panel.toggled.connect(
                 lambda checked, key=key: self.setting_tiles[key].setChecked(checked)
             )
@@ -5756,9 +5784,76 @@ class MainWindow(QWidget):
             key = (entries, current_language())
             if key != getattr(self, "_studio_recent_key", None):
                 self._studio_recent_key = key
+                self._studio_recent_entries = entries
                 hero.set_entry(entries[0] if entries else None)
-                self.studio_recent_list.set_entries(entries[1:])
-                self.studio_recent_caption.setVisible(len(entries) > 1)
+                # The list starts with the current project (the cover) and
+                # highlights it; hovering another row previews it.
+                self.studio_recent_list.set_entries(entries)
+                self.studio_recent_caption.setVisible(bool(entries))
+
+    def _refresh_readiness_bar(self, plan_items) -> None:
+        """Missing items as buttons that open their fix, and the reason the
+        start button is disabled (2026-10-08). Start stays media-gated."""
+        layout = getattr(self, "readiness_chips_layout", None)
+        if layout is None:
+            return
+        from .ui_recognition import _ROLE_LABELS
+        language = getattr(self, "_ui_language", current_language())
+        self._last_plan_items = list(plan_items)
+        # Narrow windows name the role only; the tooltip keeps the detail.
+        compact = self.width() < 1600
+        while layout.count():
+            item = layout.takeAt(0)
+            if item.widget() is not None:
+                item.widget().deleteLater()
+        media_missing = not getattr(self, "media_paths", None)
+        items = []
+        for role, status in plan_items:
+            action = "安装模型" if status == "需要下载" else "配置 API"
+            items.append(("plan", f"{translate(_ROLE_LABELS.get(role, role), language)} · {translate(status, language)}",
+                          lambda _=False, r=role, a=action: self._recognition_recovery(r, a)))
+        for kind, text, handler in items:
+            chip = QPushButton(text.split(" · ")[0] if compact else text)
+            chip.setToolTip(text)
+            chip.setMinimumWidth(chip.sizeHint().width())
+            chip.setObjectName("readinessChip")
+            chip.setProperty("kind", kind)
+            chip.setProperty("flexibleWidth", True)
+            chip.setCursor(Qt.CursorShape.PointingHandCursor)
+            install_themed_icon(chip, "fa5s.exclamation-circle", "warning")
+            chip.clicked.connect(handler)
+            layout.addWidget(chip)
+        if media_missing:
+            bind_text(self.start_hint, '先选择素材才能开始')
+            install_themed_icon(self.start_hint, "fa5s.file-import", "accent")
+            self._start_hint_action = self._choose_media
+        elif plan_items:
+            bind_text(self.start_hint, '识别方案还有 {count} 项待处理', count=len(plan_items))
+            install_themed_icon(self.start_hint, "fa5s.exclamation-circle", "warning")
+            self._start_hint_action = items[0][2]
+        self.start_hint.setProperty("tone", "block" if media_missing else "warn")
+        self.start_hint.setVisible(bool(media_missing or plan_items))
+        self.start_hint.style().unpolish(self.start_hint)
+        self.start_hint.style().polish(self.start_hint)
+
+    def _preview_recent_project(self, index: int) -> None:
+        timer = getattr(self, "_studio_preview_timer", None)
+        if timer is None:
+            timer = self._studio_preview_timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(140)
+            timer.timeout.connect(lambda: self._show_recent_project(0))
+        if index < 0:
+            timer.start()
+            return
+        timer.stop()
+        self._show_recent_project(index)
+
+    def _show_recent_project(self, index: int) -> None:
+        entries = getattr(self, "_studio_recent_entries", [])
+        if 0 <= index < len(entries):
+            self.studio_recent_hero.set_entry(entries[index])
+            self.studio_recent_list.set_current(index)
 
     def _build_home_process_card(self, tile) -> None:
         """AI segmentation tile plus its real switch states, grouped (2026-10-08).
@@ -5768,7 +5863,8 @@ class MainWindow(QWidget):
         layout.addWidget(tile)
         # Grouped facts under the tile: which AI steps run, which text rule
         # applies. Output files stay in 高级设置 (user, 2026-10-08).
-        groups = QHBoxLayout()
+        self.home_fact_row = QWidget()
+        groups = QHBoxLayout(self.home_fact_row)
         groups.setContentsMargins(70, 0, 16, 0)
         groups.setSpacing(8)
         self._home_fact_chips = []
@@ -5792,8 +5888,39 @@ class MainWindow(QWidget):
                 self._home_fact_chips.append((chip, text, control))
                 control.toggled.connect(self._refresh_home_process_facts)
         groups.addStretch(1)
-        layout.addLayout(groups)
+        layout.addWidget(self.home_fact_row)
         self._refresh_home_process_facts()
+
+    def _dock_ai_panel(self) -> None:
+        """The AI settings fold open in place inside the AI card, directly
+        under its tile; the tile and 收起 fold them back (2026-10-08)."""
+        panel = self.ai_panel
+        panel.setParent(self.home_process_card)
+        self.home_process_card.layout().addWidget(panel)
+        panel.header.hide()
+        self.ai_panel_collapse.show()
+
+    def _sync_ai_card(self, expanded: bool) -> None:
+        if hasattr(self, "home_fact_row"):
+            self.home_fact_row.setVisible(not expanded)
+        studio = getattr(self, "studio_entry_card", None)
+        if studio is not None:
+            # The project card follows the collapsed right column; an open AI
+            # form must not stretch its cover into a poster.
+            current = studio.height() if studio.isVisible() and studio.height() > 0 else studio.sizeHint().height()
+            studio.setMaximumHeight(max(studio.minimumSizeHint().height(), current) if expanded else 16777215)
+        tile = getattr(self, "setting_tiles", {}).get("ai")
+        if tile is not None:
+            import qtawesome as qta
+            theme = _active_theme_definition()
+            icon = "fa5s.chevron-up" if expanded else "fa5s.chevron-down"
+            tile.chevron.setText("")
+            tile.chevron.setPixmap(qta.icon(icon, color=theme.text_secondary).pixmap(QSize(14, 14)))
+        card = getattr(self, "home_process_card", None)
+        if card is not None:
+            card.setProperty("expanded", bool(expanded))
+            card.style().unpolish(card)
+            card.style().polish(card)
 
     def _refresh_home_process_facts(self, *_args) -> None:
         chips = getattr(self, "_home_fact_chips", None)
@@ -5848,7 +5975,7 @@ class MainWindow(QWidget):
         layout.setContentsMargins(*((28, 18, 28, 18) if hero else (12, 8, 12, 8)))
         layout.setSpacing(18 if hero else 6)
         if hero:
-            height = 150 if self.height() >= 1150 else 132 if tall else 120
+            height = 130 if self.height() >= 1150 else 124 if tall else 116
             self.media_frame.setMinimumHeight(height)
             self.media_frame.setMaximumHeight(height)
         else:
@@ -5866,10 +5993,16 @@ class MainWindow(QWidget):
             return
         import qtawesome as qta
         theme = _active_theme_definition()
-        icon.setPixmap(qta.icon("fa5s.closed-captioning", color=theme.accent_text).pixmap(QSize(20, 20)))
+        zones = theme.zone_colors
+        icon.setPixmap(qta.icon("fa5s.closed-captioning", color=zones["studio"]).pixmap(QSize(20, 20)))
+        content_icon = getattr(self, "content_icon", None)
+        if content_icon is not None:
+            content_icon.setPixmap(qta.icon("fa5s.tags", color=zones["content"]).pixmap(QSize(18, 18)))
         tile = getattr(self, "setting_tiles", {}).get("ai")
         if tile is not None:
-            tile.icon_label.setPixmap(qta.icon("fa5s.project-diagram", color=theme.accent_text).pixmap(QSize(19, 19)))
+            tile.icon_label.setPixmap(qta.icon("fa5s.project-diagram", color=zones["ai"]).pixmap(QSize(19, 19)))
+        if hasattr(self, "ai_panel") and hasattr(self, "home_fact_row"):
+            self._sync_ai_card(self.ai_panel._expanded)
 
     def _action_bar(self):
         from .design.presentation import button_role
@@ -5883,7 +6016,21 @@ class MainWindow(QWidget):
         self.action_status = QLabel("")
         self.action_status.setObjectName("statusGood")
         bar_layout.addWidget(self.action_status)
+        # 2026-10-08: what is missing, as clickable items that open the fix.
+        self.readiness_chips_layout = QHBoxLayout()
+        self.readiness_chips_layout.setSpacing(6)
+        bar_layout.addSpacing(6)
+        bar_layout.addLayout(self.readiness_chips_layout)
         bar_layout.addStretch(1)
+        # Why start is unavailable, as a link to the fix (start stays disabled).
+        self.start_hint = QPushButton("")
+        self.start_hint.setObjectName("startHint")
+        self.start_hint.setProperty("flexibleWidth", True)
+        self.start_hint.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.start_hint.clicked.connect(lambda: getattr(self, "_start_hint_action", lambda: None)())
+        self.start_hint.hide()
+        bar_layout.addWidget(self.start_hint)
+        bar_layout.addSpacing(10)
         studio_button = AnimatedButton("字幕工作台")
         studio_button.setObjectName("studioFooterButton")
         studio_button.setIcon(_icon("fa5s.closed-captioning"))
@@ -7231,7 +7378,7 @@ class MainWindow(QWidget):
             # range stays inside one profile (compact < 300 <= normal < 365);
             # narrower windows leave room for a wrapped recovery button.
             if tier == 2:
-                low, high = (300, 300) if comfortable else (300, 360)
+                low, high = (306, 306) if comfortable else (306, 360)
             else:
                 low, high = 240, 296
             self.recognition_plan.setMinimumHeight(low)
@@ -7246,6 +7393,8 @@ class MainWindow(QWidget):
             self.recognition_plan.apply_density(comfortable)
         if hasattr(self, "plan_controls"):
             self._place_plan_controls(comfortable)
+        if getattr(self, "_density_comfortable", None) is not comfortable and hasattr(self, "_last_plan_items"):
+            self._refresh_readiness_bar(self._last_plan_items)
         if self._density_comfortable is comfortable:
             return
         self._density_comfortable = comfortable
@@ -8455,6 +8604,7 @@ class MainWindow(QWidget):
         # CTA 状态：识别方案与 N 个词库就绪
         if hasattr(self, "action_status"):
             problems = []
+            plan_items = []
             for role, backend in (
                 ("primary", primary_backend),
                 ("timeline", firered_backend),
@@ -8463,18 +8613,18 @@ class MainWindow(QWidget):
                 _kind, status, _tone = _status(role, backend)
                 if status in {"需要下载", "未配置"}:
                     problems.append(status)
+                    plan_items.append((role, status))
+            self._refresh_readiness_bar(plan_items)
             glossary_count = len(self._enabled_glossary_ids())
             if problems:
                 self.action_status.setObjectName("statusWarn")
                 pending = ", ".join(translate(item, language) for item in dict.fromkeys(problems))
                 if language == "en":
-                    text = f"⚠ Recognition plan needs attention: {pending}"
+                    text = "⚠ Recognition plan needs attention:"
                 elif language == "ja":
-                    text = "⚠ " + translate("识别方案待处理：", language) + "・".join(
-                        translate(item, language) for item in dict.fromkeys(problems)
-                    )
+                    text = "⚠ " + translate("识别方案待处理：", language)
                 else:
-                    text = f"⚠ 识别方案待处理：{'、'.join(dict.fromkeys(problems))}"
+                    text = "⚠ 识别方案待处理："
                 self.action_status.setText(text)
             else:
                 self.action_status.setObjectName("statusGood")

@@ -169,14 +169,15 @@ class RecentProjectHero(_HoverButton):
             p.drawImage(QRectF(rect.center().x() - w / 2, rect.center().y() - h / 2, w, h), image)
         else:
             fill = QLinearGradient(rect.topLeft(), rect.bottomRight())
-            fill.setColorAt(0, QColor(blend_hex(theme.surface, theme.accent, 0.24)))
-            fill.setColorAt(1, QColor(blend_hex(theme.surface, theme.accent, 0.08)))
+            zone = theme.zone_colors["studio"]
+            fill.setColorAt(0, QColor(blend_hex(theme.surface, zone, 0.26)))
+            fill.setColorAt(1, QColor(blend_hex(theme.surface, zone, 0.08)))
             p.fillRect(rect, fill)
             import qtawesome as qta
             glyph = 40
             p.setOpacity(0.55)
             p.drawPixmap(int(rect.center().x() - glyph / 2), int(rect.center().y() - glyph / 2 - 24),
-                         qta.icon("fa5s.closed-captioning", color=theme.accent_text).pixmap(glyph, glyph))
+                         qta.icon("fa5s.closed-captioning", color=zone).pixmap(glyph, glyph))
             p.setOpacity(1)
         if self.entry:
             # Soft scrim: clear at the top, dark under the text in every theme.
@@ -230,12 +231,16 @@ class RecentProjectHero(_HoverButton):
 
 
 class RecentProjectRow(_HoverButton):
-    """One quiet line: project name and a little info."""
+    """One recent project line: clear name, quieter count and time. The
+    current row (the one the cover shows) carries the Studio zone accent."""
+
+    hovered = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("homeRecentRow")
         self.entry = {}
+        self.current = False
 
     def set_entry(self, entry):
         self.entry = dict(entry)
@@ -243,46 +248,68 @@ class RecentProjectRow(_HoverButton):
         self.setToolTip(self.entry.get("path", ""))
         self.update()
 
+    def set_current(self, current):
+        if bool(current) != self.current:
+            self.current = bool(current)
+            self.update()
+
+    def enterEvent(self, event):
+        super().enterEvent(event)
+        self.hovered.emit(True)
+
+    def leaveEvent(self, event):
+        super().leaveEvent(event)
+        self.hovered.emit(False)
+
     def paintEvent(self, _event):
+        from .ui_theme import blend_hex
         theme = theme_definition(theme_key())
+        zone = theme.zone_colors["studio"]
         p = QPainter(self)
         p.setRenderHint(QPainter.RenderHint.Antialiasing)
         rect = QRectF(self.rect()).adjusted(0, 2, 0, -2)
-        if self._hovered or self.hasFocus():
-            p.setPen(QPen(QColor(theme.focus), 1) if self.hasFocus() else Qt.PenStyle.NoPen)
-            p.setBrush(QColor(theme.selected))
-            p.drawRoundedRect(rect, 8, 8)
-        p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor(theme.border_strong))
-        p.drawEllipse(QRectF(rect.x() + 10, rect.center().y() - 3, 6, 6))
+        if self.current or self._hovered or self.hasFocus():
+            fill = blend_hex(theme.surface, zone, 0.2 if self._hovered else 0.13)
+            edge = theme.focus if self.hasFocus() else blend_hex(theme.surface, zone, 0.55 if self._hovered else 0.3)
+            p.setPen(QPen(QColor(edge), 1))
+            p.setBrush(QColor(fill))
+            p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 9, 9)
+        if self.current:
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(zone))
+            p.drawRoundedRect(QRectF(rect.x() + 6, rect.y() + 9, 3, rect.height() - 18), 1.5, 1.5)
         font = QFont(self.font())
         font.setPixelSize(12)
         font.setWeight(QFont.Weight.Normal)
         meta = _entry_meta(self.entry)
-        meta_width = min(QFontMetrics(font).horizontalAdvance(meta) + 4, int(rect.width() * 0.45))
+        meta_width = min(QFontMetrics(font).horizontalAdvance(meta) + 4, int(rect.width() * 0.42))
         p.setFont(font)
-        p.setPen(QColor(theme.text_muted))
-        p.drawText(QRectF(rect.right() - 10 - meta_width, rect.y(), meta_width, rect.height()),
+        muted = QColor(theme.text_muted)
+        muted.setAlpha(200)
+        p.setPen(muted)
+        p.drawText(QRectF(rect.right() - 14 - meta_width, rect.y(), meta_width, rect.height()),
                    Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(font).elidedText(meta, Qt.TextElideMode.ElideRight, meta_width))
-        font.setPixelSize(14)
-        font.setWeight(QFont.Weight.Medium)
-        name_width = int(rect.width() - 36 - meta_width - 16)
+        font.setPixelSize(15)
+        font.setWeight(QFont.Weight.DemiBold if self.current else QFont.Weight.Medium)
+        name_width = int(rect.width() - 22 - meta_width - 24)
         p.setFont(font)
         p.setPen(QColor(theme.text))
-        p.drawText(QRectF(rect.x() + 26, rect.y(), name_width, rect.height()),
+        p.drawText(QRectF(rect.x() + 20, rect.y(), name_width, rect.height()),
                    Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
                    QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, name_width))
         p.end()
 
 
 class RecentProjectList(QWidget):
-    """Other recent projects as quiet one-line rows."""
+    """Recent projects as rows; the first is the current one (shown on the
+    cover). Hovering a row previews it on the cover; a click opens it."""
 
     open_requested = Signal(str)
-    ROW = 38
+    preview_requested = Signal(int)
+    ROW = 44
 
-    def __init__(self, parent=None, limit=3):
+    def __init__(self, parent=None, limit=4):
         super().__init__(parent)
         self.limit = limit
         self.rows = []
@@ -299,7 +326,9 @@ class RecentProjectList(QWidget):
         self.entries = list(entries)[:self.limit]
         while len(self.rows) < len(self.entries):
             row = RecentProjectRow(self)
+            index = len(self.rows)
             row.clicked.connect(lambda _=False, r=row: self.open_requested.emit(r.entry.get("path", "")))
+            row.hovered.connect(lambda inside, i=index: self.preview_requested.emit(i if inside else -1))
             self.rows.append(row)
         for index, row in enumerate(self.rows):
             if index < len(self.entries):
@@ -308,7 +337,12 @@ class RecentProjectList(QWidget):
                 row.show()
             else:
                 row.hide()
+        self.set_current(0)
         self.updateGeometry()
+
+    def set_current(self, index):
+        for position, row in enumerate(self.rows):
+            row.set_current(position == index)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

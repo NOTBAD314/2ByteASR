@@ -3552,4 +3552,7 @@ STRINGS.update({
     '文字规则': ('Text rules', 'テキスト規則'),
     '设为本批内容': ('Use for this batch', 'このバッチの内容にする'),
     '最近': ('Recent', '最近'),
+    '仅本次任务启用；需可验证的搜索能力': ('This task only; needs a verifiable search capability', '今回のみ有効。検証可能な検索機能が必要です'),
+    '先选择素材才能开始': ('Choose media to start', '素材を選ぶと開始できます'),
+    '识别方案还有 {count} 项待处理': ('{count} plan items need attention', '認識構成に未対応の項目が {count} 件あります'),
 })

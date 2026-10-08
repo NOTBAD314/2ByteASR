@@ -22,7 +22,7 @@ import time
 import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
+SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
           'settings', 'storage', 'design')
 
@@ -122,6 +122,7 @@ def inner(output: Path):
     from twobyteasr.blank_project_audit import install_offline_guards
     install_offline_guards()
     from PySide6.QtCore import QObject, QTimer, Qt
+    from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication, QWidget
     import moss_firered_pipeline
     import subtitle_core
@@ -362,6 +363,18 @@ def inner(output: Path):
         yield 0.3
         shot(f'home-terms_{tag}')
 
+    def scene_home_ai(tag):
+        # AI settings open in place inside their card (a tile click), then fold.
+        window._return_to_settings()
+        tile = window.setting_tiles['ai']
+        if not tile.isChecked():
+            QTest.mouseClick(tile, Qt.MouseButton.LeftButton)
+        yield 1.2
+        shot(f'home-ai-open_{tag}')
+        QTest.mouseClick(window.ai_panel_collapse, Qt.MouseButton.LeftButton)
+        yield 0.8
+        shot(f'home-ai-closed_{tag}')
+
     def scene_progress(tag):
         if not getattr(window, '_tour_progress_ready', False):
             replay_progress()
@@ -528,7 +541,7 @@ def inner(output: Path):
         window._open_model_workshop()
         QTimer.singleShot(400, workshop._show_technical_details)
 
-    handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'progress': scene_progress,
+    handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'home-ai': scene_home_ai, 'progress': scene_progress,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

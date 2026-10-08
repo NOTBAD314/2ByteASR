@@ -220,6 +220,15 @@ class ThemeDefinition:
         return (0.12, 0.18, 0.5) if self.key == "warm" else (0.08, 0.13, 0.32)
 
     @property
+    def zone_colors(self) -> dict[str, str]:
+        """Low-saturation zone hues for the home blocks (user, 2026-10-08):
+        Studio berry pink / purple-red, AI magenta rose-violet, content &
+        terms grey-violet leaning cyan. Light themes use deeper tones."""
+        if self.key == "warm":
+            return {"studio": "#b25a80", "ai": "#9a5aa6", "content": "#557e8e"}
+        return {"studio": "#cc7f9e", "ai": "#b585c4", "content": "#8aa5b8"}
+
+    @property
     def on_vivid(self) -> str:
         """Icon color on a vivid role/status chip."""
         return "#ffffff" if self.key == "warm" else self.app_background
