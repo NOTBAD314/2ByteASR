@@ -105,10 +105,11 @@ class StudioCoverController(QObject):
         job = CoverJob(self)
         def work():
             from .frame_export import save_project_frame
+            from .platform_media import ffmpeg_tool
             with tempfile.TemporaryDirectory(prefix='2byte-cover-frame-') as directory:
                 receipt = save_project_frame(project, graph, milliseconds, directory, '封面底图',
                     subtitles=subtitles, require_video_frame=True,
-                    ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe')
+                    ffmpeg=ffmpeg_tool(root=Path(__file__).resolve().parents[1]))
                 data = Path(receipt['path']).read_bytes()
             document = CoverDocument(width=receipt['width'], height=receipt['height'])
             document.source = dict(project_id=project.project_id, project_path=source_path,

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import threading
+import sys
 import time
 from pathlib import Path
 
@@ -62,8 +63,8 @@ class StudioReadiness(QObject):
         actions = QHBoxLayout()
         actions.addStretch()
         self.retry = QPushButton('重试')
-        self.retry.clicked.connect(lambda: self.begin(self.path, skip_dirty_guard=True))
-        back = QPushButton('返回主页')
+        self.retry.clicked.connect(lambda: self.begin(self.path, skip_dirty_guard=True,expected_result_ref=self.expected_result_ref))
+        back = self.back = QPushButton('返回主页')
         back.clicked.connect(self.cancel)
         actions.addWidget(self.retry)
         actions.addWidget(back)
@@ -104,8 +105,9 @@ class StudioReadiness(QObject):
         text = translate(str(stage), language) if language != "zh" else str(stage)
         self.label.setText(f"{text} · {elapsed:.1f}s")
 
-    def begin(self, path, *, skip_dirty_guard=False):
+    def begin(self, path, *, skip_dirty_guard=False,expected_result_ref=None):
         page = self.page
+        self.expected_result_ref = expected_result_ref
         path = str(Path(path).resolve())
         file_identity = project_file_identity(path)
         if (self.ready and self.path == path and page.project is not None
@@ -133,6 +135,7 @@ class StudioReadiness(QObject):
         self.next_stage = ''
         self.hydrated = False
         self.retry.hide()
+        bind_text(self.back, '返回当前工程' if page.project is not None else '返回工程库')
         self.bar.setValue(0)
         bind_text(self.label, '读取工程')
         from .theme_manager import theme_key, theme_definition
@@ -149,24 +152,16 @@ class StudioReadiness(QObject):
         self.timer.start()
         self.player_ready = bool(page.video.controller is not None and page.video.controller.running)
         if not self.player_ready:
-            from .studio_mpv import MpvController
-            from .studio_project import studio_data_root
-            hwnd = int(page.video.winId())
-            log_path = studio_data_root()/'logs/mpv.log'
-            previous = page.video.controller
-            def player():
-                controller = MpvController()
+            if sys.platform == 'darwin':
+                # QMediaPlayer/QVideoSink and the embedded QWidget belong to
+                # the GUI thread. Only the Windows mpv child starts off-thread.
                 try:
-                    if previous is not None:
-                        previous.close()
-                    log_path.parent.mkdir(parents=True,exist_ok=True)
-                    controller.start(hwnd,log_path=str(log_path))
-                    self.player_loaded.emit(epoch,controller,'')
+                    page.video._ensure_controller_started()
+                    self._player_loaded(epoch, page.video.controller, '')
                 except Exception as exc:
-                    controller.close()
-                    try:self.player_loaded.emit(epoch,None,str(exc))
-                    except RuntimeError:pass
-            threading.Thread(target=player,name='studio-player-start',daemon=True).start()
+                    self._player_loaded(epoch, None, str(exc))
+            else:
+                self._start_mpv_player(epoch)
         def read():
             try:
                 from .studio_project import load_project
@@ -185,6 +180,27 @@ class StudioReadiness(QObject):
             except RuntimeError:
                 pass  # The window may have closed while disk IO was pending.
         threading.Thread(target=read, name='studio-project-read', daemon=True).start()
+
+    def _start_mpv_player(self, epoch):
+        page = self.page
+        from .studio_mpv import MpvController
+        from .studio_project import studio_data_root
+        hwnd = int(page.video.winId())
+        log_path = studio_data_root()/'logs/mpv.log'
+        previous = page.video.controller
+        def player():
+            controller = MpvController()
+            try:
+                if previous is not None:
+                    previous.close()
+                log_path.parent.mkdir(parents=True,exist_ok=True)
+                controller.start(hwnd,log_path=str(log_path))
+                self.player_loaded.emit(epoch,controller,'')
+            except Exception as exc:
+                controller.close()
+                try:self.player_loaded.emit(epoch,None,str(exc))
+                except RuntimeError:pass
+        threading.Thread(target=player,name='studio-player-start',daemon=True).start()
 
     def _player_loaded(self, epoch, controller, error):
         if epoch != self.generation or not self.active:
@@ -208,7 +224,8 @@ class StudioReadiness(QObject):
             return
         self.mark('读取工程')
         self.steps = self.page.project_controller._open_project_steps(
-            self.path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=True, loaded_project=project)
+            self.path, single_shot_fn=QTimer.singleShot, skip_dirty_guard=True, loaded_project=project,
+            expected_result_ref=self.expected_result_ref)
 
     def _tick(self):
         now = time.perf_counter()
@@ -234,7 +251,8 @@ class StudioReadiness(QObject):
                     self.hydrated = True
                     self.page.timeline.setUpdatesEnabled(True)
                     self.page.timeline.update()
-                    if self.page.project is None:
+                    if (self.page.project is None or self.page.project_path is None
+                            or Path(self.page.project_path).resolve() != Path(self.path).resolve()):
                         self.fail('建立时间轴', '工程未能打开')
                         return
                     self.mark('建立时间轴')
@@ -246,10 +264,12 @@ class StudioReadiness(QObject):
             if audio_state.get('state') == 'ENDPOINT_FAILED':
                 self.fail('准备音频', str(audio_state.get('decoder_error') or '音频进程已退出'))
                 return
-            has_media = bool(page.project.media.path)
+            from .media_availability import media_available
+            has_media = bool(page.project.media.path and
+                             media_available(page.project, page.project.media.path))
             if not has_media or page.video._startup_state == 'READY':
                 self.mark('准备播放器')
-            if '准备播放器' in self.completed and page._playback_buffers_ready():
+            if '准备播放器' in self.completed and (not has_media or page._playback_buffers_ready()):
                 self.mark('准备音频')
             # ASS/LIVE initialization is complete only after the initial job
             # and visible renderer have a result, not after their scheduling.
@@ -316,9 +336,21 @@ class StudioReadiness(QObject):
         except Exception:
             pass
         self.overlay.hide()
-        self.page._request_return_home()
+        if self.page.project is not None:
+            self.page._project_view_state = 'open'
+            self.page._sync_navigation_chrome()
+            self.finished.emit()
+        else:
+            self.page.show_project_hub(skip_dirty_guard=True)
 
     def _finish(self):
+        if self.expected_result_ref:
+            from .recognition_result import verify_result_reference
+            try:
+                verify_result_reference(self.expected_result_ref, project=self.page.project,project_path=self.page.project_path)
+            except Exception as exc:
+                self.fail('核对识别结果', str(exc))
+                return
         callback, self.on_ready = self.on_ready, None
         if callback is not None:
             callback()

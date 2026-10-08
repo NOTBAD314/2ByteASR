@@ -42,7 +42,8 @@ class FrameCaptureController(QObject):
         subtitles=str(self.settings.value('frame_export/subtitles','true')).lower() not in {'false','0'}
         extension=str(self.settings.value('frame_export/format','png'))
         name=p.studio_state.get('project_name') or Path(str(getattr(self.page,'project_path','') or p.media.path)).stem
-        ffmpeg=Path(__file__).resolve().parents[1]/'tools/ffmpeg/bin/ffmpeg.exe'
+        from .platform_media import ffmpeg_tool
+        ffmpeg=ffmpeg_tool(root=Path(__file__).resolve().parents[1])
         self.busy=True;bind_text(self.page.save_state, '正在后台保存当前帧…')
         def work():
             try:
