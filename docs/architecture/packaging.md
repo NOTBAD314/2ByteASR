@@ -1,5 +1,9 @@
 # 打包 / 安装 / 运行环境架构
 
+## 2026-10-08 本地交付资料归档
+
+日常 dist、根 launcher、local-visual-refresh-20261007 与 local-model-workshop-daily-20261007 两份直接交付及恢复树保持原路径。其余旧 releases 目录/大文件同盘移入 `archive/local-cleanup-20261008/releases`，逐文件大小/mtime核对；原路径映射和恢复步骤见[归档索引](../../archive/local-cleanup-20261008/README.zh-CN.md)。Git跟踪的README/证据部分留原位置，历史条目中的EXE或source-fixed路径可能已冷存放，应先恢复原目录再执行依赖相对层级的旧恢复脚本。临时原件由SHA去重ZIP+SQLite按原路径恢复，生成的环境/缓存及正式模型的已核对临时副本不重复归档；用户数据、当前运行环境及已归档许可证材料保持。资料恢复机制不是新的发布或用户数据格式协议。
+
 ## 2026-10-07 模型工坊本机日常接入
 
 原根C#launcher和两条StartMenu shortcut不变，日常实际dist/2ByteASR完整树由固定R2提升；原旧树单份同盘移动到releases/local-model-workshop-daily-20261007/previous-daily/2ByteASR，不合并旧DLL/worker/resources、不复制权重/cache。BuildID P9A-R7 2026-10-07 08:16:08 UTC gitb77d1dd+，Source66a4d9…84db/1391，固定source-fixed与17153项manifest配对，BuildTruth1374raw/590compiled/7inputs/8assets errors0。后续README/验收材料在交付外层，固定输入内保留当时状态。恢复脚本默认read-only，显式-Restore且无GUI时两次原生Move-Item，失败还原新程序，不触用户配置或模型。
