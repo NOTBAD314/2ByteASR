@@ -1,5 +1,13 @@
 # 验证方法与测试约定
 
+## 2026-10-08 七项真实编辑反馈
+
+`scripts/verify_studio_seven_issues_headed.py` 在新tmp副本/隔离配置、真实mpv与QTest事件下验证194条恢复来源、Ctrl+A组吸附、Ctrl双边、gap点击/Delete/右键/undo/redo、三态原生恢复，以及0/1/17/23/500/2000ms连续/尺标/回跳。源码、冻结候选、原根入口各53项通过且自然exit0；根入口须经 `verify_desktop_entry_bridge.py` 等待EARLY_INSTANCE_OWNER真实GUI，不以launcher先退出当验收。根27800/GUI173124与实际image SHA已留证。`releases/local-studio-seven-20261008/evidence/`保存结果与操作JSONL。
+
+最终7文件独立offscreen进程91项通过，来源上下文补修23项；P0/owned-audio48项、FLV12项通过。更广23文件的3个multisource失败已在入口基线精确模块复跑同样失败，不冒称全仓库green。生产接缝6秒导出与194条SRT/JSON一致，四PCM窗0ms/>0.9996。原件79项SHA保持、旧程序17415文件逐SHA保持；BuildTruth1121raw/597compiled errors0。
+
+限制：旧23ms状态由日志和原素材坐标显式重建；1ms尺标点击有像素量化；窗口验收使用原生系统消息，未做真实任务栏点击、其他DPI/多屏；三次授权DeepSeek HTTP200仍没有有效新切分，第三次保留响应的本地生产应用回放为partial/原文不变，不能称语义质量通过。人工听审未完成。详细边界及失败原始记录见active计划和交付README。
+
 ## 2026-10-08 剪后FLV同步验证
 
 `tests/test_timeline_flv_content_clock.py` 使用真实非周期音频、两个不同PTS空洞FLV及独立从头解码参考，覆盖剪头/换序/重复/留空/健康FLV/MP4/取消/坏代理；12项通过。连同任务音频、音频图、结果投递、字词、Q/W与撤销、60/59.94fps实码导出等共13组132项，见 `releases/local-edited-flv-sync-20261008/evidence/tests`。
