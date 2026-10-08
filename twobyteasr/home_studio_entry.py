@@ -144,6 +144,13 @@ class RecentProjectHero(_HoverButton):
     def minimumSizeHint(self):
         return QSize(200, 150)
 
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        # The cover follows the window, but never taller than 16:10.
+        cap = max(150, int(self.width() * 0.625))
+        if self.maximumHeight() != cap:
+            self.setMaximumHeight(cap)
+
     def set_entry(self, entry):
         self.entry = dict(entry or {})
         self.setAccessibleName(self.entry.get("name", ""))
@@ -337,7 +344,7 @@ class RecentProjectList(QWidget):
                 row.show()
             else:
                 row.hide()
-        self.set_current(0)
+        self.set_current(-1)
         self.updateGeometry()
 
     def set_current(self, index):

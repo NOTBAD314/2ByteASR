@@ -74,6 +74,19 @@ QFrame#homeProcessCard QFrame#accordion {{ background: transparent; border: 0; }
 QLabel#homeFactChip {{ border-radius: 8px; padding: 4px 10px; font-size: 13px; font-weight: 500; }}
 QLabel#homeFactChip[state="on"] {{ background: {chip['ai']}; color: {t.text}; }}
 QLabel#homeFactChip[state="off"] {{ background: transparent; color: {t.text_muted}; border: 1px solid {edge['ai']}; }}
+QLabel#homeFactChip[state="warn"] {{ background: {t.warning_soft}; color: {t.warning}; }}
+QPushButton#homeAiSettings {{ background: {chip['ai']}; color: {t.text}; border: 1px solid {edge['ai']};
+    border-radius: 10px; min-height: 38px; padding: 0 16px; font-size: 14px; font-weight: 600; }}
+QPushButton#homeAiSettings:hover {{ border-color: {strong['ai']}; background: {blend_hex(t.surface, zones['ai'], chip_amount + 0.1)}; }}
+QDialog#aiSettingsDialog QFrame#aiDialogHeader {{ background: {t.surface}; border: 0; border-bottom: 1px solid {t.border}; }}
+QDialog#aiSettingsDialog QFrame#aiDialogFooter {{ background: {t.surface}; border: 0; border-top: 1px solid {t.border}; }}
+QDialog#aiSettingsDialog QLabel#aiDialogTitle {{ color: {t.text}; font-size: 20px; font-weight: 600; background: transparent; }}
+QDialog#aiSettingsDialog QLabel#aiDialogSubtitle {{ color: {t.text_secondary}; font-size: 13px; background: transparent; }}
+QDialog#aiSettingsDialog QScrollArea#aiDialogScroll, QDialog#aiSettingsDialog QWidget#aiDialogBody {{ background: {t.surface}; border: 0; }}
+QDialog#aiSettingsDialog QFrame#accordion {{ background: transparent; border: 0; }}
+QToolButton#endpointAdvancedToggle {{ background: transparent; border: 0; color: {t.text_secondary};
+    font-size: 13px; font-weight: 600; padding: 6px 0; }}
+QToolButton#endpointAdvancedToggle:hover {{ color: {t.text}; }}
 QFrame#homeFactDivider {{ background: {edge['ai']}; border: 0; }}
 QLabel#homeFactCaption {{ color: {t.text_secondary}; font-size: 13px; font-weight: 600; background: transparent; }}
 QFrame#studioEntryCard QPushButton#studioEntryPrimary {{ background: {chip['studio']}; color: {t.text};

@@ -364,14 +364,19 @@ def inner(output: Path):
         shot(f'home-terms_{tag}')
 
     def scene_home_ai(tag):
-        # AI settings open in place inside their card (a tile click), then fold.
+        # AI settings open in a dialog (the 设置 AI button), then Cancel.
         window._return_to_settings()
-        tile = window.setting_tiles['ai']
-        if not tile.isChecked():
-            QTest.mouseClick(tile, Qt.MouseButton.LeftButton)
-        yield 1.2
+        QTest.mouseClick(window.ai_settings_button, Qt.MouseButton.LeftButton)
+        yield 1.4
         shot(f'home-ai-open_{tag}')
-        QTest.mouseClick(window.ai_panel_collapse, Qt.MouseButton.LeftButton)
+        dialog = getattr(window, '_ai_settings_dialog', None)
+        if dialog is not None:
+            shot(f'home-ai-dialog_{tag}', dialog)
+            editor = window.group_editor if window.group_editor.isVisible() else window.polish_editor
+            editor.advanced_toggle.setChecked(True)
+            yield 0.6
+            shot(f'home-ai-dialog-advanced_{tag}', dialog)
+            dialog.reject()
         yield 0.8
         shot(f'home-ai-closed_{tag}')
 

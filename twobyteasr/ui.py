@@ -1433,10 +1433,17 @@ class EndpointEditor(QFrame):
         form.addRow(self.custom_name_label, self.custom_name)
         self.provider_label = QLabel("服务商预设")
         self.base_url_label = QLabel("Base URL")
-        form.addRow(self.base_url_label, self.base_url)
-        form.addRow("", self.endpoint_hint)
         self.protocol_label = QLabel("协议 / Protocol")
-        form.addRow(self.protocol_label, self.protocol)
+        # Rarely changed connection details live in the advanced group below
+        # (2026-10-08); the key stays in the main form.
+        self.api_advanced = QWidget()
+        advanced_form = QFormLayout(self.api_advanced)
+        advanced_form.setContentsMargins(0, 0, 0, 0)
+        advanced_form.setHorizontalSpacing(12)
+        advanced_form.setVerticalSpacing(8)
+        advanced_form.addRow(self.base_url_label, self.base_url)
+        advanced_form.addRow("", self.endpoint_hint)
+        advanced_form.addRow(self.protocol_label, self.protocol)
         self.key_label = QLabel("API 密钥")
         self.key_row_host = QWidget()
         self.key_row_host.setLayout(key_row)
@@ -1545,9 +1552,30 @@ class EndpointEditor(QFrame):
         self.model_warning.hide()
         model_form.addRow(self.model_warning)
         layout.addLayout(model_form)
-        layout.addWidget(section_label("Capabilities"))
-        layout.addWidget(self.capabilities_host)
-        layout.addWidget(self.json_capability_status)
+        self.advanced_toggle = QToolButton()
+        self.advanced_toggle.setObjectName("endpointAdvancedToggle")
+        self.advanced_toggle.setCheckable(True)
+        self.advanced_toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        self.advanced_toggle.setArrowType(Qt.ArrowType.RightArrow)
+        bind_text(self.advanced_toggle, '进阶设置：Base URL、协议与输出能力')
+        self.advanced_box = QWidget()
+        advanced_layout = QVBoxLayout(self.advanced_box)
+        advanced_layout.setContentsMargins(0, 4, 0, 0)
+        advanced_layout.setSpacing(8)
+        advanced_layout.addWidget(self.api_advanced)
+        advanced_layout.addWidget(section_label("Capabilities"))
+        advanced_layout.addWidget(self.capabilities_host)
+        advanced_layout.addWidget(self.json_capability_status)
+        self.advanced_box.hide()
+
+        def show_advanced(checked):
+            self.advanced_toggle.setArrowType(Qt.ArrowType.DownArrow if checked else Qt.ArrowType.RightArrow)
+            self.advanced_box.setVisible(checked)
+
+        self.advanced_toggle.toggled.connect(show_advanced)
+        layout.addWidget(self.advanced_toggle)
+        layout.addWidget(self.advanced_box)
+        self.last_connection_ok = None
 
         restored_service = active["service"] if active["service"] in AI_SERVICE_SPECS else self._service_for_settings(current_transport, str(current_provider), self.base_url.text())
         self.service.setCurrentIndex(max(0, self.service.findData(restored_service)))
@@ -1653,8 +1681,18 @@ class EndpointEditor(QFrame):
         is_api = transport == AITransport.OPENAI_COMPATIBLE.value
         self.settings_stack.setCurrentWidget(self.api_page if is_api else self.cli_page)
         self.settings_stack.setMaximumHeight(16777215)
+        # A hidden page must not reserve height (QStackedLayout skips Ignored).
+        for page in (self.api_page, self.cli_page):
+            visible = page is self.settings_stack.currentWidget()
+            page.setSizePolicy(QSizePolicy.Policy.Preferred,
+                               QSizePolicy.Policy.Preferred if visible else QSizePolicy.Policy.Ignored)
+        self.settings_stack.updateGeometry()
         self.custom_name.setVisible(service_id == "custom")
         self.custom_name_label.setVisible(service_id == "custom")
+        self.api_advanced.setVisible(is_api)
+        if service_id == "custom" and hasattr(self, "advanced_toggle"):
+            # A custom service needs its Base URL: open the advanced group.
+            self.advanced_toggle.setChecked(True)
         if not initial:
             # 原子切换：Base URL / 模型 / 协议必须一次性按新 Provider 的
             # profile 加载。期间屏蔽这些控件自身的信号，避免旧字段的部分
@@ -2236,6 +2274,7 @@ class EndpointEditor(QFrame):
             bind_text(self.status, '模型响应较慢，仍在等待… {elapsed} 秒 · 可取消', elapsed=elapsed)
 
     def _invalidate_endpoint_tasks(self) -> None:
+        self.last_connection_ok = None
         self._endpoint_epoch = getattr(self, '_endpoint_epoch', 0) + 1
         for name in ('_tester', '_login_worker', '_update_worker'):
             worker = getattr(self, name, None)
@@ -2265,6 +2304,7 @@ class EndpointEditor(QFrame):
         return deliver
 
     def _connection_finished(self, ok: bool, message: str):
+        self.last_connection_ok = bool(ok)
         self.test_button.setEnabled(True)
         bind_text(self.test_button, '测试连接')
         if self.values()['transport'] != AITransport.OPENAI_COMPATIBLE.value:
@@ -3906,6 +3946,9 @@ class MainWindow(QWidget):
         return area
 
     def _schedule_ai_panel_visibility(self, expanded: bool):
+        if not (hasattr(self, "settings_page_widget") and self.settings_page_widget.isAncestorOf(self.ai_panel)
+                and self.ai_panel.isVisible()):
+            return
         if hasattr(self, "settings_page_layout"):
             self.settings_page_layout.setContentsMargins(0, 0, 0, 40 if expanded else 0)
         if expanded:
@@ -4634,36 +4677,8 @@ class MainWindow(QWidget):
         self._manage_terms()
 
     def _open_ai_from_workshop(self):
-        """Open the exact same AI configuration component used on the home page."""
-        panel = self.ai_panel
-        dialog = SpringDialog(self)
-        bind_text(dialog, 'AI 模型 / 智能断句', property='windowTitle')
-        dialog.setWindowIcon(_app_icon())
-        dialog.resize(980, 660)
-        layout = QVBoxLayout(dialog)
-        layout.setContentsMargins(18, 16, 18, 16)
-        layout.setSpacing(10)
-        heading = QLabel("AI 模型 / 智能断句")
-        heading.setObjectName("termLibraryTitle")
-        layout.addWidget(heading)
-        note = QLabel("与字幕识别主页共用同一套供应商、模型、Base URL、密钥和开关配置。")
-        note.setObjectName("muted")
-        layout.addWidget(note)
-        panel.setVisible(True)
-        panel.set_expanded(True, animate=False)
-        self.ai_panel_collapse.hide()
-        layout.addWidget(panel, 1)
-        close = AnimatedButton("完成")
-        close.setObjectName("primary")
-        close.clicked.connect(dialog.accept)
-        layout.addWidget(close, 0, Qt.AlignmentFlag.AlignRight)
-        dialog.exec()
-        layout.removeWidget(panel)
-        self._dock_ai_panel()
-        panel.set_expanded(False, animate=False)
-        panel.hide()
-        self.setting_tiles["ai"].setChecked(False)
-        self.workshop_page.restore_active_navigation()
+        """Open the exact same AI settings dialog used on the home page."""
+        self._open_ai_settings_dialog(on_finished=self.workshop_page.restore_active_navigation)
 
     def _open_task_settings_from_workshop(self):
         self._open_application_settings(initial_section="高级设置")
@@ -5055,10 +5070,12 @@ class MainWindow(QWidget):
         self.studio_recent_caption = QLabel("最近工程")
         self.studio_recent_caption.setObjectName("homeFactCaption")
         entry_layout.addWidget(self.studio_recent_caption)
-        self.studio_recent_list = RecentProjectList(studio_entry)
+        self.studio_recent_list = RecentProjectList(studio_entry, limit=2)
         self.studio_recent_list.open_requested.connect(open_recent)
         self.studio_recent_list.preview_requested.connect(self._preview_recent_project)
         entry_layout.addWidget(self.studio_recent_list)
+        # The cover caps at 16:10; any spare height stays above the button.
+        entry_layout.addStretch(0)
         entry_open = AnimatedButton("进入字幕工作台")
         entry_open.setObjectName("studioEntryPrimary")
         install_themed_icon(entry_open, "fa5s.closed-captioning")
@@ -5109,11 +5126,12 @@ class MainWindow(QWidget):
         # (glossary correction and the optional web check as parallel rows).
         content_body = QHBoxLayout()
         content_body.setSpacing(14)
-        choice_panel = QFrame()
-        choice_panel.setObjectName("homeContentPanel")
+        # Left: name, input and recent chips without an extra frame.
+        choice_panel = QWidget()
+        choice_panel.setObjectName("homeContentPlain")
         self.content_choice_panel = choice_panel
         content_choice = QVBoxLayout(choice_panel)
-        content_choice.setContentsMargins(16, 14, 16, 14)
+        content_choice.setContentsMargins(2, 4, 4, 4)
         content_choice.setSpacing(10)
         content_body.addWidget(choice_panel, 1)
         profile_layout.addLayout(content_body)
@@ -5262,7 +5280,6 @@ class MainWindow(QWidget):
             self._open_task_settings_from_workshop
         )
         recognition_header.addWidget(self.home_task_settings_button)
-        right.addLayout(recognition_header)
         recognition_note = QLabel("三个角色协作，可点击任一模型卡进行更换")
         recognition_note.setObjectName("pageSubtitle")
         recognition_note.hide()
@@ -5315,11 +5332,11 @@ class MainWindow(QWidget):
         self.plan_controls = QWidget()
         self.plan_controls.setLayout(plan_row)
         self.plan_header_layout = recognition_header
-        self.plan_controls_line = QHBoxLayout()
-        self.plan_controls_line.setContentsMargins(0, 0, 0, 0)
-        right.addLayout(self.plan_controls_line)
-        self._plan_controls_inline = None
-        self._place_plan_controls(self.width() >= 1600)
+        recognition_header.insertWidget(1, self.plan_controls, 1)
+        # 2026-10-08 (user): the plan toolbar sits on the 本批字幕 heading row
+        # so the three model cards start level with the Studio card.
+        page_heading.addLayout(recognition_header, 3)
+        self.page_subtitle = page_subtitle
         # 识别方案：三张角色模型卡（批准图核心区）
         from twobyteasr.ui_recognition import RecognitionPlanWidget
 
@@ -5569,13 +5586,6 @@ class MainWindow(QWidget):
         prompt_row.addStretch(1)
         prompt_row.addWidget(prompt_button)
         prompt_row.addWidget(self.save_ai_button)
-        # In-place expansion (2026-10-08): the form folds back where it opened.
-        self.ai_panel_collapse = AnimatedButton("收起")
-        self.ai_panel_collapse.setObjectName("homeHeaderAction")
-        install_themed_icon(self.ai_panel_collapse, "fa5s.chevron-up", "secondary")
-        self.ai_panel_collapse.clicked.connect(
-            lambda: self.setting_tiles["ai"].setChecked(False) if hasattr(self, "setting_tiles") else None)
-        prompt_row.addWidget(self.ai_panel_collapse)
         self.ai_panel.content_layout.addLayout(prompt_row)
         self.ai_save_status = QLabel(credential_storage_notice() if session_credentials_enabled() else "供应商、模型、地址和新填写的密钥可在这里单独保存")
         self.ai_save_status.setObjectName("muted")
@@ -5699,6 +5709,9 @@ class MainWindow(QWidget):
             tile = SettingTile(title, "", icon_name)
             self.setting_tiles[key] = tile
             tiles.append(tile)
+            if key == "ai":
+                # Opens the AI settings dialog (_build_home_process_card).
+                continue
 
             def _toggle(tile=tile, key=key):
                 panels = {k: p for k, p, _t, _i in self._tile_panels}
@@ -5721,10 +5734,10 @@ class MainWindow(QWidget):
         self._refresh_ai_summary()
         for key, panel, _t, _i in self._tile_panels:
             if key == "ai":
-                self._dock_ai_panel()
-                panel.toggled.connect(self._sync_ai_card)
-            else:
-                layout.addWidget(panel)
+                # Lives off-page; the AI settings dialog borrows it.
+                panel.setParent(page)
+                continue
+            layout.addWidget(panel)
             panel.toggled.connect(
                 lambda checked, key=key: self.setting_tiles[key].setChecked(checked)
             )
@@ -5780,16 +5793,16 @@ class MainWindow(QWidget):
             card.set_cover_path(cover_path)
         hero = getattr(self, "studio_recent_hero", None)
         if hero is not None:
-            entries = recent_studio_entries(records, limit=4)
+            entries = recent_studio_entries(records, limit=3)
             key = (entries, current_language())
             if key != getattr(self, "_studio_recent_key", None):
                 self._studio_recent_key = key
                 self._studio_recent_entries = entries
                 hero.set_entry(entries[0] if entries else None)
-                # The list starts with the current project (the cover) and
-                # highlights it; hovering another row previews it.
-                self.studio_recent_list.set_entries(entries)
-                self.studio_recent_caption.setVisible(bool(entries))
+                # The cover is the current project; the list holds the two
+                # other recent ones, and hovering a row previews it.
+                self.studio_recent_list.set_entries(entries[1:])
+                self.studio_recent_caption.setVisible(len(entries) > 1)
 
     def _refresh_readiness_bar(self, plan_items) -> None:
         """Missing items as buttons that open their fix, and the reason the
@@ -5808,6 +5821,8 @@ class MainWindow(QWidget):
                 item.widget().deleteLater()
         media_missing = not getattr(self, "media_paths", None)
         items = []
+        if media_missing:
+            items.append(("media", translate("选择素材", language), self._choose_media))
         for role, status in plan_items:
             action = "安装模型" if status == "需要下载" else "配置 API"
             items.append(("plan", f"{translate(_ROLE_LABELS.get(role, role), language)} · {translate(status, language)}",
@@ -5820,21 +5835,14 @@ class MainWindow(QWidget):
             chip.setProperty("kind", kind)
             chip.setProperty("flexibleWidth", True)
             chip.setCursor(Qt.CursorShape.PointingHandCursor)
-            install_themed_icon(chip, "fa5s.exclamation-circle", "warning")
+            install_themed_icon(chip, "fa5s.file-import" if kind == "media" else "fa5s.exclamation-circle",
+                                "accent" if kind == "media" else "warning")
             chip.clicked.connect(handler)
             layout.addWidget(chip)
-        if media_missing:
-            bind_text(self.start_hint, '先选择素材才能开始')
-            install_themed_icon(self.start_hint, "fa5s.file-import", "accent")
-            self._start_hint_action = self._choose_media
-        elif plan_items:
-            bind_text(self.start_hint, '识别方案还有 {count} 项待处理', count=len(plan_items))
-            install_themed_icon(self.start_hint, "fa5s.exclamation-circle", "warning")
-            self._start_hint_action = items[0][2]
-        self.start_hint.setProperty("tone", "block" if media_missing else "warn")
-        self.start_hint.setVisible(bool(media_missing or plan_items))
-        self.start_hint.style().unpolish(self.start_hint)
-        self.start_hint.style().polish(self.start_hint)
+        # One group of clickable missing items; the button only says why.
+        self.start_hint.hide()
+        reason = translate("先选择素材才能开始", language) if media_missing else ""
+        self.start_button.setToolTip(reason or translate("开始生成字幕 (Ctrl+Enter)", language))
 
     def _preview_recent_project(self, index: int) -> None:
         timer = getattr(self, "_studio_preview_timer", None)
@@ -5847,114 +5855,237 @@ class MainWindow(QWidget):
             timer.start()
             return
         timer.stop()
-        self._show_recent_project(index)
+        self._show_recent_project(index + 1)
 
     def _show_recent_project(self, index: int) -> None:
+        """index 0 is the current project (cover); rows are 1 and 2."""
         entries = getattr(self, "_studio_recent_entries", [])
         if 0 <= index < len(entries):
             self.studio_recent_hero.set_entry(entries[index])
-            self.studio_recent_list.set_current(index)
+            self.studio_recent_list.set_current(index - 1)
 
     def _build_home_process_card(self, tile) -> None:
-        """AI segmentation tile plus its real switch states, grouped (2026-10-08).
-        Read-only facts; the tile opens the real AI settings below."""
+        """AI segmentation summary (2026-10-08): the current service and model,
+        separate saved / key / connection facts, and a 设置 AI button. All
+        settings open in a dialog; nothing expands on the home page."""
         card = self.home_process_card
         layout = card.layout()
+        tile.chevron.hide()
+        self.ai_settings_button = AnimatedButton("设置 AI")
+        self.ai_settings_button.setObjectName("homeAiSettings")
+        install_themed_icon(self.ai_settings_button, "fa5s.sliders-h", "secondary")
+        self.ai_settings_button.clicked.connect(lambda: self._open_ai_settings_dialog())
+        tile.layout().addWidget(self.ai_settings_button, 0, Qt.AlignmentFlag.AlignVCenter)
+        tile.clicked.connect(lambda _checked=False: self._open_ai_settings_dialog())
         layout.addWidget(tile)
-        # Grouped facts under the tile: which AI steps run, which text rule
-        # applies. Output files stay in 高级设置 (user, 2026-10-08).
         self.home_fact_row = QWidget()
-        groups = QHBoxLayout(self.home_fact_row)
-        groups.setContentsMargins(70, 0, 16, 0)
-        groups.setSpacing(8)
-        self._home_fact_chips = []
-        for index, (caption, entries) in enumerate((
-                ("AI 处理", (("字幕校对", self.ai_polish), ("全文断句", self.ai_grouping))),
-                ("文字规则", (("数字规范化", self.prefer_arabic_numbers),)))):
-            if index:
-                divider = QFrame()
-                divider.setObjectName("homeFactDivider")
-                divider.setFixedSize(1, 18)
-                groups.addSpacing(8)
-                groups.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
-                groups.addSpacing(8)
-            label = QLabel(caption)
-            label.setObjectName("homeFactCaption")
-            groups.addWidget(label)
-            for text, control in entries:
-                chip = QLabel()
-                chip.setObjectName("homeFactChip")
-                groups.addWidget(chip)
-                self._home_fact_chips.append((chip, text, control))
-                control.toggled.connect(self._refresh_home_process_facts)
-        groups.addStretch(1)
+        row = QHBoxLayout(self.home_fact_row)
+        row.setContentsMargins(70, 0, 16, 0)
+        row.setSpacing(8)
+        self._ai_state_chips = {}
+        for key in ("saved", "key", "connection"):
+            chip = QLabel()
+            chip.setObjectName("homeFactChip")
+            row.addWidget(chip)
+            self._ai_state_chips[key] = chip
+        row.addStretch(1)
         layout.addWidget(self.home_fact_row)
         self._refresh_home_process_facts()
 
-    def _dock_ai_panel(self) -> None:
-        """The AI settings fold open in place inside the AI card, directly
-        under its tile; the tile and 收起 fold them back (2026-10-08)."""
-        panel = self.ai_panel
-        panel.setParent(self.home_process_card)
-        self.home_process_card.layout().addWidget(panel)
-        panel.header.hide()
-        self.ai_panel_collapse.show()
-
-    def _sync_ai_card(self, expanded: bool) -> None:
-        if hasattr(self, "home_fact_row"):
-            self.home_fact_row.setVisible(not expanded)
-        studio = getattr(self, "studio_entry_card", None)
-        if studio is not None:
-            # The project card follows the collapsed right column; an open AI
-            # form must not stretch its cover into a poster.
-            current = studio.height() if studio.isVisible() and studio.height() > 0 else studio.sizeHint().height()
-            studio.setMaximumHeight(max(studio.minimumSizeHint().height(), current) if expanded else 16777215)
-        tile = getattr(self, "setting_tiles", {}).get("ai")
-        if tile is not None:
-            import qtawesome as qta
-            theme = _active_theme_definition()
-            icon = "fa5s.chevron-up" if expanded else "fa5s.chevron-down"
-            tile.chevron.setText("")
-            tile.chevron.setPixmap(qta.icon(icon, color=theme.text_secondary).pixmap(QSize(14, 14)))
-        card = getattr(self, "home_process_card", None)
-        if card is not None:
-            card.setProperty("expanded", bool(expanded))
-            card.style().unpolish(card)
-            card.style().polish(card)
-
     def _refresh_home_process_facts(self, *_args) -> None:
-        chips = getattr(self, "_home_fact_chips", None)
+        """Saved settings, key and connection are three facts, never one
+        "ready" (user, 2026-10-08)."""
+        chips = getattr(self, "_ai_state_chips", None)
         if not chips:
             return
+        from .llm_config import effective_ai_identity
         language = getattr(self, "_ui_language", current_language())
-        separator = ": " if language == "en" else "："
-        for chip, text, control in chips:
-            enabled = control.isChecked()
-            label = translate(text, language)
-            chip.setText(label + separator + translate("开启" if enabled else "已关闭", language))
-            chip.setProperty("state", "on" if enabled else "off")
+
+        def show(name, text, state):
+            chip = chips[name]
+            chip.setVisible(bool(text))
+            chip.setText(translate(text, language) if text else "")
+            chip.setProperty("state", state)
             chip.style().unpolish(chip)
             chip.style().polish(chip)
 
-    def _place_plan_controls(self, inline: bool) -> None:
-        controls = getattr(self, "plan_controls", None)
-        if controls is None or self._plan_controls_inline is inline:
+        saved = self.legacy.RUNTIME_SETTINGS
+        switches = saved.get("switches", {})
+        polish_on = bool(switches.get("enable_ai_polish", True))
+        group_on = bool(switches.get("use_ai_grouping", True))
+        tile = getattr(self, "setting_tiles", {}).get("ai")
+        if not (polish_on or group_on):
+            if tile is not None:
+                tile.set_summary(translate("未启用 AI · 使用本地规则断句", language))
+            show("saved", "AI 已关闭", "off")
+            show("key", "", "off")
+            show("connection", "", "off")
             return
-        self._plan_controls_inline = inline
-        header = self.plan_header_layout
-        header.removeWidget(controls)
-        self.plan_controls_line.removeWidget(controls)
-        # A wrapped form leaves a stretch at index 1 that pins the advanced
-        # button to the right; inline the controls take that place.
-        item = header.itemAt(1)
-        if item is not None and item.spacerItem() is not None:
-            header.takeAt(1)
-        if inline:
-            header.insertWidget(1, controls, 1)
+        stage = "polish" if polish_on else "group"
+        try:
+            identity = effective_ai_identity(saved, stage)
+        except (OSError, RuntimeError, TypeError, ValueError, KeyError):
+            identity = {}
+        if tile is not None and identity:
+            tile.set_summary(f"{identity.get('label', '')} · {identity.get('model') or translate('默认模型', language)}")
+        if getattr(self, "_ai_has_draft", False):
+            show("saved", "有未保存的修改", "warn")
         else:
-            header.insertStretch(1, 1)
-            self.plan_controls_line.addWidget(controls, 1)
-        controls.show()
+            show("saved", "设置已保存", "on")
+        if str(identity.get("transport", "")) == AITransport.OPENAI_COMPATIBLE.value:
+            show("key", "密钥已配置" if identity.get("credential_configured") else "未配置密钥",
+                 "on" if identity.get("credential_configured") else "warn")
+        else:
+            show("key", "使用账号登录", "off")
+        editor = self.polish_editor if stage == "polish" else self.group_editor
+        result = getattr(editor, "last_connection_ok", None)
+        if result is None:
+            show("connection", "尚未测试连接", "off")
+        else:
+            show("connection", "连接正常" if result else "连接失败", "on" if result else "warn")
+
+    def _ai_settings_snapshot(self) -> dict:
+        names = ("ai_polish", "ai_grouping", "prefer_arabic_numbers", "unified_glm", "share_key")
+        return {"polish": self.polish_editor.values(), "group": self.group_editor.values(),
+                "switches": {name: getattr(self, name).isChecked() for name in names if hasattr(self, name)},
+                "asr_dirty": getattr(self, "_asr_config_dirty", False),
+                "status": (self.ai_save_status.objectName(), self.ai_save_status.text())}
+
+    def _restore_ai_settings(self, snapshot: dict) -> None:
+        """Cancel: put every control back exactly as it was when opened."""
+        from PySide6.QtCore import QSignalBlocker
+        for name, value in snapshot["switches"].items():
+            control = getattr(self, name)
+            blocker = QSignalBlocker(control)
+            control.setChecked(value)
+            del blocker
+        for editor, key in ((self.polish_editor, "polish"), (self.group_editor, "group")):
+            try:
+                editor.restore_profile_values(snapshot[key], self.legacy.RUNTIME_SETTINGS)
+            except (KeyError, ValueError):
+                pass
+        self._apply_unified_glm_mode(self.unified_glm.isChecked())
+        if hasattr(self, "refresh_group"):
+            self.refresh_group.setEnabled(self.ai_grouping.isChecked())
+        self._asr_config_dirty = snapshot["asr_dirty"]
+        name, status = snapshot["status"]
+        self.ai_save_status.setObjectName(name)
+        self.ai_save_status.setText(status)
+        self.ai_save_status.style().unpolish(self.ai_save_status)
+        self.ai_save_status.style().polish(self.ai_save_status)
+
+    def _open_ai_settings_dialog(self, on_finished=None) -> None:
+        """AI segmentation & proofreading settings (2026-10-08): fixed title,
+        close, Cancel and Save; the form scrolls between them. Cancel restores
+        every control; the home page's media, settings and scroll stay put."""
+        tile = getattr(self, "setting_tiles", {}).get("ai")
+        if tile is not None and tile.isChecked():
+            tile.setChecked(False)
+        current = getattr(self, "_ai_settings_dialog", None)
+        if current is not None and current.isVisible():
+            current.raise_()
+            current.activateWindow()
+            return
+        from .design.presentation import button_role
+        panel = self.ai_panel
+        snapshot = self._ai_settings_snapshot()
+        dialog = SpringDialog(self)
+        self._ai_settings_dialog = dialog
+        dialog.setObjectName("aiSettingsDialog")
+        bind_text(dialog, 'AI 智能断句设置', property='windowTitle')
+        dialog.setWindowIcon(_app_icon())
+        dialog.resize(min(1040, max(720, self.width() - 160)), min(800, max(520, self.height() - 120)))
+        outer = QVBoxLayout(dialog)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        header = QFrame(dialog)
+        header.setObjectName("aiDialogHeader")
+        head = QHBoxLayout(header)
+        head.setContentsMargins(24, 18, 16, 14)
+        head.setSpacing(12)
+        titles = QVBoxLayout()
+        titles.setSpacing(2)
+        title = QLabel("AI 智能断句设置")
+        title.setObjectName("aiDialogTitle")
+        subtitle = QLabel("字幕校对、全文断句与数字规范化共用这里的服务、模型与密钥")
+        subtitle.setObjectName("aiDialogSubtitle")
+        titles.addWidget(title)
+        titles.addWidget(subtitle)
+        head.addLayout(titles, 1)
+        close = button_role(QPushButton(""), "ghost")
+        close.setFixedSize(36, 36)
+        install_themed_icon(close, "fa5s.times", "secondary")
+        close.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        bind_text(close, '关闭 AI 设置', property='accessibleName')
+        bind_text(close, '关闭（不保存修改）', property='toolTip')
+        close.clicked.connect(dialog.reject)
+        head.addWidget(close, 0, Qt.AlignmentFlag.AlignTop)
+        outer.addWidget(header)
+        scroll = QScrollArea(dialog)
+        scroll.setObjectName("aiDialogScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        body = QWidget()
+        body.setObjectName("aiDialogBody")
+        body_layout = QVBoxLayout(body)
+        body_layout.setContentsMargins(24, 4, 24, 16)
+        body_layout.setSpacing(0)
+        panel.setParent(body)
+        body_layout.addWidget(panel)
+        body_layout.addStretch(1)
+        panel.header.hide()
+        self.save_ai_button.hide()
+        panel.setVisible(True)
+        panel.set_expanded(True, animate=False)
+        # Inside the scrolling form the panel may grow (advanced groups).
+        panel.content.setMaximumHeight(16777215)
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        footer = QFrame(dialog)
+        footer.setObjectName("aiDialogFooter")
+        foot = QHBoxLayout(footer)
+        foot.setContentsMargins(24, 12, 24, 16)
+        foot.setSpacing(10)
+        foot.addStretch(1)
+        cancel = button_role(QPushButton("取消"), "secondary")
+        cancel.clicked.connect(dialog.reject)
+        save = QPushButton("保存设置")
+        save.setObjectName("primary")
+        button_role(save, "primary")
+        foot.addWidget(cancel)
+        foot.addWidget(save)
+        outer.addWidget(footer)
+        self.ai_dialog_save_button = save
+        saved = [False]
+
+        def save_and_close():
+            if self._save_ai_configuration(show_feedback=True):
+                saved[0] = True
+                dialog.accept()
+
+        save.clicked.connect(save_and_close)
+
+        def finished(_result):
+            if not saved[0]:
+                self._restore_ai_settings(snapshot)
+            panel.set_expanded(False, animate=False)
+            panel.setParent(self.settings_page_widget)
+            panel.hide()
+            self.save_ai_button.show()
+            self._ai_settings_dialog = None
+            self._refresh_ai_summary()
+            if on_finished is not None:
+                on_finished()
+            dialog.deleteLater()
+
+        dialog.finished.connect(finished)
+        dialog.show()
+        # CollapsibleFrame.showEvent re-caps the content height; inside the
+        # scrolling form it must grow freely (advanced groups, two editors).
+        panel.content.setMaximumHeight(16777215)
+        dialog.raise_()
+        dialog.activateWindow()
 
     def _apply_media_mode(self, ready: bool) -> None:
         """Empty: a tall, centred drop zone. Loaded: the compact one-line row."""
@@ -6001,8 +6132,7 @@ class MainWindow(QWidget):
         tile = getattr(self, "setting_tiles", {}).get("ai")
         if tile is not None:
             tile.icon_label.setPixmap(qta.icon("fa5s.project-diagram", color=zones["ai"]).pixmap(QSize(19, 19)))
-        if hasattr(self, "ai_panel") and hasattr(self, "home_fact_row"):
-            self._sync_ai_card(self.ai_panel._expanded)
+
 
     def _action_bar(self):
         from .design.presentation import button_role
@@ -7391,8 +7521,9 @@ class MainWindow(QWidget):
         # lightweight cached path run on every resize.
         if hasattr(self, "recognition_plan"):
             self.recognition_plan.apply_density(comfortable)
-        if hasattr(self, "plan_controls"):
-            self._place_plan_controls(comfortable)
+        if hasattr(self, "page_subtitle"):
+            # Narrow windows give the heading row to the plan toolbar.
+            self.page_subtitle.setVisible(comfortable)
         if getattr(self, "_density_comfortable", None) is not comfortable and hasattr(self, "_last_plan_items"):
             self._refresh_readiness_bar(self._last_plan_items)
         if self._density_comfortable is comfortable:
@@ -8614,17 +8745,19 @@ class MainWindow(QWidget):
                 if status in {"需要下载", "未配置"}:
                     problems.append(status)
                     plan_items.append((role, status))
-            self._refresh_readiness_bar(plan_items)
+            refresh_bar = getattr(self, "_refresh_readiness_bar", None)
+            if callable(refresh_bar):
+                refresh_bar(plan_items)
             glossary_count = len(self._enabled_glossary_ids())
             if problems:
                 self.action_status.setObjectName("statusWarn")
                 pending = ", ".join(translate(item, language) for item in dict.fromkeys(problems))
                 if language == "en":
-                    text = "⚠ Recognition plan needs attention:"
+                    text = "⚠ Before starting:"
                 elif language == "ja":
-                    text = "⚠ " + translate("识别方案待处理：", language)
+                    text = "⚠ " + translate("开始前还需处理：", language)
                 else:
-                    text = "⚠ 识别方案待处理："
+                    text = "⚠ 开始前还需处理："
                 self.action_status.setText(text)
             else:
                 self.action_status.setObjectName("statusGood")
@@ -8634,6 +8767,8 @@ class MainWindow(QWidget):
                     text = "✔ " + translate("识别方案与 {n} 个词库已就绪", language).replace("{n}", str(glossary_count))
                 else:
                     text = f"✔ 识别方案与 {glossary_count} 个词库已就绪"
+                if not getattr(self, "media_paths", None):
+                    text += " · " + translate("开始前还需：", language)
                 self.action_status.setText(text)
             self.action_status.style().unpolish(self.action_status)
             self.action_status.style().polish(self.action_status)
@@ -9476,15 +9611,20 @@ class MainWindow(QWidget):
                 'enable_ai_polish': draft_switches['polish'], 'use_ai_grouping': draft_switches['group']})
             draft_switches['unified'] = preview['unified']
             drafts = {stage: effective_ai_identity(draft_settings, stage) for stage in ('polish', 'group')}
-            if drafts != saved_values or draft_switches != saved_switches:
+            self._ai_has_draft = drafts != saved_values or draft_switches != saved_switches
+            if self._ai_has_draft:
                 summary += ' · ' + translate('未保存草稿', language) + '：' + pair(drafts, draft_switches)
         except (ValueError, KeyError) as exc:
+            self._ai_has_draft = True
             summary += ' · ' + translate('未保存草稿', language) + '：' + translate('配置未通过保存校验', language)
         summary += ' · ' + translate('真实连接需单独测试', language)
         self.ai_panel.set_summary(summary)
         if hasattr(self, "setting_tiles"):
             self.setting_tiles["ai"].set_summary(summary)
-        self._refresh_home_process_facts()
+        # The home card shows the current service/model and separate facts.
+        refresh_card = getattr(self, "_refresh_home_process_facts", None)
+        if callable(refresh_card):
+            refresh_card()
 
     def _mark_ai_configuration_dirty(self, *_args):
         if getattr(self, "_applying_profile", False):
