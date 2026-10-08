@@ -163,6 +163,53 @@ QPushButton#reviewEntryButton {{
 QPushButton#reviewEntryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:pressed {{ background: {theme.accent_pressed}; color: {theme.text_on_accent}; }}
 QPushButton#reviewEntryButton:focus {{ border-color: {theme.focus}; }}
+/* 2026-10-08 timeline command bar: centred transport pill with an accent
+   play button, view tools as one icon family, display switches as chips,
+   range row as outlined segments with icon actions. */
+QWidget#studioTimelineCommandBar QWidget[commandGroup="transport"] {{
+    background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"] {{
+    background: {theme.accent}; color: {theme.text_on_accent}; border: 0; border-radius: 17px;
+    min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; }}
+QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"]:hover {{ background: {theme.accent_hover}; }}
+QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"]:pressed {{ background: {theme.accent_pressed}; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip, QWidget#projectRangeBar QCheckBox#timelineToggleChip {{
+    background: transparent; color: {theme.text_secondary}; border: 1px solid {theme.border};
+    border-radius: 8px; padding: 0 12px; spacing: 0; min-height: 34px; max-height: 34px;
+    font-family: {UI_FONT_STACK}; font-size: {t.label_size}px; font-weight: 500; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip::indicator, QWidget#projectRangeBar QCheckBox#timelineToggleChip::indicator {{
+    width: 0; height: 0; border: 0; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip:hover, QWidget#projectRangeBar QCheckBox#timelineToggleChip:hover {{
+    border-color: {theme.border_strong}; color: {theme.text}; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip:checked, QWidget#projectRangeBar QCheckBox#timelineToggleChip:checked {{
+    background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border_strong}; font-weight: 600; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip:focus, QWidget#projectRangeBar QCheckBox#timelineToggleChip:focus {{
+    border-color: {theme.focus}; }}
+QFrame#rangeSegment {{ background: {theme.input_surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
+QFrame#rangeSegment:hover {{ border-color: {theme.border_strong}; }}
+QFrame#rangeSegment QPushButton#rangeMark {{ background: {theme.surface_elevated}; color: {theme.text}; border: 0;
+    border-right: 1px solid {theme.border}; border-top-left-radius: 7px; border-bottom-left-radius: 7px;
+    border-top-right-radius: 0; border-bottom-right-radius: 0;
+    min-height: 32px; max-height: 32px; padding: 0 12px; font-size: {t.label_size}px; font-weight: 600; }}
+QFrame#rangeSegment QPushButton#rangeMark:hover {{ background: {theme.accent_tint}; color: {theme.accent_text}; }}
+QFrame#rangeSegment QLineEdit#rangeField {{ background: transparent; color: {theme.text}; border: 0; border-radius: 0;
+    min-height: 32px; max-height: 32px; padding: 0 10px; font-family: {MONO_FONT_STACK}; font-size: {t.label_size}px; }}
+QFrame#rangeSegment QPushButton#rangeJump {{ background: transparent; border: 0; border-left: 1px solid {theme.border};
+    border-top-right-radius: 7px; border-bottom-right-radius: 7px; border-top-left-radius: 0; border-bottom-left-radius: 0;
+    min-height: 32px; max-height: 32px; padding: 0; }}
+QFrame#rangeSegment QPushButton#rangeJump:hover {{ background: {theme.selected}; }}
+QLabel#rangeStatus {{ color: {theme.text_muted}; font-size: {t.caption_size}px; font-variant-numeric: tabular-nums; background: transparent; }}
+QWidget#projectRangeBar QPushButton#rangeClear {{ background: transparent; color: {theme.text_secondary};
+    border: 1px solid {theme.border}; border-radius: 8px; min-height: 32px; max-height: 32px; padding: 0 12px; }}
+QWidget#projectRangeBar QPushButton#rangeClear:hover {{ background: {theme.selected}; color: {theme.text}; border-color: {theme.border_strong}; }}
+QWidget#projectRangeBar QToolButton#rangeAction {{ background: {theme.surface_elevated}; color: {theme.text};
+    border: 1px solid {theme.border_strong}; border-radius: 8px; min-height: 32px; max-height: 32px;
+    padding: 0 12px; font-size: {t.label_size}px; font-weight: 500; }}
+QWidget#projectRangeBar QToolButton#rangeAction:hover {{ background: {theme.selected}; border-color: {theme.text_muted}; }}
+QWidget#projectRangeBar QToolButton#rangeAction::menu-button {{ border: 0; border-left: 1px solid {theme.border}; width: 20px; }}
+QWidget#projectRangeBar QToolButton#rangeAction[menuOnly="true"] {{ padding-right: 24px; }}
+QWidget#projectRangeBar QToolButton#rangeAction::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: right center; right: 8px; }}
 /* 2026-10-08 style inspector: flat sections with clear headers, quiet field
    captions, flat property rows (no card-in-card), brand accent only on the
    row being edited and on checked emphasis toggles. */

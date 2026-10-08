@@ -59,7 +59,8 @@ def test_wrapped_actual_toolbar_parent_minimum_and_splitter_resize_roundtrip(tmp
         assert len({row['rect'][1] for row in wide['groups']})<=2
         shell.resize(980,700)
         narrow=inspect('narrow')
-        assert len({row['rect'][1] for row in narrow['groups']})>=3
+        # 2026-10-08: 声音诊断 / AI 断句 left the bar, so 980px wraps once.
+        assert len({row['rect'][1] for row in narrow['groups']})>=2
         assert narrow['bar'][1]>wide['bar'][1]
         assert host.minimumHeight()>wide['host_minimum']
         for theme in ('warm','slate','grape'):

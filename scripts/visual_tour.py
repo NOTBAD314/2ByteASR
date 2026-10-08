@@ -378,6 +378,15 @@ def inner(output: Path):
         return bool(page.project is not None and readiness is not None and readiness.ready
                     and not readiness.active and page._project_view_state == 'open')
 
+    def scene_studio_loading(tag):
+        window._tour_studio_open = True
+        window.open_studio_project(str(project_path))
+        yield 0.35
+        shot(f'studio-loading_{tag}')
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+
     def scene_studio(tag):
         open_studio()
         deadline = time.monotonic() + 45
@@ -462,7 +471,7 @@ def inner(output: Path):
         window._open_model_workshop()
         QTimer.singleShot(400, workshop._show_technical_details)
 
-    handlers = {'home': scene_home, 'home-media': scene_home_media, 'progress': scene_progress,
+    handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'progress': scene_progress,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

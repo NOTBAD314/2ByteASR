@@ -33,6 +33,8 @@ class CommandFlowLayout(QLayout):
         super().__init__(parent)
         self.items = []
         self.stretch_after = {0, 1}
+        # Item index centred on the bar when its row has room (transport).
+        self.center_index = None
         self.setContentsMargins(12, 6, 10, 6)
         self.setSpacing(16)
 
@@ -95,6 +97,11 @@ class CommandFlowLayout(QLayout):
         y = area.y()
         for row_number, row in enumerate(rows):
             height = max(size.height() for _, _, size in row)
+            if self._arrange_centered(row, area, y, height, apply):
+                y += height
+                if row_number < len(rows) - 1:
+                    y += 6
+                continue
             gaps = [index for index, _, _ in row[:-1] if index in self.stretch_after]
             extra = max(0, area.width() - sum(size.width() for _, _, size in row)
                         - self.spacing() * (len(row) - 1))
@@ -111,6 +118,44 @@ class CommandFlowLayout(QLayout):
             if row_number < len(rows) - 1:
                 y += 6
         return y + bottom - rect.y()
+
+
+def _place(item, x, y, height, size, apply):
+    if apply:
+        item.setGeometry(QRect(x, y + (height - size.height()) // 2, size.width(), size.height()))
+
+
+def _centered_row(layout, row, area, y, height, apply):
+    """Left groups packed left, the centre group on the bar's centre line,
+    right groups packed right: balanced weight instead of a drifting middle."""
+    indices = [index for index, _, _ in row]
+    center = layout.center_index
+    if center not in indices or indices[0] == center or indices[-1] == center:
+        return False
+    position = indices.index(center)
+    left, (_, middle, middle_size), right = row[:position], row[position], row[position + 1:]
+    spacing = layout.spacing()
+    left_width = sum(size.width() for _, _, size in left) + spacing * (len(left) - 1)
+    right_width = sum(size.width() for _, _, size in right) + spacing * (len(right) - 1)
+    x = area.x() + (area.width() - middle_size.width()) // 2
+    x = max(x, area.x() + left_width + spacing)
+    x = min(x, area.x() + area.width() - right_width - spacing - middle_size.width())
+    if x < area.x() + left_width + spacing:
+        return False
+    cursor = area.x()
+    for _, item, size in left:
+        _place(item, cursor, y, height, size, apply)
+        cursor += size.width() + spacing
+    _place(middle, x, y, height, middle_size, apply)
+    cursor = area.x() + area.width() - right_width
+    for _, item, size in right:
+        _place(item, cursor, y, height, size, apply)
+        cursor += size.width() + spacing
+    return True
+
+
+CommandFlowLayout._arrange_centered = lambda self, row, area, y, height, apply: _centered_row(
+    self, row, area, y, height, apply)
 
 
 def install_command_groups(page, parent_layout, old_layout, transport_start, view_start,
@@ -155,8 +200,14 @@ def install_command_groups(page, parent_layout, old_layout, transport_start, vie
         group.setObjectName("timelineCommandGroup" + str(index))
         group.setProperty("commandGroup", names[index])
         inner = QHBoxLayout(group)
-        inner.setContentsMargins(0, 0, 0, 0)
+        # Same vertical inset for every group keeps one shared top edge.
+        inner.setContentsMargins(0, 3, 0, 3)
         inner.setSpacing(12 if names[index] == "display" else 6)
+        if names[index] == "transport":
+            # The transport reads as one centred pill (2026-10-08).
+            group.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+            inner.setContentsMargins(10, 3, 10, 3)
+            flow.center_index = index
         widgets = []
         for item in items:
             widget = item.widget()

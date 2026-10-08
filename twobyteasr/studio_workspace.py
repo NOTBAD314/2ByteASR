@@ -802,6 +802,7 @@ class StudioWorkspaceBuilder:
             page.undo_stack, page)
         timeline_layout.addWidget(page.project_range_bar)
         page.auto_stacking_toggle=QCheckBox('新字幕自动避让')
+        page.auto_stacking_toggle.setObjectName('timelineToggleChip')
         page.auto_stacking_toggle.setChecked(True)
         bind_text(page.auto_stacking_toggle, '仅为新生成字幕保存初始避让位置；人工排版后保持位置。右键可按明确范围重新排版，一次撤销。', property='toolTip')
         def toggle_stacking(checked):
@@ -908,6 +909,7 @@ class StudioWorkspaceBuilder:
         transport_start = page._tool_button("fa5s.step-backward", "上一帧 (Left)", lambda: page._frame_step(True))
         timeline_toolbar.addWidget(transport_start)
         page.play_button = page._tool_button("fa5s.play", "播放或暂停 (Space)", page._toggle_playback)
+        page.play_button.setProperty("transportRole", "play")
         timeline_toolbar.addWidget(page.play_button)
         timeline_toolbar.addWidget(page._tool_button("fa5s.step-forward", "下一帧 (Right)", lambda: page._frame_step(False)))
         page.position_label = QLabel("00:00:00.000")
@@ -944,27 +946,26 @@ class StudioWorkspaceBuilder:
         bind_text(page.volume_slider, '播放音量', property='toolTip')
         page.volume_slider.valueChanged.connect(page._set_volume)
         timeline_toolbar.addWidget(page.volume_slider)
-        page.audio_diagnostic_button=QPushButton('声音诊断')
-        page.audio_diagnostic_button.setObjectName('studioButton')
+        page.audio_diagnostic_button=QPushButton('声音诊断', page)
+        page.audio_diagnostic_button.hide()
         bind_text(page.audio_diagnostic_button, '启动最多 120 秒本应用状态诊断；再次点击标记异常，不录音', property='toolTip')
         from .audio_diagnostic_marker import AudioDiagnosticMarker
         page.audio_diagnostic_marker=AudioDiagnosticMarker(page,page.audio_diagnostic_button)
-        timeline_toolbar.addWidget(page.audio_diagnostic_button)
         timeline_toolbar.addStretch(1)
         timeline_toolbar.addWidget(page._toolbar_divider())
         view_start = page._tool_button("fa5s.search-minus", "缩小时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(1.25))
         timeline_toolbar.addWidget(view_start)
         timeline_toolbar.addWidget(page._tool_button("fa5s.search-plus", "放大时间轴 (Ctrl+滚轮)", lambda: page._zoom_timeline(0.8)))
-        fit_button = QPushButton("适应窗口")
-        fit_button.setObjectName("studioButton")
-        bind_text(fit_button, '时间轴适应窗口', property='toolTip')
-        fit_button.clicked.connect(page._fit_timeline)
+        fit_button = page._tool_button("fa5s.compress-arrows-alt", "时间轴适应窗口", page._fit_timeline)
+        page.timeline_fit_button = fit_button
         timeline_toolbar.addWidget(fit_button)
         page.waveform_toggle = QCheckBox("显示波形")
+        page.waveform_toggle.setObjectName("timelineToggleChip")
         page.waveform_toggle.setChecked(True)
         bind_text(page.waveform_toggle, '显示或隐藏紧凑波形轨道', property='toolTip')
         timeline_toolbar.addWidget(page.waveform_toggle)
         page.filmstrip_toggle = QCheckBox('缩略图')
+        page.filmstrip_toggle.setObjectName("timelineToggleChip")
         page.filmstrip_toggle.setChecked(True)
         bind_text(page.filmstrip_toggle, '显示视频缩略图；按视口在后台生成，播放时暂停生成', property='toolTip')
         def toggle_filmstrip(checked):
@@ -976,25 +977,17 @@ class StudioWorkspaceBuilder:
         page.filmstrip_toggle.toggled.connect(toggle_filmstrip)
         timeline_toolbar.addWidget(page.filmstrip_toggle)
         page.follow_playhead_toggle = QCheckBox("跟随播放头")
+        page.follow_playhead_toggle.setObjectName("timelineToggleChip")
         page.follow_playhead_toggle.setChecked(True)
         bind_text(page.follow_playhead_toggle, '开启时连续跟随；关闭时仅越界翻页，播放头左对齐。字幕选择保持不变。', property='toolTip')
         page.follow_playhead_toggle.toggled.connect(page._follow_toggle_changed)
         timeline_toolbar.addWidget(page.follow_playhead_toggle)
         page.snap_toggle = QCheckBox("吸附")
+        page.snap_toggle.setObjectName("timelineToggleChip")
         page.snap_toggle.setChecked(True)
         bind_text(page.snap_toggle, '拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）', property='toolTip')
         page.snap_toggle.toggled.connect(page._toggle_timeline_snap)
         timeline_toolbar.addWidget(page.snap_toggle)
-        refine_button = QPushButton("AI 断句")
-        refine_button.setObjectName("studioButton")
-        bind_text(refine_button, 'LLM 优化断句与句内节奏：拆分长句、给独立语气词加空格（可撤销）', property='toolTip')
-        refine_menu = QMenu(refine_button)
-        act_selected = refine_menu.addAction("选中范围试跑")
-        act_all = refine_menu.addAction("全工程执行")
-        act_selected.triggered.connect(lambda: page.run_sentence_refine(whole_project=False))
-        act_all.triggered.connect(lambda: page.run_sentence_refine(whole_project=True))
-        refine_button.clicked.connect(lambda: refine_menu.exec(refine_button.mapToGlobal(refine_button.rect().bottomLeft())))
-        timeline_toolbar.addWidget(refine_button)
         # Keep the functional command groups stable. Single-cue
         # commands move into a menu without changing their callbacks.
         hidden_timeline=[]
@@ -1016,6 +1009,10 @@ class StudioWorkspaceBuilder:
                 action=cue_menu.addAction(source.icon(),source.toolTip())
                 action.setEnabled(source.isEnabled())
                 action.triggered.connect(lambda _checked=False, button=source:button.click())
+            cue_menu.addSeparator()
+            # AI 断句 moved here from its own bar button (2026-10-08).
+            cue_menu.addAction('AI 断句 · 选中范围试跑', lambda: page.run_sentence_refine(whole_project=False))
+            cue_menu.addAction('AI 断句 · 全工程执行', lambda: page.run_sentence_refine(whole_project=True))
             cue_menu.addSeparator();cue_menu.addAction('所有字幕操作…',page._show_cue_more_menu)
         cue_menu.aboutToShow.connect(update_cue_menu)
         page.cue_more_button.clicked.disconnect()
@@ -1041,8 +1038,7 @@ class StudioWorkspaceBuilder:
         bind_text(page.follow_playhead_toggle, '跟随')
         from .studio_toolbar_layout import install_command_groups
         install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
-                               diagnostics_start=page.audio_diagnostic_button,
-                               toggles_start=page.waveform_toggle,refine_start=refine_button)
+                               toggles_start=page.waveform_toggle)
         page.timeline = WaveformTimeline()
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging
