@@ -47,3 +47,17 @@ def test_recovery_rejects_wrong_task_and_preserves_manual_edit(monkeypatch):
     before=copy.deepcopy(p.cues)
     assert recover_caption_sources(p)==0
     assert p.cues==before and p.studio_state['caption_timeline']['source_recovery']['status']=='unavailable'
+
+
+def test_mixed_local_and_neighbor_context_cannot_be_adopted(monkeypatch):
+    import twobyteasr.asr_source_evidence as evidence
+    from twobyteasr.studio_qc import model_evidence, review_candidates
+    p = result()
+    monkeypatch.setattr(evidence, 'cue_source_hypotheses', lambda *_args, **_kwargs: [
+        dict(model='moss', text='本条纠正', context_only=False),
+        dict(model='moss', text='下一位说话人', context_only=True),
+    ])
+    assert model_evidence(p, p.cues[0])[0].context_only
+    candidates = review_candidates(p, p.cues[0])
+    assert candidates[0].sources == ('Current',) and not candidates[0].context_only
+    assert candidates[1].context_only

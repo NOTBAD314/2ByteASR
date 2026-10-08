@@ -95,6 +95,14 @@ def start(window, output):
             QTest.mouseClick(button,Qt.LeftButton)
             yield .6
         check('review button enters actual review workspace',page._review_mode)
+        from .studio_qc import model_evidence, review_candidates
+        from .studio_cards import ReviewCandidateCard
+        evidence = model_evidence(page.project, cue)
+        cards = page.findChildren(ReviewCandidateCard)
+        check('mixed source context never becomes an adoptable neighbor suffix',
+            all(item.context_only for item in evidence if '我会了' in item.text)
+            and all(not card.isEnabled() for card in cards if card._candidate.context_only),
+            [dict(text=item.text, context_only=item.context_only) for item in evidence])
         capture('current-194-review')
         if button is not None:
             QTest.mouseClick(button,Qt.LeftButton)
