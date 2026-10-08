@@ -35,7 +35,8 @@ def steps(a, window, output, inputs):
     lock = json.loads((get_runtime_paths().install_root/'dependencies.lock.json').read_text('utf-8-sig'))
     a.check('actual frozen install/download inventory excludes retired keys', not retired.intersection(lock['models']))
     a.shot('daily-workshop')
-    a.click(page._cards['moss']); yield .3
+    # The initial detail already shows MOSS. Clicking its selected card is
+    # the production cancel-use action, not a passive detail selection.
     a.check('MOSS detail selection retained', page.detail_model_key == 'moss')
     a.shot('daily-moss-detail')
     a.check('opening workshop does not rewrite model selection', window.legacy.RUNTIME_SETTINGS['models'] == before['models'])

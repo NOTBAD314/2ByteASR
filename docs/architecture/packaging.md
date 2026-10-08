@@ -1,5 +1,10 @@
 # 打包 / 安装 / 运行环境架构
 
+
+## 2026-10-08 当前日常交付移除两家族
+
+原根launcher/shortcut继续指向完整dist，当前固定源f9dc601a…f01a/1125、EXEe4d79e9b…48c3/17405文件，0.5.0 / local-remove-optional-models-20261008 / c4096067 dirty。build_identity、build_release与spec共用精确退役输入排除策略；两家族worker/vendor/requirements/prepare及专属PYZ模块缺席，旧许可证材料保留并加入CURRENT_STATUS。旧Vibe/Diari runtime role退役，模型登记四key删除，直接准备/下载接口拒绝。正式模型、明确QA硬链接与专属env清理，共享Python/cache/其他模型不动。完整程序同盘移动提升，原visual-refresh r6单份恢复树保留，不复制权重，不混旧资源；真实原根main/restart正常退出且配置保持。首R1验证动作错误、最终R2新固定输入与失败留存见[交付](../../releases/local-remove-optional-models-20261008/README.zh-CN.md)。下方历史交付/可选集成状态不代表当前模型可用性。
+
 ## 2026-10-08 本地交付资料归档
 
 日常 dist、根 launcher、local-visual-refresh-20261007 与 local-model-workshop-daily-20261007 两份直接交付及恢复树保持原路径。其余旧 releases 目录/大文件同盘移入 `archive/local-cleanup-20261008/releases`，逐文件大小/mtime核对；原路径映射和恢复步骤见[归档索引](../../archive/local-cleanup-20261008/README.zh-CN.md)。Git跟踪的README/证据部分留原位置，历史条目中的EXE或source-fixed路径可能已冷存放，应先恢复原目录再执行依赖相对层级的旧恢复脚本。临时原件由SHA去重ZIP+SQLite按原路径恢复，生成的环境/缓存及正式模型的已核对临时副本不重复归档；用户数据、当前运行环境及已归档许可证材料保持。资料恢复机制不是新的发布或用户数据格式协议。

@@ -1,5 +1,14 @@
 # 项目当前状态（唯一事实源）
 
+
+## 2026-10-08 DiariZen / VibeVoice 已从当前日常版移除
+
+按最新指令在 visual-refresh r6 最新源码上删 DiariZen v2、VibeVoice-ASR-Streaming 两家族入口、下载/准备与运行实现，未回退旧版。原根 `2ByteASR.exe` / 两shortcut不变，实际 `dist/2ByteASR` 完整更新为0.5.0 / `local-remove-optional-models-20261008` / c4096067 dirty / 2026-10-08T05:19:20Z，固定源f9dc601a…f01a /1125，EXEe4d79e9b…48c3 /17405文件。更新前真实最新r6是源fd90ae22…de958 / EXEb9caf928…50500（下方较早r5条目为历史），一份完整程序同盘备份保留，无权重/cache副本。[交付与恢复](../releases/local-remove-optional-models-20261008/README.zh-CN.md)。
+
+四正式模型（两Vibe、Diari、专用WeSpeaker）42文件/23,309,207,436逻辑bytes及明确QA硬链接、四下载锁桶、两个专有runtime清理，三个活跃就绪回执和两注册项移除；其他模型/共享Python/cache、工程/术语/API配置保护SHA与其他registry entry相同。历史工程来源/时间/身份证据兼容、许可证及封存产物保留，当前退役说明纳入包；不改GPL历史分界、不发布/推送。
+
+正常原根最终main31204、restart41708各24门/自然exit0/provider0，首页/工坊无两模型，原MOSS/FireRed/Qwen组合保持；实际用户profile另正常关闭且保护设置未变。BuildTruth1107raw/586compiled/7inputs/8assets errors0，专属PYZ/worker/vendor不提供。UI42/availability8/MOSS17/原生边界5及下载拒绝门通过；旧默认Qwen名、说话人折叠断言各1失败，未冒称全库绿。首R1验收器误点已选MOSS卡触发正常取消使用，仅隔离配置受影响；失败保留，R2修正动作后实测通过。新的ASR/视频导出/Mac/全矩阵未执行，公开许可未因移除两家族而宣告解决。
+
 **2026-10-08 本地资料清理与归档完成。** 旧 releases 共54项目录/大文件同盘移入 `archive/local-cleanup-20261008/releases`，Git 跟踪的部分 README/证据保持原位置；[归档索引与恢复](../archive/local-cleanup-20261008/README.zh-CN.md)。tmp 保留的356,314文件逐内容去重为40,691份、7个ZIP共7.73GB，全部解压SHA通过，删除前变动门通过及恢复抽测SHA一致；4,178个可重建目录和55份与正式模型匹配的临时副本按清单清理。原archive的16,910份展开文件压缩保全，原五份唯一内容卷/恢复工具保持。共删除99个目标，C盘空闲前后增加约133.13GB（123.99GiB，含硬链接分配及同期后台写入差异）。正在使用的visual-refresh、isolated-tests、studio-workflow三个tmp目录和两份最新日常交付/回退树原位保留；根入口、日常EXE及直接恢复资料SHA保持，用户工程/reports/配置、正式模型、docs/reports/archive和远端发布未改。历史条目中的旧releases大文件路径如已归档，请按索引映射找回；资料整理不增加任何产品功能、许可或声学验收结论。
 
 **2026-10-08 全应用视觉体系精修已接入本机日常入口。** 根入口 `2ByteASR.exe`（launcher SHA 不变）→ `dist/2ByteASR/2ByteASR.exe` 已整目录替换；[本机交付与恢复](../releases/local-visual-refresh-20261007/README.zh-CN.md)。0.5.0/channel `local-visual-refresh-20261007`，git `0a657d3ad2d003862c1c0139900515bdf8b45469`/dirty，构建 `2026-10-08T03:50:14Z`，Source `fa72b10d2391d8f3b26437d28c44140884fccb3114a1dd6808cf754d992daa4d`/1395，EXE `964428e53023852e675e2fcd738b23ce4d7d2c85d4a294f00032f65de8bbf334`（同轮更早的 5205f26f 版同盘移至交付目录 superseded/r4-5205f26f）。原日常（EXE a8c59497…4a43，Build b77d1dd+，17747 文件）同盘移入交付目录 previous-daily，附逐文件 SHA 清单与 `restore-daily.ps1`，未执行恢复。
