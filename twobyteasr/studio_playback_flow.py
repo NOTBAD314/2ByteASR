@@ -107,7 +107,8 @@ class StudioPlaybackFlowMixin:
             # second independent 16 ms timer delayed cue identity one frame.
             and getattr(getattr(clock,'snapshot',lambda:None)(),'source','')!='visual_tick'
         ):
-            self._playhead_ui_pending = (seconds, defer_follow)
+            self._playhead_ui_pending = (seconds, defer_follow, clock.generation,
+                                         getattr(self, '_playback_mode', 'source'))
             timer = self._ensure_playhead_flush_timer()
             if timer is not None and not timer.isActive():
                 timer.start()
@@ -173,8 +174,11 @@ class StudioPlaybackFlowMixin:
         import time as _time
 
         self._playhead_ui_last_ts = _time.monotonic()
-        seconds, defer_follow = pending
+        seconds, defer_follow, generation, mode = pending
         clock=getattr(self.video,'_playback_clock',None)
+        if clock is not None and (generation != clock.generation
+                or mode != getattr(self, '_playback_mode', 'source')):
+            return
         if clock is not None and not self.video._paused and not clock.exact_seek_pending:
             # The GUI can be busy switching a cue. Its queued position is then
             # old, while the independent follower has already extrapolated

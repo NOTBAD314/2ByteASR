@@ -1151,6 +1151,7 @@ class StudioVideoFlowMixin:
                 "track_id": str(audio_layer.get("track_id") or ""),
                 "track_name": str(audio_layer.get("track_name") or "Audio"),
                 "clip_id": str(audio_layer.get("clip_id") or ""),
+                "asset_id": str(audio_layer.get("asset_id") or ""),
                 "source_path": str(audio_layer.get("source_path") or ""),
                 "source_ms": int(audio_layer.get("source_ms") or 0),
                 "source_in_ms": int(audio_layer.get("source_in_ms") or 0),
@@ -1207,6 +1208,7 @@ class StudioVideoFlowMixin:
             "track_id": track_id,
             "track_name": track.name if track is not None else track_id,
             "clip_id": clip.id if clip is not None else "",
+            "asset_id": clip.asset_id if clip is not None else "",
             "source_path": source_path,
             "source_ms": max(0, int(timeline_ms)),
             "source_in_ms": 0,
@@ -1425,6 +1427,9 @@ class StudioVideoFlowMixin:
                 "track_name": track.name,
                 "track_locked": bool(getattr(track, "locked", False)),
                 "clip_id": clip.id,
+                # The playback path may be a continuous proxy, so it cannot
+                # identify the original asset or restore its source duration.
+                "asset_id": clip.asset_id,
                 "source_path": source_path,
                 "source_ms": int(source_ms),
                 "source_in_ms": int(clip.source_in_ms),
@@ -1693,15 +1698,20 @@ class StudioVideoFlowMixin:
                 return None
             if self._active_video_preview_key != "__gap__":
                 self._composition_keep_resynced = False
+                previous_key = self._active_video_preview_key
+                self._playhead_ui_pending = None
                 self._playback_mode = "multitrack"
-                self.video.enter_timeline_gap(timeline_ms, timeline_duration_ms(self.project))
-                if hasattr(self, 'media_availability'):
-                    self.media_availability.show_gap(timeline_ms)
                 self._active_video_preview_key = "__gap__"
                 self._active_video_preview_track_id = ""
                 self._active_video_preview_clip_id = ""
                 self._active_video_preview_source_path = ""
                 self._active_video_preview_volume = None
+                self.video.enter_timeline_gap(timeline_ms, timeline_duration_ms(self.project))
+                self._studio_trace('TIMELINE_GAP_ENTER', project_ms=int(timeline_ms),
+                    previous_key=previous_key, generation=self.video._playback_clock.generation,
+                    paused=self.video._paused, reason='no_active_media_layer')
+                if hasattr(self, 'media_availability'):
+                    self.media_availability.show_gap(timeline_ms)
                 if hasattr(self, "media_pool_panel"):
                     bind_text(self.media_pool_panel.preview_contract, '预览：当前位置没有可用的启用片段')
             return None

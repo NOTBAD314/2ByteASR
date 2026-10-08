@@ -1017,7 +1017,7 @@ class MpvCanvas(QFrame):
         self._sync_timer.start()
         return True
 
-    def suspend_media_async(self) -> bool:
+    def suspend_media_async(self, *, reanchor: bool = True) -> bool:
         """Clear a gap/offline frame through the actor without blocking Qt."""
 
         controller = self.controller
@@ -1032,7 +1032,8 @@ class MpvCanvas(QFrame):
         self._eof_reached = False
         self._timer.stop()
         self._sync_timer.stop()
-        self._set_interpolation_base(self.visual_position(), paused=True)
+        if reanchor:
+            self._set_interpolation_base(self.visual_position(), paused=True)
         self.video_display_size_changed.emit(0, 0)
         return True
 
@@ -1040,17 +1041,25 @@ class MpvCanvas(QFrame):
         """Keep the project clock and caption surface alive without a source."""
         if self._clock_only:
             return
-        paused = self._paused
+        paused = self._paused and not self._buffered_play_pending
         self.clear_caption_boundaries()
-        self.suspend_media_async()
+        # Retire source observations before any Qt signal can reenter the page.
+        # suspend_media_async used to publish the old 3092s source position after
+        # the page had switched to project time, clamping a 458s edit to its tail.
         self._clock_only = True
+        snapshot = self._playback_clock.begin_unattached_position(project_ms, paused=paused)
+        self._buffered_play_pending = False
+        self._buffered_play_timer.stop()
+        self._duration = max(0, duration_ms) / 1000.0
+        self._duration_override = self._duration
+        self._adopt_playback_snapshot(snapshot, emit=False)
+        self.suspend_media_async(reanchor=False)
+        self._media_attached = False
         self._media_path = ''
         self._startup_state = 'READY'
         self._playback_source_dead = False
-        self._duration = max(0, duration_ms) / 1000.0
-        self._duration_override = self._duration
-        snapshot = self._playback_clock.begin_unattached_position(project_ms, paused=paused)
-        self._adopt_playback_snapshot(snapshot)
+        self._eof_reached = False
+        self.position_changed.emit(max(0, project_ms) / 1000.0)
         self._timer.start()
 
     def enter_empty_playback_state(self) -> None:
