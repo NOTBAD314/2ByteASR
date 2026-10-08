@@ -6196,17 +6196,20 @@ class MainWindow(QWidget):
         self.progress_page_root = page
         page.setStyleSheet(progress_page_qss(_active_theme_definition()))
         layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 16, 24, 14)
-        layout.setSpacing(12)
+        layout.setContentsMargins(28, 18, 28, 14)
+        layout.setSpacing(14)
 
-        hero = QFrame()
-        hero.setObjectName("progressHero")
+        # 2026-10-08 (M13, user): no frame around the overview. A frameless
+        # header with the run bar, then an independent phase row; header,
+        # phases and both columns share the page's edges and one spacing.
+        hero = QWidget()
+        hero.setObjectName("progressHeader")
         self.progress_hero = hero
         hero_layout = QVBoxLayout(hero)
-        hero_layout.setContentsMargins(22, 18, 22, 18)
-        hero_layout.setSpacing(14)
+        hero_layout.setContentsMargins(0, 0, 0, 0)
+        hero_layout.setSpacing(12)
         head = QHBoxLayout()
-        head.setSpacing(18)
+        head.setSpacing(28)
         hero_text = QVBoxLayout()
         hero_text.setSpacing(4)
         title = QLabel("2ByteASR 正在制作字幕")
@@ -6219,6 +6222,17 @@ class MainWindow(QWidget):
         # height-for-width and Qt then refuses short windows (M12).
         hero_text.addWidget(self.progress_context)
         head.addLayout(hero_text, 1)
+        steps_box = QVBoxLayout()
+        steps_box.setSpacing(2)
+        steps_caption = QLabel("已完成")
+        steps_caption.setObjectName("progressElapsedCaption")
+        steps_caption.setAlignment(Qt.AlignmentFlag.AlignRight)
+        steps_box.addWidget(steps_caption)
+        self.progress_steps = QLabel("0 / 11 步")
+        self.progress_steps.setObjectName("progressStat")
+        self.progress_steps.setAlignment(Qt.AlignmentFlag.AlignRight)
+        steps_box.addWidget(self.progress_steps)
+        head.addLayout(steps_box)
         elapsed_box = QVBoxLayout()
         elapsed_box.setSpacing(2)
         elapsed_caption = QLabel("已用时")
@@ -6249,6 +6263,7 @@ class MainWindow(QWidget):
         self.progress_bar.setObjectName("progressBar")
         self.progress_bar.setFixedHeight(8)
         hero_layout.addWidget(self.progress_bar)
+        layout.addWidget(hero)
         self._recognition_live_work = {}
         self._phase_degraded = {}
         self._progress_motion = QPropertyAnimation(self.progress_bar, b"value", self)
@@ -6256,7 +6271,7 @@ class MainWindow(QWidget):
         self._progress_motion.setEasingCurve(QEasingCurve.Type.OutCubic)
 
         phase_row = QHBoxLayout()
-        phase_row.setSpacing(10)
+        phase_row.setSpacing(14)
         self.phase_cards = [
             ProgressPhaseCard("fa5s.wave-square", "本地识别", "转写与主播", GREEN, number=1),
             ProgressPhaseCard("fa5s.magic", "字幕校对", "模型安全纠错", AMBER, number=2),
@@ -6265,25 +6280,24 @@ class MainWindow(QWidget):
         ]
         for card in self.phase_cards:
             phase_row.addWidget(card, 1)
-        hero_layout.addLayout(phase_row)
-        layout.addWidget(hero)
+        layout.addLayout(phase_row)
 
         self.progress_splitter = QSplitter(Qt.Orientation.Horizontal)
         self.progress_splitter.setObjectName("progressSplitter")
         self.progress_splitter.setChildrenCollapsible(False)
-        self.progress_splitter.setHandleWidth(12)
+        self.progress_splitter.setHandleWidth(14)
         left_host = QWidget()
         left_host.setObjectName("progressLeftContent")
         left_column = QVBoxLayout(left_host)
         left_column.setContentsMargins(0, 0, 0, 0)
-        left_column.setSpacing(12)
+        left_column.setSpacing(14)
 
         current_card = QFrame()
         current_card.setObjectName("currentStageCard")
         self.current_stage_card = current_card
         current_layout = QVBoxLayout(current_card)
-        current_layout.setContentsMargins(20, 16, 20, 18)
-        current_layout.setSpacing(10)
+        current_layout.setContentsMargins(20, 14, 20, 16)
+        current_layout.setSpacing(8)
         eyebrow_row = QHBoxLayout()
         eyebrow_row.setSpacing(10)
         eyebrow = QLabel("当前步骤")
@@ -6293,6 +6307,10 @@ class MainWindow(QWidget):
         self.stage_step_label.setObjectName("stageStep")
         eyebrow_row.addWidget(self.stage_step_label)
         eyebrow_row.addStretch(1)
+        # Device / service is context, not the headline (M13).
+        self.stage_device_label = QLabel()
+        self.stage_device_label.setObjectName("stageDevice")
+        eyebrow_row.addWidget(self.stage_device_label)
         self.running_indicator = RunningIndicator()
         self.running_indicator.set_status('准备中', 'muted')
         eyebrow_row.addWidget(self.running_indicator)
@@ -6353,7 +6371,9 @@ class MainWindow(QWidget):
         self.event_log.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.event_log.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.event_log.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        feed_layout.addWidget(self.event_log, 3)
+        # The record is the left column's body (M13); the preview below
+        # keeps a few rows only.
+        feed_layout.addWidget(self.event_log, 1)
         # 2026-10-08 (M12): the newest readable text, marked as not yet
         # proofread until a later step says otherwise.
         feed_rule = QFrame()
@@ -6372,7 +6392,7 @@ class MainWindow(QWidget):
         preview_header.addWidget(self.preview_source)
         feed_layout.addLayout(preview_header)
         self.recognition_preview = RecognitionPreview()
-        feed_layout.addWidget(self.recognition_preview, 2)
+        feed_layout.addWidget(self.recognition_preview, 0)
         left_column.addWidget(feed_card, 1)
         # 2026-10-08 (M12): on short windows the left column scrolls instead
         # of forcing the window taller than the screen.
@@ -6484,18 +6504,18 @@ class MainWindow(QWidget):
         if getattr(self, '_progress_compact', None) == compact:
             return
         self._progress_compact = compact
-        root.layout().setContentsMargins(24, 10 if compact else 16, 24, 10 if compact else 14)
-        root.layout().setSpacing(10 if compact else 12)
-        self.progress_hero.layout().setContentsMargins(20, 12 if compact else 18, 20, 12 if compact else 18)
-        self.progress_hero.layout().setSpacing(10 if compact else 14)
+        root.layout().setContentsMargins(28, 10 if compact else 18, 28, 10 if compact else 14)
+        root.layout().setSpacing(10 if compact else 14)
+        self.progress_hero.layout().setSpacing(8 if compact else 12)
         for card in self.phase_cards:
             # Two text lines (16px title + 13px state) need ~60px; compact
             # trims padding, never clips the state line.
             card.setMinimumHeight(62 if compact else 70)
             card.layout().setContentsMargins(52, 8 if compact else 11, 14, 8 if compact else 11)
-        self.current_stage_card.layout().setContentsMargins(20, 12 if compact else 16, 20, 12 if compact else 18)
-        self.current_stage_card.layout().setSpacing(7 if compact else 10)
+        self.current_stage_card.layout().setContentsMargins(20, 10 if compact else 14, 20, 10 if compact else 16)
+        self.current_stage_card.layout().setSpacing(6 if compact else 8)
         self.stage_metrics.set_compact(compact)
+        self.recognition_preview.set_max_rows(1 if compact else 4)
 
     def _progress_settings(self):
         from .theme_manager import SETTINGS_APP, SETTINGS_ORG
@@ -10288,6 +10308,7 @@ class MainWindow(QWidget):
         self._workflow_group = None
         self._current_media_index = 1
         self._current_media_total = max(1, len(getattr(self, 'media_paths', None) or []))
+        self._current_media_name = ''
         button = getattr(self, 'cancel_run_button', None)
         if isinstance(button, QWidget):
             bind_text(button, '安全取消')
@@ -10318,6 +10339,14 @@ class MainWindow(QWidget):
         from .progress_model import clock
         seconds = max(0.0, float(seconds or 0))
         return tr('{seconds:.1f} 秒', seconds=seconds) if seconds < 60 else clock(seconds)
+
+    def _set_stage_device(self, text, tooltip='') -> None:
+        label = getattr(self, 'stage_device_label', None)
+        if label is None:
+            return
+        bind_text(label, text or '')
+        label.setToolTip(str(tooltip or ''))
+        label.setVisible(bool(text))
 
     def _set_stage_note(self, text) -> None:
         note = getattr(self, 'stage_note', None)
@@ -10403,6 +10432,9 @@ class MainWindow(QWidget):
             self._progress_motion.start()
         self.progress_percent.setText(percent_text(fraction))
         done = len(ended)
+        steps = getattr(self, 'progress_steps', None)
+        if steps is not None:
+            bind_text(steps, '{done} / {total} 步', done=done, total=total)
         if terminal:
             if succeeded:
                 bind_text(self.progress_context, '已完成 {done} / {total} 步 · 工程已保存' if fraction >= 1
@@ -10414,9 +10446,12 @@ class MainWindow(QWidget):
         elif cancelling:
             bind_text(self.progress_context, '正在安全取消 · 已等待 {seconds} 秒',
                       seconds=int(max(0, time.perf_counter() - self._cancel_requested_at)))
+        elif getattr(self, '_current_media_name', ''):
+            bind_text(self.progress_context, '素材 {media_index} / {media_total} · {name}',
+                      media_index=media_index, media_total=media_total, name=self._current_media_name)
         else:
-            bind_text(self.progress_context, '素材 {media_index} / {media_total}  ·  共 {total} 步，已完成 {done} 步',
-                      media_index=media_index, media_total=media_total, total=total, done=done)
+            bind_text(self.progress_context, '素材 {media_index} / {media_total}',
+                      media_index=media_index, media_total=media_total)
         title = getattr(self, 'progress_title', None)
         if title is not None:
             bind_text(title, '正在安全取消字幕任务' if cancelling else {
@@ -10429,13 +10464,22 @@ class MainWindow(QWidget):
         item = self._active_stages[focus_id]
         live = getattr(self, '_stage_live', {}).get(focus_id) or {}
         kind, payload = live.get('kind', ''), live.get('payload') or {}
-        now_perf, now = time.perf_counter(), time.monotonic()
+        # One clock for everything shown (M13): "last output" can never be
+        # older than the step or the task itself.
+        now_perf = now = time.perf_counter()
+        started = item.get('started')
+        ceiling = min(value for value in (
+            now - started if started else None,
+            now - self.started_at if getattr(self, 'started_at', 0) else None,
+            float('inf')) if value is not None)
+
+        def since(at):
+            return max(0.0, min(now - at, ceiling))
         moss = kind == 'asr_worker_progress' and payload.get('backend') == 'moss'
         self.running_indicator.set_status('运行中', 'accent')
         bind_text(self.stage_step_label, '第 {step} / {total} 步', step=focus_id, total=total)
         bind_text(self.progress_stage, moss_action(payload.get('phase')) if moss else stage_action(item.get('label')))
         metrics, quiet = [], None
-        started = item.get('started')
         if started:
             metrics.append((tr('已运行'), clock(now_perf - started)))
         if moss:
@@ -10444,7 +10488,7 @@ class MainWindow(QWidget):
             if payload.get('phase') in {'completed', 'needs_review'}:
                 metrics.append((tr('最近输出'), tr('已完成')))
             elif live.get('at'):
-                quiet = max(0.0, now - live['at'])
+                quiet = since(live['at'])
                 metrics.append((tr('最近输出'), tr('{seconds} 秒前', seconds=int(quiet))))
             else:
                 metrics.append((tr('最近输出'), tr('尚无输出')))
@@ -10458,12 +10502,11 @@ class MainWindow(QWidget):
             if payload.get('total'):
                 metrics.append((tr('已完成批次'), f"{payload.get('done', 0)} / {payload['total']}"))
             if live.get('at'):
-                quiet = max(0.0, now - live['at'])
+                quiet = since(live['at'])
                 metrics.append((tr('最近活动'), tr('{seconds} 秒前', seconds=int(quiet))))
-        mode = resource_mode(item.get('resource'))
-        if mode and len(metrics) < 4:
-            metrics.append((tr(mode[0]), tr(mode[1])))
         self.stage_metrics.set_metrics(metrics)
+        mode = resource_mode(item.get('resource'))
+        self._set_stage_device(tr(mode[1]) if mode else '', tr(item.get('resource') or ''))
         others = [stage for stage in sorted(self._active_stages) if stage != focus_id]
         if others:
             parts = []
@@ -10496,6 +10539,7 @@ class MainWindow(QWidget):
         from .progress_model import clock, stage_record_name
         waited = max(0.0, time.perf_counter() - self._cancel_requested_at)
         self.running_indicator.set_status('取消中', 'warning')
+        self._set_stage_device('')
         if focus_id is not None:
             bind_text(self.stage_step_label, '第 {step} / {total} 步', step=focus_id, total=total)
         else:
@@ -10518,6 +10562,7 @@ class MainWindow(QWidget):
         tone, pill = {'success': ('success', '已完成'), 'degraded_success': ('warning', '已完成 · 需复核'),
                       'cancelled': ('warning', '已取消'), 'failed': ('danger', '未完成')}.get(terminal, ('muted', '待确认'))
         self.running_indicator.set_status(pill, tone)
+        self._set_stage_device('')
         bind_text(self.stage_step_label, '')
         bind_text(self.progress_stage, {'success': '完成', 'degraded_success': '完成，有需复核项', 'failed': '任务结束，有失败项',
                                         'cancelled': '任务已取消'}.get(terminal, '任务结束'))
@@ -10536,6 +10581,7 @@ class MainWindow(QWidget):
     def _render_between_steps(self, ended, total):
         from .progress_model import stage_record_name
         self.running_indicator.set_status('等待下一步', 'muted')
+        self._set_stage_device('')
         bind_text(self.stage_step_label, '已完成 {done} / {total} 步', done=len(ended), total=total)
         bind_text(self.progress_stage, '正在进入下一步')
         last = getattr(self, '_last_completed_stage', None)
@@ -10550,6 +10596,7 @@ class MainWindow(QWidget):
 
     def _render_preparing_step(self):
         self.running_indicator.set_status('准备中', 'muted')
+        self._set_stage_device('')
         bind_text(self.stage_step_label, '')
         bind_text(self.progress_stage, '正在准备任务')
         self.stage_metrics.set_metrics([])
@@ -10750,10 +10797,18 @@ class MainWindow(QWidget):
             stage = self._live_stage_for(event.kind, backend)
             stage_live = self.__dict__.setdefault('_stage_live', {})
             previous = stage_live.get(stage, {}) if stage is not None else {}
+            # Same clock as the task and step timers (perf_counter).
+            if backend == 'moss':
+                stage_at = time.perf_counter() - max(0.0, float(payload.get('elapsed_seconds', 0) or 0)
+                                                     - float(payload.get('last_activity_elapsed_seconds', 0) or 0))
+            elif event.kind in {'asr_progress', 'asr_evidence_delta'}:
+                stage_at = time.perf_counter()
+            else:
+                stage_at = previous.get('at')
             richer = previous.get('kind') in {'asr_evidence_delta', 'asr_progress'} and event.kind == 'asr_worker_progress' and backend != 'moss'
             if stage is not None and not richer:
                 fresh = self._is_fresh_output(event.kind, payload, previous.get('payload') or {})
-                stage_live[stage] = {'kind': event.kind, 'payload': dict(payload), 'at': activity_at, 'backend': backend}
+                stage_live[stage] = {'kind': event.kind, 'payload': dict(payload), 'at': stage_at, 'backend': backend}
                 fraction = self._live_fraction(event.kind, payload)
                 if fraction is not None:
                     self.__dict__.setdefault('_stage_partial', {})[stage] = fraction
@@ -10787,6 +10842,8 @@ class MainWindow(QWidget):
             self._stage_total = max(1, event.stage_total)
             self._current_media_index = max(1, event.media_index)
             self._current_media_total = max(1, event.media_total)
+            if event.media_path:
+                self._current_media_name = Path(event.media_path).name
             if isinstance(self.progress_bar, StageProgressBar):
                 self.progress_bar.note_activity()
             self._active_stages[event.stage_index] = {
@@ -10849,7 +10906,7 @@ class MainWindow(QWidget):
                     self.__dict__.setdefault('_stage_partial', {})[stage] = batches['done'] / batches['total']
                 live = self.__dict__.setdefault('_stage_live', {}).get(stage) or {}
                 self._stage_live[stage] = {'kind': 'cloud', 'payload': dict(live.get('payload') or {}, **batches),
-                                           'at': time.monotonic()}
+                                           'at': time.perf_counter()}
                 if isinstance(self.progress_bar, StageProgressBar):
                     self.progress_bar.note_activity()
             fallback = int(event.payload.get('fallback_cues') or 0)
@@ -10880,7 +10937,7 @@ class MainWindow(QWidget):
                 fresh = count != int(prior.get('event_count') or -1)
                 batches = getattr(self, '_cloud_batches', {}).get(stage, {})
                 self._stage_live[stage] = {'kind': 'cloud', 'payload': dict(prior, **batches, event_count=count),
-                                           'at': time.monotonic() if fresh else live.get('at')}
+                                           'at': time.perf_counter() if fresh else live.get('at')}
                 if fresh and isinstance(self.progress_bar, StageProgressBar):
                     self.progress_bar.note_activity()
         elif event.kind == 'asr_worker_started':

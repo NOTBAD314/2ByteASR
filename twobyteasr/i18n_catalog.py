@@ -3714,3 +3714,13 @@ STRINGS.update({
     '正在取消…': ('Cancelling…', 'キャンセル中…'),
     '配置已确认，正在建立任务队列': ('Settings confirmed; building the task queue', '設定を確認しました。タスクキューを作成中'),
 })
+
+# 2026-10-08 visual refresh M13: progress header, export result workspace.
+STRINGS.update({
+    '{done} / {total} 步': ('{done} / {total} steps', '{done} / {total} 手順'),
+    '素材 {media_index} / {media_total}': ('Media {media_index} / {media_total}', 'メディア {media_index} / {media_total}'),
+    '素材 {media_index} / {media_total} · {name}': ('Media {media_index} / {media_total} · {name}', 'メディア {media_index} / {media_total} · {name}'),
+    '成片信息': ('Video details', '動画の情報'),
+    '大小': ('Size', 'サイズ'),
+    '平均码率': ('Average bitrate', '平均ビットレート'),
+})

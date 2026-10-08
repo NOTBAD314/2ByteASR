@@ -134,14 +134,21 @@ def test_moss_run_stays_determinate_and_names_the_action():
         facts = dict(win.stage_metrics.metrics())
         assert facts["已输出 tokens"] == "200"
         assert facts["最近输出"].endswith("秒前")
-        assert facts["运行方式"] == "GPU 加速"
-        assert "共 11 步，已完成 2 步" in win.progress_context.text()
+        assert win.progress_steps.text() == "2 / 11 步"
+        # The device is context, not one of the headline facts (M13).
+        assert "运行方式" not in facts and win.stage_device_label.text() == "GPU 加速"
         assert win.phase_cards[0].toolTip() == "进行中 · 2/7 步"
         assert "MOSS 正在整段识别" in win.recognition_preview.empty_text()
         # The record names steps plainly and ticks the running one.
         rows = [win.event_log.itemWidget(win.event_log.item(i)) for i in range(win.event_log.count())]
         assert [row.message_label.text() for row in rows if row._badge in {"完成", "运行中"}] == [
             "准备音频", "检测人声区间", "MOSS 识别文字与说话人"]
+        # One clock (M13): a worker claiming its last output was 500 s ago
+        # cannot read older than the step itself.
+        win._handle_event(_moss("generation", 210, 500.0, 0.0))
+        quiet = int(dict(win.stage_metrics.metrics())["最近输出"].split()[0])
+        step = dict(win.stage_metrics.metrics())["已运行"]
+        assert quiet <= int(step.split(":")[0]) * 60 + int(step.split(":")[1]) + 1
         # A finished MOSS phase says so instead of counting up "seconds ago".
         win._handle_event(_moss("completed", 1139, 56.0, 56.0))
         assert dict(win.stage_metrics.metrics())["最近输出"] == "已完成"

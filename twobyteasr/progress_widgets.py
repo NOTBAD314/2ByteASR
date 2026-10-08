@@ -654,8 +654,8 @@ class StageMetricGrid(QWidget):
         self.setObjectName("stageMetrics")
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(10)
-        self._grid.setVerticalSpacing(10)
+        self._grid.setHorizontalSpacing(0)
+        self._grid.setVerticalSpacing(8)
         self._tiles: list[tuple[QFrame, QLabel, QLabel]] = []
         self._columns = 0
         self._count = 0
@@ -672,7 +672,10 @@ class StageMetricGrid(QWidget):
         self._relayout(force=True)
 
     def _style_tile(self, tile, value):
-        tile.layout().setContentsMargins(*((12, 7, 12, 8) if self._compact else (14, 10, 14, 11)))
+        # 2026-10-08 (M13): an inline row of facts separated by thin rules,
+        # not boxed tiles competing with the action title.
+        lead = tile.property("lead") is True
+        tile.layout().setContentsMargins(0 if lead else 18, 2, 18, 2)
         value.setProperty("compact", self._compact)
         value.style().unpolish(value)
         value.style().polish(value)
@@ -689,10 +692,12 @@ class StageMetricGrid(QWidget):
             value = _ElidedValue()
             value.setObjectName("stageMetricValue")
             for label in (key, value):
+                # Inline facts size to their text; the value still elides.
                 label.setMinimumWidth(0)
-                label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+                label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
             layout.addWidget(key)
             layout.addWidget(value)
+            tile.setProperty("lead", not self._tiles)
             self._style_tile(tile, value)
             self._tiles.append((tile, key, value))
         return self._tiles[index]
@@ -715,8 +720,7 @@ class StageMetricGrid(QWidget):
         self.setVisible(bool(metrics))
 
     def _relayout(self, force=False):
-        columns = 4 if self.width() >= (420 if self._compact else 560) or self._count <= 2 else 2
-        columns = min(columns, max(1, self._count))
+        columns = max(1, self._count)
         if columns == self._columns and not force:
             return
         self._columns = columns
@@ -724,8 +728,9 @@ class StageMetricGrid(QWidget):
             self._grid.removeWidget(tile)
         for index in range(self._count):
             self._grid.addWidget(self._tiles[index][0], index // columns, index % columns)
-        for column in range(4):
-            self._grid.setColumnStretch(column, 1 if column < columns else 0)
+        for column in range(5):
+            self._grid.setColumnStretch(column, 0)
+        self._grid.setColumnStretch(columns, 1)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -751,28 +756,34 @@ class RecognitionPreview(QWidget):
         self.setObjectName("recognitionPreview")
         self._rows: list[tuple[str, str, str, str]] = []
         self._empty = ""
-        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._max_rows = 4
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self._fit_rows()
+
+    def set_max_rows(self, rows: int) -> None:
+        rows = max(1, int(rows))
+        if rows != self._max_rows:
+            self._max_rows = rows
+            self._fit_rows()
 
     def _fit_rows(self):
         # Empty: one explanatory line, the record above gets the room.
         # With text: at most six rows, newest last.
         if self._rows:
-            self.setMinimumHeight(self.ROW * 2 + 6)
-            self.setMaximumHeight(self.ROW * 6)
+            height = self.ROW * min(self._max_rows, max(1, len(self._rows)))
         else:
-            self.setMinimumHeight(44)
-            self.setMaximumHeight(64)
+            height = 44
+        self.setFixedHeight(height)
 
     def set_rows(self, rows) -> None:
         """rows: [(time label, text, tag, tone)], oldest first."""
         rows = [tuple(str(part) for part in row) for row in rows]
         if rows == self._rows:
             return
-        if bool(rows) != bool(self._rows):
-            self._rows = rows
-            self._fit_rows()
+        count_changed = min(len(rows), self._max_rows) != min(len(self._rows), self._max_rows)
         self._rows = rows
+        if count_changed:
+            self._fit_rows()
         self.setToolTip("\n".join(f"{time_text}  {text}  ({tag})" for time_text, text, tag, _tone in rows[-8:]))
         self.update()
 
@@ -788,8 +799,7 @@ class RecognitionPreview(QWidget):
         return self._empty
 
     def sizeHint(self):
-        # Small preferred height for the same reason as FeedList.
-        return QSize(320, self.ROW * 2 + 6)
+        return QSize(320, self.height() or 44)
 
     def paintEvent(self, event):
         theme = _theme()
@@ -936,7 +946,7 @@ def progress_page_qss(theme) -> str:
     """Page-scoped surfaces for the progress page (token-derived)."""
     from .ui_theme import blend_hex
     return f"""
-QFrame#progressHero {{ background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
+QWidget#progressHeader {{ background: transparent; }}
 QFrame#currentStageCard, QFrame#eventFeedCard, QFrame#consoleCard {{
     background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
 /* The step that is running now is the page's focal point (brand wash). */
@@ -947,16 +957,20 @@ QLabel#progressContext {{ color: {theme.text_secondary}; font-size: 15px; font-w
 QLabel#progressPercent {{ color: {theme.accent_text}; font-family: {TITLE_FONT_STACK}; font-size: 32px; font-weight: 800;
     background: transparent; border: 0; padding: 0; }}
 QLabel#progressElapsedCaption {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
-QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; font-size: 17px; font-weight: 600;
+QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; font-size: 20px; font-weight: 700;
     background: transparent; border: 0; padding: 0; }}
+QLabel#progressStat {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 700;
+    background: transparent; border: 0; padding: 0; }}
+QLabel#stageDevice {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
 QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 14px; font-weight: 700; background: transparent; }}
 QLabel#stageStep {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
-QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 26px; font-weight: 700; background: transparent; }}
+QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 28px; font-weight: 800; background: transparent; }}
 QLabel#stageSecondary {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
 QLabel#stageNote {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: {theme.panel};
     border-radius: 8px; padding: 8px 12px; }}
-QFrame#stageMetric {{ background: {blend_hex(theme.surface, theme.accent_text, 0.05)};
-    border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.22)}; border-radius: 10px; }}
+QFrame#stageMetric {{ background: transparent; border: 0; border-left: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.28)};
+    border-radius: 0; }}
+QFrame#stageMetric[lead="true"] {{ border-left: 0; }}
 QLabel#stageMetricKey {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; border: 0; }}
 QLabel#stageMetricValue {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 700;
     background: transparent; border: 0; }}

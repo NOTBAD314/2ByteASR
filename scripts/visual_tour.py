@@ -23,7 +23,7 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress-moss', 'progress-evidence',
-          'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
+          'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'export', 'export-success',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
           'settings', 'storage', 'design')
 
@@ -296,7 +296,8 @@ def inner(output: Path):
         window.console_log.clear()
         window._console_lines, window._console_levels, window._console_fragments = [], [], []
         first = None
-        state = dict(media_path='', media_index=1, media_total=1, job_id='')
+        media = json.loads(report_path.read_text('utf8'))['media']['path']
+        state = dict(media_path=media, media_index=1, media_total=1, job_id='')
         stopped_at = None
         for row in rows:
             kind = row.get('event')
@@ -451,10 +452,20 @@ def inner(output: Path):
         replay_until(moss_generating)
         yield 0.6
         shot(f'progress-moss_{tag}')
-        # Same real payload with the clock moved on 75 s: the quiet note.
+        # Same real payload, 80 s later with no new output: every clock
+        # (task, step, record row) moves on together; the last output stays.
         live = window._stage_live.get(2)
         if live and live.get('at'):
-            live['at'] -= 75
+            window.started_at -= 80
+            for item in window._active_stages.values():
+                if item.get('started'):
+                    item['started'] -= 80
+            for card in window._feed_stage_rows.values():
+                if card is not None and getattr(card, '_started_at', 0):
+                    card._started_at -= 80
+            live['at'] -= 80
+            window._last_clock_second = -1
+            window._update_progress_clock()
             window._refresh_progress_cards()
             yield 0.4
             shot(f'progress-moss-quiet_{tag}')
@@ -488,6 +499,36 @@ def inner(output: Path):
         window._recognition_terminal = ''
         window._cancel_requested_at = 0.0
         window._tour_progress_ready = False
+
+    def scene_export_success(tag):
+        # The real export workspace's result page, filled with a receipt in
+        # the shape the renderer writes (layout check; nothing is encoded).
+        from types import SimpleNamespace
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        if getattr(page, 'export_workspace', None) is None or not page.export_workspace.isVisible():
+            page._open_render_dialog()
+            yield 1.2
+        export = page.export_workspace
+        folder = output / 'export-result'
+        folder.mkdir(exist_ok=True)
+        video = folder / (Path(json.loads(report_path.read_text('utf8'))['media']['path']).stem + ' 成片.mp4')
+        video.write_bytes(b'tour')
+        poster = folder / 'poster.jpg'
+        shutil.copy2(fixtures / 'preview' / 'project-cover.jpg', poster)
+        receipt = dict(output_path=str(video.resolve()), elapsed_seconds=72.9, duration_seconds=164.0,
+                       size_bytes=214_400_000, average_bitrate_bps=10_400_000,
+                       requested_video_bitrate_bps=10_000_000, video_bitrate=dict(average_bitrate_bps=10_219_000),
+                       actual_rate_control='target', bitrate_target_met=True,
+                       streams=[dict(codec_type='video', codec_name='h264', width=1920, height=1080, avg_frame_rate='60/1')])
+        export._last_job = SimpleNamespace(completion_metadata=receipt, completion_preview_path=str(poster), settings=None)
+        export._completion_notified = True
+        export._show_success(str(video))
+        yield 1.0
+        shot(f'export-success_{tag}')
 
     def scene_progress(tag):
         if not getattr(window, '_tour_progress_ready', False):
@@ -657,6 +698,7 @@ def inner(output: Path):
 
     handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'home-ai': scene_home_ai, 'progress': scene_progress,
                 'progress-moss': scene_progress_moss, 'progress-evidence': scene_progress_evidence, 'progress-cancel': scene_progress_cancel,
+                'export-success': scene_export_success,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

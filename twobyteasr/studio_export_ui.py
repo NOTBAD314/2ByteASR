@@ -239,15 +239,25 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QLabel#exportSuccessIcon {{ color: {theme.success}; background: {theme.surface}; border-radius: 8px; font-size:22px; }}
         QLabel#exportSuccessMeta {{ color: {theme.text_muted}; font-variant-numeric: tabular-nums; }}
         QFrame#exportResultCard {{
-            background: {theme.surface_elevated}; border: 1px solid {theme.border};
-            border-radius: 16px;
+            background: {theme.surface}; border: 1px solid {theme.border};
+            border-radius: 14px;
         }}
+        QWidget#exportResultInfo {{ background: transparent; }}
+        QLabel#exportSectionLabel {{ color: {theme.text_muted}; font-size: 13px; font-weight: 650; }}
+        QLabel#exportResultPath {{ color: {theme.text}; font-size: 14px; }}
+        QFrame#exportResultRule {{ background: {theme.border}; border: 0; }}
+        QPushButton#exportSuccessNav {{
+            background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border_strong};
+            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 18px;
+        }}
+        QPushButton#exportSuccessNav:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
         QWidget#exportSuccessBody, QWidget#exportSuccessPage QScrollArea {{ background:{theme.app_background}; border:0; }}
         QLabel#exportFailureTitle {{ color: {theme.danger}; }}
         QLabel#exportSuccessTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 28px; font-weight: {WEIGHT_SCALE['heavy']}; color: {theme.text}; }}
-        QLabel#exportSuccessName {{ font-size: 16px; font-weight: 650; color: {theme.text}; }}
-        QLabel#exportResultValue {{ font-size:15px; font-weight:600; color:{theme.text}; }}
-        QPushButton#exportResultPreview {{ background:{theme.surface}; border:1px solid {theme.border}; border-radius:8px; }}
+        QLabel#exportSuccessName {{ font-size: 15px; font-weight: 600; color: {theme.text_secondary}; }}
+        QLabel#exportResultValue {{ font-size:18px; font-weight:650; color:{theme.text}; }}
+        QPushButton#exportResultPreview {{ background:{theme.panel}; border:1px solid {theme.border}; border-radius:12px; }}
+        QPushButton#exportResultPreview:hover {{ border-color:{theme.accent}; }}
         QPushButton#successOpenVideo {{
             background: {theme.accent}; color: {theme.text_on_accent}; border: 1px solid {theme.accent_pressed};
             border-radius: 8px; font-size: 15px; font-weight: 650; padding: 0 22px; min-height: 58px; max-height: 58px;
@@ -255,7 +265,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QPushButton#successOpenVideo:hover {{ background: {theme.accent_hover}; }}
         QPushButton#successOpenFolder {{
             background: {theme.surface_elevated}; color: {theme.text}; border: 1px solid {theme.border_strong};
-            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 20px; min-height: 58px; max-height: 58px;
+            border-radius: 8px; font-size: 15px; font-weight: 600; padding: 0 20px; min-height: 46px; max-height: 46px;
         }}
         QPushButton#successOpenFolder:hover {{ background: {theme.selected}; border-color: {theme.accent}; }}
         QPushButton#exportSuccessTertiary {{
