@@ -215,4 +215,3 @@ def test_manual_add_respects_playhead_short_media_and_undo(monkeypatch, duration
     assert p.cues[0].end_ms==min(playhead+2000,duration) if duration else p.cues[0].end_ms==playhead+2000
     stack.undo()
     assert not p.cues
-

@@ -221,6 +221,16 @@ class ApplicationSettingsDialog(SpringDialog):
                 tuple(w.currentIndex() for w in self.findChildren(QComboBox)),
                 tuple(w.isChecked() for w in self.findChildren(QAbstractButton) if w.isCheckable()))
 
+    def accept(self):
+        from .model_root_settings import save_model_download_root
+        from PySide6.QtWidgets import QMessageBox
+        try:
+            save_model_download_root(self.model_root_edit.text(), owner=self.parentWidget().window() if self.parentWidget() else None)
+        except (OSError, ValueError, RuntimeError) as exc:
+            QMessageBox.warning(self, tr('模型下载目录'), str(exc))
+            return
+        super().accept()
+
     def reject(self):
         if hasattr(self, '_saved_values') and self._values() != self._saved_values:
             from PySide6.QtWidgets import QMessageBox
