@@ -80,3 +80,5 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0091 — 应用存储归属与消费者生命周期](0091-owned-storage-lifecycle.md)（Accepted；安全删除、空闲维护、uv与开发产物边界）
 
 - [0094 — 语义视觉体系：状态色与品牌色分离、两字面字重、最后一层公共组件](0094-semantic-visual-system.md)（Accepted；语义属性、旧字面量重映射、字重规则、真实阶段状态）
+
+- [0095 — 剪后任务与导出绑定逐素材连续内容时钟](0095-edited-media-content-clock.md)（Accepted；逐源代理、v2任务缓存、保留原稿）

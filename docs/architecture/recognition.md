@@ -1,5 +1,9 @@
 # Recognition 管线架构（ASR 三路仲裁）
 
+## 2026-10-08 剪后 FLV 输入内容时钟
+
+`prepare_recognition_input` 在缓存命中前通过 `timeline_media.resolve_audio_layers` 解析冻结音频图，工作线程复用 `IndexedMediaCache` 的逐源扫描/生成锁及 continuous proxy。内容域片段坐标不得直接寻址有 PTS 空洞的原 FLV。v2 缓存含实际逐源映射与代理身份、完整图/片段实例/源身份，校验 16k mono PCM16 样本数及 WAV SHA；旧 v1 留存而不复用。所有主稿/对齐/复核仍读取同一任务 WAV；最终结果仅继承冻结工程副本，时间域为工程时间。参见 ADR0095 与 active 2026-10-08-edited-flv-recognition-sync。
+
 
 ## 2026-10-08 当前模型可用范围
 
