@@ -883,6 +883,8 @@ def run_render_job(
     trace: Callable[[str, object], None] | None = None,
 ) -> Path:
     if job.video_graph:
+        from .timeline_media import resolve_video_graph
+        job = replace(job, video_graph=resolve_video_graph(job.video_graph, ffmpeg_path, cancelled=cancelled))
         validate_export_config(job)
         from .media_availability import export_sources, probe_sources, require_available
         start_ms = (job.start_seconds or 0) * 1000

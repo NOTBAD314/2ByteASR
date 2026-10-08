@@ -177,6 +177,66 @@ class IndexedMediaCache:
             "ffprobe.exe" if os.name == "nt" else "ffprobe"
         )
 
+    def prepare_timeline_source(self, source: str, *, ffmpeg=None, cancelled=None) -> dict:
+        """Resolve one source's content clock for a worker, never the UI thread.
+
+        An export/ASR job may not silently fall back to timestamp addressing
+        while a gappy source's preview uses the continuous proxy. Reuse the
+        preview cache and its generation lock, and fail if that clock cannot
+        be prepared. No clip position is changed and no offset is applied to
+        an already continuous file.
+        """
+        from .avsync import (load_sync_map, save_sync_map, scan_timestamp_gaps,
+                             continuous_proxy_ready, validate_continuous_proxy)
+        source = str(Path(source).resolve())
+        receipt = dict(contract="timeline-content-v2", original_path=source,
+                       path=source, time_domain="content", kind="identity")
+        if cancelled and cancelled():
+            raise InterruptedError("timeline media preparation cancelled")
+        if not source.lower().endswith('.flv'):
+            return receipt
+        folder = self._cache_folder(source)
+        from .storage_service import safe_path
+        if folder is None or not safe_path(folder, (self.root,)):
+            raise OSError("无法准备素材时间映射：" + source)
+        folder.mkdir(parents=True, exist_ok=True)
+        ffprobe = (Path(ffmpeg).with_name('ffprobe.exe' if os.name == 'nt' else 'ffprobe')
+                   if ffmpeg else self._ffprobe_path())
+
+        class Cancellation:
+            def is_set(self):
+                return bool(cancelled and cancelled())
+            def wait(self, seconds):
+                time.sleep(seconds)
+
+        cancel = Cancellation()
+        with self._generation_lock(folder, cancel):
+            sync = load_sync_map(folder)
+            if sync is None:
+                scan = scan_timestamp_gaps(source, ffprobe, cancelled=cancelled)
+                if scan.scanned_packets == 0 or scan.negative_jumps:
+                    raise RuntimeError("素材时间戳无法可靠映射，已停止任务：" + source)
+                sync = scan.map
+                save_sync_map(folder, sync)
+            receipt['sync_map'] = sync.to_dict()
+            if sync.gaps:
+                if continuous_proxy_ready(folder) is None:
+                    self._build_continuous_proxy_locked(source, Path(source), sync, folder, cancel)
+                if cancelled and cancelled():
+                    raise InterruptedError("timeline media preparation cancelled")
+                proxy = continuous_proxy_ready(folder)
+                ok, reason = validate_continuous_proxy(folder, ffprobe,
+                    expected_duration_ms=sync.content_duration_ms)
+                if proxy is None or not ok:
+                    # Preserve the evidence; never recognize/export a different
+                    # clock because proxy preparation failed.
+                    raise RuntimeError(f"连续时间轴媒体不可用，已停止任务：{source} ({reason})")
+                stat = proxy.stat()
+                receipt.update(path=str(proxy), kind="continuous_proxy",
+                    proxy_identity=dict(size=stat.st_size, mtime_ns=stat.st_mtime_ns),
+                    proxy_version=2)
+        return receipt
+
     def next_gap_after(self, source: str, content_ms: int, window_ms: int = 2000):
         """Nearest audio-clock hole within window after content_ms, if any."""
         from .avsync import load_sync_map

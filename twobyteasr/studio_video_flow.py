@@ -1714,7 +1714,8 @@ class StudioVideoFlowMixin:
         mapping = dict(getattr(self.project, "studio_state", {}).get("media_time_mapping", {}))
         asset = next(
             (item for item in getattr(self.project, "media_pool", ())
-             if str(getattr(item, "canonical_source", "")) == source_path),
+             if (str(getattr(item, "asset_id", "")) == str(target.get("asset_id") or "")
+                 or str(getattr(item, "canonical_source", "")) == source_path)),
             None,
         )
         if asset is not None:

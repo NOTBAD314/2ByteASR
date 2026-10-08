@@ -1013,6 +1013,10 @@ class AdvancedRendererBackend:
     ) -> Path:
         from .static_caption_export import static_graph_project, render_static_graph
         from .export_filtergraph import simple_video_clips
+        if job.video_graph:
+            from dataclasses import replace
+            from .timeline_media import resolve_video_graph
+            job = replace(job, video_graph=resolve_video_graph(job.video_graph, ffmpeg_path, cancelled=cancelled))
         if static_graph_project(project) and job.video_graph and simple_video_clips(job.video_graph) is not None:
             from dataclasses import replace
             source_fps=job.settings.fps or job.video_graph.get('fps')

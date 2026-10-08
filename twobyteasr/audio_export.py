@@ -15,6 +15,8 @@ def audio_mix_arguments(ffmpeg, job, layers):
 
 
 def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1):
+    from .timeline_media import resolve_audio_layers
+    layers, _ = resolve_audio_layers(layers, ffmpeg)
     from .audio_engine import _atempo_chain
     from .studio_render import media_has_audio
     start = float(job.start_seconds or 0.)

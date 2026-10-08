@@ -38,7 +38,8 @@ def simple_video_clips(graph):
 def compile_video_filtergraph(ffmpeg, job, ass_filter, *, caption_overlays=(), caption_filter=None):
     from .audio_export import compile_audio_mix
     from .clip_time_mapper import project_to_source_exact
-    graph = job.direct_video_graph
+    from .timeline_media import resolve_video_graph
+    graph = resolve_video_graph(job.direct_video_graph, ffmpeg)
     clips = simple_video_clips(graph)
     if clips is None:
         raise ValueError('Unsupported direct video graph')

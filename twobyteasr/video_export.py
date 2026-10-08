@@ -220,6 +220,8 @@ def prepared_video_job(ffmpeg, job, *, cancelled=None, progress=None):
     if not job.video_graph or not requires_video_composition(job.video_graph):
         yield replace(job, video_graph=None)
         return
+    from .timeline_media import resolve_video_graph
+    job = replace(job, video_graph=resolve_video_graph(job.video_graph, ffmpeg, cancelled=cancelled))
     parent = Path(job.output_path).resolve().parent
     parent.mkdir(parents=True, exist_ok=True)
     try:

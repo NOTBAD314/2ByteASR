@@ -811,6 +811,17 @@ class StudioProjectController:
                         restore_seconds = restore_source_seconds(
                             sequence_of(project), playhead_ms
                         )
+                    # Restore the actual clip instance and the same content-clock
+                    # artifact used by the compositor/audio/task renderer. Opening
+                    # the original FLV first seeks in its discontinuous PTS domain
+                    # and can time out before the deferred proxy rebind is allowed.
+                    target_resolver = getattr(page, "_multitrack_preview_target", None)
+                    target = target_resolver(playhead_ms) if callable(target_resolver) else None
+                    if target:
+                        playable_source = str(target["source_path"])
+                        restore_seconds = int(target["source_ms"]) / 1000.0
+                    elif hasattr(page, "_preview_media_path"):
+                        playable_source = page._preview_media_path(playable_source)
                     page._studio_trace(
                         "MEDIA_RESTORE_SEEK",
                         playhead_ms=playhead_ms,
