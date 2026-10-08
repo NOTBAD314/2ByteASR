@@ -129,6 +129,27 @@ class ApplicationSettingsDialog(SpringDialog):
             row(maintenance,'Studio 布局',reset_workspace,'恢复默认的面板位置与尺寸')
         studio.addStretch()
 
+        self.navigation.insertItem(2, '存储与缓存')
+        cache_page = page('存储与缓存', '查看应用管理的占用，清理有明确归属的缓存。工程与模型分别保护。')
+        from .runtime_paths import get_runtime_paths
+        models = section(cache_page)
+        model_title = bind_text(QLabel(), '模型下载目录')
+        model_title.setObjectName('settingsRowTitle'); models.addWidget(model_title)
+        model_row = QHBoxLayout()
+        self.model_root_edit = QLineEdit(str(get_runtime_paths().model_root))
+        self.model_root_edit.setObjectName('modelDownloadRoot')
+        bind_text(self.model_root_edit, '模型下载目录', property='accessibleName')
+        model_row.addWidget(self.model_root_edit, 1)
+        self.model_root_browse = button_role(bind_text(QPushButton(), '浏览…'), 'secondary')
+        self.model_root_browse.clicked.connect(lambda: browse(self, self.model_root_edit))
+        model_row.addWidget(self.model_root_browse); models.addLayout(model_row)
+        note = bind_text(QLabel(), '新下载的模型和下载临时文件保存在此目录。可选择其他磁盘；现有模型保留原位置，继续可用。')
+        note.setObjectName('settingsDescription'); note.setWordWrap(True); models.addWidget(note)
+        from .storage_ui import StoragePanel
+        self.storage_panel = StoragePanel(self, owner=parent.window() if parent else None)
+        cache_page.addWidget(self.storage_panel)
+        cache_page.addStretch()
+
         appearance=page('外观','选择适合你的工作环境的主题与动态反馈。')
         appearance_rows=section(appearance)
         self.theme_combo=field_width(StudioComboBox(),'preferred')
@@ -141,7 +162,7 @@ class ApplicationSettingsDialog(SpringDialog):
 
         self.advanced_controls = {}
         if advanced_owner is not None:
-            self.navigation.insertItem(3, '高级设置')
+            self.navigation.insertItem(4, '高级设置')
             advanced = page('高级设置', '调整本批识别、输出和缓存策略。保存后生效。')
             groups = (
                 ('识别范围', (('dialogue_coverage', '对白覆盖', '控制角色与主播对白的保留范围'),

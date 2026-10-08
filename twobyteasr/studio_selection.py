@@ -110,3 +110,57 @@ def delete_selection_command(project, selection, *, page=None, locked_speakers=(
             track.clips=[c for c in track.clips if c.id not in selection.audio_ids]
     working.cues=[c for c in working.cues if c.id not in selection.cue_ids or c.speaker_id in locked_speakers]
     return _finalize_edit(project,working,'删除选中片段',page=page,locked_speakers=locked_speakers)
+
+
+def copy_selection_command(project, selection, delta_ms, *, page=None, locked_speakers=()):
+    """Duplicate a rigid selection with fresh IDs and remapped linked audio."""
+    import copy
+    import uuid
+    from .studio_clip_edit import _working_copy, _finalize_edit
+    from .studio_caption_timeline import KEY, shift_caption, locked_caption_speakers
+
+    locked_speakers = locked_caption_speakers(project, page, locked_speakers)
+
+    selection = expand_linked_selection(project, copy.deepcopy(selection))
+    working = _working_copy(project)
+    videos = [(t, c) for t in working.video_tracks for c in t.clips if c.id in selection.video_ids]
+    audios = [(t, c) for t in working.audio_tracks for c in t.clips if c.id in selection.audio_ids]
+    cues = [c for c in working.cues if c.id in selection.cue_ids and c.speaker_id not in locked_speakers]
+    starts = [c.timeline_in_ms for t, c in videos + audios] + [c.start_ms for c in cues]
+    if not starts:
+        raise ValueError('没有可复制的未锁定片段')
+    delta = max(-min(starts), int(delta_ms))
+    video_ids = {c.id: f'clip-{uuid.uuid4().hex[:12]}' for t, c in videos}
+    copied = ClipSelection()
+    for track, clip in videos:
+        clone = copy.deepcopy(clip)
+        clone.id = video_ids[clip.id]
+        clone.timeline_in_ms += delta
+        clone.timeline_out_ms += delta
+        track.clips.append(clone)
+        copied.video_ids.add(clone.id)
+    for track, clip in audios:
+        clone = copy.deepcopy(clip)
+        clone.id = f'audio-{uuid.uuid4().hex[:12]}'
+        clone.linked_video_clip_id = video_ids.get(clip.linked_video_clip_id, '')
+        if not clone.linked_video_clip_id:
+            clone.link_group_id = ''
+        clone.timeline_in_ms += delta
+        clone.timeline_out_ms += delta
+        track.clips.append(clone)
+        copied.audio_ids.add(clone.id)
+    receipts = working.studio_state.get(KEY, {}).get('instances', {})
+    for cue in cues:
+        clone = copy.deepcopy(cue)
+        clone.id = f'cue-{uuid.uuid4().hex[:12]}'
+        if cue.id in receipts:
+            receipts[clone.id] = copy.deepcopy(receipts[cue.id])
+        shift_caption(working, clone, delta)
+        working.cues.append(clone)
+        copied.cue_ids.add(clone.id)
+    for track in working.video_tracks + working.audio_tracks:
+        track.clips.sort(key=lambda c: (c.timeline_in_ms, c.id))
+    working.cues.sort(key=lambda c: (c.start_ms, c.id))
+    command = _finalize_edit(project, working, '复制选中片段', page=page, locked_speakers=locked_speakers)
+    command.copied_selection = copied
+    return command

@@ -9919,9 +9919,8 @@ class MainWindow(QWidget):
             previous.close()
         QApplication.beep()
         QApplication.alert(self, 0)
-        if self.isMinimized():
-            self.showNormal()
-        self.show()
+        from .window_constraints import restore_minimized_window
+        restore_minimized_window(self)
         self.raise_()
         self.activateWindow()
 

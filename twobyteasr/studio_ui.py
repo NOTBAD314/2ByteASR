@@ -2027,6 +2027,17 @@ class SubtitleStudioPage(
             self.save_state.setText(tr(str(exc)));return
         self.undo_stack.push(command)
 
+    def _copy_selected_clip_group(self, selection, delta):
+        from .studio_selection import copy_selection_command
+        try:
+            command = copy_selection_command(self.project, selection, delta, page=self,
+                                             locked_speakers=self.timeline.locked_speakers)
+        except (ValueError, KeyError) as exc:
+            self.save_state.setText(tr(str(exc)))
+            return
+        self.undo_stack.push(command)
+        self.timeline._publish_clip_selection(command.copied_selection)
+
     def _delete_current(self) -> None:
         if self._editing_has_focus():return
         from .studio_transition_ui import delete_selected

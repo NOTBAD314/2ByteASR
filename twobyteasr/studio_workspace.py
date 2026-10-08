@@ -871,6 +871,11 @@ class StudioWorkspaceBuilder:
         page.add_subtitle_track_button = page._tool_button(
             'fa5s.closed-captioning', '新建字幕轨 · 按 T 在此轨添加字幕', lambda: add_subtitle_track(page))
         timeline_toolbar.addWidget(page.add_subtitle_track_button)
+        page.add_subtitle_button = page._tool_button(
+            'fa5s.plus', '添加字幕 (T) · 在播放头创建字幕块', page._add_subtitle_at_playhead)
+        page.add_subtitle_button.setText(tr('添加字幕'))
+        page.add_subtitle_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
+        timeline_toolbar.addWidget(page.add_subtitle_button)
         page.selection_tool_button = page._tool_button("fa5s.mouse-pointer", "选择工具 (V)", lambda: page._set_timeline_tool("selection"))
         page.track_forward_tool_button = page._tool_button("fa5s.arrow-right", "轨道向前选择 (A) · Shift 单轨", lambda: page._set_timeline_tool("track_forward"))
         page.razor_tool_button = page._tool_button("fa5s.cut", "剃刀工具 (C)——按住拖动选切分点，松开切开", lambda: page._set_timeline_tool("razor"))
@@ -1048,6 +1053,7 @@ class StudioWorkspaceBuilder:
         page.timeline.subtitle_lock_changed.connect(page._schedule_autosave)
         page.timeline.selection_changed.connect(page._timeline_selection_changed)
         page.timeline.group_move_committed.connect(page._move_selected_clip_group)
+        page.timeline.group_copy_committed.connect(page._copy_selected_clip_group)
         page.timeline.selection_count_changed.connect(lambda n:bind_text(page.clip_selection_count,'已选 {count} 个片段',count=n) if n else page.clip_selection_count.clear())
         from .studio_transition_ui import show_properties
         page.timeline.transition_selected.connect(lambda key:show_properties(page,key))

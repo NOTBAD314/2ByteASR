@@ -204,6 +204,7 @@ class WaveformTimeline(QWidget):
     subtitle_visibility_changed = Signal(str, bool)
     snap_changed = Signal(bool)
     group_move_committed = Signal(object, int)
+    group_copy_committed = Signal(object, int)
     selection_count_changed = Signal(int)
     transition_selected = Signal(str)
     subtitle_lock_changed = Signal()
@@ -265,6 +266,7 @@ class WaveformTimeline(QWidget):
         self._drag_preview: tuple[int, int] | None = None
         self._drag_speaker_preview = ""
         self._drag_originals: dict[str, CueInterval] = {}
+        self._ctrl_duration_drag = False
         self._timing_preview: dict[str, CueInterval] = {}
         self._drag_origin_time = 0
         self._pending_timing_pointer = None
@@ -3144,7 +3146,8 @@ class WaveformTimeline(QWidget):
         times += [c.timeline_in_ms for t in self.project.audio_tracks for c in t.clips if c.id in selection.audio_ids]
         times += [c.start_ms for c in self._cues_by_start if c.id in selection.cue_ids]
         self._group_drag=dict(minimum=min(times,default=0),origin_ms=self._x_to_time(event.position().x()),
-            origin=QPointF(event.position()),delta=0,moved=False,selection=self.clip_selection())
+            origin=QPointF(event.position()),delta=0,moved=False,selection=self.clip_selection(),
+            copy=bool(event.modifiers() & Qt.AltModifier))
         self.interaction_changed.emit(True)
 
     @staticmethod
@@ -3201,6 +3204,22 @@ class WaveformTimeline(QWidget):
                 self.update();event.accept();return
             self.selected_transition_id=''
             lane,key,start=self._lane_and_item_at(point)
+            if key and self.tool_mode == 'selection' and event.modifiers() & Qt.AltModifier:
+                from .studio_selection import ClipSelection, expand_linked_selection
+                selection = self.clip_selection()
+                if key not in (selection.video_ids | selection.audio_ids | selection.cue_ids):
+                    selection = ClipSelection()
+                    getattr(selection, {'video': 'video_ids', 'audio': 'audio_ids', 'subtitle': 'cue_ids'}[lane[0]]).add(key)
+                selection.cue_ids = {key for key in selection.cue_ids
+                                    if self._timeline_cue_by_id[key].speaker_id not in self.locked_speakers}
+                self._publish_clip_selection(expand_linked_selection(self.project, selection))
+                if self.clip_selection().count:
+                    self.setFocus(Qt.MouseFocusReason)
+                    self._begin_group_drag(event)
+                event.accept()
+                return
+            ctrl_duration = bool(key and lane[0] == 'subtitle' and self.tool_mode == 'selection'
+                                 and event.modifiers() & Qt.ControlModifier)
             self.selected_clip_edge=None
             if key and lane[0] in ('video','audio'):
                 tracks=self.project.video_tracks if lane[0]=='video' else self.project.audio_tracks
@@ -3218,7 +3237,7 @@ class WaveformTimeline(QWidget):
                 if key:self._begin_group_drag(event)
                 event.accept()
                 return
-            if self._unified_selection and key and key in (self.selected_segment_ids|self.selected_audio_clip_ids|self.selected_ids):
+            if self._unified_selection and not ctrl_duration and key and key in (self.selected_segment_ids|self.selected_audio_clip_ids|self.selected_ids):
                 if event.modifiers() & Qt.ControlModifier:
                     selection=self.clip_selection()
                     from .studio_selection import remove_linked_selection
@@ -3441,8 +3460,9 @@ class WaveformTimeline(QWidget):
                     )
                 )
                 if modifiers & Qt.KeyboardModifier.ControlModifier:
-                    if cue.id in current: current.remove(cue.id)
-                    else: current.add(cue.id)
+                    # Keep the selection for a duration drag; a stationary
+                    # Ctrl click toggles it on release.
+                    current.add(cue.id)
                 else:
                     current.add(cue.id)
                 self.selected_ids = current
@@ -3475,6 +3495,10 @@ class WaveformTimeline(QWidget):
                 self.update()
                 return
             if mode != "translation" and cue.speaker_id not in self.locked_speakers:
+                self._ctrl_duration_drag = bool(mode == 'move' and self.tool_mode == 'selection'
+                                                and modifiers & Qt.ControlModifier)
+                if self._ctrl_duration_drag:
+                    mode = 'right'
                 self._drag = (cue.id, mode, event.position().x(), cue.start_ms, cue.end_ms)
                 self._drag_speaker_preview = cue.speaker_id
                 self._drag_originals = {
@@ -3945,6 +3969,7 @@ class WaveformTimeline(QWidget):
         self._drag_preview = None
         self._drag_speaker_preview = ""
         self._drag_originals = {}
+        self._ctrl_duration_drag = False
         self._timing_preview = {}
         self._snap_target = None
         self._resize_hover = None
@@ -4024,7 +4049,8 @@ class WaveformTimeline(QWidget):
             self.set_tool_mode(self.tool_mode)
             self.setCursor(self._forward_cursor if self.tool_mode=='track_forward' else Qt.ArrowCursor)
             if drag['moved'] and drag['delta']:
-                self.group_move_committed.emit(drag['selection'],drag['delta'])
+                signal = self.group_copy_committed if drag.get('copy') else self.group_move_committed
+                signal.emit(drag['selection'],drag['delta'])
             self.update()
             event.accept()
             return
@@ -4199,11 +4225,19 @@ class WaveformTimeline(QWidget):
         self._flush_timing_preview()
         changes = {key: value for key, value in self._timing_preview.items()
                    if value != self._drag_originals[key]}
+        ctrl_click_id = self._drag[0] if self._ctrl_duration_drag and not changes else ''
         self._clear_timing_edit()
         if changes:
             self.timing_edit_committed.emit(changes)
         self.timing_edit_finished.emit(bool(changes))
         self.interaction_changed.emit(False)
+        if ctrl_click_id:
+            selection = self._selection_before_press
+            if ctrl_click_id in selection.cue_ids:
+                selection.cue_ids.remove(ctrl_click_id)
+            else:
+                selection.cue_ids.add(ctrl_click_id)
+            self._publish_clip_selection(selection)
 
     def wheelEvent(self, event: QWheelEvent):
         self._follow_suspended_until = perf_counter() + 2.0

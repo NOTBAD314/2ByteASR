@@ -23,10 +23,8 @@ class DesktopIntake(QObject):
 
     def receive_external(self, paths):
         window = self.window
-        if window.isMinimized():
-            window.showNormal()
-        else:
-            window.show()
+        from .window_constraints import restore_minimized_window
+        restore_minimized_window(window)
         window.raise_()
         window.activateWindow()
         import os

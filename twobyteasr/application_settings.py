@@ -136,6 +136,9 @@ def open_application_settings(
         if matches: dialog.navigation.setCurrentItem(matches[0])
     if dialog.exec() != QDialog.DialogCode.Accepted:
         return False
+    workshop = getattr(owner, 'workshop_page', None)
+    if workshop is not None:
+        workshop.refresh()
     previous_root = str(project_library_root())
     save_hub_preferences(
         root_edit.text().strip(), bool(auto_save.isChecked()), int(interval.currentData() or 60),

@@ -146,6 +146,16 @@ def discover_legacy_model_roots(install_root: Path, data_root: Path) -> list[Pat
     env = os.environ.get(MODEL_ROOT_ENV, "").strip()
     if env:
         add(Path(env))
+    # Keep explicitly registered earlier destinations discoverable after the
+    # user changes the download root. We never move their weights.
+    try:
+        saved = json.loads(_config_path(data_root).read_text(encoding='utf-8-sig'))
+    except FileNotFoundError:
+        saved = {}
+    if isinstance(saved, dict):
+        for value in [saved.get('model_root'), *saved.get('discovered_model_roots', ())]:
+            if value:
+                add(Path(str(value)))
     if os.environ.get('TWOBYTEASR_TEST_ROOT'):
         if not candidates:
             add(data_root / 'Models')
@@ -349,7 +359,14 @@ def iter_model_dir_candidates(
     seen: set[str] = set()
     paths = get_runtime_paths()
     if os.environ.get("TWOBYTEASR_TEST_ROOT"):
-        yield (paths.model_root / name).resolve()
+        from .model_associations import is_model_detached
+        candidate = (paths.model_root / name).resolve()
+        for parent in (paths.model_root, *(Path(p) for p in paths.discovered_model_roots)):
+            candidate = (parent / name).resolve()
+            key = os.path.normcase(str(candidate))
+            if key not in seen and not is_model_detached(candidate):
+                seen.add(key)
+                yield candidate
         return
     install = Path(install_root) if install_root is not None else paths.install_root
     ordered = [

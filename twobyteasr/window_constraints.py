@@ -3,6 +3,13 @@ from PySide6.QtCore import QObject, QEvent, QPoint, QRect, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLayout, QSizeGrip
 
 
+def restore_minimized_window(widget):
+    """Clear only minimization, preserving maximized/fullscreen state."""
+    if widget.isMinimized():
+        widget.setWindowState(widget.windowState() & ~Qt.WindowState.WindowMinimized)
+    widget.show()
+
+
 def available_rect(widget, *, within_parent=False):
     screen = widget.screen() or QApplication.primaryScreen()
     rect = QRect(screen.availableGeometry())
@@ -67,13 +74,14 @@ class WindowBounds(QObject):
         if backdrop is not None and self.widget.parentWidget() is not None:
             backdrop.setGeometry(self.widget.parentWidget().window().rect())
         if self.grip:
+            self.grip.setVisible(not (self.widget.isMaximized() or self.widget.isMinimized()))
             self.grip.setGeometry(max(0,self.widget.width()-16), max(0,self.widget.height()-16), 16, 16)
             self.grip.raise_()
 
     def eventFilter(self, obj, event):
         if not hasattr(self, 'widget') or not hasattr(self, 'grip'):
             return False
-        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.ScreenChangeInternal):
+        if event.type() in (QEvent.Type.Show, QEvent.Type.Resize, QEvent.Type.Move, QEvent.Type.ScreenChangeInternal, QEvent.Type.WindowStateChange):
             self.schedule()
         # Border resize is limited to the outer 5 logical pixels. The rest of
         # the content remains interactive; the visible corner grip works too.

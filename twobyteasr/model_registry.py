@@ -162,6 +162,9 @@ def _locate_model_folder(
     if model_files_present(preferred, required):
         return preferred, "model_root"
     if os.environ.get('TWOBYTEASR_TEST_ROOT'):
+        for candidate in iter_model_dir_candidates(name, install_root=install_root):
+            if model_files_present(candidate, required):
+                return candidate, 'model_root' if candidate == preferred else 'legacy_discovery'
         return preferred, 'model_root'
     install_relative = (install_root / spec_path).resolve()
     candidates = [preferred, install_relative, *iter_model_dir_candidates(name, install_root=install_root)]
