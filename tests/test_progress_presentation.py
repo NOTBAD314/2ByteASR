@@ -132,7 +132,9 @@ def test_moss_run_stays_determinate_and_names_the_action():
         assert win.progress_percent.text() == "18%"
         assert win.progress_stage.text() == "MOSS 正在识别文本"
         facts = dict(win.stage_metrics.metrics())
-        assert facts["已输出 tokens"] == "200"
+        assert facts["累计输出"] == "200 tokens"
+        # One sentence says what the step is doing (M14).
+        assert win.progress_resource.text() == "正在进行整段音频识别"
         assert facts["最近输出"].endswith("秒前")
         assert win.progress_steps.text() == "2 / 11 步"
         # The device is context, not one of the headline facts (M13).

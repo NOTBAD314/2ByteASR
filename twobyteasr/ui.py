@@ -1014,6 +1014,7 @@ def _active_theme_definition():
     return theme_definition(theme_key())
 
 
+from .progress_widgets import _ElidedValue as ElidedValueLabel
 from .progress_widgets import (ElidedRowsLabel, FeedList, ProgressPhaseCard, RecognitionPreview, ResizeWatcher,
                                RunningIndicator, StageMetricGrid, StageProgressBar, TaskEventCard, log_line_html,
                                progress_page_qss)
@@ -6317,22 +6318,58 @@ class MainWindow(QWidget):
         current_layout.addLayout(eyebrow_row)
         # 2026-10-08 (M12): the action in plain words first, then its live
         # facts (elapsed, real output, last output, device).
+        # 2026-10-09 (M14, user): action and a one-line description on the
+        # left, the live facts as a label / value column on the right.
+        stage_body = QHBoxLayout()
+        stage_body.setSpacing(28)
+        stage_lead = QVBoxLayout()
+        stage_lead.setSpacing(4)
         self.progress_stage = QLabel("等待启动")
         self.progress_stage.setObjectName("stageLarge")
         self.progress_stage.setWordWrap(True)
-        current_layout.addWidget(self.progress_stage)
-        self.stage_metrics = StageMetricGrid()
-        self.stage_metrics.hide()
-        current_layout.addWidget(self.stage_metrics)
+        stage_lead.addWidget(self.progress_stage)
         self.progress_resource = QLabel("准备检查运行环境")
-        self.progress_resource.setObjectName("stageSecondary")
+        self.progress_resource.setObjectName("stageSubtitle")
         self.progress_resource.setWordWrap(True)
-        current_layout.addWidget(self.progress_resource)
-        self.stage_note = QLabel()
+        stage_lead.addWidget(self.progress_resource)
+        stage_lead.addStretch(1)
+        stage_body.addLayout(stage_lead, 1)
+        self.stage_metrics = StageMetricGrid()
+        self.stage_metrics.setMinimumWidth(200)
+        self.stage_metrics.hide()
+        stage_body.addWidget(self.stage_metrics, 0, Qt.AlignmentFlag.AlignTop)
+        current_layout.addLayout(stage_body)
+        # One-line notice; the full explanation opens on demand.
+        self.stage_note_row = QFrame()
+        self.stage_note_row.setObjectName("stageNoteRow")
+        note_layout = QGridLayout(self.stage_note_row)
+        note_layout.setContentsMargins(12, 6, 8, 6)
+        note_layout.setHorizontalSpacing(8)
+        note_layout.setVerticalSpacing(4)
+        self.stage_note_icon = QLabel()
+        self.stage_note_icon.setObjectName("stageNoteIcon")
+        self.stage_note_icon.setFixedSize(16, 16)
+        note_layout.addWidget(self.stage_note_icon, 0, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.stage_note = ElidedValueLabel()
         self.stage_note.setObjectName("stageNote")
-        self.stage_note.setWordWrap(True)
-        self.stage_note.hide()
-        current_layout.addWidget(self.stage_note)
+        self.stage_note.setMinimumWidth(0)
+        self.stage_note.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        note_layout.addWidget(self.stage_note, 0, 1)
+        self.stage_note_more = QToolButton()
+        self.stage_note_more.setObjectName("stageNoteMore")
+        self.stage_note_more.setCheckable(True)
+        self.stage_note_more.setCursor(Qt.CursorShape.PointingHandCursor)
+        bind_text(self.stage_note_more, '查看详情')
+        note_layout.addWidget(self.stage_note_more, 0, 2, Qt.AlignmentFlag.AlignVCenter)
+        self.stage_note_detail = QLabel()
+        self.stage_note_detail.setObjectName("stageNoteDetail")
+        self.stage_note_detail.setWordWrap(True)
+        self.stage_note_detail.hide()
+        note_layout.addWidget(self.stage_note_detail, 1, 1, 1, 2)
+        note_layout.setColumnStretch(1, 1)
+        self.stage_note_more.toggled.connect(self._toggle_stage_note_detail)
+        self.stage_note_row.hide()
+        current_layout.addWidget(self.stage_note_row)
         self.active_tasks_label = QLabel("尚无运行中的子任务")
         self.active_tasks_label.setWordWrap(True)
         self._style_active_tasks_label()
@@ -6613,7 +6650,9 @@ class MainWindow(QWidget):
         summary_card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         self.result_summary_card = summary_card
         summary_layout = QHBoxLayout(summary_card)
-        summary_layout.setContentsMargins(22, 20, 22, 18)
+        # 2026-10-09 (M14, user): a shorter two-sided summary — result and
+        # file on the left; cue count, time and the review entry on the right.
+        summary_layout.setContentsMargins(22, 16, 22, 16)
         summary_layout.setSpacing(16)
         self.result_icon = QLabel()
         self.result_icon.setFixedSize(40, 40)
@@ -6621,7 +6660,7 @@ class MainWindow(QWidget):
         self.result_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         summary_layout.addWidget(self.result_icon, 0, Qt.AlignmentFlag.AlignTop)
         summary_copy = QVBoxLayout()
-        summary_copy.setSpacing(6)
+        summary_copy.setSpacing(4)
         self.result_title = CompletionTitle('字幕已生成')
         summary_copy.addWidget(self.result_title)
         self.result_summary = QLabel('')
@@ -6640,6 +6679,13 @@ class MainWindow(QWidget):
         self.result_task_selector.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.result_task_selector.currentIndexChanged.connect(self._select_completion_task)
         summary_copy.addWidget(self.result_task_selector)
+        # The full sentence stays in result_summary (history/audits read it);
+        # with a result the page shows this short qualifier plus the stats.
+        self.result_summary_meta = QLabel('')
+        self.result_summary_meta.setObjectName('resultSummaryMeta')
+        self.result_summary_meta.setWordWrap(True)
+        self.result_summary_meta.hide()
+        summary_copy.addWidget(self.result_summary_meta)
         self.result_review_summary = QLabel('')
         self.result_review_summary.setWordWrap(True)
         self.result_review_summary.hide()
@@ -6655,9 +6701,8 @@ class MainWindow(QWidget):
         install_themed_icon(self.result_review_status, 'fa5s.flag', 'warning')
         self.result_review_status.clicked.connect(self._show_completion_review_details)
         summary_notices = QHBoxLayout()
-        summary_notices.setContentsMargins(0, 6, 0, 0)
+        summary_notices.setContentsMargins(0, 4, 0, 0)
         summary_notices.setSpacing(10)
-        summary_notices.addWidget(self.result_review_status, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         # Retry belongs beside the unfinished notice it resolves (2026-10-07);
         # it only appears for retryable outcomes with known run options.
         self.retry_failed_button = AnimatedButton('重试失败项')
@@ -6680,6 +6725,28 @@ class MainWindow(QWidget):
         self.result_task_summary.setWordWrap(True)
         summary_copy.addWidget(self.result_task_summary)
         summary_layout.addLayout(summary_copy, 1)
+        self.result_stats = QWidget()
+        self.result_stats.setObjectName('resultStats')
+        stats_layout = QHBoxLayout(self.result_stats)
+        stats_layout.setContentsMargins(0, 0, 0, 0)
+        stats_layout.setSpacing(28)
+        self.result_stat_values = {}
+        for key, caption in (('count', '条字幕'), ('elapsed', '用时')):
+            block = QVBoxLayout()
+            block.setSpacing(0)
+            value = QLabel('—')
+            value.setObjectName('resultStatValue')
+            value.setAlignment(Qt.AlignmentFlag.AlignRight)
+            label = QLabel(caption)
+            label.setObjectName('resultStatCaption')
+            label.setAlignment(Qt.AlignmentFlag.AlignRight)
+            block.addWidget(value)
+            block.addWidget(label)
+            stats_layout.addLayout(block)
+            self.result_stat_values[key] = value
+        stats_layout.addWidget(self.result_review_status, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.result_stats.hide()
+        summary_layout.addWidget(self.result_stats, 0, Qt.AlignmentFlag.AlignVCenter)
         layout.addWidget(summary_card)
         self.result_files_toggle = CompletionAccordionHeader('任务与输出')
         self.result_log_toggle = CompletionAccordionHeader('运行日志')
@@ -6716,11 +6783,13 @@ class MainWindow(QWidget):
         install_themed_icon(self.open_priority_review_button, 'fa5s.flag', 'secondary')
         self.open_priority_review_button.clicked.connect(lambda: self._completion_action('review', self._open_priority_review_from_result))
         self.open_priority_review_button.hide()
-        self.repolish_current_glossary_button = CompletionSecondaryButton('按当前词库重新校对…')
+        # 2026-10-09 (M14, user): a proofreading workspace on the result
+        # itself — choose libraries, add terms, review and apply suggestions.
+        self.repolish_current_glossary_button = CompletionSecondaryButton('AI 词库校对…')
         self.repolish_current_glossary_button.setObjectName('softAction')
         install_themed_icon(self.repolish_current_glossary_button, 'fa5s.book', 'secondary')
-        bind_text(self.repolish_current_glossary_button, '打开当前工程，先预览差异，再选择应用；不会更换旧任务的词库快照', property='toolTip')
-        self.repolish_current_glossary_button.clicked.connect(lambda: self._completion_action('repolish', self._repolish_completion_with_current_glossary))
+        bind_text(self.repolish_current_glossary_button, '整理词库、对照原文与建议，勾选后才写回字幕；写回后可在字幕工作台撤销', property='toolTip')
+        self.repolish_current_glossary_button.clicked.connect(lambda: self._completion_action('repolish', self._open_glossary_proofread))
         self.result_more_button = CompletionMoreButton()
         self.result_more_button.setText('更多操作')
         self.result_more_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
@@ -6804,6 +6873,9 @@ class MainWindow(QWidget):
             self.open_priority_review_button.show()
             self.open_priority_review_button.setEnabled(False)
             self.result_review_status.hide()
+            self.result_stats.hide()
+            self.result_summary_meta.hide()
+            self.result_summary.show()
             self.result_single_filename.clear()
             self.result_task_selector.setToolTip('')
             bind_text(self.result_task_summary, '')
@@ -6846,9 +6918,17 @@ class MainWindow(QWidget):
             bind_text(self.result_summary, '{count} 条字幕 · 采纳 {accepted} 处文字修改 · 本文件耗时 {elapsed}{polish}',
                       accepted=outcome.accepted_edits, count=outcome.final_cues, elapsed=duration,
                       polish=(' · ' + polish) if polish else '')
+            self.result_stat_values['count'].setText(str(outcome.final_cues))
+            self.result_stat_values['elapsed'].setText(duration)
+            bind_text(self.result_summary_meta, '采纳 {accepted} 处文字修改{polish}', accepted=outcome.accepted_edits,
+                      polish=(' · ' + polish) if polish else '')
             if len(tasks) > 1:
                 batch = translate('整批：完成 {success} 个 · 部分完成 {partial} 个 · 失败 {failure} 个 · 取消 {cancel} 个 · 跳过 {skipped} 个 · 待确认 {unknown} 个 · 耗时 {elapsed} 秒', getattr(self, '_ui_language', 'zh')).format(**getattr(self, '_completion_batch_counts', {}))
                 self.result_summary.setText(self.result_summary.text() + '\n' + batch)
+                self.result_summary_meta.setText(self.result_summary_meta.text() + '\n' + batch)
+            self.result_summary.hide()
+            self.result_summary_meta.show()
+            self.result_stats.show()
             bind_text(self.result_review_status, '有待检查项 · {count} 项', count=outcome.review_issue_count)
             self.result_review_status.setToolTip('\n'.join(outcome.problems + outcome.review_notes))
             bind_text(self.result_review_summary, '待检查问题 {count} 项', count=outcome.review_issue_count)
@@ -6962,7 +7042,7 @@ class MainWindow(QWidget):
         speakers = {speaker.id: speaker for speaker in project.speakers}
         cues = sorted(project.cues, key=lambda cue: (cue.start_ms, cue.end_ms))
         rows = []
-        for cue in cues[:8]:
+        for cue in cues:
             seconds, millis = divmod(max(0, int(cue.start_ms)), 1000)
             minutes, seconds = divmod(seconds, 60)
             hours, minutes = divmod(minutes, 60)
@@ -7046,6 +7126,45 @@ class MainWindow(QWidget):
             QTimer.singleShot(100, self, self._release_completion_project_opening)
         else:
             self._completion_project_opening = False
+
+    def _open_glossary_proofread(self):
+        """The selected task's saved project in the AI glossary workspace."""
+        tasks = getattr(self, '_completion_tasks', [])
+        index = self.result_task_selector.currentIndex()
+        if not 0 <= index < len(tasks) or tasks[index][1] is None or not tasks[index][0].project_path:
+            return
+        if not self._prepare_glossary_for_task():
+            return
+        item, project = tasks[index]
+        page = getattr(self, 'glossary_proofread_page', None)
+        if page is None:
+            from .glossary_proofread import GlossaryProofreadPage
+            page = GlossaryProofreadPage(self)
+            page.back_requested.connect(lambda: self._switch_page(2))
+            page.applied.connect(self._glossary_proofread_applied)
+            QApplication.instance().aboutToQuit.connect(page.shutdown)
+            self.glossary_proofread_page = page
+            self.pages.addWidget(page)
+        from .studio_project import load_project
+        try:
+            fresh = load_project(item.project_path)
+        except (OSError, ValueError, TypeError):
+            fresh = project
+        page.open_task(item.project_path, fresh)
+        self._switch_page(page)
+
+    def _glossary_proofread_applied(self, path):
+        """Applied changes reach the result page, its export and Studio."""
+        from .studio_project import load_project
+        tasks = getattr(self, '_completion_tasks', [])
+        for index, (item, _project) in enumerate(list(tasks)):
+            if str(item.project_path) == str(path):
+                try:
+                    tasks[index] = (item, load_project(path))
+                except (OSError, ValueError, TypeError):
+                    continue
+        self._completion_preview_stamps = {}
+        self._refresh_completion_preview()
 
     def _repolish_completion_with_current_glossary(self):
         project = getattr(self, '_last_studio_project', '')
@@ -10348,15 +10467,25 @@ class MainWindow(QWidget):
         label.setToolTip(str(tooltip or ''))
         label.setVisible(bool(text))
 
-    def _set_stage_note(self, text) -> None:
-        note = getattr(self, 'stage_note', None)
-        if note is None:
+    def _set_stage_note(self, text, detail='') -> None:
+        """One line on the card; the longer explanation behind 查看详情."""
+        row = getattr(self, 'stage_note_row', None)
+        if row is None:
             return
-        if text:
-            bind_text(note, text)
-        else:
-            bind_text(note, '')
-        note.setVisible(bool(text))
+        self.stage_note.setText(str(text or ''))
+        self.stage_note.setToolTip(str(text or ''))
+        self.stage_note_detail.setText(str(detail or ''))
+        self.stage_note_more.setVisible(bool(detail))
+        if not detail and self.stage_note_more.isChecked():
+            self.stage_note_more.setChecked(False)
+        if text and getattr(self, '_stage_note_icon_key', None) is None:
+            self._stage_note_icon_key = True
+            self.stage_note_icon.setPixmap(_icon('fa5s.info-circle', _active_theme_definition().text_muted).pixmap(QSize(14, 14)))
+        row.setVisible(bool(text))
+
+    def _toggle_stage_note_detail(self, checked) -> None:
+        self.stage_note_detail.setVisible(bool(checked) and bool(self.stage_note_detail.text()))
+        bind_text(self.stage_note_more, '收起' if checked else '查看详情')
 
     def _refresh_progress_cards(self):
         """2026-10-08 (M12): one honest picture of the run.
@@ -10460,7 +10589,8 @@ class MainWindow(QWidget):
             }.get(terminal, '2ByteASR 正在制作字幕'))
 
     def _render_active_step(self, focus_id, total):
-        from .progress_model import clock, moss_action, resource_mode, stage_action, stage_record_name
+        from .progress_model import (clock, moss_action, moss_description, resource_mode, stage_action,
+                                     stage_description, stage_record_name)
         item = self._active_stages[focus_id]
         live = getattr(self, '_stage_live', {}).get(focus_id) or {}
         kind, payload = live.get('kind', ''), live.get('payload') or {}
@@ -10484,7 +10614,7 @@ class MainWindow(QWidget):
             metrics.append((tr('已运行'), clock(now_perf - started)))
         if moss:
             tokens = payload.get('generated_tokens')
-            metrics.append((tr('已输出 tokens'), f"{int(tokens):,}" if tokens is not None else tr('尚未开始')))
+            metrics.append((tr('累计输出'), f"{int(tokens):,} tokens" if tokens is not None else tr('尚未开始')))
             if payload.get('phase') in {'completed', 'needs_review'}:
                 metrics.append((tr('最近输出'), tr('已完成')))
             elif live.get('at'):
@@ -10516,24 +10646,24 @@ class MainWindow(QWidget):
                 begun = other.get('started')
                 parts.append(tr('{name}（{elapsed}）', name=name, elapsed=clock(now_perf - begun)) if begun else name)
             bind_text(self.progress_resource, '同时进行：{steps}', steps=join_text(parts, separator='、'))
-        elif getattr(self, '_last_completed_stage', None):
-            _stage, label, seconds = self._last_completed_stage
-            bind_text(self.progress_resource, '上一步：{name} · 用时 {duration}',
-                      name=tr(stage_record_name(label)), duration=self._duration_text(seconds))
         else:
-            bind_text(self.progress_resource, '')
+            # What the step is doing, in one sentence (M14: no "previous step").
+            description = moss_description(payload.get('phase')) if moss else stage_description(item.get('label'))
+            bind_text(self.progress_resource, description or '')
         self.progress_resource.setVisible(bool(self.progress_resource.text()))
         self.active_tasks_label.hide()
-        note = ''
+        note, detail = '', ''
         if quiet is not None and quiet >= 60:
             if moss and getattr(self, '_worker_running', {}).get('moss'):
-                note = tr('已 {seconds} 秒没有新输出。整段识别较长的音频时可能出现；MOSS 子进程仍在运行，可以继续等待或安全取消。',
-                          seconds=int(quiet))
+                note = tr('已有 {seconds} 秒未收到新输出。子进程仍在运行。', seconds=int(quiet))
+                detail = tr('整段识别较长的音频时，可能较长时间没有新输出。可以继续等待，也可以安全取消：会在当前步骤可以安全停止时退出。')
             elif moss:
-                note = tr('已 {seconds} 秒没有新输出，可以继续等待或安全取消。', seconds=int(quiet))
+                note = tr('已有 {seconds} 秒未收到新输出。', seconds=int(quiet))
+                detail = tr('可以继续等待，也可以安全取消：会在当前步骤可以安全停止时退出。')
             else:
-                note = tr('已 {seconds} 秒没有收到新数据，请求还没有结束；可以继续等待或安全取消。', seconds=int(quiet))
-        self._set_stage_note(note)
+                note = tr('已有 {seconds} 秒未收到新数据，请求还没有结束。', seconds=int(quiet))
+                detail = tr('云端模型生成较长内容时，可能较长时间没有返回。可以继续等待，也可以安全取消。')
+        self._set_stage_note(note, detail)
 
     def _render_cancelling_step(self, focus_id, total):
         from .progress_model import clock, stage_record_name
@@ -10555,7 +10685,7 @@ class MainWindow(QWidget):
         bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
         self.progress_resource.show()
         self.active_tasks_label.hide()
-        self._set_stage_note(tr('取消会在当前步骤可以安全停止时生效，之后的步骤不再执行。'))
+        self._set_stage_note(tr('取消会在当前步骤可以安全停止时生效。'), tr('之后的步骤不再执行；正在运行的模型子进程会被停止。'))
 
     def _render_terminal_step(self, terminal, ended, total):
         from .progress_model import clock
@@ -11222,6 +11352,10 @@ class MainWindow(QWidget):
         self.result_title.setProperty("i18nText","任务未能启动")
         self.result_summary.setProperty("i18nTemplate",None)
         self.result_summary.setText(message)
+        if hasattr(self, 'result_stats'):
+            self.result_stats.hide()
+            self.result_summary_meta.hide()
+            self.result_summary.show()
         error_theme = _active_theme_definition()
         self.result_files.setHtml(
             f'<div style="background:{error_theme.danger_soft}; border-left:4px solid {error_theme.danger}; '

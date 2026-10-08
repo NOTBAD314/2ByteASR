@@ -124,8 +124,8 @@ class ExportSuccessPanel(QWidget):
     (primary) above show-in-folder (secondary).
     """
 
-    INFO_WIDTH = 460
-    INFO_MIN = 360
+    INFO_SHARE = 0.38
+    INFO_MIN = 340
 
     def __init__(self, play, reveal, back, again):
         super().__init__()
@@ -158,7 +158,8 @@ class ExportSuccessPanel(QWidget):
         root.addLayout(header)
 
         self.card = QFrame(); self.card.setObjectName('exportResultCard')
-        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        # Wraps its content (M14): no tall empty surface below the result.
+        self.card.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Maximum)
         layout = QVBoxLayout(self.card); layout.setContentsMargins(24, 24, 24, 24); layout.setSpacing(0)
         self.content = QBoxLayout(QBoxLayout.Direction.LeftToRight); self.content.setSpacing(32)
         self.preview_host = QWidget()
@@ -190,7 +191,10 @@ class ExportSuccessPanel(QWidget):
         self.copy = QPushButton('复制'); self.copy.setObjectName('exportSuccessTertiary'); self.copy.setMinimumHeight(32)
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.path.full_text))
         pathrow.addWidget(self.path, 1, Qt.AlignmentFlag.AlignVCenter); pathrow.addWidget(self.copy); detail.addLayout(pathrow)
-        detail.addStretch(1)
+        # 2026-10-09 (M14, user): one continuous result column — facts,
+        # location, then the actions right after them, not pushed to the
+        # bottom away from the facts they act on.
+        detail.addSpacing(6)
         self.error = QLabel(); self.error.setWordWrap(True); self.error.setObjectName('exportFailureTitle'); self.error.hide()
         detail.addWidget(self.error)
         self.primary_actions = QBoxLayout(QBoxLayout.Direction.TopToBottom); self.primary_actions.setSpacing(10)
@@ -198,14 +202,16 @@ class ExportSuccessPanel(QWidget):
         install_themed_icon(self.play, 'fa5s.play', 'on_accent')
         self.reveal = QPushButton('在文件夹中显示'); self.reveal.setObjectName('successOpenFolder'); self.reveal.clicked.connect(reveal)
         install_themed_icon(self.reveal, 'fa5s.folder-open', 'secondary')
-        self.play.setFixedHeight(58); self.reveal.setFixedHeight(46)
+        self.play.setFixedHeight(58); self.reveal.setFixedHeight(48)
         for button in (self.play, self.reveal):
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.primary_actions.addWidget(button)
         detail.addLayout(self.primary_actions)
+        detail.addStretch(1)
         self.content.addWidget(self.info, 0)
         layout.addLayout(self.content)
-        root.addWidget(self.card, 1)
+        root.addWidget(self.card, 0)
+        root.addStretch(1)
 
         for key, callback in ((Qt.Key.Key_Return, play), (Qt.Key.Key_Enter, play), (Qt.Key.Key_Escape, back)):
             shortcut = QShortcut(QKeySequence(key), self); shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut); shortcut.activated.connect(callback)
@@ -221,16 +227,14 @@ class ExportSuccessPanel(QWidget):
             self.info.setMinimumWidth(0); self.info.setMaximumWidth(16777215)
             self.preview.set_poster_width(inner)
             return
-        # Fit the poster to the visible height first (no scrolling at
-        # ordinary sizes); the facts column gives up width (360–460) so the
-        # poster and the action column share top and bottom edges.
+        # 62 : 38 (M14, user): the poster no longer dominates; it also fits
+        # the visible height so ordinary sizes need no scrolling.
         header = self.card.mapTo(self.body, self.card.rect().topLeft()).y()
         available_h = self.scroll.viewport().height() - header - margins.top() - margins.bottom() - 24
-        by_height = available_h * 16 / 9
         spacing = self.content.spacing()
-        info = int(max(self.INFO_MIN, min(self.INFO_WIDTH, inner - by_height - spacing)))
+        info = int(max(self.INFO_MIN, round((inner - spacing) * self.INFO_SHARE)))
         self.info.setFixedWidth(info)
-        self.preview.set_poster_width(min(inner - info - spacing, by_height))
+        self.preview.set_poster_width(min(inner - info - spacing, available_h * 16 / 9))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

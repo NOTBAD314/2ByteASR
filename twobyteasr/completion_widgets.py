@@ -207,7 +207,10 @@ QFrame#completionPreviewRow[first="true"] {{ border-top:0; }}
 QLabel#completionPreviewTime {{ color:{t.text_muted}; font-family:{MONO_FONT_STACK}; font-size:13px; background:transparent; }}
 QLabel#completionPreviewText {{ color:{t.text}; font-size:15px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryStats {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
-QLabel#resultSummaryFile {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
+QLabel#resultSummaryMeta {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
+QLabel#resultStatValue {{ color:{t.text}; font-size:24px; font-weight:800; background:transparent; }}
+QLabel#resultStatCaption {{ color:{t.text_muted}; font-size:13px; font-weight:500; background:transparent; }}
+QLabel#resultSummaryFile {{ color:{t.text_secondary}; font-size:14px; font-weight:500; background:transparent; }}
 QLabel#resultSummaryNote {{ color:{t.text_secondary}; font-size:13px; font-weight:500; background:transparent; }}
 QTextEdit#resultFiles, QTextEdit#resultConsole {{ background:transparent; color:{t.text}; border:0; border-radius:0; padding:16px 18px; }}
 QTextEdit#resultConsole {{ background:{t.log_background}; color:{t.log_text}; }}
@@ -682,7 +685,7 @@ class CompletionActionCard(QPushButton):
             Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter | Qt.TextFlag.TextWordWrap, description)
 
 
-COMPLETION_PREVIEW_ROWS = 8
+COMPLETION_PREVIEW_ROWS = 12  # visible rows; the list scrolls through all cues
 
 
 class _ElidedLine(CompletionFilename):
@@ -692,12 +695,109 @@ class _ElidedLine(CompletionFilename):
             Qt.TextElideMode.ElideRight, max(0, self.width())))
 
 
-class CompletionPreview(QFrame):
-    """Read-only first lines of the delivered subtitles (real project cues).
+class _PreviewList(QWidget):
+    """Painted, scrollable rows: time · speaker chip · text (all cues)."""
 
-    Fills the completion page with the actual result instead of empty space;
-    editing stays in Studio.
+    ROW = 36
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QScrollBar
+        self._rows = []
+        self._offset = 0
+        self._hover = -1
+        self.setMouseTracking(True)
+        self.bar = QScrollBar(Qt.Orientation.Vertical, self)
+        self.bar.valueChanged.connect(self._scrolled)
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def set_rows(self, rows):
+        self._rows = list(rows)
+        self._sync_bar()
+        self.bar.setValue(0)
+        self.update()
+
+    def _sync_bar(self):
+        total = len(self._rows) * self.ROW
+        self.bar.setRange(0, max(0, total - self.height()))
+        self.bar.setPageStep(max(1, self.height()))
+        self.bar.setSingleStep(self.ROW)
+        self.bar.setVisible(total > self.height())
+        self.bar.setGeometry(self.width() - 10, 0, 10, self.height())
+
+    def _scrolled(self, value):
+        self._offset = int(value)
+        self.update()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._sync_bar()
+
+    def wheelEvent(self, event):
+        self.bar.setValue(self.bar.value() - event.angleDelta().y() // 120 * self.ROW * 3)
+        event.accept()
+
+    def mouseMoveEvent(self, event):
+        index = (int(event.position().y()) + self._offset) // self.ROW
+        if index != self._hover:
+            self._hover = index
+            self.update()
+
+    def leaveEvent(self, event):
+        self._hover = -1
+        self.update()
+
+    def paintEvent(self, event):
+        theme = theme_definition(theme_key())
+        dark = QColor(theme.app_background).lightness() < 128
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        right = self.width() - (14 if self.bar.isVisible() else 0)
+        time_font = QFont(self.font()); time_font.setFamilies([part.strip().strip("'\"") for part in MONO_FONT_STACK.split(",")])
+        time_font.setPixelSize(13)
+        chip_font = _ui_font(self.font(), 12, QFont.Weight.DemiBold)
+        text_font = _ui_font(self.font(), 15)
+        time_width = QFontMetrics(time_font).horizontalAdvance('00:00:00.0') + 14
+        first = self._offset // self.ROW
+        last = min(len(self._rows), (self._offset + self.height()) // self.ROW + 2)
+        for index in range(first, last):
+            time_text, speaker, color, line = self._rows[index]
+            y = index * self.ROW - self._offset
+            row = QRectF(0, y, right, self.ROW)
+            if index == self._hover:
+                painter.fillRect(row, QColor(theme.selected))
+            if index:
+                painter.fillRect(QRectF(4, y, right - 8, 1), QColor(theme.hairline))
+            painter.setFont(time_font)
+            painter.setPen(QColor(theme.text_muted))
+            painter.drawText(QRectF(4, y, time_width, self.ROW), int(Qt.AlignmentFlag.AlignVCenter), time_text)
+            painter.setFont(chip_font)
+            chip_metrics = QFontMetrics(chip_font)
+            chip_width = max(52, chip_metrics.horizontalAdvance(speaker) + 16)
+            chip = QRectF(4 + time_width, y + (self.ROW - 22) / 2, chip_width, 22)
+            base = QColor(color or theme.text_secondary)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(blend_hex(theme.surface, base.name(), 0.22)))
+            painter.drawRoundedRect(chip, 6, 6)
+            painter.setPen(base if dark else base.darker(160))
+            painter.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), chip_metrics.elidedText(speaker, Qt.TextElideMode.ElideRight, int(chip_width - 8)))
+            painter.setFont(text_font)
+            painter.setPen(QColor(theme.text))
+            left = chip.right() + 14
+            available = max(0, int(right - left - 8))
+            painter.drawText(QRectF(left, y, available, self.ROW), int(Qt.AlignmentFlag.AlignVCenter),
+                             QFontMetrics(text_font).elidedText(line, Qt.TextElideMode.ElideRight, available))
+        painter.end()
+
+
+class CompletionPreview(QFrame):
+    """The delivered subtitles (real project cues), all of them, scrollable.
+
+    2026-10-09 (M14, user): not only the first 8 lines — a fixed-height list
+    with its own scroll bar shows every cue; editing stays in Studio.
     """
+
+    VISIBLE_ROWS = 12
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -705,7 +805,7 @@ class CompletionPreview(QFrame):
         self.setObjectName('completionPreview')
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(20, 14, 20, 12)
+        layout.setContentsMargins(20, 14, 12, 12)
         layout.setSpacing(6)
         header = QHBoxLayout()
         header.setSpacing(10)
@@ -717,57 +817,28 @@ class CompletionPreview(QFrame):
         header.addWidget(self.note)
         header.addStretch(1)
         layout.addLayout(header)
-        self.rows_host = QWidget(self)
-        self.rows_layout = QVBoxLayout(self.rows_host)
-        self.rows_layout.setContentsMargins(0, 0, 0, 0)
-        self.rows_layout.setSpacing(0)
-        layout.addWidget(self.rows_host)
+        self.list = _PreviewList(self)
+        layout.addWidget(self.list)
         self._rows = []
         self.hide()
 
     def set_rows(self, rows, total):
-        """rows: [(time_text, speaker_name, speaker_hex, text)]; total cue count."""
+        """rows: [(time_text, speaker_name, speaker_hex, text)] for every cue."""
         from .i18n_widgets import bind_text
-        while self.rows_layout.count():
-            item = self.rows_layout.takeAt(0)
-            if item.widget() is not None:
-                item.widget().deleteLater()
-        self._rows = list(rows)[:COMPLETION_PREVIEW_ROWS]
-        for index, (time_text, speaker, color, text) in enumerate(self._rows):
-            row = QFrame(self.rows_host)
-            row.setObjectName('completionPreviewRow')
-            row.setProperty('first', index == 0)
-            row_layout = QHBoxLayout(row)
-            row_layout.setContentsMargins(4, 7, 4, 7)
-            row_layout.setSpacing(14)
-            stamp = QLabel(time_text, row)
-            stamp.setObjectName('completionPreviewTime')
-            stamp.setFixedWidth(QFontMetrics(_ui_font(stamp.font(), 13)).horizontalAdvance('00:00:00.0') + 12)
-            row_layout.addWidget(stamp)
-            chip = QLabel(speaker, row)
-            chip.setObjectName('completionPreviewSpeaker')
-            chip.setProperty('speakerColor', color)
-            chip.setAlignment(Qt.AlignmentFlag.AlignCenter)
-            chip.setMinimumWidth(52)
-            row_layout.addWidget(chip)
-            line = _ElidedLine(row)
-            line.setObjectName('completionPreviewText')
-            line.set_full_name(text)
-            row_layout.addWidget(line, 1)
-            self.rows_layout.addWidget(row)
-        bind_text(self.note, '前 {shown} 条 · 共 {total} 条', shown=len(self._rows), total=int(total))
-        self.refresh_theme_palette()
+        self._rows = list(rows)
+        self.list.setFixedHeight(_PreviewList.ROW * max(1, min(self.VISIBLE_ROWS, len(self._rows))))
+        self.list.set_rows(self._rows)
+        if len(self._rows) > self.VISIBLE_ROWS:
+            bind_text(self.note, '共 {total} 条 · 滚动查看全部', total=int(total))
+        else:
+            bind_text(self.note, '共 {total} 条', total=int(total))
         self.setVisible(bool(self._rows))
 
+    def rows(self):
+        return list(self._rows)
+
     def refresh_theme_palette(self):
-        theme = theme_definition(theme_key())
-        dark = QColor(theme.app_background).lightness() < 128
-        for chip in self.findChildren(QLabel, 'completionPreviewSpeaker'):
-            color = QColor(chip.property('speakerColor') or theme.text_secondary)
-            wash = blend_hex(theme.surface, color.name(), 0.22)
-            text = color.name() if dark else color.darker(160).name()
-            chip.setStyleSheet(f'background:{wash}; color:{text}; border-radius:6px; padding:2px 8px;'
-                               f' font-size:12px; font-weight:600;')
+        self.list.update()
 
 
 class CompletionMoreButton(QToolButton):

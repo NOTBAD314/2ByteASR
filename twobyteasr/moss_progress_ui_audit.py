@@ -69,7 +69,7 @@ def start(window, output):
             facts=dict(window.stage_metrics.metrics())
             checks.append({'phase':payload['phase'],'check':'real phase/token text and determinate bar',
                 'passed':('MOSS' in window.progress_stage.text() and window.progress_bar.maximum()==1000
-                          and (tokens is None or f'{int(tokens):,}' in facts.values())),
+                          and (tokens is None or f'{int(tokens):,} tokens' in facts.values())),
                 'text':window.progress_stage.text(),'bar_max':window.progress_bar.maximum(),'facts':facts})
             window.grab().save(str(output/(payload['phase']+'.png')))
             QTimer.singleShot(400,tick)

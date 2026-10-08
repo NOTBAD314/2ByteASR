@@ -643,10 +643,11 @@ class _ElidedValue(QLabel):
 
 
 class StageMetricGrid(QWidget):
-    """Up to four live facts for the running step (label over value).
+    """Live facts for the running step as a label / value column.
 
-    Four columns when there is room, two otherwise. Values never widen the
-    card; the full text is on the tooltip.
+    2026-10-09 (M14, user): the current-step card puts the action on the
+    left and these facts in a right-hand column, so the card's width is used
+    and the numbers line up. Values elide; the full text is on the tooltip.
     """
 
     def __init__(self, parent=None):
@@ -654,90 +655,57 @@ class StageMetricGrid(QWidget):
         self.setObjectName("stageMetrics")
         self._grid = QGridLayout(self)
         self._grid.setContentsMargins(0, 0, 0, 0)
-        self._grid.setHorizontalSpacing(0)
-        self._grid.setVerticalSpacing(8)
-        self._tiles: list[tuple[QFrame, QLabel, QLabel]] = []
-        self._columns = 0
+        self._grid.setHorizontalSpacing(22)
+        self._grid.setVerticalSpacing(6)
+        self._grid.setColumnStretch(1, 1)
+        self._rows: list[tuple[QLabel, QLabel]] = []
         self._count = 0
         self._compact = False
 
     def set_compact(self, compact: bool) -> None:
-        """Short windows: one row of smaller tiles instead of two rows."""
         compact = bool(compact)
         if compact == self._compact:
             return
         self._compact = compact
-        for tile, _key, value in self._tiles:
-            self._style_tile(tile, value)
-        self._relayout(force=True)
+        self._grid.setVerticalSpacing(3 if compact else 6)
+        for _key, value in self._rows:
+            value.setProperty("compact", compact)
+            value.style().unpolish(value)
+            value.style().polish(value)
 
-    def _style_tile(self, tile, value):
-        # 2026-10-08 (M13): an inline row of facts separated by thin rules,
-        # not boxed tiles competing with the action title.
-        lead = tile.property("lead") is True
-        tile.layout().setContentsMargins(0 if lead else 18, 2, 18, 2)
-        value.setProperty("compact", self._compact)
-        value.style().unpolish(value)
-        value.style().polish(value)
-
-    def _tile(self, index):
-        while len(self._tiles) <= index:
-            tile = QFrame()
-            tile.setObjectName("stageMetric")
-            layout = QVBoxLayout(tile)
-            layout.setContentsMargins(14, 10, 14, 11)
-            layout.setSpacing(3)
+    def _row(self, index):
+        while len(self._rows) <= index:
             key = QLabel()
             key.setObjectName("stageMetricKey")
             value = _ElidedValue()
             value.setObjectName("stageMetricValue")
-            for label in (key, value):
-                # Inline facts size to their text; the value still elides.
-                label.setMinimumWidth(0)
-                label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
-            layout.addWidget(key)
-            layout.addWidget(value)
-            tile.setProperty("lead", not self._tiles)
-            self._style_tile(tile, value)
-            self._tiles.append((tile, key, value))
-        return self._tiles[index]
+            value.setProperty("compact", self._compact)
+            value.setMinimumWidth(0)
+            value.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+            row = len(self._rows)
+            self._grid.addWidget(key, row, 0, Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+            self._grid.addWidget(value, row, 1, Qt.AlignmentFlag.AlignVCenter)
+            self._rows.append((key, value))
+        return self._rows[index]
 
     def set_metrics(self, metrics) -> None:
         """metrics: [(key, value)] already in the UI language."""
         metrics = list(metrics or ())[:4]
         for index, (key_text, value_text) in enumerate(metrics):
-            tile, key, value = self._tile(index)
+            key, value = self._row(index)
             if key.text() != key_text:
                 key.setText(key_text)
             if value.text() != value_text:
                 value.setText(value_text)
-            tile.setToolTip(f"{key_text}：{value_text}")
-        for index, (tile, _key, _value) in enumerate(self._tiles):
-            tile.setVisible(index < len(metrics))
-        if len(metrics) != self._count:
-            self._count = len(metrics)
-            self._relayout(force=True)
+            value.setToolTip(f"{key_text}：{value_text}")
+        for index, (key, value) in enumerate(self._rows):
+            key.setVisible(index < len(metrics))
+            value.setVisible(index < len(metrics))
+        self._count = len(metrics)
         self.setVisible(bool(metrics))
 
-    def _relayout(self, force=False):
-        columns = max(1, self._count)
-        if columns == self._columns and not force:
-            return
-        self._columns = columns
-        for tile, _key, _value in self._tiles:
-            self._grid.removeWidget(tile)
-        for index in range(self._count):
-            self._grid.addWidget(self._tiles[index][0], index // columns, index % columns)
-        for column in range(5):
-            self._grid.setColumnStretch(column, 0)
-        self._grid.setColumnStretch(columns, 1)
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._relayout()
-
     def metrics(self):
-        return [(key.text(), value.text()) for tile, key, value in self._tiles[:self._count]]
+        return [(key.text(), value.text()) for key, value in self._rows[:self._count]]
 
 
 class RecognitionPreview(QWidget):
@@ -961,20 +929,23 @@ QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; f
     background: transparent; border: 0; padding: 0; }}
 QLabel#progressStat {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 700;
     background: transparent; border: 0; padding: 0; }}
-QLabel#stageDevice {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
+QLabel#stageDevice {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 600; background: transparent;
+    border: 1px solid {theme.border_strong}; border-radius: 12px; padding: 3px 10px; }}
 QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 14px; font-weight: 700; background: transparent; }}
 QLabel#stageStep {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
 QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 28px; font-weight: 800; background: transparent; }}
 QLabel#stageSecondary {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
-QLabel#stageNote {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: {theme.panel};
-    border-radius: 8px; padding: 8px 12px; }}
-QFrame#stageMetric {{ background: transparent; border: 0; border-left: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.28)};
-    border-radius: 0; }}
-QFrame#stageMetric[lead="true"] {{ border-left: 0; }}
-QLabel#stageMetricKey {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; border: 0; }}
-QLabel#stageMetricValue {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 700;
+QLabel#stageSubtitle {{ color: {theme.text_secondary}; font-size: 15px; font-weight: 500; background: transparent; }}
+QFrame#stageNoteRow {{ background: {theme.panel}; border: 0; border-radius: 8px; }}
+QLabel#stageNote {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
+QLabel#stageNoteDetail {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
+QToolButton#stageNoteMore {{ color: {theme.accent_text}; background: transparent; border: 0; font-size: 13px;
+    font-weight: 600; padding: 2px 6px; }}
+QToolButton#stageNoteMore:hover {{ text-decoration: underline; }}
+QLabel#stageMetricKey {{ color: {theme.text_muted}; font-size: 14px; font-weight: 500; background: transparent; border: 0; }}
+QLabel#stageMetricValue {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 19px; font-weight: 700;
     background: transparent; border: 0; }}
-QLabel#stageMetricValue[compact="true"] {{ font-size: 17px; }}
+QLabel#stageMetricValue[compact="true"] {{ font-size: 16px; }}
 QScrollArea#progressLeftScroll, QWidget#progressLeftContent {{ background: transparent; border: 0; }}
 QScrollArea#progressLeftScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
 QLabel#sectionCaption {{ color: {theme.text}; font-size: 17px; font-weight: 700; background: transparent; }}

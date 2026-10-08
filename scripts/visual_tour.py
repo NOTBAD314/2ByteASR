@@ -23,7 +23,7 @@ import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
 SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress-moss', 'progress-evidence',
-          'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'export', 'export-success',
+          'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'proofread', 'export', 'export-success',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
           'settings', 'storage', 'design')
 
@@ -500,6 +500,63 @@ def inner(output: Path):
         window._cancel_requested_at = 0.0
         window._tour_progress_ready = False
 
+    def scene_proofread(tag):
+        # AI glossary workspace on the isolated fixture copy: add terms,
+        # review the real local suggestions, play one cue, apply, return.
+        if not getattr(window, '_tour_completion_ready', False):
+            complete()
+            window._tour_completion_ready = True
+        close_modals()
+        window.pages.setCurrentIndex(2)
+        yield 0.6
+        window._open_glossary_proofread()
+        page = window.glossary_proofread_page
+        for _ in range(40):
+            if page._worker is None:
+                break
+            yield 0.25
+        yield 0.4
+        shot(f'proofread-open_{tag}')
+        page.term_input.setPlainText('CHIOCHOO → CHICHOO\nAutumn')
+        page.target_combo.setEditText('无畏契约选手')
+        page.category_combo.setCurrentIndex(page.category_combo.findData('选手 ID'))
+        page._add_terms()
+        for _ in range(40):
+            if page._worker is None:
+                break
+            yield 0.25
+        # The built-in library confirms CHIOCHOO itself (a conflict the
+        # resolver skips); review with the new library only.
+        for row in range(page.library_list.count()):
+            item = page.library_list.item(row)
+            item.setCheckState(Qt.CheckState.Checked if item.text() == '无畏契约选手' else Qt.CheckState.Unchecked)
+        for _ in range(40):
+            if page._worker is None:
+                break
+            yield 0.25
+        yield 0.5
+        shot(f'proofread-suggestions_{tag}')
+        result.setdefault('proofread', {})['entries'] = [
+            dict(kind=e['kind'], before=e['before'], after=e['after'], checked=e['checked'], info=e['info'])
+            for e in page._entries]
+        if page._entries:
+            page._play(0)
+            yield 1.2
+            shot(f'proofread-playing_{tag}')
+            page._player.stop()
+        page._apply()
+        for _ in range(40):
+            if page._worker is None:
+                break
+            yield 0.25
+        yield 0.5
+        shot(f'proofread-applied_{tag}')
+        result['proofread']['status'] = page.status_label.text()
+        page._back()
+        yield 0.8
+        shot(f'proofread-result_{tag}')
+        result['proofread']['preview'] = [row[3] for row in window.result_preview.rows()]
+
     def scene_export_success(tag):
         # The real export workspace's result page, filled with a receipt in
         # the shape the renderer writes (layout check; nothing is encoded).
@@ -698,7 +755,7 @@ def inner(output: Path):
 
     handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'home-ai': scene_home_ai, 'progress': scene_progress,
                 'progress-moss': scene_progress_moss, 'progress-evidence': scene_progress_evidence, 'progress-cancel': scene_progress_cancel,
-                'export-success': scene_export_success,
+                'export-success': scene_export_success, 'proofread': scene_proofread,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

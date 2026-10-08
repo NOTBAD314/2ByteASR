@@ -42,6 +42,37 @@ MOSS_ACTIONS = {
     "needs_review": "MOSS 识别完成，需要复核",
 }
 
+# One plain sentence under the action title (M14): what the step is doing.
+STAGE_DESCRIPTIONS = {
+    "准备音频": "统一采样率并缓存整段音频",
+    "MOSS 识别文字与说话人": "整段识别文字并区分说话人",
+    "检测人声区间": "找出有人说话的片段",
+    "FireRed 逐字识别与对时": "逐字识别并给出每个字的时间",
+    "对齐字词时间": "给字词对齐起止时间",
+    "对齐字幕时间": "给字幕对齐起止时间",
+    "区分主播并整理主稿": "按说话人筛选主播并整理主稿",
+    "整理主稿": "合并各路识别结果，整理主稿",
+    "Qwen 独立复核文字": "用独立模型再识别一遍，复核文字",
+    "独立复核文字": "用独立模型复核文字",
+    "复核有争议的片段": "复核两路识别不一致的片段",
+    "AI 校对字幕": "按词库和上下文校对字幕文字",
+    "AI 全文断句": "按语义把全文切成字幕句",
+    "按本地规则断句": "按停顿与标点把全文切成字幕句",
+    "锁定字幕时间轴": "对齐每条字幕的起止时间",
+    "保存工程与报告": "写入工程文件与任务报告",
+}
+
+MOSS_DESCRIPTIONS = {
+    "audio_preparation": "正在准备整段音频",
+    "model_loading": "正在把模型载入显存",
+    "audio_encoding": "正在读取整段音频特征",
+    "generation": "正在进行整段音频识别",
+    "parsing": "正在把识别结果整理成句子与说话人",
+    "handoff": "正在交出识别结果",
+    "completed": "整段识别已完成",
+    "needs_review": "整段识别已完成，部分结果需要复核",
+}
+
 # Preview row states -> (tag, tone).
 PREVIEW_TAGS = {
     "provisional": ("尚未校对", "muted"),
@@ -65,6 +96,14 @@ def stage_action(label) -> str:
 
 def moss_action(phase) -> str:
     return MOSS_ACTIONS.get(str(phase or ""), "MOSS 正在准备")
+
+
+def stage_description(label) -> str:
+    return STAGE_DESCRIPTIONS.get(stage_record_name(label), "")
+
+
+def moss_description(phase) -> str:
+    return MOSS_DESCRIPTIONS.get(str(phase or ""), "")
 
 
 def phase_ranges(total) -> tuple[set, set, set, set]:
