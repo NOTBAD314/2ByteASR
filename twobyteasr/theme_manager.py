@@ -280,8 +280,7 @@ QFrame#mediaRow[empty="false"] {{ background: {media_ready}; border: 1px solid {
 QFrame#mediaRow[empty="false"]:hover {{ border-color: {theme.success}; }}
 QFrame#mediaRow:focus {{ border-color: {theme.focus}; }}
 QFrame#mediaRow[dropActive="true"] {{ background: {theme.accent_tint}; border: 2px dashed {theme.accent_text}; }}
-QFrame#mediaRow QLabel#mediaIcon {{ border-radius: 10px; min-width: 36px; max-width: 36px;
-    min-height: 36px; max-height: 36px; background: {theme.accent_tint}; }}
+QFrame#mediaRow QLabel#mediaIcon {{ border-radius: 10px; background: {theme.accent_tint}; }}
 QFrame#mediaRow[empty="false"] QLabel#mediaIcon {{ background: {theme.success}; }}
 QFrame#mediaRow QLabel#mediaReadyBadge {{ background: {theme.success}; color: {theme.on_vivid};
     border-radius: 6px; padding: 2px 8px; font-size: 12px; font-weight: 600; }}

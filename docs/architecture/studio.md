@@ -10,7 +10,7 @@ DesktopIntake与完成通知恢复最小化窗口只清除WindowMinimized位，�
 
 样式分层不变（旧 QSS → `qss_retheme` 映射 → token 生成层），但最后一层的所有权明确：`design/control_qss.py`（控件状态）、`design/surface_qss.py` + `design/semantic_qss.py`（表面与语义：导航选中、状态胶囊、分类胶囊）、`design/studio_qss.py`（Studio 组件）。页面局部 QSS 只管布局。`ThemeDefinition` 冻结字段不变，新增只读语义属性 `accent_text/accent_tint/info/success_soft/info_soft/hairline/log_background/log_text/role_colors/on_vivid`；旧暖色“活动边框”字面量映射到 `border_strong`，焦点环只由控件层用 `focus`。字重：Medium 正文/控件、600 唯一强调、Heavy 只做展示标题。
 
-识别进度页由 `progress_widgets.py` 提供阶段卡（等待/进行中/完成/完成·有回退/失败，回退来自 `polishing_summary.fallback_*`、`grouping_api_fallback`、`text_ai_terminal_failure` 真实事件）、一阶段一行的任务动态、主题化日志（复制全部、放大，分栏与放大状态记入 QSettings `progress/*`）。完成页两折叠区默认折叠并在标题行显示首条事实，三主操作与三次操作共享三列网格，重试只在适用时出现于摘要提示行。首页识别方案三卡使用身份色 `role_colors`（类别非状态），素材卡已载入为 success 就绪态。Studio 只调整工具栏/命令栏/筛选/审核入口外观和 `timeline_theme` 调色板，不改面板职责、工具顺序、布局记忆和用户字幕作品。
+识别进度页由 `progress_widgets.py` 提供阶段卡（等待/进行中/完成/完成·有回退/失败，回退来自 `polishing_summary.fallback_*`、`grouping_api_fallback`、`text_ai_terminal_failure` 真实事件）、一阶段一行的任务动态、主题化日志（复制全部、放大，分栏与放大状态记入 QSettings `progress/*`）。完成页两折叠区默认折叠并在标题行显示首条事实，三主操作与三次操作共享三列网格，重试只在适用时出现于摘要提示行。首页识别方案三卡使用身份色 `role_colors`（类别非状态），素材卡已载入为 success 就绪态。2026-10-08 首页：顶部素材（空态大投放区，载入后收回一行）；左约 1/3 为字幕工作台入口（`home_studio_entry.RecentProjectHero` 最近工程封面 + 渐变遮罩 + 名称信息，`RecentProjectList` 另 3 条最近工程，点击直接打开该工程；只读 recent 记录，不改工程/配置格式），高度跟随右列；右约 2/3 为一列：识别方案（卡片行按窗口档 300 或 240–296）、AI 智能断句卡（分组只读开关状态）、内容与术语（下拉 + 最近内容胶囊｜术语库校对面板，联网核验在卡片标题行）。外观在 `design/home_qss.py`。Studio 只调整工具栏/命令栏/筛选/审核入口外观和 `timeline_theme` 调色板，不改面板职责、工具顺序、布局记忆和用户字幕作品。
 
 ## 2026-10-07 R3 最终冻结与保留作品验证
 

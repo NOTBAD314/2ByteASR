@@ -5,7 +5,8 @@ from ..typography import TITLE_FONT_STACK, UI_FONT_STACK
 
 def build_surface_qss(t):
     from .semantic_qss import build_semantic_qss
-    return _build_surface_qss(t) + build_semantic_qss(t)
+    from .home_qss import build_home_qss
+    return _build_surface_qss(t) + build_semantic_qss(t) + build_home_qss(t)
 
 
 def _build_surface_qss(t):

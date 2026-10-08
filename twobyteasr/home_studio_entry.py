@@ -1,9 +1,10 @@
 """A quiet, cached project-cover backdrop for the Home Studio entrance."""
 from pathlib import Path
 
-from PySide6.QtCore import QRectF, Qt, Signal, QTimer
-from PySide6.QtGui import QColor, QImage, QImageReader, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QFrame
+from PySide6.QtCore import QRectF, QSize, Qt, Signal, QTimer
+from PySide6.QtGui import (QColor, QFont, QFontMetrics, QImage, QImageReader, QLinearGradient, QPainter,
+                           QPainterPath, QPen)
+from PySide6.QtWidgets import QFrame, QSizePolicy, QToolButton, QWidget
 
 from .theme_manager import theme_key
 from .ui_theme import theme_definition
@@ -50,6 +51,271 @@ def latest_studio_entry(records):
     return "", ""
 
 
+def _edited_text(record) -> str:
+    from datetime import datetime
+    for key in ("last_opened", "modified", "updated_at"):
+        raw = str(record.get(key) or "")
+        try:
+            stamp = datetime.fromisoformat(raw) if raw else None
+        except ValueError:
+            stamp = None
+        if stamp is not None:
+            return (stamp.astimezone() if stamp.tzinfo else stamp).strftime("%m-%d %H:%M")
+    return ""
+
+
+def recent_studio_entries(records, limit=12):
+    """Openable recent projects in recent-open order, with the library's cover rule."""
+    entries = []
+    for item in records if isinstance(records, list) else []:
+        record = item if isinstance(item, dict) else {"path": str(item)}
+        name, cover = latest_studio_entry([record])
+        if not name:
+            continue
+        entries.append({"path": str(record.get("path") or ""), "name": name, "cover": cover,
+                        "count": int(record.get("cue_count", 0) or 0), "edited": _edited_text(record)})
+        if len(entries) >= limit:
+            break
+    return entries
+
+
+def _load_cover(path, cache):
+    """(key, QImage) for ``path``; reuses ``cache`` while mtime/size match."""
+    try:
+        stat = Path(path).stat() if path and Path(path).is_file() else None
+        key = (path, stat.st_mtime_ns, stat.st_size) if stat else None
+    except OSError:
+        key = None
+    if key == cache[0]:
+        return cache
+    image = QImage()
+    if key:
+        reader = QImageReader(path)
+        reader.setAutoTransform(True)
+        size = reader.size()
+        if size.isValid():
+            reader.setScaledSize(size.scaled(1280, 720, Qt.AspectRatioMode.KeepAspectRatio))
+        image = reader.read()
+    return key, image
+
+
+class _HoverButton(QToolButton):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._hovered = False
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+
+    def enterEvent(self, event):
+        self._hovered = True
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._hovered = False
+        self.update()
+        super().leaveEvent(event)
+
+
+def _entry_meta(entry):
+    from .i18n import tr
+    count = entry.get("count", 0)
+    edited = entry.get("edited", "")
+    return tr('{count} 条字幕 · {edited}', count=count, edited=edited) if edited else tr('{count} 条字幕', count=count)
+
+
+class RecentProjectHero(_HoverButton):
+    """The latest project as one cover with a soft scrim and its name/info:
+    a project entrance, not a poster (2026-10-08). Empty: a quiet placeholder."""
+
+    open_requested = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeRecentHero")
+        self.entry = {}
+        self._cover = (None, QImage())
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.clicked.connect(lambda: self.open_requested.emit(self.entry.get("path", "")))
+
+    def sizeHint(self):
+        return QSize(420, 170)
+
+    def minimumSizeHint(self):
+        return QSize(200, 150)
+
+    def set_entry(self, entry):
+        self.entry = dict(entry or {})
+        self.setAccessibleName(self.entry.get("name", ""))
+        self.setToolTip(self.entry.get("path", ""))
+        self._cover = _load_cover(self.entry.get("cover") or "", self._cover)
+        self.update()
+
+    def paintEvent(self, _event):
+        from .i18n import tr
+        from .ui_theme import blend_hex
+        theme = theme_definition(theme_key())
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        shape = QPainterPath()
+        shape.addRoundedRect(rect, 14, 14)
+        p.save()
+        p.setClipPath(shape)
+        image = self._cover[1]
+        if not image.isNull():
+            factor = max(rect.width() / image.width(), rect.height() / image.height())
+            w, h = image.width() * factor, image.height() * factor
+            p.drawImage(QRectF(rect.center().x() - w / 2, rect.center().y() - h / 2, w, h), image)
+        else:
+            fill = QLinearGradient(rect.topLeft(), rect.bottomRight())
+            fill.setColorAt(0, QColor(blend_hex(theme.surface, theme.accent, 0.24)))
+            fill.setColorAt(1, QColor(blend_hex(theme.surface, theme.accent, 0.08)))
+            p.fillRect(rect, fill)
+            import qtawesome as qta
+            glyph = 40
+            p.setOpacity(0.55)
+            p.drawPixmap(int(rect.center().x() - glyph / 2), int(rect.center().y() - glyph / 2 - 24),
+                         qta.icon("fa5s.closed-captioning", color=theme.accent_text).pixmap(glyph, glyph))
+            p.setOpacity(1)
+        if self.entry:
+            # Soft scrim: clear at the top, dark under the text in every theme.
+            scrim = QLinearGradient(rect.left(), rect.top() + rect.height() * 0.35, rect.left(), rect.bottom())
+            scrim.setColorAt(0, QColor(12, 10, 18, 0))
+            scrim.setColorAt(1, QColor(12, 10, 18, 215))
+            p.fillRect(rect, scrim)
+        p.restore()
+        edge = theme.focus if self.hasFocus() else (theme.accent_text if self._hovered else theme.border)
+        p.setPen(QPen(QColor(edge), 2 if self.hasFocus() else 1))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawPath(shape)
+        font = QFont(self.font())
+        left, width = rect.x() + 20, rect.width() - 40
+        if not self.entry:
+            font.setPixelSize(15)
+            font.setWeight(QFont.Weight.DemiBold)
+            p.setFont(font)
+            p.setPen(QColor(theme.text_secondary))
+            p.drawText(QRectF(rect.x(), rect.center().y() + 4, rect.width(), 22), Qt.AlignmentFlag.AlignCenter,
+                       tr('还没有工程'))
+            font.setPixelSize(13)
+            font.setWeight(QFont.Weight.Normal)
+            p.setFont(font)
+            p.setPen(QColor(theme.text_muted))
+            p.drawText(QRectF(rect.x(), rect.center().y() + 28, rect.width(), 20), Qt.AlignmentFlag.AlignCenter,
+                       tr('识别完成后会自动建立工程'))
+            p.end()
+            return
+        bottom = rect.bottom() - 18
+        font.setPixelSize(13)
+        font.setWeight(QFont.Weight.Normal)
+        p.setFont(font)
+        p.setPen(QColor(255, 255, 255, 200))
+        meta = _entry_meta(self.entry)
+        p.drawText(QRectF(left, bottom - 20, width, 20), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   QFontMetrics(font).elidedText(meta, Qt.TextElideMode.ElideRight, int(width)))
+        font.setPixelSize(20)
+        font.setWeight(QFont.Weight.DemiBold)
+        p.setFont(font)
+        p.setPen(QColor(255, 255, 255))
+        p.drawText(QRectF(left, bottom - 50, width, 28), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, int(width)))
+        font.setPixelSize(12)
+        font.setWeight(QFont.Weight.Medium)
+        p.setFont(font)
+        p.setPen(QColor(255, 255, 255, 170))
+        p.drawText(QRectF(left, bottom - 74, width, 18), Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   tr('继续编辑') + "  →")
+        p.end()
+
+
+class RecentProjectRow(_HoverButton):
+    """One quiet line: project name and a little info."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("homeRecentRow")
+        self.entry = {}
+
+    def set_entry(self, entry):
+        self.entry = dict(entry)
+        self.setAccessibleName(self.entry.get("name", ""))
+        self.setToolTip(self.entry.get("path", ""))
+        self.update()
+
+    def paintEvent(self, _event):
+        theme = theme_definition(theme_key())
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect()).adjusted(0, 2, 0, -2)
+        if self._hovered or self.hasFocus():
+            p.setPen(QPen(QColor(theme.focus), 1) if self.hasFocus() else Qt.PenStyle.NoPen)
+            p.setBrush(QColor(theme.selected))
+            p.drawRoundedRect(rect, 8, 8)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(theme.border_strong))
+        p.drawEllipse(QRectF(rect.x() + 10, rect.center().y() - 3, 6, 6))
+        font = QFont(self.font())
+        font.setPixelSize(12)
+        font.setWeight(QFont.Weight.Normal)
+        meta = _entry_meta(self.entry)
+        meta_width = min(QFontMetrics(font).horizontalAdvance(meta) + 4, int(rect.width() * 0.45))
+        p.setFont(font)
+        p.setPen(QColor(theme.text_muted))
+        p.drawText(QRectF(rect.right() - 10 - meta_width, rect.y(), meta_width, rect.height()),
+                   Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter,
+                   QFontMetrics(font).elidedText(meta, Qt.TextElideMode.ElideRight, meta_width))
+        font.setPixelSize(14)
+        font.setWeight(QFont.Weight.Medium)
+        name_width = int(rect.width() - 36 - meta_width - 16)
+        p.setFont(font)
+        p.setPen(QColor(theme.text))
+        p.drawText(QRectF(rect.x() + 26, rect.y(), name_width, rect.height()),
+                   Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter,
+                   QFontMetrics(font).elidedText(self.entry.get("name", ""), Qt.TextElideMode.ElideMiddle, name_width))
+        p.end()
+
+
+class RecentProjectList(QWidget):
+    """Other recent projects as quiet one-line rows."""
+
+    open_requested = Signal(str)
+    ROW = 38
+
+    def __init__(self, parent=None, limit=3):
+        super().__init__(parent)
+        self.limit = limit
+        self.rows = []
+        self.entries = []
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
+
+    def sizeHint(self):
+        return QSize(320, self.ROW * len(self.entries))
+
+    def minimumSizeHint(self):
+        return self.sizeHint()
+
+    def set_entries(self, entries):
+        self.entries = list(entries)[:self.limit]
+        while len(self.rows) < len(self.entries):
+            row = RecentProjectRow(self)
+            row.clicked.connect(lambda _=False, r=row: self.open_requested.emit(r.entry.get("path", "")))
+            self.rows.append(row)
+        for index, row in enumerate(self.rows):
+            if index < len(self.entries):
+                row.set_entry(self.entries[index])
+                row.setGeometry(0, index * self.ROW, self.width(), self.ROW)
+                row.show()
+            else:
+                row.hide()
+        self.updateGeometry()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        for index, row in enumerate(self.rows[:len(self.entries)]):
+            row.setGeometry(0, index * self.ROW, self.width(), self.ROW)
+
+
 class StudioEntryCard(QFrame):
     clicked = Signal()
     refresh_requested = Signal()
@@ -59,6 +325,8 @@ class StudioEntryCard(QFrame):
         self._cover = QImage()
         self._cover_key = None
         self._pressed = False
+        # Home (2026-10-08) shows real recent covers instead of the painted backdrop.
+        self.show_backdrop = True
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         bind_text(self, '进入字幕工作台', property='accessibleName')
@@ -122,6 +390,8 @@ class StudioEntryCard(QFrame):
 
     def paintEvent(self, event):
         super().paintEvent(event)
+        if not self.show_backdrop:
+            return
         theme = theme_definition(theme_key())
         paper, highlight, edge, ink, muted = studio_paper_colors(theme)
         p = QPainter(self)

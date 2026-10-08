@@ -3536,3 +3536,20 @@ STRINGS.update({
     '{count} 条字幕 · 采纳 {accepted} 处文字修改 · 本文件耗时 {elapsed}{polish}': ('{count} subtitles · {accepted} text edits accepted · File time {elapsed}{polish}', '字幕 {count} 件 · 採用した文字修正 {accepted} 件 · ファイル処理時間 {elapsed}{polish}'),
     '{done} / {total} · {fallback} 条回退原文 · {seconds:.1f} 秒': ('{done} / {total} · {fallback} kept original text · {seconds:.1f} s', '{done} / {total} · {fallback} 件は原文のまま · {seconds:.1f} 秒'),
 })
+
+# 2026-10-08 home redesign.
+STRINGS.update({
+    '术语库校对': ('Glossary correction', '用語集で校正'),
+    '生效 {count} 个规范词{reason}': ('{count} canonical terms in effect{reason}', '有効な正規語 {count} 件{reason}'),
+    '已选择词库，本次不应用': ('Libraries selected; not applied this time', '用語集は選択済み。今回は適用しません'),
+    '未选择词库，本次暂不应用': ('No library selected; not applied this time', '用語集が未選択のため、今回は適用しません'),
+    '校对字幕、剪辑片段、调整样式并压制成片': ('Proofread, cut clips, style and render', '字幕の校正、カット編集、スタイル調整、書き出し'),
+    '还没有工程': ('No projects yet', 'まだプロジェクトがありません'),
+    '识别完成后会自动建立工程': ('A project is created after recognition', '認識が終わると自動でプロジェクトが作成されます'),
+    '{count} 条字幕 · {edited}': ('{count} subtitles · {edited}', '字幕 {count} 件 · {edited}'),
+    '数字规范化': ('Number formatting', '数字の正規化'),
+    'AI 处理': ('AI steps', 'AI 処理'),
+    '文字规则': ('Text rules', 'テキスト規則'),
+    '设为本批内容': ('Use for this batch', 'このバッチの内容にする'),
+    '最近': ('Recent', '最近'),
+})

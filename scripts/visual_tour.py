@@ -22,7 +22,7 @@ import time
 import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ('home', 'home-media', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
+SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
           'settings', 'storage', 'design')
 
@@ -305,6 +305,63 @@ def inner(output: Path):
         shot(f'home-media-bottom_{tag}')
         window.settings_scroll.verticalScrollBar().setValue(0)
 
+    def scene_home_collapsed(tag):
+        # A configured profile keeps the AI panel folded; fold it the way a
+        # user click on the tile does, then capture the home page.
+        window._return_to_settings()
+        tile = window.setting_tiles.get('ai')
+        if tile is not None and tile.isChecked():
+            tile.setChecked(False)
+        window.ai_panel.set_expanded(False, animate=False)
+        window.ai_panel.setVisible(False)
+        yield 0.8
+        window.settings_scroll.verticalScrollBar().setValue(0)
+        yield 0.3
+        shot(f'home-collapsed_{tag}')
+
+    def scene_home_gallery(tag):
+        # Isolated copies of the fixture project as recent projects, so the
+        # home gallery is captured with a realistic number of entries.
+        from twobyteasr.studio_project import studio_settings_path
+        settings_path = studio_settings_path()
+        payload = json.loads(settings_path.read_text('utf-8-sig')) if settings_path.is_file() else {}
+        records = []
+        for index in range(8):
+            folder = output / 'gallery' / f'tour-project-{index + 1}'
+            if not folder.exists():
+                (folder / 'preview').mkdir(parents=True)
+                shutil.copy2(project_path, folder / project_path.name)
+                shutil.copy2(fixtures / 'preview' / 'project-cover.jpg', folder / 'preview' / 'project-cover.jpg')
+            records.append({'path': str(folder / project_path.name), 'name': f'tour-project-{index + 1}',
+                            'cue_count': 9, 'last_opened': f'2026-10-08T0{8 - index}:00:00+00:00'})
+        payload['recent_projects'] = records
+        settings_path.parent.mkdir(parents=True, exist_ok=True)
+        settings_path.write_text(json.dumps(payload, ensure_ascii=False), 'utf-8')
+        window._return_to_settings()
+        tile = window.setting_tiles.get('ai')
+        if tile is not None and tile.isChecked():
+            tile.setChecked(False)
+        window.ai_panel.set_expanded(False, animate=False)
+        window.ai_panel.setVisible(False)
+        window._refresh_studio_entry_card()
+        yield 1.2
+        window.settings_scroll.verticalScrollBar().setValue(0)
+        yield 0.3
+        shot(f'home-gallery_{tag}')
+
+    def scene_home_terms(tag):
+        # The content card's term panel in its ON state: pick the first
+        # recent content chip and switch on glossary correction (isolated).
+        window._return_to_settings()
+        names = getattr(window, '_content_quick_names', [])
+        if names:
+            window._pick_recent_content(names[0])
+        window.terms.setChecked(True)
+        yield 1.0
+        window.settings_scroll.verticalScrollBar().setValue(0)
+        yield 0.3
+        shot(f'home-terms_{tag}')
+
     def scene_progress(tag):
         if not getattr(window, '_tour_progress_ready', False):
             replay_progress()
@@ -471,7 +528,7 @@ def inner(output: Path):
         window._open_model_workshop()
         QTimer.singleShot(400, workshop._show_technical_details)
 
-    handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'progress': scene_progress,
+    handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'progress': scene_progress,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

@@ -4926,13 +4926,17 @@ class MainWindow(QWidget):
         page_heading.addWidget(page_subtitle)
         page_heading.addStretch(1)
         layout.addLayout(page_heading)
-        # 素材区放在最上方：整张卡片是选择/拖放主操作。
+        # 素材区放在最上方：整张卡片是选择/拖放主操作。空态是一块醒目的大投放区，
+        # 载入素材后收成一行（2026-10-08）；见 _apply_media_mode。
         self.media_frame = MediaPickCard()
         self.media_frame.setProperty("dropActive", False)
         self.media_frame.setMinimumHeight(66)
         self.media_frame.activated.connect(self._choose_media)
         media_row = QHBoxLayout(self.media_frame)
+        self.media_row_layout = media_row
         media_row.setContentsMargins(12, 8, 12, 8)
+        self.media_lead_space = QSpacerItem(0, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        media_row.addSpacerItem(self.media_lead_space)
         media_icon = QLabel()
         media_icon.setObjectName("mediaIcon")
         media_icon.setFixedSize(36, 36)
@@ -4940,8 +4944,10 @@ class MainWindow(QWidget):
         self.media_type_icon = media_icon
         media_row.addWidget(media_icon)
         media_row.addSpacing(4)
-        media_row.addWidget(QLabel("本地素材"))
-        media_row.addSpacing(20)
+        self.media_kind_label = QLabel("本地素材")
+        media_row.addWidget(self.media_kind_label)
+        self.media_kind_gap = QSpacerItem(20, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        media_row.addSpacerItem(self.media_kind_gap)
         media_text = QVBoxLayout()
         media_text.setSpacing(1)
         self.media_name = MediaNameLabel("")
@@ -4959,11 +4965,19 @@ class MainWindow(QWidget):
         media_name_row.addStretch(1)
         media_text.addLayout(media_name_row)
         media_text.addWidget(self.media_drop_hint)
+        from .media_intake import SUPPORTED_MEDIA_SUFFIXES
+        formats = sorted(suffix.lstrip(".").upper() for suffix in SUPPORTED_MEDIA_SUFFIXES)
+        self.media_formats = QLabel("  ·  ".join(formats))
+        self.media_formats.setObjectName("mediaFormats")
+        self.media_formats.hide()
+        media_text.addWidget(self.media_formats)
         self.media_origin_label = QLabel("来自兔白字幕工程")
         self.media_origin_label.setObjectName("studioOrigin")
         self.media_origin_label.hide()
         media_text.addWidget(self.media_origin_label)
         media_row.addLayout(media_text, 1)
+        self._media_text_index = media_row.count() - 1
+        media_row.addSpacing(12)
         self.choose_media_button = AnimatedButton("选择素材")
         self.choose_media_button.setObjectName("softAction")
         install_themed_icon(self.choose_media_button, "fa5s.folder-open")
@@ -4975,6 +4989,8 @@ class MainWindow(QWidget):
         bind_text(self.clear_single_media_button, '移除素材', property='toolTip')
         self.clear_single_media_button.clicked.connect(self._clear_media_paths)
         media_row.addWidget(self.clear_single_media_button)
+        self.media_tail_space = QSpacerItem(0, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        media_row.addSpacerItem(self.media_tail_space)
         layout.addWidget(self.media_frame)
         # A visible input list keeps multi-file ingestion reversible. The drop
         # card remains the primary action; rows expose type/status and removal.
@@ -4985,42 +5001,68 @@ class MainWindow(QWidget):
         self.media_input_list_layout.setSpacing(4)
         self.media_input_list.hide()
         layout.addWidget(self.media_input_list)
-        layout.addSpacing(4)
-        from .home_studio_entry import StudioEntryCard
+        layout.addSpacing(2)
+        # 2026-10-08 (user): the left third is the project entrance — one
+        # cover of the latest project with its name and info, a few other
+        # recent project names, and the way into the Studio. A cover or row
+        # opens that project; the button or card background opens the library.
+        from .home_studio_entry import RecentProjectHero, RecentProjectList, StudioEntryCard
         studio_entry = StudioEntryCard()
         studio_entry.setObjectName("studioEntryCard")
+        studio_entry.show_backdrop = False
         studio_entry.clicked.connect(lambda: self.open_studio_project())
         entry_layout = QVBoxLayout(studio_entry)
-        entry_layout.setContentsMargins(20, 20, 20, 16)
-        entry_layout.setSpacing(8)
+        entry_layout.setContentsMargins(20, 18, 20, 18)
+        entry_layout.setSpacing(12)
+        entry_head = QHBoxLayout()
+        entry_head.setSpacing(14)
+        entry_icon = QLabel()
+        entry_icon.setObjectName("homeCardIcon")
+        entry_icon.setFixedSize(40, 40)
+        entry_icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.studio_entry_icon = entry_icon
+        entry_head.addWidget(entry_icon, 0, Qt.AlignmentFlag.AlignVCenter)
         entry_text = QVBoxLayout()
-        entry_text.setSpacing(8)
-        entry_text.addStretch(1)
+        entry_text.setSpacing(2)
         entry_eyebrow = QLabel("字幕与视频编辑")
         entry_eyebrow.setObjectName("studioEntryEyebrow")
-        entry_text.addWidget(entry_eyebrow, 0, Qt.AlignmentFlag.AlignLeft)
+        entry_eyebrow.setParent(studio_entry)
+        entry_eyebrow.hide()
         entry_title = QLabel("字幕工作台")
-        entry_title.setObjectName("studioEntryTitle")
+        entry_title.setObjectName("homeSectionTitle")
         entry_text.addWidget(entry_title)
-        entry_hint = QLabel("校对每一句，剪出好片段。\n字幕、画面与样式，在这里一起完成。")
-        entry_hint.setObjectName("studioEntryHint")
+        entry_hint = QLabel("校对字幕、剪辑片段、调整样式并压制成片")
+        entry_hint.setObjectName("homeSectionHint")
         entry_hint.setWordWrap(True)
         entry_text.addWidget(entry_hint)
+        # Kept for callers/audits; the gallery below shows the same project.
         self.studio_entry_recent = QLabel("最近：暂无工程")
         self.studio_entry_recent.setObjectName("studioEntryHint")
-        self.studio_entry_recent.setWordWrap(True)
-        entry_text.addWidget(self.studio_entry_recent)
-        for label in (entry_eyebrow, entry_title, entry_hint, self.studio_entry_recent):
+        self.studio_entry_recent.setParent(studio_entry)
+        self.studio_entry_recent.hide()
+        for label in (entry_icon, entry_title, entry_hint):
             label.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-            label.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Fixed)
-        entry_text.addStretch(1)
-        entry_layout.addLayout(entry_text, 1)
-        entry_open = AnimatedButton("进入兔白字幕 Studio  →")
+        entry_head.addLayout(entry_text, 1)
+        entry_layout.addLayout(entry_head)
+
+        def open_recent(path):
+            self.open_studio_project(path) if path else self.open_studio_project()
+
+        self.studio_recent_hero = RecentProjectHero(studio_entry)
+        self.studio_recent_hero.open_requested.connect(open_recent)
+        entry_layout.addWidget(self.studio_recent_hero, 1)
+        self.studio_recent_caption = QLabel("最近工程")
+        self.studio_recent_caption.setObjectName("homeFactCaption")
+        entry_layout.addWidget(self.studio_recent_caption)
+        self.studio_recent_list = RecentProjectList(studio_entry)
+        self.studio_recent_list.open_requested.connect(open_recent)
+        entry_layout.addWidget(self.studio_recent_list)
+        entry_open = AnimatedButton("进入字幕工作台")
         entry_open.setObjectName("studioEntryPrimary")
         install_themed_icon(entry_open, "fa5s.closed-captioning")
         entry_open.clicked.connect(lambda: self.open_studio_project())
         from .design.presentation import button_role
-        button_role(entry_open, "primary", size="large")
+        button_role(entry_open, "secondary", size="default")
         self.studio_entry_open = entry_open
         entry_layout.addWidget(entry_open)
         self.studio_entry_card = studio_entry
@@ -5032,29 +5074,51 @@ class MainWindow(QWidget):
         surface.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.MinimumExpanding)
         surface.setMinimumHeight(320)
         self.settings_surface = surface
+        # 2026-10-08 home columns (user): left = content & terms, then the
+        # Studio gallery; right = recognition plan, then AI segmentation.
+        # Each column stacks at natural height; blocks are not forced equal.
         surface_layout = QHBoxLayout(surface)
-        surface_layout.setContentsMargins(22, 18, 22, 18)
-        surface_layout.setSpacing(22)
+        surface_layout.setContentsMargins(0, 2, 0, 0)
+        surface_layout.setSpacing(20)
         left = QVBoxLayout()
-        left.setSpacing(10)
+        left.setSpacing(16)
         self.settings_left_column = left
         content_profile = QFrame()
         content_profile.setObjectName("homeContentProfile")
         self.content_profile_card = content_profile
         profile_layout = QVBoxLayout(content_profile)
-        profile_layout.setContentsMargins(14, 12, 14, 12)
-        profile_layout.setSpacing(6)
+        profile_layout.setContentsMargins(20, 16, 20, 16)
+        profile_layout.setSpacing(9)
+        # 2026-10-08: the content name lives once, in the combo; the term
+        # switch and its state line live once, in the term panel below.
+        content_head = QHBoxLayout()
+        content_head.setSpacing(10)
         current_eyebrow = QLabel("内容与术语")
-        current_eyebrow.setObjectName("muted")
-        current_eyebrow.setParent(content_profile)
-        current_eyebrow.hide()
+        current_eyebrow.setObjectName("homeSectionTitle")
+        content_head.addWidget(current_eyebrow)
+        content_head.addStretch(1)
+        profile_layout.addLayout(content_head)
+        # Wide right column: content choice on the left, terms on the right.
+        content_body = QHBoxLayout()
+        content_body.setSpacing(20)
+        content_choice = QVBoxLayout()
+        content_choice.setSpacing(9)
+        content_terms = QVBoxLayout()
+        content_terms.setSpacing(9)
+        content_body.addLayout(content_choice, 1)
+        content_body.addLayout(content_terms, 1)
+        profile_layout.addLayout(content_body)
         self.current_content_title = QLabel("通用内容")
         self.current_content_title.setObjectName("contentHeroTitle")
-        profile_layout.addWidget(self.current_content_title)
+        self.current_content_title.setParent(content_profile)
+        self.current_content_title.hide()
+        # The combo's placeholder already names the field; the label stays
+        # as the accessible name only (2026-10-08).
         name_label = QLabel("游戏 / 内容名称")
-        name_label.setStyleSheet("font-weight: 600;")
+        name_label.setObjectName("homeFieldLabel")
         name_label.setParent(content_profile)
         name_label.hide()
+        bind_text(self.content_profile_card, '游戏 / 内容名称', property='accessibleDescription')
         self.game_box = EditableHistoryCombo()
         choices = []
         seen = set()
@@ -5068,8 +5132,15 @@ class MainWindow(QWidget):
         self.game_box.setCurrentIndex(-1)
         bind_text(self.game_box, '选择历史记录或内置游戏，也可以直接输入；留空为通用模式', property='placeholderText')
         bind_text(self.game_box, '点击右侧箭头选择历史记录或内置游戏；输入新名称也会自动保存', property='toolTip')
-        profile_layout.addWidget(self.game_box)
-        self.terms = SwitchControl("游戏术语增强")
+        self.game_box.setObjectName("homeContentCombo")
+        content_choice.addWidget(self.game_box)
+        # Recent content names as one-click chips (same history as the combo).
+        from .home_widgets import QuickPickRow
+        self.content_quick_picks = QuickPickRow("最近")
+        self.content_quick_picks.picked.connect(self._pick_recent_content)
+        content_choice.addWidget(self.content_quick_picks)
+        self.game_box.currentTextChanged.connect(self._sync_content_quick_picks)
+        self.terms = SwitchControl("术语库校对")
         self._restore_glossary_switch()
         bind_text(self.terms, '使用本批已确认词库进行本地匹配和文字校对；联网核验独立选择', property='toolTip')
         self.game_box.currentTextChanged.connect(self._auto_enable_terms)
@@ -5078,13 +5149,20 @@ class MainWindow(QWidget):
         self.game_box.currentTextChanged.connect(
             lambda value: bind_text(self.current_content_title, value.strip() or '通用内容')
         )
-        # 术语增强开关与术语库入口同区：两者是同一件事的深浅两级。
+        # The term panel: switch, real state line and the enabled libraries.
+        batch_glossary = QFrame()
+        batch_glossary.setObjectName("homeBatchGlossary")
+        self.batch_glossary_card = batch_glossary
+        batch_layout = QVBoxLayout(batch_glossary)
+        batch_layout.setContentsMargins(12, 8, 12, 12)
+        batch_layout.setSpacing(6)
         terms_row = QHBoxLayout()
         terms_row.setSpacing(8)
         terms_row.addWidget(self.terms, 1)
-        terms_help = AnimatedButton("ⓘ")
+        terms_help = AnimatedButton("")
         terms_help.setObjectName("flat")
-        terms_help.setFixedSize(28, 28)
+        terms_help.setFixedSize(30, 30)
+        install_themed_icon(terms_help, "fa5s.info-circle", "secondary")
         bind_text(terms_help, '已确认词库可直接参与校对，不需要每次重新联网。', property='toolTip')
         terms_help.clicked.connect(
             lambda: QMessageBox.information(
@@ -5095,16 +5173,23 @@ class MainWindow(QWidget):
         )
         terms_row.addWidget(terms_help)
         manage = AnimatedButton("管理术语库")
+        manage.setObjectName("homeHeaderAction")
         install_themed_icon(manage, "fa5s.book-open")
         manage.clicked.connect(self._manage_terms)
         manage.setMaximumWidth(175)  # soft; EN/JA label must not truncate
-        terms_row.addWidget(manage)
+        content_head.addWidget(manage)
         self.add_glossary_button = manage
-        profile_layout.addLayout(terms_row)
+        batch_layout.addLayout(terms_row)
+        self.term_state_label = QLabel("")
+        self.term_state_label.setObjectName("homeTermState")
+        self.term_state_label.setWordWrap(True)
+        # Indented to the switch label (track 46px + gap) so the panel reads
+        # as one statement: switch, its state, the enabled libraries.
+        self.term_state_label.setContentsMargins(46, 0, 0, 0)
+        batch_layout.addWidget(self.term_state_label)
         self.term_search = SwitchControl('联网补充核验（可选）')
         self.term_search.setChecked(False)
         bind_text(self.term_search, '仅本次任务启用；需可验证的搜索能力。当前文字校对服务保持不变，未配置搜索时不会发送请求。', property='toolTip')
-        profile_layout.addWidget(self.term_search)
         # 手动添加术语：入口收敛到术语库；首页不再常驻添加框（批准图 #1/#2）。
         self.term_input = QLineEdit()
         bind_text(self.term_input, '添加专名（角色名 / 技能名 / 物品名），回车确认', property='placeholderText')
@@ -5115,46 +5200,45 @@ class MainWindow(QWidget):
         term_hint = QLabel("")
         term_hint.setObjectName("muted")
         term_hint.setWordWrap(True)
-        profile_layout.addWidget(term_hint)
+        content_choice.addWidget(term_hint)
         term_hint.hide()
         self.term_hint = term_hint
-        # The batch glossary is a compact subsection of the same content
-        # profile; it is not a second competing homepage card.
-        batch_glossary = QFrame()
-        batch_glossary.setObjectName("homeBatchGlossary")
-        self.batch_glossary_card = batch_glossary
-        batch_layout = QVBoxLayout(batch_glossary)
-        batch_layout.setContentsMargins(0, 10, 0, 0)
-        batch_layout.setSpacing(5)
-        enabled_label = QLabel("本批字幕词库")
-        enabled_label.setObjectName("homeCardTitle")
-        batch_layout.addWidget(enabled_label)
+        # The ON/OFF status text stays the switch-state contract (tests and
+        # audits); the visible state line above avoids repeating the switch.
         self.batch_glossary_status = QLabel("术语增强 OFF")
         self.batch_glossary_status.setObjectName("homeGlossaryStatus")
-        self.batch_glossary_status.setWordWrap(True)
-        batch_layout.addWidget(self.batch_glossary_status)
-        glossary_note = QLabel("启用后用于专名、角色名与错词修正")
-        glossary_note.setObjectName("muted")
-        glossary_note.setWordWrap(True)
-        batch_layout.addWidget(glossary_note)
+        self.batch_glossary_status.setParent(batch_glossary)
+        self.batch_glossary_status.hide()
         self.glossary_chips_layout = QHBoxLayout()
         self.glossary_chips_layout.setSpacing(6)
+        self.glossary_chips_layout.setContentsMargins(46, 0, 0, 0)
         batch_layout.addLayout(self.glossary_chips_layout)
-        profile_layout.addWidget(batch_glossary)
-        left.addWidget(content_profile, 0)
-        left.addWidget(studio_entry, 1)
+        content_terms.addWidget(batch_glossary)
+        # The optional web check sits in the card header beside the library
+        # entry: same subject, no extra row (2026-10-08).
+        content_head.insertWidget(content_head.indexOf(manage), self.term_search)
+        content_head.insertSpacing(content_head.indexOf(manage), 6)
+        content_choice.addStretch(1)
+        content_terms.addStretch(1)
+        # AI segmentation card; filled once the AI tile exists.
+        self.home_process_card = QFrame()
+        self.home_process_card.setObjectName("homeProcessCard")
+        process_layout = QVBoxLayout(self.home_process_card)
+        process_layout.setContentsMargins(4, 4, 4, 14)
+        process_layout.setSpacing(4)
 
-        right = QVBoxLayout()
-        right.setSpacing(8)
-        self.settings_right_column = right
+        plan_block = QWidget()
+        plan_block.setObjectName("homePlanBlock")
+        right = QVBoxLayout(plan_block)
+        right.setContentsMargins(0, 0, 0, 0)
+        right.setSpacing(10)
         recognition_header = QHBoxLayout()
         recognition_header.setSpacing(8)
         recognition_heading = QLabel("识别方案")
-        recognition_heading.setObjectName("termGameTitle")
+        recognition_heading.setObjectName("homeSectionTitle")
         recognition_header.addWidget(recognition_heading)
-        recognition_header.addStretch(1)
         self.home_task_settings_button = AnimatedButton("高级设置")
-        self.home_task_settings_button.setObjectName("softAction")
+        self.home_task_settings_button.setObjectName("homeHeaderAction")
         install_themed_icon(self.home_task_settings_button, "fa5s.cog")
         bind_text(self.home_task_settings_button, '设置对白覆盖、说话人数、复核轨与缓存策略', property='toolTip')
         self.home_task_settings_button.clicked.connect(
@@ -5179,7 +5263,7 @@ class MainWindow(QWidget):
         self.project_profile_manage.setObjectName("softAction")
         install_themed_icon(self.project_profile_manage, "fa5s.ellipsis-h")
         bind_text(self.project_profile_manage, '管理 Project / Game Profile', property='toolTip')
-        self.project_profile_manage.setFixedSize(34, 32)
+        self.project_profile_manage.setFixedSize(36, 36)
         self.project_profile_manage.clicked.connect(self._show_project_profile_menu)
         profile_row.addWidget(self.project_profile_manage)
         self.profile_recommendation = QLabel("")
@@ -5204,14 +5288,28 @@ class MainWindow(QWidget):
         self.recognition_plan_hint.setWordWrap(True)
         self.recognition_plan_hint.hide()
         plan_row.addLayout(profile_row, 1)
-        right.addLayout(plan_row)
+        # Wide windows: one header row (title, goal, saved plan, advanced);
+        # narrower ones put goal / plan on their own line (2026-10-08). The
+        # dropdowns may shrink so neither form widens the page.
+        for combo in (self.recognition_mode_combo, self.project_profile_combo):
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+        plan_row.setContentsMargins(8, 0, 0, 0)
+        self.plan_controls = QWidget()
+        self.plan_controls.setLayout(plan_row)
+        self.plan_header_layout = recognition_header
+        self.plan_controls_line = QHBoxLayout()
+        self.plan_controls_line.setContentsMargins(0, 0, 0, 0)
+        right.addLayout(self.plan_controls_line)
+        self._plan_controls_inline = None
+        self._place_plan_controls(self.width() >= 1600)
         # 识别方案：三张角色模型卡（批准图核心区）
         from twobyteasr.ui_recognition import RecognitionPlanWidget
 
         self.recognition_plan = RecognitionPlanWidget()
         self.recognition_plan.role_requested.connect(self._open_model_picker)
         self.recognition_plan.recovery_requested.connect(self._recognition_recovery)
-        right.addWidget(self.recognition_plan, 1)
+        right.addWidget(self.recognition_plan)
         # 兼容属性：旧测试/逻辑引用（内容由 _refresh_asr_summary 同步）
         self.recognition_summary = QLabel("")
         self.recognition_summary.hide()
@@ -5221,12 +5319,17 @@ class MainWindow(QWidget):
         self.run_next_action.hide()
         self.recognition_action = AnimatedButton("")
         self.recognition_action.hide()
-        surface_layout.addLayout(left, 34)
-        divider = QFrame()
-        divider.setFrameShape(QFrame.Shape.VLine)
-        divider.setStyleSheet(f"color: {LINE};")
-        surface_layout.addWidget(divider)
-        surface_layout.addLayout(right, 66)
+        # Right two thirds: plan, AI, content & terms as one column; the
+        # left project card takes exactly that height (follows the right).
+        produce = QVBoxLayout()
+        produce.setSpacing(16)
+        produce.addWidget(plan_block)
+        produce.addWidget(self.home_process_card)
+        produce.addWidget(content_profile)
+        self.settings_right_column = produce
+        left.addWidget(studio_entry, 1)
+        surface_layout.addLayout(left, 1)
+        surface_layout.addLayout(produce, 2)
         layout.addWidget(surface)
 
         settings = self.legacy.RUNTIME_SETTINGS
@@ -5561,7 +5664,7 @@ class MainWindow(QWidget):
         # ------------------------------------------------------------
         # 首页只保留直接影响本批任务的 AI 智能断句入口。
         # ------------------------------------------------------------
-        from twobyteasr.ui_widgets import SettingTile, make_tile_row
+        from twobyteasr.ui_widgets import SettingTile
 
         self.setting_tiles: dict[str, SettingTile] = {}
         self._tile_panels = [
@@ -5590,8 +5693,8 @@ class MainWindow(QWidget):
             tile.toggled.connect(
                 lambda _checked=False, tile=tile, key=key: _toggle(tile, key)
             )
+        self._build_home_process_card(tiles[0])
         self._refresh_ai_summary()
-        layout.addLayout(make_tile_row(tiles))
         for key, panel, _t, _i in self._tile_panels:
             layout.addWidget(panel)
             panel.toggled.connect(
@@ -5603,6 +5706,8 @@ class MainWindow(QWidget):
         for panel in (self.advanced_disclosure, self.advanced_panel):
             panel.setParent(page)
             panel.setVisible(False)
+        # Spare height stays below both columns instead of stretching a card.
+        layout.addStretch(1)
         self.ai_panel.set_expanded(self.ai_panel._expanded, animate=False)
         # NOTE: The primary "取消 / 开始生成字幕" bar is now owned as self.bottom_bar
         # at the content_host level (fixed, outside any scroll). Do not add another here.
@@ -5639,12 +5744,132 @@ class MainWindow(QWidget):
                 bind_text(self.studio_entry_recent, '工程记录读取失败：{exc}', exc=exc)
                 self.studio_entry_card.set_cover_path("")
                 return
-        from .home_studio_entry import latest_studio_entry
+        from .home_studio_entry import latest_studio_entry, recent_studio_entries
         name, cover_path = latest_studio_entry(records)
         bind_text(self.studio_entry_recent, "最近：{name}", name=name) if name else bind_text(self.studio_entry_recent, "最近：暂无工程")
         card = getattr(self, "studio_entry_card", None)
         if card is not None:
             card.set_cover_path(cover_path)
+        hero = getattr(self, "studio_recent_hero", None)
+        if hero is not None:
+            entries = recent_studio_entries(records, limit=4)
+            key = (entries, current_language())
+            if key != getattr(self, "_studio_recent_key", None):
+                self._studio_recent_key = key
+                hero.set_entry(entries[0] if entries else None)
+                self.studio_recent_list.set_entries(entries[1:])
+                self.studio_recent_caption.setVisible(len(entries) > 1)
+
+    def _build_home_process_card(self, tile) -> None:
+        """AI segmentation tile plus its real switch states, grouped (2026-10-08).
+        Read-only facts; the tile opens the real AI settings below."""
+        card = self.home_process_card
+        layout = card.layout()
+        layout.addWidget(tile)
+        # Grouped facts under the tile: which AI steps run, which text rule
+        # applies. Output files stay in 高级设置 (user, 2026-10-08).
+        groups = QHBoxLayout()
+        groups.setContentsMargins(70, 0, 16, 0)
+        groups.setSpacing(8)
+        self._home_fact_chips = []
+        for index, (caption, entries) in enumerate((
+                ("AI 处理", (("字幕校对", self.ai_polish), ("全文断句", self.ai_grouping))),
+                ("文字规则", (("数字规范化", self.prefer_arabic_numbers),)))):
+            if index:
+                divider = QFrame()
+                divider.setObjectName("homeFactDivider")
+                divider.setFixedSize(1, 18)
+                groups.addSpacing(8)
+                groups.addWidget(divider, 0, Qt.AlignmentFlag.AlignVCenter)
+                groups.addSpacing(8)
+            label = QLabel(caption)
+            label.setObjectName("homeFactCaption")
+            groups.addWidget(label)
+            for text, control in entries:
+                chip = QLabel()
+                chip.setObjectName("homeFactChip")
+                groups.addWidget(chip)
+                self._home_fact_chips.append((chip, text, control))
+                control.toggled.connect(self._refresh_home_process_facts)
+        groups.addStretch(1)
+        layout.addLayout(groups)
+        self._refresh_home_process_facts()
+
+    def _refresh_home_process_facts(self, *_args) -> None:
+        chips = getattr(self, "_home_fact_chips", None)
+        if not chips:
+            return
+        language = getattr(self, "_ui_language", current_language())
+        separator = ": " if language == "en" else "："
+        for chip, text, control in chips:
+            enabled = control.isChecked()
+            label = translate(text, language)
+            chip.setText(label + separator + translate("开启" if enabled else "已关闭", language))
+            chip.setProperty("state", "on" if enabled else "off")
+            chip.style().unpolish(chip)
+            chip.style().polish(chip)
+
+    def _place_plan_controls(self, inline: bool) -> None:
+        controls = getattr(self, "plan_controls", None)
+        if controls is None or self._plan_controls_inline is inline:
+            return
+        self._plan_controls_inline = inline
+        header = self.plan_header_layout
+        header.removeWidget(controls)
+        self.plan_controls_line.removeWidget(controls)
+        # A wrapped form leaves a stretch at index 1 that pins the advanced
+        # button to the right; inline the controls take that place.
+        item = header.itemAt(1)
+        if item is not None and item.spacerItem() is not None:
+            header.takeAt(1)
+        if inline:
+            header.insertWidget(1, controls, 1)
+        else:
+            header.insertStretch(1, 1)
+            self.plan_controls_line.addWidget(controls, 1)
+        controls.show()
+
+    def _apply_media_mode(self, ready: bool) -> None:
+        """Empty: a tall, centred drop zone. Loaded: the compact one-line row."""
+        layout = getattr(self, "media_row_layout", None)
+        if layout is None:
+            return
+        hero = not ready
+        policy = QSizePolicy.Policy.Expanding if hero else QSizePolicy.Policy.Fixed
+        for spacer in (self.media_lead_space, self.media_tail_space):
+            spacer.changeSize(0, 0, policy, QSizePolicy.Policy.Minimum)
+        self.media_kind_gap.changeSize(0 if hero else 20, 0, QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Minimum)
+        layout.setStretch(self._media_text_index, 0 if hero else 1)
+        self.media_kind_label.setVisible(not hero)
+        self.media_formats.setVisible(hero)
+        tall = self.height() >= 900
+        icon = (64 if tall else 52) if hero else 36
+        self.media_type_icon.setFixedSize(icon, icon)
+        layout.setContentsMargins(*((28, 18, 28, 18) if hero else (12, 8, 12, 8)))
+        layout.setSpacing(18 if hero else 6)
+        if hero:
+            height = 150 if self.height() >= 1150 else 132 if tall else 120
+            self.media_frame.setMinimumHeight(height)
+            self.media_frame.setMaximumHeight(height)
+        else:
+            self.media_frame.setMinimumHeight(66)
+            self.media_frame.setMaximumHeight(16777215)
+        self.choose_media_button.setProperty("heroAction", hero)
+        install_themed_icon(self.choose_media_button, "fa5s.folder-open", "on_accent" if hero else "primary")
+        self.choose_media_button.style().unpolish(self.choose_media_button)
+        self.choose_media_button.style().polish(self.choose_media_button)
+        layout.invalidate()
+
+    def _style_home_icons(self) -> None:
+        icon = getattr(self, "studio_entry_icon", None)
+        if icon is None:
+            return
+        import qtawesome as qta
+        theme = _active_theme_definition()
+        icon.setPixmap(qta.icon("fa5s.closed-captioning", color=theme.accent_text).pixmap(QSize(20, 20)))
+        tile = getattr(self, "setting_tiles", {}).get("ai")
+        if tile is not None:
+            tile.icon_label.setPixmap(qta.icon("fa5s.project-diagram", color=theme.accent_text).pixmap(QSize(19, 19)))
 
     def _action_bar(self):
         from .design.presentation import button_role
@@ -6996,10 +7221,31 @@ class MainWindow(QWidget):
         if hasattr(self, "studio_page") and self.pages.currentWidget() is self.studio_page:
             return
         comfortable = self.width() >= 1600
+        tier = 2 if self.height() >= 1150 else 1 if self.height() >= 900 else 0
+        if hasattr(self, "recognition_plan") and getattr(self, "_home_tier", None) != (tier, comfortable):
+            previous = getattr(self, "_home_tier", None)
+            self._home_tier = (tier, comfortable)
+            # The card row has a bounded height per window tier: the card
+            # profile follows its height, and a natural-height column would
+            # otherwise keep whichever profile minimum it started with. The
+            # range stays inside one profile (compact < 300 <= normal < 365);
+            # narrower windows leave room for a wrapped recovery button.
+            if tier == 2:
+                low, high = (300, 300) if comfortable else (300, 360)
+            else:
+                low, high = 240, 296
+            self.recognition_plan.setMinimumHeight(low)
+            self.recognition_plan.setMaximumHeight(high)
+            if hasattr(self, "media_row_layout") and (previous or (None,))[0] != tier:
+                self._apply_media_mode(bool(getattr(self, "media_paths", None)))
+                if not self.media_paths:
+                    self._style_media_summary()
         # Recognition cards also depend on their current height, so let that
         # lightweight cached path run on every resize.
         if hasattr(self, "recognition_plan"):
             self.recognition_plan.apply_density(comfortable)
+        if hasattr(self, "plan_controls"):
+            self._place_plan_controls(comfortable)
         if self._density_comfortable is comfortable:
             return
         self._density_comfortable = comfortable
@@ -7037,12 +7283,18 @@ class MainWindow(QWidget):
             self.media_type_icon.style().polish(self.media_type_icon)
         if hasattr(self, "media_ready_badge"):
             self.media_ready_badge.setVisible(ready)
+        self._apply_media_mode(ready)
+        if hasattr(self, "media_type_icon") and not ready:
+            glyph = max(24, round(self.media_type_icon.width() * 0.42))
+            self.media_type_icon.setPixmap(
+                qta.icon("fa5s.file-import", color=theme.accent_text).pixmap(QSize(glyph, glyph)))
         self.media_name.setStyleSheet(
-            f"font-size: {16 if ready else 15}px; font-weight: 600; color: {theme.text};"
+            f"font-size: {16 if ready else 22}px; font-weight: 600; color: {theme.text};"
         )
         self.media_drop_hint.setStyleSheet(
-            f"color: {theme.text_secondary}; font-size: 13px;"
+            f"color: {theme.text_secondary}; font-size: {13 if ready else 14}px;"
         )
+        self._style_home_icons()
         if hasattr(self, "media_origin_label"):
             self.media_origin_label.setStyleSheet(
                 f"color:{theme.accent}; font-size:12px; font-weight:700;"
@@ -7762,6 +8014,31 @@ class MainWindow(QWidget):
         finally:
             self.game_box.blockSignals(False)
         self._refresh_glossary_chips()
+        refresh_picks = getattr(self, "_refresh_content_quick_picks", None)
+        if callable(refresh_picks):
+            refresh_picks()
+
+    def _refresh_content_quick_picks(self) -> None:
+        """Reload the recent content names (library / history mutations)."""
+        try:
+            self._content_quick_names = list(self.legacy.load_runtime_game_history())[:6]
+        except (OSError, ValueError, TypeError, AttributeError):
+            self._content_quick_names = []
+        self._sync_content_quick_picks()
+
+    def _sync_content_quick_picks(self, *_args) -> None:
+        picks = getattr(self, "content_quick_picks", None)
+        if picks is None:
+            return
+        current = self.legacy.canonicalize_runtime_game_name(self.game_box.currentText())
+        picks.set_items(getattr(self, "_content_quick_names", []), current)
+
+    def _pick_recent_content(self, name: str) -> None:
+        index = self.game_box.findText(name)
+        if index >= 0:
+            self.game_box.setCurrentIndex(index)
+        else:
+            self.game_box.setEditText(name)
 
     def _asr_values(self):
         provider = str(self.qwen_asr_api_provider.currentData() or "qwen31_filetrans")
@@ -8844,6 +9121,26 @@ class MainWindow(QWidget):
             else:
                 bind_text(self.batch_glossary_status, translate('术语增强 OFF', current_language()))
             bind_text(self.add_glossary_button, translate('管理术语库', current_language()))
+        state = getattr(self, "term_state_label", None)
+        if state is not None:
+            if enabled and effective:
+                count = self._home_term_summary['effective_terms']
+                reason = ('；存在冲突，请检查术语库' if self._home_term_summary['conflicts'] else
+                          '；所选词库只有参考项、无已确认词，或词库已不存在' if count == 0 else '')
+                bind_text(state, '生效 {count} 个规范词{reason}', count=count, reason=reason)
+                tone = "warn" if reason else "on"
+            elif enabled:
+                bind_text(state, '已选择词库，本次不应用')
+                tone = "off"
+            elif terms_on:
+                bind_text(state, '未选择词库，本次暂不应用')
+                tone = "warn"
+            else:
+                bind_text(state, '启用后用于专名、角色名与错词修正')
+                tone = "off"
+            state.setProperty("tone", tone)
+            state.style().unpolish(state)
+            state.style().polish(state)
 
     def _glossary_display_name(self, identity: str) -> str:
         display = getattr(self.legacy, "glossary_display_name", None)
@@ -9037,6 +9334,7 @@ class MainWindow(QWidget):
         self.ai_panel.set_summary(summary)
         if hasattr(self, "setting_tiles"):
             self.setting_tiles["ai"].set_summary(summary)
+        self._refresh_home_process_facts()
 
     def _mark_ai_configuration_dirty(self, *_args):
         if getattr(self, "_applying_profile", False):
