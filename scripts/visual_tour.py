@@ -22,7 +22,8 @@ import time
 import traceback
 
 ROOT = Path(__file__).resolve().parents[1]
-SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
+SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress-moss', 'progress-evidence',
+          'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'export',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
           'settings', 'storage', 'design')
 
@@ -169,6 +170,11 @@ def inner(output: Path):
             result.setdefault('geometry', []).append(dict(
                 name=name, window=[window.width(), window.height()],
                 window_min_hint=[window.minimumSizeHint().width(), window.minimumSizeHint().height()],
+                window_min=[window.minimumWidth(), window.minimumHeight()],
+                hfw={label: (lay.hasHeightForWidth(), lay.totalHeightForWidth(owner.width()) if lay.hasHeightForWidth() else None, owner.height())
+                     for label, owner in (('window', window), ('page', page), ('left', getattr(window, 'progress_left_column', page)),
+                                          ('stage', getattr(window, 'current_stage_card', page)))
+                     for lay in [owner.layout()] if lay is not None},
                 page=type(page).__name__, page_min_hint=[page.minimumSizeHint().width(), page.minimumSizeHint().height()],
                 drivers=min_heights(page)))
             export = getattr(getattr(window, 'studio_page', None), 'export_workspace', None)
@@ -265,6 +271,63 @@ def inner(output: Path):
         for line in console:
             window._append_console_line(line)
         window._update_progress_clock()
+
+    def replay_until(stop):
+        """Replay the retained real run from a clean progress page until
+        ``stop(row)`` is true (that row included). Stage start times are
+        shifted to the recorded durations so live facts read realistically;
+        no model runs."""
+        from twobyteasr.service import _event_from_payload
+        rows = [json.loads(line) for line in (fixtures / 'ge-run.jsonl').read_text('utf8').splitlines() if line.strip()]
+        window.pages.setCurrentIndex(1)
+        window._active_job_id = ''
+        window.token = None
+        window._recognition_terminal = ''
+        for name in ('_active_stages',):
+            getattr(window, name).clear()
+        window._completed_stages.clear()
+        window._failed_stages.clear()
+        window._skipped_stages = set()
+        window._phase_degraded = {}
+        window._feed_stage_rows = {}
+        window._recognition_live_work = {}
+        window._reset_progress_presentation()
+        window.event_log.clear()
+        window.console_log.clear()
+        window._console_lines, window._console_levels, window._console_fragments = [], [], []
+        first = None
+        state = dict(media_path='', media_index=1, media_total=1, job_id='')
+        stopped_at = None
+        for row in rows:
+            kind = row.get('event')
+            first = first if first is not None else float(row.get('monotonic_seconds') or 0)
+            payload = dict(row)
+            payload.pop('event', None)
+            payload.pop('job_id', None)
+            try:
+                window._handle_event(_event_from_payload(kind, payload, state))
+            except Exception:
+                result['errors'].append(dict(scene='progress-replay', event=kind, error=traceback.format_exc()[-800:]))
+            if stop(row):
+                stopped_at = row
+                break
+        # Shift the clocks so "已运行" reads the recorded durations.
+        now = time.perf_counter()
+        last = float((stopped_at or rows[-1]).get('monotonic_seconds') or 0)
+        window.started_at = now - max(0.0, last - (first or last))
+        for stage, item in window._active_stages.items():
+            started = [float(r.get('monotonic_seconds') or 0) for r in rows
+                       if r.get('event') == 'stage_started' and int(r.get('index') or 0) == stage]
+            if started:
+                item['started'] = now - max(0.0, last - started[0])
+                for (_media, row_stage, _label), card in window._feed_stage_rows.items():
+                    if row_stage == stage and card is not None:
+                        card._started_at = item['started']
+        for line in CONSOLE_LINES[:4]:
+            window._append_console_line(line)
+        window._last_clock_second = -1
+        window._update_progress_clock()
+        window._refresh_progress_cards()
 
     def complete():
         from twobyteasr.service import MediaResult, QueueResult
@@ -380,9 +443,55 @@ def inner(output: Path):
         yield 0.8
         shot(f'home-ai-closed_{tag}')
 
+    def moss_generating(row):
+        return (row.get('event') == 'asr_worker_progress' and row.get('backend') == 'moss'
+                and row.get('phase') == 'generation' and int(row.get('generated_tokens') or 0) >= 400)
+
+    def scene_progress_moss(tag):
+        replay_until(moss_generating)
+        yield 0.6
+        shot(f'progress-moss_{tag}')
+        # Same real payload with the clock moved on 75 s: the quiet note.
+        live = window._stage_live.get(2)
+        if live and live.get('at'):
+            live['at'] -= 75
+            window._refresh_progress_cards()
+            yield 0.4
+            shot(f'progress-moss-quiet_{tag}')
+
+    def scene_progress_evidence(tag):
+        replay_until(lambda row: row.get('event') == 'asr_evidence_delta')
+        yield 0.6
+        shot(f'progress-evidence_{tag}')
+
+    def scene_progress_cancel(tag):
+        from twobyteasr.service import CancellationToken, PipelineEvent
+        replay_until(moss_generating)
+        window.token = CancellationToken()
+        window._cancel_run()
+        window._cancel_requested_at -= 4
+        window._last_clock_second = -1
+        window._update_progress_clock()
+        yield 0.6
+        shot(f'progress-cancel_{tag}')
+        window._handle_event(PipelineEvent(kind='asr_worker_exited', timestamp='', payload=dict(backend='moss', model_id='moss')))
+        window._handle_event(PipelineEvent(kind='media_cancelled', timestamp='', media_path='2026-10-07 GE vs EDG.mp4'))
+        yield 0.4
+        shot(f'progress-cancel-stopped_{tag}')
+        window._recognition_terminal = 'cancelled'
+        window._active_stages.clear()
+        window._finish_progress_presentation()
+        window._refresh_progress_cards()
+        yield 0.4
+        shot(f'progress-cancelled_{tag}')
+        window.token = None
+        window._recognition_terminal = ''
+        window._cancel_requested_at = 0.0
+        window._tour_progress_ready = False
+
     def scene_progress(tag):
         if not getattr(window, '_tour_progress_ready', False):
-            replay_progress()
+            replay_until(lambda row: row.get('event') == 'stage_started' and int(row.get('index') or 0) == 9)
             window._tour_progress_ready = True
         window.pages.setCurrentIndex(1)
         yield 0.6
@@ -547,6 +656,7 @@ def inner(output: Path):
         QTimer.singleShot(400, workshop._show_technical_details)
 
     handlers = {'studio-loading': scene_studio_loading, 'home': scene_home, 'home-media': scene_home_media, 'home-collapsed': scene_home_collapsed, 'home-gallery': scene_home_gallery, 'home-terms': scene_home_terms, 'home-ai': scene_home_ai, 'progress': scene_progress,
+                'progress-moss': scene_progress_moss, 'progress-evidence': scene_progress_evidence, 'progress-cancel': scene_progress_cancel,
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,

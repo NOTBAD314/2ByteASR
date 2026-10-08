@@ -63,11 +63,14 @@ def start(window, output):
             payload={'backend':'moss',**queue.pop(0)}
             event=PipelineEvent(kind='asr_worker_progress',timestamp='',payload=payload,job_id='moss-progress-audit')
             window._handle_event(event)
-            busy=payload['phase'] not in {'completed','needs_review'}
-            checks.append({'phase':payload['phase'],'check':'real phase/token text and indeterminate state',
-                'passed':('MOSS' in window.progress_stage.text() and
-                          (window.progress_bar.maximum()==0 if busy else window.progress_bar.maximum()==1000)),
-                'text':window.progress_stage.text(),'bar_max':window.progress_bar.maximum()})
+            # 2026-10-08 (M12): the bar stays determinate (real steps only);
+            # the phase shows as the action title, tokens as a live fact.
+            tokens=payload.get('generated_tokens')
+            facts=dict(window.stage_metrics.metrics())
+            checks.append({'phase':payload['phase'],'check':'real phase/token text and determinate bar',
+                'passed':('MOSS' in window.progress_stage.text() and window.progress_bar.maximum()==1000
+                          and (tokens is None or f'{int(tokens):,}' in facts.values())),
+                'text':window.progress_stage.text(),'bar_max':window.progress_bar.maximum(),'facts':facts})
             window.grab().save(str(output/(payload['phase']+'.png')))
             QTimer.singleShot(400,tick)
         except Exception as exc:

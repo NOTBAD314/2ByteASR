@@ -1014,8 +1014,9 @@ def _active_theme_definition():
     return theme_definition(theme_key())
 
 
-from .progress_widgets import (ElidedRowsLabel, FeedList, ProgressPhaseCard, ResizeWatcher, RunningIndicator,
-                               TaskEventCard, log_line_html, progress_page_qss, resource_fields)
+from .progress_widgets import (ElidedRowsLabel, FeedList, ProgressPhaseCard, RecognitionPreview, ResizeWatcher,
+                               RunningIndicator, StageMetricGrid, StageProgressBar, TaskEventCard, log_line_html,
+                               progress_page_qss)
 from .i18n import join_text
 from .recognition_status_text import recognition_event_text
 
@@ -6210,10 +6211,12 @@ class MainWindow(QWidget):
         hero_text.setSpacing(4)
         title = QLabel("2ByteASR 正在制作字幕")
         title.setObjectName("progressTitle")
+        self.progress_title = title
         hero_text.addWidget(title)
         self.progress_context = QLabel("正在准备任务…")
         self.progress_context.setObjectName("progressContext")
-        self.progress_context.setWordWrap(True)
+        # One short line; a wrapping label would make the whole window
+        # height-for-width and Qt then refuses short windows (M12).
         hero_text.addWidget(self.progress_context)
         head.addLayout(hero_text, 1)
         elapsed_box = QVBoxLayout()
@@ -6236,15 +6239,15 @@ class MainWindow(QWidget):
         self.progress_percent.setObjectName("progressPercent")
         self.progress_percent.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.progress_percent.setMinimumWidth(92)
+        bind_text(self.progress_percent, '按已完成的步骤计算；正在运行的步骤有真实批次进度时计入。保存成功后才显示 100%', property='toolTip')
         head.addWidget(self.progress_percent)
         hero_layout.addLayout(head)
 
-        self.progress_bar = QProgressBar()
+        # 2026-10-08 (M12): always determinate. Steps are drawn as segments;
+        # the running step's segment brightens only on real output events.
+        self.progress_bar = StageProgressBar()
         self.progress_bar.setObjectName("progressBar")
-        self.progress_bar.setRange(0, 1000)
-        self.progress_bar.setValue(0)
-        self.progress_bar.setTextVisible(False)
-        self.progress_bar.setFixedHeight(6)
+        self.progress_bar.setFixedHeight(8)
         hero_layout.addWidget(self.progress_bar)
         self._recognition_live_work = {}
         self._phase_degraded = {}
@@ -6270,7 +6273,7 @@ class MainWindow(QWidget):
         self.progress_splitter.setChildrenCollapsible(False)
         self.progress_splitter.setHandleWidth(12)
         left_host = QWidget()
-        self.progress_left_column = left_host
+        left_host.setObjectName("progressLeftContent")
         left_column = QVBoxLayout(left_host)
         left_column.setContentsMargins(0, 0, 0, 0)
         left_column.setSpacing(12)
@@ -6279,70 +6282,68 @@ class MainWindow(QWidget):
         current_card.setObjectName("currentStageCard")
         self.current_stage_card = current_card
         current_layout = QVBoxLayout(current_card)
-        current_layout.setContentsMargins(18, 14, 18, 16)
-        current_layout.setSpacing(8)
+        current_layout.setContentsMargins(20, 16, 20, 18)
+        current_layout.setSpacing(10)
         eyebrow_row = QHBoxLayout()
         eyebrow_row.setSpacing(10)
         eyebrow = QLabel("当前步骤")
         eyebrow.setObjectName("stageEyebrow")
         eyebrow_row.addWidget(eyebrow)
-        self.running_indicator = RunningIndicator()
-        eyebrow_row.addWidget(self.running_indicator)
+        self.stage_step_label = QLabel()
+        self.stage_step_label.setObjectName("stageStep")
+        eyebrow_row.addWidget(self.stage_step_label)
         eyebrow_row.addStretch(1)
+        self.running_indicator = RunningIndicator()
+        self.running_indicator.set_status('准备中', 'muted')
+        eyebrow_row.addWidget(self.running_indicator)
         current_layout.addLayout(eyebrow_row)
+        # 2026-10-08 (M12): the action in plain words first, then its live
+        # facts (elapsed, real output, last output, device).
         self.progress_stage = QLabel("等待启动")
         self.progress_stage.setObjectName("stageLarge")
         self.progress_stage.setWordWrap(True)
         current_layout.addWidget(self.progress_stage)
-        facts = QGridLayout()
-        facts.setContentsMargins(0, 2, 0, 0)
-        facts.setHorizontalSpacing(14)
-        facts.setVerticalSpacing(5)
-        facts.setColumnStretch(1, 1)
-        self._stage_fact_rows = []
-        for row in range(3):
-            key = QLabel()
-            key.setObjectName("stageFactKey")
-            value = QLabel()
-            value.setObjectName("stageFactValue")
-            value.setWordWrap(True)
-            value.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-            facts.addWidget(key, row, 0, Qt.AlignmentFlag.AlignTop)
-            facts.addWidget(value, row, 1)
-            key.hide()
-            value.hide()
-            self._stage_fact_rows.append((key, value))
-        current_layout.addLayout(facts)
+        self.stage_metrics = StageMetricGrid()
+        self.stage_metrics.hide()
+        current_layout.addWidget(self.stage_metrics)
         self.progress_resource = QLabel("准备检查运行环境")
-        self.progress_resource.setObjectName("muted")
+        self.progress_resource.setObjectName("stageSecondary")
         self.progress_resource.setWordWrap(True)
         current_layout.addWidget(self.progress_resource)
+        self.stage_note = QLabel()
+        self.stage_note.setObjectName("stageNote")
+        self.stage_note.setWordWrap(True)
+        self.stage_note.hide()
+        current_layout.addWidget(self.stage_note)
         self.active_tasks_label = QLabel("尚无运行中的子任务")
         self.active_tasks_label.setWordWrap(True)
         self._style_active_tasks_label()
         self.active_tasks_label.hide()
         current_layout.addWidget(self.active_tasks_label)
+        # Raw live rows stay for audits; the metrics above and the preview
+        # below show the same events in readable form.
         live_caption = QLabel("实时识别输出")
         live_caption.setObjectName("sectionNote")
+        live_caption.hide()
         self.progress_live_caption = live_caption
-        current_layout.addSpacing(4)
         current_layout.addWidget(live_caption)
         self.recognition_live_status = ElidedRowsLabel()
         self.recognition_live_status.setText('等待真实识别结果；文字将在已完成批次返回后显示')
+        self.recognition_live_status.hide()
         current_layout.addWidget(self.recognition_live_status)
         left_column.addWidget(current_card)
 
         feed_card = QFrame()
         feed_card.setObjectName("eventFeedCard")
         feed_layout = QVBoxLayout(feed_card)
-        feed_layout.setContentsMargins(16, 12, 12, 12)
+        feed_layout.setContentsMargins(18, 14, 14, 14)
         feed_layout.setSpacing(8)
         feed_header = QHBoxLayout()
-        feed_title = QLabel("任务动态")
+        feed_title = QLabel("处理记录")
         feed_title.setObjectName("sectionCaption")
         feed_header.addWidget(feed_title)
         feed_header.addStretch(1)
-        feed_note = QLabel("结构化进度")
+        feed_note = QLabel("每一步的用时与结果")
         feed_note.setObjectName("sectionNote")
         feed_header.addWidget(feed_note)
         feed_layout.addLayout(feed_header)
@@ -6352,9 +6353,38 @@ class MainWindow(QWidget):
         self.event_log.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.event_log.setVerticalScrollMode(QListWidget.ScrollMode.ScrollPerPixel)
         self.event_log.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        feed_layout.addWidget(self.event_log, 1)
+        feed_layout.addWidget(self.event_log, 3)
+        # 2026-10-08 (M12): the newest readable text, marked as not yet
+        # proofread until a later step says otherwise.
+        feed_rule = QFrame()
+        feed_rule.setObjectName("feedRule")
+        feed_rule.setFixedHeight(1)
+        feed_layout.addSpacing(2)
+        feed_layout.addWidget(feed_rule)
+        feed_layout.addSpacing(2)
+        preview_header = QHBoxLayout()
+        preview_title = QLabel("最新识别内容")
+        preview_title.setObjectName("sectionCaption")
+        preview_header.addWidget(preview_title)
+        preview_header.addStretch(1)
+        self.preview_source = QLabel()
+        self.preview_source.setObjectName("sectionNote")
+        preview_header.addWidget(self.preview_source)
+        feed_layout.addLayout(preview_header)
+        self.recognition_preview = RecognitionPreview()
+        feed_layout.addWidget(self.recognition_preview, 2)
         left_column.addWidget(feed_card, 1)
-        self.progress_splitter.addWidget(left_host)
+        # 2026-10-08 (M12): on short windows the left column scrolls instead
+        # of forcing the window taller than the screen.
+        left_scroll = QScrollArea()
+        left_scroll.setObjectName("progressLeftScroll")
+        left_scroll.setWidgetResizable(True)
+        left_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        left_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        left_scroll.setWidget(left_host)
+        self.progress_left_column = left_scroll
+        self.progress_left_content = left_host
+        self.progress_splitter.addWidget(left_scroll)
 
         console_card = QFrame()
         console_card.setObjectName("consoleCard")
@@ -6432,6 +6462,7 @@ class MainWindow(QWidget):
         self._skipped_stages = set()
         self._recognition_terminal = ''
         self._failed_stages = set()
+        self._reset_progress_presentation()
         self._stage_total = 11
         self._current_media_index = 1
         self._current_media_total = max(1, len(self.media_paths))
@@ -6458,13 +6489,13 @@ class MainWindow(QWidget):
         self.progress_hero.layout().setContentsMargins(20, 12 if compact else 18, 20, 12 if compact else 18)
         self.progress_hero.layout().setSpacing(10 if compact else 14)
         for card in self.phase_cards:
-            # Two text lines (14px title + 12px state) need ~55px; compact
+            # Two text lines (16px title + 13px state) need ~60px; compact
             # trims padding, never clips the state line.
-            card.setMinimumHeight(56 if compact else 64)
-            card.layout().setContentsMargins(52, 8 if compact else 10, 14, 8 if compact else 10)
-        self.current_stage_card.layout().setContentsMargins(18, 10 if compact else 14, 18, 10 if compact else 16)
-        self.current_stage_card.layout().setSpacing(5 if compact else 8)
-        self.progress_live_caption.setVisible(not compact)
+            card.setMinimumHeight(62 if compact else 70)
+            card.layout().setContentsMargins(52, 8 if compact else 11, 14, 8 if compact else 11)
+        self.current_stage_card.layout().setContentsMargins(20, 12 if compact else 16, 20, 12 if compact else 18)
+        self.current_stage_card.layout().setSpacing(7 if compact else 10)
+        self.stage_metrics.set_compact(compact)
 
     def _progress_settings(self):
         from .theme_manager import SETTINGS_APP, SETTINGS_ORG
@@ -6499,21 +6530,6 @@ class MainWindow(QWidget):
     def _copy_console_log(self):
         lines = getattr(self, '_console_lines', None)
         QApplication.clipboard().setText('\n'.join(lines) if lines else self.console_log.toPlainText())
-
-    def _sync_stage_facts(self, resource=None):
-        """Model / provider / mode as labelled rows instead of one dotted line."""
-        fields = resource_fields(tr(resource)) if resource else []
-        for index, (key, value) in enumerate(self._stage_fact_rows):
-            if index < len(fields):
-                label, text = fields[index]
-                bind_text(key, label)
-                value.setText(text)
-                key.show()
-                value.show()
-            else:
-                key.hide()
-                value.hide()
-        self.progress_resource.setVisible(not fields and bool(self.progress_resource.text()))
 
     def _restyle_progress_page(self):
         root = getattr(self, 'progress_page_root', None)
@@ -7352,7 +7368,7 @@ class MainWindow(QWidget):
         WM_NCHITTEST and GetWindowRect both use physical screen pixels.  They
         must not pass through Qt's logical-coordinate mapFromGlobal().
         """
-        if os.name == "nt" and not self.isMaximized():
+        if os.name == "nt" and not (self.isMaximized() or self.isFullScreen()):
             try:
                 import ctypes
                 from ctypes import wintypes
@@ -10147,6 +10163,7 @@ class MainWindow(QWidget):
         self._recognition_live_work = {}
         self._phase_degraded = {}
         self._feed_stage_rows = {}
+        self._reset_progress_presentation()
         if hasattr(self, 'recognition_live_status'):
             bind_text(self.recognition_live_status, '正在准备识别任务；临时转写将在实际批次完成后显示')
         self._failed_stages.clear()
@@ -10159,6 +10176,7 @@ class MainWindow(QWidget):
         self.progress_percent.setText('0%')
         self.cancel_run_button.setEnabled(True)
         self._append_feed('准备', '配置已确认，正在建立任务队列', GREEN)
+        self._refresh_progress_cards()
         self._progress_timer.start()
         self.workflow.set_active(0)
         if not getattr(self, '_studio_recognition_context', None):
@@ -10167,18 +10185,19 @@ class MainWindow(QWidget):
         self._retry_cached_failed = False
 
     def _stage_group(self, stage_index: int) -> int:
-        if stage_index <= 7:
-            return 0
-        if stage_index == 8:
-            return 1
-        if stage_index <= 10:
-            return 2
-        return 3
+        """Display phase of a step, following the run's real step count
+        (11 with AI proofreading, 10 without, 8 for analysis runs)."""
+        from .progress_model import phase_ranges
+        for index, ids in enumerate(phase_ranges(getattr(self, '_stage_total', 11))):
+            if stage_index in ids:
+                return index
+        return 0 if stage_index < 1 else 3
 
-    def _append_feed(self, badge: str, message: str, color: str = MUTED, *, nested=None, **arguments):
-        primary = {'开始', '运行中', '完成', '已回退', '失败', '跳过', '准备', '素材', '取消'}
+    def _append_feed(self, badge: str, message: str, color: str = MUTED, *, nested=None, meta='', **arguments):
+        primary = {'开始', '运行中', '完成', '已回退', '失败', '跳过', '准备', '素材', '取消',
+                   '已取消', '未完成', '已停止', '已结束'}
         nested = badge not in primary if nested is None else nested
-        card = TaskEventCard(badge, message, color, nested=nested)
+        card = TaskEventCard(badge, message, color, nested=nested, meta=meta)
         if arguments:
             card.set_event(badge, template=message, **arguments)
         self.event_log.add_row(card)
@@ -10188,32 +10207,44 @@ class MainWindow(QWidget):
         return card
 
     def _feed_stage(self, event):
-        """One feed row per stage: started → finished/fallback/failed in place."""
+        """One record row per step: started → finished/fallback/failed in
+        place, named in plain words (technical label on hover), with the
+        live elapsed time while it runs (2026-10-08, M12)."""
         from shiboken6 import isValid
+        from .progress_model import stage_record_name
         rows = self.__dict__.setdefault('_feed_stage_rows', {})
         key = (event.media_index, event.stage_index, str(event.label))
-        label = tr(event.label)
+        name = tr(stage_record_name(event.label))
+        technical = join_text((tr(event.label), tr(event.resource))) if event.resource else tr(event.label)
         if event.kind == 'stage_started':
-            resource = tr(event.resource) if event.resource else ''
-            rows[key] = self._append_feed('运行中', join_text((label, resource)) if resource else label)
+            card = self._append_feed('运行中', '{stage}', meta='00:00', stage=name)
+            if card is not None:
+                card._started_at = time.perf_counter()
+                card.setToolTip(technical)
+            rows[key] = card
             return
         card = rows.pop(key, None)
         group = self._stage_group(event.stage_index)
+        duration = self._duration_text(event.elapsed_seconds)
         if event.kind == 'stage_skipped':
-            badge, template, arguments = '跳过', '{stage} · 本次配置不适用', dict(stage=label)
-        elif event.kind == 'stage_completed' and event.stage_index in {8, 9} and group in self._phase_degraded:
-            badge, template, arguments = '已回退', '{stage} · {seconds:.1f} 秒 · {detail}', dict(
-                stage=label, seconds=event.elapsed_seconds, detail=self._phase_degraded[group])
+            badge, template, arguments, duration = '跳过', '{stage} · 本次配置不适用', dict(stage=name), ''
+        elif event.kind == 'stage_completed' and self._is_ai_text_step(event.stage_index) and group in self._phase_degraded:
+            badge, template, arguments = '已回退', '{stage} · {detail}', dict(
+                stage=name, detail=self._phase_degraded[group])
         elif event.kind == 'stage_completed':
-            badge, template, arguments = '完成', '{stage} · {seconds:.1f} 秒', dict(stage=label, seconds=event.elapsed_seconds)
+            badge, template, arguments = '完成', '{stage}', dict(stage=name)
         else:
-            badge, template, arguments = '失败', '{stage} · {error}', dict(stage=label, error=tr(event.error))
+            badge, template, arguments = '失败', '{stage} · {error}', dict(stage=name, error=tr(event.error))
         if card is not None and isValid(card):
+            card._started_at = 0
             card.set_event(badge, template=template, **arguments)
+            card.set_meta(duration)
             self.event_log.refit(card)
             self.event_log.scrollToBottom()
         else:
-            self._append_feed(badge, template, **arguments)
+            card = self._append_feed(badge, template, meta=duration, **arguments)
+        if card is not None:
+            card.setToolTip(technical)
 
     def _append_console_line(self, line: str, level: str = "stdout"):
         compact = str(line or "").rstrip()
@@ -10238,91 +10269,381 @@ class MainWindow(QWidget):
         self._console_fragments.append(fragment)
         append_log_html_keep_left(self.console_log, fragment)
 
+    def _reset_progress_presentation(self):
+        """Fresh per-run presentation state (2026-10-08, M12)."""
+        self._stage_live = {}
+        self._stage_partial = {}
+        self._stopped_stages = set()
+        self._last_completed_stage = None
+        self._preview_buffer = []
+        self._preview_family = None
+        self._preview_batches = (0, 0)
+        self._cancel_requested_at = 0.0
+        self._cancel_feed_card = None
+        self._worker_running = {}
+        self._cloud_batches = {}
+        self._delivery_verified = False
+        self._terminal_elapsed = 0.0
+        self._last_clock_second = -1
+        self._workflow_group = None
+        self._current_media_index = 1
+        self._current_media_total = max(1, len(getattr(self, 'media_paths', None) or []))
+        button = getattr(self, 'cancel_run_button', None)
+        if isinstance(button, QWidget):
+            bind_text(button, '安全取消')
+        preview = getattr(self, 'recognition_preview', None)
+        if isinstance(preview, RecognitionPreview):
+            preview.set_rows([])
+        bar = getattr(self, 'progress_bar', None)
+        if isinstance(bar, StageProgressBar):
+            bar.set_segments(0, ())
+
+    def _focus_stage(self):
+        """The step the current card describes. A step with real live data
+        leads (MOSS runs beside the quick voice check); otherwise the latest
+        started step."""
+        active = getattr(self, '_active_stages', {}) or {}
+        if not active:
+            return None
+        live = getattr(self, '_stage_live', {})
+        with_live = [stage for stage in active if stage in live]
+        return max(with_live) if with_live else max(active)
+
+    def _is_ai_text_step(self, stage_index) -> bool:
+        total = int(getattr(self, '_stage_total', 11) or 11)
+        return stage_index == total - 2 or (total == 11 and stage_index == 8)
+
+    @staticmethod
+    def _duration_text(seconds):
+        from .progress_model import clock
+        seconds = max(0.0, float(seconds or 0))
+        return tr('{seconds:.1f} 秒', seconds=seconds) if seconds < 60 else clock(seconds)
+
+    def _set_stage_note(self, text) -> None:
+        note = getattr(self, 'stage_note', None)
+        if note is None:
+            return
+        if text:
+            bind_text(note, text)
+        else:
+            bind_text(note, '')
+        note.setVisible(bool(text))
+
     def _refresh_progress_cards(self):
-        language = getattr(self, "_ui_language", "zh")
+        """2026-10-08 (M12): one honest picture of the run.
+
+        Steps, the running step's live facts, the bar and the record all come
+        from pipeline events. Nothing estimates time left, nothing calls a
+        quiet model stuck or a busy one healthy, and an ended run closes
+        every card. 100% only after the save step completed.
+        """
+        from .progress_model import active_spans, ended_steps, overall_fraction, percent_text, phase_ranges
         terminal = getattr(self, '_recognition_terminal', '')
-        phase_stages = (
-            set(range(1, 8)),
-            {8},
-            {9, 10},
-            {11},
-        )
+        total = max(1, int(getattr(self, '_stage_total', 11) or 11))
+        completed = set(self._completed_stages)
+        skipped = set(getattr(self, '_skipped_stages', ()))
+        failed = set(self._failed_stages)
+        ended = ended_steps(completed, skipped, failed, total)
         active_ids = set(self._active_stages)
-        for index, (card, ids) in enumerate(zip(self.phase_cards, phase_stages)):
-            if ids & self._failed_stages:
+        stopped = set(getattr(self, '_stopped_stages', ())) if terminal else set()
+        degraded = getattr(self, '_phase_degraded', {})
+        succeeded = terminal in {'success', 'degraded_success'}
+        cancelling = bool(getattr(self, '_cancel_requested_at', 0)) and not terminal
+        for index, (card, ids) in enumerate(zip(self.phase_cards, phase_ranges(total))):
+            if not ids:
+                state = "off"
+            elif ids & failed:
                 state = "failed"
-            elif ids <= self._completed_stages or terminal in {'success', 'degraded_success'}:
+            elif succeeded or ids <= ended:
                 # A finished phase whose AI step fell back is not "done".
-                state = "degraded" if index in getattr(self, '_phase_degraded', {}) else "done"
+                state = "degraded" if index in degraded else "done"
+            elif terminal:
+                touched = ids & (ended | stopped)
+                state = ("cancelled" if terminal == 'cancelled' else "stopped") if touched else "notrun"
             elif ids & active_ids:
                 state = "active"
             else:
                 state = "pending"
             card.set_state(state)
-            card.set_detail(getattr(self, '_phase_degraded', {}).get(index, '') if state == 'degraded' else '')
+            card.set_detail(degraded.get(index, '') if state == 'degraded' else '')
+            card.set_steps(len(ids & ended), len(ids))
+        focus_id = self._focus_stage()
         if terminal:
-            self.running_indicator.set_running(False)
-            bind_text(self.progress_stage, {'success': '完成', 'degraded_success': '完成，有需复核项', 'failed': '任务结束，有失败项', 'cancelled': '任务已取消'}.get(terminal, '任务结束'))
-            bind_text(self.progress_resource, '字幕文件与工程交付状态见结果页')
-            bind_text(self.active_tasks_label, '识别子任务已退出')
-            self.active_tasks_label.hide()
-            self._sync_stage_facts()
-        elif active_ids:
-            focus_id = max(active_ids)
-            focus = self._active_stages[focus_id]
-            bind_text(self.progress_stage, focus["label"])
-            bind_text(self.progress_resource, focus["resource"])
-            rows = [
-                f'{translate(item["label"], language)}  ·  {translate(item["resource"], language)}'
-                for _, item in sorted(self._active_stages.items())
-            ]
-            prefix = translate("并行运行中" if len(rows) > 1 else "运行中", language)
-            self.active_tasks_label.setText(prefix + "\n" + "\n".join(rows))
-            # One task is already the stage title + facts; only parallel work
-            # needs the extra list.
-            self.active_tasks_label.setVisible(len(rows) > 1)
-            self._sync_stage_facts(focus["resource"])
-            self.running_indicator.set_running(True)
-            self.workflow.set_active(self._stage_group(focus_id))
-        elif self._completed_stages:
-            last_id = max(self._completed_stages)
-            bind_text(self.progress_stage, translate('正在衔接下一阶段', language))
-            bind_text(self.progress_resource, '阶段 {stage} 已完成，正在准备后续资源', stage=last_id)
-            bind_text(self.active_tasks_label, translate('当前没有并行子任务，正在进行阶段切换', language))
-            self.active_tasks_label.hide()
-            self._sync_stage_facts()
-            self.running_indicator.set_running(False)
+            self._render_terminal_step(terminal, ended, total)
+        elif cancelling:
+            self._render_cancelling_step(focus_id, total)
+        elif focus_id is not None:
+            self._render_active_step(focus_id, total)
+            group = self._stage_group(focus_id)
+            # The refresh also runs once a second; restyle only on change.
+            if getattr(self, '_workflow_group', None) != group:
+                self._workflow_group = group
+                self.workflow.set_active(group)
+        elif ended:
+            self._render_between_steps(ended, total)
         else:
-            self.running_indicator.set_running(False)
+            self._render_preparing_step()
+        self._render_preview()
 
-        total_stages = max(1, self._stage_total)
-        finished = len(self._completed_stages)
         media_total = max(1, self._current_media_total)
         media_index = max(1, self._current_media_index)
-        fraction = ((media_index - 1) + finished / total_stages) / media_total
+        partial = {stage: value for stage, value in getattr(self, '_stage_partial', {}).items() if stage in active_ids}
+        fraction = overall_fraction(total, ended, partial, media_index, media_total)
+        if succeeded and getattr(self, '_delivery_verified', False):
+            fraction = 1.0
         value = max(0, min(1000, int(round(fraction * 1000))))
-        if terminal in {'success', 'degraded_success'}:
-            value = 1000
-        moss_work = getattr(self, '_recognition_live_work', {}).get('moss', {})
-        moss_payload = moss_work.get('payload', {})
-        if (not terminal and 2 in self._active_stages and moss_payload.get('phase')
-                not in {None, 'completed', 'needs_review'}):
-            self._progress_motion.stop()
-            self.progress_bar.setRange(0, 0)
-            self.progress_percent.setText('…')
-            bind_text(self.progress_stage, recognition_event_text('asr_worker_progress', moss_payload))
-            return
+        if isinstance(self.progress_bar, StageProgressBar):
+            self.progress_bar.set_segments(total if media_total == 1 else 0,
+                                           () if terminal else active_spans(total, active_ids, media_index, media_total, ended))
         self.progress_bar.setRange(0, 1000)
         if self.progress_bar.value() != value:
             self._progress_motion.stop()
             self._progress_motion.setStartValue(self.progress_bar.value())
             self._progress_motion.setEndValue(value)
             self._progress_motion.start()
-        self.progress_percent.setText(f"{round(value / 10):.0f}%")
-        bind_text(self.progress_context, '素材 {media_index} / {media_total}  ·  已完成 {finished} / {total_stages} 个阶段', media_index=media_index, media_total=media_total, finished=finished, total_stages=total_stages)
+        self.progress_percent.setText(percent_text(fraction))
+        done = len(ended)
         if terminal:
-            skipped = len(getattr(self, '_skipped_stages', ()))
-            bind_text(self.progress_context, '任务已结束 · {value0} 个阶段完成 · {skipped} 个阶段不适用', value0=finished - skipped, skipped=skipped)
+            if succeeded:
+                bind_text(self.progress_context, '已完成 {done} / {total} 步 · 工程已保存' if fraction >= 1
+                          else '已完成 {done} / {total} 步 · 保存状态见结果页', done=done, total=total)
+            elif terminal == 'cancelled':
+                bind_text(self.progress_context, '任务已取消 · 已完成 {done} / {total} 步', done=done, total=total)
+            else:
+                bind_text(self.progress_context, '任务未完成 · 已完成 {done} / {total} 步', done=done, total=total)
+        elif cancelling:
+            bind_text(self.progress_context, '正在安全取消 · 已等待 {seconds} 秒',
+                      seconds=int(max(0, time.perf_counter() - self._cancel_requested_at)))
+        else:
+            bind_text(self.progress_context, '素材 {media_index} / {media_total}  ·  共 {total} 步，已完成 {done} 步',
+                      media_index=media_index, media_total=media_total, total=total, done=done)
+        title = getattr(self, 'progress_title', None)
+        if title is not None:
+            bind_text(title, '正在安全取消字幕任务' if cancelling else {
+                'success': '字幕已制作完成', 'degraded_success': '字幕已完成，有需复核项',
+                'cancelled': '字幕任务已取消', 'failed': '字幕任务未完成', 'unknown': '任务状态待确认',
+            }.get(terminal, '2ByteASR 正在制作字幕'))
+
+    def _render_active_step(self, focus_id, total):
+        from .progress_model import clock, moss_action, resource_mode, stage_action, stage_record_name
+        item = self._active_stages[focus_id]
+        live = getattr(self, '_stage_live', {}).get(focus_id) or {}
+        kind, payload = live.get('kind', ''), live.get('payload') or {}
+        now_perf, now = time.perf_counter(), time.monotonic()
+        moss = kind == 'asr_worker_progress' and payload.get('backend') == 'moss'
+        self.running_indicator.set_status('运行中', 'accent')
+        bind_text(self.stage_step_label, '第 {step} / {total} 步', step=focus_id, total=total)
+        bind_text(self.progress_stage, moss_action(payload.get('phase')) if moss else stage_action(item.get('label')))
+        metrics, quiet = [], None
+        started = item.get('started')
+        if started:
+            metrics.append((tr('已运行'), clock(now_perf - started)))
+        if moss:
+            tokens = payload.get('generated_tokens')
+            metrics.append((tr('已输出 tokens'), f"{int(tokens):,}" if tokens is not None else tr('尚未开始')))
+            if payload.get('phase') in {'completed', 'needs_review'}:
+                metrics.append((tr('最近输出'), tr('已完成')))
+            elif live.get('at'):
+                quiet = max(0.0, now - live['at'])
+                metrics.append((tr('最近输出'), tr('{seconds} 秒前', seconds=int(quiet))))
+            else:
+                metrics.append((tr('最近输出'), tr('尚无输出')))
+        elif kind == 'asr_evidence_delta':
+            metrics.append((tr('已完成批次'), f"{payload.get('completed_chunks', 0)} / {payload.get('total_chunks', 0)}"))
+            metrics.append((tr('已处理音频'), clock(payload.get('processed_end', 0))))
+        elif kind == 'asr_progress':
+            metrics.append((tr('已返回批次'), f"{payload.get('completed_batches', 0)} / {payload.get('total_batches', 0)}"))
+            metrics.append((tr('临时转写'), tr('{count} 条', count=payload.get('cue_count', 0))))
+        elif kind == 'cloud':
+            if payload.get('total'):
+                metrics.append((tr('已完成批次'), f"{payload.get('done', 0)} / {payload['total']}"))
+            if live.get('at'):
+                quiet = max(0.0, now - live['at'])
+                metrics.append((tr('最近活动'), tr('{seconds} 秒前', seconds=int(quiet))))
+        mode = resource_mode(item.get('resource'))
+        if mode and len(metrics) < 4:
+            metrics.append((tr(mode[0]), tr(mode[1])))
+        self.stage_metrics.set_metrics(metrics)
+        others = [stage for stage in sorted(self._active_stages) if stage != focus_id]
+        if others:
+            parts = []
+            for stage in others:
+                other = self._active_stages[stage]
+                name = tr(stage_record_name(other.get('label')))
+                begun = other.get('started')
+                parts.append(tr('{name}（{elapsed}）', name=name, elapsed=clock(now_perf - begun)) if begun else name)
+            bind_text(self.progress_resource, '同时进行：{steps}', steps=join_text(parts, separator='、'))
+        elif getattr(self, '_last_completed_stage', None):
+            _stage, label, seconds = self._last_completed_stage
+            bind_text(self.progress_resource, '上一步：{name} · 用时 {duration}',
+                      name=tr(stage_record_name(label)), duration=self._duration_text(seconds))
+        else:
+            bind_text(self.progress_resource, '')
+        self.progress_resource.setVisible(bool(self.progress_resource.text()))
+        self.active_tasks_label.hide()
+        note = ''
+        if quiet is not None and quiet >= 60:
+            if moss and getattr(self, '_worker_running', {}).get('moss'):
+                note = tr('已 {seconds} 秒没有新输出。整段识别较长的音频时可能出现；MOSS 子进程仍在运行，可以继续等待或安全取消。',
+                          seconds=int(quiet))
+            elif moss:
+                note = tr('已 {seconds} 秒没有新输出，可以继续等待或安全取消。', seconds=int(quiet))
+            else:
+                note = tr('已 {seconds} 秒没有收到新数据，请求还没有结束；可以继续等待或安全取消。', seconds=int(quiet))
+        self._set_stage_note(note)
+
+    def _render_cancelling_step(self, focus_id, total):
+        from .progress_model import clock, stage_record_name
+        waited = max(0.0, time.perf_counter() - self._cancel_requested_at)
+        self.running_indicator.set_status('取消中', 'warning')
+        if focus_id is not None:
+            bind_text(self.stage_step_label, '第 {step} / {total} 步', step=focus_id, total=total)
+        else:
+            bind_text(self.stage_step_label, '')
+        bind_text(self.progress_stage, '正在安全取消…')
+        metrics = [(tr('已等待'), clock(waited))]
+        if focus_id is not None:
+            metrics.append((tr('等待停止'), tr(stage_record_name(self._active_stages[focus_id].get('label')))))
+        workers = getattr(self, '_worker_running', {})
+        if workers:
+            metrics.append((tr('模型子进程'), tr('仍在运行') if any(workers.values()) else tr('已停止')))
+        self.stage_metrics.set_metrics(metrics)
+        bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
+        self.progress_resource.show()
+        self.active_tasks_label.hide()
+        self._set_stage_note(tr('取消会在当前步骤可以安全停止时生效，之后的步骤不再执行。'))
+
+    def _render_terminal_step(self, terminal, ended, total):
+        from .progress_model import clock
+        tone, pill = {'success': ('success', '已完成'), 'degraded_success': ('warning', '已完成 · 需复核'),
+                      'cancelled': ('warning', '已取消'), 'failed': ('danger', '未完成')}.get(terminal, ('muted', '待确认'))
+        self.running_indicator.set_status(pill, tone)
+        bind_text(self.stage_step_label, '')
+        bind_text(self.progress_stage, {'success': '完成', 'degraded_success': '完成，有需复核项', 'failed': '任务结束，有失败项',
+                                        'cancelled': '任务已取消'}.get(terminal, '任务结束'))
+        metrics = []
+        elapsed = getattr(self, '_terminal_elapsed', 0.0)
+        if elapsed:
+            metrics.append((tr('总用时'), clock(elapsed)))
+        metrics.append((tr('完成步骤'), f'{len(ended)} / {total}'))
+        self.stage_metrics.set_metrics(metrics)
+        bind_text(self.progress_resource, '字幕文件与工程交付状态见结果页')
+        self.progress_resource.show()
+        bind_text(self.active_tasks_label, '识别子任务已退出')
+        self.active_tasks_label.hide()
+        self._set_stage_note('')
+
+    def _render_between_steps(self, ended, total):
+        from .progress_model import stage_record_name
+        self.running_indicator.set_status('等待下一步', 'muted')
+        bind_text(self.stage_step_label, '已完成 {done} / {total} 步', done=len(ended), total=total)
+        bind_text(self.progress_stage, '正在进入下一步')
+        last = getattr(self, '_last_completed_stage', None)
+        metrics = []
+        if last:
+            metrics = [(tr('上一步'), tr(stage_record_name(last[1]))), (tr('用时'), self._duration_text(last[2]))]
+        self.stage_metrics.set_metrics(metrics)
+        bind_text(self.progress_resource, '')
+        self.progress_resource.hide()
+        self.active_tasks_label.hide()
+        self._set_stage_note('')
+
+    def _render_preparing_step(self):
+        self.running_indicator.set_status('准备中', 'muted')
+        bind_text(self.stage_step_label, '')
+        bind_text(self.progress_stage, '正在准备任务')
+        self.stage_metrics.set_metrics([])
+        bind_text(self.progress_resource, '检查运行环境并建立任务队列')
+        self.progress_resource.show()
+        self.active_tasks_label.hide()
+        self._set_stage_note('')
+
+    def _push_preview(self, kind, payload):
+        from .progress_model import merge_preview, preview_rows
+        family, rows = preview_rows(kind, payload)
+        if not family or not rows:
+            return
+        self._preview_buffer = merge_preview(getattr(self, '_preview_buffer', []), family,
+                                             getattr(self, '_preview_family', None), rows)
+        self._preview_family = family
+        if kind == 'asr_evidence_delta':
+            self._preview_batches = (int(payload.get('completed_chunks') or 0), int(payload.get('total_chunks') or 0))
+
+    def _render_preview(self):
+        preview = getattr(self, 'recognition_preview', None)
+        if preview is None:
+            return
+        from .progress_model import PREVIEW_TAGS, time_label
+        rows = []
+        for row in getattr(self, '_preview_buffer', []):
+            tag, tone = PREVIEW_TAGS.get(row.get('state'), ('尚未校对', 'muted'))
+            when = time_label(row['start']) if row.get('start') is not None else f"#{row.get('cue', '')}"
+            rows.append((when, row.get('text', ''), str(tr(tag)), tone))
+        preview.set_rows(rows)
+        family = getattr(self, '_preview_family', None)
+        if family == 'evidence':
+            done, count = getattr(self, '_preview_batches', (0, 0))
+            bind_text(self.preview_source, 'FireRed 逐字识别 · {done}/{total} 批', done=done, total=count)
+        else:
+            bind_text(self.preview_source, {'draft': '在线识别 · 临时转写', 'polish': 'AI 校对结果',
+                                            'final': '已保存的字幕'}.get(family, ''))
+        if not rows:
+            live = getattr(self, '_stage_live', {}).get(2) or {}
+            moss_running = 2 in getattr(self, '_active_stages', {}) and (live.get('payload') or {}).get('backend') == 'moss'
+            text = ('本次没有收到可预览的文字' if getattr(self, '_recognition_terminal', '') else
+                    'MOSS 正在整段识别，识别结束前不会产生逐句文字；之后逐字识别出的内容会在这里显示最近几句' if moss_running else
+                    '模型返回可读文字后，这里会实时显示最近几句')
+            preview.set_empty_text(str(tr(text)))
+
+    def _tick_live_rows(self):
+        from shiboken6 import isValid
+        from .progress_model import clock
+        now = time.perf_counter()
+        for card in list(getattr(self, '_feed_stage_rows', {}).values()):
+            started = getattr(card, '_started_at', 0)
+            if started and isValid(card):
+                card.set_meta(clock(now - started))
+        card = getattr(self, '_cancel_feed_card', None)
+        requested = getattr(self, '_cancel_requested_at', 0)
+        if card is not None and requested and isValid(card) and not getattr(self, '_recognition_terminal', ''):
+            card.set_meta(tr('已等待 {seconds} 秒', seconds=int(now - requested)))
+
+    def _finish_progress_presentation(self):
+        """Close every open record row when a run ends (M12): nothing keeps
+        saying "running" after the worker is gone."""
+        from shiboken6 import isValid
+        from .progress_model import clock
+        terminal = getattr(self, '_recognition_terminal', '') or 'failed'
+        badge = {'cancelled': '已取消', 'success': '已结束', 'degraded_success': '已结束'}.get(terminal, '未完成')
+        now = time.perf_counter()
+        stopped = set(getattr(self, '_active_stages', {}) or {})
+        rows = getattr(self, '_feed_stage_rows', {}) or {}
+        for (_media, stage_index, _label), card in list(rows.items()):
+            stopped.add(stage_index)
+            if card is not None and isValid(card):
+                card.set_event(badge)
+                started = getattr(card, '_started_at', 0)
+                if started:
+                    card.set_meta(clock(now - started))
+                card._started_at = 0
+        rows.clear()
+        self._stopped_stages = stopped
+        started_at = getattr(self, 'started_at', 0) or 0
+        self._terminal_elapsed = max(0.0, now - started_at) if started_at else 0.0
+        button = getattr(self, 'cancel_run_button', None)
+        if isinstance(button, QWidget):
+            bind_text(button, '安全取消')
+        card = getattr(self, '_cancel_feed_card', None)
+        requested = getattr(self, '_cancel_requested_at', 0)
+        if card is not None and isValid(card):
+            if terminal == 'cancelled':
+                card.set_event('已取消', '已安全取消，之后的步骤没有执行')
+            else:
+                card.set_event('已结束', '取消请求送达前任务已经结束')
+            if requested:
+                card.set_meta(tr('等待 {seconds} 秒', seconds=int(max(0, now - requested))))
+        self._cancel_feed_card = None
+
 
     def _update_progress_clock(self):
         if not self.started_at:
@@ -10339,12 +10660,57 @@ class MainWindow(QWidget):
                 rows.append(tr('{message} · 距最近有效结果 {seconds} 秒',message=message,seconds=int(max(0,now-row['at'])))
                     if row['at'] else tr('{message} · 尚无转写结果',message=message))
             bind_text(self.recognition_live_status, join_text(rows, separator='\n'))
+        # M12: running record rows and the step's live facts tick once a
+        # second; events refresh them immediately in between.
+        if elapsed != getattr(self, '_last_clock_second', -1):
+            self._last_clock_second = elapsed
+            if hasattr(self, 'stage_metrics'):
+                self._tick_live_rows()
+                if not getattr(self, '_recognition_terminal', ''):
+                    self._refresh_progress_cards()
+
+    def _live_stage_for(self, kind, backend):
+        """Which running step a live event belongs to: primary transcription
+        is step 2 (it runs beside the voice check); everything else belongs
+        to the latest started step."""
+        active = getattr(self, '_active_stages', {}) or {}
+        if not active:
+            return None
+        if (backend == 'moss' or kind in {'asr_progress', 'asr_wait'}) and 2 in active:
+            return 2
+        return max(active)
+
+    @staticmethod
+    def _live_fraction(kind, payload):
+        """Real in-step fraction from real counters, or None."""
+        pairs = {'asr_evidence_delta': ('completed_chunks', 'total_chunks'),
+                 'asr_progress': ('completed_batches', 'total_batches')}
+        if kind in pairs:
+            done, total = (float(payload.get(key) or 0) for key in pairs[kind])
+            return done / total if total > 0 else None
+        percent = payload.get('progress_percent') if payload.get('backend') == 'moss' else None
+        return float(percent) / 100 if isinstance(percent, (int, float)) else None
+
+    @staticmethod
+    def _is_fresh_output(kind, payload, prior):
+        """True only when the event carries new real output."""
+        if kind == 'asr_worker_progress' and payload.get('backend') == 'moss':
+            return (int(payload.get('generated_tokens') or 0) > int(prior.get('generated_tokens') or 0)
+                    or payload.get('phase') != prior.get('phase'))
+        if kind == 'asr_evidence_delta':
+            return int(payload.get('completed_chunks') or 0) > int(prior.get('completed_chunks') or 0)
+        if kind == 'asr_progress':
+            return (int(payload.get('completed_batches') or 0) > int(prior.get('completed_batches') or 0)
+                    or int(payload.get('cue_count') or 0) > int(prior.get('cue_count') or 0))
+        return False
 
     def _handle_event(self, event):
         active_job = getattr(self, '_active_job_id', '')
         if active_job and str(getattr(event, 'job_id', '') or '') != active_job:
             return
         degraded = self.__dict__.setdefault('_phase_degraded', {})
+        if event.kind in {'asr_evidence_delta', 'cue_delta', 'terminology_polish_final'} and hasattr(self, 'recognition_preview'):
+            self._push_preview(event.kind, event.payload)
         if event.kind == 'polishing_summary':
             fallback = int(event.payload.get('fallback_cues') or 0)
             total = fallback + int(event.payload.get('success_cues') or 0)
@@ -10380,16 +10746,21 @@ class MainWindow(QWidget):
             activity_at = (time.monotonic() - max(0, float(payload.get('elapsed_seconds', 0)) - float(payload.get('last_activity_elapsed_seconds', 0)))
                            if backend == 'moss' else time.monotonic() if event.kind in {'asr_progress','asr_evidence_delta'} else prior.get('at'))
             self._recognition_live_work[backend]={'kind':event.kind,'payload':dict(payload),'at':activity_at}
-            if backend == 'moss':
-                self._progress_motion.stop()
-                if payload.get('phase') in {'completed', 'needs_review'}:
-                    self.progress_bar.setRange(0, 1000)
-                else:
-                    self.progress_bar.setRange(0, 0)
-                    self.progress_percent.setText('…')
-                bind_text(self.progress_stage, label)
-                if getattr(self, '_studio_recognition_context', None):
-                    self.studio_page.set_recognition_runtime_stage(label, '')
+            # M12: the bar stays determinate; live facts belong to their step.
+            stage = self._live_stage_for(event.kind, backend)
+            stage_live = self.__dict__.setdefault('_stage_live', {})
+            previous = stage_live.get(stage, {}) if stage is not None else {}
+            richer = previous.get('kind') in {'asr_evidence_delta', 'asr_progress'} and event.kind == 'asr_worker_progress' and backend != 'moss'
+            if stage is not None and not richer:
+                fresh = self._is_fresh_output(event.kind, payload, previous.get('payload') or {})
+                stage_live[stage] = {'kind': event.kind, 'payload': dict(payload), 'at': activity_at, 'backend': backend}
+                fraction = self._live_fraction(event.kind, payload)
+                if fraction is not None:
+                    self.__dict__.setdefault('_stage_partial', {})[stage] = fraction
+                if fresh and isinstance(self.progress_bar, StageProgressBar):
+                    self.progress_bar.note_activity()
+            if backend == 'moss' and getattr(self, '_studio_recognition_context', None):
+                self.studio_page.set_recognition_runtime_stage(label, '')
             self._update_progress_clock()
         elif event.kind in {'studio_project_saving', 'studio_project_saved'}:
             label = '正在保存工程' if event.kind=='studio_project_saving' else '工程已保存，准备载入 Studio'
@@ -10403,9 +10774,21 @@ class MainWindow(QWidget):
             label = "最终字幕" if event.payload.get("state") == "final" else "临时转写（待校对）"
             self._append_feed(label, tr('已接收 {count} 条', count=cue_count), BLUE)
         elif event.kind == "stage_started":
+            if max(1, event.media_index) != self._current_media_index and self._completed_stages:
+                # A new media file restarts the step count; the previous
+                # file's steps stay in the record above.
+                self._completed_stages.clear()
+                self._skipped_stages = set()
+                self._failed_stages.clear()
+                self._stage_live = {}
+                self._stage_partial = {}
+                self._cloud_batches = {}
+                self._preview_buffer, self._preview_family = [], None
             self._stage_total = max(1, event.stage_total)
             self._current_media_index = max(1, event.media_index)
             self._current_media_total = max(1, event.media_total)
+            if isinstance(self.progress_bar, StageProgressBar):
+                self.progress_bar.note_activity()
             self._active_stages[event.stage_index] = {
                 "label": event.label,
                 "resource": event.resource,
@@ -10426,6 +10809,10 @@ class MainWindow(QWidget):
         elif event.kind in {"stage_completed", "stage_skipped"}:
             self._active_stages.pop(event.stage_index, None)
             self._completed_stages.add(event.stage_index)
+            getattr(self, '_stage_partial', {}).pop(event.stage_index, None)
+            getattr(self, '_stage_live', {}).pop(event.stage_index, None)
+            if event.kind == 'stage_completed':
+                self._last_completed_stage = (event.stage_index, event.label, event.elapsed_seconds)
             if event.kind == 'stage_skipped':
                 if not hasattr(self, '_skipped_stages'):self._skipped_stages=set()
                 self._skipped_stages.add(event.stage_index)
@@ -10434,6 +10821,8 @@ class MainWindow(QWidget):
             if event.stage_index:
                 self._active_stages.pop(event.stage_index, None)
                 self._failed_stages.add(event.stage_index)
+                getattr(self, '_stage_partial', {}).pop(event.stage_index, None)
+                getattr(self, '_stage_live', {}).pop(event.stage_index, None)
                 self._feed_stage(event)
             else:
                 self._append_feed("失败", join_text((tr(event.label) if event.label else Path(event.media_path).name, tr(event.error))), CORAL)
@@ -10441,12 +10830,28 @@ class MainWindow(QWidget):
             stage = event.payload.get("stage", "")
             self._append_feed("缓存", tr('复用 {stage}，跳过重复计算', stage=tr(stage)), BLUE)
         elif event.kind == "cloud_batches_parallel":
+            stage = max(self._active_stages) if self._active_stages else None
+            if stage is not None:
+                self.__dict__.setdefault('_cloud_batches', {})[stage] = {
+                    'done': 0, 'total': int(event.payload.get('batches') or 0)}
             self._append_feed(
                 "并行",
                 tr('{count} 个云端批次，最多 {workers} 路', count=event.payload.get('batches',0), workers=event.payload.get('workers',1)),
                 PURPLE,
             )
         elif event.kind == "cloud_batch_completed":
+            stage = max(self._active_stages) if self._active_stages else None
+            if stage is not None:
+                batches = self.__dict__.setdefault('_cloud_batches', {}).setdefault(stage, {'done': 0, 'total': 0})
+                batches['done'] = int(batches.get('done') or 0) + 1
+                batches['total'] = max(int(batches.get('total') or 0), int(event.payload.get('batch_total') or 0))
+                if batches['total']:
+                    self.__dict__.setdefault('_stage_partial', {})[stage] = batches['done'] / batches['total']
+                live = self.__dict__.setdefault('_stage_live', {}).get(stage) or {}
+                self._stage_live[stage] = {'kind': 'cloud', 'payload': dict(live.get('payload') or {}, **batches),
+                                           'at': time.monotonic()}
+                if isinstance(self.progress_bar, StageProgressBar):
+                    self.progress_bar.note_activity()
             fallback = int(event.payload.get('fallback_cues') or 0)
             if fallback:
                 # A returned batch whose cues fell back is not a completed edit.
@@ -10465,6 +10870,33 @@ class MainWindow(QWidget):
                 "检测到断句调序，已从校对源段安全重建并重新校验",
                 GREEN,
             )
+        elif event.kind == 'asr_provider_progress':
+            # Each provider event is real network activity for the AI step.
+            stage = max(self._active_stages) if self._active_stages else None
+            if stage is not None:
+                live = self.__dict__.setdefault('_stage_live', {}).get(stage) or {}
+                prior = live.get('payload') or {} if live.get('kind') == 'cloud' else {}
+                count = int(event.payload.get('event_count') or 0)
+                fresh = count != int(prior.get('event_count') or -1)
+                batches = getattr(self, '_cloud_batches', {}).get(stage, {})
+                self._stage_live[stage] = {'kind': 'cloud', 'payload': dict(prior, **batches, event_count=count),
+                                           'at': time.monotonic() if fresh else live.get('at')}
+                if fresh and isinstance(self.progress_bar, StageProgressBar):
+                    self.progress_bar.note_activity()
+        elif event.kind == 'asr_worker_started':
+            name = str(event.payload.get('backend') or event.payload.get('model_id') or '')
+            self.__dict__.setdefault('_worker_running', {})[name] = True
+        elif event.kind == 'asr_worker_exited':
+            name = str(event.payload.get('backend') or event.payload.get('model_id') or '')
+            self.__dict__.setdefault('_worker_running', {})[name] = False
+            if getattr(self, '_cancel_requested_at', 0):
+                display = {'moss': 'MOSS', 'firered': 'FireRed', 'qwen3-asr': 'Qwen3-ASR'}.get(name, name)
+                self._append_feed('已停止', '{model} 子进程已停止', MUTED, model=display)
+        elif event.kind in {'media_cancelled', 'queue_cancelled'}:
+            if event.kind == 'media_cancelled' and event.media_path:
+                self._append_feed('已取消', '{name} 已停止处理', AMBER, name=Path(event.media_path).name)
+            elif event.kind == 'queue_cancelled':
+                self._append_feed('已取消', '队列已停止，正在整理任务报告', AMBER)
         elif event.kind == "media_completed":
             self._append_feed("素材", tr('已完成 {name}', name=Path(event.media_path).name), GREEN)
             if getattr(self, "_studio_recognition_context", None):
@@ -10478,9 +10910,17 @@ class MainWindow(QWidget):
         self._cancelled_job_ids = getattr(self, '_cancelled_job_ids', set()) | {job_id}
         self.token.cancel()
         self.cancel_run_button.setEnabled(False)
+        # 2026-10-08 (M12): the request stays visible until the run really
+        # ends — live waiting time, the step being stopped, worker exits.
+        self._cancel_requested_at = time.perf_counter()
+        if isinstance(self.cancel_run_button, QWidget):
+            bind_text(self.cancel_run_button, '正在取消…')
         bind_text(self.progress_stage, '正在安全取消…')
         bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
-        self._append_feed("取消", "已发出安全取消请求，正在等待当前阶段收尾", AMBER)
+        self._cancel_feed_card = self._append_feed("取消", "已发出安全取消请求，正在等待当前阶段收尾", AMBER,
+                                                   meta=tr('已等待 {seconds} 秒', seconds=0))
+        if hasattr(self, 'phase_cards'):
+            self._refresh_progress_cards()
         # 四十三轮：Studio 后台识别的取消此前只写主页进度页控件——留在
         # Studio 的用户完全看不到反馈（"点了取消没反应"）。同步落到
         # 字幕列表芯片与"暂无字幕"状态卡，并禁用取消按钮防重复点击。
@@ -10654,6 +11094,13 @@ class MainWindow(QWidget):
             'cancelled' if queue_outcome.core_status == 'cancelled' else
             'unknown' if queue_outcome.core_status == 'unknown' else
             'degraded_success' if queue_outcome.core_status == 'partial' or queue_outcome.review_task_count else 'success')
+        # 100% means saved: every delivered media has a verified project.
+        self._delivery_verified = bool(self._completion_tasks) and all(
+            project is not None for item, project in self._completion_tasks
+            if item.status in {'success', 'degraded_success'})
+        if hasattr(self, 'phase_cards'):
+            self._finish_progress_presentation()
+            self._refresh_progress_cards()
         self._completion_batch_counts = dict(success=queue_outcome.completed_count, partial=queue_outcome.partial_count,
             failure=queue_outcome.failed_count, cancel=queue_outcome.cancelled_count, skipped=queue_outcome.skipped_count,
             unknown=queue_outcome.unknown_count, elapsed=f'{result.elapsed_seconds:.1f}')
@@ -10708,6 +11155,11 @@ class MainWindow(QWidget):
             self._committed_job_ids = getattr(self, '_committed_job_ids', set()) | {active_job}
         self._release_run_state()
         self._progress_timer.stop()
+        if hasattr(self, 'phase_cards'):
+            if not getattr(self, '_recognition_terminal', ''):
+                self._recognition_terminal = 'failed'
+            self._finish_progress_presentation()
+            self._refresh_progress_cards()
         self.result_icon.setPixmap(_icon("fa5s.exclamation-circle", CORAL).pixmap(QSize(72, 72)))
         bind_text(self.result_title, '任务未能启动')
         self.result_title.setProperty("i18nText","任务未能启动")
@@ -10877,7 +11329,7 @@ class MainWindow(QWidget):
         if getattr(self, "_persist_geometry", False):
             try:
                 settings = QSettings("2ByteASR", "2ByteASR")
-                geometry = self.geometry()
+                geometry = self.normalGeometry() if (self.isMaximized() or self.isFullScreen() or self.isMinimized()) else self.geometry()
                 if geometry.width() >= 200 and geometry.height() >= 200:
                     settings.setValue(
                         "mainWindow/geometry",

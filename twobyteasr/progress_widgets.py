@@ -7,12 +7,13 @@ nothing here animates fake progress or invents remaining time.
 from __future__ import annotations
 
 import html
+import time
 
 import qtawesome as qta
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen
-from PySide6.QtWidgets import (QFrame, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QSizePolicy,
-                               QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+                               QProgressBar, QSizePolicy, QVBoxLayout, QWidget)
 
 from .i18n import bind_text, translate
 from .typography import MONO_FONT_STACK, TITLE_FONT_STACK, UI_FONT_STACK
@@ -35,6 +36,12 @@ PHASE_STATE_LABELS = {
     "done": "已完成",
     "degraded": "完成 · 有回退",
     "failed": "需处理",
+    # 2026-10-08 (M12): an ended run closes every card, and a phase the run
+    # does not include says so instead of waiting forever.
+    "off": "本次未启用",
+    "notrun": "未执行",
+    "cancelled": "已取消",
+    "stopped": "未完成",
 }
 
 
@@ -52,6 +59,9 @@ def phase_state_colors(theme, state: str) -> dict[str, str]:
     if state == "failed":
         return dict(fill=theme.danger_soft, border=theme.danger, badge=theme.danger,
                     glyph=theme.app_background, label=theme.danger)
+    if state in {"cancelled", "stopped"}:
+        return dict(fill="transparent", border=theme.warning, badge=theme.warning,
+                    glyph=theme.app_background, label=theme.warning)
     return dict(fill="transparent", border=theme.border, badge="transparent",
                 glyph=theme.text_muted, label=theme.text_muted)
 
@@ -70,7 +80,7 @@ class ProgressPhaseCard(QFrame):
         self.icon_name = icon_name
         self.accent = accent
         self.number = number
-        self.setMinimumHeight(64)
+        self.setMinimumHeight(70)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(52, 10, 14, 10)
@@ -90,6 +100,7 @@ class ProgressPhaseCard(QFrame):
         self.title_label.setMinimumWidth(0)
         self.title_label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.detail = ""
+        self.steps = (0, 0)
         text_layout.addWidget(self.title_label)
         text_layout.addWidget(self.state_label)
         layout.addLayout(text_layout, 1)
@@ -113,9 +124,9 @@ class ProgressPhaseCard(QFrame):
         colors = phase_state_colors(theme, self._state)
         self.title_label.setStyleSheet(
             f"color: {theme.text if self._state != 'pending' else theme.text_secondary};"
-            f" font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; background: transparent;")
+            f" font-family: {UI_FONT_STACK}; font-size: 16px; font-weight: 600; background: transparent;")
         self.state_label.setStyleSheet(
-            f"color: {colors['label']}; font-family: {UI_FONT_STACK}; font-size: 12px; font-weight: 500;"
+            f"color: {colors['label']}; font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500;"
             " background: transparent;")
         self.update()
 
@@ -133,10 +144,23 @@ class ProgressPhaseCard(QFrame):
         self.detail = str(text or "")
         self._apply_label()
 
+    def set_steps(self, done: int, total: int) -> None:
+        """Real step counts inside this phase, so the four cards add up to
+        the hero's "N of M steps"."""
+        steps = (max(0, int(done)), max(0, int(total)))
+        if steps != self.steps:
+            self.steps = steps
+            self._apply_label()
+
     def _apply_label(self):
         label = PHASE_STATE_LABELS.get(self._state, "等待")
+        done, total = self.steps
         if self.detail and self._state in {"degraded", "failed"}:
             bind_text(self.state_label, "{state} · {detail}", state=translate(label), detail=self.detail)
+        elif total and self._state in {"active", "cancelled", "stopped"}:
+            bind_text(self.state_label, "{state} · {done}/{total} 步", state=translate(label), done=done, total=total)
+        elif total and self._state in {"pending", "done"}:
+            bind_text(self.state_label, "{state} · {total} 步", state=translate(label), total=total)
         else:
             bind_text(self.state_label, label)
         self._state_full = self.state_label.text()
@@ -176,13 +200,13 @@ class ProgressPhaseCard(QFrame):
         else:
             painter.setBrush(Qt.BrushStyle.NoBrush)
         pen = QPen(QColor(colors["border"]), 1)
-        if self._state == "pending":
+        if self._state in {"pending", "off", "notrun"}:
             pen.setStyle(Qt.PenStyle.DashLine)
         painter.setPen(pen)
         painter.drawRoundedRect(rect, 10, 10)
         # State badge: 26px circle with glyph.
         badge = QRectF(14, (self.height() - 26) / 2, 26, 26)
-        if self._state == "pending":
+        if self._state in {"pending", "off", "notrun"}:
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(QColor(theme.border_strong), 1.5))
             painter.drawEllipse(badge)
@@ -205,18 +229,27 @@ class ProgressPhaseCard(QFrame):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(colors["badge"]))
             painter.drawEllipse(badge)
-            glyph = "fa5s.check" if self._state == "done" else "fa5s.exclamation"
+            glyph = {"done": "fa5s.check", "cancelled": "fa5s.stop", "stopped": "fa5s.minus"}.get(
+                self._state, "fa5s.exclamation")
             qta.icon(glyph, color=colors["glyph"]).paint(painter, badge.adjusted(7, 7, -7, -7).toRect())
         painter.end()
 
 
 class RunningIndicator(QLabel):
-    """Small status pill; readable without relying on motion."""
+    """Small status pill; readable without relying on motion.
+
+    2026-10-08 (M12): no animated dots. A timer-driven animation looked busy
+    even when a model had gone quiet; the pill only states what the events
+    say (running / cancelling / done / cancelled / not finished).
+    """
+
+    TONES = ("accent", "muted", "warning", "success", "danger")
 
     def __init__(self, parent=None):
         super().__init__("运行中", parent)
         self._step = 0
         self._running = False
+        self._tone = "muted"
         self._apply_theme()
         self._timer = QTimer(self)
         self._timer.setTimerType(Qt.TimerType.PreciseTimer)
@@ -225,34 +258,35 @@ class RunningIndicator(QLabel):
 
     def _apply_theme(self) -> None:
         theme = _theme()
-        if self._running:
+        from .ui_theme import blend_hex
+        tone = self._tone if self._tone in self.TONES else "muted"
+        if tone == "accent":
             color, background, border = theme.accent_text, theme.accent_tint, theme.accent
-        else:
+        elif tone == "muted":
             color, background, border = theme.text_secondary, theme.surface_elevated, theme.border_strong
+        else:
+            base = {"warning": theme.warning, "success": theme.success, "danger": theme.danger}[tone]
+            color, background, border = base, blend_hex(theme.surface, base, 0.12), blend_hex(theme.surface, base, 0.55)
         self.setStyleSheet(
-            f"background:{background}; color:{color}; border:1px solid {border}; border-radius:11px;"
-            f" padding:2px 10px; font-family:{UI_FONT_STACK}; font-size:12px; font-weight:500;")
+            f"background:{background}; color:{color}; border:1px solid {border}; border-radius:12px;"
+            f" padding:3px 12px; font-family:{UI_FONT_STACK}; font-size:13px; font-weight:600;")
 
     def refresh_theme_palette(self) -> None:
         self._apply_theme()
 
     def _tick(self):
-        self._step = (self._step + 1) % 4
-        bind_text(self, '运行中{value0}', value0=' ·' * self._step)
+        self._timer.stop()
+
+    def set_status(self, text: str, tone: str = "muted", **arguments) -> None:
+        self._running = tone == "accent"
+        self._timer.stop()
+        bind_text(self, text, **arguments)
+        if tone != self._tone:
+            self._tone = tone
+            self._apply_theme()
 
     def set_running(self, running: bool):
-        running = bool(running)
-        if running == self._running:
-            return
-        self._running = running
-        self._apply_theme()
-        if running:
-            self._timer.start()
-            self._tick()
-        else:
-            self._timer.stop()
-            self._step = 0
-            bind_text(self, '阶段衔接')
+        self.set_status("运行中" if running else "等待下一步", "accent" if running else "muted")
 
 
 # --------------------------------------------------------------------------
@@ -278,6 +312,10 @@ FEED_ICONS = {
     "说话人区分": "fa5s.user-friends",
     "最终字幕": "fa5s.closed-captioning",
     "临时转写（待校对）": "fa5s.closed-captioning",
+    "已取消": "fa5s.stop-circle",
+    "未完成": "fa5s.minus-circle",
+    "已停止": "fa5s.power-off",
+    "已结束": "fa5s.flag-checkered",
 }
 
 FEED_TONES = {
@@ -287,6 +325,7 @@ FEED_TONES = {
     "已回退": "warning",
     "缓存": "info", "并行": "info", "批次": "info", "交付": "info", "任务配置": "info",
     "说话人区分": "info", "最终字幕": "info", "临时转写（待校对）": "info", "跳过": "muted",
+    "已取消": "warning", "未完成": "danger", "已停止": "muted", "已结束": "muted",
 }
 
 
@@ -304,7 +343,8 @@ class TaskEventCard(QFrame):
 
     ICONS = FEED_ICONS
 
-    def __init__(self, badge: str, message: str, color: str = "", parent=None, *, nested: bool = False):
+    def __init__(self, badge: str, message: str, color: str = "", parent=None, *, nested: bool = False,
+                 meta: str = ""):
         super().__init__(parent)
         self.setObjectName("taskEventRow")
         self._badge = str(badge)
@@ -317,7 +357,7 @@ class TaskEventCard(QFrame):
         row.setSpacing(10)
         self.icon = QLabel()
         self.icon.setObjectName("eventIcon")
-        self.icon.setFixedSize(QSize(18, 18))
+        self.icon.setFixedSize(QSize(20, 20))
         self.icon.setAlignment(Qt.AlignmentFlag.AlignCenter)
         row.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         self.message_label = bind_text(QLabel(), message)
@@ -325,10 +365,24 @@ class TaskEventCard(QFrame):
         self.message_label.setWordWrap(True)
         self.message_label.setTextFormat(Qt.TextFormat.PlainText)
         row.addWidget(self.message_label, 1)
+        # Duration / live elapsed in its own column so rows read as a record.
+        self.meta_label = QLabel()
+        self.meta_label.setObjectName("eventMeta")
+        self.meta_label.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignTop)
+        self.set_meta(meta)
+        row.addWidget(self.meta_label, 0, Qt.AlignmentFlag.AlignTop)
         self.badge_label = bind_text(QLabel(), badge)
         self.badge_label.setObjectName("eventBadge")
         row.addWidget(self.badge_label, 0, Qt.AlignmentFlag.AlignTop)
         self._apply_theme(_theme())
+
+    def set_meta(self, text) -> None:
+        from .i18n import TranslatedText
+        if isinstance(text, TranslatedText):
+            bind_text(self.meta_label, text)
+        elif self.meta_label.text() != str(text or ""):
+            self.meta_label.setText(str(text or ""))
+        self.meta_label.setVisible(bool(str(text or "")))
 
     def set_event(self, badge: str, message: str | None = None, *, template=None, **arguments):
         self._badge = str(badge)
@@ -343,11 +397,14 @@ class TaskEventCard(QFrame):
     def _apply_theme(self, theme) -> None:
         color = tone_color(theme, self._tone)
         # 2026-10-07: feed copy is primary reading text on this page (user: too small).
-        size = 14 if self._nested else 15
-        self.icon.setPixmap(qta.icon(self.ICONS.get(self._badge, "fa5s.circle"), color=color).pixmap(QSize(14, 14)))
+        # 2026-10-08 (M12): one size up again; the record is read, not scanned.
+        size = 15 if self._nested else 16
+        self.icon.setPixmap(qta.icon(self.ICONS.get(self._badge, "fa5s.circle"), color=color).pixmap(QSize(15, 15)))
         self.setStyleSheet(
             "QFrame#taskEventRow { background: transparent; border: 0; }"
-            f"QLabel#eventBadge {{ color: {color}; font-family: {UI_FONT_STACK}; font-size: 13px; font-weight: 500; }}"
+            f"QLabel#eventBadge {{ color: {color}; font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; }}"
+            f"QLabel#eventMeta {{ color: {theme.text_muted}; font-family: {MONO_FONT_STACK}; font-size: 14px;"
+            " font-weight: 500; padding-right: 6px; }"
             f"QLabel#eventMessage {{ color: {theme.text if not self._nested else theme.text_secondary};"
             f" font-family: {UI_FONT_STACK}; font-size: {size}px; font-weight: 500; }}")
 
@@ -372,6 +429,11 @@ class ResizeWatcher(QObject):
 class FeedList(QListWidget):
     """Task feed whose word-wrapped rows are re-measured at the real width."""
 
+    def sizeHint(self):
+        # Fill leftover space only: a large preferred height made the
+        # page's height-for-width exceed the window and Qt grew the window.
+        return QSize(320, 96)
+
     def add_row(self, card, limit: int = 80):
         item = QListWidgetItem()
         self.addItem(item)
@@ -387,7 +449,7 @@ class FeedList(QListWidget):
         width = max(160, self.viewport().width() - 4)
         layout = card.layout()
         height = layout.totalHeightForWidth(width) if layout.hasHeightForWidth() else card.sizeHint().height()
-        item.setSizeHint(QSize(0, max(26, height)))
+        item.setSizeHint(QSize(0, max(30, height)))
 
     def refit(self, card):
         for index in range(self.count()):
@@ -397,12 +459,18 @@ class FeedList(QListWidget):
                 return
 
     def resizeEvent(self, event):
+        bar = self.verticalScrollBar()
+        # A list that was following the newest row keeps following it when
+        # the preview below grows and the list gets shorter (M12).
+        following = bar.value() >= bar.maximum() - 2
         super().resizeEvent(event)
         for index in range(self.count()):
             item = self.item(index)
             card = self.itemWidget(item)
             if card is not None:
                 self._fit(item, card)
+        if following:
+            self.scrollToBottom()
 
 
 class ElidedRowsLabel(QWidget):
@@ -467,6 +535,315 @@ class ElidedRowsLabel(QWidget):
                 painter.drawText(0, y + metrics.ascent() + 2,
                                  metrics.elidedText(row, Qt.TextElideMode.ElideRight, self.width()))
             y += metrics.height() + 4
+        painter.end()
+
+
+# --------------------------------------------------------------------------
+# 2026-10-08 (M12): determinate run bar, live metrics and text preview
+# --------------------------------------------------------------------------
+
+class StageProgressBar(QProgressBar):
+    """Determinate run progress drawn over the pipeline's real steps.
+
+    The fill is the real fraction (finished steps plus real batch counters in
+    the running step). The running step's segment is tinted so its end is
+    visible; the tint brightens only when a real output event arrives and
+    then fades, so a quiet model never looks busy. Never indeterminate.
+    """
+
+    FADE_SECONDS = 1.4
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setRange(0, 1000)
+        self.setValue(0)
+        self.setTextVisible(False)
+        self._segments = 0
+        self._spans: tuple = ()
+        self._activity_at = 0.0
+        self._fade = QTimer(self)
+        self._fade.setInterval(40)
+        self._fade.timeout.connect(self._fade_step)
+
+    def setRange(self, minimum, maximum):  # noqa: N802 - Qt API
+        # Old callers asked for (0, 0) "busy" mode; this bar stays real.
+        super().setRange(0, 1000)
+
+    def set_segments(self, count: int, spans=()) -> None:
+        count, spans = max(0, int(count)), tuple(spans or ())
+        if (count, spans) != (self._segments, self._spans):
+            self._segments, self._spans = count, spans
+            self.update()
+
+    def note_activity(self) -> None:
+        self._activity_at = time.monotonic()
+        self._fade.start()
+        self.update()
+
+    def _glow(self) -> float:
+        age = time.monotonic() - self._activity_at
+        return max(0.0, 1.0 - age / self.FADE_SECONDS) if self._activity_at else 0.0
+
+    def _fade_step(self):
+        if self._glow() <= 0:
+            self._fade.stop()
+        self.update()
+
+    def paintEvent(self, event):
+        theme = _theme()
+        from .ui_theme import blend_hex
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = QRectF(self.rect())
+        radius = rect.height() / 2
+        clip = QPainterPath()
+        clip.addRoundedRect(rect, radius, radius)
+        painter.setClipPath(clip)
+        painter.fillRect(rect, QColor(theme.panel))
+        glow = self._glow()
+        band = QColor(blend_hex(theme.panel, theme.accent, 0.3 + 0.35 * glow))
+        for start, end in self._spans:
+            painter.fillRect(QRectF(rect.left() + start * rect.width(), rect.top(),
+                                    max(2.0, (end - start) * rect.width()), rect.height()), band)
+        span = max(1, self.maximum() - self.minimum())
+        fill = (self.value() - self.minimum()) / span * rect.width()
+        if fill > 0:
+            painter.fillRect(QRectF(rect.left(), rect.top(), fill, rect.height()), QColor(theme.accent))
+        if self._segments > 1:
+            gap = QColor(theme.surface)
+            for index in range(1, self._segments):
+                x = rect.left() + index / self._segments * rect.width()
+                painter.fillRect(QRectF(x - 1, rect.top(), 2, rect.height()), gap)
+        painter.end()
+
+
+class _ElidedValue(QLabel):
+    """One-line value that elides with "…" instead of being clipped."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._full = ""
+
+    def setText(self, text):  # noqa: N802 - Qt API
+        self._full = str(text or "")
+        super().setText(self._full)
+        self.update()
+
+    def text(self):
+        return self._full
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        painter.setFont(self.font())
+        rect = self.contentsRect()
+        painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter),
+                         self.fontMetrics().elidedText(self._full, Qt.TextElideMode.ElideRight, rect.width()))
+        painter.end()
+
+
+class StageMetricGrid(QWidget):
+    """Up to four live facts for the running step (label over value).
+
+    Four columns when there is room, two otherwise. Values never widen the
+    card; the full text is on the tooltip.
+    """
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("stageMetrics")
+        self._grid = QGridLayout(self)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self._grid.setHorizontalSpacing(10)
+        self._grid.setVerticalSpacing(10)
+        self._tiles: list[tuple[QFrame, QLabel, QLabel]] = []
+        self._columns = 0
+        self._count = 0
+        self._compact = False
+
+    def set_compact(self, compact: bool) -> None:
+        """Short windows: one row of smaller tiles instead of two rows."""
+        compact = bool(compact)
+        if compact == self._compact:
+            return
+        self._compact = compact
+        for tile, _key, value in self._tiles:
+            self._style_tile(tile, value)
+        self._relayout(force=True)
+
+    def _style_tile(self, tile, value):
+        tile.layout().setContentsMargins(*((12, 7, 12, 8) if self._compact else (14, 10, 14, 11)))
+        value.setProperty("compact", self._compact)
+        value.style().unpolish(value)
+        value.style().polish(value)
+
+    def _tile(self, index):
+        while len(self._tiles) <= index:
+            tile = QFrame()
+            tile.setObjectName("stageMetric")
+            layout = QVBoxLayout(tile)
+            layout.setContentsMargins(14, 10, 14, 11)
+            layout.setSpacing(3)
+            key = QLabel()
+            key.setObjectName("stageMetricKey")
+            value = _ElidedValue()
+            value.setObjectName("stageMetricValue")
+            for label in (key, value):
+                label.setMinimumWidth(0)
+                label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+            layout.addWidget(key)
+            layout.addWidget(value)
+            self._style_tile(tile, value)
+            self._tiles.append((tile, key, value))
+        return self._tiles[index]
+
+    def set_metrics(self, metrics) -> None:
+        """metrics: [(key, value)] already in the UI language."""
+        metrics = list(metrics or ())[:4]
+        for index, (key_text, value_text) in enumerate(metrics):
+            tile, key, value = self._tile(index)
+            if key.text() != key_text:
+                key.setText(key_text)
+            if value.text() != value_text:
+                value.setText(value_text)
+            tile.setToolTip(f"{key_text}：{value_text}")
+        for index, (tile, _key, _value) in enumerate(self._tiles):
+            tile.setVisible(index < len(metrics))
+        if len(metrics) != self._count:
+            self._count = len(metrics)
+            self._relayout(force=True)
+        self.setVisible(bool(metrics))
+
+    def _relayout(self, force=False):
+        columns = 4 if self.width() >= (420 if self._compact else 560) or self._count <= 2 else 2
+        columns = min(columns, max(1, self._count))
+        if columns == self._columns and not force:
+            return
+        self._columns = columns
+        for tile, _key, _value in self._tiles:
+            self._grid.removeWidget(tile)
+        for index in range(self._count):
+            self._grid.addWidget(self._tiles[index][0], index // columns, index % columns)
+        for column in range(4):
+            self._grid.setColumnStretch(column, 1 if column < columns else 0)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._relayout()
+
+    def metrics(self):
+        return [(key.text(), value.text()) for tile, key, value in self._tiles[:self._count]]
+
+
+class RecognitionPreview(QWidget):
+    """Newest readable recognition text, newest row last.
+
+    Rows come only from events that carry real text (FireRed evidence, ASR
+    API deltas, AI proofreading results, saved cues). Each row says whether
+    it has been proofread. Painted, so the language overlay never touches
+    the user's subtitle text.
+    """
+
+    ROW = 36
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("recognitionPreview")
+        self._rows: list[tuple[str, str, str, str]] = []
+        self._empty = ""
+        self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self._fit_rows()
+
+    def _fit_rows(self):
+        # Empty: one explanatory line, the record above gets the room.
+        # With text: at most six rows, newest last.
+        if self._rows:
+            self.setMinimumHeight(self.ROW * 2 + 6)
+            self.setMaximumHeight(self.ROW * 6)
+        else:
+            self.setMinimumHeight(44)
+            self.setMaximumHeight(64)
+
+    def set_rows(self, rows) -> None:
+        """rows: [(time label, text, tag, tone)], oldest first."""
+        rows = [tuple(str(part) for part in row) for row in rows]
+        if rows == self._rows:
+            return
+        if bool(rows) != bool(self._rows):
+            self._rows = rows
+            self._fit_rows()
+        self._rows = rows
+        self.setToolTip("\n".join(f"{time_text}  {text}  ({tag})" for time_text, text, tag, _tone in rows[-8:]))
+        self.update()
+
+    def rows(self):
+        return list(self._rows)
+
+    def set_empty_text(self, text: str) -> None:
+        if text != self._empty:
+            self._empty = str(text or "")
+            self.update()
+
+    def empty_text(self):
+        return self._empty
+
+    def sizeHint(self):
+        # Small preferred height for the same reason as FeedList.
+        return QSize(320, self.ROW * 2 + 6)
+
+    def paintEvent(self, event):
+        theme = _theme()
+        from .ui_theme import blend_hex
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        width = self.width()
+        if not self._rows:
+            font = QFont(self.font())
+            font.setPixelSize(15)
+            painter.setFont(font)
+            painter.setPen(QColor(theme.text_muted))
+            painter.drawText(QRectF(4, 6, width - 8, self.height() - 12),
+                             int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
+                             self._empty)
+            painter.end()
+            return
+        time_font = QFont(self.font())
+        time_font.setFamilies([part.strip().strip("'\"") for part in MONO_FONT_STACK.split(",")])
+        time_font.setPixelSize(13)
+        text_font = QFont(self.font())
+        text_font.setPixelSize(16)
+        tag_font = QFont(self.font())
+        tag_font.setPixelSize(13)
+        tag_font.setWeight(QFont.Weight.DemiBold)
+        visible = max(1, self.height() // self.ROW)
+        rows = self._rows[-visible:]
+        y = 0
+        rule = QColor(theme.border)
+        for index, (time_text, text, tag, tone) in enumerate(rows):
+            row_rect = QRectF(0, y, width, self.ROW)
+            painter.setFont(time_font)
+            painter.setPen(QColor(theme.text_muted))
+            painter.drawText(QRectF(4, y, 54, self.ROW), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                             time_text)
+            painter.setFont(tag_font)
+            tag_metrics = QFontMetrics(tag_font)
+            tag_width = tag_metrics.horizontalAdvance(tag) + 18
+            tag_rect = QRectF(width - tag_width - 2, y + (self.ROW - 24) / 2, tag_width, 24)
+            color = QColor(tone_color(theme, tone))
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(blend_hex(theme.surface, color.name(), 0.14)))
+            painter.drawRoundedRect(tag_rect, 12, 12)
+            painter.setPen(color)
+            painter.drawText(tag_rect, int(Qt.AlignmentFlag.AlignCenter), tag)
+            painter.setFont(text_font)
+            text_metrics = QFontMetrics(text_font)
+            available = max(0, int(tag_rect.left() - 64 - 12))
+            painter.setPen(QColor(theme.text if index == len(rows) - 1 else theme.text_secondary))
+            painter.drawText(QRectF(64, y, available, self.ROW), int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft),
+                             text_metrics.elidedText(text, Qt.TextElideMode.ElideRight, available))
+            if index < len(rows) - 1:
+                painter.fillRect(QRectF(row_rect.left() + 4, row_rect.bottom() - 1, width - 8, 1), rule)
+            y += self.ROW
         painter.end()
 
 
@@ -565,21 +942,30 @@ QFrame#currentStageCard, QFrame#eventFeedCard, QFrame#consoleCard {{
 /* The step that is running now is the page's focal point (brand wash). */
 QFrame#currentStageCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.08)};
     border-color: {blend_hex(theme.surface, theme.accent_text, 0.45)}; }}
-QLabel#progressTitle {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-size: 22px; font-weight: 800; background: transparent; }}
-QLabel#progressContext {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 500; background: transparent; }}
-QLabel#progressPercent {{ color: {theme.accent_text}; font-family: {TITLE_FONT_STACK}; font-size: 30px; font-weight: 800;
+QLabel#progressTitle {{ color: {theme.text}; font-family: {TITLE_FONT_STACK}; font-size: 24px; font-weight: 800; background: transparent; }}
+QLabel#progressContext {{ color: {theme.text_secondary}; font-size: 15px; font-weight: 500; background: transparent; }}
+QLabel#progressPercent {{ color: {theme.accent_text}; font-family: {TITLE_FONT_STACK}; font-size: 32px; font-weight: 800;
     background: transparent; border: 0; padding: 0; }}
-QLabel#progressElapsedCaption {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
-QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; font-size: 15px; font-weight: 600;
+QLabel#progressElapsedCaption {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
+QLabel#progressElapsed {{ color: {theme.text}; font-family: {MONO_FONT_STACK}; font-size: 17px; font-weight: 600;
     background: transparent; border: 0; padding: 0; }}
-QProgressBar#progressBar {{ background: {theme.panel}; border: 0; border-radius: 3px; min-height: 6px; max-height: 6px; }}
-QProgressBar#progressBar::chunk {{ background: {theme.accent}; border-radius: 3px; }}
-QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 12px; font-weight: 600; background: transparent; }}
-QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 600; background: transparent; }}
-QLabel#stageFactKey {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
-QLabel#stageFactValue {{ color: {theme.text}; font-size: 14px; font-weight: 500; background: transparent; }}
-QLabel#sectionCaption {{ color: {theme.text}; font-size: 15px; font-weight: 600; background: transparent; }}
-QLabel#sectionNote {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
+QLabel#stageEyebrow {{ color: {theme.accent_text}; font-size: 14px; font-weight: 700; background: transparent; }}
+QLabel#stageStep {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
+QLabel#stageLarge {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 26px; font-weight: 700; background: transparent; }}
+QLabel#stageSecondary {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: transparent; }}
+QLabel#stageNote {{ color: {theme.text_secondary}; font-size: 14px; font-weight: 500; background: {theme.panel};
+    border-radius: 8px; padding: 8px 12px; }}
+QFrame#stageMetric {{ background: {blend_hex(theme.surface, theme.accent_text, 0.05)};
+    border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.22)}; border-radius: 10px; }}
+QLabel#stageMetricKey {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; border: 0; }}
+QLabel#stageMetricValue {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 20px; font-weight: 700;
+    background: transparent; border: 0; }}
+QLabel#stageMetricValue[compact="true"] {{ font-size: 17px; }}
+QScrollArea#progressLeftScroll, QWidget#progressLeftContent {{ background: transparent; border: 0; }}
+QScrollArea#progressLeftScroll > QWidget#qt_scrollarea_viewport {{ background: transparent; }}
+QLabel#sectionCaption {{ color: {theme.text}; font-size: 17px; font-weight: 700; background: transparent; }}
+QLabel#sectionNote {{ color: {theme.text_muted}; font-size: 13px; font-weight: 500; background: transparent; }}
+QFrame#feedRule {{ background: {theme.border}; border: 0; min-height: 1px; max-height: 1px; }}
 QListWidget#eventFeed {{ background: transparent; border: 0; padding: 0; outline: 0; }}
 QListWidget#eventFeed::item {{ border: 0; margin: 0; padding: 0; background: transparent; }}
 QListWidget#eventFeed::item:hover, QListWidget#eventFeed::item:selected {{ background: transparent; }}
