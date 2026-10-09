@@ -2040,9 +2040,9 @@ def transcribe_moss_global(media_path, shared_audio, legacy, cache_context):
         except Exception as exc:
             raise RuntimeError(f"MOSS CUDA 预检失败：{exc}") from exc
     else:
-        from twobyteasr.hardware import _probe_torch_runtime
+        from twobyteasr.hardware import ready_torch_probe
 
-        probe = _probe_torch_runtime()
+        probe = ready_torch_probe()
         if not probe.get("imported") or not probe.get("usable"):
             raise RuntimeError(
                 "MOSS CUDA 预检失败：主运行环境 torch/CUDA 不可用"

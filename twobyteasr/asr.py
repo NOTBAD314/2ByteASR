@@ -94,9 +94,11 @@ def _cuda_runtime_ready():
     in a short-lived child process so this process also does not poison the
     CUDA context when a CPU-capable backend can continue safely.
     """
-    from twobyteasr.hardware import detect_cuda_runtime
+    from twobyteasr.hardware import detect_cuda_runtime, ready_torch_probe
 
-    return detect_cuda_runtime().ready
+    # The probe is reused for the session only after it passed (same
+    # interpreter and packages), so CPU fallback still sees a fresh probe.
+    return detect_cuda_runtime(ready_torch_probe()).ready
 
 
 def _model_runtime_probe(*, model_id, runtime, model_path, source_path="", import_name=""):
@@ -144,6 +146,23 @@ def _model_runtime_probe(*, model_id, runtime, model_path, source_path="", impor
     if not model_path or not os.path.isdir(model_path):
         details["error"] = "model_path_missing"
         return details
+    from twobyteasr.environment import _stat_identity, reuse_ready_probe, runtime_identity
+
+    # Same interpreter, packages, model folder and source: same answer for the
+    # session (each probe imports torch, 4-6 s per model per recognition).
+    key = ("model_runtime", str(model_id), str(import_name or ""), runtime_identity(runtime),
+           model_path, _stat_identity(model_path), source_path,
+           _stat_identity(source_path) if source_path else None,
+           os.environ.get("CUDA_VISIBLE_DEVICES", ""))
+    result, reused = reuse_ready_probe(
+        key, lambda: _spawn_model_runtime_probe(details, runtime, source_path, import_name),
+        lambda value: bool(value.get("ready")))
+    if reused:
+        result["probe_reused"] = True
+    return result
+
+
+def _spawn_model_runtime_probe(details, runtime, source_path, import_name):
     script = r'''
 import json, sys
 result = {"imports": [], "cuda_available": False, "gpu_name": "", "torch_version": "", "torch_cuda_version": "", "error": ""}
