@@ -62,3 +62,5 @@ WindowBounds已有一次恢复状态保护，尚须复现本次任务栏/标题�
 - 文档：状态/近期变化/待办/Studio与打包架构/检查方法、前轮交付后续提示与本机README更新；本计划归档，文档目录检查结果在完成提交前记录。
 
 - 收尾：document_library build/check通过，1098份文档、errors0；恢复脚本只读查看已执行，旧/新完整目录及launcher身份已核对。交付evidence有八场景结果、三个日常bridge回执和实际窗口图片。
+
+- 交付附件提交后重跑目录：新增可检索交付页计入后为1100份，build/check errors0；最终日常EXE SHA仍为4f67e8e2…7f239caf。
