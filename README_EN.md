@@ -15,6 +15,8 @@
 
 </div>
 
+**Local status, as of 2026-10-08:** editing and FLV synchronization updates reached the daily Windows app. DiariZen and VibeVoice were removed. Some manual checks remain open; this does not confirm a public installer update. [Current status (Chinese)](docs/PROJECT_STATE.md) · [Documentation index](docs/README.md).
+
 ---
 
 ## ✨ Features

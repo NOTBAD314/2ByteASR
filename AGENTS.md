@@ -1,7 +1,7 @@
 # AGENTS.md — 2ByteASR Agent 导航与工作规则
 
 面向在本仓库工作的 AI Agent（Codex / GLM / Grok / 任何后来者）。
-本文件只是入口和规则，不是百科全书：具体架构、当前状态、历史证据在 `docs/` 下按需展开。
+本文件是协作规则入口。普通读者从 [文档首页](docs/README.md) 进入；几天后回来先看 [当前状态](docs/PROJECT_STATE.md) 与 [近期变化](docs/RECENT_CHANGES.md)。技术细节、任务与历史证据按需展开。
 人类协作者也可以把它当作贡献约定的速查表。
 
 ## 这个项目是什么
@@ -11,11 +11,11 @@
 Subtitle Studio 提供逐 cue 编辑、双渲染器特效预览（LIVE 近似 + 高保真）与压制导出。
 分发形态：Setup / Lite / Portable（PyInstaller 冻结 + uv 环境 + 模型国内镜像下载）。
 
-## 首次进入仓库：按此顺序读（总量 < 1500 行）
+## 首次进入仓库：按此顺序读
 
 1. 本文件
 2. `docs/PROJECT_STATE.md` — **当前状态唯一事实源**（阶段、健康度、正在做什么、下一步）
-3. `docs/exec-plans/active/` 下所有 plan — 活的任务与验收标准
+3. [待办导航](docs/TASKS.md)与本次任务相关的 `docs/exec-plans/active/` 计划；全部记录可从 [总目录](docs/CATALOG.md) 查找。旧 active 不自动代表当前承诺，先核对最后进展与未验条件。
 4. 与任务相关的 `docs/architecture/*.md`（recognition / studio / packaging，按需选读）
 5. 需要时：`docs/KNOWN_ISSUES.md`、`docs/VERIFICATION.md`、`docs/adr/`
 
@@ -36,6 +36,8 @@ Subtitle Studio 提供逐 cue 编辑、双渲染器特效预览（LIVE 近似 + 
 
 ## 工作规则
 
+- **写作与检索**：遵循 [白话写作约定](docs/WRITING_GUIDE.md)。先写日期、前后变化、用户影响、实际检查和剩余事项，再放技术细节；更新现状和近期变化后运行 `python -X utf8 scripts/document_library.py build` 与 `check`。目录不另作事实来源。
+
 - **计划**：任务涉及 >3 处有意义改动时，先在 `docs/exec-plans/active/` 建或续写 plan
   （Goal / Non-goals / Acceptance criteria / Current state / Tasks / Findings / Decisions / Blockers / Progress），
   实施过程中每个里程碑后更新，不要写完代码再补。
@@ -55,7 +57,7 @@ Subtitle Studio 提供逐 cue 编辑、双渲染器特效预览（LIVE 近似 + 
 
 ## 环境与验证
 
-- 开发/测试环境现状与重建方法见 `docs/VERIFICATION.md`（注意：本机当前**没有**现成的 dev venv，需用 uv 重建）。
+- 开发/测试环境现状与重建方法见 `docs/VERIFICATION.md`（本机近期已有运行环境的记录；新机器按文档准备，不沿用早期“无现成环境”的描述）。
 - 测试约定：PySide6 测试统一 `QT_QPA_PLATFORM=offscreen`；headed/像素级验收走 `scripts/verify_*_headed*.py`；
   打包验收走 EXE 进程内审计（详见 VERIFICATION.md）。
 - 已知的测试坑（GDI 字体枚举崩溃、`test_studio_ui` 顺序执行崩溃等）列在 `VERIFICATION.md` 与 `KNOWN_ISSUES.md`。

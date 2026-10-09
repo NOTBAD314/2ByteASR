@@ -1,5 +1,17 @@
 # 验证方法与测试约定
 
+## 怎样才算“检查过了”
+
+自动测试能发现程序规则出错；真实窗口检查能判断操作和画面；人工听审才能判断台词、说话人和自然断句是否符合录音。三者不能互相替代。程序有结果，也可能是在线步骤失败后用了备用办法。
+
+检查记录应说明：哪天、哪个版本、检查了什么、实际结果、哪些没做。源码测试通过后，打包程序和原日常入口仍要分别检查。当前结论与未完成条件看[当前状态](PROJECT_STATE.md)和[待办](TASKS.md)。
+
+本机最近已有主运行环境和 MOSS 运行环境的记录；下方早期“没有环境”的描述不代表这台电脑现在的情况。新机器仍需按对应准备方法配置。本文保留历史命令与结果，需要按日期选择。
+
+本轮文档整理用 `python -X utf8 scripts/document_library.py check` 检查目录、生成结果和入口链接，并实际检查本地检索页；不据此宣称产品功能重新验收。
+
+## 精确检查方法与历次边界
+
 ## 2026-10-08 七项真实编辑反馈
 
 `scripts/verify_studio_seven_issues_headed.py` 在新tmp副本/隔离配置、真实mpv与QTest事件下验证194条恢复来源、Ctrl+A组吸附、Ctrl双边、gap点击/Delete/右键/undo/redo、三态原生恢复，以及0/1/17/23/500/2000ms连续/尺标/回跳。源码、冻结候选、原根入口各53项通过且自然exit0；根入口须经 `verify_desktop_entry_bridge.py` 等待EARLY_INSTANCE_OWNER真实GUI，不以launcher先退出当验收。根27800/GUI173124与实际image SHA已留证。`releases/local-studio-seven-20261008/evidence/`保存结果与操作JSONL。

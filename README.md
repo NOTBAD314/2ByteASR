@@ -1,4 +1,4 @@
-﻿<div align="center">
+<div align="center">
 
 <img src="assets/2byteasr-icon-transparent.png" width="96" alt="2ByteASR logo" />
 
@@ -15,8 +15,9 @@
 
 </div>
 
-**2026-10-07 本机日常入口已更新。** 原入口 `C:\Users\12\Desktop\2ByteASR\2ByteASR.exe` 及两条开始菜单快捷方式实际启动完整新 `dist/2ByteASR`；已接入 R3 集成成果与统一模型卡片、动作后版本选择及技术资料修正。Build ID `P9A-R7 2026-10-07 08:16:08 UTC git b77d1dd+`，运行源 `66a4d920…e84db`/1391。真实日常 1.5B 短识别→Studio→SRT、配置联动与退出重启已验；原 MOSS/FireRed/Qwen 组合及用户设置保留，DiariZen未自动开启。7B仍资源阻塞、推理未验证，公开发行许可未放行。[准确身份、实际截图、分项状态和旧版恢复](releases/local-model-workshop-daily-20261007/README.zh-CN.md)。这次已替换本机日常程序，旧独立候选记录中的“未替换日常”仅描述各自历史轮次。
+**本机近况（截至 2026-10-08）**：日常程序已接入剪后 FLV 同步与字幕编辑、窗口恢复修订；DiariZen 和 VibeVoice 已移除，原识别组合保留。人工听审和部分窗口条件尚未全部确认，本机交付不代表公开安装包同步更新。
 
+几天没看项目，可先读[当前状态](docs/PROJECT_STATE.md)和[近期变化](docs/RECENT_CHANGES.md)；找安装、模型或导出说明用[文档首页](docs/README.md)或[完整目录](docs/CATALOG.md)。
 
 ---
 

@@ -1,5 +1,22 @@
 # 2ByteASR 架构总览
 
+## 先用白话了解它怎么工作
+
+软件主要做五件事：读入视频和录音，把话写出来，安排每句字幕的出现时间，让人编辑和做效果，最后输出字幕或视频。不同模型提供各自的识别结果，软件把它们放在一起对照；人工改过的内容需要受到保护。
+
+播放时看到的剪辑与最后导出的内容应使用同一套时间安排。安装包负责把程序和必要工具带到电脑上，识别模型则按实际方案准备。检查必须区分源码、打包程序和用户日常入口。
+
+| 想了解哪部分 | 去哪里 |
+| --- | --- |
+| 语音怎么变成字幕 | [识别说明](docs/architecture/recognition.md) |
+| 编辑、播放和导出怎么配合 | [工作台说明](docs/architecture/studio.md) |
+| 安装、模型下载和更新 | [安装说明](docs/architecture/packaging.md) |
+| 项目现在有什么变化 | [当前状态](docs/PROJECT_STATE.md) |
+
+下方是给维护者的模块地图，保留精确名称，便于找到代码。陌生词可查[白话词表](docs/GLOSSARY.md)。
+
+## 原有模块地图
+
 > 本文是**地图**：一眼看清系统分层与模块家族，然后按需深入。
 > 深度文档：`docs/architecture/recognition.md`（转写管线）· `docs/architecture/studio.md`（Studio/播放/视觉）·
 > `docs/architecture/packaging.md`（安装/冻结/模型下载）。
