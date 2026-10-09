@@ -351,6 +351,23 @@ class StudioRevisionStore:
             return self._cues
         return tuple(RenderCueDTO.capture(c) for c in projected_cues(self.project, domain='timeline'))
 
+    def _frozen_studio_state(self) -> FrozenJSON:
+        """studio_state is ~280 KB on a long project (caption timeline) and
+        most render revisions do not touch it. Reuse the previous frozen value
+        when the content (marshal bytes: exact types and key order) is equal."""
+        import marshal
+        state = self.project.studio_state or {}
+        try:
+            key = marshal.dumps(state)
+        except ValueError:
+            return freeze_json(state)
+        memo = getattr(self, "_studio_state_memo", None)
+        if memo is not None and memo[0] == key:
+            return memo[1]
+        frozen = freeze_json(state)
+        self._studio_state_memo = (key, frozen)
+        return frozen
+
     def _capture_render(self, revision: int) -> SubtitleRenderRevision:
         settings = self.project.render_settings
         from .caption_frame_time import project_frame_rate
@@ -372,7 +389,7 @@ class StudioRevisionStore:
             generation_metadata=freeze_json({
                 'translations': (self.project.generation_metadata or {}).get('translations', {}),
             }),
-            studio_state=freeze_json(self.project.studio_state or {}),
+            studio_state=self._frozen_studio_state(),
             frame_rate=project_frame_rate(self.project),
             timeline_cues=self._timeline_cues,
         )
