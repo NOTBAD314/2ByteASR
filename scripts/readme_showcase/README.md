@@ -1,6 +1,6 @@
 # GitHub README 展示素材复现
 
-2026-10-09 起，`main` 分支 README 的图片全部由这里的脚本从真实桌面窗口截取。下次界面变化后按同样步骤重拍即可。
+2026-10-09 起，`main` 分支 README 的功能演示是 `animations/` 里的 HyperFrames HTML 动画，截图部分由这里的脚本从真实桌面窗口截取。下次界面变化后按同样步骤更新即可。
 
 ## 边界
 
@@ -31,6 +31,25 @@ powershell -ExecutionPolicy Bypass -File scripts\readme_showcase\tts.ps1 -Dialog
 ```
 
 `build_assets.py` 与 `build_banner2.py` 按上面的运行名读取截图（`run-01`、`final-02`、`final-04`、`wide-en2`、`wide-ja2`）。换了运行名就改脚本顶部对应的路径。
+
+## 功能动画（README 前五段）
+
+`animations/index.html` 是一个 45 秒、五个场景的 HyperFrames 合成（1600×800，GSAP 单一时间轴，可逐帧定位）。字体用仓库 `assets/fonts` 的思源黑体，先复制到工程里：
+
+```powershell
+New-Item -ItemType Directory -Force tmp\readme-anim\assets\fonts | Out-Null
+Copy-Item scripts\readme_showcase\animations\* tmp\readme-anim\
+Copy-Item assets\fonts\SourceHanSansSC-Heavy.otf, assets\fonts\SourceHanSansSC-Medium.otf tmp\readme-anim\assets\fonts\
+cd tmp\readme-anim
+npx hyperframes@0.8.143 check .
+npx hyperframes@0.8.143 render . -q high -o renders\video.mp4
+```
+
+再按场景切成 WebP 动图（25 fps、宽 1100）：roles 0–10 s、razor 10–19 s、review 19–27 s、terms 27–35 s、clips 35–45 s，例如
+
+```powershell
+ffmpeg -ss 10 -t 9 -i renders\video.mp4 -vf "fps=25,scale=1100:-1:flags=lanczos" -c:v libwebp_anim -q:v 82 -compression_level 6 -loop 0 razor.webp
+```
 
 ## 取景时避开的已知问题
 
