@@ -172,7 +172,7 @@ class ExportSuccessPanel(QWidget):
         self.info = QWidget(); self.info.setObjectName('exportResultInfo')
         detail = QVBoxLayout(self.info); detail.setContentsMargins(0, 0, 0, 0); detail.setSpacing(12)
         section = QLabel('成片信息'); section.setObjectName('exportSectionLabel'); detail.addWidget(section)
-        self.metrics = QGridLayout(); self.metrics.setHorizontalSpacing(24); self.metrics.setVerticalSpacing(14)
+        self.metrics = QGridLayout(); self.metrics.setHorizontalSpacing(24); self.metrics.setVerticalSpacing(22)
         self.values = {}
         for index, key in enumerate(('格式', '分辨率', '帧率', '时长', '大小', '平均码率')):
             field = QVBoxLayout(); field.setSpacing(3)
@@ -181,6 +181,10 @@ class ExportSuccessPanel(QWidget):
             field.addWidget(label); field.addWidget(value); self.metrics.addLayout(field, index // 2, index % 2)
             self.metrics.setColumnStretch(index % 2, 1)
         detail.addLayout(self.metrics)
+        # 2026-10-09 (M15, user): the column spans the poster's height and
+        # its two actions end on the poster's bottom edge; spare height is
+        # shared between the fact groups instead of pooling in one gap.
+        detail.addStretch(1)
         bind_text(self.values['平均码率'], '最终文件的容器平均码率（含视频、音频及封装开销），以文件字节数 × 8 ÷ 实际媒体时长校验。', property='toolTip')
         self.elapsed = QLabel(); self.elapsed.setObjectName('exportSuccessMeta'); self.elapsed.setWordWrap(True)
         detail.addWidget(self.elapsed)
@@ -191,9 +195,7 @@ class ExportSuccessPanel(QWidget):
         self.copy = QPushButton('复制'); self.copy.setObjectName('exportSuccessTertiary'); self.copy.setMinimumHeight(32)
         self.copy.clicked.connect(lambda: QApplication.clipboard().setText(self.path.full_text))
         pathrow.addWidget(self.path, 1, Qt.AlignmentFlag.AlignVCenter); pathrow.addWidget(self.copy); detail.addLayout(pathrow)
-        # 2026-10-09 (M14, user): one continuous result column — facts,
-        # location, then the actions right after them, not pushed to the
-        # bottom away from the facts they act on.
+        detail.addStretch(1)
         detail.addSpacing(6)
         self.error = QLabel(); self.error.setWordWrap(True); self.error.setObjectName('exportFailureTitle'); self.error.hide()
         detail.addWidget(self.error)
@@ -207,8 +209,7 @@ class ExportSuccessPanel(QWidget):
             button.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
             self.primary_actions.addWidget(button)
         detail.addLayout(self.primary_actions)
-        detail.addStretch(1)
-        self.content.addWidget(self.info, 0)
+        self.content.addWidget(self.info, 0, Qt.AlignmentFlag.AlignTop)
         layout.addLayout(self.content)
         root.addWidget(self.card, 0)
         root.addStretch(1)
@@ -225,6 +226,7 @@ class ExportSuccessPanel(QWidget):
         inner = self.card.width() - margins.left() - margins.right()
         if narrow:
             self.info.setMinimumWidth(0); self.info.setMaximumWidth(16777215)
+            self.info.setMinimumHeight(0); self.info.setMaximumHeight(16777215)
             self.preview.set_poster_width(inner)
             return
         # 62 : 38 (M14, user): the poster no longer dominates; it also fits
@@ -234,7 +236,12 @@ class ExportSuccessPanel(QWidget):
         spacing = self.content.spacing()
         info = int(max(self.INFO_MIN, round((inner - spacing) * self.INFO_SHARE)))
         self.info.setFixedWidth(info)
-        self.preview.set_poster_width(min(inner - info - spacing, available_h * 16 / 9))
+        poster = max(260, int(min(inner - info - spacing, available_h * 16 / 9)))
+        self.preview.set_poster_width(poster)
+        # Bottom edges meet: the facts column is exactly as tall as the
+        # poster unless its own content needs more.
+        needed = self.info.layout().minimumSize().height()
+        self.info.setFixedHeight(max(round(poster * 9 / 16), needed))
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

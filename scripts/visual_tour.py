@@ -525,20 +525,35 @@ def inner(output: Path):
             if page._worker is None:
                 break
             yield 0.25
-        # The built-in library confirms CHIOCHOO itself (a conflict the
-        # resolver skips); review with the new library only.
-        for row in range(page.library_list.count()):
-            item = page.library_list.item(row)
-            item.setCheckState(Qt.CheckState.Checked if item.text() == '无畏契约选手' else Qt.CheckState.Unchecked)
-        for _ in range(40):
-            if page._worker is None:
-                break
-            yield 0.25
+        yield 0.5
+        shot(f'proofread-added_{tag}')
+        # 瓦罗兰特 already spells CHIOCHOO / autumn its own way: the
+        # conflicts are shown and decided here (M15), not skipped silently.
+        result.setdefault('proofread', {})['conflicts'] = [
+            dict(key=row['key'], options=[(o['target'], o['names']) for o in row['options']])
+            for row in page._conflict_rows]
+        page.conflicts.header.setChecked(True)
+        yield 0.5
+        shot(f'proofread-conflicts_{tag}')
+        mine = next((page.library_list.item(i).data(Qt.ItemDataRole.UserRole) for i in range(page.library_list.count())
+                     if page.library_list.item(i).text() == '无畏契约选手'), '')
+        for row in list(page._conflict_rows):
+            option = next((o for o in row['options'] if mine in o['library_ids']), None)
+            if option is not None:
+                page.conflicts._choose(row['key'], (mine, option['target']))
+                for _ in range(40):
+                    if page._worker is None:
+                        break
+                    yield 0.25
+        page.conflicts.header.setChecked(False)
         yield 0.5
         shot(f'proofread-suggestions_{tag}')
         result.setdefault('proofread', {})['entries'] = [
-            dict(kind=e['kind'], before=e['before'], after=e['after'], checked=e['checked'], info=e['info'])
+            dict(kind=e['kind'], before=e['before'], after=e['after'], checked=e['checked'], info=e['info'],
+                 speaker=e['speaker'][0], source=e['source'])
             for e in page._entries]
+        result['proofread']['added'] = page.add_status.text()
+        result['proofread']['hint'] = page.hint_label.text()
         if page._entries:
             page._play(0)
             yield 1.2
@@ -604,6 +619,10 @@ def inner(output: Path):
         window.pages.setCurrentIndex(2)
         yield 0.6
         shot(f'completion_{tag}')
+        result['completion'] = dict(count=window.result_stat_values['count'].text(),
+                                    caption=window.result_stat_captions['count'].text(),
+                                    pill_action=window.result_title.qualifier_action(),
+                                    preview_rows=len(window.result_preview.rows()))
 
     def scene_completion_retry(tag):
         # Retry is only offered for retryable outcomes with the original run

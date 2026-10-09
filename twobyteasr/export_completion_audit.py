@@ -81,6 +81,8 @@ def verify(ui, out):
             if wide:
                 p=layout['preview']
                 check(label+' poster and facts share the top edge',abs(p[1]-info[1])<=2)
+                # 2026-10-09 (M15): the two actions end on the poster's bottom edge.
+                check(label+' actions end on the poster bottom',abs((b[1]+b[3])-(p[1]+p[3]))<=2)
             check(label+' navigation in header',rect(panel.back)[1]<0 and rect(panel.again)[1]<0)
             check(label+' secondary same form',panel.back.objectName()==panel.again.objectName() and panel.back.height()==panel.again.height())
             shot('completion-'+label)

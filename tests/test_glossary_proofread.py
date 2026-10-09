@@ -126,3 +126,125 @@ def test_changed_subtitles_are_never_overwritten_by_a_stale_review(tmp_path):
         page.shutdown()
         page.deleteLater()
         APP.processEvents()
+
+
+def test_rows_show_the_speaker_display_name_and_separate_source_from_review(tmp_path):
+    """The proofreading row names the speaker as Studio does (display name
+    of the stable identity), and says where a suggestion came from apart
+    from what a person has done with it (2026-10-09, M15)."""
+    import subtitle_core as legacy
+    from twobyteasr.glossary_proofread import GlossaryProofreadPage, review_state
+    from twobyteasr.studio_project import (StudioCue, StudioMedia, StudioSpeaker, SubtitleProject,
+                                           load_project, save_project)
+    legacy.add_learned_mapping("说话人显示", "autumn", "Autumn", category="选手 ID", origin="手动")
+    identity = next(row["id"] for row in legacy.glossary_catalog() if row["name"] == "说话人显示")
+    project = SubtitleProject(media=StudioMedia(path="", duration_ms=2000),
+                              cues=[StudioCue("c1", 0, 2000, "还是在等autumn出结果", speaker_id="S01")],
+                              speakers=[StudioSpeaker("S01", "主播")])
+    project.glossary_ids = [identity]
+    path = tmp_path / "speaker.2byteproj"
+    save_project(project, path)
+    page = GlossaryProofreadPage(SimpleNamespace(studio_page=None, _prepare_glossary_for_task=lambda: True))
+    try:
+        page.open_task(str(path), load_project(path))
+        assert _wait(page)
+        [entry] = page._entries
+        assert entry["speaker"][0] == "主播"  # never the raw identity key
+        assert entry["source"] == "词库匹配" and "没有核对原音" in entry["source_tip"]
+        assert review_state(entry) == ("待你复核", False)  # ticked by default, not reviewed
+        entry["listened"] = True
+        assert review_state(entry) == ("已试听 · 待复核", False)
+        entry["reviewed"] = True
+        assert review_state(entry) == ("你已勾选", True)
+    finally:
+        page.shutdown()
+        page.deleteLater()
+        APP.processEvents()
+
+
+def test_conflicting_spellings_are_decided_per_project_without_touching_glossaries(tmp_path):
+    import subtitle_core as legacy
+    from twobyteasr.glossary_proofread import GlossaryProofreadPage
+    from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, load_project, save_project
+    from twobyteasr.terminology import snapshot_glossaries
+    legacy.add_learned_mapping("冲突甲", "CHIOCHOO", "CHIOCHOO", category="选手 ID", origin="手动")
+    legacy.add_learned_mapping("冲突乙", "CHICHOO", "CHICHOO", category="选手 ID", origin="手动")
+    legacy.add_learned_mapping("冲突乙", "CHIOCHOO", "CHICHOO", category="选手 ID", origin="手动")
+    ids = {row["name"]: row["id"] for row in legacy.glossary_catalog()}
+    first, second = ids["冲突甲"], ids["冲突乙"]
+    project = SubtitleProject(media=StudioMedia(path="", duration_ms=2000),
+                              cues=[StudioCue("c1", 0, 2000, "而且CHIOCHOO能奶自己")])
+    project.glossary_ids = [first, second]
+    path = tmp_path / "conflict.2byteproj"
+    save_project(project, path)
+    before = snapshot_glossaries(legacy, [first, second]).digest
+    page = GlossaryProofreadPage(SimpleNamespace(studio_page=None, _prepare_glossary_for_task=lambda: True))
+    try:
+        page.open_task(str(path), load_project(path))
+        assert _wait(page)
+        # Shown, not silently skipped: one conflict, both spellings named.
+        assert not page._entries
+        assert not page.conflicts.isHidden()
+        [row] = page._conflict_rows
+        assert row["key"] == "chiochoo" and row["count"] == 1
+        assert {option["target"]: option["library_ids"] for option in row["options"]} == {
+            "CHICHOO": (second,), "CHIOCHOO": (first,)}
+        assert "冲突待处理" in page.library_summary.text()
+        # Use the second library's spelling for this project.
+        page._conflict_chosen("chiochoo", (second, "CHICHOO"))
+        assert _wait(page)
+        assert [entry["after"] for entry in page._entries] == ["而且CHICHOO能奶自己"]
+        page._apply()
+        assert load_project(path).cues[0].text == "而且CHICHOO能奶自己"
+        receipt = load_project(path).generation_metadata["glossary_review_jobs"][-1]
+        assert receipt["spelling_choices"] == [{"key": "chiochoo", "library_id": second, "target": "CHICHOO",
+                                                "scope": "project_proofreading"}]
+        # The decision is remembered for this project; the glossaries are unchanged.
+        reopened = GlossaryProofreadPage(SimpleNamespace(studio_page=None, _prepare_glossary_for_task=lambda: True))
+        try:
+            reopened.open_task(str(path), load_project(path))
+            assert _wait(reopened)
+            assert reopened._conflict_choices == {"chiochoo": (second, "CHICHOO")}
+        finally:
+            reopened.shutdown()
+            reopened.deleteLater()
+        assert snapshot_glossaries(legacy, [first, second]).digest == before
+    finally:
+        page.shutdown()
+        page.deleteLater()
+        APP.processEvents()
+
+
+def test_completion_title_pill_is_a_button_only_with_an_action():
+    from PySide6.QtCore import QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtCore import QEvent
+    from twobyteasr.completion_widgets import CompletionTitle
+    title = CompletionTitle("字幕已生成 · 部分AI校对未完成")
+    title.resize(900, 80)
+    clicks = []
+    title.qualifier_clicked.connect(lambda: clicks.append(1))
+
+    def press():
+        pill = title.pill_rect()
+        point = QPointF(pill.center())
+        title.mousePressEvent(QMouseEvent(QEvent.Type.MouseButtonPress, point, point, Qt.MouseButton.LeftButton,
+                                          Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier))
+
+    press()
+    assert clicks == []  # a status label without an action
+    plain = title.pill_rect().width()
+    title.set_qualifier_action("去 AI 校对 ›", "tip")
+    assert title.pill_rect().width() > plain  # the action is visible in the pill
+    press()
+    assert clicks == [1]
+
+
+def test_completion_task_line_names_a_changed_project_count():
+    from twobyteasr.completion_summary import completion_summary
+    outcome = SimpleNamespace(final_cues=49, polish_status="completed", polish_label="", core_errors=(),
+                              review_issue_count=0, search_label="")
+    same = completion_summary({}, outcome, project_loaded=True, project_cues=49)
+    assert "49 条字幕 · 字幕工程已保存并载入" in same.task_lines
+    changed = completion_summary({}, outcome, project_loaded=True, project_cues=9)
+    assert "识别产出 49 条字幕 · 工程当前 9 条 · 字幕工程已保存并载入" in changed.task_lines

@@ -6662,6 +6662,8 @@ class MainWindow(QWidget):
         summary_copy = QVBoxLayout()
         summary_copy.setSpacing(4)
         self.result_title = CompletionTitle('字幕已生成')
+        self.result_title.qualifier_clicked.connect(
+            lambda: self._completion_action('repolish', self._open_glossary_proofread))
         summary_copy.addWidget(self.result_title)
         self.result_summary = QLabel('')
         self.result_summary.setWordWrap(True)
@@ -6731,6 +6733,7 @@ class MainWindow(QWidget):
         stats_layout.setContentsMargins(0, 0, 0, 0)
         stats_layout.setSpacing(28)
         self.result_stat_values = {}
+        self.result_stat_captions = {}
         for key, caption in (('count', '条字幕'), ('elapsed', '用时')):
             block = QVBoxLayout()
             block.setSpacing(0)
@@ -6744,6 +6747,7 @@ class MainWindow(QWidget):
             block.addWidget(label)
             stats_layout.addLayout(block)
             self.result_stat_values[key] = value
+            self.result_stat_captions[key] = label
         stats_layout.addWidget(self.result_review_status, 0, Qt.AlignmentFlag.AlignVCenter)
         self.result_stats.hide()
         summary_layout.addWidget(self.result_stats, 0, Qt.AlignmentFlag.AlignVCenter)
@@ -6908,6 +6912,16 @@ class MainWindow(QWidget):
         self.result_review_status.setVisible(bool(outcome and outcome.has_review))
         if outcome:
             bind_text(self.result_title, outcome.title)
+            # 2026-10-09 (M15, user): an unfinished AI check is a button to
+            # AI proofreading, not only a status.
+            if available and outcome.polish_status == 'partial' and ' · ' in outcome.title:
+                self.result_title.set_qualifier_action(
+                    tr('去 AI 校对 ›'),
+                    tr('有 {count} 段文字的 AI 校对没有完成。点击打开 AI 词库校对，可用「AI 校对建议」补做；勾选后才写回。',
+                       count=outcome.fallback_records) if outcome.fallback_records else
+                    tr('部分字幕的 AI 校对没有完成。点击打开 AI 词库校对，可用「AI 校对建议」补做；勾选后才写回。'))
+            else:
+                self.result_title.set_qualifier_action('')
             elapsed = float(item.elapsed_seconds or outcome.elapsed_seconds)
             minutes, seconds = divmod(round(elapsed), 60)
             duration = f'{minutes}:{seconds:02d}' if minutes else f'{seconds}s'
@@ -6995,14 +7009,16 @@ class MainWindow(QWidget):
             self.result_log_panel.set_summary_lines(())
             self._refresh_completion_preview()
             return
-        item, project = tasks[index]
         self._refresh_completion_preview()
+        # The preview re-reads a project Studio or proofreading saved.
+        item, project = self._completion_tasks[index]
         evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
         outcome = evidence.get('outcome')
         if outcome is None:
             return
         summary = completion_summary(evidence.get('display_payload'), outcome,
             media_path=item.media_path, project_path=item.project_path, project_loaded=project is not None,
+            project_cues=len(project.cues) if project is not None else None,
             project_error=evidence.get('project_error', ''), language=getattr(self, '_ui_language', 'zh'))
         self._completion_summary = summary
         self.result_files_panel.set_summary_lines(summary.task_lines)
@@ -7053,6 +7069,27 @@ class MainWindow(QWidget):
             rows.append((stamp_text, name, _speaker_color(project, cue.speaker_id).name(),
                          ' '.join(str(cue.text).split())))
         preview.set_rows(rows, len(cues))
+        self._sync_completion_count(item, len(cues))
+
+    def _sync_completion_count(self, item, project_cues):
+        """The big count is the saved project's (what preview, proofreading
+        and export read); a different recognition count is named, not hidden
+        (2026-10-09, M15, user)."""
+        values = getattr(self, 'result_stat_values', {})
+        captions = getattr(self, 'result_stat_captions', {})
+        if 'count' not in values:
+            return
+        evidence = self._completion_task_evidence.get(self._completion_task_key(item), {})
+        outcome = evidence.get('outcome')
+        recognized = outcome.final_cues if outcome is not None else None
+        values['count'].setText(str(project_cues))
+        if recognized is not None and recognized != project_cues:
+            bind_text(captions['count'], '条字幕 · 识别时 {count} 条', count=recognized)
+            bind_text(captions['count'], '字幕工程在识别后被修改过（例如剪辑或删改字幕）。预览、AI 词库校对和导出都按工程当前的 {current} 条字幕。',
+                      property='toolTip', current=project_cues)
+        else:
+            bind_text(captions['count'], '条字幕')
+            captions['count'].setToolTip('')
 
     def _export_completion_result(self):
         from .completion_export import CompletionExportDialog
@@ -7136,6 +7173,12 @@ class MainWindow(QWidget):
         if not self._prepare_glossary_for_task():
             return
         item, project = tasks[index]
+        outcome = self._completion_task_evidence.get(self._completion_task_key(item), {}).get('outcome')
+        hint = ''
+        if outcome is not None and outcome.polish_status == 'partial':
+            hint = (tr('识别时有 {count} 段文字的 AI 校对没有完成。点「AI 校对建议」可按所选词库对全部字幕补做（会调用你配置的校对模型），勾选后才写回。',
+                       count=outcome.fallback_records) if outcome.fallback_records else
+                    tr('识别时部分字幕的 AI 校对没有完成。点「AI 校对建议」可按所选词库对全部字幕补做（会调用你配置的校对模型），勾选后才写回。'))
         page = getattr(self, 'glossary_proofread_page', None)
         if page is None:
             from .glossary_proofread import GlossaryProofreadPage
@@ -7150,7 +7193,7 @@ class MainWindow(QWidget):
             fresh = load_project(item.project_path)
         except (OSError, ValueError, TypeError):
             fresh = project
-        page.open_task(item.project_path, fresh)
+        page.open_task(item.project_path, fresh, hint=hint)
         self._switch_page(page)
 
     def _glossary_proofread_applied(self, path):

@@ -243,9 +243,9 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
             border-radius: 14px;
         }}
         QWidget#exportResultInfo {{ background: transparent; }}
-        QLabel#exportSectionLabel {{ color: {theme.text_secondary}; font-size: 15px; font-weight: 700; }}
-        QLabel#exportResultPath {{ color: {theme.text}; font-size: 15px; }}
-        QWidget#exportResultInfo QLabel#exportSuccessMeta {{ font-size: 14px; }}
+        QLabel#exportSectionLabel {{ color: {theme.text_secondary}; font-size: 17px; font-weight: 700; }}
+        QLabel#exportResultPath {{ color: {theme.text}; font-size: 16px; }}
+        QWidget#exportResultInfo QLabel#exportSuccessMeta {{ font-size: 16px; }}
         QFrame#exportResultRule {{ background: {theme.border}; border: 0; }}
         QPushButton#exportSuccessNav {{
             background: {theme.surface}; color: {theme.text}; border: 1px solid {theme.border_strong};
@@ -256,7 +256,7 @@ def _export_workspace_qss(theme: ThemeDefinition) -> str:
         QLabel#exportFailureTitle {{ color: {theme.danger}; }}
         QLabel#exportSuccessTitle {{ font-family: {TITLE_FONT_STACK}; font-size: 28px; font-weight: {WEIGHT_SCALE['heavy']}; color: {theme.text}; }}
         QLabel#exportSuccessName {{ font-size: 15px; font-weight: 600; color: {theme.text_secondary}; }}
-        QLabel#exportResultValue {{ font-size:20px; font-weight:700; color:{theme.text}; }}
+        QLabel#exportResultValue {{ font-size:26px; font-weight:700; color:{theme.text}; }}
         QPushButton#exportResultPreview {{ background:{theme.panel}; border:1px solid {theme.border}; border-radius:12px; }}
         QPushButton#exportResultPreview:hover {{ border-color:{theme.accent}; }}
         QPushButton#successOpenVideo {{

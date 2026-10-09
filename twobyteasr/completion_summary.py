@@ -24,6 +24,7 @@ _COPY = {
     '未记录启用词库': ('Enabled glossaries unrecorded', '有効な用語集の記録なし'),
     '素材：{name} · {duration}': ('Media: {name} · {duration}', '素材：{name} · {duration}'),
     '{count} 条字幕 · {saved}': ('{count} subtitles · {saved}', '字幕 {count} 件 · {saved}'),
+    '识别产出 {count} 条字幕 · 工程当前 {current} 条 · {saved}': ('{count} subtitles recognized · {current} in the project now · {saved}', '認識時 {count} 件 · 現在のプロジェクト {current} 件 · {saved}'),
     '工程：{path}': ('Project: {path}', 'プロジェクト：{path}'),
     '工程位置未记录；可在更多操作中恢复已有结果': ('Project path unrecorded; recover results from More actions', 'プロジェクトの場所は未記録。「その他」で結果を復元できます'),
     '待审核：{count} 处疑似术语未召回{scope}': ('Review: {count} suspected terms had no candidate{scope}', '要確認：候補がない疑わしい用語 {count} 件{scope}'),
@@ -77,7 +78,7 @@ def _count(value):
 
 
 def completion_summary(report, outcome, *, media_path='', project_path='', project_loaded=False,
-                       project_error='', language='zh'):
+                       project_error='', language='zh', project_cues=None):
     """Use this task's immutable report and caller-verified delivery only.
 
     Missing counters stay unknown. A saved project and a completed request are
@@ -129,7 +130,10 @@ def completion_summary(report, outcome, *, media_path='', project_path='', proje
     terms = _count(snapshot.get('effective_terms'))
     glossary = line('词库：{libraries}', libraries=versions) + (line(' · {count} 个有效词条', count=terms) if terms is not None else '')
     task_lines = (line('素材：{name} · {duration}', name=name, duration=duration),
-                  line('{count} 条字幕 · {saved}', count=outcome.final_cues, saved=saved),
+                  (line('识别产出 {count} 条字幕 · 工程当前 {current} 条 · {saved}', count=outcome.final_cues,
+                        current=project_cues, saved=saved)
+                   if project_cues is not None and project_cues != outcome.final_cues else
+                   line('{count} 条字幕 · {saved}', count=outcome.final_cues, saved=saved)),
                   scene + ' · ' + glossary,
                   line('工程：{path}', path=project_path) if project_path else translate('工程位置未记录；可在更多操作中恢复已有结果', language))
 

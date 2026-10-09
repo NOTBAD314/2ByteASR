@@ -18,6 +18,7 @@ remap, glossary ids, review receipt, locked cues untouched).
 from __future__ import annotations
 
 import copy
+import json
 import os
 import re
 import subprocess
@@ -62,6 +63,67 @@ def parse_term_lines(text):
         if row not in rows:
             rows.append(row)
     return rows
+
+
+def _occurs(key, texts):
+    """Cues containing ``key`` with the resolver's ASCII word edges."""
+    edge = r"(?<![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[:1]) else ""
+    tail = r"(?![A-Za-z0-9_])" if re.match(r"[A-Za-z0-9_]", key[-1:]) else ""
+    pattern = re.compile(edge + re.escape(key) + tail, re.I | re.ASCII)
+    return sum(1 for text in texts if pattern.search(str(text or "")))
+
+
+def spelling_conflicts(snapshot, texts):
+    """Ambiguous spellings among the chosen libraries that occur in ``texts``.
+
+    Each row: key, cue count and one option per target spelling with the
+    libraries that claim it (2026-10-09, M15: conflicts are shown and decided
+    by the user instead of being skipped silently)."""
+    from .terminology import TermResolver
+    if snapshot is None:
+        return []
+    names = {library.id: library.name for library in snapshot.libraries}
+    rows = []
+    for conflict in TermResolver(snapshot).conflicts:
+        if conflict.reason != "ambiguous_mapping" or len(conflict.targets) < 2:
+            continue
+        count = _occurs(conflict.key, texts)
+        if not count:
+            continue
+        options = []
+        for target in conflict.targets:
+            libraries = []
+            for library in snapshot.libraries:
+                for term in library.terms:
+                    sources = {source.casefold() for source in (term.canonical, *term.aliases) if source}
+                    if term.confirmed and term.canonical == target and conflict.key in sources:
+                        libraries.append(library.id)
+                        break
+            options.append(dict(target=target, library_ids=tuple(libraries),
+                                names=tuple(names.get(identity, identity) for identity in libraries)))
+        rows.append(dict(key=conflict.key, count=count, options=options))
+    return rows
+
+
+def prefer_spellings(snapshot, choices):
+    """A copy of ``snapshot`` where each chosen claim outranks its tie.
+
+    ``choices`` maps a conflict key to (library_id, target). Only this review
+    uses the copy; the glossary store is never written."""
+    from dataclasses import replace
+    from .terminology import GlossarySnapshot
+    if not choices:
+        return snapshot
+    libraries = []
+    for library in snapshot.libraries:
+        terms = []
+        for term in library.terms:
+            sources = {source.casefold() for source in (term.canonical, *term.aliases) if source}
+            boost = any(key in sources and library.id == identity and term.canonical == target
+                        for key, (identity, target) in choices.items())
+            terms.append(replace(term, priority=term.priority + 100) if boost else term)
+        libraries.append(replace(library, terms=tuple(terms)))
+    return GlossarySnapshot(tuple(libraries))
 
 
 def window_text(text, start, end, metrics, width):
@@ -184,6 +246,17 @@ class ClipPlayer(QObject):
 # Suggestions
 # --------------------------------------------------------------------------
 
+def review_state(entry):
+    """(label, reviewed): what a person has done with this suggestion."""
+    if entry["kind"] == "pending":
+        return tr("需要确认关联"), False
+    if entry.get("reviewed"):
+        return (tr("你已勾选") if entry["checked"] else tr("你已取消")), True
+    if entry.get("listened"):
+        return tr("已试听 · 待复核"), False
+    return tr("待你复核"), False
+
+
 class SuggestionList(QWidget):
     """Painted rows: tick · time · play · state; original / suggestion with the
     changed span highlighted; matched term and context."""
@@ -208,20 +281,28 @@ class SuggestionList(QWidget):
         self.bar = QScrollBar(Qt.Orientation.Vertical, self)
         self.bar.valueChanged.connect(self._scrolled)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
-        self.setMinimumHeight(self.ROW * 2)
+        # One row minimum: short windows with open conflicts still fit.
+        self.setMinimumHeight(self.ROW)
 
     # model ------------------------------------------------------------
     def set_entries(self, entries, visible=None):
         self.entries = list(entries)
         self.visible = list(range(len(self.entries))) if visible is None else list(visible)
         self.current = -1
+        self._sync_minimum()
         self._sync_bar()
         self.bar.setValue(0)
         self.update()
 
     def set_visible(self, visible):
         self.visible = list(visible)
+        self._sync_minimum()
         self._sync_bar()
+
+    def _sync_minimum(self):
+        # An empty list only needs its one-line message; short windows give
+        # the rest to open conflicts (M15).
+        self.setMinimumHeight(self.ROW if self.visible else 64)
         self.update()
 
     def set_playing(self, index):
@@ -270,6 +351,10 @@ class SuggestionList(QWidget):
             pointer = (rects["play"].contains(event.position()) or rects["check"].contains(event.position())
                        or (entry["kind"] == "pending" and rects["associate"].contains(event.position())))
             self.setCursor(Qt.CursorShape.PointingHandCursor if pointer else Qt.CursorShape.ArrowCursor)
+            source_rect = entry.get("_source_rect")
+            tip = entry.get("source_tip", "") if source_rect is not None and source_rect.contains(event.position()) else ""
+            if self.toolTip() != tip:
+                self.setToolTip(tip)
 
     def leaveEvent(self, event):
         self._hover = -1
@@ -289,6 +374,7 @@ class SuggestionList(QWidget):
             self.associate_requested.emit(index)
         elif entry["kind"] == "hit" and (rects["check"].contains(event.position()) or event.position().x() < 44):
             entry["checked"] = not entry["checked"]
+            entry["reviewed"] = True
             self.toggled.emit()
         self.update()
 
@@ -297,6 +383,7 @@ class SuggestionList(QWidget):
             entry = self.entries[self.current]
             if entry["kind"] == "hit":
                 entry["checked"] = not entry["checked"]
+                entry["reviewed"] = True
                 self.toggled.emit()
                 self.update()
             return
@@ -312,7 +399,8 @@ class SuggestionList(QWidget):
             font = QFont(self.font()); font.setPixelSize(15)
             painter.setFont(font)
             painter.setPen(QColor(theme.text_muted))
-            painter.drawText(QRectF(24, 24, self.width() - 48, self.height() - 48),
+            top = min(24, max(4, (self.height() - QFontMetrics(font).height() * 2) // 2))
+            painter.drawText(QRectF(24, top, self.width() - 48, self.height() - top),
                              int(Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignTop | Qt.TextFlag.TextWordWrap),
                              self.empty_text)
             painter.end()
@@ -364,18 +452,41 @@ class SuggestionList(QWidget):
                 painter.drawPolygon(QPolygonF([QPointF(c.x() - 4, c.y() - 6), QPointF(c.x() - 4, c.y() + 6), QPointF(c.x() + 6, c.y())]))
             painter.setFont(small)
             painter.setPen(QColor(theme.text_muted))
-            painter.drawText(QRectF(154, y + 10, right - 330, 28), int(Qt.AlignmentFlag.AlignVCenter), entry["meta"])
-            tag, tone = entry["tag"]
-            tone_color = {"success": theme.success, "warning": theme.warning, "info": theme.info,
-                          "danger": theme.danger}.get(tone, theme.text_secondary)
+            number = entry["number"]
+            painter.drawText(QRectF(154, y + 10, 60, 28), int(Qt.AlignmentFlag.AlignVCenter), number)
+            # The speaker as Studio and the result preview show it: the
+            # display name of the cue's stable speaker identity.
+            name, color = entry["speaker"]
+            if name:
+                chip_font = QFont(mono); chip_font.setWeight(QFont.Weight.DemiBold)
+                painter.setFont(chip_font)
+                chip_w = QFontMetrics(chip_font).horizontalAdvance(name) + 18
+                chip = QRectF(160 + QFontMetrics(small).horizontalAdvance(number), y + 14, chip_w, 20)
+                tint = QColor(color) if QColor(color).isValid() else QColor(theme.text_secondary)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(blend_hex(theme.surface, tint.name(), 0.26)))
+                painter.drawRoundedRect(chip, 5, 5)
+                painter.setPen(QColor(blend_hex(tint.name(), theme.text, 0.35)))
+                painter.drawText(chip, int(Qt.AlignmentFlag.AlignCenter), name)
+            # Source (where the suggestion came from) and review state (what
+            # a person has done with it) are separate facts (M15, user).
+            source = entry["source"]
             painter.setFont(label_font)
-            tag_width = QFontMetrics(label_font).horizontalAdvance(tag) + 20
-            tag_rect = QRectF(right - tag_width - 10, y + 12, tag_width, 24)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(blend_hex(theme.surface, tone_color, 0.16)))
-            painter.drawRoundedRect(tag_rect, 12, 12)
-            painter.setPen(QColor(tone_color))
-            painter.drawText(tag_rect, int(Qt.AlignmentFlag.AlignCenter), tag)
+            source_w = QFontMetrics(label_font).horizontalAdvance(source) + 22
+            source_rect = QRectF(right - source_w - 10, y + 12, source_w, 24)
+            painter.setPen(QColor(theme.border_strong))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(source_rect.adjusted(0.5, 0.5, -0.5, -0.5), 12, 12)
+            painter.setPen(QColor(theme.text_secondary))
+            painter.drawText(source_rect, int(Qt.AlignmentFlag.AlignCenter), source)
+            review, reviewed = review_state(entry)
+            painter.setFont(small)
+            review_w = QFontMetrics(small).horizontalAdvance(review) + 8
+            painter.setPen(QColor(theme.success if reviewed else
+                                  theme.warning if entry["kind"] == "pending" else theme.text_muted))
+            painter.drawText(QRectF(source_rect.left() - review_w - 12, y + 10, review_w, 28),
+                             int(Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight), review)
+            entry["_source_rect"] = source_rect
             # original / suggestion lines with highlighted spans
             text_left, text_width = 104, right - 104 - (140 if entry["kind"] == "pending" else 16)
             lines = [("原文", entry["before"], entry["span"], theme.danger if entry["kind"] == "hit" else theme.warning, False)]
@@ -437,6 +548,167 @@ class SuggestionList(QWidget):
         painter.setFont(font)
         painter.setPen(QColor(theme.text))
         painter.drawText(QRectF(x, rect.top(), max(0, rect.right() - x), rect.height()), int(Qt.AlignmentFlag.AlignVCenter), suffix)
+
+
+# --------------------------------------------------------------------------
+# Spelling conflicts
+# --------------------------------------------------------------------------
+
+class ConflictPanel(QFrame):
+    """'词条冲突 N 项' — expands into one decision per conflicting spelling.
+
+    Each option names the libraries that use it; the user keeps one spelling
+    for this project's proofreading or skips the word this time. Nothing is
+    written to the glossary store (M15, user request)."""
+
+    changed = Signal(str, object)  # key, (library_id, target) or None = skip
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setObjectName("proofreadConflicts")
+        self._rows = []
+        self._choices = {}
+        self._mine = set()
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(14, 8, 10, 8)
+        layout.setSpacing(6)
+        # A short toggle plus a wrapping explanation: long copy never clips.
+        top = QHBoxLayout()
+        top.setSpacing(10)
+        self.header = QPushButton()
+        self.header.setObjectName("proofreadConflictHeader")
+        self.header.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.header.setCheckable(True)
+        self.header.toggled.connect(self._expand)
+        top.addWidget(self.header, 0, Qt.AlignmentFlag.AlignTop)
+        self.explain = QLabel()
+        self.explain.setObjectName("proofreadConflictExplain")
+        self.explain.setWordWrap(True)
+        self.explain.setMinimumWidth(0)
+        top.addWidget(self.explain, 1)
+        layout.addLayout(top)
+        self.body = QWidget()
+        self.body.setObjectName("proofreadConflictBody")
+        self.body_layout = QVBoxLayout(self.body)
+        self.body_layout.setContentsMargins(0, 2, 0, 0)
+        self.body_layout.setSpacing(8)
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("proofreadConflictScroll")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.scroll.setWidget(self.body)
+        # Grows into spare height up to its content and shrinks before
+        # anything overlaps on short windows (M15).
+        self.scroll.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self.scroll.hide()
+        layout.addWidget(self.scroll)
+        # The scope note scrolls with the rows instead of claiming height.
+        self.note = QLabel(tr("选择只用于本工程的 AI 词库校对，词库本身不变；要长期统一写法，请在术语库中修改。"))
+        self.note.setObjectName("proofreadNote")
+        self.note.setWordWrap(True)
+        self.hide()
+
+    def set_conflicts(self, rows, choices, mine=()):
+        self._rows = list(rows)
+        self._choices = dict(choices)
+        self._mine = set(mine)
+        self._rebuild()
+        self.setVisible(bool(self._rows))
+
+    def unresolved(self):
+        return [row for row in self._rows if row["key"] not in self._choices]
+
+    def _expand(self, expanded):
+        self.scroll.setVisible(expanded)
+        arrow = "▾" if expanded else "▸"
+        self.header.setText(tr("{arrow}  词条冲突 {count} 项", arrow=arrow, count=len(self._rows)))
+        self.explain.setText(tr("这些词在所选词库里写法不同，选定写法前不会生成对应建议") if self.unresolved()
+                             else tr("已全部选定写法"))
+        self.header.setProperty("resolved", not self.unresolved())
+        self.header.style().unpolish(self.header)
+        self.header.style().polish(self.header)
+        if expanded:
+            content = self.body.sizeHint().height() + 4
+            self.scroll.setMaximumHeight(min(340, content))
+            self.scroll.setMinimumHeight(min(100, content))
+
+    def _rebuild(self):
+        while self.body_layout.count():
+            item = self.body_layout.takeAt(0)
+            if item.widget() is not None and item.widget() is not self.note:
+                item.widget().deleteLater()
+        for row in self._rows:
+            self.body_layout.addWidget(self._row_widget(row))
+        self.note.setParent(None)
+        self.body_layout.addWidget(self.note)
+        self._expand(self.header.isChecked())
+
+    def _row_widget(self, row):
+        frame = QFrame()
+        frame.setObjectName("proofreadConflictRow")
+        grid = QGridLayout(frame)
+        grid.setContentsMargins(12, 8, 12, 8)
+        grid.setHorizontalSpacing(10)
+        grid.setVerticalSpacing(4)
+        title = QLabel(tr("「{key}」 · 出现在 {count} 条字幕", key=self._display_key(row), count=row["count"]))
+        title.setObjectName("proofreadConflictTitle")
+        grid.addWidget(title, 0, 0, 1, 3)
+        # Each choice sits right after the spelling it keeps; skipping is
+        # the row's own (default) state at the top right.
+        skip = QPushButton(tr("本次跳过"))
+        skip.setObjectName("proofreadConflictChoice")
+        skip.setCheckable(True)
+        skip.setChecked(self._choices.get(row["key"]) is None)
+        skip.clicked.connect(lambda _=False, key=row["key"]: self._choose(key, None))
+        grid.addWidget(skip, 0, 4, Qt.AlignmentFlag.AlignRight)
+        chosen = self._choices.get(row["key"])
+        mine_targets = {option["target"] for option in row["options"]
+                        if any((identity, option["target"]) in self._mine for identity in option["library_ids"])}
+        line = 1
+        for option in row["options"]:
+            is_mine = option["target"] in mine_targets
+            libraries = "、".join(f"「{name}」" for name in option["names"]) or tr("（未知词库）")
+            caption = (tr("你添加的规范写法 {libraries}：", libraries=libraries) if is_mine
+                       else tr("{libraries} 采用：", libraries=libraries))
+            label = QLabel(caption)
+            label.setObjectName("proofreadNote")
+            value = QLabel(option["target"])
+            value.setObjectName("proofreadConflictValue")
+            if is_mine:
+                text = tr("使用我的写法（仅本工程）")
+            elif mine_targets:
+                text = tr("保留这个写法")
+            else:
+                text = tr("采用这个写法")
+            button = QPushButton(text)
+            button.setObjectName("proofreadConflictChoice")
+            button.setCheckable(True)
+            identity = option["library_ids"][0] if option["library_ids"] else ""
+            button.setChecked(chosen == (identity, option["target"]))
+            button.clicked.connect(lambda _=False, key=row["key"], value=(identity, option["target"]): self._choose(key, value))
+            grid.addWidget(label, line, 0)
+            grid.addWidget(value, line, 1)
+            grid.addWidget(button, line, 2)
+            line += 1
+        grid.setColumnMinimumWidth(1, 120)
+        grid.setColumnStretch(3, 1)
+        return frame
+
+    @staticmethod
+    def _display_key(row):
+        for option in row["options"]:
+            if option["target"].casefold() == row["key"]:
+                return option["target"]
+        return row["key"]
+
+    def _choose(self, key, value):
+        if value is None:
+            self._choices.pop(key, None)
+        else:
+            self._choices[key] = tuple(value)
+        self._rebuild()
+        self.changed.emit(key, value)
 
 
 # --------------------------------------------------------------------------
@@ -508,6 +780,10 @@ class GlossaryProofreadPage(QWidget):
         self._entries = []
         self._flash = ""
         self._queued = None
+        self._conflict_choices = {}
+        self._conflict_rows = []
+        self._review_choices = {}
+        self._session_added = set()
         self._player = ClipPlayer(self)
         self._player.state_changed.connect(self._playing_changed)
         self._player.failed.connect(self._set_status)
@@ -688,6 +964,19 @@ class GlossaryProofreadPage(QWidget):
             button.clicked.connect(lambda _=False, value=state: self._set_all(value))
             filters.addWidget(button)
         right_layout.addLayout(filters)
+        # Why the user is here (opened from an unfinished AI check), and
+        # spellings the chosen libraries disagree on (M15).
+        self.hint_label = QLabel()
+        self.hint_label.setObjectName("proofreadHint")
+        self.hint_label.setWordWrap(True)
+        self.hint_label.hide()
+        right_layout.addWidget(self.hint_label)
+        self.conflicts = ConflictPanel()
+        self.conflicts.changed.connect(self._conflict_chosen)
+        right_layout.addWidget(self.conflicts)
+        # Open conflicts share spare height with the list (capped by content).
+        self.conflicts.header.toggled.connect(
+            lambda expanded: right_layout.setStretchFactor(self.conflicts, 3 if expanded else 0))
         self.suggestions = SuggestionList()
         self.suggestions.toggled.connect(self._selection_changed)
         self.suggestions.play_requested.connect(self._play)
@@ -744,16 +1033,37 @@ QPushButton#proofreadPrimary {{ background: {t.accent}; color: {t.text_on_accent
 QPushButton#proofreadPrimary:hover {{ background: {t.accent_hover}; }}
 QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPushButton#proofreadSecondary:disabled {{
     background: {t.panel}; color: {t.disabled}; border-color: {t.border}; }}
+QLabel#proofreadHint {{ background: {blend_hex(t.surface, t.info, 0.10)}; color: {t.text};
+    border: 1px solid {blend_hex(t.surface, t.info, 0.35)}; border-radius: 8px; font-size: 14px; padding: 8px 12px; }}
+QFrame#proofreadConflicts {{ background: {blend_hex(t.surface, t.warning, 0.08)};
+    border: 1px solid {blend_hex(t.surface, t.warning, 0.40)}; border-radius: 10px; }}
+QPushButton#proofreadConflictHeader {{ background: transparent; border: 0; color: {t.warning}; font-size: 15px;
+    font-weight: 700; text-align: left; padding: 4px 2px; }}
+QPushButton#proofreadConflictHeader[resolved="true"] {{ color: {t.text_secondary}; }}
+QPushButton#proofreadConflictHeader:hover {{ color: {t.text}; }}
+QLabel#proofreadConflictExplain {{ color: {t.text_secondary}; font-size: 14px; background: transparent; padding-top: 5px; }}
+QScrollArea#proofreadConflictScroll, QWidget#proofreadConflictBody {{ background: transparent; border: 0; }}
+QFrame#proofreadConflictRow {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}
+QLabel#proofreadConflictTitle {{ color: {t.text}; font-size: 15px; font-weight: 700; background: transparent; }}
+QLabel#proofreadConflictValue {{ color: {t.text}; font-size: 15px; font-weight: 700; background: transparent; }}
+QPushButton#proofreadConflictChoice {{ background: {t.surface}; color: {t.text_secondary}; border: 1px solid {t.border};
+    border-radius: 7px; font-size: 13px; padding: 4px 12px; min-height: 24px; }}
+QPushButton#proofreadConflictChoice:hover {{ border-color: {t.accent}; color: {t.text}; }}
+QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface, t.accent, 0.16)}; color: {t.accent_text};
+    border-color: {t.accent}; font-weight: 700; }}
 """)
         self.suggestions.update()
 
     # task -------------------------------------------------------------
-    def open_task(self, project_path, project=None):
+    def open_task(self, project_path, project=None, hint=""):
         """Show ``project_path``; run the fast local match right away."""
         self._project_path = str(project_path or "")
         self._project = project
         live, _studio = self._live_project()
         self.file_label.setText(Path(getattr(getattr(live, "media", None), "path", "") or self._project_path).name)
+        self.hint_label.setText(str(hint or ""))
+        self.hint_label.setVisible(bool(hint))
+        self._conflict_choices = self._load_choices(live)
         self._fill_libraries(live)
         self.term_input.clear()
         self.add_status.hide()
@@ -777,6 +1087,47 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             from .studio_project import load_project
             self._project = load_project(self._project_path)
         return self._project, None
+
+    # conflict choices -------------------------------------------------
+    def _choices_key(self, project):
+        identity = str(getattr(project, "project_id", "") or self._project_path)
+        return "glossary_proofread/conflict_choices/" + re.sub(r"[^0-9A-Za-z_-]", "_", identity)
+
+    def _load_choices(self, project):
+        """Per-project spelling decisions (UI state, not the project file)."""
+        from PySide6.QtCore import QSettings
+        try:
+            raw = json.loads(str(QSettings("2ByteASR", "2ByteASR").value(self._choices_key(project), "{}") or "{}"))
+        except (TypeError, ValueError):
+            return {}
+        if not isinstance(raw, dict):
+            return {}
+        return {str(key): (str(value[0]), str(value[1])) for key, value in raw.items()
+                if isinstance(value, list) and len(value) == 2}
+
+    def _save_choices(self):
+        from PySide6.QtCore import QSettings
+        live, _studio = self._live_project()
+        QSettings("2ByteASR", "2ByteASR").setValue(
+            self._choices_key(live), json.dumps({key: list(value) for key, value in self._conflict_choices.items()},
+                                                ensure_ascii=False))
+
+    def _conflict_chosen(self, key, value):
+        if value is None:
+            self._conflict_choices.pop(key, None)
+        else:
+            self._conflict_choices[key] = tuple(value)
+        self._save_choices()
+        self._refresh_library_summary()
+        self._invalidate(tr("正在按新的写法选择重新匹配…"))
+        self._run(False)
+
+    def _active_choices(self):
+        """Decisions for conflicts that still exist among the chosen libraries."""
+        rows = {row["key"]: row for row in self._conflict_rows}
+        return {key: value for key, value in self._conflict_choices.items()
+                if key in rows and any(value[1] == option["target"] and value[0] in option["library_ids"]
+                                       for option in rows[key]["options"])}
 
     # libraries --------------------------------------------------------
     def _fill_libraries(self, project, keep=None):
@@ -815,14 +1166,24 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             bind_text(self.library_summary, '词库读取失败：{reason}', reason=str(exc)[:160])
             self._fill_terms()
             return
+        live, _studio = self._live_project()
+        texts = [cue.text for cue in getattr(live, "cues", ())]
+        self._conflict_rows = spelling_conflicts(self._snapshot, texts)
+        self.conflicts.set_conflicts(self._conflict_rows, self._active_choices(), self._session_added)
+        self._refresh_library_summary()
+        self._fill_terms()
+
+    def _refresh_library_summary(self):
+        if self._snapshot is None:
+            return
         summary = self._snapshot.summary()
         if not self._selected_ids():
             bind_text(self.library_summary, '尚未选择词库；勾选后才能匹配专有名词')
-        else:
-            bind_text(self.library_summary, '已选 {count} 个词库 · 有效 {terms} 个规范词{conflicts}',
-                      count=len(self._selected_ids()), terms=summary["effective_terms"],
-                      conflicts=tr(' · {count} 处冲突已跳过', count=len(summary["conflicts"])) if summary["conflicts"] else '')
-        self._fill_terms()
+            return
+        unresolved = len(self._conflict_rows) - len(self._active_choices())
+        bind_text(self.library_summary, '已选 {count} 个词库 · 有效 {terms} 个规范词{conflicts}',
+                  count=len(self._selected_ids()), terms=summary["effective_terms"],
+                  conflicts=tr(' · {count} 项词条冲突待处理（见右侧）', count=unresolved) if unresolved else '')
 
     def _libraries_changed(self, *_args):
         # A new selection re-matches right away (local, fast).
@@ -846,9 +1207,14 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             aliases = sorted(alias for alias in terms[canonical] if alias and alias != canonical)
             if needle and needle not in canonical.casefold() and not any(needle in a.casefold() for a in aliases):
                 continue
-            item = QListWidgetItem(canonical + (f"   ← {'、'.join(aliases[:4])}" if aliases else ""))
+            fresh = canonical in getattr(self, "_session_added_labels", ())
+            item = QListWidgetItem(canonical + (f"   ← {'、'.join(aliases[:4])}" if aliases else "")
+                                   + ("   · " + tr("刚添加") if fresh else ""))
             item.setData(Qt.ItemDataRole.UserRole, canonical)
             item.setToolTip("、".join([canonical, *aliases]))
+            if fresh:
+                item.setForeground(QColor(_theme().accent_text))
+                font = item.font(); font.setBold(True); item.setFont(font)
             self.term_list.addItem(item)
             shown += 1
         bind_text(self.term_count, '{count} 个', count=len(terms))
@@ -874,29 +1240,39 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             self._show_add_status(tr("请选择或输入要加入的词库"))
             return
         category = str(self.category_combo.currentData() or "其他")
-        added, errors = 0, []
+        added, existing, errors = [], [], []
         for alias, canonical in rows:
+            label = f"{alias} → {canonical}" if alias else canonical
             try:
-                if legacy.add_learned_mapping(identity, canonical, canonical, category=category, origin="手动"):
-                    added += 1
-                if alias and legacy.add_learned_mapping(identity, alias, canonical, category=category, origin="手动"):
-                    added += 1
+                new = bool(legacy.add_learned_mapping(identity, canonical, canonical, category=category, origin="手动"))
+                if alias:
+                    new = bool(legacy.add_learned_mapping(identity, alias, canonical, category=category, origin="手动")) or new
+                (added if new else existing).append(label)
             except (OSError, ValueError, TypeError) as exc:
-                errors.append(f"{alias or canonical}：{exc}")
+                errors.append(f"{label}：{exc}")
         self._notify_library_changed()
         # The library added to becomes part of this review.
         chosen = set(self._selected_ids())
         catalog = {str(row["name"]): str(row["id"]) for row in legacy.glossary_catalog()}
-        chosen.add(identity if identity in catalog.values() else catalog.get(target, identity))
+        library_id = identity if identity in catalog.values() else catalog.get(target, identity)
+        chosen.add(library_id)
+        for alias, canonical in rows:
+            self._session_added.add((library_id, canonical))
+        self._session_added_labels = getattr(self, "_session_added_labels", set()) | {canonical for _alias, canonical in rows}
         live, _studio = self._live_project()
         self._fill_libraries(live, keep=chosen)
         self.target_combo.setCurrentIndex(max(0, self.target_combo.findText(target)))
-        message = tr("已加入 {count} 条到「{library}」", count=added, library=target) if added else tr("没有新的词条（可能已存在）")
+        # Say exactly what changed in the library (M15, user).
+        lines = []
+        if added:
+            lines.append(tr("已加入「{library}」{count} 项：{items}", library=target, count=len(added), items="、".join(added)))
+        if existing:
+            lines.append(tr("已在词库中，未重复添加：{items}", items="、".join(existing)))
         if errors:
-            message += "\n" + tr("未加入：") + "；".join(errors[:3])
+            lines.append(tr("未加入：") + "；".join(errors[:3]))
         else:
             self.term_input.clear()
-        self._show_add_status(message)
+        self._show_add_status("\n".join(lines) or tr("没有新的词条"))
         self._run(False)
 
     def _show_add_status(self, text):
@@ -955,11 +1331,15 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
         self._snapshot_digest = self._snapshot.digest
         copied = SubtitleProject.from_dict(copy.deepcopy(live.to_dict()))
         settings = copy.deepcopy(getattr(legacy, "RUNTIME_SETTINGS", {}) or {})
-        worker = _ReviewThread(copied, [cue.id for cue in live.cues], self._snapshot, settings, bool(use_ai), self)
+        # The user's per-project spelling choices decide the ties this run;
+        # the stored glossaries (and the staleness digest) stay as read.
+        self._review_choices = self._active_choices()
+        review_snapshot = prefer_spellings(self._snapshot, self._review_choices)
+        worker = _ReviewThread(copied, [cue.id for cue in live.cues], review_snapshot, settings, bool(use_ai), self)
         self._worker = worker
         self._set_busy(True)
         self._set_status(tr("正在请求 AI 校对建议…") if use_ai else tr("正在按词库匹配…"))
-        snapshot = self._snapshot
+        snapshot = review_snapshot
 
         def ready(result):
             if generation != self._generation:
@@ -1007,23 +1387,31 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             parts = [part for part in (("…" + before[-14:]) if before else "", (after[:14] + "…") if after else "") if part]
             return tr("上下文：") + " ｜ ".join(parts) if parts else ""
 
-        source_tags = {"local_confirmed": ("词库确认", "success"), "ai_accepted": ("AI 建议", "info")}
+        from .studio_cue_table import _speaker_color, _speaker_name
+
+        def speaker(cue):
+            # The display name of the cue's stable identity, as Studio and
+            # the result preview show it — never the raw identity key.
+            return (_speaker_name(project, cue.speaker_id), _speaker_color(project, cue.speaker_id).name())
+
+        # Where a suggestion came from; never a claim that it is correct.
+        sources = {"local_confirmed": ("词库匹配", "按所选词库里已确认的写法做的文字匹配，没有核对原音；请试听后决定"),
+                   "ai_accepted": ("AI 建议", "校对模型结合词库给出的建议，通过了安全检查，但没有核对原音；请试听后决定")}
         for hit in result.hits:
             cue = by_id.get(hit.cue_id)
             if cue is None:
                 continue
             start, end = hit.span
             after = cue.text[:start] + hit.replacement + cue.text[end:]
-            tag = source_tags.get(hit.source, ("建议", "info"))
-            if not hit.default_selected:
-                tag = ("需确认", "warning")
+            source, tip = sources.get(hit.source, ("词库建议", "由词库规则生成的建议，没有核对原音"))
             entries.append(dict(
                 kind="hit", hit=hit, cue_id=cue.id, start_ms=cue.start_ms, end_ms=cue.end_ms,
-                time=_time_label(cue.start_ms), meta=f"#{order.get(cue.id, 0) + 1} · {cue.speaker_id}",
+                time=_time_label(cue.start_ms), number=f"#{order.get(cue.id, 0) + 1}", speaker=speaker(cue),
                 before=cue.text, after=after, span=(start, end), new_span=(start, start + len(hit.replacement)),
                 info=tr("命中：{term_from} → {term_to} · {reason}", term_from=hit.original or "∅",
                         term_to=hit.replacement or "∅", reason=tr(hit.reason) if hit.reason else ""),
-                context=context(cue.id), tag=(tr(tag[0]), tag[1]), checked=bool(hit.default_selected)))
+                context=context(cue.id), source=tr(source), source_tip=tr(tip),
+                checked=bool(hit.default_selected)))
         for row in (result.receipt or {}).get("pending_rows", ()):
             if row.get("state") != "missing_alias_or_candidate":
                 continue
@@ -1034,11 +1422,13 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             options = row.get("canonical_options") or []
             entries.append(dict(
                 kind="pending", row=row, cue_id=cue.id, start_ms=cue.start_ms, end_ms=cue.end_ms,
-                time=_time_label(cue.start_ms), meta=f"#{order.get(cue.id, 0) + 1} · {cue.speaker_id}",
+                time=_time_label(cue.start_ms), number=f"#{order.get(cue.id, 0) + 1}", speaker=speaker(cue),
                 before=cue.text, after=(tr("候选：") + "、".join(options)) if options else tr("词库里没有对应的已确认写法"),
                 span=(int(start), int(end)), new_span=(0, 0),
                 info=tr("疑似专有名词：{surface} · {reason}", surface=row.get("surface", ""), reason=tr(str(row.get("reason") or ""))),
-                context=context(cue.id), tag=(tr("需要确认关联"), "warning"), checked=False))
+                context=context(cue.id), source=tr("疑似专有名词"),
+                source_tip=tr("校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议"),
+                checked=False))
         entries.sort(key=lambda entry: (entry["start_ms"], entry["span"][0]))
         self._entries = entries
         if entries:
@@ -1109,6 +1499,7 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             return
         live, _studio = self._live_project()
         media = str(getattr(getattr(live, "media", None), "path", "") or "")
+        entry["listened"] = True
         self._player.play(str(index), media, entry["start_ms"], entry["end_ms"])
 
     def _playing_changed(self, key):
@@ -1149,8 +1540,13 @@ QPushButton#proofreadPrimary:disabled, QPushButton#proofreadAccent:disabled, QPu
             self._set_status(tr("词库读取失败：{reason}", reason=str(exc)[:160]))
             return
         page = studio if studio is not None else _StandalonePage(project)
+        receipt = self._receipt
+        if receipt is not None and self._review_choices:
+            receipt = {**receipt, "spelling_choices": [
+                {"key": key, "library_id": identity, "target": target, "scope": "project_proofreading"}
+                for key, (identity, target) in sorted(self._review_choices.items())]}
         total, cue_count = apply_occurrences(page, hits, title=tr("AI 词库校对"), binding=self._binding,
-                                             glossary_ids=self._library_ids, review_receipt=self._receipt)
+                                             glossary_ids=self._library_ids, review_receipt=receipt)
         if not total:
             self._set_status(tr("没有写入任何修改"))
             return

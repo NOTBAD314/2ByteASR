@@ -97,18 +97,70 @@ class CompletionTitle(QLabel):
     """
 
     TONES = ('success', 'warning', 'danger', 'muted')
+    # The qualifier can lead to its remedy (2026-10-09, M15, user: an
+    # unfinished AI check opens AI proofreading from the pill itself).
+    qualifier_clicked = Signal()
 
     def __init__(self, text='', parent=None):
         super().__init__(text, parent)
         self._tone = 'warning'
+        self._action = ''
+        self._action_tip = ''
+        self._hover = False
         self.setObjectName('resultTitle')
         self.setTextFormat(Qt.TextFormat.PlainText)
         self.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.setMinimumWidth(0)
+        self.setMouseTracking(True)
 
     def set_tone(self, tone):
         self._tone = tone if tone in self.TONES else 'warning'
         self.update()
+
+    def set_qualifier_action(self, action='', tooltip=''):
+        """``action`` (e.g. 'AI 校对 ›') makes the pill a button."""
+        self._action, self._action_tip = str(action or ''), str(tooltip or '')
+        self._hover = False
+        self.setToolTip('')
+        self.updateGeometry()
+        self.update()
+
+    def qualifier_action(self):
+        return self._action
+
+    def pill_rect(self):
+        return self._geometry(self.width())[1]
+
+    def _pill_text(self):
+        _head, tail = self.parts()
+        action = getattr(self, '_action', '')
+        return tail + ('   ' + action if action and tail else '')
+
+    def mouseMoveEvent(self, event):
+        pill = self.pill_rect()
+        hover = bool(self._action and pill is not None and pill.contains(event.position()))
+        if hover != self._hover:
+            self._hover = hover
+            self.setCursor(Qt.CursorShape.PointingHandCursor if hover else Qt.CursorShape.ArrowCursor)
+            self.setToolTip(self._action_tip if hover else '')
+            self.update()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        if self._hover:
+            self._hover = False
+            self.setCursor(Qt.CursorShape.ArrowCursor)
+            self.update()
+        super().leaveEvent(event)
+
+    def mousePressEvent(self, event):
+        pill = self.pill_rect()
+        if (self._action and event.button() == Qt.MouseButton.LeftButton
+                and pill is not None and pill.contains(event.position())):
+            self.qualifier_clicked.emit()
+            event.accept()
+            return
+        super().mousePressEvent(event)
 
     def parts(self):
         head, _, tail = self.text().partition(' · ')
@@ -132,7 +184,7 @@ class CompletionTitle(QLabel):
         if not tail:
             return head_rect, None
         # +6px slack: metrics at fractional DPR can round wider at paint time.
-        pill_width = pill_metrics.horizontalAdvance(tail) + 28
+        pill_width = pill_metrics.horizontalAdvance(self._pill_text()) + 28
         pill_height = pill_metrics.height() + 8
         if head_width + 14 + pill_width <= width:
             pill = QRectF(head_width + 14, (head_metrics.height() - pill_height) / 2 + 1, pill_width, pill_height)
@@ -149,12 +201,17 @@ class CompletionTitle(QLabel):
 
     def sizeHint(self):
         head, tail = self.parts()
+        # Exactly the one-line width _geometry needs (head + gap + pill):
+        # a narrower hint made layouts reserve a second, empty line (M15).
         width = QFontMetrics(self.head_font()).horizontalAdvance(head) + (
-            QFontMetrics(self.pill_font()).horizontalAdvance(tail) + 36 if tail else 0)
+            14 + QFontMetrics(self.pill_font()).horizontalAdvance(self._pill_text()) + 28 if tail else 0)
         return QSize(width, self.heightForWidth(width))
 
     def minimumSizeHint(self):
-        return QSize(0, self.heightForWidth(max(1, self.width())))
+        # One line; a narrow width asks for the second line through
+        # heightForWidth. Measuring the current (possibly stale, narrow)
+        # width here kept a two-line minimum on wide pages (M15).
+        return QSize(0, self.heightForWidth(1 << 15))
 
     def paintEvent(self, event):
         t = theme_definition(theme_key())
@@ -169,15 +226,35 @@ class CompletionTitle(QLabel):
         if pill is not None:
             color = {'success': t.success, 'warning': t.warning, 'danger': t.danger}.get(self._tone, t.text_secondary)
             fill = {'success': t.success_soft, 'warning': t.warning_soft, 'danger': t.danger_soft}.get(self._tone, t.surface_elevated)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.setBrush(QColor(fill))
-            painter.drawRoundedRect(pill, pill.height() / 2, pill.height() / 2)
+            if self._action:
+                # A button, not a label: outlined, brighter on hover.
+                painter.setPen(QPen(QColor(blend_hex(fill, color, 0.75 if self._hover else 0.45)), 1))
+                painter.setBrush(QColor(blend_hex(fill, color, 0.18) if self._hover else fill))
+            else:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(QColor(fill))
+            painter.drawRoundedRect(pill.adjusted(0.5, 0.5, -0.5, -0.5), pill.height() / 2, pill.height() / 2)
             painter.setFont(self.pill_font())
             painter.setPen(QColor(color))
             metrics = QFontMetrics(self.pill_font())
             room = int(pill.width()) - 22
-            text = tail if metrics.horizontalAdvance(tail) <= room + 4 else metrics.elidedText(tail, Qt.TextElideMode.ElideRight, room)
-            painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
+            if self._action:
+                action_font = QFont(self.pill_font())
+                action_font.setWeight(QFont.Weight.Bold)
+                action_font.setUnderline(self._hover)
+                action_width = QFontMetrics(action_font).horizontalAdvance(self._action)
+                tail_room = max(0, room - action_width - 12)
+                shown = tail if metrics.horizontalAdvance(tail) <= tail_room + 4 else metrics.elidedText(tail, Qt.TextElideMode.ElideRight, tail_room)
+                x = pill.left() + 14
+                painter.drawText(QRectF(x, pill.top(), tail_room + 4, pill.height()),
+                                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, shown)
+                painter.setFont(action_font)
+                painter.setPen(QColor(t.accent_text if hasattr(t, 'accent_text') else t.accent))
+                painter.drawText(QRectF(pill.right() - 14 - action_width, pill.top(), action_width + 2, pill.height()),
+                                 Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter, self._action)
+            else:
+                text = tail if metrics.horizontalAdvance(tail) <= room + 4 else metrics.elidedText(tail, Qt.TextElideMode.ElideRight, room)
+                painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, text)
         painter.end()
 
 
