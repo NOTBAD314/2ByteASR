@@ -3869,6 +3869,11 @@ class MainWindow(QWidget):
         pass
 
     def retranslate_ui(self):
+        # refresh_application() calls this from inside _apply_ui_language(),
+        # which has just done the same pass; repeating it walked the whole
+        # window tree and refreshed every page a second time.
+        if getattr(self, "_applying_ui_language", False):
+            return
         self._apply_ui_language(refresh_all=False)
 
     def _apply_ui_language(self, *, refresh_all=True):
@@ -3933,7 +3938,11 @@ class MainWindow(QWidget):
             self._refresh_studio_entry_card()
         from .i18n_widgets import refresh_application
         if refresh_all:
-            refresh_application(code)
+            self._applying_ui_language = True
+            try:
+                refresh_application(code)
+            finally:
+                self._applying_ui_language = False
         if hasattr(self, "language_combo"):
             self._refresh_header_density()
 

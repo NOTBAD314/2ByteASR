@@ -64,6 +64,21 @@ from .i18n import bind_text, tr
 WAVEFORM_FLOOR_DB = 48.0
 
 
+_RESOLVED_SOURCES: dict[str, str] = {}
+
+
+def _resolved_source(path: str) -> str:
+    """Path.resolve() opens every component on Windows; the timeline asked
+    for the same few media paths three times per paint (every playback frame)."""
+    resolved = _RESOLVED_SOURCES.get(path)
+    if resolved is None:
+        resolved = str(Path(path).resolve())
+        if len(_RESOLVED_SOURCES) > 256:
+            _RESOLVED_SOURCES.clear()
+        _RESOLVED_SOURCES[path] = resolved
+    return resolved
+
+
 def waveform_db_heights(values, floor_db: float = WAVEFORM_FLOOR_DB):
     """Map bucket min/max amplitudes to display heights in [0, 1].
 
@@ -1240,20 +1255,21 @@ class WaveformTimeline(QWidget):
         if not self.project:
             return None
         try:
-            source = str(Path(source_path).resolve())
+            source = _resolved_source(str(source_path))
+            asset = next(
+                (
+                    item for item in self.project.media_pool
+                    if _resolved_source(str(item.canonical_source)) == source
+                ),
+                None,
+            )
+            cache = self.waveform_caches.get(asset.asset_id) if asset is not None else None
+            cache_source = _resolved_source(str(cache.metadata.source_path)) if cache is not None else ""
         except (OSError, ValueError):
             return None
-        asset = next(
-            (
-                item for item in self.project.media_pool
-                if str(Path(item.canonical_source).resolve()) == source
-            ),
-            None,
-        )
-        cache = self.waveform_caches.get(asset.asset_id) if asset is not None else None
         # A relink retains the asset ID, but its old waveform belongs to a
         # different source. Never let the queue mistake that cache for ready.
-        if cache is not None and str(Path(cache.metadata.source_path).resolve()) != source:
+        if cache is not None and cache_source != source:
             self.waveform_caches.pop(asset.asset_id, None)
             self.waveform_clip_keys.clear()
             return None

@@ -26,11 +26,21 @@ SETTINGS_APP = "2ByteASR"
 _volatile_theme_keys: dict[str, str] = {}
 
 
+_PARENT_CHANGE = QEvent.Type.ParentChange
+_SHOW = QEvent.Type.Show
+
+
 class _ThemeRootFilter(QObject):
     """Theme new independent windows before their first paint."""
 
     def eventFilter(self, widget, event):
-        if event.type() == QEvent.Type.ParentChange and isinstance(widget, QWidget):
+        # Installed on the application: every event passes through here. Read
+        # the type once (PySide builds an enum object per call) and leave
+        # immediately for the many events this filter does not handle.
+        event_type = event.type()
+        if event_type != _PARENT_CHANGE and event_type != _SHOW:
+            return False
+        if event_type == _PARENT_CHANGE and isinstance(widget, QWidget):
             if widget.parentWidget() is not None and not widget.isWindow():
                 previous = getattr(widget, "_theme_root_sheet", None)
                 if previous is not None:
@@ -41,7 +51,7 @@ class _ThemeRootFilter(QObject):
                         widget.setStyleSheet(getattr(widget, "_theme_root_local_sheet", ""))
                     del widget._theme_root_sheet
                     widget._theme_root_local_sheet = ""
-        if event.type() == QEvent.Type.Show and isinstance(widget, QWidget):
+        if event_type == _SHOW and isinstance(widget, QWidget):
             if getattr(widget, "_secondary_theme_surface", False):
                 from .studio_theme import refresh_secondary_surface_theme
                 refresh_secondary_surface_theme(widget)
@@ -59,7 +69,7 @@ class _ThemeRootFilter(QObject):
         # Polishing them with the entire application sheet, then stripping it
         # on ParentChange, cost hundreds of redundant native style passes.
         # Show still precedes first paint, when window ownership is settled.
-        if event.type() == QEvent.Type.Show and isinstance(widget, QWidget):
+        if event_type == _SHOW and isinstance(widget, QWidget):
             if widget.parentWidget() is None and widget.objectName() != "subtitleStudio":
                 self.apply_root(widget)
         return False

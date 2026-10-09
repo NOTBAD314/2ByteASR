@@ -288,17 +288,22 @@ class SubtitleStudioPage(
         if previous is not None:
             previous.unsubscribe(self._consume_state_delta)
         self.session.project = value
+        # These QObjects are children of this page. close() alone kept one of
+        # each alive per project switch, still holding the previous project.
         scene = getattr(self, '_caption_scene', None)
         if scene is not None:
             scene.close()
+            scene.deleteLater()
             self._caption_scene = None
         cache = getattr(self, '_caption_playback_cache', None)
         if cache is not None:
             cache.close()
+            cache.deleteLater()
             self._caption_playback_cache = None
         pixels = getattr(self, '_caption_pixel_cache', None)
         if pixels is not None:
             pixels.close()
+            pixels.deleteLater()
             self._caption_pixel_cache = None
         self.session.active_cue_id = ""
         self.session.active_cue_ids = frozenset()

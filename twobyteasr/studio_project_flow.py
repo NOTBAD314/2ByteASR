@@ -90,13 +90,17 @@ class StudioProjectFlowMixin:
         self._autosave_generation += 1
         # Closing a project revokes all pixel producers, including the ones
         # that bypass QWidget visibility and the GUI overlay registry.
+        # Both are children of this page: close() alone left one of each per
+        # opened project alive, each still holding that project (~10 MB).
         scene = getattr(self, "_caption_scene", None)
         if scene is not None:
             scene.close()
+            scene.deleteLater()
             self._caption_scene = None
         cache = getattr(self, "_caption_playback_cache", None)
         if cache is not None:
             cache.close()
+            cache.deleteLater()
             self._caption_playback_cache = None
         self._revoke_advanced_preview(reason="project_close")
         actor = getattr(self, "_ass_actor", None)
@@ -160,6 +164,9 @@ class StudioProjectFlowMixin:
             except RuntimeError:
                 pass
         self._preview_path = None
+        # Preview path caches are keyed by project identity; do not keep the
+        # closed project alive while the hub is showing.
+        self._preview_path_project = None
         self.project = None
         # Unload can emit synchronous callbacks while the old project is still
         # assigned. Fence LIVE jobs after those callbacks too.

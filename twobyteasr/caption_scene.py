@@ -401,7 +401,8 @@ class CaptionScene(QObject):
                     # A transient raster/upload failure gets one retry, then
                     # yields native ownership for this revision instead of
                     # leaving a dead worker holding a permanently blank layer.
-                    self.ready.emit(token, None, dict(error=f'{type(exc).__name__}: {exc}'))
+                    try: self.ready.emit(token, None, dict(error=f'{type(exc).__name__}: {exc}'))
+                    except RuntimeError: return
                     continue
                 trace = dict(expected_cue_ids=[key for key, _ in cues], cue_pixels=rows,
                              sample_ms=float(milliseconds), duration_ms=(time.perf_counter()-started)*1000)
@@ -487,4 +488,8 @@ class CaptionScene(QObject):
             self.pending = None
             self.warm_pending.clear();self.frames.clear()
             self.published = None
+            # Every guard checks `closed` first; dropping the project lets a
+            # closed scene stop pinning the whole previous project in memory.
+            self.project = None
+            self.last_request = None
             self.wake.set()

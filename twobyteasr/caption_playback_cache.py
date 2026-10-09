@@ -126,7 +126,9 @@ class PlaybackCaptionCache(QObject):
                 if current != key:
                     project = materialize_caption_project(revision)
                     current = key
-                    self._materialized, self._materialized_key = project, key
+                    with self._lock:
+                        if not self._closed:
+                            self._materialized, self._materialized_key = project, key
                 from .visual_snapshot import build_visual_cue_snapshot
                 for cue_id in ids:
                     with self._lock:
@@ -186,4 +188,7 @@ class PlaybackCaptionCache(QObject):
             self._pending=None
             self._frames.clear()
             self._failures.clear()
+            # The materialized copy is a whole project; release it with the session.
+            self._materialized=None
+            self._materialized_key=None
             self._wake.set()

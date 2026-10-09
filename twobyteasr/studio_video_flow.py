@@ -1283,6 +1283,7 @@ class StudioVideoFlowMixin:
             self._preview_resolved_paths = {}
             self._preview_indexed_paths = {}
             self._preview_source_kinds = {}
+            self._preview_playback_memo = {}
         cache = getattr(self, "_preview_resolved_paths", None)
         if cache is None:
             cache = self._preview_resolved_paths = {}
@@ -1295,9 +1296,23 @@ class StudioVideoFlowMixin:
         resolved = cache[key]
         if not resolved.lower().endswith(".flv"):
             return resolved
+        from time import monotonic
         from .indexed_media import GLOBAL_INDEXED_MEDIA
-        playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(resolved)
-        indexed = str(playback) if playback is not None else GLOBAL_INDEXED_MEDIA.resolve(resolved)
+        # playback_source() stats the source, proxy and markers (~10 calls)
+        # and this runs several times per playback frame. Re-check each
+        # source at most every 250 ms: a finished proxy is still adopted at
+        # the next transport boundary, and polling keeps the build chain going.
+        memo = getattr(self, "_preview_playback_memo", None)
+        if memo is None:
+            memo = self._preview_playback_memo = {}
+        now = monotonic()
+        remembered = memo.get(resolved)
+        if remembered is not None and remembered[0] > now:
+            playback, kind, indexed = remembered[1:]
+        else:
+            playback, kind = GLOBAL_INDEXED_MEDIA.playback_source(resolved)
+            indexed = str(playback) if playback is not None else GLOBAL_INDEXED_MEDIA.resolve(resolved)
+            memo[resolved] = (now + 0.25, playback, kind, indexed)
         if kind == "original":
             indexed = resolved
         active = getattr(self, "_preview_indexed_paths", None)

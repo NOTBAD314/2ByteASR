@@ -137,10 +137,13 @@ class CaptionPixelCache(QObject):
                     self.metrics.append(dict(cue_id=snapshot.cue_id,started=started,finished=value.finished,
                                              route='html' if web else 'static',bytes=image.sizeInBytes(),raw_geometry=geometry))
                     self.metrics=self.metrics[-128:]
-                    self.ready.emit(key)
+                    # A closed cache is deleted with its project session.
+                    try:self.ready.emit(key)
+                    except RuntimeError:return
                 except Exception as exc:
                     loaded=None
-                    self.failed.emit(key,f'{type(exc).__name__}: {exc}')
+                    try:self.failed.emit(key,f'{type(exc).__name__}: {exc}')
+                    except RuntimeError:return
                 finally:
                     with self._lock:self._inflight=None
         finally:
