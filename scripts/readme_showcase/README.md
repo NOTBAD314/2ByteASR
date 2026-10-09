@@ -51,6 +51,23 @@ npx hyperframes@0.8.143 render . -q high -o renders\video.mp4
 ffmpeg -ss 10 -t 9 -i renders\video.mp4 -vf "fps=25,scale=1100:-1:flags=lanczos" -c:v libwebp_anim -q:v 82 -compression_level 6 -loop 0 razor.webp
 ```
 
+### 英文、日文版
+
+同一个 `index.html` 带三套文字，由 `<html lang>` 选择：中文是页面里写好的内容，英日两套在脚本的 `I18N` 表里，界面用语按软件英日界面（Undo、Add to edit、元に戻す、クリップへ追加等），示例字幕也译成对应语言（英文按词标时间和切分，日文按字）。直播弹幕保持中文原文，因为弹幕分析目前按中文弹幕调校。日文界面文字用 Windows 自带的游ゴシック（`local("Yu Gothic Medium")`／`Bold`，日文字形），中文内容仍用思源黑体。
+
+```powershell
+.\.venv-main\Scripts\python.exe -X utf8 scripts\readme_showcase\build_anim_variant.py tmp\readme-anim en tmp\readme-anim-en
+.\.venv-main\Scripts\python.exe -X utf8 scripts\readme_showcase\build_anim_variant.py tmp\readme-anim ja tmp\readme-anim-ja
+```
+
+分别在两个目录里 `check`、`render`，再按同样的时间切片，文件名加 `-en`／`-ja`（`roles-en.webp` 等）。
+
+换好 `main` 工作树里的图片后，用下面的命令重写 `docs/assets/readme/manifest.json`：
+
+```powershell
+.\.venv-main\Scripts\python.exe -X utf8 scripts\readme_showcase\build_manifest.py <main 工作树> 2026-10-09
+```
+
 ## 取景时避开的已知问题
 
 时间轴放大后视频轨压住字幕轨、剃刀预览卡与选中字幕重叠、样式预览播放一次动效后变空白——都记在 [已知问题](../../docs/KNOWN_ISSUES.md) 2026-10-09 一节。所以剃刀场景把时间轴分栏拉到 56%，主图在应用动效之前拍。

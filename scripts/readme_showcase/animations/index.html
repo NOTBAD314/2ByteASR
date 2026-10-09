@@ -16,6 +16,75 @@
         src: url("assets/fonts/SourceHanSansSC-Heavy.otf") format("opentype");
         font-weight: 900;
       }
+      /* Japanese UI text uses Japanese glyph forms; Chinese subtitle content keeps HanSans */
+      @font-face {
+        font-family: "YuGo";
+        src: local("Yu Gothic Medium"), local("YuGothic-Medium");
+        font-weight: 500;
+      }
+      @font-face {
+        font-family: "YuGo";
+        src: local("Yu Gothic Bold"), local("YuGothic-Bold");
+        font-weight: 900;
+      }
+      html[lang="ja"] #root {
+        font-family: "YuGo", "HanSans", sans-serif;
+        font-feature-settings: "palt" 1;
+        line-height: 1.32;
+      }
+      html[lang="ja"] .zh,
+      html[lang="ja"] .dm {
+        font-family: "HanSans", sans-serif;
+      }
+      /* en / ja subtitles: word-sized labels centred on their timing slot */
+      html[lang="en"] .cue .cc,
+      html[lang="ja"] .cue .cc {
+        width: auto;
+        margin-left: 0;
+        white-space: nowrap;
+        transform: translateX(-50%);
+      }
+      html[lang="en"] .cue .cc {
+        font-size: 30px;
+      }
+      html[lang="ja"] .cue .cc {
+        font-size: 34px;
+      }
+      html[lang="en"] .l4-t,
+      html[lang="ja"] .l4-t {
+        white-space: nowrap;
+      }
+      /* en / ja replacement: the old word narrows while the new one widens, so the line never has a gap */
+      html[lang="en"] .sw,
+      html[lang="ja"] .sw {
+        display: inline-flex;
+      }
+      html[lang="en"] .sw .old,
+      html[lang="en"] .sw .new,
+      html[lang="ja"] .sw .old,
+      html[lang="ja"] .sw .new {
+        position: relative;
+        display: inline-block;
+        overflow: hidden;
+      }
+      html[lang="en"] .sw .new,
+      html[lang="ja"] .sw .new {
+        max-width: 0;
+      }
+      /* en / ja review line: old and new versions stacked, crossfaded on adopt */
+      .cur3-t .v {
+        display: block;
+      }
+      .cur3-t .v2 {
+        position: absolute;
+        left: 0;
+        top: 0;
+        opacity: 0;
+      }
+      .cur3-t .w {
+        position: relative;
+        display: inline-block;
+      }
       :root {
         --bg: #17121e;
         --s1: #211a28;
@@ -820,6 +889,7 @@
       .sw .strike {
         position: absolute;
         left: 0;
+        right: 0;
         top: 24px;
         height: 3px;
         background: var(--warn);
@@ -1302,13 +1372,211 @@
           };
         }
 
+        // ---------- interface language ----------
+        // <html lang> picks the text set. The Chinese markup above is the zh version;
+        // en / ja replace interface text only. Transcribed subtitles, terms and
+        // danmaku stay Chinese because that is what the app recognises.
+        var DOT_B = '<i class="rc-dot" style="background: var(--spb)"></i>';
+        var DOT = '<i class="rc-dot"></i>';
+        var I18N = {
+          en: {
+            _before: "Before",
+            _after: "After",
+            _words: true,
+            _s1: ["Let's follow the river first", "Got it, you go ahead", "I see it. I'll hold it"],
+            _s2: [["Got", "it,", "you", "go", "ahead"], ["I'll", "catch", "up"], [2, 3, 4, 5]],
+            "#s1-eb": "01 · Recognize",
+            "#s1-ti": "One set of subtitles, three roles",
+            "#s1-c1": "<b>① MOSS</b> writes the text and separates speakers A and B",
+            "#s1-c2": "<b>② FireRedASR2-AED</b> gives every word a start and end time",
+            "#s1-c3": "<b>③ Qwen3-ASR</b> listens again and checks every word",
+            "#s1-c4": "Finally, each line goes onto <b>its speaker's own track</b>",
+            "#s1-r1 .rc-k": DOT + "Primary transcription",
+            "#s1-r1 .rc-d": "Writes text, labels speakers",
+            "#s1-r2 .rc-k": DOT + "Subtitle timeline",
+            "#s1-r2 .rc-d": "Times every word",
+            "#s1-r3 .rc-k": DOT + "Text review",
+            "#s1-r3 .rc-d": "Listens again to check",
+            "#s1-work .wave-label": "Stream recording · 2 speakers",
+            "#s1 .ok": "✓ Match",
+            "#s1-b1": "Let's…",
+            "#s1-b2": "Got it…",
+            "#s1-b3": "I see…",
+            "#s2-eb": "02 · Refine",
+            "#s2-ti": "The razor cuts between words",
+            "#s2-c1": "Every word has its own <b>start and end time</b>",
+            "#s2-c2": "Drag the razor and it only stops <b>between words</b>",
+            "#s2-c3": "Release to cut; <b>the timing follows the text</b>",
+            "#s2-c4": "Cut in the wrong place? <b>Undo with one key</b>",
+            "#s2 .lane2-h": DOT_B + "B Rabbit",
+            "#s2-prev .pv-t": "✂ Split by word timing, cut point kept",
+            "#s2-undo-k": "↶ Undo&emsp;Ctrl + Z",
+            "#s2-undo .undo-d": "Undo merges, splits and moves",
+            "#s3-eb": "03 · Proofread",
+            "#s3-ti": "Compare alternatives, then apply one",
+            "#s3-c1": "Three models listen separately; <b>words written differently</b> are flagged",
+            "#s3-c2": 'MOSS and FireRed wrote "him"; Qwen3-ASR wrote <b>"it"</b>',
+            "#s3-cur .cur3-t":
+              '<span class="v" id="s3-old">I\'ll hold <span class="w">him<i class="mark" id="s3-mark"></i></span>, you flank</span>' +
+              '<span class="v v2" id="s3-new">I\'ll hold <span class="w">it<i class="mark" id="s3-mark2" style="background: #69cf9b; opacity: 1"></i></span>, you flank</span>',
+            "#s3-m1 .mc-t, #s3-m2 .mc-t": 'I\'ll hold <span class="diff"><i></i><em>him</em></span>, you flank',
+            "#s3-m3 .mc-t": 'I\'ll hold <span class="diff"><i></i><em>it</em></span>, you flank',
+            "#s3-c3": "Click to apply: <b>the subtitle updates</b> and moves to the next line",
+            "#s3-cur .cur3-l": "Current Subtitle · A River Explorer · 00:17.6",
+            "#s3-warn": "⚠ The models disagree",
+            "#s3-done": "✓ Applied Qwen3-ASR",
+            "#s3-m1 .chip": "Current · MOSS",
+            "#s3-tag": "✓ Applied",
+            "#s4-eb": "04 · Glossary",
+            "#s4-ti": "Game glossaries: organize once, use again",
+            "#s4-c1": "Character names, terms and <b>common misrecognitions</b>, organized by game",
+            "#s4-c2": "Check against the glossary to find <b>misspelled names</b> in the subtitles",
+            "#s4-c3": "Confirm to write them back; <b>it works for your next recording too</b>",
+            "#s4-lib .lib-h": "My glossaries<span>By game</span>",
+            "#s4-lib .games": '<span class="chip on">Arknights</span><span class="chip">VALORANT</span><span class="chip">Zenless Zone Zero</span>',
+            "#s4-t1 .term-a": "Amiya<small>← Amia, Amiyah</small>",
+            "#s4-t2 .term-a": "Originium Arts<small>← Original Arts</small>",
+            "#s4-t3 .term-a": "Exusiai<small>← Exusia</small>",
+            "#s4-l1 .l4-t": 'Wait for&nbsp;<span class="sw" data-room="110"><span class="old">Amia<i class="strike"></i></span><span class="new">Amiya</span></span>&nbsp;to use her skill',
+            "#s4-l2 .l4-t": 'These&nbsp;<span class="sw" data-room="260"><span class="old">Original Arts<i class="strike"></i></span><span class="new">Originium Arts</span></span>&nbsp;are so strong',
+            "#s4-l3 .l4-t": "Exusiai's DPS is maxed out",
+            "#s4-t1 .term-b": 'Character · Built-in reference · <span class="ok2">Confirmed</span>',
+            "#s4-t2 .term-b": 'Term · Built-in reference · <span class="ok2">Confirmed</span>',
+            "#s4-t3 .term-b": 'Character · Added by you · <span class="ok2">Confirmed</span>',
+            "#s4-subs .subs4-h": "This batch of subtitles",
+            "#s4-l1 .l4-r, #s4-l2 .l4-r": "✓ Corrected",
+            "#s4-l3 .l4-r": "✓ No change needed",
+            "#s5-eb": "05 · Create",
+            "#s5-ti": "Find the stream moments worth cutting",
+            "#s5-c1": "Import stream <b>chat XML</b> and analyze it with the subtitles",
+            "#s5-c2": "Find highlight moments, <b>each with a reason and a time range</b>",
+            "#s5-c3": "<b>Add to edit</b>, and the range is selected on the timeline",
+            "#s5-heat .heat-l": "Chat activity · 2-hour recording",
+            "#s5-p1 .pk-lab span": "Comeback",
+            "#s5-p2 .pk-lab span": "Funny fail",
+            "#s5-p3 .pk-lab span": "Chat burst",
+            "#s5-k1 .cd-t": "Clutch comeback at low HP",
+            "#s5-k1 .cd-time": "0:42:10 – 0:42:48 · 38 s",
+            "#s5-k1 .cd-why": "Chat ~5× the usual · viewers amazed",
+            "#s5-k2 .cd-t": "Funny fail, chat in stitches",
+            "#s5-k2 .cd-time": "1:05:30 – 1:06:02 · 32 s",
+            "#s5-k2 .cd-why": "Viewers laughing: lots of funny chat",
+            "#s5-k3 .cd-t": "Chat spike on a single line",
+            "#s5-k3 .cd-time": "1:38:00 – 1:38:40 · 40 s",
+            "#s5-k3 .cd-why": "One line sparks a wave of replies",
+            ".cd-btn .b0": "+ Add to edit",
+            "#s5-btn .b1": "✓ Added to edit",
+          },
+          ja: {
+            _before: "前半",
+            _after: "後半",
+            _s1: ["まず川沿いに進もう", "取ったよ、先に行って", "見えた、それを押さえる"],
+            _s2: [Array.from("取ったよ、先に行って"), Array.from("後ろからついていく"), [4, 7, 9, 10]],
+            "#s1-eb": "01 · 認識",
+            "#s1-ti": "ひとつの字幕を、3つの役割で",
+            "#s1-c1": "<b>① MOSS</b> が文字を書き起こし、話者 A・B を分ける",
+            "#s1-c2": "<b>② FireRedASR2-AED</b> が1文字ずつ開始・終了の時刻を付ける",
+            "#s1-c3": "<b>③ Qwen3-ASR</b> がもう一度聞き、表記を1文字ずつ照合",
+            "#s1-c4": "最後に、<b>話者ごと</b>の字幕トラックへ",
+            "#s1-r1 .rc-k": DOT + "メイン転写",
+            "#s1-r1 .rc-d": "文字起こしと話者の区別",
+            "#s1-r2 .rc-k": DOT + "字幕タイムライン",
+            "#s1-r2 .rc-d": "1文字ずつ時刻を付ける",
+            "#s1-r3 .rc-k": DOT + "テキストレビュー",
+            "#s1-r3 .rc-d": "聞き直して表記を照合",
+            "#s1-work .wave-label": "配信録画 · 2人の会話",
+            "#s1 .ok": "✓ 一致",
+            "#s1-b1": "まず川…",
+            "#s1-b2": "取った…",
+            "#s1-b3": "見えた…",
+            "#s2-eb": "02 · 仕上げ",
+            "#s2-ti": "文字と文字の間で切る",
+            "#s2-c1": "1文字ずつ<b>開始と終了の時刻</b>があります",
+            "#s2-c2": "分割ツールをドラッグすると、<b>文字と文字の間</b>にだけ止まる",
+            "#s2-c3": "離すと分割。<b>時刻は文字に付いてくる</b>",
+            "#s2-c4": "切り間違えても、<b>すぐ元に戻せる</b>",
+            "#s2 .lane2-h": DOT_B + "B 白うさぎ",
+            "#s2-prev .pv-t": "✂ 単語の時刻で分割、切断位置を保持",
+            "#s2-undo-k": "↶ 元に戻す　Ctrl + Z",
+            "#s2-undo .undo-d": "結合・分割・移動も元に戻せます",
+            "#s3-eb": "03 · 校正",
+            "#s3-ti": "同じ発話の候補を比べて採用",
+            "#s3-c1": "3つのモデルがそれぞれ聞き取り、<b>表記の違う箇所</b>を示す",
+            "#s3-c2": "MOSS と FireRed は「彼」、Qwen3-ASR は<b>「それ」</b>と書き起こした",
+            "#s3-cur .cur3-t":
+              '<span class="v" id="s3-old"><span class="w">彼<i class="mark" id="s3-mark"></i></span>を押さえる、横から打って</span>' +
+              '<span class="v v2" id="s3-new"><span class="w">それ<i class="mark" id="s3-mark2" style="background: #69cf9b; opacity: 1"></i></span>を押さえる、横から打って</span>',
+            "#s3-m1 .mc-t, #s3-m2 .mc-t": '<span class="diff"><i></i><em>彼</em></span>を押さえる、横から打って',
+            "#s3-m3 .mc-t": '<span class="diff"><i></i><em>それ</em></span>を押さえる、横から打って',
+            "#s3-c3": "クリックで採用すると<b>字幕がすぐ更新</b>され、次の字幕へ",
+            "#s3-cur .cur3-l": "現在の字幕 · A 川辺の探検家 · 00:17.6",
+            "#s3-warn": "⚠ モデルごとに表記が違う",
+            "#s3-done": "✓ Qwen3-ASR を採用",
+            "#s3-m1 .chip": "現在 · MOSS",
+            "#s3-tag": "✓ 採用済み",
+            "#s4-eb": "04 · 用語集",
+            "#s4-ti": "ゲーム用語集：一度整理すれば次の動画にも",
+            "#s4-c1": "キャラクター名・用語・<b>よくある誤認識</b>をゲームごとに整理",
+            "#s4-c2": "用語集と照らし合わせ、字幕の<b>誤った固有名詞</b>を見つける",
+            "#s4-c3": "確認して字幕に反映。<b>次の録画でもそのまま使える</b>",
+            "#s4-lib .lib-h": "マイ用語集<span>ゲームごと</span>",
+            "#s4-lib .games": '<span class="chip on">アークナイツ</span><span class="chip">VALORANT</span><span class="chip">ゼンレスゾーンゼロ</span>',
+            "#s4-t1 .term-a": "アーミヤ<small>← アミヤ、アーミア</small>",
+            "#s4-t2 .term-a": "ロドス<small>← ロードス</small>",
+            "#s4-t3 .term-a": "エクシア<small>← エクシヤ</small>",
+            "#s4-l1 .l4-t": '<span class="sw" data-room="150"><span class="old">アミヤ<i class="strike"></i></span><span class="new">アーミヤ</span></span>のスキルを待とう',
+            "#s4-l2 .l4-t": 'さすが<span class="sw" data-room="150"><span class="old">ロードス<i class="strike"></i></span><span class="new">ロドス</span></span>のオペレーター',
+            "#s4-l3 .l4-t": "エクシアの火力がすごい",
+            "#s4-t1 .term-b": 'キャラクター · 内蔵参照 · <span class="ok2">確認済み</span>',
+            "#s4-t2 .term-b": '用語 · 内蔵参照 · <span class="ok2">確認済み</span>',
+            "#s4-t3 .term-b": 'キャラクター · 自分で追加 · <span class="ok2">確認済み</span>',
+            "#s4-subs .subs4-h": "このバッチの字幕",
+            "#s4-l1 .l4-r, #s4-l2 .l4-r": "✓ 修正済み",
+            "#s4-l3 .l4-r": "✓ 変更不要",
+            "#s5-eb": "05 · 制作",
+            "#s5-ti": "配信の切り抜き：まず見どころを探す",
+            "#s5-c1": "配信の<b>コメント XML</b> を読み込み、字幕と合わせて分析",
+            "#s5-c2": "見どころを探し、<b>理由と時間範囲</b>を示す",
+            "#s5-c3": "<b>クリップへ追加</b>すると、タイムラインでも範囲を選択",
+            "#s5-heat .heat-l": "コメント量 · 2時間の録画",
+            "#s5-p1 .pk-lab span": "逆転",
+            "#s5-p2 .pk-lab span": "爆笑の失敗",
+            "#s5-p3 .pk-lab span": "コメント集中",
+            "#s5-k1 .cd-t": "瀕死から逆転、配信が沸いた",
+            "#s5-k1 .cd-time": "0:42:10 – 0:42:48 · 38秒",
+            "#s5-k1 .cd-why": "コメントが通常の約5倍・驚きの声",
+            "#s5-k2 .cd-t": "失敗の言い訳にコメント爆笑",
+            "#s5-k2 .cd-time": "1:05:30 – 1:06:02 · 32秒",
+            "#s5-k2 .cd-why": "笑いのコメントが急増",
+            "#s5-k3 .cd-t": "同じ一言でコメントが埋まる",
+            "#s5-k3 .cd-time": "1:38:00 – 1:38:40 · 40秒",
+            "#s5-k3 .cd-why": "ひと言から大量のネタコメント",
+            ".cd-btn .b0": "＋ クリップへ追加",
+            "#s5-btn .b1": "✓ クリップに追加済み",
+          },
+        };
+        var LANG = (document.documentElement.lang || "zh").slice(0, 2);
+        var L = I18N[LANG] || { _before: "前段", _after: "后段" };
+        Object.keys(L).forEach(function (sel) {
+          if (sel.charAt(0) === "_") return;
+          var hits = $$(sel);
+          if (!hits.length) throw new Error("i18n selector matched nothing: " + sel);
+          hits.forEach(function (el) {
+            el.innerHTML = L[sel];
+          });
+        });
+
         // ---------- static DOM built from data (deterministic) ----------
-        // scene 1: characters with timing ticks
-        $$("#s1 .txt").forEach(function (el) {
-          Array.from(el.dataset.text).forEach(function (ch) {
+        // scene 1: characters (en: words) with timing ticks
+        var JOIN = L._words ? " " : "";
+        $$("#s1 .txt").forEach(function (el, n) {
+          if (L._s1) el.dataset.text = L._s1[n];
+          var toks = L._words ? el.dataset.text.split(" ") : Array.from(el.dataset.text);
+          toks.forEach(function (ch, i) {
             var s = document.createElement("span");
             s.className = "ch";
             s.textContent = ch;
+            if (L._words && i < toks.length - 1) s.style.marginRight = "0.28em";
             var tk = document.createElement("i");
             tk.className = "tk";
             s.appendChild(tk);
@@ -1339,13 +1607,27 @@
         function x2(t) {
           return S2.x0 + (t - S2.t0) * S2.px;
         }
-        var left = "我拿到了你们先走".split("");
-        var right = "我在后面跟上".split("");
+        var left = L._s2 ? L._s2[0] : "我拿到了你们先走".split("");
+        var right = L._s2 ? L._s2[1] : "我在后面跟上".split("");
         var bounds = [];
         (function () {
           var i;
-          for (i = 0; i <= left.length; i++) bounds.push(S2.start + ((S2.cut - S2.start) * i) / left.length);
-          for (i = 1; i <= right.length; i++) bounds.push(S2.cut + ((S2.end - S2.cut) * i) / right.length);
+          if (!L._words) {
+            for (i = 0; i <= left.length; i++) bounds.push(S2.start + ((S2.cut - S2.start) * i) / left.length);
+            for (i = 1; i <= right.length; i++) bounds.push(S2.cut + ((S2.end - S2.cut) * i) / right.length);
+          } else {
+            var spread = function (t0, t1, toks) {
+              var tot = 0, acc = 0;
+              toks.forEach(function (w) { tot += w.length + 1; });
+              toks.forEach(function (w) {
+                acc += w.length + 1;
+                bounds.push(t0 + ((t1 - t0) * acc) / tot);
+              });
+            };
+            bounds.push(S2.start);
+            spread(S2.start, S2.cut, left);
+            spread(S2.cut, S2.end, right);
+          }
         })();
         var chars = left.concat(right);
         function buildCue(el, from, to) {
@@ -1383,7 +1665,7 @@
           $("#s2-tr").style.left = x2(S2.cut) + 14 + "px";
         })();
         // razor stops: after 了(4), 们(6), 先(7), 走(8)
-        var stops = [4, 6, 7, 8];
+        var stops = L._s2 ? L._s2[2] : [4, 6, 7, 8];
         (function () {
           var holder = $("#s2-pvs");
           stops.forEach(function (k, i) {
@@ -1391,8 +1673,8 @@
             pv.className = "pv";
             pv.id = "s2-pv" + i;
             pv.innerHTML =
-              '<div class="pv-row"><span class="chip">前段</span><span>' + chars.slice(0, k).join("") + "</span></div>" +
-              '<div class="pv-row"><span class="chip">后段</span><span>' + chars.slice(k).join("") + "</span></div>";
+              '<div class="pv-row"><span class="chip">' + L._before + '</span><span class="zh">' + chars.slice(0, k).join(JOIN) + "</span></div>" +
+              '<div class="pv-row"><span class="chip">' + L._after + '</span><span class="zh">' + chars.slice(k).join(JOIN) + "</span></div>";
             holder.appendChild(pv);
           });
         })();
@@ -1584,9 +1866,15 @@
           tl.fromTo("#s3-tag", { opacity: 0, x: 10 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" }, at + 0.2);
           tl.to(["#s3-m1", "#s3-m2"], { opacity: 0.45, duration: 0.4, ease: "power1.out" }, at + 0.2);
           // the subtitle's character flips 他 -> 它
-          tl.fromTo("#s3-old", { yPercent: 0 }, { yPercent: -110, duration: 0.4, ease: "power3.inOut" }, at + 0.35);
-          tl.fromTo("#s3-new", { yPercent: 110 }, { yPercent: 0, duration: 0.4, ease: "power3.inOut" }, at + 0.35);
-          tl.to("#s3-mark", { backgroundColor: "#69cf9b", duration: 0.3, ease: "none" }, at + 0.5);
+          if (LANG === "zh") {
+            tl.fromTo("#s3-old", { yPercent: 0 }, { yPercent: -110, duration: 0.4, ease: "power3.inOut" }, at + 0.35);
+            tl.fromTo("#s3-new", { yPercent: 110 }, { yPercent: 0, duration: 0.4, ease: "power3.inOut" }, at + 0.35);
+            tl.to("#s3-mark", { backgroundColor: "#69cf9b", duration: 0.3, ease: "none" }, at + 0.5);
+          } else {
+            tl.to("#s3-old", { opacity: 0, duration: 0.3, ease: "power2.in" }, at + 0.35);
+            tl.fromTo("#s3-new", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power2.out" }, at + 0.45);
+            tl.fromTo("#s3-new .w", { yPercent: 70 }, { yPercent: 0, duration: 0.45, ease: "power3.out" }, at + 0.45);
+          }
           tl.to("#s3-warn", { opacity: 0, duration: 0.2, ease: "power1.in" }, at + 0.4);
           tl.fromTo("#s3-done", { opacity: 0, x: 16 }, { opacity: 1, x: 0, duration: 0.4, ease: "back.out(1.6)" }, at + 0.55);
           cap("#s3-c3", t + 4.75);
@@ -1612,6 +1900,12 @@
             tl.to(line + " .old", { opacity: 0, y: -16, duration: 0.3, ease: "power2.in" }, at + 0.7);
             tl.to(line + " .strike", { opacity: 0, duration: 0.2, ease: "power1.in" }, at + 0.7);
             tl.fromTo(line + " .new", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" }, at + 0.82);
+            if (LANG !== "zh") {
+              // data-room: a little more than the wider word, so the tween stays close to linear
+              var room = Number($(line + " .sw").dataset.room);
+              tl.fromTo(line + " .old", { maxWidth: room }, { maxWidth: 0, duration: 0.25, ease: "power2.in" }, at + 0.7);
+              tl.fromTo(line + " .new", { maxWidth: 0 }, { maxWidth: room, duration: 0.4, ease: "power2.out" }, at + 0.85);
+            }
             tl.fromTo(line + " .l4-r", { opacity: 0, x: 10 }, { opacity: 1, x: 0, duration: 0.3, ease: "power2.out" }, at + 0.95);
             tl.to(term + " .term-on", { opacity: 0, duration: 0.3, ease: "power1.in" }, at + 1.1);
           });
