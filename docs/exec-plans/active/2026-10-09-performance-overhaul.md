@@ -66,4 +66,5 @@ Qt 测试逐文件 offscreen；GUI 量测走正常入口 + `TWOBYTEASR_TEST_ROOT
 - fdf49101：编辑后审阅风险批量重算 `analyze_incremental_many`（上下文一次、窗口并集各评估一次）；真实工程 40 组随机集合与逐条折叠逐项相同；23 条 459→105ms、5 条 65→24ms、单条不变。13 个相关测试文件：7 全过，6 个失败与改前逐项相同。
 - 0f2fd8f1：渲染修订按 marshal 字节复用未变的 studio_state 冻结结果（280KB，5.85ms→比较 0.23ms）。
 - c13cce6b：视频合成每 tick 的 3 次 Path.resolve 改为进程内缓存。
+- 2026-10-10 用户要求把全部修订打包进日常入口：固定输入 build-r2（源码 30b713fd…，1165 输入），Build Truth 1146/601/8 零差异，EXE a8ecb10a…；上一版完整移入 `releases/local-perf-daily-r2-20261009/previous-daily`。按用户要求未跑真实 EXE 验收。
 - 评估未做：时间轴波形按绝对时间格分块缓存（需逐缩放级别画面验证，偏差会让波形与声音错开）；模型目录扫描缓存（需在 model_workshop 安装/移除路径加失效点，该文件有他人大量未提交修改）；回首页语言套用跳过（影响按钮最小宽度）。
