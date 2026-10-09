@@ -46,7 +46,7 @@ def _gui_objects():
 
 
 DEFAULT_PHASES = ("idle,select,drag-repeat,wide-press,select-all-drag,undo-redo,delete-cues,ripple-trim,"
-                  "text-edit,playback,save-reopen,leak-cycles,idle-final")
+                  "text-edit,playback,save-reopen,close-while-busy,leak-cycles,idle-final")
 
 
 def start(window, out: Path):
@@ -79,6 +79,24 @@ def start(window, out: Path):
             self.gaps: dict[str, list[float]] = {}
             self.last_tick = time.perf_counter()
             self.idle_marks: dict[int, float] = {}
+            # Garbage-collector pauses per phase and generation (a full
+            # collection over a large project heap lands inside whatever
+            # action happens to allocate at that moment).
+            import gc
+            self.gc_pauses: dict[str, list] = {}
+            self.full_gc_windows: list[tuple[float, float]] = []
+            self._gc_started = 0.0
+
+            def on_gc(stage, info):
+                if stage == "start":
+                    self._gc_started = time.perf_counter()
+                else:
+                    end = time.perf_counter()
+                    self.gc_pauses.setdefault(self.phase, []).append(
+                        (info.get("generation"), (end - self._gc_started) * 1000, info.get("collected", 0)))
+                    if info.get("generation") == 2:
+                        self.full_gc_windows.append((self._gc_started, end))
+            gc.callbacks.append(on_gc)
             self.heartbeat = QTimer(self)
             self.heartbeat.setTimerType(Qt.TimerType.PreciseTimer)
             self.heartbeat.timeout.connect(self._beat)
@@ -134,6 +152,12 @@ def start(window, out: Path):
                         "paint_ms": _dist(self.paint_ms.get(phase, [])),
                         "paints": len(self.paint_ms.get(phase, []))}
                 for phase, gaps in self.gaps.items()}
+            self.result["gc"] = {
+                phase: {f"gen{gen}": {"count": sum(1 for g, *_ in rows if g == gen),
+                                      "total_ms": round(sum(ms for g, ms, _ in rows if g == gen), 1),
+                                      "max_ms": round(max((ms for g, ms, _ in rows if g == gen), default=0), 1)}
+                        for gen in (0, 1, 2)}
+                for phase, rows in self.gc_pauses.items()}
             (out / "perf.json").write_text(json.dumps(self.result, ensure_ascii=False, indent=2), "utf8")
 
         def finish(self):
@@ -265,7 +289,11 @@ def start(window, out: Path):
                 count = len(self.result["actions"].get(name, {}).get("handler_ms", []))
                 safe = name.replace(":", "_")
                 (out / f"profile-{safe}-{count}.txt").write_text(stream.getvalue(), "utf8")
-            row = self.result["actions"].setdefault(name, {"handler_ms": [], "frame_ms": [], "idle_ms": []})
+            row = self.result["actions"].setdefault(name, {"handler_ms": [], "frame_ms": [], "idle_ms": [],
+                                                           "full_gc_ms": []})
+            until = max(filter(None, (idle, frame, t1)))
+            row.setdefault("full_gc_ms", []).append(round(sum(
+                min(b, until) - max(a, t0) for a, b in self.full_gc_windows if b > t0 and a < until) * 1000, 1))
             row["handler_ms"].append(round((t1 - t0) * 1000, 2))
             row["frame_ms"].append(round((frame - t0) * 1000, 2) if frame else None)
             row["idle_ms"].append(round((idle - t0) * 1000, 2) if idle else None)
@@ -351,16 +379,18 @@ def start(window, out: Path):
                 return False
             return check
 
-        def grab_rect(self, rows):
+        def body_grab(self, rows):
             """The widest cue whose centre really grabs its body (not an edge or
-            an overlapping neighbour's handle); falls back to the widest."""
+            an overlapping neighbour's handle), or None."""
             timeline = self.page.timeline
-            ordered = sorted(rows, key=lambda row: -row[1].width())
-            for cue, rect in ordered:
+            for cue, rect in sorted(rows, key=lambda row: -row[1].width()):
                 hit, mode = timeline._cue_at(rect.center())
                 if hit is not None and hit.id == cue.id and mode == "move":
                     return cue, rect
-            return ordered[0]
+            return None
+
+        def grab_rect(self, rows):
+            return self.body_grab(rows) or max(rows, key=lambda row: row[1].width())
 
         def clean_project(self):
             stack = self.page.undo_stack
@@ -412,6 +442,13 @@ def start(window, out: Path):
             page, timeline = self.page, self.page.timeline
             timeline.set_visible_window(300_000, 120_000)
             yield 0.6
+            window_ms = 120_000
+            if self.body_grab(self.visible_cue_rects(23)) is None:
+                # Dense overlapping tracks: zoom in until a cue body is grabbable.
+                window_ms = 30_000
+                timeline.set_visible_window(300_000, window_ms)
+                yield 0.6
+            self.result["checks"]["drag_window_ms"] = window_ms
             for repeat in range(drag_repeats):
                 rows = self.visible_cue_rects(23)
                 ids = [cue.id for cue, _ in rows]
@@ -597,6 +634,40 @@ def start(window, out: Path):
                 yield 0.3
                 page.save()
             yield 2.0
+
+        def phase_close_while_busy(self):
+            """Discard an unsaved edit while background work is in flight, then
+            reopen: nothing stale may be written back into the project."""
+            import hashlib
+            page, timeline = self.page, self.page.timeline
+            path = Path(str(page.session.project_path))
+            digest = lambda: hashlib.sha256(path.read_bytes()).hexdigest()
+            self.clean_project()
+            page.save()
+            yield 1.0
+            saved = digest()
+            cue = page.project.cues[len(page.project.cues) // 2]
+            original_text = cue.text
+            page.cue_controller.set_text(cue.id, original_text + "【丢弃】")
+            # Start a drag preview warm-up and a QC refresh, then leave at once.
+            timeline.set_selected_ids([c.id for c in page.project.cues[:40]], cue.id)
+            page._cue_timing_preview.request_warm()
+            yield 0.03
+            page.show_project_hub(skip_dirty_guard=True)
+            yield self.until(lambda: page.project is None, 30, "busy-close")
+            yield 3.0  # late workers / autosave timers would land here
+            self.result["checks"]["busy_close_file_unchanged"] = digest() == saved
+            deadline = time.perf_counter() + 90
+            window.open_studio_project(str(path), mode="edit", source="startup_audit")
+            yield lambda: (page.project is not None and self.ready()) or time.perf_counter() > deadline
+            page.video.set_paused(True)
+            yield 2.0
+            reopened = next((c for c in page.project.cues if c.id == cue.id), None) if page.project else None
+            self.result["checks"]["busy_close_discarded_text_absent"] = bool(reopened) and reopened.text == original_text
+            from .project_dirty_guard import ProjectDirtyGuard
+            self.result["checks"]["busy_close_reopened_clean"] = bool(page.project) and page.undo_stack.isClean()                 and not ProjectDirtyGuard(page).is_dirty() and not page._cue_timing_preview.active
+            self.result["checks"]["busy_close_file_unchanged_after_reopen"] = digest() == saved
+            self.snapshot("busy-close-reopened")
 
         def phase_leak_cycles(self):
             page = self.page

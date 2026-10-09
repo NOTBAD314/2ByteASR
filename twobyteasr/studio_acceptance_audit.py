@@ -114,7 +114,7 @@ def isolate_acceptance_settings() -> None:
         install_offline_guards()
     output = audit_directory()
     if output is None: return
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-home':
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') in {'glossary-live-home', 'perf-recognition'}:
         from .glossary_live_resources import install
         install(output)
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'glossary-live-recheck':
@@ -306,6 +306,11 @@ def isolate_acceptance_settings() -> None:
 def start_acceptance(window) -> None:
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'perf-regression':
         from .perf_regression_audit import start
+        output = audit_directory()
+        if output is not None: start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'perf-recognition':
+        from .perf_recognition_audit import start
         output = audit_directory()
         if output is not None: start(window, output)
         return

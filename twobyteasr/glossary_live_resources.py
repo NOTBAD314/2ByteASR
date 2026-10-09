@@ -137,7 +137,8 @@ class BorrowedResources:
 def install(output):
     global _installed
     output = Path(output).resolve()
-    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') != 'glossary-live-home' or Path(os.environ.get('TWOBYTEASR_TEST_ROOT', '')).resolve() != output:
+    if (os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') not in {'glossary-live-home', 'perf-recognition'}
+            or Path(os.environ.get('TWOBYTEASR_TEST_ROOT', '')).resolve() != output):
         raise ValueError('Borrowed resources may only be installed in the explicitly isolated real Home acceptance')
     if _installed:
         if _installed.output != output:
