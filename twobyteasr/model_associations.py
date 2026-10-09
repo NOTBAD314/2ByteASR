@@ -15,7 +15,9 @@ def association_path() -> Path:
 
 
 def _key(path: Path) -> str:
-    return os.path.normcase(str(Path(path).resolve()))
+    from .runtime_paths import scan_memo
+    path = Path(path)
+    return os.path.normcase(str(scan_memo(("resolve", str(path)), path.resolve)))
 
 
 def _load(path: Path) -> dict:
@@ -29,7 +31,10 @@ def _load(path: Path) -> dict:
 
 
 def is_model_detached(folder: Path, *, record_path: Path | None = None) -> bool:
-    return _key(folder) in _load(record_path or association_path())['detached']
+    from .runtime_paths import scan_memo
+    path = record_path or association_path()
+    # Read once per registry scan (single_scan); always fresh outside one.
+    return _key(folder) in scan_memo(("model_associations", str(path)), lambda: _load(path))['detached']
 
 
 def detach_model(folder: Path, model_key: str, *, record_path: Path | None = None) -> None:
