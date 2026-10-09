@@ -12,6 +12,14 @@
 
 ## 精确检查方法与历次边界
 
+## 2026-10-09 当前截图与字幕编辑性能
+
+`scripts/verify_cover_edit_headed.py --project <只读工程> --seek-cache <既有代理目录> --output <全新仓库tmp目录> [--exe <实际EXE>] [--scope current|all]` 在私有Windows桌面走正常入口。复制194条真实工程、硬链接缓存到隔离目录，以QTest提交文字与样式，检查位置命令的撤销/重做，点击“当前截图”，核对330740ms原生预览和封面实际像素，再检查带字幕帧。结果须含 passed、gui_shutdown、exit_code=0 和 original_unchanged；计时不混入cProfile样本。当前位置命令耗时不代表长时间鼠标拖动的每帧耗时，当前与全部样式范围必须分开报告。
+
+`test_cover_edit_performance.py` 以有空洞FLV证明原片错帧、连续代理正确且不准备无关离线视频；另检查延迟快照仍保存全部证据与最新正文、波形租约在后台释放。`test_style_edit_growth.py` 连续批量修改并撤销/重做，要求样式数量不随编辑次数增长。相关10文件68项通过；额外style_controller和cue_boundary中4条旧夹具/默认值断言在修改前精确模块同样失败，未宣称全仓库通过。首次ASS进程测试受沙箱权限限制，隔离提升后15项通过。
+
+前后窗口、失败日志和原始测量在 `tmp/cover-edit-performance-20261009`；完整范围、构建身份和交付状态见[本轮计划](exec-plans/completed/2026-10-09-cover-edit-performance.md)。首次代理生成、未缓存大文件和其他机器性能没有用本轮暖缓存结果代签。
+
 ## 2026-10-08 七项真实编辑反馈
 
 `scripts/verify_studio_seven_issues_headed.py` 在新tmp副本/隔离配置、真实mpv与QTest事件下验证194条恢复来源、Ctrl+A组吸附、Ctrl双边、gap点击/Delete/右键/undo/redo、三态原生恢复，以及0/1/17/23/500/2000ms连续/尺标/回跳。源码、冻结候选、原根入口各53项通过且自然exit0；根入口须经 `verify_desktop_entry_bridge.py` 等待EARLY_INSTANCE_OWNER真实GUI，不以launcher先退出当验收。根27800/GUI173124与实际image SHA已留证。`releases/local-studio-seven-20261008/evidence/`保存结果与操作JSONL。
