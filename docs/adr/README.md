@@ -3,6 +3,7 @@
 普通读者可以把 ADR 理解为“为什么作出这个长期决定”。无需记住编号，按主题去[文档目录](../CATALOG.md)或[检索页](../library.html)找；项目现状仍看[当前状态](../PROJECT_STATE.md)。
 
 - 2026-10-09：[0097 文档先让人读懂，再保留精确依据](0097-readable-document-library.md)。
+- 2026-10-09：[0098 字幕按出现顺序紧凑避让，交接以可信字词收口](0098-compact-overlap-and-word-handoffs.md)。
 
 只记录 **durable** 的架构决策（边界、所有权、协议、长期约定）。实现细节级别的决定写在当时的
 exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
