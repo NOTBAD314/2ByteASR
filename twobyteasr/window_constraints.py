@@ -3,6 +3,21 @@ from PySide6.QtCore import QObject, QEvent, QPoint, QRect, Qt, QTimer
 from PySide6.QtWidgets import QApplication, QLayout, QSizeGrip
 
 
+def _native_window_is_special(widget):
+    """Qt may briefly say Normal while the Windows HWND is already maximized."""
+    if (QApplication.platformName() != 'windows'
+            or not widget.testAttribute(Qt.WidgetAttribute.WA_WState_Created)):
+        return False
+    import ctypes
+    hwnd = ctypes.c_void_p(int(widget.winId()))
+    return bool(ctypes.windll.user32.IsZoomed(hwnd) or ctypes.windll.user32.IsIconic(hwnd))
+
+
+def _special_window_state(widget):
+    return (widget.isMaximized() or widget.isMinimized() or widget.isFullScreen()
+            or _native_window_is_special(widget))
+
+
 def restore_minimized_window(widget):
     """Clear only minimization, preserving maximized/fullscreen state."""
     if widget.isMinimized():
@@ -23,7 +38,7 @@ def available_rect(widget, *, within_parent=False):
 
 
 def constrain(widget, *, within_parent=False):
-    if widget.isMaximized() or widget.isMinimized() or widget.isFullScreen():
+    if _special_window_state(widget):
         return
     bounds = available_rect(widget, within_parent=within_parent)
     if bounds.isEmpty():
@@ -31,17 +46,25 @@ def constrain(widget, *, within_parent=False):
     layout = widget.layout()
     if layout:
         layout.setSizeConstraint(QLayout.SizeConstraint.SetNoConstraint)
-    widget.setMinimumSize(min(widget.minimumWidth(), bounds.width()),
-                          min(widget.minimumHeight(), bounds.height()))
+    minimum = (min(widget.minimumWidth(), bounds.width()), min(widget.minimumHeight(), bounds.height()))
+    if (widget.minimumWidth(), widget.minimumHeight()) != minimum:
+        widget.setMinimumSize(*minimum)
+    if _special_window_state(widget):
+        return
     frame = widget.frameGeometry()
     extra_w = max(0, frame.width()-widget.width())
     extra_h = max(0, frame.height()-widget.height())
-    widget.resize(min(widget.width(), max(1, bounds.width()-extra_w)),
-                  min(widget.height(), max(1, bounds.height()-extra_h)))
+    size = (min(widget.width(), max(1, bounds.width()-extra_w)),
+            min(widget.height(), max(1, bounds.height()-extra_h)))
+    if (widget.width(), widget.height()) != size:
+        widget.resize(*size)
+    if _special_window_state(widget):
+        return
     frame = widget.frameGeometry()
     x = max(bounds.left(), min(frame.left(), bounds.right()-frame.width()+1))
     y = max(bounds.top(), min(frame.top(), bounds.bottom()-frame.height()+1))
-    widget.move(widget.pos()+QPoint(x-frame.left(), y-frame.top()))
+    if x != frame.left() or y != frame.top():
+        widget.move(widget.pos()+QPoint(x-frame.left(), y-frame.top()))
 
 
 class WindowBounds(QObject):
@@ -77,13 +100,21 @@ class WindowBounds(QObject):
             wanted, self.resume_state = self.resume_state, None
             if wanted and self.widget.windowState() != wanted:
                 self.widget.setWindowState(wanted)
+            if (wanted & Qt.WindowMaximized and not wanted & Qt.WindowFullScreen
+                    and QApplication.platformName() == 'windows'):
+                # A queued native restore can leave Qt's flag ahead of the HWND.
+                # Complete this one restore at the OS boundary as well.
+                import ctypes
+                hwnd = ctypes.c_void_p(int(self.widget.winId()))
+                if not ctypes.windll.user32.IsZoomed(hwnd):
+                    ctypes.windll.user32.ShowWindow(hwnd, 3)  # SW_MAXIMIZE
         else:
             constrain(self.widget, within_parent=self.within_parent)
         backdrop = getattr(self.widget, '_modal_backdrop', None)
         if backdrop is not None and self.widget.parentWidget() is not None:
             backdrop.setGeometry(self.widget.parentWidget().window().rect())
         if self.grip:
-            self.grip.setVisible(not (self.widget.isMaximized() or self.widget.isMinimized() or self.widget.isFullScreen()))
+            self.grip.setVisible(not _special_window_state(self.widget))
             self.grip.setGeometry(max(0,self.widget.width()-16), max(0,self.widget.height()-16), 16, 16)
             self.grip.raise_()
 

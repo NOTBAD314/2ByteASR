@@ -587,6 +587,14 @@ def start_acceptance(window) -> None:
         from .workshop_playhead_audit import start
         start(window, output)
         return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'compact-overlap':
+        from .compact_overlap_audit import start
+        start(window, output)
+        return
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'window-proofread':
+        from .window_proofread_audit import start
+        start(window, output)
+        return
     if os.environ.get('TWOBYTEASR_ACCEPTANCE_SCENARIO') == 'cover-edit-performance':
         from .cover_edit_performance_audit import start
         start(window,output)

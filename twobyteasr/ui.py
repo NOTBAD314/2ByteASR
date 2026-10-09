@@ -3788,6 +3788,7 @@ class MainWindow(QWidget):
         self.pages.addWidget(self.history_page)
         self.studio_page = SubtitleStudioPage(self)
         self.studio_page.return_requested.connect(self._return_to_settings)
+        self.studio_page.glossary_proofread_requested.connect(self._open_studio_glossary_proofread)
         self.studio_page.close_ready_signal.connect(self._finish_studio_close)
         self.studio_page.recognition_requested.connect(
             self._handle_studio_recognition_request
@@ -7182,22 +7183,40 @@ class MainWindow(QWidget):
             hint = (tr('识别时有 {count} 段文字的 AI 校对没有完成。点「AI 校对建议」可按所选词库对全部字幕补做（会调用你配置的校对模型），勾选后才写回。',
                        count=outcome.fallback_records) if outcome.fallback_records else
                     tr('识别时部分字幕的 AI 校对没有完成。点「AI 校对建议」可按所选词库对全部字幕补做（会调用你配置的校对模型），勾选后才写回。'))
-        page = getattr(self, 'glossary_proofread_page', None)
-        if page is None:
-            from .glossary_proofread import GlossaryProofreadPage
-            page = GlossaryProofreadPage(self)
-            page.back_requested.connect(lambda: self._switch_page(2))
-            page.applied.connect(self._glossary_proofread_applied)
-            QApplication.instance().aboutToQuit.connect(page.shutdown)
-            self.glossary_proofread_page = page
-            self.pages.addWidget(page)
         from .studio_project import load_project
         try:
             fresh = load_project(item.project_path)
         except (OSError, ValueError, TypeError):
             fresh = project
-        page.open_task(item.project_path, fresh, hint=hint)
+        self._show_glossary_proofread(item.project_path, fresh, hint=hint)
+
+    def _open_studio_glossary_proofread(self):
+        """Review the editor's current document, including unsaved changes."""
+        studio = self.studio_page
+        if studio.project is None or not self._prepare_glossary_for_task():
+            return
+        studio.timeline._commit_inline_edit()
+        if getattr(studio, '_canvas_editor', None) is not None:
+            studio._commit_canvas_inline_edit(advance=False)
+        studio.video.set_paused(True)
+        self._show_glossary_proofread(studio.project_path, studio.project, studio=studio)
+
+    def _show_glossary_proofread(self, path, project, *, hint='', studio=None):
+        self._glossary_proofread_return = studio if studio is not None else self.pages.widget(2)
+        page = getattr(self, 'glossary_proofread_page', None)
+        if page is None:
+            from .glossary_proofread import GlossaryProofreadPage
+            page = GlossaryProofreadPage(self)
+            page.back_requested.connect(lambda: self._switch_page(self._glossary_proofread_return))
+            page.applied.connect(self._glossary_proofread_applied)
+            QApplication.instance().aboutToQuit.connect(page.shutdown)
+            self.glossary_proofread_page = page
+            self.pages.addWidget(page)
+        bind_text(page.back_button, '返回字幕工作台' if studio is not None else '返回结果')
         self._switch_page(page)
+        # Bind after the page transition; text review also tolerates the
+        # asynchronous source-duration probe from native playback.
+        page.open_task(path, project, hint=hint, studio=studio)
 
     def _glossary_proofread_applied(self, path):
         """Applied changes reach the result page, its export and Studio."""

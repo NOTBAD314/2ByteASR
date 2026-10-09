@@ -1506,7 +1506,16 @@ class StudioWorkspaceBuilder:
         layout.setSpacing(7)
         title = QLabel("字幕列表")
         title.setObjectName("sectionTitle")
-        layout.addWidget(title)
+        title_row = QHBoxLayout()
+        title_row.addWidget(title, 1)
+        page.cue_proofread_button = QPushButton("AI 校对")
+        page.cue_proofread_button.setObjectName("studioButton")
+        install_themed_icon(page.cue_proofread_button, "fa5s.spell-check", "secondary")
+        bind_text(page.cue_proofread_button, 'AI 校对')
+        bind_text(page.cue_proofread_button, '打开当前工程的 AI 词库校对，勾选建议后应用', property='toolTip')
+        page.cue_proofread_button.clicked.connect(page.glossary_proofread_requested.emit)
+        title_row.addWidget(page.cue_proofread_button)
+        layout.addLayout(title_row)
         # 四十二轮：后台识别状态芯片——识别启动后弹窗关闭，运行/完成/失败
         # 状态与取消按钮都落在这里，用户可以继续看视频编辑工程。
         page.recognition_chip = QFrame()

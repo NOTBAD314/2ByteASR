@@ -208,6 +208,7 @@ class SubtitleStudioPage(
 ):
 
     return_requested = Signal()
+    glossary_proofread_requested = Signal()
 
     recognition_requested = Signal(str, str, str)
 

@@ -33,6 +33,20 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from .i18n import bind_text, tr
 from .typography import MONO_FONT_STACK, UI_FONT_STACK
+from .studio_find_replace import PreviewBinding
+
+
+class _TextReviewBinding(PreviewBinding):
+    @staticmethod
+    def _document_payload(project):
+        payload = PreviewBinding._document_payload(project)
+        # mpv refreshes cached source durations during page transitions. Text
+        # review neither reads nor writes these metadata values. Actual cue
+        # timing, media identity, edits, locks and evidence remain fenced.
+        payload['media'].pop('duration_ms', None)
+        for asset in payload.get('media_pool', ()):
+            asset.pop('duration_ms', None)
+        return payload
 
 CATEGORIES = ("选手 ID", "人物", "角色", "Boss", "物品", "方块", "阵营", "地点", "模型", "技能", "事件", "其他")
 _SPLIT_ITEMS = re.compile(r"[\n、，,；;]+")
@@ -770,6 +784,7 @@ class GlossaryProofreadPage(QWidget):
         self._window = window
         self._project_path = ""
         self._project = None
+        self._studio_project = None
         self._binding = None
         self._snapshot = None
         self._snapshot_digest = None
@@ -1055,8 +1070,11 @@ QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface,
         self.suggestions.update()
 
     # task -------------------------------------------------------------
-    def open_task(self, project_path, project=None, hint=""):
+    def open_task(self, project_path, project=None, hint="", *, studio=None):
         """Show ``project_path``; run the fast local match right away."""
+        if studio is not None and project is not studio.session.project:
+            raise ValueError('Proofreading must bind the open Studio document')
+        self._studio_project = project if studio is not None else None
         self._project_path = str(project_path or "")
         self._project = project
         live, _studio = self._live_project()
@@ -1073,6 +1091,8 @@ QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface,
         studio = getattr(self._window, "studio_page", None)
         path = str(getattr(studio, "project_path", "") or "")
         project = getattr(getattr(studio, "session", None), "project", None)
+        if self._studio_project is not None:
+            return studio if project is self._studio_project else None
         if (studio is not None and project is not None and path and self._project_path
                 and os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(self._project_path))):
             return studio
@@ -1083,6 +1103,8 @@ QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface,
         studio = self._studio_page()
         if studio is not None:
             return studio.session.project, studio
+        if self._studio_project is not None:
+            return None, None  # The editor replaced the document; never apply to its old copy.
         if self._project is None and self._project_path:
             from .studio_project import load_project
             self._project = load_project(self._project_path)
@@ -1326,7 +1348,7 @@ QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface,
             return
         self._generation += 1
         generation = self._generation
-        self._binding = PreviewBinding.capture(live)
+        self._binding = _TextReviewBinding.capture(live)
         self._library_ids = self._selected_ids()
         self._snapshot_digest = self._snapshot.digest
         copied = SubtitleProject.from_dict(copy.deepcopy(live.to_dict()))

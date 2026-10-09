@@ -64,7 +64,7 @@ class PreviewBinding:
     document_fingerprint: str
 
     @staticmethod
-    def _document_fingerprint(project):
+    def _document_payload(project):
         # asdict reads persisted edit data without to_dict's validate/persist
         # side effects. Runtime selection/render caches are not dataclass
         # fields; the following known bookmarks are view state only.
@@ -76,7 +76,11 @@ class PreviewBinding:
                 'timeline_snap_enabled', 'timeline_tool',
                 'timeline_track_heights', 'layout'):
             state.pop(key, None)
-        return hashlib.sha256(json.dumps(payload, ensure_ascii=False,
+        return payload
+
+    @classmethod
+    def _document_fingerprint(cls, project):
+        return hashlib.sha256(json.dumps(cls._document_payload(project), ensure_ascii=False,
             sort_keys=True).encode('utf8')).hexdigest()
 
     @staticmethod
