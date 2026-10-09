@@ -12,6 +12,14 @@
 
 ## 精确检查方法与历次边界
 
+## 2026-10-09 窗口、字幕列表校对与日常合并
+
+`verify_window_proofread_headed.py --project <只读工程> --seek-cache <含v2的缓存根> --output <全新tmp> [--exe <程序>] [--scenario window-proofread|compact-overlap]`走正常MainWindow、私有Windows桌面与独立配置。窗口三态/五恢复路径/每路径三次，核对Qt/Win32几何、主动普通窗口；点击可见AI入口，用真实未保存正文匹配、应用保存、返回与撤销。compact-overlap复用前轮43门，包含实际交接、字面排列、手工位置、播放、保存/SRT/ASS与批量样式撤销。
+
+源码、冻结候选、原根入口分别核对；原入口必须bridge等真实GUI自然exit0，不能用launcher先退出证明成功。原始失败样本、源时长异步刷新诊断及最终结果在`tmp/window-proofread-daily-20261009`，小证据在交付evidence目录。封面/编辑用已有缓存、332600ms可见字幕场景；计时与批量/冷缓存/长时拖动分开。
+
+21个全部通过测试文件151项；额外current_glossary_reproofread夹具3失败在保存基线服务同样复现（缺假provider.timeout_policy），不称全仓通过。冻结compact有multiprocessing已关闭对象退出警告，43门、gui_shutdown与exit0单独记录。自然175%屏幕和原生系统恢复消息未替代真实任务栏点击、其他DPI/多屏。详见[本轮计划](exec-plans/completed/2026-10-09-window-proofread-daily.md)。
+
 ## 2026-10-09 当前截图与字幕编辑性能
 
 `scripts/verify_cover_edit_headed.py --project <只读工程> --seek-cache <既有代理目录> --output <全新仓库tmp目录> [--exe <实际EXE>] [--scope current|all]` 在私有Windows桌面走正常入口。复制194条真实工程、硬链接缓存到隔离目录，以QTest提交文字与样式，检查位置命令的撤销/重做，点击“当前截图”，核对330740ms原生预览和封面实际像素，再检查带字幕帧。结果须含 passed、gui_shutdown、exit_code=0 和 original_unchanged；计时不混入cProfile样本。当前位置命令耗时不代表长时间鼠标拖动的每帧耗时，当前与全部样式范围必须分开报告。

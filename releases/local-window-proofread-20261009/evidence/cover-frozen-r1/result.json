@@ -1,0 +1,201 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "media ready",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "seek settled",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "move undo redo",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "style changes the cue",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "text and transform restored",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "capture seek settled",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "preview pixels saved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "cover opened",
+      "passed": true,
+      "detail": "封面底图已冻结；字幕如已包含，则为图片像素。"
+    },
+    {
+      "name": "cover matches preview",
+      "passed": true,
+      "detail": 2.548511284722222
+    },
+    {
+      "name": "cover latency under 5s",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "frozen playhead",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "caption time settled",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "caption time video saved",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "captioned cover opened",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "captioned cover preserves video",
+      "passed": true,
+      "detail": null
+    }
+  ],
+  "measurements": {
+    "text_commit_ms": [
+      70.80929999938235,
+      71.24770000154967,
+      112.82489999939571,
+      70.6346000006306
+    ],
+    "text_ms": [
+      38.599399998929584,
+      39.770100000168895,
+      92.31530000033672,
+      29.288599998835707
+    ],
+    "move_ms": [
+      39.10129999712808,
+      57.797400000708876,
+      101.4030999976967,
+      46.176799998647766
+    ],
+    "style_ms": [
+      80.55009999952745,
+      125.13760000001639,
+      80.1104000020132,
+      87.24529999744846
+    ],
+    "cover_seconds": 1.1252048000023933,
+    "frame_rgb_mae": 2.548511284722222,
+    "captioned_cover_seconds": 0.815781599998445
+  },
+  "build": {
+    "app_version": "0.5.0",
+    "git_sha": "f64a16a105c17c87472e19ba3cae51557d463f29",
+    "git_dirty": true,
+    "build_time": "2026-10-09T09:37:54Z",
+    "build_channel": "local-window-proofread-20261009",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\releases\\local-window-proofread-20261009\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "1a5aad52caf6ba73ecbb9a70605aa258338b41f539ccb3e284a755351493011e",
+    "source_file_count": 1163,
+    "mode": "packaged"
+  },
+  "capture_receipt": {
+    "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\window-proofread-daily-20261009\\cover-frozen-r1\\profile\\temp\\2byte-cover-frame-xx_7wlmo\\封面底图_00-05-32-600_001.png",
+    "project_id": "2b18a5cd30af4b97948ce0a5c71fedd4",
+    "milliseconds": 332600.0,
+    "width": 2560,
+    "height": 1440,
+    "subtitles": false,
+    "decode": [
+      {
+        "source_seconds": 3473.99,
+        "frame_seconds": 3473.98,
+        "next_seconds": 3473.996,
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\window-proofread-daily-20261009\\cover-frozen-r1\\seek\\v2\\f827a027e02f7a5ae143ce65b182834b\\continuous.mkv",
+        "clip_id": "clip-5fda3797ba64"
+      }
+    ],
+    "media_timebases": {
+      "H:\\record\\Bilibili\\Bilibili\\企鹅带带北极熊\\2026-10-08 18-20-20 洛克S4开门！8点月下决斗！.flv": {
+        "contract": "timeline-content-v2",
+        "original_path": "H:\\record\\Bilibili\\Bilibili\\企鹅带带北极熊\\2026-10-08 18-20-20 洛克S4开门！8点月下决斗！.flv",
+        "path": "C:\\Users\\12\\Desktop\\2ByteASR\\tmp\\window-proofread-daily-20261009\\cover-frozen-r1\\seek\\v2\\f827a027e02f7a5ae143ce65b182834b\\continuous.mkv",
+        "time_domain": "content",
+        "kind": "continuous_proxy",
+        "sync_map": {
+          "schema_version": 1,
+          "source_duration_ms": 3601848,
+          "stream_holes": {
+            "video": [
+              [
+                2096217,
+                2104234
+              ],
+              [
+                2581814,
+                2588831
+              ]
+            ],
+            "audio": [
+              [
+                2096226,
+                2104248
+              ],
+              [
+                2581816,
+                2588834
+              ]
+            ]
+          },
+          "gaps": [
+            {
+              "start_ms": 2096226,
+              "end_ms": 2104248,
+              "gap_ms": 8021,
+              "video": true,
+              "audio": true
+            },
+            {
+              "start_ms": 2581816,
+              "end_ms": 2588834,
+              "gap_ms": 7018,
+              "video": true,
+              "audio": true
+            }
+          ],
+          "overrides": []
+        },
+        "proxy_identity": {
+          "size": 4451720111,
+          "mtime_ns": 1791459438004310400
+        },
+        "proxy_version": 2
+      }
+    },
+    "elapsed_seconds": 0.49645650000093156,
+    "open_elapsed_seconds": 0.6295637999974133
+  },
+  "gui_shutdown": true,
+  "exit_code": 0,
+  "original_unchanged": true,
+  "original_sha256": "d54503064d52d0afb6f09cdf93ef07f697e1eca5bbfd037480c3d748eb394178"
+}

@@ -1,0 +1,21 @@
+{
+  "checks": [
+    {
+      "name": "old backup",
+      "files": 17426,
+      "errors": [],
+      "extra": []
+    },
+    {
+      "name": "installed new",
+      "files": 17443,
+      "errors": [],
+      "extra": []
+    },
+    {
+      "name": "root launcher unchanged",
+      "passed": true
+    }
+  ],
+  "passed": true
+}

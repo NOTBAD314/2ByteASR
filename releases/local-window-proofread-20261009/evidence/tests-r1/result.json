@@ -1,0 +1,156 @@
+[
+  {
+    "file": "test_compact_overlap_handoffs",
+    "code": 0,
+    "summary": [
+      "18 passed in 0.59s"
+    ]
+  },
+  {
+    "file": "test_subtitle_stacking",
+    "code": 0,
+    "summary": [
+      "14 passed, 1 warning in 0.47s"
+    ]
+  },
+  {
+    "file": "test_persisted_subtitle_layout",
+    "code": 0,
+    "summary": [
+      "9 passed, 13 warnings in 0.60s"
+    ]
+  },
+  {
+    "file": "test_theme_visual_bounds",
+    "code": 0,
+    "summary": [
+      "2 passed in 0.15s"
+    ]
+  },
+  {
+    "file": "test_subtitle_layout_ui",
+    "code": 0,
+    "summary": [
+      "10 passed in 0.55s"
+    ]
+  },
+  {
+    "file": "test_display_handoff_policy",
+    "code": 0,
+    "summary": [
+      "5 passed, 10 warnings in 0.56s"
+    ]
+  },
+  {
+    "file": "test_display_overlap_evidence",
+    "code": 0,
+    "summary": [
+      "5 passed in 0.12s"
+    ]
+  },
+  {
+    "file": "test_search_padding_display_handoffs",
+    "code": 0,
+    "summary": [
+      "4 passed, 3 warnings in 0.41s"
+    ]
+  },
+  {
+    "file": "test_pipeline_runtime",
+    "code": 0,
+    "summary": [
+      "2 passed in 0.33s"
+    ]
+  },
+  {
+    "file": "test_golden_srt",
+    "code": 0,
+    "summary": [
+      "2 passed in 0.24s"
+    ]
+  },
+  {
+    "file": "test_timing_repair",
+    "code": 0,
+    "summary": [
+      "8 passed in 0.67s"
+    ]
+  },
+  {
+    "file": "test_cue_word_alignment",
+    "code": 0,
+    "summary": [
+      "10 passed, 2 warnings in 0.45s"
+    ]
+  },
+  {
+    "file": "test_caption_source_receipts",
+    "code": 0,
+    "summary": [
+      "4 passed, 2 warnings in 0.40s"
+    ]
+  },
+  {
+    "file": "test_independent_caption_ripple",
+    "code": 0,
+    "summary": [
+      "17 passed, 118 warnings in 0.56s"
+    ]
+  },
+  {
+    "file": "test_preset_font_contract",
+    "code": 0,
+    "summary": [
+      "7 passed, 10 warnings in 0.50s"
+    ]
+  },
+  {
+    "file": "test_window_proofread_entry",
+    "code": 0,
+    "summary": [
+      "3 passed, 15 warnings in 7.17s"
+    ]
+  },
+  {
+    "file": "test_glossary_proofread",
+    "code": 0,
+    "summary": [
+      "8 passed, 33 warnings in 7.17s"
+    ]
+  },
+  {
+    "file": "test_current_glossary_reproofread",
+    "code": 1,
+    "summary": [
+      "3 failed, 3 passed, 2 warnings in 0.67s"
+    ]
+  },
+  {
+    "file": "test_cover_edit_performance",
+    "code": 0,
+    "summary": [
+      "3 passed, 8 warnings in 1.14s"
+    ]
+  },
+  {
+    "file": "test_style_edit_growth",
+    "code": 0,
+    "summary": [
+      "1 passed in 6.62s"
+    ]
+  },
+  {
+    "file": "test_frame_export",
+    "code": 0,
+    "summary": [
+      "2 passed, 9 warnings in 0.99s"
+    ]
+  },
+  {
+    "file": "test_studio_seven_interactions",
+    "code": 0,
+    "summary": [
+      "16 passed, 17 warnings in 5.57s"
+    ]
+  }
+]

@@ -10,6 +10,12 @@
 
 ## 实现与历次调整
 
+## 2026-10-09 窗口、校对与前轮修订进入原日常入口
+
+根`2ByteASR.exe`保持，原入口继续调用`dist/2ByteASR/2ByteASR.exe`。本轮新包从完整固定输入构建，包含窗口留边、当前工程AI校对、前轮封面/性能和紧凑重叠/交接规则。固定源码1a5aad52…493011e/1163，EXE4f67e8e2…7f239caf；1144原文件/601编译模块核对零差异。`releases/local-window-proofread-20261009/source-fixed`保存完整构建输入，不能用后来共享工作区变化代替该身份。
+
+候选全目录先复制暂存并核对17,443文件；无运行中的日常EXE才同盘移动旧目录到`previous-daily/2ByteASR`并安装新完整目录，失败移动会恢复旧目录。旧17,426文件与原launcher逐SHA核对，用户工程/模型/配置不迁移。恢复脚本默认只读，显式-Restore且日常GUI关闭才交换目录。原根入口验收经bridge等待EARLY_INSTANCE_OWNER实际GUI自然退出；本机更新不等于网上安装包发布。证据见[交付说明](../../releases/local-window-proofread-20261009/README.zh-CN.md)。
+
 ## 2026-10-08 模型下载目录设置
 
 本机日常完整包已由固定1130输入构建提升；source8149fb8c…728fec、EXEb907db7e…4e2da，17416文件。原入口不变、前版同盘保留；提升后BuildTruth与原根实际GUI24门/exit0通过。相同构建环境的Python许可证按build_release.py规则补齐，运行指纹保持。见[交付与恢复](../../releases/local-user-feedback-20261008/README.zh-CN.md)。

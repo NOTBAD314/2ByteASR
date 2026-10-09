@@ -6,7 +6,7 @@
 
 | 事情 | 已经做到哪里 | 还缺什么 | 完整记录 |
 | --- | --- | --- | --- |
-| 空隙播放、字幕拖动与窗口恢复 | 修订已进入本机日常程序，实际窗口有检查记录 | AI 自然断句未得到合格结果；人工听审、真实任务栏点击、更多屏幕条件 | [七项反馈](exec-plans/active/2026-10-08-studio-seven-issue-repair.md) |
+| 空隙播放、字幕拖动、窗口恢复与列表AI校对 | 10月9日合并进入原日常入口，窗口/校对与前轮字幕、截图均有EXE记录 | AI自然断句与人工听审、真实任务栏点击、更多屏幕条件 | [最新合并记录](exec-plans/completed/2026-10-09-window-proofread-daily.md)、[七项反馈](exec-plans/active/2026-10-08-studio-seven-issue-repair.md) |
 | 剪过的 FLV 与字幕对齐 | 同步修订已交付，实际识别与导出已检查 | 发音起点的人工判断、逐字动画和部分同时运行条件；在线校对超时需区分 | [剪后同步](exec-plans/active/2026-10-08-edited-flv-recognition-sync.md) |
 | 听对文字、人名、说话人和插话 | 多轮结果和过程记录已保存 | 仍需人听对照；自动检查通过不能替代这些结论 | [识别质量](exec-plans/active/2026-10-06-recognition-identity-timing-terms-performance.md)、[人名与插话](exec-plans/active/2026-10-04-valorant-overlap-and-names.md) |
 | 公开完整安装包 | 有构建和历史交付记录 | 第三方使用条件、对应源码和分发材料未全部解决；不能从本机可运行推断可公开发布 | [发布条件](exec-plans/active/2026-09-30-release-license-blockers.md)、[分发说明](../licenses/DISTRIBUTION-STATUS.md) |

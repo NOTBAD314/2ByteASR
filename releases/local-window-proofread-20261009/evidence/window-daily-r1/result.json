@@ -1,0 +1,10192 @@
+{
+  "passed": true,
+  "checks": [
+    {
+      "name": "media ready",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "maximized fills screen before qt-native",
+      "passed": true,
+      "detail": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "maximized qt-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized qt-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized qt-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized fills screen before system-native",
+      "passed": true,
+      "detail": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "maximized system-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized system-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized system-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized fills screen before qt-external",
+      "passed": true,
+      "detail": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "maximized qt-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized qt-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized qt-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized fills screen before native-external",
+      "passed": true,
+      "detail": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "maximized native-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized native-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized native-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized fills screen before immediate",
+      "passed": true,
+      "detail": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "maximized immediate cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized immediate cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "maximized immediate cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        },
+        "after": {
+          "state": 2,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2090
+          ],
+          "zoomed": true,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen fills screen before qt-native",
+      "passed": true,
+      "detail": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "fullscreen qt-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen qt-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen qt-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen fills screen before system-native",
+      "passed": true,
+      "detail": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "fullscreen system-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen system-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen system-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen fills screen before qt-external",
+      "passed": true,
+      "detail": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "fullscreen qt-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen qt-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen qt-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen fills screen before native-external",
+      "passed": true,
+      "detail": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "fullscreen native-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen native-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen native-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen fills screen before immediate",
+      "passed": true,
+      "detail": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "name": "fullscreen immediate cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen immediate cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "fullscreen immediate cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 4,
+          "geometry": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            0,
+            0,
+            3840,
+            2160
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal system-native cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal system-native cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal system-native cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal qt-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal native-external cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal native-external cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal native-external cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal immediate cycle 0",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal immediate cycle 1",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "normal immediate cycle 2",
+      "passed": true,
+      "detail": {
+        "before": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        },
+        "after": {
+          "state": 0,
+          "geometry": [
+            40,
+            35,
+            1600,
+            950
+          ],
+          "available": [
+            0,
+            0,
+            2194,
+            1194
+          ],
+          "screen": [
+            0,
+            0,
+            2194,
+            1234
+          ],
+          "native": [
+            70,
+            61,
+            2800,
+            1663
+          ],
+          "zoomed": false,
+          "resume": "None"
+        }
+      }
+    },
+    {
+      "name": "AI entry visible",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "opens existing proofreading workspace",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "local suggestions finish",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "binds current document",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "unsaved text used",
+      "passed": true,
+      "detail": {
+        "text": "嗯 然后骨龙首发继续继续公式开局 校对甲",
+        "status": "已按词库匹配 171 条字幕",
+        "entries": "[{'kind': 'hit', 'hit': TextOccurrence(cue_id='1', start_ms=672, original='甲', replacement='乙', span=(19, 20), reason='当前词库本地确认名称规范化（未核验原音）', confidence=1.0, default_selected=True, source='local_confirmed', evidence='', missing_evidence='未核验原音'), 'cue_id': '1', 'start_ms': 672, 'end_ms': 3745, 'time': '00:00.6', 'number': '#1', 'speaker': ('S00', '#e0809f'), 'before': '嗯 然后骨龙首发继续继续公式开局 校对甲', 'after': '嗯 然后骨龙首发继续继续公式开局 校对乙', 'span': (19, 20), 'new_span': (19, 20), 'info': '命中：甲 → 乙 · 当前词库本地确认名称规范化（未核验原音）', 'context': '上下文：我会了…', 'source': '词库匹配', 'source_tip': '按所选词库里已确认的写法做的文字匹配，没有核对原音；请试听后决定', 'checked': True}, {'kind': 'pending', 'row': {'cue_id': '12', 'start_ms': 30717, 'original': '叠叠出两层龙威就好了', 'surface': '叠叠', 'span': [0, 2], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '12', 'start_ms': 30717, 'end_ms': 32217, 'time': '00:30.7', 'number': '#12', 'speaker': ('S00', '#e0809f'), 'before': '叠叠出两层龙威就好了', 'after': '词库里没有对应的已确认写法', 'span': (0, 2), 'new_span': (0, 0), 'info': '疑似专有名词：叠叠 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…润泽就切那个什么翼龙 ｜ 直接走…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '20', 'start_ms': 51050, 'original': '就是打打打直播很紧张', 'surface': '打打打', 'span': [2, 5], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '20', 'start_ms': 51050, 'end_ms': 52467, 'time': '00:51.0', 'number': '#20', 'speaker': ('S00', '#e0809f'), 'before': '就是打打打直播很紧张', 'after': '词库里没有对应的已确认写法', 'span': (2, 5), 'new_span': (0, 0), 'info': '疑似专有名词：打打打 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…不知道我没注意 ｜ 现在出了一身汗…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '23', 'start_ms': 55683, 'original': '对又又盾', 'surface': '又又', 'span': [1, 3], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '23', 'start_ms': 55683, 'end_ms': 56883, 'time': '00:55.6', 'number': '#23', 'speaker': ('S00', '#e0809f'), 'before': '对又又盾', 'after': '词库里没有对应的已确认写法', 'span': (1, 3), 'new_span': (0, 0), 'info': '疑似专有名词：又又 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…哦 又是盾 ｜ 对继续大心脏继续龙威…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '29', 'start_ms': 71950, 'original': '哦 对刚刚的水灵是黑白的 想起来', 'surface': '刚刚', 'span': [3, 5], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '29', 'start_ms': 71950, 'end_ms': 74417, 'time': '01:11.9', 'number': '#29', 'speaker': ('S00', '#e0809f'), 'before': '哦 对刚刚的水灵是黑白的 想起来', 'after': '词库里没有对应的已确认写法', 'span': (3, 5), 'new_span': (0, 0), 'info': '疑似专有名词：刚刚 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…寒风吹ok ｜ 把库拉上场…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '30', 'start_ms': 74417, 'original': '把库拉上场', 'surface': '库拉', 'span': [1, 3], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '30', 'start_ms': 74417, 'end_ms': 75383, 'time': '01:14.4', 'number': '#30', 'speaker': ('S00', '#e0809f'), 'before': '把库拉上场', 'after': '词库里没有对应的已确认写法', 'span': (1, 3), 'new_span': (0, 0), 'info': '疑似专有名词：库拉 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…对刚刚的水灵是黑白的 想起来 ｜ 就是火火狗是用来针对雪队和雪…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '31', 'start_ms': 77983, 'original': '就是火火狗是用来针对雪队和雪天队', 'surface': '火火', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '31', 'start_ms': 77983, 'end_ms': 81100, 'time': '01:17.9', 'number': '#31', 'speaker': ('S00', '#e0809f'), 'before': '就是火火狗是用来针对雪队和雪天队', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：火火 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…把库拉上场 ｜ 然后毒队…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '34', 'start_ms': 83667, 'original': '就是还还有哪个队来着', 'surface': '还还', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '34', 'start_ms': 83667, 'end_ms': 86017, 'time': '01:23.6', 'number': '#34', 'speaker': ('S00', '#e0809f'), 'before': '就是还还有哪个队来着', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：还还 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…然后那个萌队和那个是什么 ｜ 反正它能一个能一次性…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '40', 'start_ms': 98983, 'original': '杀他那个什么两个库拉上场', 'surface': '库拉', 'span': [8, 10], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '40', 'start_ms': 98983, 'end_ms': 101017, 'time': '01:38.9', 'number': '#40', 'speaker': ('S00', '#e0809f'), 'before': '杀他那个什么两个库拉上场', 'after': '词库里没有对应的已确认写法', 'span': (8, 10), 'new_span': (0, 0), 'info': '疑似专有名词：库拉 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…没事我们保底能 ｜ 先那个首领快然后那个…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '54', 'start_ms': 135533, 'original': '能吧就是还是刚刚一样先聚波能', 'surface': '刚刚', 'span': [6, 8], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '54', 'start_ms': 135533, 'end_ms': 137933, 'time': '02:15.5', 'number': '#54', 'speaker': ('S00', '#e0809f'), 'before': '能吧就是还是刚刚一样先聚波能', 'after': '词库里没有对应的已确认写法', 'span': (6, 8), 'new_span': (0, 0), 'info': '疑似专有名词：刚刚 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…但是我们这个保不住了只先聚波 ｜ 然后打一发上耗它状态…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '58', 'start_ms': 148733, 'original': '这这次就学学聪明了', 'surface': '这这', 'span': [0, 2], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '58', 'start_ms': 148733, 'end_ms': 150683, 'time': '02:28.7', 'number': '#58', 'speaker': ('S00', '#e0809f'), 'before': '这这次就学学聪明了', 'after': '词库里没有对应的已确认写法', 'span': (0, 2), 'new_span': (0, 0), 'info': '疑似专有名词：这这 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…然后电弧 ｜ 影袭影袭影袭这次学聪明了伤害…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '58', 'start_ms': 148733, 'original': '这这次就学学聪明了', 'surface': '学学', 'span': [4, 6], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '58', 'start_ms': 148733, 'end_ms': 150683, 'time': '02:28.7', 'number': '#58', 'speaker': ('S00', '#e0809f'), 'before': '这这次就学学聪明了', 'after': '词库里没有对应的已确认写法', 'span': (4, 6), 'new_span': (0, 0), 'info': '疑似专有名词：学学 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…然后电弧 ｜ 影袭影袭影袭这次学聪明了伤害…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '63', 'start_ms': 161483, 'original': '然后那个飞飞钥打残', 'surface': '飞飞', 'span': [4, 6], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '63', 'start_ms': 161483, 'end_ms': 163083, 'time': '02:41.4', 'number': '#63', 'speaker': ('S00', '#e0809f'), 'before': '然后那个飞飞钥打残', 'after': '词库里没有对应的已确认写法', 'span': (4, 6), 'new_span': (0, 0), 'info': '疑似专有名词：飞飞 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…然后 ｜ 等第二波…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '68', 'start_ms': 170733, 'original': '那个上马超就他切火狗', 'surface': '马超', 'span': [3, 5], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '68', 'start_ms': 170733, 'end_ms': 172417, 'time': '02:50.7', 'number': '#68', 'speaker': ('S00', '#e0809f'), 'before': '那个上马超就他切火狗', 'after': '词库里没有对应的已确认写法', 'span': (3, 5), 'new_span': (0, 0), 'info': '疑似专有名词：马超 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…骨龙吧然后如果对面 ｜ 那你想切谁？…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '83', 'start_ms': 201583, 'original': '不要保保一下骨龙状态', 'surface': '保保', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '83', 'start_ms': 201583, 'end_ms': 203083, 'time': '03:21.5', 'number': '#83', 'speaker': ('S00', '#e0809f'), 'before': '不要保保一下骨龙状态', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：保保 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…上火狗吧 ｜ 哇 你是第一个…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '90', 'start_ms': 216983, 'original': '就是要尊重一下骨龙叔叔', 'surface': '叔叔', 'span': [9, 11], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '90', 'start_ms': 216983, 'end_ms': 219217, 'time': '03:36.9', 'number': '#90', 'speaker': ('S00', '#e0809f'), 'before': '就是要尊重一下骨龙叔叔', 'after': '词库里没有对应的已确认写法', 'span': (9, 11), 'new_span': (0, 0), 'info': '疑似专有名词：叔叔 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…所以说还是怎么说呢？ ｜ 看下对面阵容我看一下…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '98', 'start_ms': 238017, 'original': '啊 要要是对面大心脏那就那就没办法', 'surface': '要要', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '98', 'start_ms': 238017, 'end_ms': 240917, 'time': '03:58.0', 'number': '#98', 'speaker': ('S00', '#e0809f'), 'before': '啊 要要是对面大心脏那就那就没办法', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：要要 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…咱们就有人没办法赢 ｜ 绒光悠悠打不死直接龙威…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '99', 'start_ms': 243983, 'original': '绒光悠悠打不死直接龙威', 'surface': '悠悠', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '99', 'start_ms': 243983, 'end_ms': 245683, 'time': '04:03.9', 'number': '#99', 'speaker': ('S00', '#e0809f'), 'before': '绒光悠悠打不死直接龙威', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：悠悠 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…要是对面大心脏那就那就没办法 ｜ 一层够不够啊？…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '104', 'start_ms': 266583, 'original': '莎莎来了', 'surface': '莎莎', 'span': [0, 2], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '104', 'start_ms': 266583, 'end_ms': 267617, 'time': '04:26.5', 'number': '#104', 'speaker': ('S01', '#7fb8c2'), 'before': '莎莎来了', 'after': '词库里没有对应的已确认写法', 'span': (0, 2), 'new_span': (0, 0), 'info': '疑似专有名词：莎莎 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…我靠 ｜ 给他贮藏回合了…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '109', 'start_ms': 277333, 'original': '还是继续那个什么上库拉拼速', 'surface': '库拉', 'span': [9, 11], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '109', 'start_ms': 277333, 'end_ms': 279183, 'time': '04:37.3', 'number': '#109', 'speaker': ('S00', '#e0809f'), 'before': '还是继续那个什么上库拉拼速', 'after': '词库里没有对应的已确认写法', 'span': (9, 11), 'new_span': (0, 0), 'info': '疑似专有名词：库拉 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…不用化蝶那个什么拼搏速吧 ｜ 你要是不行的话…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '112', 'start_ms': 280667, 'original': '直接切库拉', 'surface': '库拉', 'span': [3, 5], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '112', 'start_ms': 280667, 'end_ms': 281850, 'time': '04:40.6', 'number': '#112', 'speaker': ('S01', '#7fb8c2'), 'before': '直接切库拉', 'after': '词库里没有对应的已确认写法', 'span': (3, 5), 'new_span': (0, 0), 'info': '疑似专有名词：库拉 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…得上化蝶 ｜ 对…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '123', 'start_ms': 301517, 'original': '灵媒直接电弧对面切飞飞钥这波也死', 'surface': '飞飞', 'span': [9, 11], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '123', 'start_ms': 301517, 'end_ms': 304150, 'time': '05:01.5', 'number': '#123', 'speaker': ('S00', '#e0809f'), 'before': '灵媒直接电弧对面切飞飞钥这波也死', 'after': '词库里没有对应的已确认写法', 'span': (9, 11), 'new_span': (0, 0), 'info': '疑似专有名词：飞飞 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…这样子我看一下 ｜ 哦…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '127', 'start_ms': 312683, 'original': '那个羁绊羁绊没没没有那么多羁绊', 'surface': '没没没', 'span': [6, 9], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '127', 'start_ms': 312683, 'end_ms': 315620, 'time': '05:12.6', 'number': '#127', 'speaker': ('S00', '#e0809f'), 'before': '那个羁绊羁绊没没没有那么多羁绊', 'after': '词库里没有对应的已确认写法', 'span': (6, 9), 'new_span': (0, 0), 'info': '疑似专有名词：没没没 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…失败 ｜ 对羁绊失败…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '134', 'start_ms': 341483, 'original': '哦 打到悠悠身上', 'surface': '悠悠', 'span': [4, 6], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '134', 'start_ms': 341483, 'end_ms': 342950, 'time': '05:41.4', 'number': '#134', 'speaker': ('S01', '#7fb8c2'), 'before': '哦 打到悠悠身上', 'after': '词库里没有对应的已确认写法', 'span': (4, 6), 'new_span': (0, 0), 'info': '疑似专有名词：悠悠 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…超糖打一发很痛的 ｜ 324…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '135', 'start_ms': 343583, 'original': '324', 'surface': '324', 'span': [0, 3], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '135', 'start_ms': 343583, 'end_ms': 345183, 'time': '05:43.5', 'number': '#135', 'speaker': ('S01', '#7fb8c2'), 'before': '324', 'after': '词库里没有对应的已确认写法', 'span': (0, 3), 'new_span': (0, 0), 'info': '疑似专有名词：324 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…哦 打到悠悠身上 ｜ 好的…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '145', 'start_ms': 380983, 'original': '嗯 天天旋地转吧保印记', 'surface': '天天', 'span': [2, 4], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '145', 'start_ms': 380983, 'end_ms': 382783, 'time': '06:20.9', 'number': '#145', 'speaker': ('S00', '#e0809f'), 'before': '嗯 天天旋地转吧保印记', 'after': '词库里没有对应的已确认写法', 'span': (2, 4), 'new_span': (0, 0), 'info': '疑似专有名词：天天 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…点什么？ ｜ 应该能打死…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '151', 'start_ms': 406883, 'original': '啊 就是那个什么天天', 'surface': '天天', 'span': [8, 10], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '151', 'start_ms': 406883, 'end_ms': 408500, 'time': '06:46.8', 'number': '#151', 'speaker': ('S00', '#e0809f'), 'before': '啊 就是那个什么天天', 'after': '词库里没有对应的已确认写法', 'span': (8, 10), 'new_span': (0, 0), 'info': '疑似专有名词：天天 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…没有那个哎等一下 ｜ 运气在我这边暴风雪…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '152', 'start_ms': 408500, 'original': '运气在我这边暴风雪', 'surface': '暴风雪', 'span': [6, 9], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '152', 'start_ms': 408500, 'end_ms': 410617, 'time': '06:48.5', 'number': '#152', 'speaker': ('S00', '#e0809f'), 'before': '运气在我这边暴风雪', 'after': '词库里没有对应的已确认写法', 'span': (6, 9), 'new_span': (0, 0), 'info': '疑似专有名词：暴风雪 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…啊 就是那个什么天天 ｜ 神之一手…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '155', 'start_ms': 425383, 'original': '这一手暴风雪太绝了', 'surface': '暴风雪', 'span': [3, 6], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '155', 'start_ms': 425383, 'end_ms': 427883, 'time': '07:05.3', 'number': '#155', 'speaker': ('S01', '#7fb8c2'), 'before': '这一手暴风雪太绝了', 'after': '词库里没有对应的已确认写法', 'span': (3, 6), 'new_span': (0, 0), 'info': '疑似专有名词：暴风雪 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…没想到吧 ｜ 不然的话…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}, {'kind': 'pending', 'row': {'cue_id': '161', 'start_ms': 434133, 'original': '他他贮藏我他们那边', 'surface': '他他', 'span': [0, 2], 'state': 'missing_alias_or_candidate', 'canonical_options': [], 'reason': '当前词库没有已确认关联；请选择规范词或明确新增', 'library_ids': ['验收词库']}, 'cue_id': '161', 'start_ms': 434133, 'end_ms': 436067, 'time': '07:14.1', 'number': '#161', 'speaker': ('S00', '#e0809f'), 'before': '他他贮藏我他们那边', 'after': '词库里没有对应的已确认写法', 'span': (0, 2), 'new_span': (0, 0), 'info': '疑似专有名词：他他 · 当前词库没有已确认关联；请选择规范词或明确新增', 'context': '上下文：…啊 没有那个什么我们那波 ｜ 他那边贮藏我那个什么技能…', 'source': '疑似专有名词', 'source_tip': '校对时发现的疑似专有名词，词库里还没有对应写法；确认关联后才会生成修改建议', 'checked': False}]",
+        "generation": 1,
+        "queued": null
+      }
+    },
+    {
+      "name": "AI request remains user initiated",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "proofread applied",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "applied to current saved path",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "one undo command",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "follow-up match finishes",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "returns to editor",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "undo keeps prior unsaved edit",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "prior text restored",
+      "passed": true,
+      "detail": null
+    },
+    {
+      "name": "page round trip stays maximized",
+      "passed": true,
+      "detail": null
+    }
+  ],
+  "events": [
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 3
+    },
+    {
+      "old": 3,
+      "new": 2
+    },
+    {
+      "old": 2,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 5
+    },
+    {
+      "old": 5,
+      "new": 4
+    },
+    {
+      "old": 4,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 1
+    },
+    {
+      "old": 1,
+      "new": 0
+    },
+    {
+      "old": 0,
+      "new": 2
+    }
+  ],
+  "build": {
+    "app_version": "0.5.0",
+    "git_sha": "f64a16a105c17c87472e19ba3cae51557d463f29",
+    "git_dirty": true,
+    "build_time": "2026-10-09T09:37:54Z",
+    "build_channel": "local-window-proofread-20261009",
+    "packaged": true,
+    "executable_path": "C:\\Users\\12\\Desktop\\2ByteASR\\dist\\2ByteASR\\2ByteASR.exe",
+    "source_sha256": "1a5aad52caf6ba73ecbb9a70605aa258338b41f539ccb3e284a755351493011e",
+    "source_file_count": 1163,
+    "mode": "packaged"
+  },
+  "bounds_calls": [
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          437,
+          157,
+          1320,
+          880
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          437,
+          157,
+          1320,
+          880
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      },
+      "after": {
+        "state": 3,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "WindowState.WindowMaximized"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": true,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 4,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      },
+      "after": {
+        "state": 5,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2160
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowFullScreen"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          8,
+          8,
+          2178,
+          1178
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          14,
+          14,
+          3812,
+          2062
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 0,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 0,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          454,
+          276,
+          45
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      },
+      "after": {
+        "state": 1,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          70,
+          61,
+          2800,
+          1663
+        ],
+        "zoomed": false,
+        "resume": "WindowState.WindowNoState"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          40,
+          35,
+          1600,
+          950
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    },
+    {
+      "before": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      },
+      "after": {
+        "state": 2,
+        "geometry": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "available": [
+          0,
+          0,
+          2194,
+          1194
+        ],
+        "screen": [
+          0,
+          0,
+          2194,
+          1234
+        ],
+        "native": [
+          0,
+          0,
+          3840,
+          2090
+        ],
+        "zoomed": false,
+        "resume": "None"
+      }
+    }
+  ],
+  "gui_shutdown": true,
+  "exit_code": 0,
+  "original_unchanged": true,
+  "original_sha256": "364b681b25fef86174d2a38bb244c6dc5ccb6be55b45e0cbd3d1145b35adef45"
+}

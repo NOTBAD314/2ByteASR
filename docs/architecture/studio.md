@@ -10,13 +10,21 @@
 
 ## 实现与历次调整
 
+## 2026-10-09 窗口恢复与字幕列表校对
+
+Windows HWND已最大化而Qt暂报普通窗口时，`window_constraints`用IsZoomed/IsIconic共同判断特殊状态；布局、尺寸更新后重查，普通窗口只在实际尺寸/位置不同才resize/move。一次最小化恢复保留max/full，并在Qt标志领先原生HWND时完成一次SW_MAXIMIZE；消费后用户主动还原普通窗口仍可用，不循环强制最大化。
+
+字幕列表标题行发出`glossary_proofread_requested`，MainWindow提交文字编辑、暂停播放，切到现有GlossaryProofreadPage后显式绑定Studio当前对象。返回来源记为字幕工作台；完成页保留返回结果。显式绑定不依赖保存路径，换工程后拒绝退回旧拷贝，未保存正文参与预览及原有apply_occurrences单次撤销事务。
+
+`_TextReviewBinding`复用PreviewBinding的严格对象/版本/内容围栏，只在这类文字校对中忽略media和media_pool的duration_ms探测缓存。切页时mpv会异步刷新FLV源时长，这不是文字编辑；cue时间、源身份、锁、证据及其他持久字段仍核对，普通查找替换围栏不变。默认打开只匹配本地所选词库，AI请求仍由按钮触发。正常源码、冻结程序与原入口检查见[本轮计划](../exec-plans/completed/2026-10-09-window-proofread-daily.md)。
+
 ## 2026-10-09 重叠紧凑排列与交接收口
 
 后出现的字幕放在仍重叠的较早字幕上方，使用当前字面和实心描边边缘加小间距（1080画布16px）分配，不再用整个重叠组的最大高度建等高槽。位置在生成或显式重排时保存；较早字幕消失后，上层字幕仍保持原位至结束。淡阴影模糊外圈不重复计为空白，背景、实际阴影偏移和动效包络仍占空间；HTML继续走既有测量/回退提示。
 
 `stack_batch_presentation` 仅在批量预设/样式同时应用位置且开启自动避让时，将布局结果加入同一个 `SetCuesPresentationCommand`。单句拖动、保留位置的批次、位置锁与关键帧保持原约定。普通打开和播放不重排，已存手工位置不静默改写。连续交接 A→A+B→B+C 时 C 在 B 上方，有限画面无法无限向上时给出空间不足提示并选屏内可用位置；这取代0087的旧两槽复用规则，详见[0098](../adr/0098-compact-overlap-and-word-handoffs.md)。
 
-`subtitle_layout_ui` 预览围栏忽略自动保存的播放头/缩放/滚动/选中项/面板尺寸，仍核对工程内容和对象身份。`display_handoff_ui` 绑定文字、时间、说话人与证据引用，并在应用前重新核对建议结束时间；旧预览不能覆盖中途编辑。说话人收口使用 `display_timing` 字词政策4，不改原始来源。源码窗口及副本导出已验证，本轮未替换日常EXE，范围见[计划](../exec-plans/completed/2026-10-09-compact-overlap-handoffs.md)。
+`subtitle_layout_ui` 预览围栏忽略自动保存的播放头/缩放/滚动/选中项/面板尺寸，仍核对工程内容和对象身份。`display_handoff_ui` 绑定文字、时间、说话人与证据引用，并在应用前重新核对建议结束时间；旧预览不能覆盖中途编辑。说话人收口使用 `display_timing` 字词政策4，不改原始来源。源码窗口及副本导出已验证；随后合并进10月9日窗口/校对日常构建，原轮范围见[计划](../exec-plans/completed/2026-10-09-compact-overlap-handoffs.md)。
 
 ## 2026-10-09 当前截图与字幕编辑响应
 
