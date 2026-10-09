@@ -10,6 +10,24 @@ import copy
 TIME_CONTRACT = "timeline-content-v2"
 
 
+def resolve_frame_graph(graph, milliseconds, ffmpeg, *, cache=None):
+    """Resolve only the frozen instant's video, on the capture worker."""
+    graph = copy.deepcopy(graph)
+    assets = {a['asset_id']: a for a in graph.get('media_pool', [])}
+    tracks = []
+    for track in graph.get('video_tracks', []):
+        if not track.get('enabled', True):
+            continue
+        track['clips'] = [c for c in track.get('clips', [])
+                          if c.get('enabled', True)
+                          and c['timeline_in_ms'] <= milliseconds < c['timeline_out_ms']
+                          and assets[c['asset_id']].get('video_metadata', {}).get('has_video') is not False]
+        if track['clips']:
+            tracks.append(track)
+    graph.update(video_tracks=tracks, audio_mix=[])
+    return resolve_video_graph(graph, ffmpeg, cache=cache)
+
+
 def resolve_audio_layers(layers, ffmpeg, *, cancelled=None, cache=None):
     if cache is None:
         from .indexed_media import GLOBAL_INDEXED_MEDIA

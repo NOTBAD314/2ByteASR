@@ -3180,7 +3180,11 @@ class StudioStyleController:
         next_x, next_y, _, _ = _anchor(preset, play_width, play_height)
         position_edited = not replace_preset and (
             abs(next_x-previous_x) > .5 or abs(next_y-previous_y) > .5)
-        target_style_id = current_cue.style_id if preserve_advanced else preset_id
+        # Derive scope/cue variants from the stable preset identity. Using the
+        # selected cue's already-derived id appended another '-cue-...' level
+        # on every edit, retaining hundreds of obsolete recipes and making
+        # each later commit validate/copy all of them again.
+        target_style_id = preset_id
         if preserve_advanced:
             preset.id = target_style_id
         scope = str(page.style_scope.currentData() or "current")

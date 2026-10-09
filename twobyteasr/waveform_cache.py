@@ -30,6 +30,37 @@ LOD_FACTOR = 4
 MAX_LOD_LEVELS = 8
 
 
+_RETIRED_LEASES = queue.SimpleQueue()
+_LEASE_REAPER_LOCK = threading.Lock()
+_LEASE_REAPER = None
+
+
+def _retire_storage_leases(leases):
+    """Keep cache protection until a single worker releases retired readers.
+
+    Progressive waveform replacement drops the old reader on the GUI thread.
+    SQLite lease cleanup (one transaction per LOD) must not stall that thread.
+    A crashed/exiting process is already handled by the lease PID identity.
+    """
+    global _LEASE_REAPER
+    import sys
+    if not leases or sys.is_finalizing():
+        return
+    def reap():
+        while True:
+            for lease in _RETIRED_LEASES.get():
+                try:
+                    lease.__exit__(None, None, None)
+                except Exception:
+                    pass
+    with _LEASE_REAPER_LOCK:
+        if _LEASE_REAPER is None:
+            worker = threading.Thread(target=reap, name='waveform-lease-release', daemon=True)
+            worker.start()
+            _LEASE_REAPER = worker
+    _RETIRED_LEASES.put(leases)
+
+
 class WaveformGenerationError(RuntimeError):
     pass
 
@@ -1007,6 +1038,11 @@ class WaveformCache:
         self._maps = {}
         self._tiles = OrderedDict()
         self.stats = {'hits':0, 'misses':0, 'points':0}
+
+    def __del__(self):
+        leases = getattr(self, '_storage_leases', ())
+        self._storage_leases = []
+        _retire_storage_leases(leases)
 
     def choose_level(self, start_ms: int, end_ms: int, pixel_width: int) -> WaveformLevel:
         span_ms = max(1, int(end_ms) - int(start_ms))

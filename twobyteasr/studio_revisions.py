@@ -10,7 +10,8 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import asdict, dataclass, replace
-from typing import Any, Mapping
+from collections.abc import Mapping
+from typing import Any
 
 from .studio_edit_sequence import sequence_of
 from .studio_project import (
@@ -318,6 +319,7 @@ class StudioRevisionStore:
         self._effects = freeze_json(project.effects)
         self._recipes = freeze_json(project.style_recipes)
         self._persistence = self._capture_persistence(revision)
+        self._persistence_pending = None
         self.render = self._capture_render(revision)
 
     def _capture_render_cues(self) -> tuple:
@@ -364,7 +366,12 @@ class StudioRevisionStore:
             speakers=self._speakers,
             effects=self._effects,
             style_recipes=self._recipes,
-            generation_metadata=freeze_json(self.project.generation_metadata or {}),
+            # ASS/CaptionScene consume only translations from generation
+            # metadata. Recognition histories and terminology/source receipts
+            # belong to persistence, not every live visual revision.
+            generation_metadata=freeze_json({
+                'translations': (self.project.generation_metadata or {}).get('translations', {}),
+            }),
             studio_state=freeze_json(self.project.studio_state or {}),
             frame_rate=project_frame_rate(self.project),
             timeline_cues=self._timeline_cues,
@@ -402,6 +409,8 @@ class StudioRevisionStore:
 
     @property
     def persistence(self) -> PersistenceRevision:
+        if self._persistence_pending is not None:
+            self.refresh_persistence(self._persistence_pending)
         return self._persistence
 
     def consume(self, delta: StateDelta) -> None:
@@ -444,12 +453,16 @@ class StudioRevisionStore:
             self._timeline_cues = self._capture_timeline_cues()
         self.render = self._capture_render(delta.revision)
         if dirty & DirtyDomain.AUTOSAVE:
-            self._persistence = self._capture_persistence(delta.revision)
+            # The existing debounce/save boundary freezes once before handing
+            # data to a worker. Re-freezing all ASR evidence for every pointer
+            # release/keystroke stalls the GUI and is discarded at that boundary.
+            self._persistence_pending = delta.revision
 
     def refresh_persistence(self, generation: int) -> PersistenceRevision:
         # Studio viewport/layout fields are captured immediately before the
         # debounced autosave. Heavy cue/style tuples remain structurally shared.
         self._persistence = self._capture_persistence(generation)
+        self._persistence_pending = None
         return self._persistence
 
 
