@@ -10,6 +10,10 @@
 
 ## 实现与历次调整
 
+## 2026-10-10 性能第二轮：大量字幕与按下/编辑后的整表工作
+
+`CueTimingPreview.start` 只为已有准备好画面（缓存或当前画布）的字幕建视觉快照，其余被拖字幕本来拿不到画面；按下耗时不再随选区大小增长。关闭/切换工程时 `_close_project_session` 调 `CueTimingPreview.release()`（清空画面缓存并用预热代数挡住迟到的后台结果）并清空 `GLOBAL_LIVE_LAYER_CACHE`。字幕列表统计与“建议确认”筛选整轮只调用一次 `cached_review_risks`（它复制整张审核表），`_cue_review_level/_cue_review_score` 接受预先取得的 `risks`。`StudioCue.__deepcopy__` 对内建 dict/list 字段用 marshal 往返复制（值与类型不变、不共享），其他类型回落通用深拷贝；删除/合并不再在交给 `ReplaceCuesCommand`（它自己深拷贝）之前多拷一次。可重跑的真实窗口审计在 `twobyteasr/perf_regression_audit.py`（`scripts/verify_perf_regression_headed.py`，源码或冻结 EXE），量测边界、前后数字与未处理项见[本轮计划](../exec-plans/completed/2026-10-10-performance-round2.md)。
+
 ## 2026-10-09 性能修订：资源回收与编辑延迟
 
 关闭工程（`_close_project_session`）和切换 `project` 时，`CaptionScene`、`PlaybackCaptionCache`、`CaptionPixelCache` 在 close 后还会 `deleteLater`，close 同时放掉工程引用与物化副本；它们是页面的 QObject 子对象，只 close 会让每次打开的整份工程留在内存里。后台线程在对象已删除时发信号只安静退出。`_preview_path_project` 在关闭时清空。

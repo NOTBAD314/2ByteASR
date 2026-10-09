@@ -10,6 +10,10 @@
 
 ## 实现与历次调整
 
+## 2026-10-10 环境检查与模型目录扫描不再重复
+
+`environment.reuse_ready_probe(key, probe, is_ready)` 在本次开启期间只沿用“通过”的子进程检查结果；键由调用方给出，含 `runtime_identity(直译器)`（直译器文件与 site-packages 目录的 mtime/大小，装/升/删套件即变）、模型目录与源码目录身份、`CUDA_VISIBLE_DEVICES`。失败结果从不沿用；`reset_preflight_cache()`（环境修复、模型下载完成时调用）一并清空。使用者：`hardware.ready_torch_probe()`（识别前门槛的 torch/torchaudio 与 CUDA 检查、`asr._cuda_runtime_ready`、冻结模式 MOSS 预检共用一次）、`asr._model_runtime_probe`（遥测标 `probe_reused`）。`collect_gpu_telemetry` 的剩余显存仍每次实测，因为它决定调度。模型登记扫描用 `runtime_paths.single_scan()`：同一次扫描内路径只解析一次、模型关联记录只读一次，扫描结束即丢弃，安装/卸载/解除关联后的下一次扫描照旧看到新状态。源码模式 FireRed AED 在主进程内加载带来的约 10.5–11GB 驻留（第二次起不回落、第三次不再增加）与打包版回收实测见[本轮计划](../exec-plans/completed/2026-10-10-performance-round2.md)；可重跑的识别审计为 `twobyteasr/perf_recognition_audit.py`（`scripts/verify_perf_recognition_headed.py`）。
+
 ## 2026-10-09 识别前环境检查并行
 
 `environment.preflight_roles` 并行运行各角色的深检查（每个是独立解释器进程并导入 torch），失败仍按请求角色顺序汇总。深检查结果只在进程内缓存，所以每次启动程序后的第一次识别都会付这段时间：暖缓存 MAIN 约 2.7–2.9s、MOSS 约 5.1–5.2s，依序 7.7–8.1s，并行 5.2–5.3s。`llm_config._read_secrets` 按 (路径, mtime_ns, size) 复用解密结果，写入时失效。155 秒片段的本机识别实测与源码模式 FireRed 主进程内存限制见[性能计划](../exec-plans/active/2026-10-09-performance-overhaul.md)。
