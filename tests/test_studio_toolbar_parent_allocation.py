@@ -45,10 +45,10 @@ def test_wrapped_actual_toolbar_parent_minimum_and_splitter_resize_roundtrip(tmp
                 controls.append(rect)
             groups.append(dict(role=group.property('commandGroup'),rect=[point.x(),point.y(),group.width(),group.height()],controls=controls))
         range_bar=page.project_range_bar
-        # Same-parent coordinates avoid any screenshot/audit mapping helper.
+        # 2026-10-09 (M16): the in/out row left the toolbar (I/O marks are on
+        # the ruler; the context menu names and clears the range).
         assert range_bar.parentWidget() is host
-        assert range_bar.geometry().top()>=bar.geometry().bottom()
-        assert range_bar.geometry().bottom()<=host.height()
+        assert range_bar.isHidden()
         result=dict(name=name,bar=[bar.width(),bar.height()],minimum_hint=[bar.minimumSizeHint().width(),bar.minimumSizeHint().height()],
             policy_hfw=bar.sizePolicy().hasHeightForWidth(),host_height=host.height(),host_minimum=host.minimumHeight(),
             groups=groups,splitter_sizes=splitter.sizes())

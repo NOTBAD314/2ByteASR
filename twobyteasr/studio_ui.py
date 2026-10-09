@@ -2608,6 +2608,22 @@ class SubtitleStudioPage(
         offset_menu = menu.addMenu("整体偏移")
         for delta in (-100, -50, 50, 100):
             offset_menu.addAction(f"{delta:+d} ms", lambda delta=delta, ids=selected_ids: self._apply_timing_offset(ids, delta))
+        if self.project is not None:
+            # 2026-10-09 (M16, user): the in/out row left the toolbar; the
+            # range is named, reached and cleared here.
+            from .project_range import effective_range, range_summary
+            menu.addSeparator()
+            summary, has_range = range_summary(self.project)
+            title = menu.addAction(tr("入出点范围：{range}", range=summary) if has_range
+                                   else tr("入出点范围：未设置（在播放头按 I / O 设置）"))
+            title.setEnabled(False)
+            if has_range:
+                menu.addAction(tr("跳到入点"), lambda: self._seek(effective_range(self.project)[0] / 1000.0))
+                menu.addAction(tr("跳到出点"), lambda: self._seek(effective_range(self.project)[1] / 1000.0))
+                menu.addAction(_icon("fa5s.times"), tr("清除入出点范围"), self._clear_range)
+            else:
+                menu.addAction(tr("在播放头设置入点（I）"), self._mark_in)
+                menu.addAction(tr("在播放头设置出点（O）"), self._mark_out)
         menu.exec(global_pos)
 
     def _apply_timing_offset(self, cue_ids: list[str], offset_ms: int) -> None:

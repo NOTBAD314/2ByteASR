@@ -67,6 +67,9 @@ class ResponsiveCueTableView(QTableView):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._selection_paint_token = 0
+        # Two-line reading view by default (2026-10-09, M16); the classic
+        # five-column table stays available.
+        self.reading = False
 
     def expect_selected_rows_paint(self, token: int) -> None:
         self._selection_paint_token = int(token)
@@ -82,6 +85,13 @@ class ResponsiveCueTableView(QTableView):
     def apply_responsive_layout(self) -> None:
         if self.model() is None or self.model().columnCount() < 5:
             return
+        if self.reading:
+            for column in (0, 1, 2, 4):
+                self.setColumnHidden(column, True)
+            self.setColumnHidden(3, False)
+            return
+        for column in (0, 1, 2, 3):
+            self.setColumnHidden(column, False)
         compact = self.viewport().width() < 370
         self.setColumnHidden(4, compact)
         widths = (32, 88, 52) if compact else (36, 88, 66)
@@ -801,6 +811,12 @@ class StudioWorkspaceBuilder:
             lambda:page.timeline.playhead_ms, lambda ms:page._seek(ms/1000.0),
             page.undo_stack, page)
         timeline_layout.addWidget(page.project_range_bar)
+        # 2026-10-09 (M16, user): I and O already mark the range on the
+        # ruler in green; the in/out row, clear-range, auto-avoid, save-frame
+        # and cover controls leave this extra row. The range is named and
+        # cleared from the timeline context menu, auto-avoid lives in the
+        # timeline options menu, frame/cover become icon buttons.
+        page.project_range_bar.hide()
         page.auto_stacking_toggle=QCheckBox('新字幕自动避让')
         page.auto_stacking_toggle.setObjectName('timelineToggleChip')
         page.auto_stacking_toggle.setChecked(True)
@@ -811,10 +827,8 @@ class StudioWorkspaceBuilder:
                 page._changed()
         page.auto_stacking_toggle.toggled.connect(toggle_stacking)
         page.auto_stacking_toggle.setContextMenuPolicy(Qt.CustomContextMenu)
-        def stacking_menu(point):
-            from PySide6.QtWidgets import QMenu
+        def fill_stacking_menu(menu):
             from .theme_visual_bounds import start_studio_calibration
-            menu = QMenu(page.auto_stacking_toggle)
             from .subtitle_layout_ui import open_layout_preview
             def rearrange(scope):
                 if not page.project:return
@@ -834,6 +848,11 @@ class StudioWorkspaceBuilder:
             from .display_handoff_ui import open_handoff_preview
             menu.addAction('预览说话人交接边界（可撤销）…', lambda: open_handoff_preview(page))
             menu.addAction('测量重叠 HTML 主题装饰…', lambda: start_studio_calibration(page))
+
+        def stacking_menu(point):
+            from PySide6.QtWidgets import QMenu
+            menu = QMenu(page.auto_stacking_toggle)
+            fill_stacking_menu(menu)
             menu.exec(page.auto_stacking_toggle.mapToGlobal(point))
         page.auto_stacking_toggle.customContextMenuRequested.connect(stacking_menu)
         def refresh_stacking():
@@ -847,11 +866,9 @@ class StudioWorkspaceBuilder:
             bind_text(control, '新字幕自动避让 ⚠' if warnings else '新字幕自动避让')
             bind_text(control, '\n'.join(warnings[:8]) if warnings else '仅影响新生成字幕的初始布局；保存的人工位置保持不变。右键可按范围重新排版，一次撤销。', property='toolTip')
         page.project_range_bar._timer.timeout.connect(refresh_stacking)
-        page.project_range_bar.layout().insertWidget(0,page.auto_stacking_toggle)
-        from .frame_export_ui import install_frame_button
-        install_frame_button(page,page.project_range_bar.layout())
-        from .cover_studio import install_cover_button
-        install_cover_button(page,page.project_range_bar.layout())
+        page.auto_stacking_toggle.setParent(page)
+        page.auto_stacking_toggle.hide()
+        page._fill_stacking_menu = fill_stacking_menu
         timeline_toolbar.setContentsMargins(12, 6, 10, 6)
         timeline_title = QLabel("时间轴")
         timeline_title.setObjectName("sectionTitle")
@@ -993,6 +1010,38 @@ class StudioWorkspaceBuilder:
         bind_text(page.snap_toggle, '拖动字幕时吸附到播放头、相邻边界和静音点（快捷键 S）', property='toolTip')
         page.snap_toggle.toggled.connect(page._toggle_timeline_snap)
         timeline_toolbar.addWidget(page.snap_toggle)
+        for toggle, icon_name in ((page.waveform_toggle, 'fa5s.wave-square'), (page.filmstrip_toggle, 'fa5s.film'),
+                                  (page.follow_playhead_toggle, 'fa5s.crosshairs'), (page.snap_toggle, 'fa5s.magnet')):
+            install_themed_icon(toggle, icon_name, 'secondary')
+            toggle.setIconSize(QSize(15, 15))
+        from .frame_export_ui import install_frame_button
+        install_frame_button(page, timeline_toolbar)
+        from .cover_studio import install_cover_button
+        install_cover_button(page, timeline_toolbar)
+        for button in (page.save_frame_button, page.make_cover_button):
+            button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+            button.setIconSize(QSize(18, 18))
+        bind_text(page.make_cover_button, '制作封面：当前截图、新建封面或选择模板', property='toolTip')
+        page.timeline_options_button = page._tool_button('fa5s.sliders-h', '时间轴选项 · 新字幕自动避让与重新排版', lambda: None)
+        page.timeline_options_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        options_menu = create_studio_menu(page.timeline_options_button)
+
+        def update_options_menu():
+            options_menu.clear()
+            control = page.auto_stacking_toggle
+            action = options_menu.addAction(control.text())
+            action.setCheckable(True)
+            action.setChecked(control.isChecked())
+            action.setEnabled(page.project is not None)
+            action.setToolTip(control.toolTip())
+            action.toggled.connect(control.setChecked)
+            options_menu.addSeparator()
+            fill_stacking_menu(options_menu)
+
+        options_menu.aboutToShow.connect(update_options_menu)
+        options_menu.setToolTipsVisible(True)
+        page.timeline_options_button.setMenu(options_menu)
+        timeline_toolbar.addWidget(page.timeline_options_button)
         # Keep the functional command groups stable. Single-cue
         # commands move into a menu without changing their callbacks.
         hidden_timeline=[]
@@ -1048,7 +1097,7 @@ class StudioWorkspaceBuilder:
         bind_text(page.follow_playhead_toggle, '跟随')
         from .studio_toolbar_layout import install_command_groups
         install_command_groups(page,timeline_layout,timeline_toolbar,transport_start,view_start,
-                               toggles_start=page.waveform_toggle)
+                               toggles_start=page.waveform_toggle, output_start=page.save_frame_button)
         page.timeline = WaveformTimeline()
         page.timeline.interaction_changed.connect(
             page._resource_governor.set_dragging
@@ -1514,6 +1563,10 @@ class StudioWorkspaceBuilder:
         filter_button = page._tool_button("fa5s.filter", "筛选当前字幕列表", page._show_filter_menu)
         page.cue_filter_button = filter_button
         search_row.addWidget(filter_button)
+        page.cue_view_button = page._tool_button("fa5s.table", "表格视图 · 关闭后按双行阅读显示（时间、说话人、状态在上，句子在下）",
+                                                  lambda: None)
+        page.cue_view_button.setCheckable(True)
+        search_row.addWidget(page.cue_view_button)
         layout.addLayout(search_row)
 
         page.cue_table = ResponsiveCueTableView()
@@ -1556,6 +1609,38 @@ class StudioWorkspaceBuilder:
             header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             page.cue_table.setColumnWidth(column, width)
         header.setSectionResizeMode(3, QHeaderView.ResizeMode.Stretch)
+        from .studio_cue_table import CueReadingDelegate
+        from PySide6.QtCore import QSettings
+        from PySide6.QtWidgets import QStyledItemDelegate
+        page.cue_reading_delegate = CueReadingDelegate(page.cue_table)
+        page._cue_text_delegate = QStyledItemDelegate(page.cue_table)
+
+        def set_cue_list_view(mode: str, *, remember: bool = True) -> None:
+            reading = mode != "table"
+            table = page.cue_table
+            table.reading = reading
+            table.setItemDelegateForColumn(3, page.cue_reading_delegate if reading else page._cue_text_delegate)
+            table.horizontalHeader().setVisible(not reading)
+            table.setAlternatingRowColors(not reading)
+            table.setWordWrap(False)
+            table.verticalHeader().setDefaultSectionSize(
+                CueReadingDelegate.row_height(table.font()) if reading else 42)
+            table.setProperty("cueView", "reading" if reading else "table")
+            table.style().unpolish(table)
+            table.style().polish(table)
+            table.apply_responsive_layout()
+            button = page.cue_view_button
+            button.blockSignals(True)
+            button.setChecked(not reading)
+            button.blockSignals(False)
+            if remember:
+                QSettings("2ByteASR", "2ByteASR").setValue("studio/cue_list_view", "reading" if reading else "table")
+            table.viewport().update()
+
+        page._set_cue_list_view = set_cue_list_view
+        page.cue_view_button.toggled.connect(lambda checked: set_cue_list_view("table" if checked else "reading"))
+        set_cue_list_view(str(QSettings("2ByteASR", "2ByteASR").value("studio/cue_list_view", "reading") or "reading"),
+                          remember=False)
         page.cue_table.setHorizontalScrollBarPolicy(
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )

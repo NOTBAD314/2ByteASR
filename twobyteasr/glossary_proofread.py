@@ -1436,7 +1436,9 @@ QPushButton#proofreadConflictChoice:checked {{ background: {blend_hex(t.surface,
         else:
             receipt = result.receipt or {}
             reason = (tr("AI 请求未成功：{reason}", reason="；".join(receipt.get("request_errors", ()))[:200])
-                      if use_ai and receipt.get("request_errors") else tr("所选词库在这些字幕里没有需要修改的地方"))
+                      if use_ai and receipt.get("request_errors") else
+                      tr("先处理上方的词条冲突，选定写法后这里会出现对应的修改建议") if self.conflicts.unresolved() else
+                      tr("所选词库在这些字幕里没有需要修改的地方"))
             self.suggestions.empty_text = reason
         self.suggestions.set_entries(entries)
         self._apply_filter()

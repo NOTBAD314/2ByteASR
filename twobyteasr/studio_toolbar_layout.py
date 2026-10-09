@@ -159,7 +159,7 @@ CommandFlowLayout._arrange_centered = lambda self, row, area, y, height, apply: 
 
 
 def install_command_groups(page, parent_layout, old_layout, transport_start, view_start,
-                           *, diagnostics_start=None, toggles_start=None, refine_start=None):
+                           *, diagnostics_start=None, toggles_start=None, refine_start=None, output_start=None):
     """Keep functional groups intact, with the project range in its own row."""
     bar = CommandBar()
     bar.setObjectName("studioTimelineCommandBar")
@@ -174,6 +174,9 @@ def install_command_groups(page, parent_layout, old_layout, transport_start, vie
         boundaries[toggles_start] = "display"
     if refine_start is not None:
         boundaries[refine_start] = "refine"
+    if output_start is not None:
+        # Save frame / cover / timeline options (2026-10-09, M16).
+        boundaries[output_start] = "output"
     groups, group_items, names = [], [], []
     current, name = [], "editing"
     while old_layout.count():

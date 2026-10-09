@@ -25,6 +25,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCENES = ('home', 'home-media', 'home-collapsed', 'home-gallery', 'home-terms', 'home-ai', 'progress-moss', 'progress-evidence',
           'progress-cancel', 'progress', 'progress-log', 'completion', 'completion-open', 'proofread', 'export', 'export-success',
           'history', 'workshop', 'workshop-detail', 'terms', 'library', 'studio', 'studio-narrow',
+          'studio-style', 'studio-table', 'studio-range', 'studio-tall',
           'settings', 'storage', 'design')
 
 # Console lines visible in the retained real GE run screenshot (stdout is not
@@ -695,6 +696,121 @@ def inner(output: Path):
             yield 0.4
         yield 2.5
         shot(f'studio_{tag}')
+        result.setdefault('studio', {})['default'] = studio_geometry(window.studio_page)
+
+    def studio_select_first():
+        page = window.studio_page
+        cues = sorted(page.project.cues, key=lambda cue: (cue.start_ms, cue.end_ms))
+        if cues:
+            page.select_cue(cues[min(1, len(cues) - 1)].id)
+
+    def studio_geometry(page):
+        timeline = page.timeline
+        lanes = timeline._track_layout()[0]
+        video = timeline._video_track_rects()
+        audio = timeline._audio_track_rects()
+        return dict(canvas_bottom=timeline._canvas_bottom(), stack_bottom=timeline._stack_bottom(),
+                    subtitle=[round(r.height()) for r in lanes.values()], subtitle_top=[round(r.top()) for r in lanes.values()],
+                    video=[[round(r.top()), round(r.height())] for r in video.values()],
+                    audio=[[round(r.top()), round(r.height())] for r in audio.values()],
+                    range_bar_visible=page.project_range_bar.isVisible(),
+                    cue_view=page.cue_table.property('cueView'), cue_row_height=page.cue_table.rowHeight(0) if page.cue_model.rowCount() else 0)
+
+    def scene_studio_style(tag):
+        # Style tab with a line selected: scope on top, preview of that line.
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        studio_select_first()
+        yield 0.6
+        page.context_drawer.setCurrentIndex(1)
+        yield 1.0
+        shot(f'studio-style_{tag}')
+        result.setdefault('studio', {})['style'] = dict(
+            preview_text=page.style_preview.display_text(), scope=page.style_scope.currentData(),
+            scope_height=page.style_scope.height(), preview_height=page.style_preview.height(),
+            geometry=studio_geometry(page))
+        page.style_preview.sample_toggle.setChecked(True)
+        yield 0.4
+        shot(f'studio-style-sample_{tag}', page.style_preview)
+        page.style_preview.sample_toggle.setChecked(False)
+        page._appearance_rows['outline'].set_expanded(True)
+        yield 0.5
+        shot(f'studio-style-outline_{tag}')
+        page._appearance_rows['outline'].set_expanded(False)
+
+    def scene_studio_tall(tag):
+        # A taller timeline panel (dragged splitter): lanes stay under the
+        # ruler, spare height grows the waveform and subtitle lanes, the
+        # rest stays below the last lane (M16).
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        sizes = page.workspace_splitter.sizes()
+        total = sum(sizes)
+        page.workspace_splitter.setSizes([round(total * 0.52), total - round(total * 0.52)])
+        yield 1.2
+        shot(f'studio-tall_{tag}')
+        result.setdefault('studio', {})['tall'] = studio_geometry(page)
+        page.workspace_splitter.setSizes(sizes)
+        yield 0.6
+
+    def scene_studio_table(tag):
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        page.cue_view_button.setChecked(True)
+        yield 0.8
+        shot(f'studio-table_{tag}')
+        result.setdefault('studio', {})['table'] = studio_geometry(page)
+        page.cue_view_button.setChecked(False)
+        yield 0.5
+
+    def scene_studio_range(tag):
+        # I / O on the ruler, then the timeline context menu naming the range.
+        open_studio()
+        deadline = time.monotonic() + 45
+        while not studio_ready() and time.monotonic() < deadline:
+            yield 0.4
+        page = window.studio_page
+        page._seek(2.0)
+        yield 0.5
+        page._mark_in()
+        page._seek(9.0)
+        yield 0.5
+        page._mark_out()
+        yield 0.5
+        shot(f'studio-range_{tag}')
+        captured = {}
+
+        def grab_menu():
+            menu = QApplication.activePopupWidget()
+            if menu is not None:
+                path = output / 'shots' / f'studio-range-menu_{tag}.png'
+                menu.grab().save(str(path))
+                captured['menu'] = [action.text() for action in menu.actions()]
+                menu.close()
+
+        timeline = page.timeline
+        point = timeline.mapToGlobal(timeline.rect().center())
+        # The menu runs its own event loop: open it from a timer (not inside
+        # this generator) and capture it a moment later.
+        QTimer.singleShot(800, grab_menu)
+        QTimer.singleShot(0, lambda: page._show_timeline_menu('', point))
+        yield 1.6
+        # The same key at the same place clears that point.
+        page._mark_out()
+        yield 0.3
+        result.setdefault('studio', {})['range'] = dict(menu=captured.get('menu'), status=page.save_state.text(),
+                                                        geometry=studio_geometry(page))
+        page._clear_range()
+        yield 0.3
 
     def scene_library(tag):
         open_studio()
@@ -778,6 +894,8 @@ def inner(output: Path):
                 'completion': scene_completion, 'completion-open': scene_completion_open, 'completion-retry': scene_completion_retry,
                 'history': scene_history, 'workshop': scene_workshop, 'terms': scene_terms,
                 'studio': scene_studio, 'library': scene_library, 'settings': scene_settings,
+                'studio-style': scene_studio_style, 'studio-table': scene_studio_table, 'studio-range': scene_studio_range,
+                'studio-tall': scene_studio_tall,
                 'export': scene_export,
                 'studio-ai': dialog_scene('studio-ai', open_ai_tab),
                 'render': dialog_scene('render', lambda: window.studio_page._open_render_dialog(), 2.5),

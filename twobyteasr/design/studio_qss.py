@@ -185,6 +185,16 @@ QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip:checked, QWidget#p
     background: {theme.surface_elevated}; color: {theme.text}; border-color: {theme.border_strong}; font-weight: 600; }}
 QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip:focus, QWidget#projectRangeBar QCheckBox#timelineToggleChip:focus {{
     border-color: {theme.focus}; }}
+QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip {{ padding: 0 10px 0 8px; }}
+/* 2026-10-09 (M16): save frame / cover / options as icon buttons in the bar. */
+QWidget#studioTimelineCommandBar QToolButton#rangeAction {{ background: transparent; color: {theme.text_secondary};
+    border: 1px solid {theme.border}; border-radius: 8px; min-height: 34px; max-height: 34px; min-width: 34px;
+    padding: 0 6px; font-size: {t.label_size}px; }}
+QWidget#studioTimelineCommandBar QToolButton#rangeAction:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; color: {theme.text}; }}
+QWidget#studioTimelineCommandBar QToolButton#rangeAction::menu-button {{ border: 0; border-left: 1px solid {theme.border}; width: 16px; }}
+QWidget#studioTimelineCommandBar QToolButton#rangeAction[menuOnly="true"] {{ padding-right: 18px; }}
+QWidget#studioTimelineCommandBar QToolButton#rangeAction::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: right center; right: 5px; }}
 QFrame#rangeSegment {{ background: {theme.input_surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
 QFrame#rangeSegment:hover {{ border-color: {theme.border_strong}; }}
 QFrame#rangeSegment QPushButton#rangeMark {{ background: {theme.surface_elevated}; color: {theme.text}; border: 0;
@@ -218,6 +228,24 @@ QToolButton#styleSectionHeader {{ background: transparent; border: 0; color: {th
     font-family: {UI_FONT_STACK}; font-size: 14px; font-weight: 600; padding: 2px 0; text-align: left; }}
 QToolButton#styleSectionHeader:hover {{ color: {theme.accent_text}; }}
 QLabel#styleFieldLabel {{ color: {theme.text_muted}; font-size: 12px; font-weight: 500; background: transparent; }}
+/* 2026-10-09 (M16): compact style panel — scope chips on top, inline
+   captions, one-line property rows with small switches. */
+QFrame#styleScopeBar, QFrame#styleInlineSection {{ background: transparent; border: 0; }}
+QLabel#styleInlineLabel {{ color: {theme.text_muted}; font-size: 12px; font-weight: 600; background: transparent; }}
+QCheckBox#styleInlineCheck {{ color: {theme.text_secondary}; font-size: 12px; background: transparent; }}
+QFrame#styleScopeBar QRadioButton#scopeOption {{ color: {theme.text_secondary}; background: {theme.surface};
+    border: 1px solid {theme.border}; border-radius: 7px; padding: 2px 6px; min-height: 26px; spacing: 0; }}
+QFrame#styleScopeBar QRadioButton#scopeOption::indicator {{ width: 0; height: 0; margin: 0; }}
+QFrame#styleScopeBar QRadioButton#scopeOption:hover {{ border-color: {theme.border_strong}; color: {theme.text}; }}
+QFrame#styleScopeBar QRadioButton#scopeOption:checked {{ background: {theme.accent_tint}; color: {theme.accent_text};
+    border-color: {theme.accent}; font-weight: 700; }}
+QCheckBox#styleSwitch {{ background: transparent; spacing: 0; }}
+QCheckBox#styleSwitch::indicator {{ width: 30px; height: 16px; border-radius: 8px; border: 1px solid {theme.border_strong};
+    background: {theme.input_surface}; }}
+QCheckBox#styleSwitch::indicator:checked {{ background: {theme.accent}; border-color: {theme.accent}; image: none; }}
+QToolButton#stylePreviewSample {{ background: rgba(0,0,0,0.28); color: #f4f0ea; border: 1px solid rgba(255,255,255,0.28);
+    border-radius: 6px; font-size: 11px; font-weight: 700; padding: 0; }}
+QToolButton#stylePreviewSample:checked {{ background: {theme.accent}; border-color: {theme.accent}; color: {theme.text_on_accent}; }}
 QPushButton#styleLibraryButton {{ background: {theme.accent_tint}; color: {theme.accent_text}; border: 1px solid transparent;
     border-radius: {t.control_radius}px; min-height: {t.field_height}px; padding: 0 12px; font-weight: 600; }}
 QPushButton#styleLibraryButton:hover {{ background: {theme.accent}; color: {theme.text_on_accent}; }}

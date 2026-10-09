@@ -3877,3 +3877,30 @@ STRINGS.update({
     '没有新的词条': ('No new terms', '新しい用語はありません'),
     '刚添加': ('just added', '追加したばかり'),
 })
+
+# 2026-10-09 visual refresh M16: Studio timeline range menu, reading list, compact style panel.
+STRINGS.update({
+    '{name} {time} · 同一位置再按 {key} 取消': ('{name} {time} · press {key} again here to clear', '{name} {time} · 同じ位置でもう一度 {key} を押すと解除'),
+    '入出点范围：{range}': ('In/out range: {range}', 'イン/アウト範囲：{range}'),
+    '入出点范围：未设置（在播放头按 I / O 设置）': ('In/out range: not set (press I / O at the playhead)', 'イン/アウト範囲：未設定（再生ヘッドで I / O）'),
+    '入点': ('In point', 'イン点'),
+    '出点': ('Out point', 'アウト点'),
+    '切换为示例字幕 Aa 123（默认预览当前选中字幕）': ('Show the sample text Aa 123 (the preview shows the selected subtitle by default)', 'サンプル「Aa 123」に切り替え（既定では選択中の字幕をプレビュー）'),
+    '制作封面：当前截图、新建封面或选择模板': ('Make a cover: current frame, new cover or a template', 'カバーを作成：現在のフレーム、新規、またはテンプレート'),
+    '在播放头设置入点（I）': ('Set in point at the playhead (I)', '再生ヘッドにイン点を設定（I）'),
+    '在播放头设置出点（O）': ('Set out point at the playhead (O)', '再生ヘッドにアウト点を設定（O）'),
+    '已取消{name}': ('{name} cleared', '{name}を解除しました'),
+    '已清除入出点范围': ('In/out range cleared', 'イン/アウト範囲を解除しました'),
+    '应用到': ('Apply to', '適用先'),
+    '开启或关闭阴影': ('Turn the shadow on or off', '影のオン/オフ'),
+    '收起 ▾': ('Less ▾', '閉じる ▾'),
+    '更多 ▸': ('More ▸', '詳細 ▸'),
+    '有问题': ('Has issues', '問題あり'),
+    '时间轴选项 · 新字幕自动避让与重新排版': ('Timeline options · auto-avoid for new subtitles and re-layout', 'タイムラインのオプション · 新規字幕の重なり回避と再配置'),
+    '清除入出点范围': ('Clear in/out range', 'イン/アウト範囲を解除'),
+    '表格视图 · 关闭后按双行阅读显示（时间、说话人、状态在上，句子在下）': ('Table view · off: two-line reading view (time, speaker and status above, the sentence below)', '表形式 · オフで 2 行表示（時刻・話者・状態の下に文）'),
+    '跳到入点': ('Go to in point', 'イン点へ移動'),
+    '跳到出点': ('Go to out point', 'アウト点へ移動'),
+    '先处理上方的词条冲突，选定写法后这里会出现对应的修改建议': ('Resolve the spelling conflicts above first; suggestions for them appear here once you choose', '先に上の表記の競合を処理してください。表記を選ぶとここに修正の提案が表示されます'),
+    '半径': ('Radius', '半径'),
+})

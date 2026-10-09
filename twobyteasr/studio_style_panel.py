@@ -35,8 +35,9 @@ class StudioStylePanelMixin:
         section = QFrame()
         section.setObjectName("styleSection")
         outer = QVBoxLayout(section)
-        outer.setContentsMargins(4, 10, 4, 12)
-        outer.setSpacing(8)
+        # Tighter sections (2026-10-09, M16): parameters reach the top sooner.
+        outer.setContentsMargins(4, 6, 4, 8)
+        outer.setSpacing(6)
         header = QToolButton()
         header.setObjectName("styleSectionHeader")
         header.setCheckable(True)
@@ -47,7 +48,7 @@ class StudioStylePanelMixin:
         body = QWidget()
         body_layout = QVBoxLayout(body)
         body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(8)
+        body_layout.setSpacing(6)
 
         def toggle(visible: bool) -> None:
             header.setArrowType(Qt.ArrowType.DownArrow if visible else Qt.ArrowType.RightArrow)

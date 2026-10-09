@@ -192,6 +192,9 @@ def _refresh_appearance_summaries(page) -> None:
     else:
         rows["glow"].set_summary(tr("已关闭"))
         rows["glow"].set_chip_colors([])
+    sync_shadow = getattr(page, "_sync_shadow_switch", None)
+    if callable(sync_shadow):
+        sync_shadow()
 
 
 class StudioStyleController:
@@ -238,10 +241,43 @@ class StudioStyleController:
         panel_header_layout.addWidget(panel_header_meta)
         panel_header.hide()
 
+        # 2026-10-09 (M16, user): less vertical waste — the apply scope
+        # (used constantly) leads, the preview is slimmer and shows the
+        # selected line ("Aa" switches to the sample), presets are one row
+        # and every appearance property is one line.
+        scope_card = QFrame()
+        scope_card.setObjectName("styleScopeBar")
+        scope_layout = QVBoxLayout(scope_card)
+        scope_layout.setContentsMargins(2, 0, 2, 0)
+        scope_layout.setSpacing(4)
+        scope_row = QHBoxLayout()
+        scope_row.setContentsMargins(0, 0, 0, 0)
+        scope_row.setSpacing(8)
+        scope_caption = QLabel("应用到")
+        scope_caption.setObjectName("styleInlineLabel")
+        scope_row.addWidget(scope_caption)
+        page.style_scope = page._new_style_scope_selector()
+        page.style_scope.addItem("当前字幕", "current")
+        page.style_scope.addItem("已选择字幕", "selected")
+        page.style_scope.addItem("当前说话人", "speaker")
+        page.style_scope.addItem("全部字幕", "all")
+        page.style_scope.set_single_row({"current": "当前", "selected": "已选", "speaker": "说话人", "all": "全部"})
+        page.style_scope.setCurrentIndex(max(0, page.style_scope.findData("all")))
+        bind_text(page.style_scope, '选择后，后续样式调整会自动作用于该范围', property='toolTip')
+        scope_row.addWidget(page.style_scope, 1)
+        scope_layout.addLayout(scope_row)
+        page.style_apply_geometry = QCheckBox("同时应用位置与缩放")
+        page.style_apply_geometry.setObjectName("styleInlineCheck")
+        page.style_apply_geometry.setChecked(True)
+        bind_text(page.style_apply_geometry, '勾选后，批量应用样式时同步应用当前的位置、边距与缩放；关闭则保留每条字幕各自的几何。', property='toolTip')
+        scope_layout.addWidget(page.style_apply_geometry)
+        layout.addWidget(scope_card)
+
         page.style_preview = page._new_style_preview()
         page.style_preview.setObjectName("stylePreview")
-        page.style_preview.setMinimumHeight(78)
-        page.style_preview.setMaximumHeight(96)
+        page.style_preview.setMinimumHeight(54)
+        page.style_preview.setMaximumHeight(60)
+        page.style_preview.enable_sample_toggle()
         layout.addWidget(page.style_preview)
 
         advanced_card, advanced_layout = page._style_section("复杂视觉效果")
@@ -449,7 +485,11 @@ class StudioStyleController:
         page._update_advanced_style_status({})
         page._refresh_saved_ai_styles()
 
-        preset_card, preset_layout = page._style_section("预设")
+        preset_card = QFrame()
+        preset_card.setObjectName("styleInlineSection")
+        preset_layout = QVBoxLayout(preset_card)
+        preset_layout.setContentsMargins(2, 2, 2, 2)
+        preset_layout.setSpacing(0)
         page.style_preset = StudioComboBox()
         bind_text(page.style_preset, '选择或管理字幕样式预设', property='toolTip')
         page._refresh_style_presets()
@@ -463,6 +503,9 @@ class StudioStyleController:
         page.style_preset.activated.connect(page._preset_activated)
         preset_row = QHBoxLayout()
         preset_row.setSpacing(5)
+        preset_caption = QLabel("预设")
+        preset_caption.setObjectName("styleInlineLabel")
+        preset_row.addWidget(preset_caption)
         preset_row.addWidget(page.style_preset, 1)
         preset_more = QToolButton()
         preset_more.setObjectName("studioTool")
@@ -496,7 +539,13 @@ class StudioStyleController:
         page.style_font.setEditable(True)
         page.style_font.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
         page.style_font.fontPicked.connect(lambda _family, _weight: page._style_control_changed())
-        typography_layout.addWidget(page._style_field("字体", page.style_font))
+        font_row = QHBoxLayout()
+        font_row.setSpacing(8)
+        font_caption = QLabel("字体")
+        font_caption.setObjectName("styleInlineLabel")
+        font_row.addWidget(font_caption)
+        font_row.addWidget(page.style_font, 1)
+        typography_layout.addLayout(font_row)
         page.style_font_warning = QLabel()
         page.style_font_warning.setWordWrap(True)
         page.style_font_warning.setObjectName("cardMeta")
@@ -509,8 +558,18 @@ class StudioStyleController:
         page.style_font_size.setRange(8, 500)
         page.style_spacing = ScrubSpinBox()
         page.style_spacing.setRange(-100, 200)
-        text_grid.addWidget(page._style_field("字号", page.style_font_size), 0, 0)
-        text_grid.addWidget(page._style_field("字距", page.style_spacing), 0, 1)
+        size_caption = QLabel("字号")
+        size_caption.setObjectName("styleInlineLabel")
+        spacing_caption = QLabel("字距")
+        spacing_caption.setObjectName("styleInlineLabel")
+        page.style_font_size.setMinimumWidth(58)
+        page.style_spacing.setMinimumWidth(58)
+        text_grid.addWidget(size_caption, 0, 0)
+        text_grid.addWidget(page.style_font_size, 0, 1)
+        text_grid.addWidget(spacing_caption, 0, 2)
+        text_grid.addWidget(page.style_spacing, 0, 3)
+        text_grid.setColumnStretch(1, 1)
+        text_grid.setColumnStretch(3, 1)
         page.style_bold = QToolButton()
         page.style_italic = QToolButton()
         page.style_underline = QToolButton()
@@ -525,12 +584,12 @@ class StudioStyleController:
             control.setCheckable(True)
         emphasis_host = QWidget()
         emphasis_row = QHBoxLayout(emphasis_host)
-        emphasis_row.setContentsMargins(0, 13, 0, 0)
+        emphasis_row.setContentsMargins(0, 0, 0, 0)
         emphasis_row.setSpacing(4)
         emphasis_row.addWidget(page.style_bold)
         emphasis_row.addWidget(page.style_italic)
         emphasis_row.addWidget(page.style_underline)
-        text_grid.addWidget(emphasis_host, 0, 2)
+        text_grid.addWidget(emphasis_host, 0, 4)
         typography_layout.addLayout(text_grid)
         layout.addWidget(typography_card)
 
@@ -590,23 +649,31 @@ class StudioStyleController:
         # Five scannable property rows; complex editors expand on click.
         StylePropertyRow = __import__("twobyteasr.studio_ui", fromlist=["StylePropertyRow"]).StylePropertyRow
 
+        swatch_width = 46
+
+        def inline_swatch(host):
+            # The swatch only (its label would repeat the row's summary).
+            host.setFixedWidth(swatch_width)
+            return host
+
         fill_row = StylePropertyRow("填充", on_activate=page._open_fill_editor)
-        fill_row.content_layout().addWidget(page.style_fill_swatch)
+        fill_row.set_inline(True, summary=True, expandable=False)
+        fill_row.inline_layout().addWidget(inline_swatch(page.style_fill_swatch))
         appearance_layout.addWidget(fill_row)
 
         outline_row = StylePropertyRow("描边")
+        outline_row.set_inline(True, summary=False, expandable=True)
         outline_stack = QVBoxLayout()
         outline_stack.setContentsMargins(0, 0, 0, 0)
         outline_stack.setSpacing(8)
-        layer1 = QHBoxLayout()
-        layer1.setSpacing(8)
         page.style_outline_swatch.setMinimumHeight(28)
         page.style_outline_width.setMinimumHeight(28)
         page.style_outline_width.setMinimumWidth(64)
-        layer1.addWidget(QLabel("第一层"))
-        layer1.addWidget(page.style_outline_swatch, 1)
-        layer1.addWidget(CompactNumericField(page.style_outline_width, unit="px"))
-        outline_stack.addLayout(layer1)
+        outline_row.inline_layout().addWidget(inline_swatch(page.style_outline_swatch))
+        width_caption = QLabel("宽度")
+        width_caption.setObjectName("styleInlineLabel")
+        outline_row.inline_layout().addWidget(width_caption)
+        outline_row.inline_layout().addWidget(CompactNumericField(page.style_outline_width, unit="px"))
         layer2 = QHBoxLayout()
         layer2.setSpacing(8)
         page.style_outline2 = QCheckBox("第二层")
@@ -642,10 +709,9 @@ class StudioStyleController:
         appearance_layout.addWidget(outline_row)
 
         background_row = StylePropertyRow("背景")
-        background_editor = QHBoxLayout()
-        background_editor.setContentsMargins(0, 0, 0, 0)
-        background_editor.setSpacing(4)
-        background_editor.addWidget(page.style_back_swatch, 1)
+        background_row.set_inline(True, summary=False, expandable=False)
+        background_editor = background_row.inline_layout()
+        background_editor.addWidget(inline_swatch(page.style_back_swatch))
         # 2026-09-02：启用勾选改为"透明"切换——点色即生效，透明即无背景。
         page.style_background_transparent = QPushButton("透明")
         page.style_background_transparent.setObjectName("studioButton")
@@ -656,10 +722,10 @@ class StudioStyleController:
         )
         background_editor.addWidget(page.style_background_transparent)
         page.style_background.hide()
-        background_row.content_layout().addLayout(background_editor)
         appearance_layout.addWidget(background_row)
 
         shadow_row = StylePropertyRow("阴影")
+        shadow_row.set_inline(True, summary=True, expandable=True)
         page.style_shadow.hide()
         page.style_shadow_offset_x.hide()
         page.style_shadow_offset_y.hide()
@@ -713,11 +779,41 @@ class StudioStyleController:
         page.style_shadow_distance.valueChanged.connect(lambda *_args: _sync_offsets_from_polar())
         page.style_shadow_offset_x.valueChanged.connect(lambda *_args: _sync_polar_from_offsets())
         page.style_shadow_offset_y.valueChanged.connect(lambda *_args: _sync_polar_from_offsets())
+        # On/off maps onto opacity (0 = no shadow, as the summary already
+        # reads it); the last opacity comes back when switched on again.
+        page.style_shadow_switch = QCheckBox()
+        page.style_shadow_switch.setObjectName("styleSwitch")
+        bind_text(page.style_shadow_switch, '开启或关闭阴影', property='toolTip')
+        page._shadow_last_opacity = 45.0
+
+        def shadow_enabled(_page=page) -> bool:
+            return _page.style_shadow_opacity.value() > 0 and (
+                _page.style_shadow_blur.value() > 0 or _page.style_shadow_distance.value() > 0
+                or _page.style_shadow.value() > 0)
+
+        def sync_shadow_switch(*_args, _page=page) -> None:
+            blocker = QSignalBlocker(_page.style_shadow_switch)
+            _page.style_shadow_switch.setChecked(shadow_enabled())
+            del blocker
+
+        def toggle_shadow(checked: bool, _page=page) -> None:
+            if checked:
+                if _page.style_shadow_opacity.value() <= 0:
+                    _page.style_shadow_opacity.setValue(_page._shadow_last_opacity or 45)
+                if _page.style_shadow_blur.value() <= 0 and _page.style_shadow_distance.value() <= 0:
+                    _page.style_shadow_distance.setValue(6)
+            else:
+                if _page.style_shadow_opacity.value() > 0:
+                    _page._shadow_last_opacity = _page.style_shadow_opacity.value()
+                _page.style_shadow_opacity.setValue(0)
+
+        page.style_shadow_switch.toggled.connect(toggle_shadow)
+        page._sync_shadow_switch = sync_shadow_switch
+        shadow_row.inline_layout().addWidget(page.style_shadow_switch)
+        shadow_row.inline_layout().addWidget(inline_swatch(page.style_shadow_swatch))
         shadow_row1 = QHBoxLayout()
         shadow_row1.setContentsMargins(0, 0, 0, 0)
         shadow_row1.setSpacing(8)
-        page.style_shadow_swatch.setMaximumWidth(170)
-        shadow_row1.addWidget(page.style_shadow_swatch, 1, Qt.AlignmentFlag.AlignBottom)
         shadow_row1.addWidget(CompactNumericField(page.style_shadow_opacity, label="不透明度", unit="%"), 1)
         shadow_row2 = QHBoxLayout()
         shadow_row2.setSpacing(8)
@@ -737,19 +833,15 @@ class StudioStyleController:
         appearance_layout.addWidget(shadow_row)
 
         glow_row = StylePropertyRow("发光")
-        glow_editor = QVBoxLayout()
-        glow_editor.setContentsMargins(0, 0, 0, 0)
-        glow_editor.setSpacing(4)
-        glow_editor.addWidget(page.style_glow)
-        glow_fields = QGridLayout()
-        glow_fields.setContentsMargins(0, 0, 0, 0)
-        glow_fields.setHorizontalSpacing(8)
-        glow_fields.addWidget(page._style_field("颜色", page.style_glow_swatch), 0, 0)
-        glow_fields.addWidget(page._style_field("范围 px", page.style_glow_strength), 0, 1)
-        glow_fields.setColumnStretch(0, 1)
-        glow_fields.setColumnStretch(1, 1)
-        glow_editor.addLayout(glow_fields)
-        glow_row.content_layout().addLayout(glow_editor)
+        glow_row.set_inline(True, summary=False, expandable=False)
+        page.style_glow.setObjectName("styleSwitch")
+        page.style_glow.setText("")
+        glow_row.inline_layout().addWidget(page.style_glow)
+        glow_row.inline_layout().addWidget(inline_swatch(page.style_glow_swatch))
+        glow_caption = QLabel("半径")
+        glow_caption.setObjectName("styleInlineLabel")
+        glow_row.inline_layout().addWidget(glow_caption)
+        glow_row.inline_layout().addWidget(CompactNumericField(page.style_glow_strength, unit="px"))
         appearance_layout.addWidget(glow_row)
 
         page._appearance_rows = {
@@ -801,12 +893,15 @@ class StudioStyleController:
         replay_motion.setObjectName("studioButton")
         replay_motion.setIcon(page._style_icon("fa5s.redo-alt"))
         replay_motion.clicked.connect(lambda: page._replay_motion())
-        effect_layout.addWidget(replay_motion)
         page.motion_library_button = QPushButton("打开 Motion Library")
         page.motion_library_button.setObjectName("studioButton")
         page.motion_library_button.setIcon(page._style_icon("fa5s.play-circle"))
         page.motion_library_button.clicked.connect(page._open_motion_browser)
-        effect_layout.addWidget(page.motion_library_button)
+        motion_actions = QHBoxLayout()
+        motion_actions.setSpacing(6)
+        motion_actions.addWidget(replay_motion, 1)
+        motion_actions.addWidget(page.motion_library_button, 1)
+        effect_layout.addLayout(motion_actions)
 
         page.motion_preset = StudioComboBox()
         for label, preset_id in (
@@ -923,21 +1018,6 @@ class StudioStyleController:
         effect_layout.addWidget(page.motion_advanced)
         layout.addWidget(effect_card)
 
-        scope_card, scope_layout = page._style_section("应用范围")
-        page.style_scope = page._new_style_scope_selector()
-        page.style_scope.addItem("当前字幕", "current")
-        page.style_scope.addItem("已选择字幕", "selected")
-        page.style_scope.addItem("当前说话人", "speaker")
-        page.style_scope.addItem("全部字幕", "all")
-        page.style_scope.setCurrentIndex(max(0, page.style_scope.findData("all")))
-        bind_text(page.style_scope, '选择后，后续样式调整会自动作用于该范围', property='toolTip')
-        scope_layout.addWidget(page.style_scope)
-        page.style_apply_geometry = QCheckBox("同时应用位置与缩放")
-        page.style_apply_geometry.setChecked(True)
-        bind_text(page.style_apply_geometry, '勾选后，批量应用样式时同步应用当前的位置、边距与缩放；关闭则保留每条字幕各自的几何。', property='toolTip')
-        scope_layout.addWidget(page.style_apply_geometry)
-        layout.addWidget(scope_card)
-
         position_card, position_layout = page._style_section("高级位置与对齐", expanded=False)
         page.style_alignment = StudioComboBox()
         for label, value in (
@@ -1049,8 +1129,7 @@ class StudioStyleController:
             page.style_alignment,
         ):
             compact_control.setFixedHeight(STYLE_FIELD_HEIGHT)
-        page.style_scope.setMinimumHeight(76)
-        page.style_scope.setMaximumHeight(80)
+        page.style_scope.setFixedHeight(STYLE_FIELD_HEIGHT - 6)
         page._style_single_shot(0, page._load_style_inspector)
         return panel
 
@@ -2648,6 +2727,9 @@ class StudioStyleController:
             if hasattr(page, "style_back_button"):
                 page._update_color_swatch(page.style_back_button, style.back_color)
             if hasattr(page, "style_preview"):
+                set_text = getattr(page.style_preview, "set_sample_text", None)
+                if callable(set_text):
+                    set_text(self._preview_cue_text())
                 page.style_preview.set_style(style)
                 page.style_preview.set_strokes(style.stroke_layers())
                 page.style_preview.set_gradient(fill if isinstance(fill, dict) else None)
@@ -2853,6 +2935,9 @@ class StudioStyleController:
         source = page._selected_style_source()
         if source is None:
             return
+        set_text = getattr(page.style_preview, "set_sample_text", None)
+        if callable(set_text):
+            set_text(self._preview_cue_text())
         try:
             style = page._style_from_controls(source)
             page.style_preview.set_style(style)
@@ -2892,6 +2977,18 @@ class StudioStyleController:
             page.style_preview.set_style(source)
             if hasattr(page, "motion_preview"):
                 page.motion_preview.set_style(source)
+
+    def _preview_cue_text(self) -> str:
+        """Text of the selected line for the style preview (M16)."""
+        page = self.page
+        project = self.session.project
+        cue_id = str(getattr(page, "selected_cue_id", "") or "")
+        if project is None or not cue_id:
+            return ""
+        from .studio_edit_sequence import source_cue_id_of
+        source = source_cue_id_of(cue_id)
+        cue = next((item for item in project.cues if item.id == source), None)
+        return str(cue.text) if cue is not None else ""
 
     def _update_style_dirty_label(self) -> None:
         page = self.page

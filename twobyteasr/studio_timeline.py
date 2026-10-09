@@ -217,6 +217,9 @@ class WaveformTimeline(QWidget):
     TRANSLATION_TRACK_HEIGHT = 44
     WAVEFORM_TRACK_HEIGHT = 52
     AUDIO_TRACK_HEIGHT = 36
+    # 2026-10-09 (M16): spare height grows waveform rows up to this before
+    # the subtitle lanes step up (only when the user set no audio height).
+    AUDIO_TRACK_AUTO_MAX = 72
     VIDEO_TRACK_HEIGHT = VIDEO_TRACK_HEIGHT
     CANDIDATE_LANE_HEIGHT = CANDIDATE_LANE_HEIGHT
     # 2026-09-18 VIII：三类轨高独立可调（右侧 rail + 泳道分界线拖动）。
@@ -350,7 +353,46 @@ class WaveformTimeline(QWidget):
 
     def _audio_track_height(self) -> int:
         override = self._track_height_overrides.get("audio")
-        return int(override) if override else self.AUDIO_TRACK_HEIGHT
+        return int(override) if override else self._auto_track_heights()[1]
+
+    def _auto_track_heights(self) -> tuple[int, int]:
+        """(subtitle, audio) lane heights when the user has not set one.
+
+        2026-10-09 (M16, user): tracks sit right under the ruler instead of
+        at the bottom of a tall empty area. Spare height first grows the
+        waveform rows (36 → 72) so the waveform reads better, then steps the
+        subtitle lanes up (52/68/84/96); the rest stays below the last lane.
+        Explicit heights (drag / reset) always win and stay independent.
+        """
+        speakers = max(1, len(self.speaker_ids()))
+        audio_rows = 0
+        if self.waveform_visible:
+            audio_rows = len(self.project.audio_tracks) if self.project else 1
+        video_rows = len(self.project.video_tracks) if self.project else 1
+        fixed = video_rows * self._video_track_height()
+        if self._candidate_lane_visible():
+            fixed += CANDIDATE_LANE_HEIGHT
+        translation = 44 if self.bilingual else 0
+        audio_override = self._track_height_overrides.get("audio")
+        subtitle_override = self._track_height_overrides.get("subtitle")
+        audio = int(audio_override) if audio_override else self.AUDIO_TRACK_HEIGHT
+        subtitle_base = int(subtitle_override) if subtitle_override else 52
+        available = max(0, self._canvas_bottom() - self.RULER_HEIGHT)
+        spare = available - fixed - translation - audio_rows * audio - speakers * subtitle_base
+        if not audio_override and audio_rows and spare > 0:
+            grow = min(self.AUDIO_TRACK_AUTO_MAX - self.AUDIO_TRACK_HEIGHT, int(spare * 0.5) // audio_rows)
+            audio += grow
+            spare -= grow * audio_rows
+        if subtitle_override:
+            return int(subtitle_override), audio
+        per_track = subtitle_base + max(0, spare) // speakers
+        if per_track >= 96:
+            return 96, audio
+        if per_track >= 84:
+            return 84, audio
+        if per_track >= 68:
+            return 68, audio
+        return 52, audio
 
     def track_heights(self) -> dict[str, int]:
         return dict(self._track_height_overrides)
@@ -642,14 +684,33 @@ class WaveformTimeline(QWidget):
         sequence = sequence_of(self.project) if self.project else None
         return bool(sequence is not None and sequence.clip_candidates)
 
-    def _pinned_bottom_height(self) -> int:
+    def _pinned_bottom_height(self, *, minimum: bool = False) -> int:
         track_count = len(self.project.video_tracks) if self.project else 1
         height = track_count * self._video_track_height()
         if self.waveform_visible:
-            height += (len(self.project.audio_tracks) if self.project else 1) * self._audio_track_height()
+            # The widget minimum uses the base audio height: auto growth
+            # must never ratchet the minimum up with the current size.
+            override = self._track_height_overrides.get("audio")
+            audio = (int(override) if override else self.AUDIO_TRACK_HEIGHT) if minimum else self._audio_track_height()
+            height += (len(self.project.audio_tracks) if self.project else 1) * audio
         if self._candidate_lane_visible():
             height += CANDIDATE_LANE_HEIGHT
         return height
+
+    def _subtitle_content_height(self) -> int:
+        speaker_height = self._speaker_track_height()
+        height = len(self.speaker_ids()) * speaker_height
+        if self.bilingual:
+            height += max(self.TRANSLATION_TRACK_HEIGHT, min(74, speaker_height))
+        return height
+
+    def _stack_bottom(self) -> int:
+        """Bottom edge of the track stack (M16): lanes start under the ruler
+        and spare canvas height stays below the last lane. When the lanes
+        overflow, the media group is pinned to the canvas bottom as before
+        and the subtitle lanes scroll."""
+        content = self._subtitle_content_height() + self._pinned_bottom_height()
+        return min(self._canvas_bottom(), self.RULER_HEIGHT + content)
 
     def _sync_track_minimum_height(self) -> None:
         # Keep every pinned video lane below the scrollable subtitle viewport.
@@ -663,13 +724,13 @@ class WaveformTimeline(QWidget):
         )
         minimum = (
             self.RULER_HEIGHT
-            + self._pinned_bottom_height()
+            + self._pinned_bottom_height(minimum=True)
             + subtitle_minimum
         )
         self.setMinimumHeight(max(180, minimum))
 
     def _video_track_rects(self) -> dict[str, QRectF]:
-        bottom = self._canvas_bottom()
+        bottom = self._stack_bottom()
         if self._candidate_lane_visible():
             bottom -= CANDIDATE_LANE_HEIGHT
         video_height = self._video_track_height()
@@ -721,7 +782,7 @@ class WaveformTimeline(QWidget):
             for index, (video_id, rect) in enumerate(video_rects.items())
         }
         standalone = [t for t in self.project.audio_tracks if t.id not in audio_by_video.values()]
-        bottom = self._canvas_bottom() - (CANDIDATE_LANE_HEIGHT if self._candidate_lane_visible() else 0)
+        bottom = self._stack_bottom() - (CANDIDATE_LANE_HEIGHT if self._candidate_lane_visible() else 0)
         for index,track in enumerate(standalone):
             result[track.id] = QRectF(0,bottom-(len(standalone)-index)*audio_height,self.width(),audio_height)
         return result
@@ -939,7 +1000,7 @@ class WaveformTimeline(QWidget):
     def _candidate_lane_rect(self) -> QRectF | None:
         if not self._candidate_lane_visible():
             return None
-        bottom = self._canvas_bottom()
+        bottom = self._stack_bottom()
         y = bottom - CANDIDATE_LANE_HEIGHT
         return QRectF(0, max(self.RULER_HEIGHT, y), self.width(), CANDIDATE_LANE_HEIGHT)
 
@@ -949,7 +1010,7 @@ class WaveformTimeline(QWidget):
             0,
             self.RULER_HEIGHT,
             self._content_right(),
-            max(0, self._canvas_bottom() - self.RULER_HEIGHT - pinned),
+            max(0, self._stack_bottom() - self.RULER_HEIGHT - pinned),
         )
 
     def _sync_scrollbars(self) -> None:
@@ -985,7 +1046,7 @@ class WaveformTimeline(QWidget):
             self.width() - scrollbar_width,
             self.RULER_HEIGHT,
             scrollbar_width,
-            max(0, self._canvas_bottom() - self.RULER_HEIGHT - self._pinned_bottom_height()),
+            max(0, round(self._track_viewport().height())),
         )
 
     def _horizontal_scrolled(self, value: int) -> None:
@@ -1379,18 +1440,7 @@ class WaveformTimeline(QWidget):
         override = self._track_height_overrides.get("subtitle")
         if override:
             return int(override)
-        count = max(1, len(self.speaker_ids()))
-        available = max(0, round(self._track_viewport().height()))
-        translation_floor = 44 if self.bilingual else 0
-        usable = max(0, available - translation_floor)
-        per_track = usable // count if usable else 52
-        if per_track >= 96:
-            return 96
-        if per_track >= 84:
-            return 84
-        if per_track >= 68:
-            return 68
-        return 52
+        return self._auto_track_heights()[0]
 
     @staticmethod
     def _timeline_text_font(row_height: int, block_width: float = 0) -> QFont:
@@ -3776,8 +3826,13 @@ class WaveformTimeline(QWidget):
             return
         if self._track_resize_drag is not None:
             drag = self._track_resize_drag
-            delta = drag["start_y"] - event.globalPosition().y()  # 上拖=调高
-            self.set_track_height(str(drag["kind"]), int(drag["start_height"] + delta))
+            # Lanes stack downward from the ruler (M16): dragging a lane's
+            # lower edge down makes it taller and the edge follows the
+            # pointer (shared subtitle height moves every lane's edge).
+            delta = event.globalPosition().y() - drag["start_y"]
+            if drag["kind"] == "subtitle":
+                delta /= max(1, len(self.speaker_ids()))
+            self.set_track_height(str(drag["kind"]), int(round(drag["start_height"] + delta)))
             event.accept()
             return
         # 分界线悬停光标（仅无其它拖拽/手势活动时接管光标）。
