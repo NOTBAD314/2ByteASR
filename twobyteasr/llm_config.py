@@ -189,7 +189,15 @@ def _decode_payload(data: bytes) -> dict:
     return payload if isinstance(payload, dict) else {"schema": 2}
 
 
+# Decrypted store keyed by (path, mtime_ns, size). Settings pages read keys
+# hundreds of times while building; each read was a file read plus a DPAPI
+# decrypt. Any rewrite (ours or external) changes the key.
+_DECRYPTED_SECRETS: tuple | None = None
+
+
 def _write_encrypted_secrets(payload: dict) -> Path:
+    global _DECRYPTED_SECRETS
+    _DECRYPTED_SECRETS = None
     path = secrets_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(
@@ -227,8 +235,19 @@ def _read_secrets(*, read_only_path: Path | None = None) -> dict:
             # without copying credentials or migrating/modifying its source.
             return _decode_payload(_dpapi("unprotect", Path(read_only_path).read_bytes()))
         path = secrets_path()
-        if path.is_file():
-            return _decode_payload(_dpapi("unprotect", path.read_bytes()))
+        try:
+            stat = path.stat()
+        except FileNotFoundError:
+            stat = None
+        if stat is not None:
+            global _DECRYPTED_SECRETS
+            key = (str(path), stat.st_mtime_ns, stat.st_size)
+            cached = _DECRYPTED_SECRETS
+            if cached is not None and cached[0] == key:
+                return copy.deepcopy(cached[1])
+            payload = _decode_payload(_dpapi("unprotect", path.read_bytes()))
+            _DECRYPTED_SECRETS = (key, copy.deepcopy(payload))
+            return payload
         old_path = old_project_secrets_path()
         if old_path.is_file():
             # 项目改名（QwenASR -> 2ByteASR）后的密钥迁移；DPAPI 为当前用户级加密，可直接复制。

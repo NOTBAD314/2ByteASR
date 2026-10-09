@@ -409,13 +409,20 @@ def preflight(role):
 
 
 def preflight_roles(roles):
-    """Run preflight for several roles and aggregate the first failure."""
-    failures = []
-    for role in roles:
-        result = preflight(role)
-        if not result.ok:
-            failures.append(result)
-    return failures
+    """Run preflight for several roles and aggregate the first failure.
+
+    Each uncached deep probe starts the role's own interpreter and imports
+    torch (MAIN ~3 s, MOSS ~5 s warm). They are independent processes, so
+    probe them concurrently; failures keep the requested role order.
+    """
+    roles = list(roles)
+    if len(roles) > 1:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=len(roles), thread_name_prefix="env-preflight") as pool:
+            results = list(pool.map(preflight, roles))
+    else:
+        results = [preflight(role) for role in roles]
+    return [result for result in results if not result.ok]
 
 
 def human_message(result):
