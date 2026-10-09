@@ -5736,8 +5736,11 @@ class MainWindow(QWidget):
         self._refresh_ai_summary()
         for key, panel, _t, _i in self._tile_panels:
             if key == "ai":
-                # Lives off-page; the AI settings dialog borrows it.
+                # Lives off-page; the AI settings dialog borrows it. Hidden
+                # explicitly: a re-parented child is otherwise shown with the
+                # page and floated over the home page's top-left corner.
                 panel.setParent(page)
+                panel.hide()
                 continue
             layout.addWidget(panel)
             panel.toggled.connect(
