@@ -8,7 +8,7 @@
 
 **现在**：从[文档首页](README.md)进入，分别看当前状态、近期变化、待办，也能按日常说法检索。原状态长文保留在[整理前记录](reports/archive/2026-10-09-project-state-before-document-library.md)，方便核对。
 
-**影响**：本轮只整理说明和查找方式，不表示又安装了新程序或发布了安装包。[本轮任务记录](exec-plans/active/2026-10-09-document-library.md)。
+**影响**：本轮只整理说明和查找方式，不表示又安装了新程序或发布了安装包。[本轮任务记录](exec-plans/completed/2026-10-09-document-library.md)。
 
 ## 2026-10-08：编辑和播放的七项反馈进入本机日常程序
 

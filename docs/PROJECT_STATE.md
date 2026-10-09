@@ -58,4 +58,4 @@
 
 整理前约 24.8 万字符的全部状态正文保存在[整理前状态记录](reports/archive/2026-10-09-project-state-before-document-library.md)。其中包括旧检查数字、构建身份、旧任务链接和历史阶段编号对照；看编号时带上日期，不能跨轮次直接比较。
 
-当前结论统一维护在本页。代码与实际运行检查优先；架构说明、计划和历史记录帮助追溯，不覆盖更新的事实。本轮维护约定见[写作指南](WRITING_GUIDE.md)和[决定 0097](adr/0097-readable-document-library.md)。
+当前结论统一维护在本页。代码与实际运行检查优先；架构说明、计划和历史记录帮助追溯，不覆盖更新的事实。本轮维护约定见[写作指南](WRITING_GUIDE.md)和[决定 0097](adr/0097-readable-document-library.md)。2026-10-09 文档整理已完成：1090份目录、入口链接、常用问题检索和原文保全检查通过，浏览器实际检查搜索与阅读；完整范围和限制见[本轮归档计划](exec-plans/completed/2026-10-09-document-library.md)。

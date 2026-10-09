@@ -70,11 +70,10 @@
 | [编辑、播放和导出怎样保持一致](architecture/studio.md) | 工作台的时间安排、字幕效果、素材与声音处理，以及撤销和输出。<br>原文件：`docs/architecture/studio.md` | 播放与时间对齐、编辑与导出<br>文件名无日期 |
 | [软件展示网页怎样制作](architecture/web-demo.md) | 展示页的实现说明；展示效果不代替软件功能检查。<br>原文件：`docs/architecture/web-demo.md` | 按标题查找<br>文件名无日期 |
 
-## 未归档任务记录（80）
+## 未归档任务记录（79）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
-| [2026-10-09 让项目文档看得懂、找得到](exec-plans/active/2026-10-09-document-library.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-09-document-library.md` | 项目进展与文档<br>2026-10-09 |
 | [空隙播放、字幕拖动和窗口恢复的七项修订](exec-plans/active/2026-10-08-studio-seven-issue-repair.md) | 修订已进本机日常版；AI断句、人工听审和更多窗口条件仍未全部确认。<br>原文件：`docs/exec-plans/active/2026-10-08-studio-seven-issue-repair.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、界面与操作、项目进展与文档<br>2026-10-08 |
 | [剪过的 FLV 为什么与字幕不同步](exec-plans/active/2026-10-08-edited-flv-recognition-sync.md) | 两段素材曾出现数秒错位，同步修订已交付；人工时间判断及部分显示条件仍待确认。<br>原文件：`docs/exec-plans/active/2026-10-08-edited-flv-recognition-sync.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-08 |
 | [2026-10-06 开关一致性、安全更新与公共共建词库](exec-plans/active/2026-10-06-switch-updates-community-glossary.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-06-switch-updates-community-glossary.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
@@ -332,10 +331,11 @@
 | [Node.js is licensed for use as follows](../licenses/node-LICENSE.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/node-LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [当前交付状态（2026-10-08）](../licenses/optional-models/CURRENT_STATUS.md) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/optional-models/CURRENT_STATUS.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 
-## 已归档任务记录（124）
+## 已归档任务记录（125）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [让文档看得懂、找得到的整理记录](exec-plans/completed/2026-10-09-document-library.md) | 本轮目录、白话入口、历史保全、检索与检查证据。<br>原文件：`docs/exec-plans/completed/2026-10-09-document-library.md` | 项目进展与文档<br>2026-10-09 |
 | [添加和复制字幕、工程删除、窗口恢复与模型目录](exec-plans/completed/2026-10-08-user-feedback-editor-storage.md) | 日常编辑手势与存储位置修订的交付和检查记录。<br>原文件：`docs/exec-plans/completed/2026-10-08-user-feedback-editor-storage.md` | 编辑与导出、模型与下载、界面与操作、项目进展与文档<br>2026-10-08 |
 | [DiariZen 和 VibeVoice 退出当前日常版本](exec-plans/completed/2026-10-08-remove-optional-models.md) | 新任务入口及专用实现已移除，旧工程来源仍兼容，原识别组合保留。<br>原文件：`docs/exec-plans/completed/2026-10-08-remove-optional-models.md` | 说话人与人名、模型与下载、项目进展与文档<br>2026-10-08 |
 | [2026-10-08 本地临时产物与发布资料整理](exec-plans/completed/2026-10-08-local-artifact-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-08-local-artifact-cleanup.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-08 |
