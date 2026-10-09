@@ -101,7 +101,8 @@ class CueTimingPreview(QObject):
             try:
                 scene=compiled_scene_for_snapshot(snapshot)
                 image=render_live_snapshot(snapshot,width=width,height=height,device_pixel_ratio=1.)
-                if scene is not None and not self.active:
+                # A project closed meanwhile (release()) must not refill the shared cache.
+                if scene is not None and not self.active and generation==self._warm_generation:
                     key=live_layer_cache_key(snapshot,width=width,height=height,device_pixel_ratio=1.)
                     if GLOBAL_LIVE_LAYER_CACHE.materialize(key,snapshot=snapshot) is None:
                         GLOBAL_LIVE_LAYER_CACHE.store(key,render_live_layers(snapshot,width=width,height=height,device_pixel_ratio=1.))
@@ -109,6 +110,17 @@ class CueTimingPreview(QObject):
             except Exception:
                 self.ready.emit(generation,snapshot.cue_id,None,snapshot)
         threading.Thread(target=prepare,daemon=True,name="timeline-live-warm").start()
+
+    def release(self):
+        """Drop the closed project's prepared rasters; late warm results are fenced."""
+        self._warm_timer.stop()
+        self._warm_generation += 1
+        self._warm_ids = []
+        self.frames = {}
+        self.values = {}
+        self.bound_cue = ""
+        self._cache.clear()
+        self._cache_bytes = 0
 
     def start(self, values):
         page = self.page
@@ -128,9 +140,16 @@ class CueTimingPreview(QObject):
         cue_ids = set(values)
         cue_ids.update(c.id for c in page.project.cues
                        if c.start_ms <= page.timeline.playhead_ms < c.end_ms)
-        snapshots = [build_visual_cue_snapshot(page.project, key, width=width,
-                                              height=height, fps=30.) for key in cue_ids]
         canvas = page.advanced_cue_overlay
+        # Only cues with a prepared raster can get a frame here; building a
+        # style snapshot for every other dragged cue cost ~1.5 ms each per
+        # press (hundreds in a large selection) and never produced a frame.
+        prepared = {entry[1].cue_id for entry in self._cache.values()}
+        if canvas._snapshot is not None:
+            prepared.add(canvas._snapshot.cue_id)
+        snapshots = [snapshot for key in cue_ids & prepared
+                     if (snapshot := build_visual_cue_snapshot(page.project, key, width=width,
+                                                               height=height, fps=30.)) is not None]
         for snapshot in snapshots:
             if (canvas._snapshot is not None
                     and canvas._snapshot.stable_hash() == snapshot.stable_hash()

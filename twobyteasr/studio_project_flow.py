@@ -163,6 +163,13 @@ class StudioProjectFlowMixin:
                 advanced.clear()
             except RuntimeError:
                 pass
+        # Prepared drag-preview rasters (up to 64 MB) and LIVE layers (up to
+        # 160 MB) only serve the closed project; the hub keeps neither.
+        timing = getattr(self, "_cue_timing_preview", None)
+        if timing is not None:
+            timing.release()
+        from .live_layer_cache import GLOBAL_LIVE_LAYER_CACHE
+        GLOBAL_LIVE_LAYER_CACHE.clear()
         self._preview_path = None
         # Preview path caches are keyed by project identity; do not keep the
         # closed project alive while the hub is showing.
