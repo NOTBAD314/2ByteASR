@@ -1122,6 +1122,41 @@ class SubtitleQCEngine:
         existing = {cue.id for cue in project.cues}
         return QCResult({key: value for key, value in merged.items() if key in existing})
 
+    def analyze_incremental_many(
+        self,
+        project: SubtitleProject,
+        cue_ids: Iterable[str],
+        previous: QCResult,
+        *,
+        terminology: Iterable[TerminologyEntry] = (),
+    ) -> QCResult:
+        """Same result as folding analyze_incremental() over ``cue_ids``.
+
+        The project does not change between those calls, so each fold step
+        rebuilt the same whole-project context and re-evaluated overlapping
+        windows. Build it once and evaluate the union of the +/-2 windows.
+        """
+        cue_ids = [str(item) for item in cue_ids]
+        if not cue_ids:
+            return previous
+        terminology = tuple(terminology)
+        context = self._context(project, terminology)
+        positions = [context.positions.get(cue_id) for cue_id in cue_ids]
+        if any(position is None for position in positions):
+            return self.analyze(project, terminology=terminology)
+        affected = {
+            context.ordered[index].id
+            for position in positions
+            for index in range(max(0, position - 2), min(len(context.ordered), position + 3))
+        }
+        partial = self.analyze(project, cue_ids=affected, terminology=terminology)
+        merged = dict(previous.issues_by_cue)
+        for affected_id in affected:
+            merged.pop(affected_id, None)
+        merged.update(partial.issues_by_cue)
+        existing = {cue.id for cue in project.cues}
+        return QCResult({key: value for key, value in merged.items() if key in existing})
+
 
 def _halfwidth_alphanumerics(text: str) -> str:
     result: list[str] = []

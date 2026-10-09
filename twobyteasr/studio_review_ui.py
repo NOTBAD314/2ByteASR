@@ -300,13 +300,14 @@ class StudioReviewMixin:
                         if key not in stale
                     }
                 )
-            for cue_id in present:
-                result = self._qc_engine.analyze_incremental(
-                    self.project,
-                    cue_id,
-                    result,
-                    terminology=self._qc_terminology,
-                )
+            # One context build over the union of the edited windows; folding
+            # analyze_incremental() per cue rebuilt it for every cue.
+            result = self._qc_engine.analyze_incremental_many(
+                self.project,
+                present,
+                result,
+                terminology=self._qc_terminology,
+            )
             # Risks derive purely from each cue's own issues, so recompute
             # exactly the edited window instead of rebuilding the cached
             # dict for every cue in the project (measured ~150ms at 1k cues).
