@@ -10,6 +10,14 @@
 
 ## 实现与历次调整
 
+## 2026-10-09 性能修订：资源回收与编辑延迟
+
+关闭工程（`_close_project_session`）和切换 `project` 时，`CaptionScene`、`PlaybackCaptionCache`、`CaptionPixelCache` 在 close 后还会 `deleteLater`，close 同时放掉工程引用与物化副本；它们是页面的 QObject 子对象，只 close 会让每次打开的整份工程留在内存里。后台线程在对象已删除时发信号只安静退出。`_preview_path_project` 在关闭时清空。
+
+`media_availability.probe_sources` 复用一个 spawn 探测进程（空闲 60 秒自退），超时、取消或回复与请求路径不符即丢弃，迟到回复不会被下一次调用读到；并发调用（重链接）仍用一次性进程。3 秒巡检结果没有变化时只刷新横幅文字，不再整张重绘时间轴。
+
+编辑后审阅风险用 `SubtitleQCEngine.analyze_incremental_many`：上下文建一次，评估所有受影响 ±2 窗口的并集，结果与逐条折叠 `analyze_incremental` 相同。`StyleRecipe` 按内容（repr 键）记忆验证后的规范结果，marshal 给每个调用者私有副本；视觉快照由此约 4.7→1.0ms。`CueTimingPreview` 预热缓存改为 64MiB 字节预算（每帧是整幅预览光栅）。渲染修订在 `studio_state` 内容（marshal 字节）未变时复用上次冻结结果。播放节拍中的媒体路径解析（时间轴波形查找、视频合成）与代理状态检查（每源 250ms）不再每帧访问文件系统。量测方法、前后数字与未处理项见[本轮计划](../exec-plans/active/2026-10-09-performance-overhaul.md)。
+
 ## 2026-10-09 窗口恢复与字幕列表校对
 
 Windows HWND已最大化而Qt暂报普通窗口时，`window_constraints`用IsZoomed/IsIconic共同判断特殊状态；布局、尺寸更新后重查，普通窗口只在实际尺寸/位置不同才resize/move。一次最小化恢复保留max/full，并在Qt标志领先原生HWND时完成一次SW_MAXIMIZE；消费后用户主动还原普通窗口仍可用，不循环强制最大化。
