@@ -32,7 +32,8 @@ from PySide6.QtWidgets import (
 )
 
 from twobyteasr.i18n import current_language, translate
-from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
+from twobyteasr.ui_navigation import (NAVIGATION_QSS, WorkspaceNavigation, style_workspace_page_title,
+                                      style_workspace_sidebar_heading)
 from twobyteasr.ui_theme import (
     AMBER,
     AMBER_SOFT,
@@ -1051,7 +1052,7 @@ class RecognitionHistoryPage(QWidget):
         sidebar.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(12, 12, 12, 12)
-        side.addWidget(QLabel(translate("工作台", language)))
+        side.addWidget(style_workspace_sidebar_heading(QLabel(translate("工作台", language))))
         nav = WorkspaceNavigation("history")
         nav.recognition_requested.connect(self.recognition_requested)
         nav.workshop_requested.connect(self.workshop_requested)
@@ -1074,6 +1075,7 @@ class RecognitionHistoryPage(QWidget):
         title_box = QVBoxLayout()
         title = QLabel(translate("识别记录", language))
         title.setObjectName("historyTitle")
+        style_workspace_page_title(title)
         title_box.addWidget(title)
         note = QLabel(translate("从现有字幕任务 JSON 报告汇总；详情按需展开，密钥不会显示。", language))
         note.setObjectName("historyMuted")

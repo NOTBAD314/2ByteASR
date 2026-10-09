@@ -824,6 +824,8 @@ class TermLibraryDialog(QWidget):
         title_row = QHBoxLayout()
         title = QLabel("术语库")
         title.setObjectName("termLibraryTitle")
+        from twobyteasr.ui_navigation import style_workspace_page_title
+        style_workspace_page_title(title)
         title_row.addWidget(title)
         self.library_badge = QLabel()
         self.library_badge.setObjectName("termLibraryBadge")

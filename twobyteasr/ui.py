@@ -144,7 +144,7 @@ from twobyteasr.recognition_plans import (
     recognition_plan,
 )
 from twobyteasr.studio_ui import SubtitleStudioPage
-from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
+from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation, style_workspace_sidebar_heading
 from twobyteasr.settings import save_runtime_settings
 from twobyteasr.llm_config import (
     AI_SERVICE_SPECS,
@@ -7824,13 +7824,16 @@ class MainWindow(QWidget):
                 preview += f" 等 {len(self.media_paths)} 个文件"
             self.media_name.setText(preview)
             self.media_name.setToolTip("\n".join(self.media_paths))
-            bind_text(self.media_drop_hint, translate('可继续拖入另一批素材，或点击右侧重新选择', language))
+            # Bind the Chinese source, not a translation: the binding is
+            # re-rendered on every language switch. A translated source stayed
+            # in the language that was active at this refresh.
+            bind_text(self.media_drop_hint, '可继续拖入另一批素材，或点击右侧重新选择')
             bind_text(self.header_status, f'●  {len(self.media_paths)} ' + ('media items ready' if language == 'en' else '个素材已就绪'))
         else:
-            bind_text(self.media_name, translate('把视频或音频拖到这里', language))
+            bind_text(self.media_name, '把视频或音频拖到这里')
             self.media_name.setToolTip("")
-            bind_text(self.media_drop_hint, translate('支持多选；也可以点击右侧“选择素材”', language))
-            bind_text(self.header_status, '● ' + translate('等待素材', language))
+            bind_text(self.media_drop_hint, '支持多选；也可以点击右侧“选择素材”')
+            bind_text(self.header_status, '● {status}', status=tr('等待素材'))
         if hasattr(self, "media_origin_label"):
             self.media_origin_label.setVisible(
                 bool(getattr(self, "_studio_recognition_context", None))
@@ -11827,6 +11830,7 @@ class TermLibraryPage(QWidget):
         side.setSpacing(6)
         heading = QLabel("工作台")
         heading.setObjectName("termWorkspaceLabel")
+        style_workspace_sidebar_heading(heading)
         side.addWidget(heading)
         self.workspace_navigation = WorkspaceNavigation("terms")
         self.workspace_navigation.recognition_requested.connect(self.recognition_requested)

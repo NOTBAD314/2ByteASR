@@ -54,7 +54,8 @@ from twobyteasr.i18n import apply_ui_language, current_language, translate
 from twobyteasr.llm_config import resolve_api_key
 from twobyteasr.model_storage import ModelStorageDialog
 from twobyteasr.processes import popen_hidden_subprocess, run_hidden_subprocess
-from twobyteasr.ui_navigation import NAVIGATION_QSS, WorkspaceNavigation
+from twobyteasr.ui_navigation import (NAVIGATION_QSS, WorkspaceNavigation, style_workspace_page_title,
+                                      style_workspace_sidebar_heading)
 from twobyteasr.ui_theme import WORKSHOP_TOKENS
 from twobyteasr.themed_icons import install_themed_icon
 from twobyteasr.ui_widgets import CategoryChip, PillLabel, StatusBadge
@@ -4447,6 +4448,7 @@ class ModelWorkshopPage(QWidget):
 
         sidebar_heading = QLabel("工作台")
         sidebar_heading.setObjectName("workshopMuted")
+        style_workspace_sidebar_heading(sidebar_heading)
         layout.addWidget(sidebar_heading)
         layout.addSpacing(4)
 
@@ -4568,6 +4570,7 @@ class ModelWorkshopPage(QWidget):
         title_box = QVBoxLayout()
         title = QLabel("模型工坊")
         title.setObjectName("workshopPageTitle")
+        style_workspace_page_title(title)
         self.page_title = title
         title_box.addWidget(title)
         self.role_subtitle = QLabel("按角色组合识别能力；每个角色都可替换、关闭或改用在线 API。")
