@@ -26,7 +26,13 @@ def _snapshot(project):
     # project. This inspection must not initialize or normalize its model.
     state = project.__dict__.get('_studio_state_runtime')
     sequence = project.__dict__.get('_edit_sequence_runtime')
-    return (asdict(project), tuple((cue.id, id(cue)) for cue in project.cues),
+    model = asdict(project)
+    # The normal Studio timer saves these view preferences while a modeless
+    # preview is open. They cannot alter caption layout, and must not reject
+    # the reviewed edit. Content, media, styles and layout policy stay guarded.
+    for key in ('playhead_ms', 'last_selected_cue', 'zoom', 'scroll_ms', 'layout'):
+        model['studio_state'].pop(key, None)
+    return (model, tuple((cue.id, id(cue)) for cue in project.cues),
             (id(state), getattr(state, 'revision', None)),
             (id(sequence), getattr(sequence, 'revision', None)))
 

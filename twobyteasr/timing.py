@@ -343,7 +343,7 @@ def extend_cue_tails_by_speaker(
     audio_seconds,
     timeline_fps=TIMELINE_FPS,
 ):
-    """每条分轨字幕尾点增加200ms；同一说话人的下一条出现时立即让位。"""
+    """最多延长200ms；任何说话人的开口都不能被新增的阅读尾部盖住。"""
     if not cues:
         return cues
     tail_frames = max(1, int(round(ISOLATED_CUE_TAIL_SECONDS * timeline_fps)))
@@ -352,6 +352,17 @@ def extend_cue_tails_by_speaker(
     speaker_rows = {}
     for cue in cues:
         speaker_rows.setdefault(cue.speaker or "S00", []).append(cue)
+    # Freeze pre-extension intervals: another speaker's added reading tail is
+    # not speech evidence, and iteration order must not change the result.
+    from bisect import bisect_right
+    speech_index = {}
+    for speaker, rows in speaker_rows.items():
+        intervals = sorted((int(round(c.start * timeline_fps)),
+                            int(round(c.end * timeline_fps))) for c in rows)
+        starts, prefix_ends, farthest = [], [], -1
+        for start, end in intervals:
+            starts.append(start); farthest = max(farthest, end); prefix_ends.append(farthest)
+        speech_index[speaker] = starts, prefix_ends
     changed = 0
     largest_added_frames = 0
     for rows in speaker_rows.values():
@@ -370,6 +381,15 @@ def extend_cue_tails_by_speaker(
                 audio_end_frame,
                 start_frame + max_duration_frames,
             )
+            for speaker, (starts, prefix_ends) in speech_index.items():
+                if speaker == (current.speaker or "S00"):
+                    continue
+                index_at_end = bisect_right(starts, end_frame)
+                if index_at_end and prefix_ends[index_at_end-1] > end_frame:
+                    target_end_frame = end_frame
+                    break
+                if index_at_end < len(starts):
+                    target_end_frame = min(target_end_frame, starts[index_at_end])
             if target_end_frame <= end_frame:
                 continue
             added_frames = target_end_frame - end_frame
@@ -381,7 +401,7 @@ def extend_cue_tails_by_speaker(
     if changed:
         print(
             f"   [完成] 分轨字幕尾帧：{changed}/{len(cues)} 条延长最多 "
-            f"{ISOLATED_CUE_TAIL_SECONDS * 1000:.0f}ms；同主播下一条出现时自动让位。"
+            f"{ISOLATED_CUE_TAIL_SECONDS * 1000:.0f}ms；其他字幕开口时不再追加拖尾。"
         )
         record_run_event(
             "cue_tail_extension",

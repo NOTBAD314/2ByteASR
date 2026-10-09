@@ -7,6 +7,43 @@ from __future__ import annotations
 import math
 import re
 import statistics
+from copy import copy
+
+
+def project_word_boundaries(project, cue):
+    """Read measured cue boundaries in the current display clock.
+
+    A saved complete alignment can still prove an unchanged first/last token
+    after a spelling edit in the middle. A lone raw word or estimated spacing
+    cannot. This never writes back to the immutable recognition evidence.
+    """
+    if not all(hasattr(project, key) for key in ('cues', 'render_settings', 'studio_state')):
+        return None, None
+    from .cue_word_alignment import cue_words, content_positions
+    from .word_timing_provenance import estimated_word_timing
+    view = copy(project)
+    view.asr_evidence = {ref: row for ref, row in project.asr_evidence.items()
+                        if not row.get('speaker_id') or row['speaker_id'] == cue.speaker_id}
+    words, reason = cue_words(view, cue)
+    if words and reason in ('exact_token_text', 'derived_term_source_span'):
+        return min(w.start_ms for w in words), max(w.end_ms for w in words)
+    receipt = project.studio_state.get('caption_timeline', {}).get('instances', {}).get(cue.id, {})
+    rows = receipt.get('words') or []
+    if not rows or receipt.get('word_alignment') not in ('exact_token_text', 'derived_term_source_span'):
+        return None, None
+    if not receipt.get('acoustic_word_observation') and any(
+            estimated_word_timing(view.asr_evidence.get(ref, {})) and not
+            (view.asr_evidence.get(ref, {}).get('caption_arbitration') or {}).get('acoustic_words')
+            for ref in cue.evidence_refs):
+        return None, None
+    normalize = lambda text: ''.join(c for _, c in content_positions(text))
+    source = normalize(receipt.get('text', ''))
+    if not source or ''.join(normalize(w['text']) for w in rows) != source:
+        return None, None
+    text = normalize(cue.text)
+    first, last = normalize(rows[0]['text']), normalize(rows[-1]['text'])
+    return (rows[0]['start_ms'] if first and text.startswith(first) else None,
+            rows[-1]['end_ms'] if last and text.endswith(last) else None)
 
 
 def project_frame_ms(project):
@@ -50,7 +87,11 @@ def independent_overlap_verified(project,left,right):
 def project_display_tail_plan(project):
     rows=[dict(id=c.id,start_ms=c.start_ms,end_ms=c.end_ms,speaker=c.speaker_id) for c in project.cues]
     acoustic={c.id:project_acoustics(project,c) for c in project.cues}
-    changes,audit=protect_intervals(rows,acoustic)
+    boundaries = {c.id: project_word_boundaries(project, c) for c in project.cues}
+    verified = {(a.id, b.id) for i, a in enumerate(project.cues) for b in project.cues[i+1:]
+                if min(a.end_ms,b.end_ms) > max(a.start_ms,b.start_ms)
+                and independent_overlap_verified(project,a,b)}
+    changes,audit=protect_intervals(rows,acoustic,word_boundaries=boundaries,verified_pairs=verified)
     by_id={c.id:c for c in project.cues}
     frame=project_frame_ms(project)
     for pair in audit:
@@ -62,11 +103,11 @@ def project_display_tail_plan(project):
         if pair['classification'] == 'acoustic' and not pair['independently_verified']:
             pair.update(classification='source_overlap_unverified', review_required=True)
         if left.id in changes:
-            pair.update(boundary_ms=changes[left.id], boundary_source='incoming_cue_shared_frame_boundary')
-    report=dict(policy_version=3,status='applied',pairs_before=audit,changed_ends=changes,
+            pair.update(boundary_ms=changes[left.id], boundary_source='incoming_cue_or_measured_speech_end')
+    report=dict(policy_version=4,status='applied',pairs_before=audit,changed_ends=changes,
                 counts={name:sum(p['classification']==name for p in audit) for name in
                         ('display_compensation','acoustic','uncertain','source_overlap_unverified')},
-                source='speaker-owned source intervals; search padding excluded; unknown overlap retained')
+                source='measured cue words before coarse source intervals; unknown overlap retained')
     return changes,report
 
 
@@ -82,7 +123,7 @@ def classify_overlap(left_spans, right_spans):
     return "uncertain"
 
 
-def protect_intervals(rows, acoustic):
+def protect_intervals(rows, acoustic, *, word_boundaries=None, verified_pairs=()):
     """Return end-only changes and a pre-change cross-speaker overlap audit."""
     ends = {row["id"]: row["end_ms"] for row in rows}
     audit = []
@@ -93,17 +134,41 @@ def protect_intervals(rows, acoustic):
                 break
             a, b = acoustic.get(left["id"], []), acoustic.get(right["id"], [])
             kind = classify_overlap(a, b)
+            left_word_end = (word_boundaries or {}).get(left['id'], (None, None))[1]
+            right_word_start = (word_boundaries or {}).get(right['id'], (None, None))[0]
+            measured = left_word_end is not None and right_word_start is not None
+            if measured:
+                kind = 'display_compensation' if left_word_end <= right_word_start else 'acoustic'
+            verified = ((left['id'],right['id']) in verified_pairs or
+                        (right['id'],left['id']) in verified_pairs)
+            if verified:
+                kind = 'acoustic'
             if left["speaker"] != right["speaker"]:
                 audit.append({"left": left["id"], "right": right["id"], "classification": kind,
                               "left_acoustic": a, "right_acoustic": b,
+                              "word_boundaries_ms": [left_word_end, right_word_start],
+                              "evidence_kind": 'measured_cue_words' if measured else 'source_intervals',
                               "overlap_ms": min(left["end_ms"], right["end_ms"]) - right["start_ms"]})
-            if kind == "display_compensation" and a and b and max(end for _, end in a) <= min(start for start, _ in b):
+            ordered_speech = measured or (a and b and max(end for _, end in a) <= min(start for start, _ in b))
+            if kind == "display_compensation" and ordered_speech:
                 if right["start_ms"] > left["start_ms"]:
-                    ends[left["id"]] = min(ends[left["id"]], right["start_ms"])
+                    # An incoming display can start before its actual speech.
+                    # Remove reading tails without cutting the outgoing word.
+                    boundary = max(right['start_ms'], left_word_end) if measured else right['start_ms']
+                    ends[left["id"]] = min(ends[left["id"]], boundary)
+            elif not verified and left_word_end is not None and left_word_end > left['start_ms']:
+                # Even when voices really overlap, the outgoing caption need
+                # not linger after its last measured word. The speech overlap
+                # itself remains intact; only the added display tail is cut.
+                boundary = max(right['start_ms'], left_word_end)
+                ends[left['id']] = min(ends[left['id']], boundary)
     return {row["id"]: ends[row["id"]] for row in rows if ends[row["id"]] != row["end_ms"]}, audit
 
 
 def project_acoustics(project, cue):
+    start, end = project_word_boundaries(project, cue)
+    if start is not None and end is not None and end > start:
+        return [(start, end)]
     spans = []
     for ref in cue.evidence_refs:
         row = project.asr_evidence.get(ref, {})
@@ -129,6 +194,18 @@ def project_acoustics(project, cue):
             continue
         if b > a:
             spans.append((a, b))
+    receipt = getattr(project, 'studio_state', {}).get('caption_timeline', {}).get('instances', {}).get(getattr(cue, 'id', ''), {})
+    if getattr(project, 'render_settings', {}).get('_cue_domain') == 'timeline' and receipt:
+        source_spans = receipt.get('source_spans') or []
+        base = receipt.get('word_base_interval')
+        if len(source_spans) != 1 or not base:
+            return []  # Never compare task-clock evidence to edited timeline time.
+        source = source_spans[0]
+        a, b = source.get('source_start_ms'), source.get('source_end_ms')
+        if a is None or b is None:
+            return []
+        offset = base[0] - a + int(receipt.get('word_clock_offset_ms', 0))
+        spans = [(max(a,x)+offset,min(b,y)+offset) for x,y in spans if min(b,y)>max(a,x)]
     return sorted(set(spans))
 
 
@@ -165,6 +242,24 @@ def protect_runtime_display_tails(cues, segments):
     rows = [dict(id=str(cue.cue_id), start_ms=round(cue.start*1000), end_ms=round(cue.end*1000), speaker=cue.speaker)
             for cue in cues]
     acoustic = {}
+    from types import SimpleNamespace
+    evidence = {}
+    for index, segment in enumerate(segments):
+        row = {key: getattr(segment, key, None) for key in
+               ('primary_source', 'final_timing_owner', 'caption_arbitration')}
+        row['speaker_id'] = segment.speaker
+        row['words'] = [dict(word) if isinstance(word, dict) else dict(
+            text=getattr(word, 'text', getattr(word, 'word', '')),
+            start=getattr(word, 'start', 0), end=getattr(word, 'end', 0))
+            for word in getattr(segment, 'words', ()) or ()]
+        evidence[str(index)] = row
+    view = SimpleNamespace(asr_evidence=evidence, render_settings={}, studio_state={}, cues=[])
+    for cue in cues:
+        view.cues.append(SimpleNamespace(id=str(cue.cue_id), text=cue.text,
+            start_ms=round(cue.start*1000), end_ms=round(cue.end*1000), speaker_id=cue.speaker,
+            evidence_refs=[str(i) for i,s in enumerate(segments) if s.speaker==cue.speaker
+                           and s.end>cue.start and s.start<cue.end]))
+    boundaries = {c.id: project_word_boundaries(view,c) for c in view.cues}
     for cue in cues:
         spans = []
         for segment in segments:
@@ -179,12 +274,13 @@ def protect_runtime_display_tails(cues, segments):
             if b > a:
                 spans.append((round(a*1000), round(b*1000)))
         acoustic[str(cue.cue_id)] = spans
-    changes, audit = protect_intervals(rows, acoustic)
+    changes, audit = protect_intervals(rows, acoustic, word_boundaries=boundaries)
     for pair in audit:
         # Mono source boundaries alone do not prove simultaneous speakers.
         if pair['classification'] == 'acoustic':
             pair.update(classification='source_overlap_unverified', review_required=True)
-        pair['evidence_kind'] = 'source_intervals_without_editorial_or_search_padding'
+        if pair['evidence_kind'] != 'measured_cue_words':
+            pair['evidence_kind'] = 'source_intervals_without_editorial_or_search_padding'
     for cue in cues:
         if str(cue.cue_id) in changes:
             cue.end = changes[str(cue.cue_id)] / 1000

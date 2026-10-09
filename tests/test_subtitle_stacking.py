@@ -130,6 +130,39 @@ def test_disabled_returns_empty():
     assert layout.offsets == {}
 
 
+def test_long_handoff_chain_keeps_order_until_space_runs_out_then_warns():
+    rows = [cue(str(i), i * 1000, i * 1000 + 1100) for i in range(100)]
+    def resolved(row):
+        value = FakeResolved(size=30 + (int(row.id) % 7))
+        value._recipe.layout['lineHeightPx'] = 38 + int(row.id) % 11
+        return value
+    first = compute_stack_layout(rows, resolve_one=resolved, play_res_y=1080)
+    second = compute_stack_layout(list(reversed(rows)), resolve_one=resolved, play_res_y=1080)
+    offsets = {first.offset_for(row.id) for row in rows}
+    assert min(offsets) == 0 and max(offsets) < 1080*.94
+    assert first.offset_for('0') < first.offset_for('1') < first.offset_for('2')
+    assert first.warnings  # Fixed anchors cannot climb forever in finite space.
+    assert first.offsets == second.offsets
+
+
+def test_later_turn_stays_above_earlier_when_bottom_row_has_become_free():
+    rows=[cue('a',0,1100),cue('b',1000,2100),cue('c',2000,3000)]
+    layout=compute_stack_layout(rows,resolve_one=lambda _:FakeResolved(),play_res_y=1080)
+    assert layout.offset_for('a') < layout.offset_for('b') < layout.offset_for('c')
+    assert layout.offset_for('c')-layout.offset_for('b') == 66
+
+
+def test_measured_html_bounds_keep_the_temporal_allocator_available():
+    rows = [cue('a', 0, 1100), cue('b', 1000, 2100)]
+    def resolved(row):
+        value = FakeResolved()
+        value._recipe.web_theme = {'enabled': True}
+        return value
+    layout = compute_stack_layout(rows, resolve_one=resolved, play_res_y=1080,
+        bounds_for=lambda c, r: (500, 940, 900, 60))
+    assert not layout.warnings and layout.offset_for('b') >= 64
+
+
 def test_ass_compiler_lifts_overlapping_cues(tmp_path):
     """End to end: overlapping cues produce different \\pos y in compiled ASS."""
     from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, SubtitleStyle
@@ -142,6 +175,8 @@ def test_ass_compiler_lifts_overlapping_cues(tmp_path):
         StudioCue(id="A", start_ms=10_000, end_ms=12_000, text="第一条字幕", speaker_id="S01"),
         StudioCue(id="B", start_ms=11_000, end_ms=13_000, text="第二条抢话", speaker_id="S02"),
     ]
+    from twobyteasr.subtitle_stacking import initialize_project_layout
+    initialize_project_layout(project)
     text = compile_ass(project)
     pos_lines = [line for line in text.splitlines() if "\\pos(" in line]
     assert len(pos_lines) >= 2, text[-800:]

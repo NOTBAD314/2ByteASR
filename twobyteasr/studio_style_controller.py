@@ -3413,7 +3413,10 @@ class StudioStyleController:
             and cue_by_id(self.session.project, cue_id).base_preset_id == preset_id
             and cue_by_id(self.session.project, cue_id).appearance_override == appearance_override
             for cue_id in cue_ids
-        ) and self.session.project.styles == styles and self.session.project.effects == effects and self.session.project.style_recipes == style_recipes:
+        ) and self.session.project.styles == styles and self.session.project.effects == effects and self.session.project.style_recipes == style_recipes and not (
+            len(cue_ids)>1 and apply_geometry_checked
+            and self.session.project.studio_state.get('auto_subtitle_stacking',True)
+        ):
             return
         text_before = {cue_id: cue_by_id(self.session.project, cue_id).text for cue_id in cue_ids}
         cue_count_before = len(self.session.project.cues)
@@ -3452,6 +3455,9 @@ class StudioStyleController:
                 changed=page._changed,
                 merge_enabled=False,
             )
+            if apply_geometry_checked:
+                from .subtitle_stacking import stack_batch_presentation
+                stack_batch_presentation(command)
         self.session.undo_stack.push(command)
         self._trace_subtitle_preset(preset_id, cue_ids, cue_count_before,
                                     scope=str(page.style_scope.currentData() or "current"))
