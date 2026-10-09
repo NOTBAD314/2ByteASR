@@ -1157,7 +1157,8 @@ def merge_cues_command(
         dict.fromkeys(ref for item in matches for ref in item.evidence_refs)
     )
     first_index = min(index for index, item in enumerate(project.cues) if item.id in selected)
-    replacement = [copy.deepcopy(item) for item in project.cues if item.id not in selected]
+    # ReplaceCuesCommand deep-copies the replacement itself.
+    replacement = [item for item in project.cues if item.id not in selected]
     replacement.insert(first_index, merged)
     return ReplaceCuesCommand(project, replacement, "Merge subtitles", changed)
 
@@ -1171,7 +1172,8 @@ def delete_cues_command(
     spliced = _splice_delete(project, selected, changed)
     if spliced is not None:
         return spliced
-    replacement = [copy.deepcopy(item) for item in project.cues if item.id not in selected]
+    # ReplaceCuesCommand deep-copies the replacement itself.
+    replacement = [item for item in project.cues if item.id not in selected]
     if len(replacement) == len(project.cues):
         raise ValueError("no matching cues to delete")
     return ReplaceCuesCommand(project, replacement, "Delete subtitles", changed)

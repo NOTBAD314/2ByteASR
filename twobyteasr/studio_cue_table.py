@@ -75,14 +75,16 @@ def _cue_status(project: SubtitleProject | None, cue: StudioCue) -> str:
     return "done" if cue.text != cue.original_text else "pending"
 
 
-def _cue_review_level(project: SubtitleProject | None, cue: StudioCue) -> str:
-    risks = cached_review_risks(project)
+def _cue_review_level(project: SubtitleProject | None, cue: StudioCue, risks: dict | None = None) -> str:
+    # Loops over every cue pass ``risks`` once: building it copies the whole
+    # risk table, so a per-cue call made a full-list pass O(n^2).
+    risks = cached_review_risks(project) if risks is None else risks
     row = risks.get(_source_key(cue), {}) if isinstance(risks, dict) else {}
     return str(row.get("level", "confident")) if isinstance(row, dict) else "confident"
 
 
-def _cue_review_score(project: SubtitleProject | None, cue: StudioCue) -> int:
-    risks = cached_review_risks(project)
+def _cue_review_score(project: SubtitleProject | None, cue: StudioCue, risks: dict | None = None) -> int:
+    risks = cached_review_risks(project) if risks is None else risks
     row = risks.get(_source_key(cue), {}) if isinstance(risks, dict) else {}
     try:
         return int(row.get("score", 0)) if isinstance(row, dict) else 0
@@ -126,6 +128,7 @@ class CueTableModel(QAbstractTableModel):
         self._view_cues = view
         needle = self.query.casefold().strip()
         scope = set(self.scope_ids) if self.scope_ids is not None else None
+        risks = cached_review_risks(self.project) if self.filter_status == "priority" else None
         for row, cue in enumerate(view):
             if scope is not None:
                 if cue.id not in scope:
@@ -135,7 +138,7 @@ class CueTableModel(QAbstractTableModel):
             status = _cue_status(self.project, cue)
             speaker = _speaker_name(self.project, cue.speaker_id)
             if self.filter_status == "priority":
-                if _cue_explicitly_confirmed(self.project, cue) or _cue_review_level(self.project, cue) == "confident":
+                if _cue_explicitly_confirmed(self.project, cue) or _cue_review_level(self.project, cue, risks) == "confident":
                     continue
             elif self.filter_status == "critical":
                 issues = cached_qc_result(self.project).for_cue(_source_key(cue))

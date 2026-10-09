@@ -2523,14 +2523,19 @@ class SubtitleStudioPage(
                     bind_text(self.cue_filter_buttons[key], '{label} {count}', label=tr(label), count='0' if key == 'all' else '--')
             return
         counts = {"all": total, "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
+        # One risk table and QC result for the whole pass (per-cue lookups
+        # rebuilt the table each time: O(n^2), ~0.5 s per edit at 3000 cues).
+        from .studio_review import cached_review_risks
+        risks = cached_review_risks(self.project)
+        qc_result = cached_qc_result(self.project)
         for cue in view_cues:
             status = _cue_status(self.project, cue)
             counts[status] += 1
-            if not _cue_explicitly_confirmed(self.project, cue) and _cue_review_level(self.project, cue) == "suggested":
+            if not _cue_explicitly_confirmed(self.project, cue) and _cue_review_level(self.project, cue, risks) == "suggested":
                 counts["priority"] += 1
             if not _cue_explicitly_confirmed(self.project, cue) and any(
                 issue.severity == QCSeverity.CRITICAL
-                for issue in cached_qc_result(self.project).for_cue(_source_key(cue))
+                for issue in qc_result.for_cue(_source_key(cue))
             ):
                 counts["critical"] += 1
         captions = {"all": "全部", "priority": "建议确认", "critical": "需要检查", "pending": "待确认", "issue": "有问题", "done": "已完成"}
