@@ -2,6 +2,14 @@
 
 按日期倒序阅读。这里只写读者能感受到的变化和仍有的限制；完整检查数字留在来源文档。当前运行情况以[当前状态](PROJECT_STATE.md)为准，找所有旧记录用[文档目录](CATALOG.md)。
 
+## 2026-10-10：环境修复测试不再改写仓库里的 FireRed LLM 环境
+
+**以前**：运行 `tests/test_environment_repair.py` 时，有的测试只把项目目录换成临时目录。临时目录里没有 FireRed LLM 环境时，修复代码会按本机运行环境登记表去找这个环境该在的位置；源码模式下找到的是仓库里的 `.venv-firered-llm`，测试于是把假的暂存环境（`IDENTITY.txt` 写着 `staging-firered_llm`，外加 11 字节的假 `python.exe`）换进了这个真实目录。登记位置上装着真实 FireRed LLM 环境的电脑，跑一次这组测试，原环境就会被替换并删除。
+
+**现在**：这组测试每一项都把项目目录和登记表给出的环境位置一起改到临时目录。新增一项回归测试：临时目录里没有任何环境时，修复用到的全部路径和整次修复都留在临时目录里，仓库下的 `.venv*` 前后不变。程序代码没有改，日常程序不受影响，不需要重新打包。
+
+**检查与限制**：在主工作区改前、改后各跑一次 `test_environment_preflight.py` 和 `test_environment_repair.py`。改前 10 项失败、44 项通过，仓库的 `.venv-firered-llm` 又被重写了一次（问题复现）。改后失败的还是同样 10 项，45 项通过，仓库 `.venv*` 和本机登记表都没变。这 10 项都在 `test_environment_preflight.py`，该文件不调用修复代码，改前就失败。去掉登记表改向后，新测试会在写入任何文件之前报错。仓库里的 `.venv-firered-llm` 核对后只有这棵测试假树（共 4 项，没有 `pyvenv.cfg`），已移出仓库。本机登记表（`%LOCALAPPDATA%\2ByteASR\runtimes\registry.json`）里 FireRed LLM 仍登记在这个路径，没有改动。9 月 25 日登记时那里是否装过真实环境，现在已无法确认。来源：提交 4b3746a0。
+
 ## 2026-10-10：清理本地磁盘，实际释放约 223GB
 
 **以前**：WizTree 显示仓库占 854GB（tmp 673GB、archive 103GB、releases 40GB），C 盘只剩约 150GB。其中大半是重复计数：WizTree 把硬链接的每个路径各算一次，tmp 里每轮窗口检查都带同一份约 6.2GB 的播放代理文件（被链接约 100 次）。整个仓库实际约占 290GB。
