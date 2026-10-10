@@ -15,6 +15,7 @@
 | 你关心的事 | 当前记录 |
 | --- | --- |
 | 本机正在用哪一版？ | **2026-10-10 性能第二轮版** `local-perf-daily-r4-20261010`（版本号显示 0.6.0，来自 Setup 准备中的版本文件，不是已发布安装包）；原入口不变，上一版在 `releases/local-perf-daily-r4-20261010/previous-daily` 可回退（[说明](../releases/local-perf-daily-r4-20261010/README.zh-CN.md)） |
+| 更早的版本还能回退吗？ | 不能直接回退。10 月 10 日清理本地磁盘时删除了更早的本机程序目录，只留上一版；各轮说明、证据和临时检查资料可从 `archive/local-cleanup-20261010` 按原路径恢复（[清理计划](exec-plans/completed/2026-10-10-local-disk-cleanup.md)） |
 | 10月9日字幕修订怎样使用？ | 直接使用原日常入口；[最新交付说明](../releases/local-window-proofread-20261009/README.zh-CN.md)含新规则与前轮修正版工程链接 |
 | 封面错帧和编辑卡顿修复在哪？ | 已进入原日常EXE；已打开的旧实例保存并正常关闭后，从原入口再启动 |
 | 已检查哪些操作？ | 实际打开源码版、打包候选和原日常入口，检查播放空隙、字幕来源、组拖动、删除、相邻修剪和窗口状态；相关测试及短片导出有记录 |
@@ -51,7 +52,7 @@
 
 最新日常包：`local-window-proofread-20261009`，版本0.5.0，构建时间2026-10-09T09:37:54Z；源码指纹1a5aad52…493011e/1163，EXE4f67e8e2…7f239caf，1144原文件/601编译模块核对零差异。候选及原根入口分别验证窗口/校对70门、重叠/交接43门；原根bridge等待实际dist GUI自然退出0。新17,443文件和旧17,426备份逐SHA核对，根launcher身份保持。21个全部通过测试文件151项，额外校对服务夹具3失败已在入口基线同样复现，不称全仓通过。冻结可见字幕场景文字29–92ms、位置39–101ms、当前样式80–125ms；同画面封面1.13秒，带字幕0.82秒，暖缓存限制见[完整验收](exec-plans/completed/2026-10-09-window-proofread-daily.md)。
 
-前轮封面独立包`local-cover-edit-20261009`和字幕源码版随后均并入上述日常构建。既有媒体缓存下的响应不代表首次代理生成、所有工程、长时间鼠标拖动或其他机器。旧程序完整目录及恢复脚本见[本机交付](../releases/local-window-proofread-20261009/README.zh-CN.md)。
+前轮封面独立包`local-cover-edit-20261009`和字幕源码版随后均并入上述日常构建。既有媒体缓存下的响应不代表首次代理生成、所有工程、长时间鼠标拖动或其他机器。该轮说明见[本机交付](../releases/local-window-proofread-20261009/README.zh-CN.md)；其中的旧程序目录已在 10 月 10 日磁盘清理中删除，恢复脚本不再可用。
 
 2026-10-09 字幕修订：15个定向文件117项通过；真实Studio/mpv/libass窗口43门通过并正常退出。用户当前171条结果副本缩短7处显示尾部、重新排列12条遮挡字幕，图一手工位置保留，原件SHA不变。20对缺少可靠字级证据的来源重叠仍待听审，没有保证全部重叠均已消除。3条旧样式测试失败已在入口基线模块复现，不称全仓通过。完整结果、边界与源码交付范围见[字幕修订计划](exec-plans/completed/2026-10-09-compact-overlap-handoffs.md)。
 
@@ -59,7 +60,7 @@
 
 源码、候选和原入口各 53 项实际窗口交互通过；7 文件 91 项及来源补修 23 项通过。3 条旧 multisource 断言在原入口基线也失败，因此不称全仓库通过。6 秒生产接缝导出与字幕输出有一致性记录。23ms 诊断空隙按日志重建，原保存工程本身没有这个空隙，不说成直接复现原件。
 
-证据和未完成条件分别看[本轮计划](exec-plans/active/2026-10-08-studio-seven-issue-repair.md)、[剪后同步计划](exec-plans/active/2026-10-08-edited-flv-recognition-sync.md)、[检查方法](VERIFICATION.md)。[本机七项交付附件](../releases/local-studio-seven-20261008/README.zh-CN.md)是本地资料，其他机器未必有；需恢复旧附件时按[资料清理计划](exec-plans/completed/2026-10-08-local-artifact-cleanup.md)查清单。
+证据和未完成条件分别看[本轮计划](exec-plans/active/2026-10-08-studio-seven-issue-repair.md)、[剪后同步计划](exec-plans/active/2026-10-08-edited-flv-recognition-sync.md)、[检查方法](VERIFICATION.md)。[本机七项交付附件](../releases/local-studio-seven-20261008/README.zh-CN.md)是本地资料，其他机器未必有；需恢复旧附件或旧 tmp 证据时，按[10 月 8 日](exec-plans/completed/2026-10-08-local-artifact-cleanup.md)和[10 月 10 日](exec-plans/completed/2026-10-10-local-disk-cleanup.md)两轮资料清理计划查清单。
 
 本机环境已有主运行环境和 MOSS 运行环境的记录，不能继续照搬早期“本机没有现成开发环境”的描述。新机器的准备方法与测试限制看[检查方法](VERIFICATION.md)。
 

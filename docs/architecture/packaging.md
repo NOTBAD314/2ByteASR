@@ -10,6 +10,10 @@
 
 ## 实现与历次调整
 
+## 2026-10-10 本地资料第二轮清理
+
+日常 dist、根 launcher、`releases/local-perf-daily-r4-20261010`（含上一版 previous-daily）与 `releases/0.6.0` 保持原路径。其余旧 releases 交付只删 `2ByteASR/`、`previous-daily/`、`superseded/` 完整程序和 `source-fixed/`（源码快照去掉 node_modules/tools/wheels 后归档）；README、证据和 Git 跟踪文件留原位，历史恢复脚本因此不再可用。10 月 8 日移入 `archive/local-cleanup-20261008/releases` 的旧候选整体处理：小文件与源码快照归档，0.2.6-test.3 / test.4 安装包、源码与第三方材料移到 `archive/local-cleanup-20261010/kept-releases`，其余中间候选安装包、完整程序和 macOS CI 产物删除（SHA 及是否在 GitHub 草稿上见该目录 `packages.json`）。tmp 证据由 SHA 去重 ZIP + SQLite 按原路径恢复；播放代理、构建目录、配置缓存、字体与已核对的模型副本不归档。`tmp/studio-workflow-20261004/moss-real-r1` 与 `tmp/visual-refresh-20261007/fixtures` 是脚本输入，保留原位。删除前先同盘移入待删目录，测试 junction 只删链接本身。索引与恢复见[归档说明](../../archive/local-cleanup-20261010/README.zh-CN.md)；资料恢复机制不是发布或用户数据格式协议。
+
 ## 2026-10-09 窗口、校对与前轮修订进入原日常入口
 
 根`2ByteASR.exe`保持，原入口继续调用`dist/2ByteASR/2ByteASR.exe`。本轮新包从完整固定输入构建，包含窗口留边、当前工程AI校对、前轮封面/性能和紧凑重叠/交接规则。固定源码1a5aad52…493011e/1163，EXE4f67e8e2…7f239caf；1144原文件/601编译模块核对零差异。`releases/local-window-proofread-20261009/source-fixed`保存完整构建输入，不能用后来共享工作区变化代替该身份。
