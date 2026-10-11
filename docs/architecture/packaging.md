@@ -10,6 +10,10 @@
 
 ## 实现与历次调整
 
+## 2026-10-11 本地资料第三轮清理
+
+日常 dist、根 launcher、`releases/local-proofread-open-search-20261010`（含上一版 previous-daily）、`releases/0.6.5` 与 `releases/0.6.0` 保持原路径。其余 6 个旧日常交付只移走 `previous-daily/` 旧程序，README、证据和恢复脚本留原处（脚本已无程序可回退）。`build/` 全部、tmp 下 0.6.5 发布准备与 10 月 10 日各项检查目录移入 `archive/local-cleanup-20261011/_pending-delete`：证据按 SHA 去重 ZIP + SQLite 归档；QA 环境中下载的模型与运行环境、安装后的程序、候选 Setup/元件包（SHA 见 `packages.json`；`build-r9` 的 Setup 与发布附件同 SHA）不归档。tmp 中 `studio-workflow-20261004/moss-real-r1`、`visual-refresh-20261007/fixtures`、`isolated-tests`、`pytest-user-data`、`website-redesign-20261009` 保留原位。QA 隔离环境里被测试登记的 `local/Microsoft/Windows/Fonts` 文件夹被 Windows 占用，只留空文件夹，注销后再删。索引与恢复见[归档说明](../../archive/local-cleanup-20261011/README.zh-CN.md)。
+
 ## 2026-10-10 本地资料第二轮清理
 
 日常 dist、根 launcher、`releases/local-perf-daily-r4-20261010`（含上一版 previous-daily）与 `releases/0.6.0` 保持原路径。其余旧 releases 交付只删 `2ByteASR/`、`previous-daily/`、`superseded/` 完整程序和 `source-fixed/`（源码快照去掉 node_modules/tools/wheels 后归档）；README、证据和 Git 跟踪文件留原位，历史恢复脚本因此不再可用。10 月 8 日移入 `archive/local-cleanup-20261008/releases` 的旧候选整体处理：小文件与源码快照归档，0.2.6-test.3 / test.4 安装包、源码与第三方材料移到 `archive/local-cleanup-20261010/kept-releases`，其余中间候选安装包、完整程序和 macOS CI 产物删除（SHA 及是否在 GitHub 草稿上见该目录 `packages.json`）。tmp 证据由 SHA 去重 ZIP + SQLite 按原路径恢复；播放代理、构建目录、配置缓存、字体与已核对的模型副本不归档。`tmp/studio-workflow-20261004/moss-real-r1` 与 `tmp/visual-refresh-20261007/fixtures` 是脚本输入，保留原位。删除前先同盘移入待删目录，测试 junction 只删链接本身。索引与恢复见[归档说明](../../archive/local-cleanup-20261010/README.zh-CN.md)；资料恢复机制不是发布或用户数据格式协议。
