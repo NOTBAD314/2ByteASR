@@ -12,7 +12,7 @@
 
 ## 2026-10-11 本地资料第三轮清理
 
-日常 dist、根 launcher、`releases/local-proofread-open-search-20261010`（含上一版 previous-daily）、`releases/0.6.5` 与 `releases/0.6.0` 保持原路径。其余 6 个旧日常交付只移走 `previous-daily/` 旧程序，README、证据和恢复脚本留原处（脚本已无程序可回退）。`build/` 全部、tmp 下 0.6.5 发布准备与 10 月 10 日各项检查目录移入 `archive/local-cleanup-20261011/_pending-delete`：证据按 SHA 去重 ZIP + SQLite 归档；QA 环境中下载的模型与运行环境、安装后的程序、候选 Setup/元件包（SHA 见 `packages.json`；`build-r9` 的 Setup 与发布附件同 SHA）不归档。tmp 中 `studio-workflow-20261004/moss-real-r1`、`visual-refresh-20261007/fixtures`、`isolated-tests`、`pytest-user-data`、`website-redesign-20261009` 保留原位。QA 隔离环境里被测试登记的 `local/Microsoft/Windows/Fonts` 文件夹被 Windows 占用，只留空文件夹，注销后再删。索引与恢复见[归档说明](../../archive/local-cleanup-20261011/README.zh-CN.md)。
+日常 dist、根 launcher、`releases/local-proofread-open-search-20261010`（含上一版 previous-daily）、`releases/0.6.5` 与 `releases/0.6.0` 保持原路径。其余 6 个旧日常交付只移走 `previous-daily/` 旧程序，README、证据和恢复脚本留原处（脚本已无程序可回退）。`build/` 全部、tmp 下 0.6.5 发布准备与 10 月 10 日各项检查目录移入 `archive/local-cleanup-20261011/_pending-delete`：证据按 SHA 去重 ZIP + SQLite 归档；QA 环境中下载的模型与运行环境、安装后的程序、候选 Setup/元件包（SHA 见 `packages.json`；`build-r9` 的 Setup 与发布附件同 SHA）不归档。tmp 中 `studio-workflow-20261004/moss-real-r1`、`visual-refresh-20261007/fixtures`、`isolated-tests`、`pytest-user-data`、`website-redesign-20261009` 保留原位。QA 隔离环境里被测试登记的 `local/Microsoft/Windows/Fonts` 字体被 Windows 占用，168 个字体文件与空文件夹留到注销后再删。同日删除，实测释放 246.6GB。索引与恢复见[归档说明](../../archive/local-cleanup-20261011/README.zh-CN.md)。
 
 ## 2026-10-10 本地资料第二轮清理
 
