@@ -68,11 +68,11 @@
 
 ## Progress
 
-- 2026-10-15 00:4x 建计划；工作树 `C:\Users\12\Desktop\2ByteASR-reviewwin`（分支 `claude/review-window-20261015`，基线 = 共享工作区快照 `8b575f82`）。
-- 2026-10-15 02:xx 实现完成。实机（私有桌面、源码）：
+- 2026-10-15 00:0x 建计划；工作树 `C:\Users\12\Desktop\2ByteASR-reviewwin`（分支 `claude/review-window-20261015`，基线 = 共享工作区快照 `8b575f82`）。
+- 2026-10-15 00:4x 实现完成。实机（私有桌面、源码）：
   - 合成视频重听：改前选中 c0→c1→c2、停在 4557 ms（1×）/ 6602 ms（2×），第二次重听播下一条；改后 1×、2× 各两次都只有 c1，停在 4276–4292 ms（下一条 4300 开始）。
   - 用户工程副本（1 小时 FLV、156 条）：审核条改前 125/163/255 px、视频 588/550/458 px；改后固定 169 / 544 px。切换条目最大停顿改前 41–139 ms，改后 38–83 ms；重听期间选中不再先跳到上一条。确认（Enter）的第一下仍约 160 ms（主要是 Qt 重绘，Python 侧约 30 ms），本轮未处理。
   - `scripts/verify_review_window_headed.py` 29/29（`tmp/review-window/audit-r4`）：三块屏的移屏（Qt 与原生最大化）、最小化还原（Qt 与任务栏 SC_RESTORE）、单击/双击标题栏、失败提示框（长详情 ≤ 70% 屏高、短详情 338 px）、Studio 窗口按钮在三块屏内、重听 1×/2×、传输条播放后选中跟时钟；程序正常退出。
   - 审计环境里 Studio 打开工程后会自动开始播放：基线（`8b575f82`）同一探针同样如此，不是本轮引入。
   - 审核条截图（用户工程副本）：3 张候选卡一行、一致横幅填满同一高度（`tmp/review-window/shots/`）。
-- 2026-10-15 03:xx 测试：新测试 `tests/test_review_replay_and_window_bounds.py` 9 项通过。与改动相关的 43 个既有测试文件逐文件跑（隔离资料、离屏），24 个全过；其余 19 个的失败在基线 `8b575f82` 上逐项相同（同名、同数），没有新增失败：`test_studio_ui` 两边都在同一位置进程崩溃（已知的顺序执行崩溃），`test_run_reentry_guard` 两边都是前 13 项失败后卡住超时，`test_p25_2_12_3_review_ui` 两边都只剩 `_QC_SCAN_BUDGET_S`/`_QC_SCAN_MINI` 两个旧名字未登记（本轮新增方法已登记）。提交 `38cb6f21`。
+- 2026-10-15 00:5x 测试：新测试 `tests/test_review_replay_and_window_bounds.py` 9 项通过。与改动相关的 43 个既有测试文件逐文件跑（隔离资料、离屏），24 个全过；其余 19 个的失败在基线 `8b575f82` 上逐项相同（同名、同数），没有新增失败：`test_studio_ui` 两边都在同一位置进程崩溃（已知的顺序执行崩溃），`test_run_reentry_guard` 两边都是前 13 项失败后卡住超时，`test_p25_2_12_3_review_ui` 两边都只剩 `_QC_SCAN_BUDGET_S`/`_QC_SCAN_MINI` 两个旧名字未登记（本轮新增方法已登记）。提交 `38cb6f21`。
