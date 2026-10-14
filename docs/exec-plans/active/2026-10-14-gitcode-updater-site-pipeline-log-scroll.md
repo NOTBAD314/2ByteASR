@@ -35,7 +35,7 @@
 - [x] M3 发布脚本 `gitcode` 子命令与 RELEASING.md；测试；对 v0.7.1 幂等重跑
 - [x] M4 官网函数与下载按钮；测试；本地预览
 - [x] M5 文档、提交
-- [ ] 官网上线（推送到 GitHub `main` 才部署，连同另一会话的 Mac 下载入口）：需要你决定
+- [x] 官网上线（你同意后连同 Mac 下载入口推送 `main` = `38f5aad7`）
 - [ ] 打包进日常 / 下一个安装包：需要你决定
 
 ## Findings
@@ -60,3 +60,4 @@
   - 发布：`scripts/gitcode_release.py` + `release_pipeline.py gitcode`；5 项测试（首次镜像、重跑不重复上传、未发布或标签不符拒绝、旧组件包识别、令牌不外露）。对 v0.7.1 真实重跑：push “Everything up-to-date”，13 个附件全部跳过，重新标为最新，经大陆线路核对 all_ok。
   - 官网：分支 `claude/website-gitcode-download`（`3bb2df9a`，在 Mac 下载 `5dceb5c6` 之上）；38 项测试通过（新增 4 项），字体子集补“像镜陆”，本地预览截图与手机宽度无横向溢出。
   - 提交：程序与脚本在 `feat/gitcode-mirror-20261014`（`92bf326e`，父为 PyTorch 进度分支 `907aa907`，只含本轮文件；`model_workshop.py` 只多日志一段，不含主题会话的配色改动）；干净检出里相关 8 个测试文件全部通过。未推送。
+- 2026-10-14 深夜：按你的指示官网上线。在 `origin/main`（`2cf71a43`，此后 `website/` 没有别的改动）上依次拣选 Mac 下载 `5dceb5c6` → `586f8413`、GitCode `3bb2df9a` → `38f5aad7`；推送前在该树上构建并跑 38 项测试全部通过；`git push origin site-publish-20261014:main`（快进 `2cf71a43..38f5aad7`）。Cloudflare Pages 检查 `completed success`，约 60 秒后线上脚本含 `source=gitcode`。线上核对：海外线路 `/download/windows`、`/download/macos` → GitHub v0.7.1；`?source=gitcode` → GitCode；`/api/release` 含 `macos`；HEAD 同样 302。真实大陆线路（`loc=CN`）：两个地址 → GitCode，跟到底 Setup 1,028,721,578 字节 36 秒；部署后第一分钟 3 次无回应，之后 24/24 正常（带与不带 GitCode 查询的耗时相近，0.7–3.9 秒），静态页面 30/30。
