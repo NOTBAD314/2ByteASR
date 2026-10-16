@@ -121,5 +121,11 @@
 
 ## Progress
 
+- 2026-10-16 中午：你同意引入 KaTeX 与 pylatexenc，开始阶段 0。已做：
+  - 下载并核对：`katex-0.19.0.tgz`（registry.npmjs.org，1,499,743 字节，sha512 与登记值一致）、`pylatexenc-2.11-py2.py3-none-any.whl`（PyPI，137,533 字节，sha256 一致），放在 `tmp/math-spike-20261016/vendor/`，未装进任何程序环境。KaTeX 的 20 个 woff2 字体合计约 1.2 MB。
+  - 读了实时预览服务：`renderer/service.mjs` 用一个常驻无头 Chromium 页面出图（`live_set` 写入 HTML，`live_pause`/`live_frame` 截图），Python 端是 `rendering/renderer_service.py` 的 `RendererService.live_set/live_pause`。页面只允许 `data:font/woff2;base64,` 等内嵌字体（`resource-boundary.mjs` 的 `resourceAllowed`），所以 KaTeX 的 CSS 必须把字体改成内嵌；`SourceHanSansSC-Medium.woff2` 有 11.8 MB，每次 `live_set` 都内嵌一份会很重，验证时要量。
+  - 新风险：`TrustedSubtitle.tsx` 的渐变填充用 `background-clip: text`，只对文字字形生效；KaTeX 的分数线是边框、根号是 SVG，渐变填充时可能看不见。阶段 0 要专门看这一项。
+  - 你朋友打包的「2ByteASR-知识库」（`D:\Pixcall2\Pixcall\2ByteASR-知识库.zip`，解压在 `tmp/kb-20261016/`）没有数学公式内容，是 0.7.1 平铺目录时的架构笔记；其中“导出文件存在且可解析、文字与工程一致”的验收要点可用于阶段 2 的检查。它提到的 `scripts/dev_harness.py` 不在本仓库。
+  - **还没做**：KaTeX 出图验证脚本没写成，没有截图、耗时或像素比对结果；pylatexenc 转换效果、ADR 与 `KNOWN_ISSUES.md` 条目都还没做。
 - 2026-10-16：你决定开关放在工程里、每个工程单独开、默认关闭（D4）。核对工程读写代码后定为 `render_settings["math_formulas"]`（理由见 D4）。仍待你同意的：引入 KaTeX 与 pylatexenc、回复 issue #4。
 - 2026-10-16：读 issue #4 与回复；盘点字幕文字到画面/导出的全部路径并核对关键代码行（见 Findings）；查候选组件许可；写成本计划。没有写产品代码，没有回复 issue。
