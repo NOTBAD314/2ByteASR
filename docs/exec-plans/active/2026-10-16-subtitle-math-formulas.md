@@ -82,6 +82,36 @@
   - 用字典而不是 `true`，以后要加选项（例如文字导出的写法）不必再动格式。
   - 开关在工作台里切换要能撤销、标记工程已修改，并让画面缓存失效（缓存键要包含这个设置）。
 
+## 阶段 1A（2026-10-16 晚，你决定先做）：转成 Unicode 文字这一级
+
+**目标**：工程开关打开后，字幕里的 `$…$` 在工作台预览、压制成片、单帧导出、SRT/TXT/JSON/剪映文稿/分轨/双语导出里都显示成 Unicode 写法（`∫₀¹ x² dx = 1/3`）；文稿（`cue.text`）不变；开关关闭时一切和现在一样。KaTeX 叠排以后再说。
+
+**做法（决定）**：
+- 开关存 `studio_state["math_formulas"] = {"enabled": true, "version": 1}`。这里改了 D4 原定的 `render_settings`：标点样式就存在 `studio_state`，工作台预览用的 ASS 编译数据（`compile_ass_revision`）只带 `studio_state`、不带 `render_settings`；`studio_state` 同样是原样往返的自由字典，旧版本读进来再保存也保留。ADR 0124 决定 2 同步改。
+- 转换挂在标点样式那一层（`subtitle_rules/punctuation_style.py` 的 `style_text`、`style_cues`、`style_cues_for_state`、`style_translations`）：先做标点（公式片段受保护，不删里面的逗号句点），再转公式。预览（ASS、Qt、网页主题）、压制、所有字幕导出本来都经过这一层，所以一处接上、处处一致。
+- 新模块 `subtitle_rules/math_text.py`（不碰 Qt），从原型整理而来；公式内部的空格用不换行空格（U+00A0），断行规则改为不在 U+00A0 处断开，避免公式被拆到两行。
+- 工作台「标点」菜单里加一个可勾选项「数学公式：$…$ 显示为数学符号」，切换是一步可撤销的操作。
+- pylatexenc 2.11 加进 `requirements-main.txt` 与 `dependencies.lock.json`，装进 `.venv-main`。
+
+**验收**：
+1. 开关关闭：相关测试全过，导出与现在逐字节相同（新测试对照）。
+2. 开关打开：ASS 预览与压制、SRT、TXT、JSON（`text` 为转换后，`original_text` 仍是 `$…$` 原文）、双语译文都转换；转不了的公式保留原文。
+3. 切换一步撤销；保存再打开开关仍在。
+4. “不加标点 / 添加标点”不破坏公式。
+5. 新文字有英日韩繁中。
+6. 真实窗口：打开工程、勾选、预览与导出看得到转换结果。
+
+**不在 1A**：AI 校对、术语库校对、本机 MCP 编辑对公式的保护；按公式实际宽度计算长度上限；KaTeX 叠排。
+
+**1A 进度（2026-10-16 晚）**：
+- [x] pylatexenc 2.11 进 `requirements-main.txt`，已装进 `.venv-main`（离线装核对过的 wheel）
+- [x] `subtitle_rules/math_text.py`、标点样式那一层接上、ASS 预览编译、JSON/双语导出、本机 MCP 的 `display_text`
+- [x] 「标点」菜单开关（一步撤销）、功能搜索条目、英日韩繁中文字
+- [x] 断行不在不换行空格处断开；导出快照与播放缓存只套一次样式
+- [x] `tests/test_math_formulas.py` 44 项；相关 75 个测试文件 A/B 对照无新增失败
+- [x] 真实窗口 9 项检查；生产压制路径出片抽帧
+- [ ] 打包进日常（要你决定）；第三方声明随下次打包补
+
 ## Blockers
 
 - 引入 KaTeX（随安装包分发）与 pylatexenc 需你同意；之后要补第三方声明与分发材料。
@@ -122,6 +152,14 @@
 
 ## Progress
 
+- 2026-10-16 晚：**阶段 1A（转成 Unicode 文字）做进程序（共享工作区源码，未打包）**。
+  - 开关位置从 D4 的 `render_settings` 改为 `studio_state["math_formulas"]`（理由见上方 1A“做法”，ADR 0124 决定 2 已同步）。
+  - 实现中发现：**导出快照会被套两次样式**（`export_project_snapshot` 先套一次，`compile_ass(snapshot)` 又套一次；预览播放缓存同理）。标点样式套两次结果不变，所以以前没事；公式转完后没有 `$` 可认，第二次“不加标点”会删掉公式里的逗号，成片和预览就不一样。改为给这两种快照加 `_cues_display_styled` 标记，之后的样式调用跳过它们的字幕（译文本来就在后一步处理，不受影响）。`test_burn_in_ass_matches_the_preview_with_no_punctuation` 锁住。
+  - 转换器第一次写时，逐字符位置对照把整段转换后的公式当成“一个字符”计数，后面的字位置全错（影响 JSON 导出的字级时间对照）；已修，测试检查每个保留字符的位置。
+  - 测试：`tests/test_math_formulas.py` 44 项通过（转换 19 例、转不了 4 例、`$` 规则 7 例、断行、三种标点模式、开关关闭时导出逐字节相同、开关打开时 SRT/TXT/JSON/ASS/分轨/双语、压制快照与预览一致、撤销与保存、菜单）。改动涉及的 75 个测试文件逐个跑，19 个有失败；在“共享工作区减去本轮改动”的对照副本里跑同样 19 个文件，**失败的测试名称完全相同**，没有本轮新增的失败。`test_package_layout`、`i18n_locales.py check` 通过，`missing` 为空。
+  - 真实窗口（`scripts/verify_math_formulas_headed.py`，私有桌面、隔离数据、合成 12 秒视频，结果 `tmp/math-1a/headed-r2/`）：9 项全过——默认关闭、菜单里有可勾选项、勾选是一步撤销、预览画面显示 `∫₀¹ x² dx = 1/3`、文稿不变、撤销回到原文、SRT 导出、JSON 保留原文、保存后开关仍在。这个工程的字幕走 Qt 叠加层（不经 ASS），截图里可见下标 `₀` 由 Windows 的后备字体画出，比正文小、位置偏低。
+  - 生产压制路径（`tmp/math-1a/render_check.py`，按「压制成片」对话框的组法：`write_export_ass` + 快照数据交给 `run_render_job`，libx264）出片 12 秒，抽帧四条字幕都显示转换后的公式，`$5` 保持原样（`tmp/math-1a/render-r1/burned-sheet.png`）。
+  - 还没做：打包进日常；第三方声明（pylatexenc，MIT）随下次打包按惯例补进 `THIRD_PARTY_NOTICES.md` 与 `licenses/`；Mac 上的后备字体效果；AI 校对与术语库校对对公式的保护；按宽度计长度。
 - 2026-10-16 傍晚：你问“现在能在软件里实现了吗”，并要我多做实验。做了“转成 Unicode 文字”这一级的完整试验（全部在 `tmp/math-spike-20261016/`，没改产品代码）：
   - **转换器原型** `scripts/unicode_math.py`（只用 pylatexenc 的解析器和符号表，结构自己转）：53 个常见公式里 50 个转成可读文字，例如 `\int_0^1 x^2\,dx = \frac{1}{3}` → `∫₀¹ x² dx = 1/3`、`\frac{\sqrt{3}}{4}a^2` → `(√3/4)a²`、`a \equiv b \pmod{n}` → `a ≡ b (mod n)`、`60^\circ` → `60°`、`\log_2 3` → `log₂ 3`、`x \in \mathbb{R}` → `x ∈ ℝ`；另 3 个（矩阵、拼错的 `\fracc`、写一半的 `x^`）按规则整段保留原文。`\$5` 显示为 `$5`，单个 `$` 原样。结果 `results/unicode-cases.json`。
   - **字体覆盖**（`results/glyph-coverage.json`，用产品的 `font_metadata.has_character`）：转换结果用到 46 个非中文符号，随附的思源黑体缺 14 个——下标数字 `₀₁₂`、`₊ₙᵢ`、上标 `⁰ⁿ`、`ℝ`、`ℒ`、`∛`、`ϵ` 和组合用的向量箭头、尖帽；Windows 自带的 Cambria Math 全有（不能随程序分发，Mac 没有），Segoe UI Symbol 只缺 2 个。
