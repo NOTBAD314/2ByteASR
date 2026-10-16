@@ -76,7 +76,7 @@
 
 - **D1（建议，待 ADR 确认）只用一套排版引擎：KaTeX 跑在 Chromium 里**。Remotion 导出和现有的无头 Chromium 实时预览共用同一份 KaTeX 与字体，三条画面路径才能看起来一样；不在 Python 里再接 ziamath 或 matplotlib 排第二遍。含公式的字幕像现在的高级字幕一样从 ASS 路线拿掉，改走网页/高保真路线。
 - **D2（建议）写法用 `$…$`，`\$` 表示美元符号**。与 LaTeX、Markdown、多数笔记软件一致，用户不用学新语法；不支持 `\(…\)`、`$$…$$`，以免和普通文字冲突。
-- **D3（建议）文字导出用 pylatexenc 转 Unicode**；分数写成 `a⁄b`（必要时加括号），转不了的命令保留原文。
+- **D3（建议）文字导出用 pylatexenc 转 Unicode**；分数写成 `a⁄b`（必要时加括号），转不了的命令保留原文。2026-10-16 试转后细化（见 Progress）：只用 pylatexenc 的解析器与符号表，上下标、分数、二项式等由我们在语法树上转换；它和我们都不认识的命令，整个公式保留原文。已写进 [ADR 0124](../../adr/0124-math-formulas-in-captions.md) 决定 5。
 - **D4（2026-10-16 你已决定）开关放在工程里：每个工程单独开、默认关闭，在 `.2byteproj` 加一个可选字段。** 当时的另两个选项（应用设置里的全局开关；不设开关、按 `$…$` 内容猜）不采用。
   - 具体位置：`render_settings["math_formulas"] = {"enabled": true}`，没有这个键就是关闭。核对代码（`projects/studio_project.py`）后定的：`SubtitleProject.from_dict` 只读认识的顶层键，**新加顶层字段会被旧版本在下次保存时丢掉**；`StudioCue(**item)` 遇到不认识的键会直接报错，**所以绝不能往每条字幕上加字段**；`render_settings` 是原样深拷贝的自由字典（`_mapping`），旧版本读进来再保存会原样保留，重新识别时也沿用原工程的 `render_settings`。所以不用改 `PROJECT_SCHEMA_VERSION`，旧版本打开时看到 `$…$` 原文，存回去开关还在。
   - 用字典而不是 `true`，以后要加选项（例如文字导出的写法）不必再动格式。
@@ -92,8 +92,9 @@
 **阶段 0：验证与决定（先做，不进产品）**
 - [ ] 0.1 在 `tmp/` 里把 KaTeX 接进 Remotion 的 `TrustedSubtitle` 与现有无头 Chromium 预览页（字体内嵌为 data URI，符合 CSP），用 issue 的例子出图；量一条字幕的实时出图耗时与内存。
 - [ ] 0.2 核对描边（`OutsideStrokeText`）、阴影、逐字效果套在 KaTeX 输出上的样子；核对 KaTeX 字体与思源黑体混排的基线和字号。
-- [ ] 0.3 写 ADR（编号写之前重新看 `docs/adr/`，当前最新为 0123）：写法、开关位置（D4 结果）、唯一排版引擎、含公式字幕的路线分流、文字导出的 Unicode 规则。
-- [ ] 0.4 把“普通字幕里的反斜杠在 ASS 路线显示错”记进 `KNOWN_ISSUES.md`，决定是否单独修（会改 `test_studio_project.py` 锁住的行为）。
+- [x] 0.3 写 ADR：[0124](../../adr/0124-math-formulas-in-captions.md)，状态“提议”；排版引擎（决定 3）等 0.1/0.2 出图验证后改为“采用”。
+- [x] 0.4 “普通字幕里的反斜杠在 ASS 路线显示错”已重现并记进 `KNOWN_ISSUES.md`（2026-10-16 一节）；是否单独修还没决定（会改 `test_studio_project.py` 锁住的行为）。
+- [x] 0.5 pylatexenc 试转（见 Progress）。
 
 **阶段 1：文字层（还不画公式）**
 - [ ] 1.1 新增纯函数模块（放 `subtitle_rules/`）：找出 `$…$` 片段、处理 `\$`、检查括号配对；不碰 Qt。
@@ -121,6 +122,11 @@
 
 ## Progress
 
+- 2026-10-16 下午：阶段 0 续做（你说“继续做还没做的”）。
+  - **pylatexenc 试转**（`tmp/math-spike-20261016/scripts/try_pylatexenc.py`，结果 `results/pylatexenc.json`，12 个例子）：希腊字母、关系符号、积分号转得好（`\alpha \neq \beta` → `α≠β`）；但上下标原样留着（`x^2` → `x^2`），`\binom{n}{k}` 变成 `nk`，`\bmod` 被丢掉，拼错的 `\fracc{a}{b}` 悄悄变成 `ab`，空格不稳定（`x ≤ε`、`sinx`），分数后接内容有歧义（`√(3)/4a^2`）。先用正则做上下标会弄坏 `\sum_{n=1}`（变成 `₌₁^(∞)`），所以上下标必须在语法树上做。`try_unknown_macros.py` 证实它的解析器能列出自己不认识的命令（`fracc`、`binom`、`bmod`、`operatorname`），可据此整段保留原文。结论写进 D3 与 ADR 0124 决定 5。
+  - **ASS 反斜杠问题重现**（`scripts/repro_ass_backslash.py`，产品 `compile_ass` + 随附 ffmpeg/libass + `assets/fonts`，截图 `results/ass-backslash/`）：`\alpha` 显示成 `\\alpha`，`\neq`、`\nu` 断行，`\hat` 插空格，`C:\new\data` 断行并出现 `\\`，`{a}` 变全角。比计划原先写的更广：不只 `\n`、`\h` 开头的命令，任何反斜杠都会多显示一个。已记进 `KNOWN_ISSUES.md`。
+  - 写了 [ADR 0124](../../adr/0124-math-formulas-in-captions.md)（提议）。
+  - **仍没做**：0.1/0.2 的 KaTeX 出图验证（预览服务与 Remotion 两条路线的截图对比、耗时、描边/阴影/渐变效果）。这一步写验证脚本时，这次对话被自动安全审核中断，没能完成，所以 ADR 决定 3 仍是“待验证”。
 - 2026-10-16 中午：你同意引入 KaTeX 与 pylatexenc，开始阶段 0。已做：
   - 下载并核对：`katex-0.19.0.tgz`（registry.npmjs.org，1,499,743 字节，sha512 与登记值一致）、`pylatexenc-2.11-py2.py3-none-any.whl`（PyPI，137,533 字节，sha256 一致），放在 `tmp/math-spike-20261016/vendor/`，未装进任何程序环境。KaTeX 的 20 个 woff2 字体合计约 1.2 MB。
   - 读了实时预览服务：`renderer/service.mjs` 用一个常驻无头 Chromium 页面出图（`live_set` 写入 HTML，`live_pause`/`live_frame` 截图），Python 端是 `rendering/renderer_service.py` 的 `RendererService.live_set/live_pause`。页面只允许 `data:font/woff2;base64,` 等内嵌字体（`resource-boundary.mjs` 的 `resourceAllowed`），所以 KaTeX 的 CSS 必须把字体改成内嵌；`SourceHanSansSC-Medium.woff2` 有 11.8 MB，每次 `live_set` 都内嵌一份会很重，验证时要量。
