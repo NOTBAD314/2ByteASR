@@ -110,7 +110,8 @@
 - [x] 断行不在不换行空格处断开；导出快照与播放缓存只套一次样式
 - [x] `tests/test_math_formulas.py` 44 项；相关 75 个测试文件 A/B 对照无新增失败
 - [x] 真实窗口 9 项检查；生产压制路径出片抽帧
-- [ ] 打包进日常（要你决定）；第三方声明随下次打包补
+- [x] 打包进日常（你 2026-10-16 晚决定：只加这一轮；`daily-20261016-math-unicode`，见 Progress）：基底是现日常 = 0.7.4 发布载荷（`tmp/release-074/build-r2/source`，平铺目录）；本轮代码在 `claude/math-unicode-20261016`（`d610e0c1..3d56aad9`），逐文件改回平铺路径后用 `git merge-file` 只带入本轮改动，翻译只加本轮 8 条；暂存目录打包，打包模块与现日常比只许差本轮模块与 pylatexenc；真实窗口用 `--exe` 跑 `math-formulas` 场景与空白工程检查；你关掉兔白后换入，留回退
+- [ ] 第三方声明随下次打包补
 
 ## Blockers
 
@@ -152,6 +153,7 @@
 
 ## Progress
 
+- 2026-10-16 晚（续）：**进日常 `daily-20261016-math-unicode`（只加本轮）**。配方 `tmp/daily-20261016-math-unicode/stage_math_unicode_daily.py`（stage / port / check / freeze），基底 `tmp/release-074/build-r2/source`（现日常 = 0.7.4 发布载荷，EXE `a2208bbd…`）。11 个改动文件里 10 个日常版与本轮基底一字不差，`git merge-file` 只带入本轮改动；`studio_acceptance_audit.py` 场景名单顺序不同而冲突，改为在日常版上直接加这一个场景。脚本补了 `from ..package import module` 的反向映射；改过的文件 296 处导入都能在暂存源码里解析。75 个相关测试文件：暂存与未改日常副本失败名称完全相同（0.7.4 原有 36 项），新测试 44 项通过。打包模块与现日常比只差本轮 10 个，另多 `math_text`、`math_formulas_audit` 与 pylatexenc 9 个。打包程序真实窗口：数学公式 9 项、空白工程 36 项全过。候选 EXE `aad8a503…`；**21:23 换入**（你关掉兔白 5 分钟后，18,429 个文件 0 个不一致），换入后在 `dist` 上空白工程 36 项、数学公式 9 项再跑全过；上一版留在 `releases/local-daily-20261016-math-unicode/previous-daily`（[说明](../../../releases/local-daily-20261016-math-unicode/README.zh-CN.md)，换入记录 `daily-swap.json`）。pylatexenc 许可原文尚未放进程序的 `licenses/`。
 - 2026-10-16 晚：**阶段 1A（转成 Unicode 文字）做进程序（共享工作区源码，未打包）**。
   - 开关位置从 D4 的 `render_settings` 改为 `studio_state["math_formulas"]`（理由见上方 1A“做法”，ADR 0124 决定 2 已同步）。
   - 实现中发现：**导出快照会被套两次样式**（`export_project_snapshot` 先套一次，`compile_ass(snapshot)` 又套一次；预览播放缓存同理）。标点样式套两次结果不变，所以以前没事；公式转完后没有 `$` 可认，第二次“不加标点”会删掉公式里的逗号，成片和预览就不一样。改为给这两种快照加 `_cues_display_styled` 标记，之后的样式调用跳过它们的字幕（译文本来就在后一步处理，不受影响）。`test_burn_in_ass_matches_the_preview_with_no_punctuation` 锁住。
