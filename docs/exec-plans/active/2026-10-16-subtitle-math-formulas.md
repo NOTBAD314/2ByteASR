@@ -1,0 +1,125 @@
+# 2026-10-16 字幕里显示数学公式（GitHub issue #4）
+
+## 一句话
+
+用户 InnocentFIVE 在 [issue #4](https://github.com/NOTBAD314/2ByteASR/issues/4)（2026-10-14）问能不能在字幕里用真正的数学公式，而不是 `x^2`、`sqrt(x)` 这样的 ASCII 写法；他要做数学科普视频的字幕，举的例子是 3Blue1Brown SoME1 参赛作品的双语字幕版（B 站 BV1AL411K75J）。贡献者 CODE-A-DUCK 已回复：公式有上下标、分数线、大号积分号，普通字幕排不出来，要接一个公式渲染器；用户建议 KaTeX 或 MathJax。
+
+本计划只写做法和顺序，**还没有写代码**。2026-10-16 先把字幕文字变成画面和导出文件的每条路径查清楚（见 Findings），据此定下分阶段做法；第一步是技术验证和一条决定（ADR），之后才动产品代码。
+
+## Goal
+
+- 在工作台里给某条字幕写 `$\frac{a}{b}$`、`$x^2$`、`$\int_0^1 f(x)\,dx$` 这样的公式，工作台预览、高保真预览、压制导出、单帧导出看到的是同一个排好版的公式，并带上这条字幕的描边、阴影、颜色。
+- SRT、TXT、剪映文稿、主播分轨、双语等文字导出得到可读的 Unicode 写法（x²、√2、∫₀¹、a⁄b），JSON 同时保留公式原文。
+- 不打开公式功能的工程和导出结果与现在完全一样。
+
+## Non-goals
+
+- 不支持完整 LaTeX 文档、宏包、`\newcommand`、表格与多行对齐环境；只做 KaTeX 支持的行内数学。
+- 第一版不做多行“独立公式”（display math）。
+- 第一至三阶段不做“听到口述数学自动写成公式”；那是可选的第四阶段，默认关闭。
+- 不新建剪映草稿（draft JSON）导出：程序现在只有剪映文稿 TXT，没有草稿导出。
+- 不换掉 libass；含公式的字幕改走现有的网页/高保真画面路线。
+- 不改识别结果 schema；工程文件只在 Decisions 里那条开关位置经你同意后才加一个可选字段。
+
+## Acceptance criteria
+
+1. **默认关闭**：没打开公式功能时，现有工程打开、预览和所有导出逐字节不变（用固定的测试工程比对）；字幕里的 `$5`、`$` 单个符号照原样显示。
+2. **打开后**：issue 的例子与常用写法（分数、上下标、根号、积分、求和、希腊字母、`\neq`、`\leq`、`\infty`）在工作台实时预览、高保真预览、压制导出、单帧导出中都显示为排好版的公式；预览截图与导出帧按现有字幕像素一致性检查的容差比对通过。
+3. `\$` 显示为美元符号；写错的公式（括号不配对、未知命令）在工作台标出并原样显示文字，不崩溃、不留空白。
+4. 断行和长度限制把一个公式当作不可拆开的整体，按实际画出来的宽度计算；剃刀切分、逐字（卡拉 OK）效果不会切进公式中间。
+5. 描边、阴影、颜色、强调与逐字效果对公式生效，且在三种画面路径上看起来一样。
+6. 文字导出（SRT/TXT/剪映文稿/分轨/双语）给出 Unicode 写法；JSON 保留原文与 Unicode 写法两份。
+7. 识别后整理、AI 校对、术语库校对、本机 MCP 编辑不会删掉或改坏公式里的 `{}`、`\`、`^`、`_`。
+8. 打包程序离线可用（不从网上载字体或脚本），Mac 构建同样包含；新组件写进第三方声明与分发材料。
+9. 新的界面文字有英、日、韩、繁中。
+10. 私有桌面真实窗口按 issue 的例子做一遍：输入、预览、导出、打开导出的视频看画面。
+
+## Current state（2026-10-16，动手前）
+
+- 字幕没有任何公式支持，也没有“一段文字内的富文本”模型：一条字幕只有纯文字（`projects/studio_project.py` 的 `StudioCue.text`，工程文件 `.2byteproj` 是 UTF-8 JSON）；工作台编辑框是纯文本（`studio/studio_workspace.py` 的 `cue_text`）。
+- 仓库里没有 KaTeX、MathJax 或任何 TeX 库（`renderer/package.json` 只有 remotion、gsap、react），也没有数学字体（`assets/fonts/` 只有思源黑体、Cubic11、得意黑、站酷两款）。
+- issue #4 下贡献者已回复两次，最后一句是“需要一点时间研究”；本仓库这边还没有回复。**对外回复要你同意后才发**。
+
+## Findings（2026-10-16 路径盘点，行号为当天共享工作区）
+
+**画面路径（三条，含公式的字幕都得改走能排公式的那条）**
+
+- 共用排版：`caption_style/resolved_caption_style.py` `resolve_caption_style` → `layout_caption` → `caption_style/caption_text_layout.py:28 wrap_caption_text`。断行宽度用 PIL 按**一个字体**量（`font_metadata.resolve_local_face`），画的时候却有逐字回退字体，字体里没有的数学符号会量错、断错。
+- 工作台实时预览（`studio/studio_advanced_flow.py` `_present_caption_scene`）二选一：普通字幕走 mpv 里的 libass（`playback/studio_mpv.py`，`--sub-fonts-dir=assets/fonts`）；高级/图形字幕走 Qt 画好再用 mpv `overlay-add` 叠上（`rendering/caption_scene.py` → `rendering/advanced_live_renderer.py` `render_live_snapshot`，`QPainterPath.addText`）。走高级路线的字幕会从 ASS 里拿掉（`studio/studio_ass_flow.py` `ASS_ADVANCED_SUPPRESS`），这是含公式字幕改道的现成先例。
+- 高保真预览与导出（`renderer/`，Remotion）：`rendering/advanced_renderer.py` `compile_composition_data` 把文字交给 `renderer/src/SubtitleComposition.tsx`；`components/TrustedSubtitle.tsx`、`VisualDesignGraphSubtitle.tsx` 用 React 文字节点画（阴影、`OutsideStrokeText` 的 SVG 描边对子元素同样生效，适合放 KaTeX 的输出）；`components/WebThemeSubtitle.tsx` 先 `escapeHtml` 再 `dangerouslySetInnerHTML`（:335）。实时网页页的 CSP 是 `font-src data:`（`renderer/resource-boundary.mjs:6`），KaTeX 字体必须内嵌成 data URI 或走打包页。
+- 压制导出：普通字幕用 ffmpeg 的 `ass` 滤镜（`exports/studio_render.py` `build_render_command`，`fontsdir=assets/fonts`）；高级字幕先由 Remotion 出透明 `.mov` 再合成；静态图形字幕用 Qt 画 PNG 再 overlay（`exports/static_caption_export.py`）；单帧导出 ASS + Qt（`exports/frame_export.py`）。分流由 `advanced_renderer.project_requires_advanced` / `split_renderer_cues` 决定。
+- 像素缓存：`rendering/caption_pixel_cache.py` 静态字幕用 Qt、网页字幕用无头 Chromium（`renderer_service.LiveRendererSession`、`renderer/service.mjs`），`rendering/live_web_preview.py` 是网页条带缓存。也就是说程序里**已经有一套在本机跑的 Chromium 能给实时预览出图**，KaTeX 可以放进去。
+
+**会把公式弄坏的现有规则（已核对代码）**
+
+- **ASS 的反斜杠转义本身就有问题**：`rendering/ass_compiler.py:74 escape_ass_text` 把 `\` 变成 `\\`、`{}` 变成全角 `｛｝`。libass 没有 `\\` 这种转义，所以用户字幕里写 `\neq` 会显示成 `\` + 换行 + `eq`，`\hat` 变成 `\` + 硬空格 + `at`（`\nu`、`\nabla`、`\not` 同理）；大括号只在 ASS 路线变全角，Qt 与 Remotion 路线显示半角。`tests/test_studio_project.py:148-157` 锁着现在的行为。这是现有缺陷，与公式无关也会发生；本计划第一阶段让含公式字幕离开 ASS 路线，普通文字里的反斜杠单独记一条（Tasks 0.4）。
+- **识别完成后的整理会删掉括号**：`subtitle_rules/text_rules.py:51 clean_subtitle_text` 在中文模式删去 `{}()[]《》“”:;,` 等，SRT/TXT/分轨都经过它（`subtitle_rules/output.py` `write_all_outputs_transactional` → `format_subtitle_display_text`）。`^ _ $ \` 留着。公式必须先当作“受保护片段”再整理（`subtitle_rules/punctuation_style.py` 已有受保护片段的做法可借用）。
+- **AI 校对看到的是整理后的文字**：`glossary/studio_glossary_review.py` 发给模型前做 `clean_subtitle_text`，`format_only_change` 把只差这些被删字符的修改当作“没改”；公式要先换成占位符再送出，回来再换回。
+- **长度限制按字数**：`subtitle_core.py:1927-1930` `PREFERRED_MAX_SUBTITLE_CHARS = 10`、`MAX_SUBTITLE_CHARS = 16`；`text_rules.display_length` 只数中日文、英文字母和数字，所以 `\frac` 的字母会算进去，`∫ ² √` 不算。断行在空白和 `)]}` 后可断，会断进 `$…$` 里；另有 `split_overlong_caption_commands`、剃刀切分（`timeline/studio_timing.describe_split`）、AI 重新断句（`sentence_refine.py`）、逐字效果按字拆（`caption_style/effect_dsl.py`）、质检（`studio_qc.py`）都要认得公式边界。
+- 网页主题的占位符是连续替换（`{{text}}` 之后再换 `{{words}}` 等），字幕里本身写着 `{{speaker}}` 会被展开；风险低，顺手记下。
+
+**文字导出**
+
+- `exports/studio_subtitle_export.py`：`compile_srt` 原样写文字、`_compile_json`、TXT（`ass_compiler.compile_txt`）、分轨 `export_subtitle_artifacts`、双语 `layer_cues` / `export_language_layers`，都先过 `punctuation_style.style_cues`（“不加标点”模式会删掉 `,.;:` 等，公式里的逗号也会被删）。
+- **剪映只有文稿 TXT**，没有草稿导出（设置项 `output_jianying_txt`）。公式在剪映里只能是 Unicode 写法，或以后另出“公式透明叠加视频/图片”给剪映导入。
+
+**字体与候选组件（许可已查 2026-10-16）**
+
+- 本机有 `cambria.ttc`（Cambria Math）与 `seguisym.ttf`，但都是 Windows 自带、不能随程序分发，用户电脑上也不一定有；Mac 没有。
+- KaTeX 0.19.0：MIT，字体仓库 katex-fonts 也是 MIT；运行时只依赖 `commander`（命令行用，浏览器包不需要）。能在 Chromium 里把 LaTeX 排成 HTML，Remotion 和现有无头 Chromium 预览都能用。
+- MathJax：Apache-2.0，比 KaTeX 大、慢，留作备选。
+- pylatexenc 2.11：MIT，无依赖，能把 LaTeX 转成 Unicode 文字（用于文字导出）。
+- unicodeit 0.7.5：PyPI 写 MIT，但 GitHub 仓库另附 LPPL-1.3c，适用范围不清楚，**不选**。
+- ziamath 0.13：MIT，纯 Python 把 LaTeX 排成 SVG，不用装 TeX；依赖 ziafont、latex2mathml，需要一款数学字体（如 STIX Two Math，SIL OFL，待核对随附方式）。是第二套排版引擎，只在 Chromium 实时出图太慢时才考虑。
+
+## Decisions
+
+- **D1（建议，待 ADR 确认）只用一套排版引擎：KaTeX 跑在 Chromium 里**。Remotion 导出和现有的无头 Chromium 实时预览共用同一份 KaTeX 与字体，三条画面路径才能看起来一样；不在 Python 里再接 ziamath 或 matplotlib 排第二遍。含公式的字幕像现在的高级字幕一样从 ASS 路线拿掉，改走网页/高保真路线。
+- **D2（建议）写法用 `$…$`，`\$` 表示美元符号**。与 LaTeX、Markdown、多数笔记软件一致，用户不用学新语法；不支持 `\(…\)`、`$$…$$`，以免和普通文字冲突。
+- **D3（建议）文字导出用 pylatexenc 转 Unicode**；分数写成 `a⁄b`（必要时加括号），转不了的命令保留原文。
+- **D4（要你决定）开关放哪里**：
+  - 选项 A：工程里的一个可选字段（每个工程单独开，默认关闭；旧版本程序会忽略这个字段，看到的是 `$…$` 原文）。要动 `.2byteproj` 格式契约，需你同意。**建议选这个**：数学科普只是部分工程，游戏实况工程里的 `$` 不该被当成公式。
+  - 选项 B：应用设置里一个全局开关。要动设置 schema，所有工程一起开关。
+  - 选项 C：不设开关，只有 `$…$` 里含 `\`、`^`、`_`、`{` 时才当公式。不改任何格式，但 `$x$` 这种单个变量不会被认出来，规则也不直观。
+
+## Blockers
+
+- D4 需要你决定（涉及工程格式或设置格式）。
+- 引入 KaTeX（随安装包分发）与 pylatexenc 需你同意；之后要补第三方声明与分发材料。
+- 回复 issue #4 需你同意后才发。
+
+## Tasks
+
+**阶段 0：验证与决定（先做，不进产品）**
+- [ ] 0.1 在 `tmp/` 里把 KaTeX 接进 Remotion 的 `TrustedSubtitle` 与现有无头 Chromium 预览页（字体内嵌为 data URI，符合 CSP），用 issue 的例子出图；量一条字幕的实时出图耗时与内存。
+- [ ] 0.2 核对描边（`OutsideStrokeText`）、阴影、逐字效果套在 KaTeX 输出上的样子；核对 KaTeX 字体与思源黑体混排的基线和字号。
+- [ ] 0.3 写 ADR（编号写之前重新看 `docs/adr/`，当前最新为 0123）：写法、开关位置（D4 结果）、唯一排版引擎、含公式字幕的路线分流、文字导出的 Unicode 规则。
+- [ ] 0.4 把“普通字幕里的反斜杠在 ASS 路线显示错”记进 `KNOWN_ISSUES.md`，决定是否单独修（会改 `test_studio_project.py` 锁住的行为）。
+
+**阶段 1：文字层（还不画公式）**
+- [ ] 1.1 新增纯函数模块（放 `subtitle_rules/`）：找出 `$…$` 片段、处理 `\$`、检查括号配对；不碰 Qt。
+- [ ] 1.2 受保护片段：`clean_subtitle_text`、`punctuation_style.style_cues`、术语库/AI 校对（占位符进出）、本机 MCP 编辑。
+- [ ] 1.3 断行与长度：公式作整体、按实际宽度计；剃刀切分、AI 重新断句、逐字效果、质检认得公式边界。
+- [ ] 1.4 文字导出：SRT/TXT/剪映文稿/分轨/双语用 Unicode 写法，JSON 保留原文。
+- [ ] 1.5 开关（按 D4）与工作台编辑框里的公式高亮、写错提示。
+
+**阶段 2：画面**
+- [ ] 2.1 `renderer/` 加 KaTeX，`TrustedSubtitle`、`VisualDesignGraphSubtitle`、`WebThemeSubtitle` 渲染公式片段（KaTeX `trust: false`，不允许链接与外部资源）。
+- [ ] 2.2 实时预览：含公式的字幕走网页像素缓存与 `overlay-add`；从 ASS 里拿掉。
+- [ ] 2.3 压制导出与单帧导出：`split_renderer_cues` 把含公式字幕分到高保真路线。
+- [ ] 2.4 像素一致性测试：同一字幕在实时预览、高保真预览、导出帧之间比对。
+
+**阶段 3：输入方便**
+- [ ] 3.1 工作台「插入公式」：常用模板（分数、上下标、根号、积分、求和、希腊字母）与即时小预览。
+
+**阶段 4（可选，默认关闭）：口述数学**
+- [ ] 4.1 “数学内容”模式下让 AI 整理把“x 的平方”等写成 `$x^2$`；与 `number_fidelity.py` 的数字规则协调；提示词版本进缓存键。
+
+**阶段 5：打包与许可**
+- [ ] 5.1 KaTeX 与字体随 `renderer/` 打包、离线可用；pylatexenc 进 `requirements-main.txt` 与 `dependencies.lock.json`；冻结程序与 Mac 构建核对。
+- [ ] 5.2 `THIRD_PARTY_NOTICES.md`、`licenses/`、`licenses/DISTRIBUTION-STATUS.md`。
+- [ ] 5.3 新界面文字英日韩繁中；架构文档、当前状态、近期变化。
+
+## Progress
+
+- 2026-10-16：读 issue #4 与回复；盘点字幕文字到画面/导出的全部路径并核对关键代码行（见 Findings）；查候选组件许可；写成本计划。没有写产品代码，没有回复 issue。
