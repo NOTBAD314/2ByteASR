@@ -122,6 +122,12 @@
 
 ## Progress
 
+- 2026-10-16 傍晚：你问“现在能在软件里实现了吗”，并要我多做实验。做了“转成 Unicode 文字”这一级的完整试验（全部在 `tmp/math-spike-20261016/`，没改产品代码）：
+  - **转换器原型** `scripts/unicode_math.py`（只用 pylatexenc 的解析器和符号表，结构自己转）：53 个常见公式里 50 个转成可读文字，例如 `\int_0^1 x^2\,dx = \frac{1}{3}` → `∫₀¹ x² dx = 1/3`、`\frac{\sqrt{3}}{4}a^2` → `(√3/4)a²`、`a \equiv b \pmod{n}` → `a ≡ b (mod n)`、`60^\circ` → `60°`、`\log_2 3` → `log₂ 3`、`x \in \mathbb{R}` → `x ∈ ℝ`；另 3 个（矩阵、拼错的 `\fracc`、写一半的 `x^`）按规则整段保留原文。`\$5` 显示为 `$5`，单个 `$` 原样。结果 `results/unicode-cases.json`。
+  - **字体覆盖**（`results/glyph-coverage.json`，用产品的 `font_metadata.has_character`）：转换结果用到 46 个非中文符号，随附的思源黑体缺 14 个——下标数字 `₀₁₂`、`₊ₙᵢ`、上标 `⁰ⁿ`、`ℝ`、`ℒ`、`∛`、`ϵ` 和组合用的向量箭头、尖帽；Windows 自带的 Cambria Math 全有（不能随程序分发，Mac 没有），Segoe UI Symbol 只缺 2 个。
+  - **真实画面**：把转好的 6 句字幕交给产品的 ASS 编译器，用随附 ffmpeg 压制（导出路线，`results/ass-unicode/sheet.png`），再用随附 mpv 按工作台预览的参数画同一份字幕（预览路线，`results/ass-unicode/mpv/`）。思源黑体缺的字两边都**自动改用 Windows 系统字体画出来，没有方框**；预览与导出两张逐像素相同，第三张只在改用系统字体的几个字上差 1–2 像素。可见问题：改用的字体粗细、大小和思源黑体不完全一样（`∫₀`、`√3` 的间距与上方小横线）。
+  - **结论**：这一级不需要 KaTeX，现在的画面路线就能显示，SRT、剪映文稿等文字导出也同样适用；缺点是分数只能写成 `1/3`、求和写成 `∑(n = 1…∞)`，不能上下叠排；Mac 与没有这些系统字体的电脑要随附一款数学字体（SIL OFL 的 Noto Sans Math 或 STIX Two Math，待试）才能保证一样。真正上下叠排的公式仍要 KaTeX（阶段 0.1/0.2 未做）。
+  - 建议把实现分两步：先做“Unicode 文字”一级（阶段 1 的文字层＋转换器，所有输出都有效），再做 KaTeX 排版。
 - 2026-10-16 下午：阶段 0 续做（你说“继续做还没做的”）。
   - **pylatexenc 试转**（`tmp/math-spike-20261016/scripts/try_pylatexenc.py`，结果 `results/pylatexenc.json`，12 个例子）：希腊字母、关系符号、积分号转得好（`\alpha \neq \beta` → `α≠β`）；但上下标原样留着（`x^2` → `x^2`），`\binom{n}{k}` 变成 `nk`，`\bmod` 被丢掉，拼错的 `\fracc{a}{b}` 悄悄变成 `ab`，空格不稳定（`x ≤ε`、`sinx`），分数后接内容有歧义（`√(3)/4a^2`）。先用正则做上下标会弄坏 `\sum_{n=1}`（变成 `₌₁^(∞)`），所以上下标必须在语法树上做。`try_unknown_macros.py` 证实它的解析器能列出自己不认识的命令（`fracc`、`binom`、`bmod`、`operatorname`），可据此整段保留原文。结论写进 D3 与 ADR 0124 决定 5。
   - **ASS 反斜杠问题重现**（`scripts/repro_ass_backslash.py`，产品 `compile_ass` + 随附 ffmpeg/libass + `assets/fonts`，截图 `results/ass-backslash/`）：`\alpha` 显示成 `\\alpha`，`\neq`、`\nu` 断行，`\hat` 插空格，`C:\new\data` 断行并出现 `\\`，`{a}` 变全角。比计划原先写的更广：不只 `\n`、`\h` 开头的命令，任何反斜杠都会多显示一个。已记进 `KNOWN_ISSUES.md`。
