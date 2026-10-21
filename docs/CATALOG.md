@@ -1,6 +1,6 @@
 # 全部文档目录
 
-整理日期：2026-10-09。共收录 **1385** 份说明、记录与原文。
+整理日期：2026-10-09。共收录 **1387** 份说明、记录与原文。
 
 [按问题开始](README.md) · [当前状态](PROJECT_STATE.md) · [近期变化](RECENT_CHANGES.md) · [离线搜索](library.html)
 
@@ -474,11 +474,12 @@
 | [Node.js is licensed for use as follows](../licenses/node-LICENSE.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/node-LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [当前交付状态（2026-10-08）](../licenses/optional-models/CURRENT_STATUS.md) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/optional-models/CURRENT_STATUS.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 
-## 已归档任务记录（224）
+## 已归档任务记录（225）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
 | [2026-10-21 时间轴工具列：一行、播放条对准画面、说明文字不截断](exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 发布 0.8.2（从日常 r5′ 发布）](exec-plans/completed/2026-10-21-release-0.8.2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-release-0.8.2.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
 | [0.8.2：日语长片“锁定最终字幕时间轴”失败的补丁版本（已搁置，改由日常线发布）](exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md` | 播放与时间对齐、安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
 | [将开工程与双语修订换入日常入口](exec-plans/completed/2026-10-21-open-followup-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-open-followup-daily-promotion.md` | AI 与字效设计、项目进展与文档<br>2026-10-21 |
 | [2026-10-21 没填 服务接口 Key：AI 断句与校对默认关闭，开始前提醒](exec-plans/completed/2026-10-21-no-key-local-segmentation-warning.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-no-key-local-segmentation-warning.md` | 识别与字幕文字、项目进展与文档<br>2026-10-21 |
@@ -720,7 +721,7 @@
 | [完成页圆角、折叠栏与主次间距修订](../releases/local-completion-layout-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-layout-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
 | [完成页宽幅与视频目标码率：独立候选交付](../releases/local-completion-bitrate-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-bitrate-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
 
-## 旧版本说明（12）
+## 旧版本说明（13）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -735,6 +736,7 @@
 | [兔白字幕 2ByteASR 0.7.5（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.5.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [兔白字幕 2ByteASR 0.8.0（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [兔白字幕 2ByteASR 0.8.1（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.2（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [2ByteASR 0.2.6-test.1 测试说明](testing/0.2.6-test.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/testing/0.2.6-test.1.md` | 识别与字幕文字<br>文件名无日期 |
 
 ## 历史调查（109）
