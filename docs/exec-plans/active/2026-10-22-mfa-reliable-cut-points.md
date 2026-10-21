@@ -36,8 +36,8 @@
 
 第 2 步（中文按最终字幕文字成段对齐）：
 
-- [ ] 中文任务和日语一样，对每条最终字幕的当前文字对齐，同说话人相邻字幕一起对齐（`cue_forced_alignment.align_final_cues`），不再只对 MOSS 原转写分段对齐。
-- [ ] 真实中文素材上：被复核、术语表改过文字的字幕仍有实测字级时间；相邻两句不再互相“借”对方的音。
+- [x] 中文任务和日语一样，对每条最终字幕的当前文字对齐，同说话人相邻字幕一起对齐（`cue_forced_alignment.align_final_cues`），不再只对 MOSS 原转写分段对齐。（时间轴是 MFA / Qwen3 / MLX Qwen3 时；FireRed 等时间轴不变。）
+- [x] 真实中文素材上：被复核、术语表改过文字的字幕仍有实测字级时间；相邻两句不再互相“借”对方的音。（《雨之城》126/126 条有字级时间，其中 1 条是术语改过的整段；相邻同说话人 114 对中 1 对重叠。字幕显示时间未改，见 Decisions。）
 
 第 3 步（每个字间位置的可靠度分级）：
 
@@ -57,12 +57,12 @@
 
 ## Current state
 
-2026-10-22：第 1 步完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动）。第 2–5 步未开始；下一步是第 2 步（中文按最终字幕文字成段对齐）。
+2026-10-22：第 1、2 步完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动）。第 3–5 步未开始；下一步是第 3 步（字间可靠度分级 + 交叉验证），它也决定实测句首能否用到字幕显示时间上。
 
 ## Tasks
 
 - [x] 第 1 步：`mfa_aligner_worker.py` 逐字切分改为“词典拆法 → 确定的音系规则 → 整词保留”，记录每个词的切分方式；回执带 MFA 原始词层、音素层；新模块保存对齐器回执到素材缓存 `timing-evidence/`；流水线三处调用传入保存位置；测试；真实 MFA 跑一次
-- [ ] 第 2 步：中文最终字幕成段对齐
+- [x] 第 2 步：中文最终字幕成段对齐（`chinese_final_alignment` 决定哪些中文任务走；繁體交付后对齐证据保留；工程证据写对对齐器名字）
 - [ ] 第 3 步：字间可靠度分级 + 交叉验证
 - [ ] 第 4 步：按文字位置切分 + 重新对齐提示
 - [ ] 第 5 步：声学 / 显示时间分开 + 每步记录（先请用户同意工程格式新增）
@@ -84,6 +84,20 @@
 - **每步结果只存了一部分。** 中文只留下合并后的可靠片段；MFA 词层、音素层在临时文件夹里就删了；CTC 改动在运行日志只记前 60 条。
 - **日语工程证据把 MFA 记成 Qwen3。** `cue_forced_alignment.evidence_row` 把模型、`primary_source`、`final_timing_owner` 写死为 Qwen3-ForcedAligner；选了 MFA 时工程里的对齐证据名字不对（时间本身是 MFA 的）。别处按这些名字判断估算与否，留到第 5 步一起改。
 
+### 第 2 步开工时的发现（2026-10-22）：中文选 MFA / Qwen3 时，对齐结果没有进字幕
+
+- 第 1 步那次完整识别的工程里，126 条字幕在 Studio 全部是“没有字级时间”（`missing_word_timestamps`）；89 个证据行都写 `final_timing_owner: MOSS`、`reason: 声学证据不足`、`word_timing: uniform_display_estimate`，每个字的时间是把 MOSS 整句均分（“看开头这个路面”每字约 199 ms），`acoustic_words` 为空。MFA 测到的 972 个时间片一个都没用上。
+- 原因：`build_moss_host_primary_segments` 按段编号配上了 MFA 时间片（`forced_alignment_window`），但三路仲裁（`correction_safety`，“MOSS rows keep their tuned route: Japanese re-aligns final cues”）对 MOSS 主稿的段故意丢掉这个窗口，之后附加 `acoustic_words` 要靠它，于是全丢。日语靠最终字幕重对齐（加 CTC 句首）补回来；中文没有那条路线。所以中文 + MFA 或 Qwen3 时间轴（没有 NVIDIA 的电脑、Mac 也走 Qwen3）：字幕起止 = MOSS 粗时间，句内切点 = 按字数均分，Studio 也没有字级时间。中文 + FireRed 时间轴按代码不受影响（走 FireRed 自己的文字窗口，本轮没实测）。
+- 这比第 1 步修的切分误差（几十毫秒）严重得多，是“对不齐”的主因之一。第 2 步按最终字幕对齐就是补上这条路线；另外要决定是否把实测句首用到字幕显示时间上（日语靠 CTC 间接做到，中文没有 CTC）。
+
+### 第 2 步实测（2026-10-22，《雨之城前段9》完整识别，MOSS 结果复用缓存）
+
+- Studio 字级时间：改前 126 条全部 `missing_word_timestamps`；改后 126 条都有（125 条逐字逐词一致、1 条术语改过的整段），可用切点 850 个，工程多了 126 个 `cue-align:` 证据行。
+- 相邻同说话人、都有实测的 114 对里，1 对两句的实测时间重叠（“…相逢”｜“一笑…”，134 ms：“逢”和“一”在 MFA 里没分开，那一处整段合并）。改前没有字级时间，无法同口径比较。
+- 字幕显示起点与自己实测首字（110 条首字是实测）：中位差 +10 ms；在 MOSS 整句起点上的 72 条中位 +24.5 ms、5 条差超过 100 ms；句内切开的 38 条绝对值中位 6 ms、1 条超过 100 ms。显示终点比实测末字中位晚 202 ms（显示尾巴与补空隙，本来如此）。
+- 差超过 100 ms 的 6 条按语音频带能量抽查（每 50 ms）：“哦 穿着网袜呢”“啊 我重点不是网袜”首字是语气词、后面有停顿，MFA 的更早句首看来对，字幕晚 230 / 356 ms；“哇 她会喷火”字幕起点处已经有声音，MFA 晚了 250 ms；“逐渐了解到”“关卡设计…”MFA 句首落在静音里（早约 120 ms）；“她有氮气加速”看不出来。MFA 句首在这几条上约一半不可靠。
+- 运行中你的用户目录里 Studio 预览的几个文件变了（00:44–00:46）：mpv 日志显示是日常版程序打开《日常》第 19 话播放，与本次识别（《雨之城》、隔离目录、不开 Studio）无关。
+
 ### 第 1 步实测（2026-10-22）
 
 - **MFA 词典的写法**（`models/MFA-mandarin`，3.4.3 模型）：每个音节一个带声调的韵母；零声母 a/o/e 开头的字带 ʔ（安 `ʔ a n`），i/u/y 开头的不带（衣 `i`）；轻声音节不标声调（了 `l ə`）；`rules.yaml` 有 15 条无上下文规则：删 ʔ、删 ɻ、声母与介音合并（`n j`→ɲ、`t j`→tʲ…）。词典里韵尾 n 在 i / y 前写成 ɲ（阴影 `i ɲ i ŋ`，346 个双字词）；跨字的 `n j` 合并（信仰 `ɕ i ɲ a ŋ`）只有 8 个。
@@ -94,6 +108,10 @@
 
 - 2026-10-22：逐字切分以 MFA 自己的词典为准（单字读音 + `rules.yaml` 音变，声调不参与比较，因为连读变调会改声调），拆法唯一才用。词典拆不了（MFA 用 G2P 处理的新词、跨字音变）时，只用音系上确定的规则；两可就整词保留——宁可少给切点，也不给错的切点（用户要求“不能独立对应的位置保留为整体”）。
 - 2026-10-22：对齐器回执存在这份素材的缓存文件夹（与 `speaker-evidence/` 并列的 `timing-evidence/`），gzip JSON，文件名带阶段、语言、对齐器；同一素材重跑时覆盖同名文件。工程文件第 5 步之前不动。
+
+- 2026-10-22：中文按最终字幕对齐只在时间轴是对齐器（MFA、Qwen3、MLX Qwen3）时做：FireRed、Paraformer、Whisper 时间轴自己给中文字时间，而且那些电脑上不一定装了 Qwen3。
+- 2026-10-22：第 2 步不把 MFA 实测句首用到字幕显示时间上。抽查显示 MFA 句首在差得多的几条上约一半不可靠，没有置信度又没有第二份证据时改显示时间会把对的改错。等第 3 步有了“可独立切”的分级（第二份证据 50 ms 内一致）再决定显示时间怎么跟。
+- 2026-10-22：繁體交付在对齐之后逐字转换。`remap_whitespace_only` 改为按简繁归并后比对，片段读交付后的文字，单元保留对齐时的文字（`aligned_text`），这样繁體工程也有字级时间。
 
 ## Blockers
 
@@ -106,3 +124,5 @@
 - 2026-10-22：第 1 步代码。`mfa_aligner_worker.py`：`load_pronunciations`（词典单字读音 + `rules.yaml` 变体 + 韵尾 n→ɲ，后者只在 i / y 前接受）、`char_starts`（词典唯一拆法 → 确定规则 → 拒切并给理由），回执每行加 `mfa_raw`、`char_split`，`stats` 加三项计数，`unit_policy` → `mfa-words-v2`。新模块 `recognition/timing_evidence.py`；`asr.transcribe_qwen_aligner_reference` 与 `cue_forced_alignment.align_final_cues` 加 `evidence_dir`；流水线在 `speaker-evidence` 旁定 `timing-evidence` 并传给三处调用；完成提示不再固定写“Qwen3 ForcedAligner”。
 - 2026-10-22：检查。`tests/test_mfa_aligner.py` 23 项通过（新加：8 个切分用例、回执行、真实词典检验〔模型不在时跳过〕、回执保存）。相关 47 个测试文件逐个运行：35 个全过，12 个有失败（34 项），在改前副本（`make_base_root.py`，本轮文件回到改前）上同样 12 个文件、同样 34 项失败。真实 MFA（`real_run.py`）结果见上面 Findings。完整识别（`fullrun.py rain9 mfa_aligner`，隔离用户数据、AI 关闭、本机 MOSS）：182 秒成功，MFA 89/89 段、972 个可靠时间片，`timing-evidence/segments-chinese-mfa.json.gz` 68 KB（89 行都带原始词层、音素层和切分方式），运行日志 `forced_alignment` 事件记下文件位置；最终 126 条字幕（与 10-19 同数）；你的用户数据目录与素材文件夹前后不变。日语最终字幕对齐这一处没有真实整集跑。
 - 2026-10-22：分支提交（只含本轮文件）：`claude/mfa-boundaries-20261022` = `393264c1`（共享工作区快照，不合并）→ `528f3cc3`（代码、测试、计划、文档）。`feature/subtitle-studio` 上另有一个只含本计划与 `architecture/recognition.md` 的文档提交。
+- 2026-10-22：第 2 步代码。`cue_forced_alignment`：`chinese_final_alignment(task_language, timeline_backend)`；`remap_whitespace_only` 接受只差简繁；`evidence_row` 按对齐模型写名字（MFA 行写 `mfa_aligner` / `montreal-forced-aligner` / `Montreal-Forced-Aligner`）。流水线最终字幕对齐的条件加上中文对齐器任务，提示写“中文字级时间”“中文切点”。新测试 `tests/test_chinese_final_cue_alignment.py`（4 项）。
+- 2026-10-22：第 2 步检查。相关 38 个测试文件逐个运行，只有改前就失败的 2 个文件、5 项失败（与第 1 步改前副本上的失败相同）。完整识别第一次因输出路径被第 1 步那次的工程占用而没存工程（程序的保护，不是本轮问题），换新目录（复用 MOSS 缓存）重跑成功：日志“126/126 条字幕有模型实测的字词片段”“5 个未实测的切点移到了前面的停顿处（中位 116 ms）”，`timing-evidence/` 多了 `final_cues-chinese-mfa.json.gz`（78 KB）。对比脚本 `compare_projects.py`、`edge_gaps.py`，结果在 `tmp/mfa-boundaries-20261022/`。
