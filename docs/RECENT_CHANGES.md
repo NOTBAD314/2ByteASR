@@ -1,10 +1,10 @@
 # 最近改了什么
 
-## 2026-10-21 晚：本地磁盘第九轮清理（待你运行删除）
+## 2026-10-21 晚：本地磁盘第九轮清理已删除
 
 **以前**：10-20 删完后项目约 142 GB；之后一天里七版日常、十几个候选和 Codex 首次部署的整套冷部署测试安装各留下程序副本、模型和源码快照，WizTree 扫出项目约 393 GB，C 盘只剩约 60 GB。
 
-**现在**：约 77 GB 移进待删区（`archive/local-cleanup-20261021/_pending-delete`，实际可释放约 72 GB）。关掉兔白后在仓库根目录运行 `.\.venv-main\Scripts\python.exe archive\local-cleanup-20261021\delete_pending.py --yes` 删掉，C 盘空闲预计到约 132 GB。删除前都能搬回原处。
+**现在**：约 77 GB 移进待删区（`archive/local-cleanup-20261021/_pending-delete`，实际可释放约 72 GB）。关掉兔白后在仓库根目录运行 `.\.venv-main\Scripts\python.exe archive\local-cleanup-20261021\delete_pending.py --yes` 删掉，C 盘空闲预计到约 132 GB。**已删除（2026-10-21 21:36–21:38，你运行）**：529,785 个文件、2 个链接（只删链接本身），实际释放 78.2 GB，C 盘空闲约 60 GB → 约 139 GB。记录里的 200 条失败都在 `releases/support-diagnostics-20261020/2ByteASR/renderer/node_modules` 里，多为“找不到文件”（已被同一次删除先删掉）；删完后待删区里没有剩下任何文件。当前日常、三份回退和 0.8.1 发布文件都在。
 
 **检查与限制**：只移动、没删除；当前日常、三份回退的 EXE 和 0.8.1 发布文件共 29 个文件的 SHA 移动前后一致；脚本、说明、截图和证据都留在原处。0.8.2 发布会话正在运行，它用的目录一律没碰，所以这一轮比较保守；带 Git 历史的源码快照、`.claude/worktrees`（约 26 GB）也没碰。5 份旧回退移走后，对应的“恢复旧日常程序”脚本不能再用。[说明](../archive/local-cleanup-20261021/README.zh-CN.md)
 
