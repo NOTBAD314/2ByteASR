@@ -1,0 +1,3026 @@
+[
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/build-truth-final.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/design-export-browser-probe.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/design-export-probe.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 56,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/design-export-tests-transcript.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/edit-export-probe.json",
+    "category": "private_home",
+    "count": 9,
+    "line": 135,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/identity-and-root.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 398,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "audits/2026-09-23-pre-release-01/evidence/lifecycle-probe-results.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 103,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/active/2026-09-10-progressive-filmstrip-v2-theme-runtime.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 41,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/active/2026-09-12-storage-cue-boundary-cli-budget.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 39,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/active/2026-09-18-model-workshop-verified-benchmarks.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 136,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/active/2026-09-20-ai-design-reliable-delivery.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 47,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/active/2026-09-23-workflow-fixes.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/exec-plans/completed/2026-09-28-config-audio-subtitle-fidelity.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 94,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/integrations/GIMP_COVER.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-10-caption-audit/AI_CAPTION_DESIGN_MECHANISM_AUDIT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-10-caption-audit/ASR_SENTENCE_ROUTING_AUDIT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 15,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-10-caption-audit/VISUAL_AUDIT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/advanced-benchmark.json",
+    "category": "private_home",
+    "count": 30,
+    "line": 29,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/bare-benchmark.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 39,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/baseline-test_effect_dsl.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/baseline-test_export_field_layout.log",
+    "category": "private_home",
+    "count": 12,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/baseline-test_p64_studio_runtime_style.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/baseline-test_studio_project.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 20,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/build-truth-release.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/decode-before.json",
+    "category": "private_home",
+    "count": 7,
+    "line": 45,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/ffprobe-input.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 120,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/final-output-validation.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/finish-test_ass_font_units.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/finish-test_caption_runtime_contract.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/finish-test_p67_interactive_runtime_style.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/finish-test_p74_product_correctness.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/finish-test_preset_font_contract.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/html-benchmark.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 58,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/html-invalid-before-benchmark.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/html-overlay-diagnosis.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/native-benchmark.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 39,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/original-content-integrity.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 12,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/output-validation.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/ready-test_p74_workflow_completion.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/ready-test_studio_export.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/ready-test_video_graph_export.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-html/all.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-html/before.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-html/reopened.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-html/result.json",
+    "category": "private_home",
+    "count": 19,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native/all.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native/before.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native/reopened.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native/result.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original/all.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original/before.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original/reopened.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original/result.json",
+    "category": "private_home",
+    "count": 30,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/reliability.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 24,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/style-before/05-reopened.json",
+    "category": "private_home",
+    "count": 7,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/test_style_recipe.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/units-test_effect_dsl.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/units-test_p64_studio_runtime_style.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 89,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/units-test_studio_project.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 20,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/verified-stroke-tests.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-11-preset-export/evidence/web-final-test_web_caption_pixels.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/boundary-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/boundary-light-web-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/boundary-native-production.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/boundary-web-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/boundary-web-production.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/cli-runs.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/final-identity.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/final-media.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 149,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-ai-theme.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-boundary-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-boundary-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-html.json",
+    "category": "private_home",
+    "count": 20,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-native.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-r4-boundary-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-r4-boundary-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-r4-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1248,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-r4-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1212,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1308,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1264,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-static.json",
+    "category": "private_home",
+    "count": 30,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/frozen-summary.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 82,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/html-cancel-source.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 110,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/multitrack-frozen.json",
+    "category": "private_home",
+    "count": 206,
+    "line": 125,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/final-media.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 149,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-ai-theme.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-boundary-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-boundary-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-html.json",
+    "category": "private_home",
+    "count": 20,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-native.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-r4-boundary-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-r4-boundary-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-r4-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1248,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-r4-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1212,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1307,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1265,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-static.json",
+    "category": "private_home",
+    "count": 30,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/frozen-summary.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 82,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/multitrack-frozen.json",
+    "category": "private_home",
+    "count": 202,
+    "line": 125,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/request-forensics.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 56,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-native-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1139,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-native-final.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1248,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-native-settled.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1249,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-web-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1089,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-web-final.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1211,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/seek-web-settled.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1211,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-cli-playhead-html/source-static-receipt-final.json",
+    "category": "private_home",
+    "count": 30,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/baseline-root-r3.log",
+    "category": "private_home",
+    "count": 3,
+    "line": 20,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/build-r1-result.json",
+    "category": "private_home",
+    "count": 11,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/full-decode-package/result.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 151,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/full-decode-source/result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 151,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package-summary.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1474,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1474,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1474,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1474,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2-summary.json",
+    "category": "private_home",
+    "count": 16,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 11687,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 11687,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 11687,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 11687,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-special-package/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 579,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-special-source/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 579,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-summary.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/historical-safe.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 24,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/1-ledger.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/1-provider-prompt.txt",
+    "category": "private_home",
+    "count": 2,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/1-result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 54,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/2-ledger.json",
+    "category": "private_home",
+    "count": 20,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/2-provider-prompt.txt",
+    "category": "private_home",
+    "count": 2,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/2-result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 54,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/3-ledger.json",
+    "category": "private_home",
+    "count": 16,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/3-provider-prompt.txt",
+    "category": "private_home",
+    "count": 2,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/3-result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 54,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/old-package-self-test/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/package-cancel/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/package-checks.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/package-self-test/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/package-steps.json",
+    "category": "private_home",
+    "count": 37,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/regressions/autosave_media_integrity.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/regressions/cue_boundary_ownership.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/regressions/result.json",
+    "category": "private_home",
+    "count": 16,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/root-checks.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/root-entry.log",
+    "category": "private_home",
+    "count": 4,
+    "line": 23,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/source-cancel/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/source-checks.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/source-self-test/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-r1-result.json",
+    "category": "private_home",
+    "count": 11,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-truth-final.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/build-truth-r1.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-cancel-normal.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-checks.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-p62.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-r1-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/archived-files.json",
+    "category": "private_home",
+    "count": 15,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/generate-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 143,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/normal-ai-safe-summary.json",
+    "category": "private_home",
+    "count": 19,
+    "line": 30,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/original-vs-artifact-safe-summary.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 150,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/review-needed.json",
+    "category": "private_home",
+    "count": 18,
+    "line": 14,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/safe-summary.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/visual-review-rejection.json",
+    "category": "private_home",
+    "count": 15,
+    "line": 33,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-safe-summary.json",
+    "category": "private_home",
+    "count": 19,
+    "line": 30,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/safe-summary-after.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 195,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/safe-summary-before.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 195,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-checks.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 121,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-p62.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-seek-native.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-seek-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-html-before-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 457,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-three-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 640,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/budget/df50-budget-after.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 62,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/budget/df50-budget-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 76,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/budget/history-cfd-real-r2/ledger.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 644,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/budget/history-fbbc-real-r1/ledger.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 26,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/budget/history-fbbc-real-r2/ledger.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1199,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/cleanup-plan.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/delete_reviewed_tmp.py",
+    "category": "private_home",
+    "count": 2,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/df50-budget-before.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 76,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/history-preservation.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/inventory-after.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/inventory.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/inventory_after.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/cleanup/inventory_tmp.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2970,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1081,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 3105,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1091,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/full-decode-source-final/result.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/native-ghost-probe/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 154,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-cancel/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-checks.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-html/result.json",
+    "category": "private_home",
+    "count": 23,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-native/result.json",
+    "category": "private_home",
+    "count": 15,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-p62/result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-performance-detail-r2/result.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-performance/result.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-static/result.json",
+    "category": "private_home",
+    "count": 33,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/boundary-gap1-packed-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 222,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-30-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 607,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-5994-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 594,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-gap100-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 593,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-24-gap0/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 909,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-30-gap0/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 920,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-5994-gap0/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 1063,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap0/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 920,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 914,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap100/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 902,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-grok-r1/result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 61,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-grok-r2/last-invocation.json",
+    "category": "private_home",
+    "count": 34,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-grok-r2/result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 61,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-grok-r3/last-invocation.json",
+    "category": "private_home",
+    "count": 51,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-grok-r3/result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 61,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/normal-summary.json",
+    "category": "private_home",
+    "count": 6,
+    "line": 58,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/current-test-coverage.json",
+    "category": "private_home",
+    "count": 309,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/full-regression-final/result.json",
+    "category": "private_home",
+    "count": 310,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/full-regression-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 3708,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/full-regression-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 3732,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-final-fixtures-r2/result.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-final-fixtures/result.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-r3/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 792,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-r4/result.json",
+    "category": "private_home",
+    "count": 33,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-r5/result.json",
+    "category": "private_home",
+    "count": 12,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-r6/result.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/regression/retest-r7/result.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-advanced-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 22288,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-native-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 7105,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 29372,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-20-dual5994/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2481,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 40290,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 42236,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r3/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 42219,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor20-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2245,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r1/result.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2933,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2933,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2933,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2933,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/execute_teardown.py",
+    "category": "private_home",
+    "count": 2,
+    "line": 17,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/inventory-final-after.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/inventory-final-before.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/inventory_final_after.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/inventory_final_before.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 6,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/protected-hashes-after.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 30,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/teardown-v3-plan.json",
+    "category": "private_home",
+    "count": 1284,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/teardown/test-venv-plan.json",
+    "category": "private_home",
+    "count": 37,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-15-cli-terminology/README.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 75,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-ai-design-quality/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-ai-design-quality/comparison.json",
+    "category": "private_home",
+    "count": 22,
+    "line": 344,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-ai-design-quality/final-flow.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 250,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-reference-quality/evidence/build-truth-final.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-reference-quality/evidence/cleanup-result.json",
+    "category": "private_home",
+    "count": 31,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-reference-quality/evidence/frozen-receipts.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-reference-quality/evidence/input-comparison.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 111,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-16-reference-quality/evidence/run-summary.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 42,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-24-r5-network-cli-audio-repair.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-27-installer-models-small-screen-qa/README.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 18,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-27-installer-models-small-screen-qa/display-results.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 3061,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-27-installer-models-small-screen-qa/model-results.json",
+    "category": "private_home",
+    "count": 13,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-27-installer-models-small-screen-qa/recovery-results.json",
+    "category": "private_home",
+    "count": 8,
+    "line": 36,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-studio-live-timing-providers.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 107,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/2026-09-studio-startup-audio-login.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 41,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P6_2_MEDIA_INGEST_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P6_3_THEME_HIGHLIGHT_PROVIDER_REPORT.md",
+    "category": "private_home",
+    "count": 4,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P6_4_STUDIO_RUNTIME_STYLE_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P6_5_RUNTIME_REPAIR_AI_STYLE_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_1C_DENSE_RENDER_VISUAL_CORRECTNESS_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_3B_PERSISTENT_SERVICES_PLAYBACK_SELECTION_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_3C_RUNTIME_STABILITY_LIFECYCLE_PROVIDER_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_4B_PRODUCTION_WORKFLOW_MULTITRACK_VISUAL_FIDELITY_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_4C_REAL_MEDIA_PREVIEW_AV_TRACK_RELEASE_ENTRY_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_4D_APPLIED_VISUAL_RUNTIME_REAL_MULTITRACK_UI_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_4_PRODUCT_CORRECTNESS_VISUAL_SYSTEM_UI_V2_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P7_ARCHITECTURE_PERFORMANCE_PRODUCT_AUDIT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8A_PACKAGED_RUNTIME_TRUE_MULTITRACK_PLAYBACK_REPORT.md",
+    "category": "private_home",
+    "count": 5,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8A_R1_PACKAGED_REAL_WORKFLOW_CLOSURE_REPORT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8B_CREATIVE_ENGINE_ART_DIRECTION_APPLIED_MOTION_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8C_PRODUCTION_INTEGRATION_AUDIO_VISUAL_UX_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8C_R1_HUMAN_REGRESSION_CLOSURE_REPORT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 26,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8C_R2_STATE_AUDIO_PROVIDER_CLOSURE_REPORT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 29,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P8C_R6_HUMAN_RUNTIME_CLOSURE_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R1_HUMAN_TRUTH_CORRECTION_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 8,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R2_FINAL_USER_GATE_REPORT.md",
+    "category": "private_home",
+    "count": 5,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R2_MODEL_HANDOFF.md",
+    "category": "private_home",
+    "count": 6,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R4_PACKAGED_RUNTIME_TRUTH_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R5_ROOT_CAUSE_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 27,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R6_MEDIA_ASR_TRUTH_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 15,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/CODEX_P9A_R7_REAL_ASR_LONG_MEDIA_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 14,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/FINAL_UI_UX_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 54,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GLM53_P0_P05_P1_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GLM53_P2_STAGE_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 129,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GLM53_UI_HANDOFF.md",
+    "category": "private_home",
+    "count": 8,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GLM_P8C_R3_PROVIDER_RUNTIME_STROKE_REPORT.md",
+    "category": "private_home",
+    "count": 3,
+    "line": 20,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GROK46_P5_3_STAGE_REPORT.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 143,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/GROK46_P6_STAGE_REPORT.md",
+    "category": "private_home",
+    "count": 2,
+    "line": 212,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/P9A_R7_1_STARTUP_RUNTIME_REPORT.md",
+    "category": "private_home",
+    "count": 10,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/P9A_R7_2_ASR_SCHEMA_CONTRACT_REPORT.md",
+    "category": "private_home",
+    "count": 5,
+    "line": 59,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/build-truth-r7.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/build-truth-r8.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/cleanup-seek-index.json",
+    "category": "private_home",
+    "count": 28,
+    "line": 3,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r3-metrics.json",
+    "category": "private_home",
+    "count": 20,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r4-metrics.json",
+    "category": "private_home",
+    "count": 19,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r7-metrics.json",
+    "category": "private_home",
+    "count": 27,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r7-web.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r8-metrics.json",
+    "category": "private_home",
+    "count": 14,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-long-project/frozen-r8-web.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/formal-accuracy.log",
+    "category": "private_home",
+    "count": 2,
+    "line": 20,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/frozen-feedback.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/frozen-live-edit.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/frozen-web-clock.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/regression-ui-clean-exit.log",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-feedback-failure-1.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-feedback-failure-2.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-feedback.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-live-edit.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-pause-trace.json",
+    "category": "private_home",
+    "count": 920,
+    "line": 26,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/source-web-clock.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 9,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "docs/reports/archive/design-qa.md",
+    "category": "private_home",
+    "count": 30,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/A/hyperframes-check.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/B/hyperframes-check.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/C/hyperframes-check.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/ledger.json",
+    "category": "private_home",
+    "count": 27,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/suggestion.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 274,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/verification/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/verification/cue-boundary.json",
+    "category": "private_home",
+    "count": 24,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/verification/frozen-selftest.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-20260911/verification/studio-frozen.json",
+    "category": "private_home",
+    "count": 31,
+    "line": 31,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/A/hyperframes-check.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/A/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/A/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/B/hyperframes-check.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/B/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/B/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/C/hyperframes-check.json",
+    "category": "private_home",
+    "count": 5,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/C/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/C/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/build-validation.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-material-20260911/verification.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 175,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/A/hyperframes-check.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/B/hyperframes-check.json",
+    "category": "private_home",
+    "count": 4,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/C/hyperframes-check.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 16,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/C/placement-result.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-frozen-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-placement-result.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 100,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-source-validation.json",
+    "category": "private_home",
+    "count": 10,
+    "line": 28,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/README.md",
+    "category": "private_home",
+    "count": 1,
+    "line": 78,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/offline-selftest.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 25,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/studio-baseline-validation.json",
+    "category": "private_home",
+    "count": 31,
+    "line": 31,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/balatro-object-motion-20260911/verification.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 54,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/README.md",
+    "category": "private_home",
+    "count": 15,
+    "line": 11,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/agy-warm-amber/browser-checks.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/browser-results.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 5,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/codex-jade-ticket/browser-checks.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/grok-open-keel/browser-checks.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 4,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "examples/web-themes/provider-static-20260911/manifest.json",
+    "category": "private_home",
+    "count": 3,
+    "line": 27,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "scripts/audit_public_distribution.py",
+    "category": "private_home",
+    "count": 2,
+    "line": 35,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "tests/data/p9a_r2_deepseek_raw_responses.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "tests/fixtures/p14_real_task_report.json",
+    "category": "private_home",
+    "count": 14,
+    "line": 7,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "tests/test_utf8_worker_stdio.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 19,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "twobyteasr/runtime_fixes_audit.py",
+    "category": "private_home",
+    "count": 1,
+    "line": 21,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "website/product-review/daily-acceptance.json",
+    "category": "private_home",
+    "count": 2,
+    "line": 10,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  },
+  {
+    "path": "website/product-review/daily-build-truth.json",
+    "category": "private_home",
+    "count": 1,
+    "line": 2,
+    "classification": "privacy_or_upstream_attribution_review",
+    "evidence": "literal omitted"
+  }
+]

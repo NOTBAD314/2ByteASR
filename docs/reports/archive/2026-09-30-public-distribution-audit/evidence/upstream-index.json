@@ -1,0 +1,825 @@
+[
+  {
+    "id": "model-moss-LICENSE",
+    "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/e6d68cdfcddbdad1a7e8454f0cb859cad76e2502/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-moss-README_md",
+    "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/e6d68cdfcddbdad1a7e8454f0cb859cad76e2502/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/OpenMOSS-Team/MOSS-Transcribe-Diarize/e6d68cdfcddbdad1a7e8454f0cb859cad76e2502/README.md?%2FOpenMOSS-Team%2FMOSS-Transcribe-Diarize%2Fresolve%2Fe6d68cdfcddbdad1a7e8454f0cb859cad76e2502%2FREADME.md=&etag=%22f1f287e3341a34170e29d5e7958a6ab7f9b46ee9%22",
+    "status": 200,
+    "bytes": 13614,
+    "sha256": "8f18c6281dd7ec8500ef92d5c6858885860fc7d654d921f6addc198c913f7bc3",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-moss-README_md.txt",
+    "archive_path": "evidence/upstream/model-moss-README_md.txt"
+  },
+  {
+    "id": "model-firered_vad-LICENSE",
+    "url": "https://huggingface.co/FireRedTeam/FireRedVAD/resolve/7990aaccc6b7aec1e527743bd30201f2c4a03b8c/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-firered_vad-README_md",
+    "url": "https://huggingface.co/FireRedTeam/FireRedVAD/resolve/7990aaccc6b7aec1e527743bd30201f2c4a03b8c/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/FireRedTeam/FireRedVAD/7990aaccc6b7aec1e527743bd30201f2c4a03b8c/README.md?%2FFireRedTeam%2FFireRedVAD%2Fresolve%2F7990aaccc6b7aec1e527743bd30201f2c4a03b8c%2FREADME.md=&etag=%224c64ef69c8b3e2d7ac6d410da630f0780cb46964%22",
+    "status": 200,
+    "bytes": 7936,
+    "sha256": "d54eeb2b2afc669061dc3ef6c485df2da4ba6d1a292414b605268abd0bd86b62",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-firered_vad-README_md.txt",
+    "archive_path": "evidence/upstream/model-firered_vad-README_md.txt"
+  },
+  {
+    "id": "model-firered_aed-LICENSE",
+    "url": "https://huggingface.co/FireRedTeam/FireRedASR2-AED/resolve/2304afed56eacfee6256dee5937ed22ffa0b64ec/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-firered_aed-README_md",
+    "url": "https://huggingface.co/FireRedTeam/FireRedASR2-AED/resolve/2304afed56eacfee6256dee5937ed22ffa0b64ec/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/FireRedTeam/FireRedASR2-AED/2304afed56eacfee6256dee5937ed22ffa0b64ec/README.md?%2FFireRedTeam%2FFireRedASR2-AED%2Fresolve%2F2304afed56eacfee6256dee5937ed22ffa0b64ec%2FREADME.md=&etag=%220276e23683c4089ff8eb94684c675f3bcb6a8f42%22",
+    "status": 200,
+    "bytes": 3137,
+    "sha256": "53fedc7d3cb8ae87845862d4d5fb94ba32a4f320cbe46393c93b05dd3d1c2e22",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-firered_aed-README_md.txt",
+    "archive_path": "evidence/upstream/model-firered_aed-README_md.txt"
+  },
+  {
+    "id": "model-qwen_asr-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/7278e1e70fe206f11671096ffdd38061171dd6e5/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-qwen_asr-README_md",
+    "url": "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/7278e1e70fe206f11671096ffdd38061171dd6e5/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/Qwen/Qwen3-ASR-1.7B/7278e1e70fe206f11671096ffdd38061171dd6e5/README.md?%2FQwen%2FQwen3-ASR-1.7B%2Fresolve%2F7278e1e70fe206f11671096ffdd38061171dd6e5%2FREADME.md=&etag=%223a67d43f21febda213ff36efdb60ef10019af7f3%22",
+    "status": 200,
+    "bytes": 57456,
+    "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-qwen_asr-README_md.txt",
+    "archive_path": "evidence/upstream/model-qwen_asr-README_md.txt"
+  },
+  {
+    "id": "model-qwen_aligner-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/c7cbfc2048c462b0d63a45797104fc9db3ad62b7/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-qwen_aligner-README_md",
+    "url": "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/c7cbfc2048c462b0d63a45797104fc9db3ad62b7/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/Qwen/Qwen3-ForcedAligner-0.6B/c7cbfc2048c462b0d63a45797104fc9db3ad62b7/README.md?%2FQwen%2FQwen3-ForcedAligner-0.6B%2Fresolve%2Fc7cbfc2048c462b0d63a45797104fc9db3ad62b7%2FREADME.md=&etag=%223a67d43f21febda213ff36efdb60ef10019af7f3%22",
+    "status": 200,
+    "bytes": 57456,
+    "sha256": "5058416891bc47a2051557765997e8c42f8eb78a0e33c3e775bd17d4b0ba4d50",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-qwen_aligner-README_md.txt",
+    "archive_path": "evidence/upstream/model-qwen_aligner-README_md.txt"
+  },
+  {
+    "id": "model-whisper_turbo-LICENSE",
+    "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-whisper_turbo-README_md",
+    "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/openai/whisper-large-v3-turbo/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/README.md?%2Fopenai%2Fwhisper-large-v3-turbo%2Fresolve%2F41f01f3fe87f28c78e2fbf8b568835947dd65ed9%2FREADME.md=&etag=%220bbe30273338d7e19f779c1343808e32617e64d1%22",
+    "status": 200,
+    "bytes": 21196,
+    "sha256": "aaef74a740faca90fa1899c4233ebe17f2093b9846d0acf16d9131bf650e9585",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-whisper_turbo-README_md.txt",
+    "archive_path": "evidence/upstream/model-whisper_turbo-README_md.txt"
+  },
+  {
+    "id": "model-sensevoice-LICENSE",
+    "url": "https://huggingface.co/FunAudioLLM/SenseVoiceSmall/resolve/3847d57b6bdf2dd8875cb1508d2af43d80a16bf7/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-sensevoice-README_md",
+    "url": "https://huggingface.co/FunAudioLLM/SenseVoiceSmall/resolve/3847d57b6bdf2dd8875cb1508d2af43d80a16bf7/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/FunAudioLLM/SenseVoiceSmall/3847d57b6bdf2dd8875cb1508d2af43d80a16bf7/README.md?%2FFunAudioLLM%2FSenseVoiceSmall%2Fresolve%2F3847d57b6bdf2dd8875cb1508d2af43d80a16bf7%2FREADME.md=&etag=%2221ccb8d3bd78b977f6915ec907f866a217406c6a%22",
+    "status": 200,
+    "bytes": 11952,
+    "sha256": "6add90487ea3d685b6604ad0932b565fc5cf7e9daaf8aebc674de49da4560958",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-sensevoice-README_md.txt",
+    "archive_path": "evidence/upstream/model-sensevoice-README_md.txt"
+  },
+  {
+    "id": "model-paraformer-LICENSE",
+    "url": "https://huggingface.co/funasr/paraformer-zh/resolve/d7811ee3ac581fbcfdeb37c98c6ba674028433dc/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-paraformer-README_md",
+    "url": "https://huggingface.co/funasr/paraformer-zh/resolve/d7811ee3ac581fbcfdeb37c98c6ba674028433dc/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/funasr/paraformer-zh/d7811ee3ac581fbcfdeb37c98c6ba674028433dc/README.md?%2Ffunasr%2Fparaformer-zh%2Fresolve%2Fd7811ee3ac581fbcfdeb37c98c6ba674028433dc%2FREADME.md=&etag=%2209724db9b2a03c1db73149e85e4bd03a6a1f279e%22",
+    "status": 200,
+    "bytes": 3537,
+    "sha256": "513555aa084cc8a00e7bf1c916e659dfa9f70166ce6aaf6fe281c537bd6f1053",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-paraformer-README_md.txt",
+    "archive_path": "evidence/upstream/model-paraformer-README_md.txt"
+  },
+  {
+    "id": "model-funasr_nano-LICENSE",
+    "url": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512/resolve/272c57b82523ada6fd87095e955f8e29100979ab/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-funasr_nano-README_md",
+    "url": "https://huggingface.co/FunAudioLLM/Fun-ASR-Nano-2512/resolve/272c57b82523ada6fd87095e955f8e29100979ab/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/FunAudioLLM/Fun-ASR-Nano-2512/272c57b82523ada6fd87095e955f8e29100979ab/README.md?%2FFunAudioLLM%2FFun-ASR-Nano-2512%2Fresolve%2F272c57b82523ada6fd87095e955f8e29100979ab%2FREADME.md=&etag=%22218ec63aa1861f925127073975410a413cb6ee31%22",
+    "status": 200,
+    "bytes": 14586,
+    "sha256": "c6b3c162768ab8482d65aabb836d2216b137b5fe10276c2dbc3e21c362d741e1",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-funasr_nano-README_md.txt",
+    "archive_path": "evidence/upstream/model-funasr_nano-README_md.txt"
+  },
+  {
+    "id": "model-firered_llm-LICENSE",
+    "url": "https://huggingface.co/FireRedTeam/FireRedASR2-LLM/resolve/2c5e0f415b9afb8f67cb8b00ea4c54959f70e824/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-firered_llm-README_md",
+    "url": "https://huggingface.co/FireRedTeam/FireRedASR2-LLM/resolve/2c5e0f415b9afb8f67cb8b00ea4c54959f70e824/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/FireRedTeam/FireRedASR2-LLM/2c5e0f415b9afb8f67cb8b00ea4c54959f70e824/README.md?%2FFireRedTeam%2FFireRedASR2-LLM%2Fresolve%2F2c5e0f415b9afb8f67cb8b00ea4c54959f70e824%2FREADME.md=&etag=%22087158cfa176cdfce238fa3097b25db0e32ac4c1%22",
+    "status": 200,
+    "bytes": 3424,
+    "sha256": "e8ed12591aeb8fbb833abccc8e845e62eb793aec9c5973d7e212a815570c3f49",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-firered_llm-README_md.txt",
+    "archive_path": "evidence/upstream/model-firered_llm-README_md.txt"
+  },
+  {
+    "id": "model-glm_asr_nano-LICENSE",
+    "url": "https://huggingface.co/zai-org/GLM-ASR-Nano-2512/resolve/61ba4e0b3309b6656edea3e93e419f7bd5c61957/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-glm_asr_nano-README_md",
+    "url": "https://huggingface.co/zai-org/GLM-ASR-Nano-2512/resolve/61ba4e0b3309b6656edea3e93e419f7bd5c61957/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/zai-org/GLM-ASR-Nano-2512/61ba4e0b3309b6656edea3e93e419f7bd5c61957/README.md?%2Fzai-org%2FGLM-ASR-Nano-2512%2Fresolve%2F61ba4e0b3309b6656edea3e93e419f7bd5c61957%2FREADME.md=&etag=%22875bba8db91f69c1e7aaffe643463f609d818dbb%22",
+    "status": 200,
+    "bytes": 4767,
+    "sha256": "9b959db4a8a0e5cbe79ecfc0939b06cd034ce69a0256de937ec516a1e58408bd",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-glm_asr_nano-README_md.txt",
+    "archive_path": "evidence/upstream/model-glm_asr_nano-README_md.txt"
+  },
+  {
+    "id": "model-canary_qwen-LICENSE",
+    "url": "https://huggingface.co/nvidia/canary-qwen-2.5b/resolve/b1469e1bba1cfe140205529c79c434ca47180960/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-canary_qwen-README_md",
+    "url": "https://huggingface.co/nvidia/canary-qwen-2.5b/resolve/b1469e1bba1cfe140205529c79c434ca47180960/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/nvidia/canary-qwen-2.5b/b1469e1bba1cfe140205529c79c434ca47180960/README.md?%2Fnvidia%2Fcanary-qwen-2.5b%2Fresolve%2Fb1469e1bba1cfe140205529c79c434ca47180960%2FREADME.md=&etag=%2279d76b8880fda22f7b93b6432a41ba3c64e546b9%22",
+    "status": 200,
+    "bytes": 18967,
+    "sha256": "0f5d9e5066ecc9a5a8b110f4c225b835f72d931630f2c38cac06d6837767ba8d",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-canary_qwen-README_md.txt",
+    "archive_path": "evidence/upstream/model-canary_qwen-README_md.txt"
+  },
+  {
+    "id": "model-omni_asr_llm_7b-LICENSE",
+    "url": "https://huggingface.co/facebook/omniASR-LLM-7B/resolve/4b0bada258b398cb7e6c5b3a6ed5448fb914385b/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-omni_asr_llm_7b-README_md",
+    "url": "https://huggingface.co/facebook/omniASR-LLM-7B/resolve/4b0bada258b398cb7e6c5b3a6ed5448fb914385b/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/facebook/omniASR-LLM-7B/4b0bada258b398cb7e6c5b3a6ed5448fb914385b/README.md?%2Ffacebook%2FomniASR-LLM-7B%2Fresolve%2F4b0bada258b398cb7e6c5b3a6ed5448fb914385b%2FREADME.md=&etag=%22c003f1395b011155995ef19407c7bbf3bcbc4d39%22",
+    "status": 200,
+    "bytes": 7980,
+    "sha256": "40374a11c1ecc776fa7aa2f2f889505f0c683c118821b9d7cad631220be9e6cc",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-omni_asr_llm_7b-README_md.txt",
+    "archive_path": "evidence/upstream/model-omni_asr_llm_7b-README_md.txt"
+  },
+  {
+    "id": "model-speaker_embedding-LICENSE",
+    "url": "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-speaker_embedding-README_md",
+    "url": "https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb/resolve/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/speechbrain/spkrec-ecapa-voxceleb/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286/README.md?%2Fspeechbrain%2Fspkrec-ecapa-voxceleb%2Fresolve%2F0f99f2d0ebe89ac095bcc5903c4dd8f72b367286%2FREADME.md=&etag=%226023cecccb30eba7ed77fea84a9e47d334dd3a6c%22",
+    "status": 200,
+    "bytes": 5377,
+    "sha256": "00f58c3cbd7a7510de9374080da0e82a4c4e8f4df567f7338fe6efe108be705a",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-speaker_embedding-README_md.txt",
+    "archive_path": "evidence/upstream/model-speaker_embedding-README_md.txt"
+  },
+  {
+    "id": "model-nemotron-LICENSE",
+    "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/f667ed73aee57d40cc39428eb768b4fd87a0a29e/LICENSE",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "model-nemotron-README_md",
+    "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/f667ed73aee57d40cc39428eb768b4fd87a0a29e/README.md",
+    "error": "URLError:network error"
+  },
+  {
+    "id": "model-canary_qwen_tokenizer-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/LICENSE",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/Qwen/Qwen3-1.7B/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/LICENSE?%2FQwen%2FQwen3-1.7B%2Fresolve%2F70d244cc86ccca08cf5af4e1e306ecf908b1ad5e%2FLICENSE=&etag=%226634c8cc3133b3848ec74b9f275acaaa1ea618ab%22",
+    "status": 200,
+    "bytes": 11343,
+    "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-canary_qwen_tokenizer-LICENSE.txt",
+    "archive_path": "evidence/upstream/model-canary_qwen_tokenizer-LICENSE.txt"
+  },
+  {
+    "id": "model-canary_qwen_tokenizer-README_md",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/README.md",
+    "final_url": "https://huggingface.co/api/resolve-cache/models/Qwen/Qwen3-1.7B/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/README.md?%2FQwen%2FQwen3-1.7B%2Fresolve%2F70d244cc86ccca08cf5af4e1e306ecf908b1ad5e%2FREADME.md=&etag=%2288aaef81cfe31bcdfe47203649a69ff12042826a%22",
+    "status": 200,
+    "bytes": 13963,
+    "sha256": "257e52c419dac2258852643f18af6c974f21f8c6c1b6f371b6cca6201cf29091",
+    "local": "tmp/public-distribution-audit-20260930/upstream/model-canary_qwen_tokenizer-README_md.txt",
+    "archive_path": "evidence/upstream/model-canary_qwen_tokenizer-README_md.txt"
+  },
+  {
+    "id": "source-moss",
+    "url": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Transcribe-Diarize/eda4b9f13f1574765a80438c9797780a9bd48112/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/OpenMOSS/MOSS-Transcribe-Diarize/eda4b9f13f1574765a80438c9797780a9bd48112/LICENSE",
+    "status": 200,
+    "bytes": 11357,
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "local": "tmp/public-distribution-audit-20260930/upstream/source-moss.txt",
+    "archive_path": "evidence/upstream/source-moss.txt"
+  },
+  {
+    "id": "source-firered",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/LICENSE",
+    "status": 200,
+    "bytes": 11357,
+    "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+    "local": "tmp/public-distribution-audit-20260930/upstream/source-firered.txt",
+    "archive_path": "evidence/upstream/source-firered.txt"
+  },
+  {
+    "id": "gpl3",
+    "url": "https://www.gnu.org/licenses/gpl-3.0.txt",
+    "final_url": "https://www.gnu.org/licenses/gpl-3.0.txt",
+    "status": 200,
+    "bytes": 35149,
+    "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "local": "tmp/public-distribution-audit-20260930/upstream/gpl3.txt"
+  },
+  {
+    "id": "lgpl3",
+    "url": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+    "final_url": "https://www.gnu.org/licenses/lgpl-3.0.txt",
+    "status": 200,
+    "bytes": 7652,
+    "sha256": "e3a994d82e644b03a792a930f574002658412f62407f5fee083f2555c5f23118",
+    "local": "tmp/public-distribution-audit-20260930/upstream/lgpl3.txt"
+  },
+  {
+    "id": "gpl-faq",
+    "url": "https://www.gnu.org/licenses/gpl-faq.html",
+    "final_url": "https://www.gnu.org/licenses/gpl-faq.html",
+    "status": 200,
+    "bytes": 197515,
+    "sha256": "6b48c709107e216b22c8415ed5c190c1c10818ac79f792563dfa501ee8dcec14",
+    "local": "tmp/public-distribution-audit-20260930/upstream/gpl-faq.txt"
+  },
+  {
+    "id": "ffmpeg-legal",
+    "url": "https://ffmpeg.org/legal.html",
+    "final_url": "https://ffmpeg.org/legal.html",
+    "status": 200,
+    "bytes": 10686,
+    "sha256": "cd51dc25f9e3200b1e3953aee036f499ed51f01f7ba30563873186cb3f870eda",
+    "local": "tmp/public-distribution-audit-20260930/upstream/ffmpeg-legal.txt"
+  },
+  {
+    "id": "qt-licenses",
+    "url": "https://doc.qt.io/qtforpython-6/licenses.html",
+    "final_url": "https://doc.qt.io/qtforpython-6/licenses.html",
+    "status": 200,
+    "bytes": 437076,
+    "sha256": "0f05eb3689bafeda82da80767c62ac39f092d435d0c24130c52e88512045c7b5",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qt-licenses.txt"
+  },
+  {
+    "id": "qt-datavis-header",
+    "url": "https://raw.githubusercontent.com/qt/qtdatavis3d/v6.9.2/src/datavisualization/data/qbardataitem.h",
+    "final_url": "https://raw.githubusercontent.com/qt/qtdatavis3d/v6.9.2/src/datavisualization/data/qbardataitem.h",
+    "status": 200,
+    "bytes": 937,
+    "sha256": "81cc38df99172acef3c0d42463268c1ebe72adf5d60dd6a82bd7f47d8ce1d9f3",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qt-datavis-header.txt",
+    "archive_path": "evidence/upstream/qt-datavis-header.txt"
+  },
+  {
+    "id": "qt-virtualkeyboard-header",
+    "url": "https://raw.githubusercontent.com/qt/qtvirtualkeyboard/v6.9.2/src/virtualkeyboard/qvirtualkeyboardinputcontext.h",
+    "final_url": "https://raw.githubusercontent.com/qt/qtvirtualkeyboard/v6.9.2/src/virtualkeyboard/qvirtualkeyboardinputcontext.h",
+    "status": 200,
+    "bytes": 5302,
+    "sha256": "2c4752213f11d122fefe5aa28059bc08a666f0557fdcc229b721848a08b02a6d",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qt-virtualkeyboard-header.txt",
+    "archive_path": "evidence/upstream/qt-virtualkeyboard-header.txt"
+  },
+  {
+    "id": "qt-datavis-gpl",
+    "url": "https://raw.githubusercontent.com/qt/qtdatavis3d/v6.9.2/LICENSES/GPL-3.0-only.txt",
+    "final_url": "https://raw.githubusercontent.com/qt/qtdatavis3d/v6.9.2/LICENSES/GPL-3.0-only.txt",
+    "status": 200,
+    "bytes": 35147,
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qt-datavis-gpl.txt",
+    "archive_path": "evidence/upstream/qt-datavis-gpl.txt"
+  },
+  {
+    "id": "qt-virtualkeyboard-gpl",
+    "url": "https://raw.githubusercontent.com/qt/qtvirtualkeyboard/v6.9.2/LICENSES/GPL-3.0-only.txt",
+    "final_url": "https://raw.githubusercontent.com/qt/qtvirtualkeyboard/v6.9.2/LICENSES/GPL-3.0-only.txt",
+    "status": 200,
+    "bytes": 35147,
+    "sha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qt-virtualkeyboard-gpl.txt",
+    "archive_path": "evidence/upstream/qt-virtualkeyboard-gpl.txt"
+  },
+  {
+    "id": "qtbase-license",
+    "url": "https://raw.githubusercontent.com/qt/qtbase/v6.9.2/LICENSES/LGPL-3.0-only.txt",
+    "final_url": "https://raw.githubusercontent.com/qt/qtbase/v6.9.2/LICENSES/LGPL-3.0-only.txt",
+    "status": 200,
+    "bytes": 7651,
+    "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+    "local": "tmp/public-distribution-audit-20260930/upstream/qtbase-license.txt",
+    "archive_path": "evidence/upstream/qtbase-license.txt"
+  },
+  {
+    "id": "pyside-license",
+    "url": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.9.2/LICENSES/LGPL-3.0-only.txt",
+    "final_url": "https://raw.githubusercontent.com/pyside/pyside-setup/v6.9.2/LICENSES/LGPL-3.0-only.txt",
+    "status": 200,
+    "bytes": 7651,
+    "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768",
+    "local": "tmp/public-distribution-audit-20260930/upstream/pyside-license.txt",
+    "archive_path": "evidence/upstream/pyside-license.txt"
+  },
+  {
+    "id": "pyav-license",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/LICENSE.txt",
+    "final_url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/LICENSE.txt",
+    "status": 200,
+    "bytes": 1505,
+    "sha256": "76af0461ffb92e19f1c14449e95557d83a2dfaa1baf202d49e5f1d8746c0da19",
+    "local": "tmp/public-distribution-audit-20260930/upstream/pyav-license.txt",
+    "archive_path": "evidence/upstream/pyav-license.txt"
+  },
+  {
+    "id": "pyav-wheel-build",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/.github/workflows/build.yml",
+    "error": "HTTPError:404"
+  },
+  {
+    "id": "mpv-copyright",
+    "url": "https://raw.githubusercontent.com/mpv-player/mpv/7b8915bc1d/Copyright",
+    "final_url": "https://raw.githubusercontent.com/mpv-player/mpv/7b8915bc1d/Copyright",
+    "status": 200,
+    "bytes": 4096,
+    "sha256": "bfe9ee4cceabcb8ecbfadf208d04156f73d801e6a57369a5606bb8341e204a23",
+    "local": "tmp/public-distribution-audit-20260930/upstream/mpv-copyright.txt"
+  },
+  {
+    "id": "remotion-license",
+    "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/LICENSE.md",
+    "final_url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/LICENSE.md",
+    "status": 200,
+    "bytes": 2823,
+    "sha256": "bd65083b940f61904f6ef298aade918a7cad72a3e35bc406e36fab365844b673",
+    "local": "tmp/public-distribution-audit-20260930/upstream/remotion-license.txt",
+    "archive_path": "evidence/upstream/remotion-license.txt"
+  },
+  {
+    "id": "gsap-license",
+    "url": "https://gsap.com/standard-license/",
+    "final_url": "https://gsap.com/community/standard-license/",
+    "status": 200,
+    "bytes": 76456,
+    "sha256": "4ac8d70b4ff01dcda7397d63574b4349ad4e81a262fa7ecae210834e3b5f0538",
+    "local": "tmp/public-distribution-audit-20260930/upstream/gsap-license.txt",
+    "archive_path": "evidence/upstream/gsap-license.txt"
+  },
+  {
+    "id": "node-license",
+    "url": "https://raw.githubusercontent.com/nodejs/node/v24.13.0/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/nodejs/node/v24.13.0/LICENSE",
+    "status": 200,
+    "bytes": 143310,
+    "sha256": "537308465103a306d0e3eecf42632b4ff1b48aaaec044e9fc10a78c81fd00b34",
+    "local": "tmp/public-distribution-audit-20260930/upstream/node-license.txt"
+  },
+  {
+    "id": "python-license",
+    "url": "https://raw.githubusercontent.com/python/cpython/v3.10.11/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/python/cpython/v3.10.11/LICENSE",
+    "status": 200,
+    "bytes": 13936,
+    "sha256": "3b2f81fe21d181c499c59a256c8e1968455d6689d269aa85373bfb6af41da3bf",
+    "local": "tmp/public-distribution-audit-20260930/upstream/python-license.txt",
+    "archive_path": "evidence/upstream/python-license.txt"
+  },
+  {
+    "id": "torch-license",
+    "url": "https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/pytorch/pytorch/v2.11.0/LICENSE",
+    "status": 200,
+    "bytes": 3464,
+    "sha256": "bd018feef8825e88181c84eb7e3aa4eafb8f08a20d9fd6ef948569610c4a3e43",
+    "local": "tmp/public-distribution-audit-20260930/upstream/torch-license.txt",
+    "archive_path": "evidence/upstream/torch-license.txt"
+  },
+  {
+    "id": "onnx-license",
+    "url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.25.1/LICENSE",
+    "final_url": "https://raw.githubusercontent.com/microsoft/onnxruntime/v1.25.1/LICENSE",
+    "status": 200,
+    "bytes": 1073,
+    "sha256": "2f07c72751aed99790b8a4869cf2311df85a860b22ded05fa22803587a48922c",
+    "local": "tmp/public-distribution-audit-20260930/upstream/onnx-license.txt"
+  },
+  {
+    "id": "cuda-license",
+    "url": "https://docs.nvidia.com/cuda/archive/12.8.0/eula/index.html",
+    "final_url": "https://docs.nvidia.com/cuda/archive/12.8.0/eula/index.html",
+    "status": 200,
+    "bytes": 103460,
+    "sha256": "6722d4c310a2ec9ad869ede3371a648fe2cfc2baaf8e1ece2c35e1dccc05752c",
+    "local": "tmp/public-distribution-audit-20260930/upstream/cuda-license.txt"
+  },
+  {
+    "id": "inno-license",
+    "url": "https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_3/license.txt",
+    "final_url": "https://raw.githubusercontent.com/jrsoftware/issrc/is-6_7_3/license.txt",
+    "status": 200,
+    "bytes": 1521,
+    "sha256": "2e5346868c2a18434489824e11d65c3031620f792fefc415d05f19cd441abf5c",
+    "local": "tmp/public-distribution-audit-20260930/upstream/inno-license.txt",
+    "archive_path": "evidence/upstream/inno-license.txt"
+  },
+  {
+    "id": "moss-tree",
+    "url": "https://huggingface.co/api/models/OpenMOSS-Team/MOSS-Transcribe-Diarize/tree/e6d68cdfcddbdad1a7e8454f0cb859cad76e2502?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "firered_vad-tree",
+    "url": "https://huggingface.co/api/models/FireRedTeam/FireRedVAD/tree/7990aaccc6b7aec1e527743bd30201f2c4a03b8c?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "firered_aed-tree",
+    "url": "https://huggingface.co/api/models/FireRedTeam/FireRedASR2-AED/tree/2304afed56eacfee6256dee5937ed22ffa0b64ec?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "qwen_asr-tree",
+    "url": "https://huggingface.co/api/models/Qwen/Qwen3-ASR-1.7B/tree/7278e1e70fe206f11671096ffdd38061171dd6e5?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "qwen_aligner-tree",
+    "url": "https://huggingface.co/api/models/Qwen/Qwen3-ForcedAligner-0.6B/tree/c7cbfc2048c462b0d63a45797104fc9db3ad62b7?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "whisper_turbo-tree",
+    "url": "https://huggingface.co/api/models/openai/whisper-large-v3-turbo/tree/41f01f3fe87f28c78e2fbf8b568835947dd65ed9?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "sensevoice-tree",
+    "url": "https://huggingface.co/api/models/FunAudioLLM/SenseVoiceSmall/tree/3847d57b6bdf2dd8875cb1508d2af43d80a16bf7?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "paraformer-tree",
+    "url": "https://huggingface.co/api/models/funasr/paraformer-zh/tree/d7811ee3ac581fbcfdeb37c98c6ba674028433dc?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "funasr_nano-tree",
+    "url": "https://huggingface.co/api/models/FunAudioLLM/Fun-ASR-Nano-2512/tree/272c57b82523ada6fd87095e955f8e29100979ab?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "firered_llm-tree",
+    "url": "https://huggingface.co/api/models/FireRedTeam/FireRedASR2-LLM/tree/2c5e0f415b9afb8f67cb8b00ea4c54959f70e824?recursive=true&limit=1000",
+    "license_paths": [
+      "Qwen2-7B-Instruct/LICENSE"
+    ]
+  },
+  {
+    "id": "firered_llm-Qwen2-7B-Instruct/LICENSE",
+    "url": "https://huggingface.co/FireRedTeam/FireRedASR2-LLM/resolve/2c5e0f415b9afb8f67cb8b00ea4c54959f70e824/Qwen2-7B-Instruct/LICENSE",
+    "sha256": "c156170b718ec29139d3653d40ed1986fd92fb7e0959b5c71f3c48f62e6636f4",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/firered_llm-Qwen2-7B-Instruct_LICENSE",
+    "bytes": 11344,
+    "archive_path": "evidence/upstream/firered_llm-Qwen2-7B-Instruct_LICENSE"
+  },
+  {
+    "id": "glm_asr_nano-tree",
+    "url": "https://huggingface.co/api/models/zai-org/GLM-ASR-Nano-2512/tree/61ba4e0b3309b6656edea3e93e419f7bd5c61957?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "canary_qwen-tree",
+    "url": "https://huggingface.co/api/models/nvidia/canary-qwen-2.5b/tree/b1469e1bba1cfe140205529c79c434ca47180960?recursive=true&limit=1000",
+    "license_paths": [
+      "LICENSES"
+    ]
+  },
+  {
+    "id": "canary_qwen-LICENSES",
+    "url": "https://huggingface.co/nvidia/canary-qwen-2.5b/resolve/b1469e1bba1cfe140205529c79c434ca47180960/LICENSES",
+    "sha256": "64036e6306bdad699fda41984bfead9a648b0d2e7c0987cf29f301fb85a97ef4",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/canary_qwen-LICENSES",
+    "bytes": 13649,
+    "archive_path": "evidence/upstream/canary_qwen-LICENSES"
+  },
+  {
+    "id": "omni_asr_llm_7b-tree",
+    "url": "https://huggingface.co/api/models/facebook/omniASR-LLM-7B/tree/4b0bada258b398cb7e6c5b3a6ed5448fb914385b?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "speaker_embedding-tree",
+    "url": "https://huggingface.co/api/models/speechbrain/spkrec-ecapa-voxceleb/tree/0f99f2d0ebe89ac095bcc5903c4dd8f72b367286?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "nemotron-tree",
+    "url": "https://huggingface.co/api/models/nvidia/Nemotron-3-Diarization/tree/f667ed73aee57d40cc39428eb768b4fd87a0a29e?recursive=true&limit=1000",
+    "license_paths": []
+  },
+  {
+    "id": "nemotron-README.md",
+    "url": "https://huggingface.co/nvidia/Nemotron-3-Diarization/resolve/f667ed73aee57d40cc39428eb768b4fd87a0a29e/README.md",
+    "sha256": "5fe88ca4020d2ee134f806a0a02c52c19855b73047bc2e6f25b9171e1abeebfd",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/nemotron-README.md",
+    "bytes": 43239
+  },
+  {
+    "id": "canary_qwen_tokenizer-tree",
+    "url": "https://huggingface.co/api/models/Qwen/Qwen3-1.7B/tree/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e?recursive=true&limit=1000",
+    "license_paths": [
+      "LICENSE"
+    ]
+  },
+  {
+    "id": "canary_qwen_tokenizer-LICENSE",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B/resolve/70d244cc86ccca08cf5af4e1e306ecf908b1ad5e/LICENSE",
+    "sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/canary_qwen_tokenizer-LICENSE",
+    "bytes": 11343,
+    "archive_path": "evidence/upstream/canary_qwen_tokenizer-LICENSE"
+  },
+  {
+    "id": "sensevoice-model-license",
+    "url": "https://raw.githubusercontent.com/modelscope/FunASR/main/MODEL_LICENSE",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/sensevoice-model-license.txt",
+    "sha256": "7dba975a2069691db4992b0592d70828b330d2f8a30a71450f4e152a554e84f8",
+    "bytes": 5306,
+    "archive_path": "evidence/upstream/sensevoice-model-license.txt"
+  },
+  {
+    "id": "pyav-build-tree",
+    "url": "https://api.github.com/repos/PyAV-Org/PyAV/git/trees/v17.1.0?recursive=1",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/pyav-build-tree.txt",
+    "sha256": "c44f63465e1f96d767e3b2240b061e062ad98757f1b26c32c99141ede3c1b384",
+    "bytes": 67817
+  },
+  {
+    "id": "remotion-compositor-readme",
+    "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/packages/compositor/README.md",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/remotion-compositor-readme.txt",
+    "sha256": "b41f50e7b1d2926734f1c534fd11c1461f246b0c691118dcbe1e07e9ee73ac89",
+    "bytes": 114
+  },
+  {
+    "id": "remotion-ffmpeg",
+    "url": "https://www.remotion.dev/docs/ffmpeg",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/remotion-ffmpeg.txt",
+    "sha256": "b9bd09dab343b8d94aa55ab65eee7c8a66f6b00254a7643a12d62b05b88ceab0",
+    "bytes": 34341
+  },
+  {
+    "id": "pyav-install",
+    "url": "https://pyav.org/docs/stable/overview/installation.html",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/pyav-install.txt",
+    "sha256": "b9c4a63d10bf91513d18015a3cd053a41a096f053c4afc7ad61343870b943dda",
+    "bytes": 14925
+  },
+  {
+    "id": "balatro-presskit",
+    "url": "https://www.playbalatro.com/press-kit/",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/balatro-presskit.txt",
+    "sha256": "bcc7a7f915d1d5d1bdaa9f1a6c7283a2b940155bd368f3a72370bfe5d3ffc716",
+    "bytes": 270639
+  },
+  {
+    "id": "gsap-version-readme",
+    "url": "https://raw.githubusercontent.com/greensock/GSAP/3.15.0/README.md",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/gsap-version-readme.txt",
+    "sha256": "66a79667b0538b19634b5a000a9a3debe588c98d390424e73e5d4de847270828",
+    "bytes": 6199
+  },
+  {
+    "id": "qt-ffmpeg-thirdparty",
+    "url": "https://doc.qt.io/qt-6.9/qtmultimedia-attribution-ffmpeg.html",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/qt-ffmpeg-thirdparty.txt",
+    "sha256": "a7704941a71a212df41c57964ee22532d153a04b3943a2cd921433fd3bb071de",
+    "bytes": 67381
+  },
+  {
+    "id": "qt-licensing",
+    "url": "https://doc.qt.io/qt-6.9/licensing.html",
+    "local": "tmp/public-distribution-audit-20260930/upstream-extra/qt-licensing.txt",
+    "sha256": "55c45fa50c68b7603fec130472c22a3e0b088920272c77b94055dabb2c3259a2",
+    "bytes": 23807
+  },
+  {
+    "id": "remote-repo",
+    "exit_code": 0
+  },
+  {
+    "id": "remote-branches",
+    "exit_code": 0
+  },
+  {
+    "id": "remote-tags",
+    "exit_code": 0
+  },
+  {
+    "id": "remote-releases",
+    "exit_code": 0
+  },
+  {
+    "id": "pyav-ffmpeg8",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/scripts/ffmpeg-8.0.json",
+    "sha256": "19f2a45fb492998c0fd585a52fbd2706352cc0721e4a81afc5c21280f122c31a",
+    "bytes": 108,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/pyav-ffmpeg8.txt"
+  },
+  {
+    "id": "pyav-ffmpeg81",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/scripts/ffmpeg-8.1.json",
+    "sha256": "9393ac64a45e237c4cfaa76a7b798451ace1cfd7eb006c186812211e1210148c",
+    "bytes": 108,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/pyav-ffmpeg81.txt"
+  },
+  {
+    "id": "pyav-tests",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/.github/workflows/tests.yml",
+    "sha256": "896ddc16675f61e88b2fd1b8983bb021097197ca536ef2f19b5e4dce58f8e232",
+    "bytes": 3946,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/pyav-tests.txt"
+  },
+  {
+    "id": "remotion-tree",
+    "url": "https://api.github.com/repos/remotion-dev/remotion/git/trees/v4.0.513?recursive=1",
+    "sha256": "e31f849e1e4d5fbe350f543384f096b92804dd9ddc7aee993e3c91b144bb0c57",
+    "bytes": 3781894,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/remotion-tree.txt"
+  },
+  {
+    "id": "openmdw",
+    "url": "https://openmdw.ai/license/1-1/",
+    "sha256": "49c279d4c958e4708dd9057477dea4545be60d20a5065e329b79c4a015bb2ae5",
+    "bytes": 54584,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/openmdw.txt",
+    "archive_path": "evidence/upstream/openmdw.txt"
+  },
+  {
+    "id": "pyinstaller-license",
+    "url": "https://raw.githubusercontent.com/pyinstaller/pyinstaller/v6.22.2/COPYING.txt",
+    "sha256": "dcf75fdb959db1e3b41c0f8505069d2ece781b5ec6b3d0a4d30975cfc6580245",
+    "bytes": 32138,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/pyinstaller-license.txt"
+  },
+  {
+    "id": "gsap-version-license",
+    "url": "https://raw.githubusercontent.com/greensock/GSAP/3.15.0/LICENSE",
+    "error": "HTTPError404"
+  },
+  {
+    "id": "firered-tree",
+    "url": "https://api.github.com/repos/FireRedTeam/FireRedASR2S/git/trees/4e7d9aaf4482a47cec1724807026b9b151926eb5?recursive=1",
+    "sha256": "c0f3b83a963fc4cc5cfd547f2886ce718e8b1ffa76e648c61b267ff86c57008e",
+    "bytes": 37251,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/firered-tree.txt"
+  },
+  {
+    "id": "ffmpeg-x264-license",
+    "url": "https://code.videolan.org/videolan/x264/-/raw/master/COPYING",
+    "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+    "bytes": 17992,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/ffmpeg-x264-license.txt"
+  },
+  {
+    "id": "ffmpeg-x265-license",
+    "url": "https://raw.githubusercontent.com/videolan/x265/master/COPYING",
+    "sha256": "d8afb1bcc7a2cfc603683b168d6987ef0a48e59e0da3693bf55c5d33b67e2b49",
+    "bytes": 18120,
+    "local": "tmp/public-distribution-audit-20260930/upstream-final/ffmpeg-x265-license.txt"
+  },
+  {
+    "id": "x264-exact",
+    "url": "https://code.videolan.org/videolan/x264/-/raw/32c3b801191522961102d4bea292cdb61068d0dd/COPYING",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/x264-exact.txt",
+    "sha256": "32b1062f7da84967e7019d01ab805935caa7ab7321a7ced0e30ebe75e5df1670",
+    "archive_path": "evidence/upstream/x264-exact.txt"
+  },
+  {
+    "id": "pyav-pypi",
+    "url": "https://pypi.org/pypi/av/17.1.0/json",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-pypi.txt",
+    "sha256": "eb55489e8bcf7ceb7c4d9f19911973612c8328f5e7a765f0ce30ced5dc9fca87"
+  },
+  {
+    "id": "pyav-ffmpeg-latest",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/PyAV/v17.1.0/scripts/ffmpeg-latest.json",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-ffmpeg-latest.txt",
+    "sha256": "9393ac64a45e237c4cfaa76a7b798451ace1cfd7eb006c186812211e1210148c",
+    "archive_path": "evidence/upstream/pyav-ffmpeg-latest.txt"
+  },
+  {
+    "id": "pyav-ffmpeg-tree",
+    "url": "https://api.github.com/repos/PyAV-Org/pyav-ffmpeg/git/trees/8.1.1-2?recursive=1",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-ffmpeg-tree.txt",
+    "sha256": "ddebbb149757e05350cc656e198af41a7f49d55d5afb4da4ffdd3547a5af23b4"
+  },
+  {
+    "id": "pyav-ffmpeg-readme",
+    "url": "https://raw.githubusercontent.com/PyAV-Org/pyav-ffmpeg/8.1.1-2/README.md",
+    "error": "HTTPError404"
+  },
+  {
+    "id": "qtawesome-fontlicenses",
+    "url": "https://raw.githubusercontent.com/spyder-ide/qtawesome/v1.4.0/LICENSE.txt",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/qtawesome-fontlicenses.txt",
+    "sha256": "b1a38edb8663aab2dd5a262d39ae003b3c42a83cf0b04c80408644991c735ae7"
+  },
+  {
+    "id": "firered-fireredasr2s_fireredasr2_asr.py",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/fireredasr2s/fireredasr2/asr.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/firered-fireredasr2s_fireredasr2_asr.py.txt",
+    "sha256": "bf567f297360d2afd1e611f2886b1bcaef0f7a640f22a49efd1eb87d9a959c4e"
+  },
+  {
+    "id": "firered-fireredasr2s_fireredlid_lid.py",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/fireredasr2s/fireredlid/lid.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/firered-fireredasr2s_fireredlid_lid.py.txt",
+    "sha256": "959501f2487792cae5266eea574b0c3be65de737e87159f2150d463dec7e2440"
+  },
+  {
+    "id": "firered-fireredasr2s_fireredpunc_punc.py",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/fireredasr2s/fireredpunc/punc.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/firered-fireredasr2s_fireredpunc_punc.py.txt",
+    "sha256": "9754b8654ed720e9852c06cbda807b64203a3d4022ce80982d88453d319c2aba"
+  },
+  {
+    "id": "firered-fireredasr2s_fireredasr2_models_fireredasr_aed.py",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/fireredasr2s/fireredasr2/models/fireredasr_aed.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/firered-fireredasr2s_fireredasr2_models_fireredasr_aed.py.txt",
+    "sha256": "ab57b9ec5ff971e191372684d52493895a70099f9e8b2db8cd788782fd051c8c"
+  },
+  {
+    "id": "firered-fireredasr2s_fireredvad_core_detect_model.py",
+    "url": "https://raw.githubusercontent.com/FireRedTeam/FireRedASR2S/4e7d9aaf4482a47cec1724807026b9b151926eb5/fireredasr2s/fireredvad/core/detect_model.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/firered-fireredasr2s_fireredvad_core_detect_model.py.txt",
+    "sha256": "eef76e4a2aee54f972e8134ab00b38517d440384ef8b3f4df8edb80a5e2922f7"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/PyAV-Org/pyav-ffmpeg/8.1.1-2/patches/ffmpeg.patch",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-patches_ffmpeg.patch",
+    "sha256": "c6fff328c0c64ea5a3cb4b9bf44299553cb5897ab7bc5e22b4e16902c191d492",
+    "archive_path": "evidence/upstream/pyav-patches_ffmpeg.patch"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/PyAV-Org/pyav-ffmpeg/8.1.1-2/scripts/build-ffmpeg.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-scripts_build-ffmpeg.py",
+    "sha256": "35aed6c5b9a99af6eccd948d350f40bc9cc4087efca5535dc56d480bd55de048",
+    "archive_path": "evidence/upstream/pyav-scripts_build-ffmpeg.py"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/PyAV-Org/pyav-ffmpeg/8.1.1-2/README.rst",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-README.rst",
+    "sha256": "d560a87c35343d51479930a23e566bf47d845fcf721c13248877c0de38c34428",
+    "archive_path": "evidence/upstream/pyav-README.rst"
+  },
+  {
+    "url": "https://raw.githubusercontent.com/PyAV-Org/pyav-ffmpeg/8.1.1-2/scripts/pkg.py",
+    "local": "tmp/public-distribution-audit-20260930/upstream-build/pyav-scripts_pkg.py",
+    "sha256": "40bdee1f7cc76667f0b7a3da5198d08c4fe79e6ab571cf1e1b5ee856f58128b3",
+    "archive_path": "evidence/upstream/pyav-scripts_pkg.py"
+  }
+]

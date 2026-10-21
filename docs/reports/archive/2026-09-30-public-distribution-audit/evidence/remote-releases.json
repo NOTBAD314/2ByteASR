@@ -1,0 +1,56 @@
+[
+  {
+    "tag_name": "v0.2.6-test.2",
+    "draft": true,
+    "prerelease": true,
+    "assets": [
+      {
+        "name": "2ByteASR-Setup-0.2.6-test.2.exe",
+        "size": 993126546,
+        "digest": "sha256:9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6"
+      },
+      {
+        "name": "SHA256SUMS.txt",
+        "size": 99,
+        "digest": "sha256:67e4fc031d7296cc739b464b01f7b4a9030f448f9f57a3ac852ff3e8dadbe898"
+      }
+    ]
+  },
+  {
+    "tag_name": "v0.1.5",
+    "draft": false,
+    "prerelease": false,
+    "assets": [
+      {
+        "name": "2ByteASR-hotfix-20260809.zip",
+        "size": 254002,
+        "digest": "sha256:3b4b5b50ede049e0464a65a7826b883e080be43ac10ae879f552a1f5e5499d19"
+      },
+      {
+        "name": "2ByteASR-hotfix-20260809.zip.sha256",
+        "size": 95,
+        "digest": "sha256:ad04459550f61514d785a2a4f06af3671ecb5c58c0da991768ee1c5904ebb72b"
+      },
+      {
+        "name": "2ByteASR-lite-20260809.7z",
+        "size": 1077093639,
+        "digest": "sha256:64a96e17abda541c41aa1eeacc7adcaa662fa40033e9adc1495bb4c8a24aa355"
+      },
+      {
+        "name": "2ByteASR-lite-20260809.7z.sha256",
+        "size": 92,
+        "digest": "sha256:b2de7e08f899bc24171f8600497cf9e78d0e55accda1d332ff74e0a84cddba45"
+      },
+      {
+        "name": "2ByteASR-Setup-0.1.5.exe",
+        "size": 2964985,
+        "digest": "sha256:cf7217a2a2730369234cf3036f319738137399fb8dc912874595bdfe159667a7"
+      },
+      {
+        "name": "2ByteASR-Setup-0.1.5.exe.sha256",
+        "size": 91,
+        "digest": "sha256:4c38c0f1717a5c8d08394afb0a9115eac1dac0057d6c033b836190b70ac11db4"
+      }
+    ]
+  }
+]

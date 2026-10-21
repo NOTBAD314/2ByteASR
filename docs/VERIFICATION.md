@@ -1,5 +1,109 @@
 # 验证方法与测试约定
 
+## 2026-10-20：統一日誌與診斷回報驗收
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_support_diagnostics_headed.py --output tmp/<全新目錄>` 走正常source入口；加 `--exe <實際EXE>` 走凍結入口。腳本在隔離Windows桌面生成12秒素材、操作工作台及真正回報窗口、檢查ZIP脫敏／可選內容／事件關聯，不接觸真實使用者資料。`--bench` 使用1000條生成字幕、停用播放器，量測回呼完成與Qt排隊處理，並非實體輸入到像素延遲。
+
+本輪源碼20／101項、最終EXE20／101項通過，另有144項相關pytest通過、1項改前也失敗的選取測試。pytest維持offscreen逐檔執行；新診斷22項覆蓋故障、隱私、風暴、並行、摘要分類與背景回寫。完整命令、失敗保留、前後與開關對照見[完成計畫](exec-plans/completed/2026-10-20-unified-support-diagnostics.md)和[交付證據](../releases/support-diagnostics-20261020/README.zh-TW.md)。
+
+## 2026-10-20：编辑延迟、草稿恢复与诊断冻结验收
+
+最终A+B候选固定在 tmp/editor-diagnostics-20261020/build-r2/source，EXE SHA7d59cf25…、source47b740c0…；日常未换。BuildTruth须从固定source里的脚本执行，不能拿后来工作区代替。10个相关测试文件逐文件offscreen共69项通过；grouping和导出专项的范围/既有失败见各自计划。
+
+真实窗口走 scripts/verify_editor_workflow_headed.py（101）、verify_subtitle_consistency_headed.py（27）、导出审计（9）、verify_editor_recovery_headed.py --native。所有项目和profile在tmp，使用私有Windows桌面，不切换用户桌面。B导出脚本原来的profile在output旁，不满足全应用保护；最终使用tmp里的修正脚本，把TWOBYTEASR_TEST_ROOT设为output本身。不要为通过测试放宽生产隔离。
+
+性能：verify_editor_diagnostics_headed.py --fixtures tmp/editor-diagnostics-20261020/fixtures --size 100或10000 --mode no-player/paused/playing/no-preview/hwdec-no/vo-gpu --cycles 3（播放组30）--exe 候选 --output 新tmp目录。--baseline 指向保存的改前函数用于受控对照，不能称为整个历史EXE。行为字段behavior_passed与延迟目标passed分开，返回1可能仅代表未达延迟目标，必须检查result.json。
+
+隔离桌面启动器以WaitForSingleObject的进程信号证明已退出；只看GetExitCodeProcess可能在native线程仍存活时过早开始恢复。冻结原生fault可停留在CRT/Windows退出阶段，验收器先保留实际fault栈和明确的事前快照，再只终止已核实拥有的进程句柄，恢复阶段正常退出0。快照不是second-chance异常上下文dump，不对用户环境自动启动调试器。
+
+最终外部验证脚本在冻结后修正，独立放源码索引的verification-updates；source/仍保持EXE的原始指纹输入。完整数字、覆盖限制和失败重跑记录见[实测](../releases/editor-diagnostics-20261020/RESULTS.zh-CN.md)及[active计划](exec-plans/active/2026-10-20-editor-diagnostics-recovery.md)。
+
+## 2026-10-20：SRT 回读、字幕救援与完整应用集成
+
+相关回归逐文件运行，`QT_QPA_PLATFORM=offscreen`；清单／JUnit XML 在 `tmp/subtitle-rescue-20261020/final-checks`，覆盖输出文本、所有说话人、旧成果保护、原稿与当前时间映射、人工修改后的过期字级资料、原始字段在规范化前拒绝及 JSON 结构损坏。不得以“预期等于解析结果”的自我比较代替来源独立核对。
+
+`scripts/verify_subtitle_export_headed.py --output tmp/<新目录>` 在私有 Windows 桌面点击正常导出窗口的失败→详情→重试，9 项含文本不被裁切；`--rescue-source` 检查救援窗口，`--rescue-exe <EXE>` 运行同一个冻结工具内的 33 项审计；`--app-exe <完整候选EXE>` 走正常主窗口入口及 `subtitle-export-rescue` 场景，要求实际 frozen 入口。测试数据根独立，不读写正式用户目录。
+
+救援冻结审计通过还需将交付 ZIP 解压到中文、空格与括号路径，逐文件验散列，再执行解压得到的 EXE。最终身份、结果与截图见[交付说明](../releases/subtitle-rescue-20261020/README.zh-CN.md)。公开 0.8.1 的纯函数复现来自已校对发布散列的实际 EXE 提取模块；不等同于回报用户工程的根因已确认。
+
+## 2026-10-18 晚：本轮日常交付不做打包后实测
+
+用户明确要求打包后不用实测；本轮候选和换入程序均未启动。只读 EXE 归档进行 Build Truth（1372 个源输入、731 个编译输入、零错误），与旧日常比较模块和文件，换入前后核对 18520 个文件哈希及根启动器。源码真实运行结果与冻结包静态检查分别记录，不能把这次交付写成冻结版运行验收通过。[交付与回退](../releases/local-daily-20261018-language-bilingual-export/README.zh-CN.md)；完整证据在 `tmp/language-bilingual-daily-20261018/build-r1/evidence`。
+
+## 2026-10-18：冻结预览时钟与日常入口
+
+`scripts/verify_preview_clock_headed.py --exe <候选或根启动器> --output tmp/<新目录> [--display-fps 30]` 通过普通 MainWindow 入口运行私有桌面检查，`--normal-entry` 则运行源码普通入口。记录实际 mpv/PCM/字幕时钟、1×/2×、跨帧率、返回 1×、暂停字幕像素、构建身份与正常退出。
+
+本轮日常 `daily-20261018-preview-clock`：持续倍速修正和空白工程通过；首次播放前段约 180 ms 的单点字幕峰值超过既定 150 ms，原始 result.passed=false 与退出码保留，分项速度结论不能代替严格瞬时同步。证据 `tmp/preview-clock-20261018`，完整边界见[交付计划](exec-plans/completed/2026-10-18-preview-clock-daily-delivery.md)。
+
+## 2026-10-18：成片倍速第二轮与 MKV 校验
+
+- `tests/test_export_clock_validation.py`：12 项真实 FFmpeg 文件验证，MP4/MKV、视频意外 2×/音频 1×、合法音视频 0.5×/2×、VFR、短音频，以及生产作业拒绝发布异常文件。只替换编码命令注入坏文件，不替换验证器或发布器。隔离进程加载改前函数：2 失败、10 通过；改后 12 通过。
+- `scripts/verify_export_clock_headed.py --output tmp/<新目录>`：私有 Windows 桌面、隔离用户数据，先正常扫描编码能力并等待页面恢复偏好，再从 `StudioExportWorkspace._start` 启动作业。4 个正常场景覆盖 VFR、23.976 fps 素材拼接、45/60 fps 输出、非零范围、libx264/h264_nvenc；逐帧读成片的闪光/字幕像素并解码声音脉冲。第 5 个注入 4.033 秒视频/8 秒音频的 MKV，实际失败页与无最终文件同时断言。真实命令日志确认 NVIDIA 未回退。
+- 最终窗口证据 `tmp/export-clock-r2-20261018/headed-final/`，5 项通过并查看成功/失败截图；相关 13 个测试文件最终 119 项通过，`regression/final-results.json` 汇总。帧数测试中的简化假对象改成 `SubtitleProject`，原来的有限帧数断言保留。
+- 追加输出矩阵在 `matrix-r3/`：26 个 VFR/范围/硬件/普通/静态/逐帧/动画组合。最初动画两项把裁切后的消失点当成原 cue 尾部，并要求色块换帧零偏差；`content-clock-review.json` 使用实际裁切边界及源/输出两次帧量化、作者 10ms fade 的容差，26 项通过。此前无 main guard 的探索脚本与未等待偏好恢复的窗口尝试不作为最终证据。
+
+没有复现正常导出生成整段倍速，已修正的是“异常视频仍报成功”的真实漏洞；源码未打包。[计划](exec-plans/active/2026-10-18-language-bilingual-export-sync.md)。
+
+## 2026-10-18：语言调度、双语导出与输出时钟
+
+源码定向验证记录在 `tmp/feedback-export-20261018/`。使用 `.venv-main/Scripts/python.exe -X utf8 -m pytest`，Qt offscreen；常规相关测试逐文件运行，新增纯导出场景可一起执行。
+
+- `tests/test_language_stage_scheduling.py`：真实 `process_media` 与并行调度，替换模型/网络传输，6 个显式/自动中英日组合；不调用付费服务。
+- `tests/test_feedback_bilingual_export.py`：6 项，裁切 ID、两个说话人、三种显示模式、混合高级样式、作业副本独立且不重复扩展。
+- `tests/test_feedback_export_clock.py`：24 项实际 FFmpeg 输出，跟随源帧率及不同帧率转换，0.5×/2×片段，普通、静态高级与逐帧合成；用画面闪光、字幕像素、音频脉冲检查内容时钟。未复现原倍速反馈。
+- `scripts/verify_feedback_export_headed.py --output tmp/feedback-export-20261018/<新目录>`：私有 Windows 桌面、生成媒体、真实完成页导出与工作台字幕导出窗口、保存重开再裁切、普通/渐变/动画双人中英视频。程序右侧处理预览使用同一个实际 FFmpeg 帧回调。
+- 动画实测指定 `TWOBYTEASR_RENDERER_CHROME` 为 `renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe` 的绝对路径；默认系统 Chrome 冷启动失败也保留在 `headed-animated/process/stderr.log`，没有当作产品路径通过。
+
+没有运行用户原片，没有验证重打包 EXE。[计划与逐条验收](exec-plans/active/2026-10-18-language-bilingual-export-sync.md)。
+
+## 2026-10-17 晚：视频片段之间的转场效果
+
+- 专项：`QT_QPA_PLATFORM=offscreen` 后运行 `tests/test_video_transition_looks.py`（14 项：`look` 校验与保存、改时长保留、不认识的效果按溶解播放、片段首尾与音频不存效果、剃刀后保留、默认效果、交叉溶解取样与改前相同、每种效果在窗口外恒等、推移位移、色散种子跟工程时间、共享画法像素、16 位平均不变暗，以及推移 / 闪白 / 溶解经 FFmpeg 实际导出的接缝帧）。同时跑 `test_studio_selection_transitions`、`test_audio_output_workflow`、`test_video_graph_export`、`test_video_composition_worker`。
+- 真实窗口：`scripts/verify_video_transition_looks_headed.py --output tmp/<新目录> [--theme warm] [--no-export] [--exe <路径>\2ByteASR.exe | --normal-entry]`（不加后两者是源码独立页面；`--exe` 在打包程序里、`--normal-entry` 经 `quick_start.py` 跑同一检查，验收场景 `video-transition-looks`，主窗口在但隐藏），私有桌面、隔离数据、生成的红 / 蓝素材：先点 V2 片段再 Ctrl+D、点卡片 / 方向 / 强度、撤销重做、七种效果三个时刻的合成画面、mpv 实际画面、设为默认后第二个接缝用默认、点时间轴标记、播放经过接缝的合成耗时、保存重开、1100×720 窄窗口、卡片名称不与图片重叠、转场框在行的下半部；不加 `--no-export` 时每种效果再走一次生产导出并与预览同一时刻对照（16×9 缩略后平均差 ≤ 14/255；实际约 1.6）。
+- 作者看图：`tmp/video-transitions-20261017/look_sheet.py` 生成七种效果 × 七个时刻的对照表（合成画面，不是像素断言）。
+- 已知无关失败（改前副本上同样失败）：见[计划](exec-plans/completed/2026-10-17-video-clip-transitions.md) Progress 的回归记录。
+
+## 2026-10-17 晚：动效目录与动效页
+
+- 专项：`QT_QPA_PLATFORM=offscreen` 后逐个运行 `tests/test_motion_catalog.py`（99 项：每个新效果开头不可见、结束/开始前严格静止、逐字不伪造语音时间、seek 与片段时钟、ASS 图层、方向/错开校验、面板）以及原有 `test_letter_motion`、`test_continuous_letter_motion`、`test_motion_inspector`、`test_motion_workflow_ui`、`test_word_motion_workflow`、`test_effect_dsl`、`test_caption_scene`、`test_advanced_renderer`、`test_package_layout`。TypeScript：`renderer` 下 `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`。
+- 真实窗口：`scripts/verify_motion_inspector_headed.py --output tmp/<新目录> [--theme warm]`，现含分类筛选、逐字入场、方向与强度、电影感出场、扫光循环、当前词放大、套用/保存/撤销。
+- 作者看图：`scripts/verify_motion_catalog.py --output tmp/<新目录> [--part sheets|ass|remotion|gallery]` 生成每个效果的关键帧拼图、预览与 libass 并排、渐变字幕经 Remotion 导出后与预览并排、带名称的总览视频。这些是给人看的证据，不是像素断言。
+- 已知无关失败：`test_p74d_applied_visual_multitrack::test_p74d_motion_inspector_shows_graph_motion_not_none`（夹具配方套用后为旧 `pop`，本轮未改该逻辑）与 `test_i18n_round::test_no_cjk_left_in_english_translations`（他处 18 条英文仍含中文，本轮前后相同）。
+
+## 2026-10-17：冻结日常翻译日志验收
+
+`verify_translation_requests_headed.py --exe dist/2ByteASR/2ByteASR.exe --output tmp/<全新目录>` 从正常冻结入口执行，结果记录 packaged 身份和实际 EXE 路径；传输为 HTTP 替身，数据与桌面隔离。候选和换入后的日常均 24/24，空白工程各 36/36；候选模型/CTC 26/26。移植快照回归 101/101，Build Truth 与载荷扫描复核通过。证据 `tmp/daily-20261017-translation-logs`；真实 API 仍仅使用此前 DeepSeek 12/12 记录。
+
+## 2026-10-17：翻译请求日志与 Gemini 截断
+
+专项：`QT_QPA_PLATFORM=offscreen` 后运行 `.venv-main/Scripts/python.exe -X utf8 -m pytest tests/test_translation_request_diagnostics.py -q`。14 项覆盖真实 ProviderService/HTTP 适配器上的 91 条翻译、低思考参数范围、截断保留输出额度、后续批次不被熔断、日志脱敏与写入失败、界面失败详情与复制。
+
+真实窗口：`.venv-main/Scripts/python.exe -X utf8 scripts/verify_translation_requests_headed.py --output tmp/<全新目录>`，独立 Windows 桌面和隔离数据，传输用本机替身；24 项检查包括 91 条失败原因→重试 91 成功、用量、复制、保存重开、撤销重做。复制检查替换剪贴板接收对象，不改操作者剪贴板。截图来自真实对话框，不代表真实 Gemini 响应。
+
+用户授权的真实 DeepSeek v4-pro：12 条自编英文、3 批全部成功，术语与保存重开检查通过；证据 `tmp/gemini-translation-20261017/live-deepseek/result.json`。没有 Gemini Key，未测其真实账号。扩展测试中 `test_p5_llm_pipeline.py::test_polish_prompt_keeps_injection_text_inside_untrusted_json` 的“不可信”字面断言在本轮原始适配器上也失败，未改校对提示词。[计划](exec-plans/completed/2026-10-17-gemini-subtitle-translation.md)。
+
+## 2026-10-17：六款辨识度纠正
+
+专项命令：`QT_QPA_PLATFORM=offscreen` 后运行 `python -X utf8 -m pytest tests/test_letter_motion.py tests/test_word_motion_workflow.py tests/test_motion_workflow_ui.py tests/test_effect_dsl.py tests/test_caption_scene.py tests/test_advanced_renderer.py -q --disable-warnings`，57 项通过。额外带 `tests/test_package_layout.py` 的首次运行是 62 通过、1 失败：`storage/storage_relocation_ui.py` 顶层 Qt 导入，本轮未改此文件。TypeScript 编译通过。
+
+真实窗口继续用 `scripts/verify_letter_motion_headed.py --output tmp/distinct-motion-20261017/headed-final --theme grape`；完整生产输出用同脚本 `--output tmp/distinct-motion-20261017/export-final --render`（先准备隔离的 source.mp4；使用全新输出目录）。灰阶无名称对照用 `letter_motion_audit.gallery(..., anonymous=True)`；生成完整视频及每 125 ms 的实际帧，不以数值通道不同推断美术区别。证据和边界见[纠正计划](exec-plans/completed/2026-10-17-distinct-caption-motion.md)。
+
+## 2026-10-17 傍晚：Aegisub 风格精选字效
+
+- 单元/交互回归：`tests/test_letter_motion.py`、`test_word_motion_workflow.py`、`test_motion_workflow_ui.py`、`test_effect_dsl.py`、`test_caption_scene.py`、`test_advanced_renderer.py`、`test_package_layout.py`，Qt 使用 `offscreen`。TS 在 `renderer` 执行 `node node_modules/typescript/bin/tsc --noEmit`。
+- 真实窗口：`.venv-main/Scripts/python.exe -X utf8 scripts/verify_letter_motion_headed.py --output tmp/<新目录> --theme grape`；私有桌面/隔离数据，六张真实卡片、悬停计时、应用前不写入、批量/单条、撤销、保存、窄窗口和播放。同目录加 `--render` 走生产 ASS + Remotion + FFmpeg，检查 9 秒混合成片与中途片段。
+- 对照动画：Windows Qt 平台调用 `acceptance.letter_motion_audit.gallery(output, duration=6000)`，另做 `1500`。offscreen 平台本机曾出现方框字体，不能作为字体视觉证据。
+- 本轮证据：`tmp/aegisub-motion-20261017/`；实际结果、发现的失败与修正见[计划](exec-plans/completed/2026-10-17-aegisub-caption-motion.md)。不含打包版、macOS 或真实新录音听审结论。
+
+
+## 2026-10-17 逐词字幕、动效库和范围套用
+
+源码验证：`.venv-main/Scripts/python.exe -X utf8 scripts/verify_word_motion_headed.py --output tmp/<新目录> [--theme warm]`，再对同一输出目录加 `--render`。前一步生成无声合成视频、在私有桌面打开真实 Studio，用 5 条中英字幕和非等距字词时间检查草稿不落盘、范围、缺时间处理、撤销/重做、库入口与选择、保存重开、小窗口、真实播放；后一步走生产 ASS/Remotion/FFmpeg，生成完整成片与两个片段。数据全在输出目录，不读取用户工程。
+
+本轮证据在 `tmp/word-motion-20261017/`：`headed-r3`（葡萄主题、完整和局部成片及抽帧）、`headed-final`（奶油主题最终窗口）；`final-checks` 是逐文件回归与改前对照。旧 `test_round27_style_panel_rework` 在改前/改后都 4 项断言通过后以 `0xC0000409` 退出，不能计作通过；真实窗口则正常退出。没有打包版/macOS/新录音听审结论。见[完成计划](exec-plans/completed/2026-10-17-word-captions-motion-workflow.md)。
+
+
 ## 怎样才算“检查过了”
 
 自动测试能发现程序规则出错；真实窗口检查能判断操作和画面；人工听审才能判断台词、说话人和自然断句是否符合录音。三者不能互相替代。程序有结果，也可能是在线步骤失败后用了备用办法。
@@ -11,6 +115,72 @@
 本轮文档整理用 `python -X utf8 scripts/document_library.py check` 检查目录、生成结果和入口链接，并实际检查本地检索页；不据此宣称产品功能重新验收。
 
 ## 精确检查方法与历次边界
+
+## 2026-10-15（晚上）三个停在旧失败的真实窗口检查：判断与重跑
+
+以前：架构整理时，下面三个检查在整理前后的程序上都停在同一处，不能当验收依据。现在：逐一判断后，三个都是**检查脚本跟不上后来的设计，没有发现程序退化**。脚本已按现行设计更新预期、保留原来要检查的事，并各在私人桌面、隔离数据下用源码（`.venv`，并入后的 `twobyteasr/acceptance/` 布局）重新跑通。没有做：冻结 EXE（`--exe`）没有重跑；没有人工听审。复核中看到的其他问题记在[已知问题](KNOWN_ISSUES.md)当天晚上一节。
+
+- **编辑、增益与播放反馈**（`scripts/verify_theme_track_playback_headed.py --scenario feedback`，模块 `acceptance/feedback_acceptance_audit.py`）：原先第 1 项后超时。用每秒记录合成器与音频状态的探针找到两处过时的等待：
+  - 跳到 2 秒后等“所有解码器都有画面”。合成器为来回拖动会保留最多两个闲置、暂停的解码器（这里是 V1 片段的，V1 画面由 mpv 画，它的图已清空），条件永远不成立；实测 V2、V3 两层在 2000 ms 都已有画面。改为只等当前显示的层。
+  - 播放到结尾后等音频引擎报 `DRAINED`。2026-09-16（`b6805627`）起没有地方调用 `finish_playback()`，自然播完由页面暂停、引擎回到 `SILENT`，永远等不到。改为等“已暂停、播放头到结尾、引擎为 `DRAINED` 或 `SILENT`”；声音是否完整仍由原来的 PCM 检查判断（字节数等于全长、无重启无裁剪、开头 50 ms 与最后 10 ms 都有信号），另把结尾状态写进 `end_states`。
+  - 结果：27 项全过，exit 0，36.7 秒。1x 收到 1 152 000 字节、2x 576 000 字节（都等于全长），最后 10 ms RMS 2888 / 2101；导出增益比 0.250；五种音频图成片与预览一致。证据 `tmp/theme-track-playback/headed-/20261015-184504/`。
+  - 这个脚本自己不建私人桌面，只把 `LOCALAPPDATA` / `APPDATA` 指到证据夹。本轮用 `scripts/isolated_windows_desktop.run_on_desktop` 包一层把它放到私人桌面，并另设 `2BYTEASR_USER_DATA_ROOT` 与失效代理（包装与探针在 `tmp/acceptance-triage-20261015/helpers/`）。每跑一次会向 Windows 登记 12 个 qtawesome 图标字体副本；跑完按 `scripts/unregister_test_icon_fonts.py` 的做法只对本轮证据夹取消登记（6 次共 72 个）。
+- **Q/W 独立字幕**（`scripts/verify_independent_caption_workflow.py --output tmp/<新目录>`，模块 `acceptance/independent_caption_workflow_audit.py`）：原先第 6 项 `Q resolved one V2 range10to12` 失败。2026-10-11 起（[ADR 0104](adr/0104-qw-auto-target-and-generated-edit-captions.md)），没选视频片段或视频/音频轨头时，Q/W 改的是播放头处或最近的字幕，不再剪视频；脚本仍是“定位播放头后直接按 Q”，Q 改了字幕起点，V2 没剪。程序顶部的操作提示也写着“选中视频片段时为视频波纹剪切”。改为每次 Q/W 前像用户一样在时间轴上点一下 V2 片段（会选中并把播放头移到点击处），再在时间码框输入精确时间，并新增 3 项确认此时仍以该片段为目标；原有 Q/W、字幕锁定、保存重开、导出检查不变。结果：34 项（原 31 项 + 新 3 项）全过，exit 0。证据 `tmp/acceptance-triage-20261015/caption-r1/`。
+- **界面语言**（`scripts/verify_ui_localization.py --output tmp/<新目录> --theme grape`，模块 `acceptance/localization_audit.py`）：原先 `en offline card status` 失败。工程库卡片的状态（可继续 / 素材离线 / 正在检查…）现在只由后台扫描决定（`_check_library_presence`，见[工作台架构](architecture/studio.md)“工程库开启”），建卡时不查文件。脚本手工拼了一条“离线”记录，却借用一个素材在线的真实工程路径，所以卡片显示“可继续”或“正在检查…”。改为在隔离工程库里多建第 4 个工程“素材离线工程”（素材文件不存在），等后台扫描后读工程库里这张真实卡片的状态（最多等 10 秒）。结果：90 项与重启 2 项全过，exit 0；英文卡显示 “Media offline”，日文 “メディアがオフライン”。证据 `tmp/acceptance-triage-20261015/localization-r1/`。
+- **隔离**：后两个脚本自带 `TWOBYTEASR_TEST_ROOT`，并在自己建的私人桌面运行。三个检查前后对真实 `%LOCALAPPDATA%\2ByteASR`（不含 `cache`、`models`）的文件列表、大小与修改时间作只读比对：175 473 个文件，无增删改。三个都没有切换用户桌面。
+
+## 2026-10-15 搬移模块、整理目录后怎么确认没有改坏
+
+适用于以后再搬模块或大范围改 import。做法是“同一台电脑、同一环境，整理前后各跑一次，按名称比对”，不看通过数：
+
+- **基线**：先把共享工作区快照成一个 commit（临时 index，不碰共享 index），在独立 worktree 里跑；搬移在另一个 worktree 做。两边都要有同样的未入库资源（`tools/`、`renderer/node_modules`、`wheels/` 用 junction，字体复制），否则环境差异会被误判成回归；结束后用 `cmd /c rmdir` 拆掉 junction，再删 worktree（`git worktree remove` 可能顺着 junction 删到共享资源）。
+- **逐档测试**：`scripts/run_test_suite.py --files …` 分 3 路并行，每路一个新的 `tmp/` 输出夹；比对每个测试的通过/失败名称。新失败要在两棵树上各重跑几次，分清时好时坏与真正回归。
+- **静态 import**：扫描仓库所有 `.py`（含测试不会执行的 `scripts/verify_*`），每个 `twobyteasr` import 都要指到存在的模块与名称；搬移前后比对。逐个模块在独立进程 import 一次，比对失败清单。
+- **`__file__` 路径**：搬到下一层的模块里，用 `Path(__file__).parents[N]` 找仓库根、assets、tools 的地方都要多一层；逐行计算整理前后实际指向的绝对路径并比对。
+- **真实窗口**：同一批 `scripts/verify_*_headed*.py` 情境在新旧两棵树轮流跑（私人桌面、隔离资料），逐项比对检查结果；本轮用了空白工程、新手引导、外观主题画廊、选取与转场、Q/W 独立字幕、界面语言。
+- **启动时间**：`scripts/measure_startup_entry.py --entry quick_start.py`，两棵树各用全新空白设定档，轮流各跑数次，比对中位数。
+- **打包**：在 worktree 自己的 `build/<名称>/` 以 PyInstaller 建候选版（不碰 `dist/2ByteASR`），比对候选版与日常版打包内的应用模块（旧名按 `scripts/module_moves.json` 对照）、`twobyteasr` 松散原始码是否完整、`scripts/verify_model_download_bundle.py`，并用另一个 Python（如 MOSS 环境 3.12）从安装目录 import worker 所需模块。
+- `tests/test_package_layout.py` 守住目录规则；`python -X utf8 scripts/module_moves.py check` 列出残留的旧路径。
+
+本轮结果与证据见 [计划](exec-plans/completed/2026-10-15-architecture-readability.md)。并入共享工作区后，再用 `module_moves.py check`、逐模块 import、静态 import 与受影响的测试档复查一次，比对失败名称。
+
+## 2026-10-14 英文字幕整条识别（本机模型，不上传）
+
+- `scripts/verify_english_local_flow.py --out <全新 tmp 目录> [--language en|auto]`：用本机 Windows 语音（Microsoft Zira Desktop；Huihui OneCore 读英文作第二位说话人）生成 8 句英文游戏实况短片，在隔离用户数据里跑真实识别队列（`service.run_media_queue`），只用本机模型（MOSS、Qwen3-ASR、Qwen3-ForcedAligner），AI 断句、AI 校对、翻译都关闭，不上传任何东西。检查：任务语言为 en、时间轴改用对齐器、单词之间有空格、没有超过 42 字符、没有粘连单词或断在单词中间、不以冠词悬空结尾、词准确率 ≥ 0.8、至少 80% 字幕有实测单词时间。只能用源码运行（没有 `--exe`）；打包版的英文检查是新手引导审计里的“首页语言行”一项。
+
+## 2026-10-14（晚上）新手教学逐帧检查
+
+- `scripts/verify_tour_motion_headed.py --output <全新 tmp 目录> [--theme slate] [--zoom 110] [--language ja] [--models models] [--exe <程序>]`：全新隔离目录第一次启动，“选一种方式开始”选稍后，教学开始后按人的做法走完基础 10 步并点「继续学进阶」走完进阶 20 步（2026-10-15 起分两段；场景 `tour-motion`，`twobyteasr/acceptance/tour_motion_audit.py`）：交互步骤真实点击框内控件（经 `WindowFromPoint` 判断系统把点击交给主窗口还是教学层，再从那个窗口送事件）、Enter / 1 两步用按键，其余按「下一步」；“识别模型保持推荐”那步点模型卡打开模型选择弹层，检查只剩「回到教学」小条，再点它回来。记录教学层与气泡每一次绘制（步骤、气泡几何、淡入、外框、箭头方向），检查：每步气泡只出现一次、出现后每帧移动不超过 45 px、不改变大小或换边、每个外框中心的点击落到该控件（或演示动作步落到教学层）、换页后不留框、气泡离外框不超过 60 px、工作台视频不播放、教学层不是主窗口的原生子窗口。`tour/S*.jpg` 是每步的合成截图（PrintWindow 的主窗口加上教学层自己的截图），`tour/frames/` 是换步与点击后的主窗口帧，`tour/paints.jsonl` 是逐次绘制记录。`--models` 把本机模型以目录联接只读接进隔离模型目录（跑完删除联接），首页卡片才会显示已安装的模型。
+- `scripts/verify_review_window_headed.py --output <全新 tmp 目录> [--exe <程序>]`：自建 24 秒视频与 5 条相邻字幕的工程，私有桌面、隔离资料、本机所有显示器（场景 `review-window`，`twobyteasr/acceptance/review_window_audit.py`）。窗口：主窗口有系统菜单与最小化/最大化样式；最大化（Qt 与原生）后用 `SetWindowPos` 把窗口移到每块副屏（模拟显示器休眠/唤醒），标题栏按钮必须在屏内且窗口正好铺满工作区或完整在屏内；每块屏最大化后最小化再还原（Qt 与任务栏 `SC_RESTORE`）必须回到原屏；单击标题栏不还原、双击还原/再最大化；失败提示框长详情 ≤ 70% 屏高、短详情 ≤ 360 px；Studio 自己的窗口按钮在每块屏内。审核：1×、2× 各重听两次，选中始终是第 2 条、停在第 3 条开始之前；之后传输条播放选中跟随播放头。
+- 教学层是独立窗口后，`verify_onboarding_headed.py` 的 PrintWindow 截图里看不到气泡与外框，以它的数据检查为准。
+
+## 2026-10-13 新手引导、标点、Qwen 教程、快捷键与 MCP 连接的真实窗口检查
+
+- `scripts/verify_onboarding_headed.py --output <全新 tmp 目录> [--exe <程序>] [--phases fresh,restart,upgraded]`：自己生成一份带停顿与保护写法（S0pp、v1.2.3、98.5%、网址）的演示工程和两个隔离数据目录，在私有桌面跑三次（场景 `onboarding-settings`，`twobyteasr/acceptance/onboarding_settings_audit.py`）。fresh：第一次启动的“选一种方式开始”只出现一次、首页语言行可选英语且双语项显示“英中双语”（2026-10-14）、新手教学基础 10 步 + 进阶 20 步（2026-10-15；基础每步不超过 30 字，AI 那步打开「API Key 是什么？」图解窗口并检查四段动画在播、写着“充值 10 元”；互动步骤用“帮我做”推进：放入演示视频、切语言、模型卡保持推荐、假装完成、导出、继续学进阶、勾选原神、离线 AI 校对、改正至东并存档、返回、打开工作台、改字、审核三选项、退出审核；每步动画在播、气泡在目标旁带箭头、框落在控件上、气泡装得下；结束后没有残留对话框、移除演示素材、回首页、不算第一次任务）、欢迎卡片、关闭与从“说明”重开、范例工程、选素材后的方案卡片、首页 Ctrl+K 搜索、Qwen Cloud 教程（链接只指向官方、只需填 Key、Token Plan Key 先在本机提示、离线时说“连不上”）、三种标点与 SRT/TXT/JSON 一致、写进文稿与撤销、快捷键冲突提示/保存/立即生效/输入框不触发、原生按键 Q 一按一次、诊断信息去敏感。restart：同一目录重开，快捷键与首次使用记录仍在，上次留下的自动恢复点被提示而不是丢掉或强制套用。upgraded：带旧快捷键与最近工程的目录，用命令行传入工程（与双击相同）直接进工作台、不显示教学、旧键迁移。应用内装了离线守卫并拒绝外部域名解析。中文输入用 `insert`（`QTest.keyClicks` 输入中文会让 Qt 崩溃）。
+- `scripts/verify_no_key_local_headed.py --output <全新 tmp 目录> [--asr moss,local,local] [--exe <程序>]`（2026-10-15）：不填任何 Key 也能出字幕。用户数据全部指到输出目录、环境里所有 `*API_KEY*` 变量去掉，保持默认设置（AI 校对、AI 断句开着），用本机真实模型（默认 MOSS + FireRed + Qwen3-ASR）在私有桌面走首页识别（场景 `home-release-flow`，配置 `text_ai: "saved"`）：首页 AI 卡片写“不填也能用”并有「API Key 是什么？」；开始时不弹“AI 配置未保存”，任务快照里两步都关、已保存开关仍开，日志写“没填 API Key”；报告里两步都没跑、断句是“本地规则”；完成页点「导出字幕」写出 SRT/ASS/TXT/JSON（识别本身只存工程与报告，字幕文件一向要用户导出）；之后与发布检查相同：进工作台改字、切分、保存重开、导出四种字幕和成片。不上传、不付费。
+- `scripts/verify_mcp_headed.py --project <工程> --output <全新 tmp 目录> [--exe <程序>]`（场景 `mcp`）2026-10-13 增加：开启前确认（拒绝则保持关闭）、写入隔离 APPDATA 里的 Claude Desktop 配置（保留其他服务器、留一份备份）、按说话人/时间搜索、批量替换与标点样式经批准套用后由客户端撤销、本次导出去标点、授权文件夹导出、切换工程后旧计划被拒、设置页显示“实际已连线”。可以用 `tmp/` 里生成的范例工程当输入，不必读真实工程。
+- 2026-10-17 起场景 `mcp` 另查：Claude Desktop 开着时写入被拒（“开着”是模拟的，真实检测结果记在 `real_claude_desktop_started`）、条目被覆盖后状态说明、隔离家目录里的 Claude Code 配置写入、术语库开关、术语库计划经真实点击批准并在打开着的术语库页即时显示（共 30 项）。
+- 启动计时：`scripts/prepare_startup_profile.py <tmp/...>` 复制你的设置与工程（只读真实目录、模型用硬链接），再用 `scripts/measure_startup_entry.py` 测；比较两份源码时让两棵树交替各测几轮，冷启动的单次波动可达 100 毫秒以上。
+
+## 2026-10-11 安装包、覆盖升级与程序内更新的检查方法
+
+- 构建：`scripts/release_pipeline.py freeze`（固定快照 → PyInstaller → 更新程序 → 元件清单 → 载荷扫描（只放行按精确 SHA 复核过的例外）→ Build Truth → Setup）。
+- 安装/升级/卸载：`scripts/verify_release_install.py install|uninstall|snapshot|compare|recognize|startup`，profile 必须在仓库 `tmp/` 下；Setup 以 `/AUDIT=1` 运行（独立 AppId 后缀，不写真实开始菜单与关联，`/AUDITSHORTCUTS` 把同样的快捷方式写进 profile 供核对）。`recognize` 用 `perf-recognition` 场景，并把 profile 自己下载的运行库与模型写成带哈希的声明。
+- 模型下载与就绪：`scripts/verify_installer_models.py --exe <安装后 EXE> --models moss,firered,qwen_local --output <profile>/root`（真实模型工坊按钮，真实网络）。同时有两个 GPU 任务时可能出现 `CUDA error: unknown`，重试前先确认没有并行 GPU 任务。
+- 程序内更新：`scripts/qa_update_feed.py make-build` 生成只在本机的测试版本（渠道 `qa-local`，永不上传），`scripts/verify_update_flow.py` 启本机 feed（可模拟断线、损坏、缺失、慢清单）并用 `update-flow` 场景点击真实按钮；验收模块的延时动作必须用 `QTimer` 实例，静态 `QTimer.singleShot` 在对话框嵌套循环里不会执行。
+- 更新程序本身：`tests/test_update_helper.py` 编译 `launcher/2ByteASRUpdater.cs` 后测各步失败回退、占用、只读、空间、运行中、新版未确认回退、日志恢复、prune 与卸载清理。
+
+## 2026-10-10（夜）校对后打开工作台、选字批量替换、建议成组
+
+- **结果页 → 校对 → 工作台**：`scripts/verify_proofread_open_headed.py --project <工程副本> --glossary <词库文件> --output <全新tmp> [--exe <程序>|2ByteASR.exe]`。复制工程并按真实识别交付盖戳（`stamp_result` + `committed_result_reference`，另做一份别的任务的副本用于拒绝检查），在私有桌面运行两次：编辑阶段（交付结果页 → 点「知道了」→ AI 词库校对：疫病吐息成一组、巫 → 乌 只标一字；手改、整组采用+撤销+重做、搜索 布克 + 鼠标拖选 + 右键「批量替换相同文字」+ 只输入新写法 + 点击排除一处 + Enter + 撤销/重做，每种之后从结果页打开工作台并核对文字、条数、时间、说话人、导出文字与实测字时间；再打开一次；别的任务/别的工程/伪造任务/损坏版本仍被拒绝；素材剪辑映射与识别戳不变）和重启阶段（用保存的工程启动，核对内容）。结果在 `result-edit.json`、`result-reopen.json`、`summary.json`，截图逐步编号。原工程和词库只读（`summary.json` 记录是否未变）。
+- **测试注意**：`QTest.keyClicks` 在 offscreen 平台输入中文字符可能让测试进程无提示退出（退出码 127），输入中文请用 `QLineEdit.insert`。
+
+## 2026-10-10 启动计时、界面缩放与校对页
+
+- **启动计时从进程外开始**：`scripts/prepare_startup_profile.py` 把真实用户目录只读镜像成 `tmp/` 里的隔离资料（含识别报告、工程列表与 qtawesome 字体副本）；`scripts/measure_startup_entry.py --entry 2ByteASR.exe --profile <镜像> --runs N --output <tmp>` 在 CreateProcess 启动器之前开始计时，在私有桌面运行，记录窗口出现、`SendMessageTimeout(WM_NULL)` 50 ms 内首次响应与之后最长无响应、程序自己的启动标记、读盘量与内存，最后用 `WM_CLOSE` 关闭。新旧版本要同一会话交替运行；“换包后第一次”用 `robocopy /J`（不经缓存）复制出的新副本测。本会话若有测试遗留的图标字体登记，`FONT_FALLBACK_READY` 会多出 2–3 秒，`scripts/unregister_test_icon_fonts.py` 可列出（加 `--apply` 才撤销登记）。
+- **校对页与缩放**：`verify_proofread_workspace_headed.py --project <工程副本> --seek-cache <缓存> --glossary <词库> --reference-wav <识别音频> --output <全新tmp> [--exe 2ByteASR.exe]` 共 58 项，包括 Ctrl+F、无常驻「全部替换」、右键整词批量替换与命中数、Ctrl+H、输入法组字时 Enter 不替换（Qt 输入法事件模拟）、Esc、一步撤销/重做、校对页 Ctrl+滚轮与 Ctrl+0、时间轴上原生 Ctrl+滚轮不缩放界面而 Qt 级 Ctrl+滚轮仍缩放时间、导出与保存重开。`--exe 2ByteASR.exe` 走原根入口并等真实 GUI 退出。
+- **日常 EXE 截图**：首页主题与缩放在私有桌面由进程外 `PrintWindow(PW_RENDERFULLCONTENT)` 截取（截图进程要设 per-monitor DPI 感知，否则只截到左上角）；预设 QSettings 的 `appearance/theme` 与 `ui/zoom_percent`，或向窗口发送带 `MK_CONTROL` 的 `WM_MOUSEWHEEL`。辅助脚本只在 `tmp/exe-visual/`，未纳入仓库。
+- **测试注意**：离屏平台画过任何图标后所有字体都退到图标字体，依赖真实字宽的测试要自备字宽；`test_studio_ui.py` 崩溃时会留下空闲 `mpv.exe`。
 
 ## 2026-10-09 窗口、字幕列表校对与日常合并
 
@@ -335,6 +505,8 @@ R6零网络能力 AppContainer22项通过（宿主/插件实测TokenIsAppContain
 
 ## 2026-09-10 说话人/拉伸/临时倍率定向验收
 
+2026-10-18 起说话人管理改成卡片，上面 `verify_speaker_layout_headed.py`、`verify_confirmed_speakers_headed.py` 和下面 `verify_speaker_recovery_headed.py` 仍按旧表格（`candidate_table`、`_role_boxes`）驱动，已不能直接用于现版；现版的离屏覆盖在 `tests/test_speaker_manager_cards.py`、`test_speaker_role_apply.py`、`test_speaker_name_editor.py`，真实窗口做法见 [计划](exec-plans/completed/2026-10-18-speaker-export-redesign.md)。
+
 `scripts/verify_speaker_recovery_headed.py --project <原工程> --cache <原MOSS缓存> --output tmp/...` 只读源工程/缓存，生成候选工程及明确标记 SIMULATED 的 S03/S06 两轨试验，不能据此认领真人。核验全部标签、文本样式复用、Undo/Redo、autosave重开和一次静音2–4秒1×试听。所有写入在tmp。
 
 `tests/test_timeline_resize_feedback.py` 使用统一 QWindow 的 QTest 按下/移动/松开入口；混用 QWidget 按下与 QWindow 移动会导致测试鼠标状态不一致。按实际 `devicePixelRatioF()` 断言100/125/150%，不能把本机175%系统缩放下的 QT_SCALE_FACTOR=1 记成100%；本机校正因子分别为1/1.75、1.25/1.75、1.5/1.75。75项覆盖两种zoom、内外2/6/10逻辑像素、上下/中部、窄块、锁定、Undo/Redo/保存和吸附hysteresis/Alt/最小时长。
@@ -425,7 +597,20 @@ done
   但 `tests/test_p0_live_*` 两个 live driver 刻意 pop 掉 offscreen 弹真实窗口（其文件头有说明）。
 - 禁止在测试中枚举系统字体（GDI abort 源）；需隔离 QSettings / `LOCALAPPDATA` / secrets
   （本机用户环境变量里有真实 DASHSCOPE key——不隔离会被测试读到，见 KI-12）。
+- 2026-10-10 起 `tests/conftest.py` 会自动做上一条：载入测试前打开 `TWOBYTEASR_TEST_ROOT` 隔离（根在
+  `tmp/pytest-user-data/`，保留最近 3 次），`grok`/`codex`/`agy` 是假程序；读写真实用户目录或启动真实账号 CLI
+  的测试会被判失败。它不挡外网——要离线用 `run_tests.bat` 或 `scripts/isolated_pytest.py`。
+  同日起 conftest 也让 qtawesome 只在测试进程内载入图标字体，不再复制进 LOCALAPPDATA、不再向 Windows 登记
+  （旧做法每跑一遍整套留下上千个注销前删不掉的字体副本，见 `KNOWN_ISSUES.md`）；测试另开的子进程不受此影响。
 - monkeypatch 目标必须是**拥有该属性的模块**，不是兼容门面（`ui.py` / `studio_ui.py` 拆分后符号已分散）。
+  2026-10-15 起 `app/ui.py` 里主窗口以外的类别各有模块（对照表见 `twobyteasr/README.md`“介面与语言”一节）：
+  端点编辑器与供应商检查线程用到的 `read_api_key`、`resolve_api_key`、`provider_for_stage`、`ProviderModelDiscoveryWorker`
+  打在 `twobyteasr.providers.endpoint_editor_ui`；`GuidedSetupDialog` 的 `detect_cuda_runtime` 打在 `twobyteasr.app.guided_setup_dialog`；
+  `DropOverlay` 的 `theme_key` 打在 `twobyteasr.app.home_widgets`；`PipelineWorker` 的 `run_media_queue` 打在 `twobyteasr.app.pipeline_worker`。
+  建整个 `MainWindow` 的测试（它会建两个端点编辑器）要同时替换 `app.ui` 与 `endpoint_editor_ui` 两处；只测 `MainWindow` 方法、
+  `persist_ai_configuration` / `persist_asr_configuration` 或首次设定流程的，仍打在 `app.ui`。
+  找替换点时连字符串也要搜：`tests/test_widget_teardown.py` 的子进程前置码写在字符串里（`ui.detect_cuda_runtime = …`），
+  静态扫描漏掉，全套测试时才以 0xC0000005 崩溃暴露（见 `exec-plans/completed/2026-10-15-ui-py-split.md`）。
 
 ## 开发环境（`.venv-main`，2026-09-01 实测可用）
 

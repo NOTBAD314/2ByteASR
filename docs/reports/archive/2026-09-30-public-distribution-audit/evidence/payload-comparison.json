@@ -1,0 +1,11 @@
+{
+  "payload_count": 16578,
+  "installed_count": 16580,
+  "payload_bytes": 1934408906,
+  "missing": [],
+  "changed": [],
+  "extra": [
+    "unins000.dat",
+    "unins000.exe"
+  ]
+}

@@ -1,0 +1,370 @@
+{
+  "license": "GPL-3.0-only",
+  "adopted": true,
+  "effective_version": "0.2.6-test.3",
+  "baseline_head": "9e2e632a0aea1399c90f7f394b614f00af8c268f",
+  "dirty": true,
+  "review_commits": [
+    "e3decd15911525a9cff5d86cb022f7c7881234a3",
+    "47d25094b09deb2d05abdc916860da1178a199d6"
+  ],
+  "source_identity": {
+    "schema_version": 1,
+    "app_version": "0.2.6-test.3",
+    "git_sha": "9e2e632a0aea1399c90f7f394b614f00af8c268f",
+    "git_dirty": true,
+    "build_time": "2026-09-30T14:11:41Z",
+    "build_channel": "gpl3-internal-20260930-r2",
+    "source_sha256": "e2de2a8d93c03f6ecb713ecd6dc51fcb351110410899b12e12ed22b5d6be929b",
+    "source_file_count": 940
+  },
+  "official_adoption": {
+    "README.md_nonlicense_content_unchanged": true,
+    "README_EN.md_nonlicense_content_unchanged": true,
+    "README_JA.md_nonlicense_content_unchanged": true,
+    "license_sha": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "official_receipts": [
+      {
+        "file": "gpl-3.0.txt",
+        "url": "https://www.gnu.org/licenses/gpl-3.0.txt",
+        "bytes": 35149,
+        "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+      },
+      {
+        "file": "GPL-3.0-only.html",
+        "url": "https://spdx.org/licenses/GPL-3.0-only.html",
+        "bytes": 95223,
+        "sha256": "8f59705f1a720683f698077dff0c384d8b42ac77311b3d9c6ab47320df14f3c3"
+      }
+    ],
+    "spdx_identifier_present": true,
+    "root_license_identical_to_gnu": true
+  },
+  "fdk_variant_retry": {
+    "url": "https://people.freedesktop.org/~wtay/fdk-aac-free-2.0.0.tar.gz",
+    "retrieved": false,
+    "error": "HTTP Error 418: I'm a teapot"
+  },
+  "unit_tests": {
+    "passed": 6,
+    "scope": "license path security and existing build identity"
+  },
+  "source_UI": {
+    "passed": true,
+    "checks": 28,
+    "actual_main_and_Studio_entries": true,
+    "physical_IME_tested": false
+  },
+  "public_release_allowed": false,
+  "source_attachments": {
+    "identity": {
+      "schema_version": 1,
+      "app_version": "0.2.6-test.3",
+      "git_sha": "9e2e632a0aea1399c90f7f394b614f00af8c268f",
+      "git_dirty": true,
+      "build_time": "2026-09-30T14:11:41Z",
+      "build_channel": "gpl3-internal-20260930-r2",
+      "source_sha256": "e2de2a8d93c03f6ecb713ecd6dc51fcb351110410899b12e12ed22b5d6be929b",
+      "source_file_count": 940
+    },
+    "source_manifest_sha256": "7a9dbd034185cbc48d4456464a085967e9af75b801ce0b02a23ab4115091c24e",
+    "artifacts": [
+      {
+        "file": "2ByteASR-Source-0.2.6-test.3.zip",
+        "bytes": 934490242,
+        "sha256": "a1b8af33dd70c949455ec3d6a64953a4dfca77a80cf585558c7f1899d29622c3"
+      },
+      {
+        "file": "2ByteASR-ThirdParty-Materials-0.2.6-test.3.zip",
+        "bytes": 29682646,
+        "sha256": "0a5fa1fdf0dc64457b81827849eeccaa0b3f85a07e2aeea6d55af297649e923e"
+      }
+    ],
+    "files_verified_after_extraction": 16162,
+    "history_and_user_settings_excluded": true,
+    "third_party_source_complete": false,
+    "online_available": false
+  },
+  "privacy_review": {
+    "base_scan": "source-preflight-scan.json",
+    "same_hash_files": 16158,
+    "changed_files_rescanned": [
+      "SOURCE_DELIVERY.md",
+      "packaging/version_info.txt",
+      "scripts/verify_studio_build_truth.py",
+      "twobyteasr/build_identity.py",
+      "SOURCE_SNAPSHOT.json"
+    ],
+    "delta_hits": [],
+    "confirmed_effective_author_secrets": 0,
+    "credentials_validity_tested": false,
+    "upstream_public_configuration_pending": [
+      "Remotion Algolia search key",
+      "Transformers sandbox CI token",
+      "Codecov README badge parameters"
+    ],
+    "false_positive_contexts": [
+      "synthetic mock/test credentials and URLs",
+      "private-key parser header constants",
+      "OpenSSH algorithm identifiers",
+      "protocol format strings"
+    ],
+    "remaining_public_scope_privacy": [
+      "Historical audit/test source has fixed developer paths; not live user files",
+      "Media pixels/audio and all upstream public-token permissions not comprehensively verified"
+    ],
+    "forbidden_file_classes_found": [
+      "Only production diagnostic speech_en.wav and synthetic tests/fixtures/dual_host_golden.srt; no user project/private-key/database files identified by filename selection"
+    ]
+  },
+  "public_gate": {
+    "admitted": false,
+    "findings": [
+      {
+        "path": ".",
+        "reason": "自有 GPL 已采用；第三方组合、源码交付及素材权利仍阻止公开放行"
+      }
+    ],
+    "scope": "local candidate files only; never approval of remote refs/releases or legal compatibility"
+  },
+  "verification": {
+    "root_license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "installer_embedded_license": {
+      "embedded_license_normalized_matches_GNU": true,
+      "embedded_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+      "installed_license_expected_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "installed_payload": {
+      "installer_exit": 0,
+      "payload_files_checked": 17194,
+      "errors": [],
+      "extra_installer_or_runtime_files": [
+        "unins000.dat",
+        "unins000.exe"
+      ],
+      "LICENSE_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "legal_payload": {
+      "excluded_qt": {
+        "PySide6/QtDataVisualization.pyd": true,
+        "PySide6/Qt6DataVisualization.dll": true,
+        "PySide6/Qt6VirtualKeyboard.dll": true,
+        "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll": true
+      },
+      "windows_platform_plugin": true,
+      "FireRed": {
+        "third_party/FireRedASR2S/fireredasr2s/fireredasr2/asr.py": true,
+        "third_party/FireRedASR2S/fireredasr2s/fireredlid/lid.py": true,
+        "third_party/FireRedASR2S/fireredasr2s/fireredpunc/punc.py": true,
+        "third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/fireredasr_aed.py": true,
+        "third_party/FireRedASR2S/fireredasr2s/fireredvad/core/detect_model.py": true
+      },
+      "materials": true,
+      "historical_drafts_absent": true,
+      "LICENSE_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    "unit_tests_passed": 6,
+    "main_and_studio_offline_UI": {
+      "passed": true,
+      "checks": 28
+    },
+    "workshop_UI": {
+      "status": "PASS",
+      "checks": 337,
+      "paid_calls": 0
+    },
+    "project_import_save": {
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "isolated QSettings",
+          "passed": true
+        },
+        {
+          "name": "real project loaded",
+          "passed": true
+        },
+        {
+          "name": "media import resolves real WAV",
+          "passed": true
+        },
+        {
+          "name": "subtitle import creates timeline cues",
+          "passed": true
+        },
+        {
+          "name": "project save button is reachable",
+          "passed": true
+        },
+        {
+          "name": "save persists media and captions",
+          "passed": true
+        },
+        {
+          "name": "project library stays within available screen",
+          "passed": true
+        }
+      ]
+    },
+    "project_restart": {
+      "status": "PASS",
+      "checks": [
+        {
+          "name": "isolated QSettings",
+          "passed": true
+        },
+        {
+          "name": "real project loaded",
+          "passed": true
+        },
+        {
+          "name": "restart restores saved media",
+          "passed": true
+        },
+        {
+          "name": "restart restores saved captions",
+          "passed": true
+        },
+        {
+          "name": "project library stays within available screen",
+          "passed": true
+        }
+      ]
+    },
+    "subtitle_formats": true,
+    "video": {
+      "suite_passed": false,
+      "failed_checks": [
+        "processed_preview_changed"
+      ],
+      "same_case_control_failed_checks": [
+        "processed_preview_changed"
+      ],
+      "playback_samples": [
+        {
+          "project_seconds": 1.2,
+          "mpv_time": 1.2,
+          "subtitle": "许可迁移 · 字幕验收",
+          "expected": [
+            "许可迁移 · 字幕验收"
+          ]
+        },
+        {
+          "project_seconds": 2.7,
+          "mpv_time": 2.72,
+          "subtitle": "保留播放与导出能力",
+          "expected": [
+            "保留播放与导出能力"
+          ]
+        },
+        {
+          "project_seconds": 180.6,
+          "mpv_time": 3.96,
+          "subtitle": "",
+          "expected": []
+        },
+        {
+          "project_seconds": 344.8,
+          "mpv_time": 3.96,
+          "subtitle": "",
+          "expected": []
+        }
+      ],
+      "outputs": {
+        "ui_export": {
+          "file": "[NOTBAD]验收成片.mp4",
+          "bytes": 983215,
+          "sha256": "ab2dd4cccd104ebb1fb4301200426d0331ab5fc3eeb8953e0c09f3abe31a9e55",
+          "codec": "h264",
+          "frames": "100",
+          "width": 960,
+          "height": 540,
+          "duration": "4.000000",
+          "full_decode_exit": 0
+        },
+        "cpu_hevc_tool": {
+          "file": "synthetic-cpu-hevc.mp4",
+          "bytes": 21882,
+          "sha256": "add6f0ca99b4538271ea85994d6cc9b2a55c80cd7f0e3cc77bc925f46a6326d5",
+          "codec": "hevc",
+          "frames": "25",
+          "width": 320,
+          "height": 180,
+          "duration": "1.000000",
+          "full_decode_exit": 0
+        }
+      }
+    },
+    "build_truth": {
+      "errors": [],
+      "raw_files": 927,
+      "compiled_modules": 489
+    },
+    "runtime_comparison": {
+      "reference": "i18n Setup-matched payload f4247c68...",
+      "same_runtime_binary_count": 107,
+      "missing": [
+        "PySide6/Qt6DataVisualization.dll",
+        "PySide6/Qt6VirtualKeyboard.dll",
+        "PySide6/QtDataVisualization.pyd",
+        "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll"
+      ],
+      "changed": [],
+      "opaque_business_call_unchanged": true,
+      "limits": "Selected runtime binaries only; does not close licensing/source gaps"
+    }
+  },
+  "artifacts": [
+    {
+      "file": "2ByteASR-Setup-0.2.6-test.3.exe",
+      "kind": "installer",
+      "bytes": 1021080461,
+      "sha256": "0c00cd7d3fea23c5869ba05a8f605fd7ad34ff2ec84bccdae2dc76b4685c3a0e"
+    },
+    {
+      "file": "2ByteASR-Source-0.2.6-test.3.zip",
+      "kind": "main_editable_source_and_prebuilt_inputs",
+      "bytes": 934490242,
+      "sha256": "a1b8af33dd70c949455ec3d6a64953a4dfca77a80cf585558c7f1899d29622c3"
+    },
+    {
+      "file": "2ByteASR-ThirdParty-Materials-0.2.6-test.3.zip",
+      "kind": "partial_third_party_source_notices_build_materials",
+      "bytes": 29682646,
+      "sha256": "0a5fa1fdf0dc64457b81827849eeccaa0b3f85a07e2aeea6d55af297649e923e"
+    }
+  ],
+  "source_manifest_sha256": "7a9dbd034185cbc48d4456464a085967e9af75b801ce0b02a23ab4115091c24e",
+  "remaining_release_blockers": [
+    "Remotion/GSAP GPL combination and downstream permission",
+    "Matching third-party source/patch/build gaps, including fdk-aac-free",
+    "Commercial redistribution rights for artwork and contribution provenance",
+    "Unreviewed old refs/assets and residual development paths before public scope approval"
+  ],
+  "unverified": [
+    "physical Windows IME",
+    "all model inference",
+    "long-duration playback and human audio quality",
+    "third-party native source rebuild",
+    "new alpha/Remotion rendering comparison (runtime unchanged)"
+  ],
+  "old_setups": [
+    {
+      "path": "releases/brand-review-20260930/2ByteASR-Setup-0.2.6-test.2.exe",
+      "sha256": "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c",
+      "unchanged": true
+    },
+    {
+      "path": "releases/0.2.6-test.2/2ByteASR-Setup-0.2.6-test.2.exe",
+      "sha256": "9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6",
+      "unchanged": true
+    },
+    {
+      "path": "releases/i18n-20260930/2ByteASR-Setup-0.2.6-test.2.exe",
+      "sha256": "aeba2f72f80ba57c5eb21325da1fd99f17a9ee90bdaedb66d775a57d4508a4cf",
+      "unchanged": true
+    }
+  ],
+  "other_task_daily_exe": "support-daily-20260930; separate identity, not overwritten or declared GPL-release validated",
+  "preflight_source_archives_retained": "releases/gpl3-20260930 (not final source attachments)"
+}

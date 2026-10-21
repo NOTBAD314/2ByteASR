@@ -1,0 +1,208 @@
+{
+  "purpose": "首次公开副本的隔离边界；不是发布授权或许可证",
+  "status": "defined_independent_source_r2_scope_may_be_provided_full_runtime_artifacts_not_cleared",
+  "existing_repository_visibility_change_allowed": false,
+  "existing_refs_and_release_assets_approved": false,
+  "approved_project_license_sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+  "proposed_route": "0.2.6-test.3 为 GPL 自有代码分界；保留现有私有仓库/历史/附件。完成确切第三方缺口与可见对象审查后，另行取得公开发布授权；本轮不重建远端仓库。",
+  "denied_directory_names": [
+    ".git",
+    "releases",
+    "dist",
+    "build",
+    "tmp",
+    "reports",
+    "audits",
+    ".v2c",
+    ".venv",
+    ".venv-main",
+    ".venv-moss"
+  ],
+  "denied_prefixes": [
+    "docs/reports/archive/",
+    "docs/legal/",
+    "website/deliverables/"
+  ],
+  "unreviewed_archive_extensions": [
+    ".exe",
+    ".msi",
+    ".zip",
+    ".7z",
+    ".tar",
+    ".gz",
+    ".xz",
+    ".bz2",
+    ".whl"
+  ],
+  "reviewed_archive_sha256": [],
+  "protected_old_setup_sha256": [
+    "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c",
+    "9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6"
+  ],
+  "other_task_unreviewed_setup_sha256": [
+    "aeba2f72f80ba57c5eb21325da1fd99f17a9ee90bdaedb66d775a57d4508a4cf"
+  ],
+  "unreviewed_assets": [
+    "assets/app_icon.ico",
+    "assets/app_icon_256.png",
+    "assets/2byteasr-icon.jpg",
+    "assets/2byteasr-icon-transparent.png",
+    "assets/2byteasr-icon-source.png"
+  ],
+  "limits": [
+    "不会扫描或改变远端可见性",
+    "不能替代敏感信息、著作权和组合许可审查",
+    "第三方 Apache/MIT/GPL 原文必须保留，禁止按许可证关键字批量删除"
+  ],
+  "project_license": "GPL-3.0-only",
+  "release_blockers": [
+    "Remotion/GSAP actual combination and downstream rights",
+    "compositor GPL + fdk-aac-free incompatible standard terms",
+    "exact remaining corresponding-source/build materials in licenses/SOURCES.md",
+    "sealed full paired-source ZIP includes prebuilt dependencies; independent r2 excludes them",
+    "Friend-drawn brand icons: downstream original-file rights scope not evidenced for full Setup"
+  ],
+  "reviewed_asset_revision": {
+    "date": "2026-10-01",
+    "scope": "Only replacement image bytes and retained editable templates in test.4; does not approve old snapshots or unrelated contributions",
+    "author_statement": "No redistribution authorization for the two old image groups; authorized image-only replacement while preserving features",
+    "files": [
+      {
+        "path": "assets/cover-templates/gimp-index.json",
+        "sha256": "ccb7a3298aeee521b7884c742b33b88c4da4dbbb97df0a3002eb9784ef183a87"
+      },
+      {
+        "path": "assets/cover-templates/index.json",
+        "sha256": "4683ab90c618ac7c23854374e6ab19b53e63812fb63075d911277a6afd8c8b83"
+      },
+      {
+        "path": "assets/cover-templates/original-valley.png",
+        "sha256": "b696703d4af42c2e6bd81c64f9dee8540098ef91d6d8417a66004481a8bb09d6"
+      },
+      {
+        "path": "assets/cover-templates/original-valley.svg",
+        "sha256": "e9bfee298d089625ccea379bff8e113312fa9b70064f40510cebc9fb5e10e20e"
+      },
+      {
+        "path": "assets/cover-templates/README.md",
+        "sha256": "72fa7ae3ce0b89530924f0bcd74be449e8b2ef617fccbfaa5a2dc02689e4226b"
+      },
+      {
+        "path": "assets/cover-templates/sample-1-gimp.png",
+        "sha256": "0afbb3e9bfe6f1496a9842e70aa1b4ab47595b5c063f99e572e83608ba024af1"
+      },
+      {
+        "path": "assets/cover-templates/sample-1.png",
+        "sha256": "72a0bee19e7b2cb850358dc2871c897b5b4db049a3cfaab5299fc666bebf262a"
+      },
+      {
+        "path": "assets/cover-templates/sample-1.psd",
+        "sha256": "4f5ee542e737e6bd9374f54e808c674ff94c98706f3752c98f304864171cebfc"
+      },
+      {
+        "path": "assets/cover-templates/sample-1.xcf",
+        "sha256": "ea7401f32e14bce5dc00f0a01ad9303f38fe05d66e2b9cd5de3393800436b4d1"
+      },
+      {
+        "path": "assets/cover-templates/sample-2-gimp.png",
+        "sha256": "e50bfdae44bfc726431bafea25d0f5290f0f02873a17943955fab6711b8abf86"
+      },
+      {
+        "path": "assets/cover-templates/sample-2.png",
+        "sha256": "c3fb84da236510bb37d10a07d43d7907675299eb18e943bba2e0ae775470868f"
+      },
+      {
+        "path": "assets/cover-templates/sample-2.psd",
+        "sha256": "00e9b4117022da344c9fba1082b4e235d37e08cdabfbfdd8ce3efacf2c9c9273"
+      },
+      {
+        "path": "assets/cover-templates/sample-2.xcf",
+        "sha256": "aa28bf273a4f74c651259ce7bfcc84f198465a60202f87a87fe7ef678f939067"
+      },
+      {
+        "path": "assets/design-references/balatro/manifest.json",
+        "sha256": "bf26ed6a93b74656d6b4c46a604c0e0e641045b3f729ca2f1095c7af287e241a"
+      },
+      {
+        "path": "assets/design-references/balatro/original-material-study.svg",
+        "sha256": "53779b9b4dedd3cd22bb021d0ba373669b23cf2d4499c642e00161b7618d2b2d"
+      },
+      {
+        "path": "assets/design-references/balatro/reference-atlas.jpg",
+        "sha256": "44e747e9c0c3c3bcafe07cdea5d4edcaf262fa9f169fed0a5838a342b781ee37"
+      }
+    ]
+  },
+  "unreviewed_assets_reason": "Latest author statement supersedes purchase story: friend drew the icons and permitted commercial use; author does not object to downstream use. Friend grant for downstream original-file copying/modification/redistribution is not evidenced. Only exact brand originals remain excluded from independent source; formal icons/Setup unchanged.",
+  "source_only_candidate": {
+    "path": "releases/source-only-test4-20261001-r2/2ByteASR-Source-Only-test4-scope-r2-20261001.zip",
+    "sha256": "b785ef47032ce42be336402926082fe8cbc9fe60f67ca5630b3f8826b27de83c",
+    "not_full_setup_corresponding_source": true,
+    "status": "defined independent file scope may be provided; no publication performed",
+    "remaining": "No blanket interface embargo. Omitted 9 exact old splitter + 4 Remotion copies; missing runtime/native recipe/brand inputs prevent a full product build, do not block independent own-source publication.",
+    "file_decisions": "releases/source-only-test4-20261001-r2/2ByteASR-source-only-test4/SOURCE_FILE_DECISIONS.json"
+  },
+  "author_code_origin": "No known outsourcing/copied code per author; AI origin uncertainty recorded without asserting copying",
+  "author_rendering_preference": "Preserve current Remotion implementation; does not approve exception, AAC build, contact, purchase or contract",
+  "source_only_candidate_previous": {
+    "path": "releases/source-only-test4-20261001/2ByteASR-Source-Only-test4-review-20261001.zip",
+    "sha256": "67d1d11c8298f5910978983eddbe9a75c093732f9aa231a7faa8096da339546e",
+    "not_full_setup_corresponding_source": true,
+    "remaining": "Specific Remotion interfaces/copy of splitter build materials rights and combination scope; no blanket conclusion from binary omission",
+    "status": "Historical r1 scope assessment superseded by source_only_candidate r2; old candidate preserved"
+  },
+  "three_independent_states": {
+    "licensing_and_corresponding_source": {
+      "independent_own_source_scope": "closed_for_defined_r2_file_scope; may provide these files independently",
+      "full_setup": "not_cleared",
+      "full_paired_source_zip": "not_cleared_includes_runtime",
+      "closed": [
+        "test4 mpv integration contradiction",
+        "four author API files: no blanket import/renderer-directory embargo",
+        "20 splitter source files provided from identical explicitly GPL fixed copy",
+        "previous Rust/Cargo source-input acquisition and version corrections retained"
+      ],
+      "remaining": [
+        "Remotion/GSAP full runtime combination and downstream rights",
+        "FDK mixed build authorization or approved compatible build",
+        "REVIEW C exact external source/patch/build inputs",
+        "39ddfbb nine different old build/doc files: exact rights grant not evidenced",
+        "friend icon downstream original-file grant: specific asset scope only"
+      ],
+      "no_full_setup_source_claim": true
+    },
+    "product_validation": {
+      "inherited_passes": [
+        "four independent manifest identity tests",
+        "eight frozen viewer post-assertion checks (host component only)",
+        "image replacement",
+        "12-second actual EXE export",
+        "upgrade/uninstall preservation"
+      ],
+      "homepage_recognition_chain": {
+        "status": "NOT_EXECUTED",
+        "reason": "Independent VM desktop frozen; user confirmed; no operative desktop available",
+        "environment_blocked": true,
+        "not_product_failure": true
+      },
+      "vm_retries_this_round": 0,
+      "no_full_exe_or_independent_machine_pass_claim": true
+    },
+    "unapproved_implementation_or_external_actions": {
+      "approved_preference": "preserve current Remotion implementation",
+      "pending": [
+        "Native AAC technical route requires explicit author approval before building/adopting",
+        "GPLv3 section 7 exception remains analysis only; not requested for adoption",
+        "Existing external material/rights requests unsent; contact/purchase/contracts not authorized"
+      ],
+      "performed": [],
+      "forced_vm_shutdown": false,
+      "new_setup_built": false,
+      "new_test5": false,
+      "published": false,
+      "pushed": false,
+      "visibility_changed": false
+    }
+  },
+  "release_blockers_scope": "Full Setup and sealed full paired-source ZIP; not a blanket block on independent own-source r2"
+}

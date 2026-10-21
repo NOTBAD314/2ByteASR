@@ -1,0 +1,3 @@
+历史未采用方案，已由本次标准 GPL 决定取代。
+原草案保留于 LICENSE.proposed.pre-gpl-20260930.txt，仅供历史取证。
+现行项目授权为根 LICENSE 与 PROJECT_LICENSE.md 所述 GPL-3.0-only；不再征求旧收费条款选择。

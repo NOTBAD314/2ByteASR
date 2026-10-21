@@ -41,7 +41,7 @@
 - [x] 失败提示框详情限高滚动
 - [x] 测试（`tests/test_review_replay_and_window_bounds.py` 9 项）+ 实机检查场景 `review-window`（29 项）
 - [x] 相关既有测试逐文件跑、与基线比对（43 个文件，见 Progress）
-- [ ] 进日常：需用户同意（日常此时是其他会话的 `daily-20261015-ko-r3`）
+- [x] 进日常：用户 2026-10-15 要求与“主播优先”修正一起打包进日常并发布 0.7.2；由发布会话按 `38cb6f21` 合入（见 `docs/exec-plans/completed/2026-10-15-release-0.7.2.md`），安装版真实窗口检查 `review-window` 29/29，日常已换成 0.7.2 发布载荷
 - [ ] 文档：PROJECT_STATE / RECENT_CHANGES / TASKS / architecture；交回共享工作区
 
 ## Findings

@@ -1,0 +1,47 @@
+[
+  {
+    "path": "scripts/build_release.py",
+    "snapshot_sha256": "90f32d8c0952b4312f39ce25059a3dcc5ad42f6604cc3dc68c701ab23e968691",
+    "current_sha256": "90f32d8c0952b4312f39ce25059a3dcc5ad42f6604cc3dc68c701ab23e968691"
+  },
+  {
+    "path": "scripts/build_frozen_setup.ps1",
+    "snapshot_sha256": "90d0e264228943e86685b9cc6656f79ba05bb2591c86ea6d52bc1da07fca4199",
+    "current_sha256": "90d0e264228943e86685b9cc6656f79ba05bb2591c86ea6d52bc1da07fca4199"
+  },
+  {
+    "path": "packaging/2byteasr_main.spec",
+    "snapshot_sha256": "7f39a12d082c1eaf8f1a27db5594d122a34622229747460ad86cdf7aafcbc38d",
+    "current_sha256": "7f39a12d082c1eaf8f1a27db5594d122a34622229747460ad86cdf7aafcbc38d"
+  },
+  {
+    "path": "installer/2ByteASR-frozen.iss",
+    "snapshot_sha256": "9b28378e3422bd15f2139d84b9e9673038daecdc134ab025b21178bc30a105f0",
+    "current_sha256": "9b28378e3422bd15f2139d84b9e9673038daecdc134ab025b21178bc30a105f0"
+  },
+  {
+    "path": "requirements-main.txt",
+    "snapshot_sha256": "07d830454af4adbffea1b9cf485a48d4c92a43e1b076a69bff83b28c161b214f",
+    "current_sha256": "07d830454af4adbffea1b9cf485a48d4c92a43e1b076a69bff83b28c161b214f"
+  },
+  {
+    "path": "dependencies.lock.json",
+    "snapshot_sha256": "9ac3631931d982b78510a2295356be29a45a286df11d4ab2344bf9453384d5a7",
+    "current_sha256": "9ac3631931d982b78510a2295356be29a45a286df11d4ab2344bf9453384d5a7"
+  },
+  {
+    "path": "packaging/model_wheels.json",
+    "snapshot_sha256": "b3d1cf49f7c7b023d2c9c31189e2a7de23df8ed7cad4c672dc4cc9f3549cac27",
+    "current_sha256": "b3d1cf49f7c7b023d2c9c31189e2a7de23df8ed7cad4c672dc4cc9f3549cac27"
+  },
+  {
+    "path": "renderer/package.json",
+    "snapshot_sha256": "4a0d75b550de56700a3a8ece1e404db1ff64ccdde6728487f1e5e47386d99983",
+    "current_sha256": "4a0d75b550de56700a3a8ece1e404db1ff64ccdde6728487f1e5e47386d99983"
+  },
+  {
+    "path": "renderer/package-lock.json",
+    "snapshot_sha256": "ac9f5a041a0557f14f850df5aa8c7fbdf61b44f082bc50492c975f9067c523ed",
+    "current_sha256": "ac9f5a041a0557f14f850df5aa8c7fbdf61b44f082bc50492c975f9067c523ed"
+  }
+]

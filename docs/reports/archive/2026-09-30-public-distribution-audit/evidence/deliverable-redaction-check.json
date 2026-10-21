@@ -1,0 +1,61 @@
+{
+  "coverage": {
+    "files": 84,
+    "streams": 79,
+    "bytes": 6694060,
+    "nontext_not_content_scanned": 5
+  },
+  "hits": [
+    {
+      "path": "REPORT.md",
+      "category": "private_home",
+      "count": 1,
+      "line": 9,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    },
+    {
+      "path": "components.json",
+      "category": "email",
+      "count": 3,
+      "line": 5099,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    },
+    {
+      "path": "evidence/build-truth-recheck.json",
+      "category": "private_home",
+      "count": 1,
+      "line": 2,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    },
+    {
+      "path": "evidence/dll-probes.json",
+      "category": "private_home",
+      "count": 3,
+      "line": 3,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    },
+    {
+      "path": "evidence/payload-files.json",
+      "category": "private_home",
+      "count": 1,
+      "line": 2,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    },
+    {
+      "path": "evidence/pyav-avutil.json",
+      "category": "private_home",
+      "count": 1,
+      "line": 2,
+      "classification": "privacy_or_upstream_attribution_review",
+      "evidence": "literal omitted"
+    }
+  ],
+  "skipped": [],
+  "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+  "triage": "All home-path hits contain <user>; three email-like hits are git@github.com repository URLs, not personal addresses. No credential-pattern hits."
+}

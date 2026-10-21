@@ -1,0 +1,20 @@
+{
+  "identity": {
+    "schema_version": 1,
+    "app_version": "0.2.6-test.2",
+    "git_sha": "3623f6f39ed2e8e8de3bd6bfd3b7a455a40f0b15",
+    "git_dirty": true,
+    "build_time": "2026-09-30T07:47:05Z",
+    "build_channel": "brand-review-20260930",
+    "source_sha256": "6a45095587f6ce6f1e26a125caa6d5af31fc4c1fa873e1e988834f6953dce4b1",
+    "source_file_count": 917
+  },
+  "manifest_count": 14831,
+  "stage_mismatch": [],
+  "current_changed": [
+    "twobyteasr/home_studio_entry.py",
+    "twobyteasr/product_brand_audit.py",
+    "twobyteasr/ui.py"
+  ],
+  "current_missing": []
+}

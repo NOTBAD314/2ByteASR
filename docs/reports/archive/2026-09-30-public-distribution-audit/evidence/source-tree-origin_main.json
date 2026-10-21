@@ -1,0 +1,95 @@
+{
+  "ref": "origin/main",
+  "files": 163,
+  "bytes": 7600562,
+  "media": [
+    {
+      "path": "assets/2byteasr-icon-transparent.png",
+      "bytes": 880849
+    },
+    {
+      "path": "assets/2byteasr-icon.jpg",
+      "bytes": 41991
+    },
+    {
+      "path": "assets/screenshots/ui-progress.png",
+      "bytes": 185914
+    },
+    {
+      "path": "assets/screenshots/ui-result.png",
+      "bytes": 101160
+    },
+    {
+      "path": "assets/screenshots/ui-settings.png",
+      "bytes": 143382
+    },
+    {
+      "path": "assets/ui-chevron-down.png",
+      "bytes": 110
+    },
+    {
+      "path": "docs/assets/readme/candidate-review.gif",
+      "bytes": 245129
+    },
+    {
+      "path": "docs/assets/readme/candidate-review.png",
+      "bytes": 37724
+    },
+    {
+      "path": "docs/assets/readme/caption-effects.gif",
+      "bytes": 1400866
+    },
+    {
+      "path": "docs/assets/readme/caption-effects.png",
+      "bytes": 208894
+    },
+    {
+      "path": "docs/assets/readme/desktop-brand.png",
+      "bytes": 258350
+    },
+    {
+      "path": "docs/assets/readme/glossary.png",
+      "bytes": 96480
+    },
+    {
+      "path": "docs/assets/readme/live-clips.gif",
+      "bytes": 635352
+    },
+    {
+      "path": "docs/assets/readme/live-clips.png",
+      "bytes": 67579
+    },
+    {
+      "path": "docs/assets/readme/model-roles.png",
+      "bytes": 91225
+    },
+    {
+      "path": "docs/assets/readme/overview.png",
+      "bytes": 100920
+    },
+    {
+      "path": "docs/assets/readme/speaker-tracks.gif",
+      "bytes": 378027
+    },
+    {
+      "path": "docs/assets/readme/speaker-tracks.png",
+      "bytes": 43173
+    },
+    {
+      "path": "docs/assets/readme/studio-result.png",
+      "bytes": 136004
+    },
+    {
+      "path": "docs/assets/readme/word-split.gif",
+      "bytes": 1127045
+    },
+    {
+      "path": "docs/assets/readme/word-split.png",
+      "bytes": 78495
+    },
+    {
+      "path": "tests/fixtures/dual_host_golden.srt",
+      "bytes": 146
+    }
+  ]
+}

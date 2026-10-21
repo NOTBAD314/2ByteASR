@@ -1,0 +1,666 @@
+[
+  {
+    "path": "av/bitstream.cp310-win_amd64.pyd",
+    "imports": [
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/buffer.cp310-win_amd64.pyd",
+    "imports": [
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/device.cp310-win_amd64.pyd",
+    "imports": [
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll",
+      "avdevice-62-e71ffbe296e3d34589fb064328316bfc.dll",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/dictionary.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/error.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/format.cp310-win_amd64.pyd",
+    "imports": [
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/frame.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/index.cp310-win_amd64.pyd",
+    "imports": [
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/logging.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/opaque.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/packet.cp310-win_amd64.pyd",
+    "imports": [
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/plane.cp310-win_amd64.pyd",
+    "imports": [
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/stream.cp310-win_amd64.pyd",
+    "imports": [
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/utils.cp310-win_amd64.pyd",
+    "imports": [
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av/_core.cp310-win_amd64.pyd",
+    "imports": [
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll",
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+      "avdevice-62-e71ffbe296e3d34589fb064328316bfc.dll",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "avfilter-11-780a5681e7b21881ef585cd5ce000321.dll",
+      "swscale-9-23c45a0fb3712fe0e8e3dafd8d2fd7d1.dll",
+      "swresample-6-2f06f0ee7dafc4af6aa424f40df61d57.dll",
+      "python310.dll",
+      "KERNEL32.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "av.libs/avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+    "imports": [
+      "libdav1d-d92ea30c3d9c9934f860c34d1ba70766.dll",
+      "libmp3lame-0-7a64829d195e8823e9b581d29ebd8775.dll",
+      "libopencore-amrnb-0-39f66c13099c652115aad3e3dbebfd3a.dll",
+      "libopencore-amrwb-0-715bb0ad19b03fa41dd3753676655d28.dll",
+      "libopus-0-b7c59d64d75a04d4907fe3036e46c927.dll",
+      "libSvtAv1Enc-5eeef79489c86980df49968253b5be77.dll",
+      "libvpl-7122e3918b8fda828a5af6af73ca944b.dll",
+      "libvpx-1-c0f634e6ca42adeec806716d1a9e5c3e.dll",
+      "libwebp-e5d4f9543eae6d381f6212f006b75bdc.dll",
+      "libwebpmux-c7c66c64054d42d6a25d9c92afeb2d3f.dll",
+      "libx264-165-71900781b680e0e06a1b966b46fee000.dll",
+      "libx265-7e74dd5103fd9dad5114dffeefd474ce.dll",
+      "libiconv-2-52797ea4538a440d60943a017fb87a4f.dll",
+      "KERNEL32.dll",
+      "msvcrt.dll",
+      "ole32.dll",
+      "zlib1-df406c365e4a532adb993bd06f95ca24.dll",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+      "swresample-6-2f06f0ee7dafc4af6aa424f40df61d57.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Core.dll",
+    "imports": [
+      "api-ms-win-core-synch-l1-2-0.dll",
+      "MPR.dll",
+      "USERENV.dll",
+      "ADVAPI32.dll",
+      "AUTHZ.dll",
+      "KERNEL32.dll",
+      "NETAPI32.dll",
+      "ole32.dll",
+      "SHELL32.dll",
+      "USER32.dll",
+      "VERSION.dll",
+      "WINMM.dll",
+      "WS2_32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll",
+      "OLEAUT32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6DataVisualization.dll",
+    "imports": [
+      "Qt6OpenGL.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140_2.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Gui.dll",
+    "imports": [
+      "d3d11.dll",
+      "dxgi.dll",
+      "d3d12.dll",
+      "GDI32.dll",
+      "ole32.dll",
+      "SHELL32.dll",
+      "USER32.dll",
+      "UxTheme.dll",
+      "DWrite.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "MSVCP140_2.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Multimedia.dll",
+    "imports": [
+      "Qt6Network.dll",
+      "AVRT.dll",
+      "PROPSYS.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "USER32.dll",
+      "ole32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6MultimediaWidgets.dll",
+    "imports": [
+      "Qt6Multimedia.dll",
+      "Qt6Widgets.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Network.dll",
+    "imports": [
+      "Qt6Core.dll",
+      "ADVAPI32.dll",
+      "DNSAPI.dll",
+      "IPHLPAPI.DLL",
+      "Secur32.dll",
+      "WINHTTP.dll",
+      "WS2_32.dll",
+      "KERNEL32.dll",
+      "ole32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6OpenGL.dll",
+    "imports": [
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6OpenGLWidgets.dll",
+    "imports": [
+      "Qt6OpenGL.dll",
+      "Qt6Widgets.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Pdf.dll",
+    "imports": [
+      "GDI32.dll",
+      "USER32.dll",
+      "Qt6Gui.dll",
+      "Qt6Network.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-time-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-utility-l1-1-0.dll",
+      "api-ms-win-crt-environment-l1-1-0.dll",
+      "api-ms-win-crt-filesystem-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Qml.dll",
+    "imports": [
+      "Qt6Network.dll",
+      "SHELL32.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6QmlMeta.dll",
+    "imports": [
+      "Qt6QmlModels.dll",
+      "Qt6QmlWorkerScript.dll",
+      "Qt6Qml.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6QmlModels.dll",
+    "imports": [
+      "Qt6Qml.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6QmlWorkerScript.dll",
+    "imports": [
+      "Qt6Qml.dll",
+      "Qt6Network.dll",
+      "Qt6Core.dll",
+      "VCRUNTIME140.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Quick.dll",
+    "imports": [
+      "USER32.dll",
+      "Qt6QmlMeta.dll",
+      "Qt6QmlModels.dll",
+      "Qt6Qml.dll",
+      "Qt6Network.dll",
+      "Qt6OpenGL.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "MSVCP140_2.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Svg.dll",
+    "imports": [
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Test.dll",
+    "imports": [
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-stdio-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-convert-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6VirtualKeyboard.dll",
+    "imports": [
+      "Qt6Quick.dll",
+      "Qt6Qml.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/Qt6Widgets.dll",
+    "imports": [
+      "dwmapi.dll",
+      "UxTheme.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "KERNEL32.dll",
+      "USER32.dll",
+      "GDI32.dll",
+      "MSVCP140.dll",
+      "MSVCP140_1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-math-l1-1-0.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtCore.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Core.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtDataVisualization.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6DataVisualization.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtGui.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6Gui.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtMultimedia.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6Multimedia.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtMultimediaWidgets.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6MultimediaWidgets.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Widgets.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtNetwork.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6Network.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtOpenGL.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6OpenGL.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtOpenGLWidgets.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6OpenGLWidgets.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "Qt6Widgets.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtTest.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6Test.dll",
+      "Qt6Widgets.dll",
+      "Qt6Gui.dll",
+      "Qt6Core.dll",
+      "shiboken6.abi3.dll",
+      "python3.dll",
+      "MSVCP140.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll",
+      "api-ms-win-crt-string-l1-1-0.dll",
+      "api-ms-win-crt-heap-l1-1-0.dll",
+      "KERNEL32.dll"
+    ]
+  },
+  {
+    "path": "PySide6/QtWidgets.pyd",
+    "imports": [
+      "pyside6.abi3.dll",
+      "Qt6Widgets.dll"
+    ]
+  }
+]

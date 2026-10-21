@@ -1,0 +1,16 @@
+[
+  {
+    "path": "releases/0.2.6-test.2/2ByteASR-Setup-0.2.6-test.2.exe",
+    "bytes": 993126546,
+    "initial_sha256": "9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6",
+    "final_sha256": "9c64952be8f0540786c3919d82ac63a246ab08630f4e2dfa733366ba43c857b6",
+    "unchanged": true
+  },
+  {
+    "path": "releases/brand-review-20260930/2ByteASR-Setup-0.2.6-test.2.exe",
+    "bytes": 993146272,
+    "initial_sha256": "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c",
+    "final_sha256": "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c",
+    "unchanged": true
+  }
+]

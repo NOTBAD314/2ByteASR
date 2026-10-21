@@ -1,0 +1,15 @@
+{
+  "date": "2026-09-30",
+  "scanner_redacts_raw_values": true,
+  "archive_member_detection": true,
+  "stream_boundary_detection": true,
+  "existing_output_refused": true,
+  "outside_tmp_output_refused": true,
+  "json_files_parsed": 35,
+  "component_types_valid": true,
+  "local_markdown_links_checked": 30,
+  "archived_upstream_hashes_valid": true,
+  "original_head_unchanged": true,
+  "original_index_unchanged": true,
+  "no_business_runtime_tests": "Audit-only changes; no new Setup built."
+}

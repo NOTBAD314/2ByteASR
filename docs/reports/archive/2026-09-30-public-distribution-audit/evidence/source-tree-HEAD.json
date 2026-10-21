@@ -1,0 +1,2483 @@
+{
+  "ref": "HEAD",
+  "files": 5298,
+  "bytes": 1038480348,
+  "media": [
+    {
+      "path": "assets/2byteasr-icon-source.png",
+      "bytes": 1002008
+    },
+    {
+      "path": "assets/2byteasr-icon-transparent.png",
+      "bytes": 880849
+    },
+    {
+      "path": "assets/2byteasr-icon.jpg",
+      "bytes": 41991
+    },
+    {
+      "path": "assets/app_icon_256.png",
+      "bytes": 110808
+    },
+    {
+      "path": "assets/check-dark.png",
+      "bytes": 150
+    },
+    {
+      "path": "assets/cover-templates/sample-1-gimp.png",
+      "bytes": 1414431
+    },
+    {
+      "path": "assets/cover-templates/sample-1.png",
+      "bytes": 171883
+    },
+    {
+      "path": "assets/cover-templates/sample-1.psd",
+      "bytes": 10641248
+    },
+    {
+      "path": "assets/cover-templates/sample-1.xcf",
+      "bytes": 4742694
+    },
+    {
+      "path": "assets/cover-templates/sample-2-gimp.png",
+      "bytes": 812273
+    },
+    {
+      "path": "assets/cover-templates/sample-2.png",
+      "bytes": 117994
+    },
+    {
+      "path": "assets/cover-templates/sample-2.psd",
+      "bytes": 8618739
+    },
+    {
+      "path": "assets/cover-templates/sample-2.xcf",
+      "bytes": 4131365
+    },
+    {
+      "path": "assets/design-references/balatro/reference-atlas.jpg",
+      "bytes": 179204
+    },
+    {
+      "path": "assets/diagnostics/speech_en.wav",
+      "bytes": 191238
+    },
+    {
+      "path": "assets/dot-dark.png",
+      "bytes": 120
+    },
+    {
+      "path": "assets/model_logos/firered.png",
+      "bytes": 6149
+    },
+    {
+      "path": "assets/model_logos/groq.png",
+      "bytes": 4163
+    },
+    {
+      "path": "assets/model_logos/meta.png",
+      "bytes": 55481
+    },
+    {
+      "path": "assets/model_logos/modelscope.png",
+      "bytes": 1516
+    },
+    {
+      "path": "assets/model_logos/nvidia.png",
+      "bytes": 3568
+    },
+    {
+      "path": "assets/model_logos/openai.png",
+      "bytes": 4081
+    },
+    {
+      "path": "assets/model_logos/openmoss.png",
+      "bytes": 18228
+    },
+    {
+      "path": "assets/model_logos/qwen.png",
+      "bytes": 24483
+    },
+    {
+      "path": "assets/model_logos/zai.png",
+      "bytes": 2506
+    },
+    {
+      "path": "assets/screenshots/ui-progress.png",
+      "bytes": 185914
+    },
+    {
+      "path": "assets/screenshots/ui-result.png",
+      "bytes": 101160
+    },
+    {
+      "path": "assets/screenshots/ui-settings.png",
+      "bytes": 143382
+    },
+    {
+      "path": "assets/theme-references/balatro-crt-mult.png",
+      "bytes": 2011127
+    },
+    {
+      "path": "assets/ui-check.png",
+      "bytes": 244
+    },
+    {
+      "path": "assets/ui-chevron-down.png",
+      "bytes": 110
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/html-before-300.png",
+      "bytes": 44075
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/html-frame-300.png",
+      "bytes": 1538957
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/new-15cjk.png",
+      "bytes": 139593
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/old-15cjk.png",
+      "bytes": 141347
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-html/reopened.ass",
+      "bytes": 5956
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native-missing-font-window.png",
+      "bytes": 467624
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native-reopened-video.png",
+      "bytes": 620319
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-native/reopened.ass",
+      "bytes": 6021
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original-reopened-window.png",
+      "bytes": 441422
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/release-original/reopened.ass",
+      "bytes": 5956
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/style-before/08-export.ass",
+      "bytes": 5031
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/units-ass.png",
+      "bytes": 26328
+    },
+    {
+      "path": "docs/reports/archive/2026-09-11-preset-export/evidence/units-css.png",
+      "bytes": 63485
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/ai-video-frozen.png",
+      "bytes": 306149
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/before-html-frame-272.png",
+      "bytes": 1592744
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/before-html-frame-3452.png",
+      "bytes": 1194888
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/before-html-frame-393.png",
+      "bytes": 1608571
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/before-html-frame-60.png",
+      "bytes": 1557223
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/completion-frozen.png",
+      "bytes": 461809
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/completion-narrow-200.png",
+      "bytes": 779967
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/completion-source.png",
+      "bytes": 372891
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/css-after.png",
+      "bytes": 485502
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/css-before.png",
+      "bytes": 507418
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/entry-after-1517.png",
+      "bytes": 1246881
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/entry-before-1517.png",
+      "bytes": 1272281
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/gsap-after.png",
+      "bytes": 425865
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/gsap-before.png",
+      "bytes": 400918
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/html-frame-272.png",
+      "bytes": 1585178
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/html-frame-3452.png",
+      "bytes": 1195483
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/html-frame-393.png",
+      "bytes": 1608513
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/html-frame-60.png",
+      "bytes": 1558878
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/playhead-timing.png",
+      "bytes": 71041
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/ai-video-frozen.png",
+      "bytes": 310767
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/before-html-frame-272.png",
+      "bytes": 1592744
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/before-html-frame-3452.png",
+      "bytes": 1194888
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/before-html-frame-393.png",
+      "bytes": 1608571
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/before-html-frame-60.png",
+      "bytes": 1557223
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/completion-frozen.png",
+      "bytes": 461891
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/html-frame-272.png",
+      "bytes": 1591574
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/html-frame-3452.png",
+      "bytes": 1195839
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/html-frame-393.png",
+      "bytes": 1589340
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-cli-playhead-html/r5-intermediate/html-frame-60.png",
+      "bytes": 1527076
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-html-0-heavy-deselected.png",
+      "bytes": 32520
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-html-0-heavy-resized-native.png",
+      "bytes": 54837
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-html-0-heavy-wide-native.png",
+      "bytes": 89881
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-native-0-heavy-deselected.png",
+      "bytes": 27502
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-native-0-heavy-resized-native.png",
+      "bytes": 46030
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-native-0-heavy-wide-native.png",
+      "bytes": 78062
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-static-0-heavy-deselected.png",
+      "bytes": 31750
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-static-0-heavy-resized-native.png",
+      "bytes": 59561
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/125-static-0-heavy-wide-native.png",
+      "bytes": 98918
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-html-0-heavy-deselected.png",
+      "bytes": 43523
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-html-0-heavy-resized-native.png",
+      "bytes": 69295
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-html-0-heavy-wide-native.png",
+      "bytes": 138178
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-native-0-heavy-deselected.png",
+      "bytes": 36811
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-native-0-heavy-resized-native.png",
+      "bytes": 60669
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-native-0-heavy-wide-native.png",
+      "bytes": 100617
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-static-0-heavy-deselected.png",
+      "bytes": 40510
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-static-0-heavy-resized-native.png",
+      "bytes": 75618
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/150-static-0-heavy-wide-native.png",
+      "bytes": 124034
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-html-0-heavy-deselected.png",
+      "bytes": 51703
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-html-0-heavy-resized-native.png",
+      "bytes": 87561
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-html-0-heavy-wide-native.png",
+      "bytes": 178927
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-native-0-heavy-deselected.png",
+      "bytes": 42136
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-native-0-heavy-resized-native.png",
+      "bytes": 71761
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-native-0-heavy-wide-native.png",
+      "bytes": 123636
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-static-0-heavy-deselected.png",
+      "bytes": 46086
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-static-0-heavy-resized-native.png",
+      "bytes": 92246
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/175-static-0-heavy-wide-native.png",
+      "bytes": 152829
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-html-0-heavy-deselected.png",
+      "bytes": 61845
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-html-0-heavy-resized-native.png",
+      "bytes": 108538
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-html-0-heavy-wide-native.png",
+      "bytes": 238100
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-native-0-heavy-deselected.png",
+      "bytes": 49455
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-native-0-heavy-resized-native.png",
+      "bytes": 86250
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-native-0-heavy-wide-native.png",
+      "bytes": 163011
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-static-0-heavy-deselected.png",
+      "bytes": 56670
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-static-0-heavy-resized-native.png",
+      "bytes": 111130
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-package/200-static-0-heavy-wide-native.png",
+      "bytes": 195686
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-html-0-heavy-deselected.png",
+      "bytes": 32520
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-html-0-heavy-resized-native.png",
+      "bytes": 54833
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-html-0-heavy-wide-native.png",
+      "bytes": 89877
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-native-0-heavy-deselected.png",
+      "bytes": 27502
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-native-0-heavy-resized-native.png",
+      "bytes": 46030
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-native-0-heavy-wide-native.png",
+      "bytes": 78062
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-static-0-heavy-deselected.png",
+      "bytes": 31750
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-static-0-heavy-resized-native.png",
+      "bytes": 59657
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/125-static-0-heavy-wide-native.png",
+      "bytes": 98918
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-html-0-heavy-deselected.png",
+      "bytes": 43523
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-html-0-heavy-resized-native.png",
+      "bytes": 69227
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-html-0-heavy-wide-native.png",
+      "bytes": 138194
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-native-0-heavy-deselected.png",
+      "bytes": 36811
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-native-0-heavy-resized-native.png",
+      "bytes": 60669
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-native-0-heavy-wide-native.png",
+      "bytes": 100617
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-static-0-heavy-deselected.png",
+      "bytes": 40510
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-static-0-heavy-resized-native.png",
+      "bytes": 75618
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/150-static-0-heavy-wide-native.png",
+      "bytes": 124034
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-html-0-heavy-deselected.png",
+      "bytes": 51703
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-html-0-heavy-resized-native.png",
+      "bytes": 87572
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-html-0-heavy-wide-native.png",
+      "bytes": 178934
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-native-0-heavy-deselected.png",
+      "bytes": 42136
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-native-0-heavy-resized-native.png",
+      "bytes": 71761
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-native-0-heavy-wide-native.png",
+      "bytes": 123636
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-static-0-heavy-deselected.png",
+      "bytes": 46086
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-static-0-heavy-resized-native.png",
+      "bytes": 92246
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/175-static-0-heavy-wide-native.png",
+      "bytes": 152829
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-html-0-heavy-deselected.png",
+      "bytes": 61839
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-html-0-heavy-resized-native.png",
+      "bytes": 108537
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-html-0-heavy-wide-native.png",
+      "bytes": 238127
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-native-0-heavy-deselected.png",
+      "bytes": 49455
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-native-0-heavy-resized-native.png",
+      "bytes": 86250
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-native-0-heavy-wide-native.png",
+      "bytes": 163011
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-static-0-heavy-deselected.png",
+      "bytes": 56670
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-static-0-heavy-resized-native.png",
+      "bytes": 111130
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-source-matrix2/200-static-0-heavy-wide-native.png",
+      "bytes": 195686
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-special-package/html-0-heavy-wide-native.png",
+      "bytes": 181672
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/geometry-special-source/html-0-heavy-wide-native.png",
+      "bytes": 181672
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/1-failed-qt.png",
+      "bytes": 278277
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/2-failed-qt.png",
+      "bytes": 285834
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-motion-selection/evidence/normal-ai/3-failed-qt.png",
+      "bytes": 285213
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-medium-actions.png",
+      "bytes": 293091
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-medium.png",
+      "bytes": 293091
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-name-tooltip.png",
+      "bytes": 373416
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-narrow-actions.png",
+      "bytes": 270322
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-narrow.png",
+      "bytes": 401897
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-wide-actions.png",
+      "bytes": 373240
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-125/completion-wide.png",
+      "bytes": 373240
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-medium-actions.png",
+      "bytes": 383381
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-medium.png",
+      "bytes": 383381
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-name-tooltip.png",
+      "bytes": 482734
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-narrow-actions.png",
+      "bytes": 346160
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-narrow.png",
+      "bytes": 521727
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-wide-actions.png",
+      "bytes": 482483
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-150/completion-wide.png",
+      "bytes": 482483
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-medium-actions.png",
+      "bytes": 572283
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-medium.png",
+      "bytes": 572283
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-name-tooltip.png",
+      "bytes": 722731
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-narrow-actions.png",
+      "bytes": 508534
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-narrow.png",
+      "bytes": 775495
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-wide-actions.png",
+      "bytes": 722235
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/frozen-completion-200/completion-wide.png",
+      "bytes": 722235
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-detail.png",
+      "bytes": 18337
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-entrance.png",
+      "bytes": 69661
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-exit.png",
+      "bytes": 44075
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-game.png",
+      "bytes": 517345
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/A-hero.png",
+      "bytes": 69280
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-detail.png",
+      "bytes": 18319
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-entrance.png",
+      "bytes": 69616
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-exit.png",
+      "bytes": 44075
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-game.png",
+      "bytes": 518102
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/B-hero.png",
+      "bytes": 69112
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-detail.png",
+      "bytes": 19559
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-entrance.png",
+      "bytes": 69533
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-exit.png",
+      "bytes": 44075
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-game.png",
+      "bytes": 519792
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/normal-ai-final/C-hero.png",
+      "bytes": 70666
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-1000-html-detailed.png",
+      "bytes": 945784
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-html-1.png",
+      "bytes": 2423983
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-native-1.png",
+      "bytes": 898855
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-actual-static-1.png",
+      "bytes": 483072
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/package-new-ai-32.png",
+      "bytes": 902927
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-actual-html-1.png",
+      "bytes": 2423983
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-actual-native-1.png",
+      "bytes": 975442
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/playback/source-static1-after.png",
+      "bytes": 1293717
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-medium-actions.png",
+      "bytes": 292911
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-medium.png",
+      "bytes": 292911
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-name-tooltip.png",
+      "bytes": 373469
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-narrow-actions.png",
+      "bytes": 270468
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-narrow.png",
+      "bytes": 402022
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-wide-actions.png",
+      "bytes": 373302
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-125/completion-wide.png",
+      "bytes": 373302
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-medium-actions.png",
+      "bytes": 383063
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-medium.png",
+      "bytes": 383063
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-name-tooltip.png",
+      "bytes": 482686
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-narrow-actions.png",
+      "bytes": 346197
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-narrow.png",
+      "bytes": 521751
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-wide-actions.png",
+      "bytes": 482433
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-150/completion-wide.png",
+      "bytes": 482433
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-medium-actions.png",
+      "bytes": 572303
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-medium.png",
+      "bytes": 572303
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-name-tooltip.png",
+      "bytes": 722879
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-narrow-actions.png",
+      "bytes": 508792
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-narrow.png",
+      "bytes": 775750
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-wide-actions.png",
+      "bytes": 722154
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/source-completion-200/completion-wide.png",
+      "bytes": 722154
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-name-playhead-receipt/evidence/user-completion-reference.png",
+      "bytes": 788614
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-html-before-r2/html-boundary-contact.jpg",
+      "bytes": 137618
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-three-r1/html-boundary-contact.jpg",
+      "bytes": 145420
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-three-r1/native-boundary-contact.jpg",
+      "bytes": 146046
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/boundary/boundary-three-r1/static-boundary-contact.jpg",
+      "bytes": 150460
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/analysis-calibrated/html-boundary-contact.jpg",
+      "bytes": 143893
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/analysis-calibrated/native-boundary-contact.jpg",
+      "bytes": 148617
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/analysis-calibrated/static-boundary-contact.jpg",
+      "bytes": 149064
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/html-scrub-release.png",
+      "bytes": 71519
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/html-seek1000.png",
+      "bytes": 66971
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/native-scrub-release.png",
+      "bytes": 66524
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/native-seek1000.png",
+      "bytes": 66492
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/static-scrub-release.png",
+      "bytes": 72660
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final24/static-seek1000.png",
+      "bytes": 72328
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/analysis-calibrated/html-boundary-contact.jpg",
+      "bytes": 135854
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/analysis-calibrated/native-boundary-contact.jpg",
+      "bytes": 138346
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/analysis-calibrated/static-boundary-contact.jpg",
+      "bytes": 139988
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/html-scrub-release.png",
+      "bytes": 72165
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/html-seek1000.png",
+      "bytes": 47864
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/native-scrub-release.png",
+      "bytes": 67353
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/native-seek1000.png",
+      "bytes": 47591
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/static-scrub-release.png",
+      "bytes": 73361
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final30/static-seek1000.png",
+      "bytes": 48750
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/analysis-calibrated/html-boundary-contact.jpg",
+      "bytes": 146680
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/analysis-calibrated/native-boundary-contact.jpg",
+      "bytes": 153875
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/analysis-calibrated/static-boundary-contact.jpg",
+      "bytes": 151115
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/html-scrub-release.png",
+      "bytes": 73009
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/html-seek1000.png",
+      "bytes": 69194
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/native-scrub-release.png",
+      "bytes": 69163
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/native-seek1000.png",
+      "bytes": 69216
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/static-scrub-release.png",
+      "bytes": 74303
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final5994-overlap/static-seek1000.png",
+      "bytes": 74320
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/analysis-calibrated/html-boundary-contact.jpg",
+      "bytes": 142825
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/analysis-calibrated/native-boundary-contact.jpg",
+      "bytes": 146732
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/analysis-calibrated/static-boundary-contact.jpg",
+      "bytes": 147897
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/html-scrub-release.png",
+      "bytes": 73009
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/html-seek1000.png",
+      "bytes": 48950
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/native-scrub-release.png",
+      "bytes": 69163
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/native-seek1000.png",
+      "bytes": 49207
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/static-scrub-release.png",
+      "bytes": 74303
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-final60-gap1/static-seek1000.png",
+      "bytes": 49736
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-gap1-exports/html/contact.jpg",
+      "bytes": 131162
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-gap1-exports/native/contact.jpg",
+      "bytes": 132567
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/boundary-gap1-exports/static/contact.jpg",
+      "bytes": 135065
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/full-decode-source-final/html-frame-272.png",
+      "bytes": 1585178
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/full-decode-source-final/native-frame-272.png",
+      "bytes": 1539267
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/full-decode-source-final/static-frame-272.png",
+      "bytes": 1549150
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/highlight-layout-r2/panel-340.png",
+      "bytes": 38247
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/highlight-layout-r2/panel-640.png",
+      "bytes": 40669
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/native-ghost-probe/native-playing-mpv.png",
+      "bytes": 70603
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/native-ghost-probe/native-playing-qt.png",
+      "bytes": 202190
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/native24-reference-diagnostic.png",
+      "bytes": 72492
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-p62/native-video.png",
+      "bytes": 1123916
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-p62/studio-qt.png",
+      "bytes": 376373
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-performance-detail-r2/active-caption-native.png",
+      "bytes": 810786
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/local-final/source-final-performance/active-caption-native.png",
+      "bytes": 810786
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/boundary-gap1-packed-r1/static-boundary-contact.jpg",
+      "bytes": 145843
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/glyph/contact.png",
+      "bytes": 121241
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-30-r1/html-boundary-contact.jpg",
+      "bytes": 141872
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-5994-r1/html-boundary-contact.jpg",
+      "bytes": 143719
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/html-packed-gap100-r1/html-boundary-contact.jpg",
+      "bytes": 127667
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-24-gap0/html-boundary-contact.jpg",
+      "bytes": 143981
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-24-gap0/native-boundary-contact.jpg",
+      "bytes": 144423
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-24-gap0/static-boundary-contact.jpg",
+      "bytes": 148689
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-30-gap0/html-boundary-contact.jpg",
+      "bytes": 143522
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-30-gap0/native-boundary-contact.jpg",
+      "bytes": 144239
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-30-gap0/static-boundary-contact.jpg",
+      "bytes": 148193
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-5994-gap0/html-boundary-contact.jpg",
+      "bytes": 145296
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-5994-gap0/native-boundary-contact.jpg",
+      "bytes": 145857
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-5994-gap0/static-boundary-contact.jpg",
+      "bytes": 150554
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap0/html-boundary-contact.jpg",
+      "bytes": 145337
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap0/native-boundary-contact.jpg",
+      "bytes": 146069
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap0/static-boundary-contact.jpg",
+      "bytes": 150460
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap1/html-boundary-contact.jpg",
+      "bytes": 142843
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap1/native-boundary-contact.jpg",
+      "bytes": 143370
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap1/static-boundary-contact.jpg",
+      "bytes": 147621
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap100/html-boundary-contact.jpg",
+      "bytes": 126850
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap100/native-boundary-contact.jpg",
+      "bytes": 129447
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/refinements/matrix-final1-60-gap100/static-boundary-contact.jpg",
+      "bytes": 132739
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-advanced-r2/html-boundary-contact.jpg",
+      "bytes": 147604
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-advanced-r2/static-boundary-contact.jpg",
+      "bytes": 148490
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-native-r2/native-boundary-contact.jpg",
+      "bytes": 145734
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-r1/html-boundary-contact.jpg",
+      "bytes": 146743
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-r1/native-boundary-contact.jpg",
+      "bytes": 145734
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-1000-r1/static-boundary-contact.jpg",
+      "bytes": 151762
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-20-dual5994/html-boundary-contact.jpg",
+      "bytes": 146610
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-20-dual5994/native-boundary-contact.jpg",
+      "bytes": 145651
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-20-dual5994/static-boundary-contact.jpg",
+      "bytes": 152004
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r1/html-boundary-contact.jpg",
+      "bytes": 147636
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r1/static-boundary-contact.jpg",
+      "bytes": 148490
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r2/html-boundary-contact.jpg",
+      "bytes": 147557
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r2/static-boundary-contact.jpg",
+      "bytes": 148490
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r3/html-boundary-contact.jpg",
+      "bytes": 147544
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor1000-r3/static-boundary-contact.jpg",
+      "bytes": 148490
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor20-r1/html-boundary-contact.jpg",
+      "bytes": 147666
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/boundary-actor20-r1/static-boundary-contact.jpg",
+      "bytes": 148490
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/exports/html/contact.jpg",
+      "bytes": 133865
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/exports/native/contact.jpg",
+      "bytes": 135453
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/exports/static/contact.jpg",
+      "bytes": 138223
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/html-0-heavy-wide-native.png",
+      "bytes": 157375
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/html-1-heavy-wide-native.png",
+      "bytes": 158598
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/native-0-heavy-wide-native.png",
+      "bytes": 137839
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/native-1-heavy-wide-native.png",
+      "bytes": 146474
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/static-0-heavy-wide-native.png",
+      "bytes": 177191
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-125-r2/static-1-heavy-wide-native.png",
+      "bytes": 195737
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/html-0-heavy-wide-native.png",
+      "bytes": 265913
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/html-1-heavy-wide-native.png",
+      "bytes": 259205
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/native-0-heavy-wide-native.png",
+      "bytes": 175638
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/native-1-heavy-wide-native.png",
+      "bytes": 183102
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/static-0-heavy-wide-native.png",
+      "bytes": 222976
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-150-r1/static-1-heavy-wide-native.png",
+      "bytes": 241263
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/html-0-heavy-wide-native.png",
+      "bytes": 344370
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/html-1-heavy-wide-native.png",
+      "bytes": 336736
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/native-0-heavy-wide-native.png",
+      "bytes": 214540
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/native-1-heavy-wide-native.png",
+      "bytes": 226979
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/static-0-heavy-wide-native.png",
+      "bytes": 270489
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-175-r1/static-1-heavy-wide-native.png",
+      "bytes": 296562
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/html-0-heavy-wide-native.png",
+      "bytes": 442713
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/html-1-heavy-wide-native.png",
+      "bytes": 437065
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/native-0-heavy-wide-native.png",
+      "bytes": 269698
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/native-1-heavy-wide-native.png",
+      "bytes": 275834
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/static-0-heavy-wide-native.png",
+      "bytes": 322293
+    },
+    {
+      "path": "docs/reports/archive/2026-09-12-storage-boundary-cli/evidence/source-acceptance/long-layout-200-r1/static-1-heavy-wide-native.png",
+      "bytes": 355542
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-01-A-review.png",
+      "bytes": 158301
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-01-B-review.png",
+      "bytes": 226305
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-01-C-review.png",
+      "bytes": 106429
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-02-A-review.png",
+      "bytes": 149249
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-02-C-review.png",
+      "bytes": 148670
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-02-resume-A-review.png",
+      "bytes": 149249
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-02-resume-B-review.png",
+      "bytes": 158771
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-02-resume-C-review.png",
+      "bytes": 148670
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-03-A-review.png",
+      "bytes": 179222
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/deepseek-03-B-review.png",
+      "bytes": 329936
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-applied-native.png",
+      "bytes": 553090
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-01-A-review.png",
+      "bytes": 172514
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-01-B-review.png",
+      "bytes": 402035
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-01-C-review.png",
+      "bytes": 143036
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-02-A-review.png",
+      "bytes": 183059
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-02-B-review.png",
+      "bytes": 394268
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-exe-02-C-review.png",
+      "bytes": 175000
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-lengths.png",
+      "bytes": 144838
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-reopened-native.png",
+      "bytes": 572889
+    },
+    {
+      "path": "docs/reports/archive/2026-09-16-ai-design-quality/images/final-worker-export.png",
+      "bytes": 912561
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-003.png",
+      "bytes": 261086
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-008.png",
+      "bytes": 302533
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-014.png",
+      "bytes": 207953
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-048.png",
+      "bytes": 227378
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-110.png",
+      "bytes": 269536
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/live-119.png",
+      "bytes": 171741
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-003.png",
+      "bytes": 140169
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-008.png",
+      "bytes": 175426
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-014.png",
+      "bytes": 127889
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-048.png",
+      "bytes": 142092
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-110.png",
+      "bytes": 154186
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/mov-119.png",
+      "bytes": 113671
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-0.png",
+      "bytes": 155935
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-1.png",
+      "bytes": 172372
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-2.png",
+      "bytes": 172372
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-3.png",
+      "bytes": 172372
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-4.png",
+      "bytes": 172372
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-after-5.png",
+      "bytes": 172372
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-before-0.png",
+      "bytes": 155935
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/shadow-before-5.png",
+      "bytes": 147902
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/studio-codex-manual-gate.png",
+      "bytes": 237130
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/studio-high-ready-after-design.png",
+      "bytes": 238227
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/user-balatro.png",
+      "bytes": 2381667
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/user-home.png",
+      "bytes": 145618
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/user-studio.png",
+      "bytes": 118894
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/web-native-paused.png",
+      "bytes": 442111
+    },
+    {
+      "path": "docs/reports/archive/assets/2026-09-studio-live-timing-providers/web-with-4by3-native.png",
+      "bytes": 506848
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/detail-1to1.png",
+      "bytes": 209929
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/entrance-game.png",
+      "bytes": 1713638
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/entrance.png",
+      "bytes": 329920
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/exit-game.png",
+      "bytes": 1716303
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/exit.png",
+      "bytes": 337776
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/hero-game.png",
+      "bytes": 1716563
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/hero.png",
+      "bytes": 339539
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/keyframes-1to1.png",
+      "bytes": 907504
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/positive-comparison.png",
+      "bytes": 3428688
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/preview.mp4",
+      "bytes": 465467
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/studio-native.png",
+      "bytes": 503966
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/A/studio-preview.mp4",
+      "bytes": 1248298
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/detail-1to1.png",
+      "bytes": 135765
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/entrance-game.png",
+      "bytes": 1746974
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/entrance.png",
+      "bytes": 234366
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/exit-game.png",
+      "bytes": 1699890
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/exit.png",
+      "bytes": 252866
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/hero-game.png",
+      "bytes": 1637662
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/hero.png",
+      "bytes": 248690
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/keyframes-1to1.png",
+      "bytes": 855255
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/positive-comparison.png",
+      "bytes": 3348729
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/preview.mp4",
+      "bytes": 503405
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/studio-native.png",
+      "bytes": 477664
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/B/studio-preview.mp4",
+      "bytes": 1282203
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/detail-1to1.png",
+      "bytes": 254292
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/entrance-game.png",
+      "bytes": 1832531
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/entrance.png",
+      "bytes": 496416
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/exit-game.png",
+      "bytes": 1820618
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/exit.png",
+      "bytes": 485882
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/hero-game.png",
+      "bytes": 1813460
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/hero.png",
+      "bytes": 413567
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/keyframes-1to1.png",
+      "bytes": 1233479
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/positive-comparison.png",
+      "bytes": 3525335
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/preview.mp4",
+      "bytes": 799778
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/studio-native.png",
+      "bytes": 522262
+    },
+    {
+      "path": "examples/web-themes/balatro-20260911/C/studio-preview.mp4",
+      "bytes": 1252523
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/detail-1to1.png",
+      "bytes": 270388
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/encoded-frames.png",
+      "bytes": 862586
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/entrance-game.png",
+      "bytes": 1638313
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/entrance.png",
+      "bytes": 259854
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/exit-game.png",
+      "bytes": 1647742
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/exit.png",
+      "bytes": 258560
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hero-dark.png",
+      "bytes": 201896
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hero-game.png",
+      "bytes": 1708485
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hero-light.png",
+      "bytes": 201343
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hero.png",
+      "bytes": 369093
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hold-later-game.png",
+      "bytes": 1711079
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/hold-later.png",
+      "bytes": 373100
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/preview.mp4",
+      "bytes": 647764
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/review-sheet.png",
+      "bytes": 890609
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-frozen.mp4",
+      "bytes": 1315772
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-frozen.png",
+      "bytes": 497176
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-source.mp4",
+      "bytes": 1332096
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/studio-source.png",
+      "bytes": 497197
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/surface-game.png",
+      "bytes": 1720122
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/A/surface.png",
+      "bytes": 389368
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/detail-1to1.png",
+      "bytes": 219996
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/encoded-frames.png",
+      "bytes": 843934
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/entrance-game.png",
+      "bytes": 1687900
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/entrance.png",
+      "bytes": 208177
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/exit-game.png",
+      "bytes": 1653649
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/exit.png",
+      "bytes": 268966
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hero-dark.png",
+      "bytes": 134857
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hero-game.png",
+      "bytes": 1657012
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hero-light.png",
+      "bytes": 138717
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hero.png",
+      "bytes": 275749
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hold-later-game.png",
+      "bytes": 1664733
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/hold-later.png",
+      "bytes": 285372
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/preview.mp4",
+      "bytes": 516300
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/review-sheet.png",
+      "bytes": 788553
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-frozen.mp4",
+      "bytes": 1311171
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-frozen.png",
+      "bytes": 486651
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-source.mp4",
+      "bytes": 1329469
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/studio-source.png",
+      "bytes": 486774
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/surface-game.png",
+      "bytes": 1647418
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/B/surface.png",
+      "bytes": 278873
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/detail-1to1.png",
+      "bytes": 314731
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/encoded-frames.png",
+      "bytes": 668234
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/entrance-game.png",
+      "bytes": 1753188
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/entrance.png",
+      "bytes": 509267
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/exit-game.png",
+      "bytes": 1694656
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/exit.png",
+      "bytes": 425588
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hero-dark.png",
+      "bytes": 280654
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hero-game.png",
+      "bytes": 1737253
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hero-light.png",
+      "bytes": 283938
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hero.png",
+      "bytes": 507690
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hold-later-game.png",
+      "bytes": 1737341
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/hold-later.png",
+      "bytes": 508148
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/preview.mp4",
+      "bytes": 554324
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/review-sheet.png",
+      "bytes": 815606
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-frozen.mp4",
+      "bytes": 1246889
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-frozen.png",
+      "bytes": 507273
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-source.mp4",
+      "bytes": 1226572
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/studio-source.png",
+      "bytes": 507288
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/surface-game.png",
+      "bytes": 1714251
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/C/surface.png",
+      "bytes": 483133
+    },
+    {
+      "path": "examples/web-themes/balatro-material-20260911/overview.png",
+      "bytes": 870597
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/1500-motion-sheet.png",
+      "bytes": 868307
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/3000-motion-sheet.png",
+      "bytes": 868298
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/6000-motion-sheet.png",
+      "bytes": 868218
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/detail-1to1.png",
+      "bytes": 233213
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-entry10.png",
+      "bytes": 1644021
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-entry30.png",
+      "bytes": 1709080
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-entry60.png",
+      "bytes": 1682746
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-exit.png",
+      "bytes": 1635068
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-hero.png",
+      "bytes": 1682457
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/empty-motion-sheet.png",
+      "bytes": 769277
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-15.png",
+      "bytes": 267973
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-3.png",
+      "bytes": 208726
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-45.png",
+      "bytes": 260550
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-6.png",
+      "bytes": 290103
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-87.png",
+      "bytes": 197165
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-frame-89.png",
+      "bytes": 193199
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/encoded-motion-sheet.png",
+      "bytes": 889356
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/entrance-game.png",
+      "bytes": 1723664
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/entrance.png",
+      "bytes": 468075
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/exit-game.png",
+      "bytes": 1644091
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/exit.png",
+      "bytes": 301956
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hero-dark.png",
+      "bytes": 194337
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hero-game.png",
+      "bytes": 1676549
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hero-light.png",
+      "bytes": 197473
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hero.png",
+      "bytes": 379981
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hold-later-game.png",
+      "bytes": 1675750
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/hold-later.png",
+      "bytes": 379804
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/long-text.png",
+      "bytes": 1693678
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/preview.mp4",
+      "bytes": 542869
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/review-sheet.png",
+      "bytes": 882746
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-frozen.mp4",
+      "bytes": 1291371
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-frozen.png",
+      "bytes": 501718
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-source.mp4",
+      "bytes": 1271911
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/studio-source.png",
+      "bytes": 501720
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/surface-game.png",
+      "bytes": 1682741
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/A/surface.png",
+      "bytes": 392741
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/1500-motion-sheet.png",
+      "bytes": 753074
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/3000-motion-sheet.png",
+      "bytes": 753039
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/6000-motion-sheet.png",
+      "bytes": 752926
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/detail-1to1.png",
+      "bytes": 173000
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-entry10.png",
+      "bytes": 1620157
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-entry30.png",
+      "bytes": 1609520
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-entry60.png",
+      "bytes": 1599135
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-exit.png",
+      "bytes": 1602420
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-hero.png",
+      "bytes": 1604645
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/empty-motion-sheet.png",
+      "bytes": 655690
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-15.png",
+      "bytes": 165798
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-3.png",
+      "bytes": 182147
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-45.png",
+      "bytes": 169267
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-6.png",
+      "bytes": 177786
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-87.png",
+      "bytes": 196792
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-frame-89.png",
+      "bytes": 184940
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/encoded-motion-sheet.png",
+      "bytes": 782131
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/entrance-game.png",
+      "bytes": 1609520
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/entrance.png",
+      "bytes": 270964
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/exit-game.png",
+      "bytes": 1607117
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/exit.png",
+      "bytes": 266115
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hero-dark.png",
+      "bytes": 125296
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hero-game.png",
+      "bytes": 1605911
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hero-light.png",
+      "bytes": 129146
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hero.png",
+      "bytes": 238626
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hold-later-game.png",
+      "bytes": 1604946
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/hold-later.png",
+      "bytes": 236102
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/long-text.png",
+      "bytes": 1621620
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/preview.mp4",
+      "bytes": 461788
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/review-sheet.png",
+      "bytes": 669846
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-frozen.mp4",
+      "bytes": 1282449
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-frozen.png",
+      "bytes": 471786
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-source.mp4",
+      "bytes": 1275662
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/studio-source.png",
+      "bytes": 471789
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/surface-game.png",
+      "bytes": 1604360
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/B/surface.png",
+      "bytes": 242155
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/1500-motion-sheet.png",
+      "bytes": 727403
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/3000-motion-sheet.png",
+      "bytes": 727431
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/6000-motion-sheet.png",
+      "bytes": 727297
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/detail-1to1.png",
+      "bytes": 290121
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-entry10.png",
+      "bytes": 1527493
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-entry30.png",
+      "bytes": 1631433
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-entry60.png",
+      "bytes": 1711476
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-exit.png",
+      "bytes": 1636564
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-hero.png",
+      "bytes": 1709509
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/empty-motion-sheet.png",
+      "bytes": 580504
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-15.png",
+      "bytes": 366731
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-3.png",
+      "bytes": 111137
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-45.png",
+      "bytes": 347444
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-6.png",
+      "bytes": 266867
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-87.png",
+      "bytes": 110785
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-frame-89.png",
+      "bytes": 110932
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/encoded-motion-sheet.png",
+      "bytes": 613294
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/end.png",
+      "bytes": 44075
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/entrance-game.png",
+      "bytes": 1631433
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/entrance.png",
+      "bytes": 337237
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/exit-game.png",
+      "bytes": 1542779
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/exit.png",
+      "bytes": 204365
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hero-dark.png",
+      "bytes": 255421
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hero-game.png",
+      "bytes": 1713011
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hero-light.png",
+      "bytes": 260718
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hero.png",
+      "bytes": 475764
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hold-later-game.png",
+      "bytes": 1710850
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/hold-later.png",
+      "bytes": 473628
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/long-text.png",
+      "bytes": 1729083
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/placement-export.mp4",
+      "bytes": 1259841
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/preview.mp4",
+      "bytes": 435453
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/review-sheet.png",
+      "bytes": 671932
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-frozen.mp4",
+      "bytes": 1234293
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-frozen.png",
+      "bytes": 499213
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-source.mp4",
+      "bytes": 1219273
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/studio-source.png",
+      "bytes": 499253
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/surface-game.png",
+      "bytes": 1710814
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/C/surface.png",
+      "bytes": 477731
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/background-comparison.png",
+      "bytes": 401910
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/long-text-comparison.png",
+      "bytes": 1092458
+    },
+    {
+      "path": "examples/web-themes/balatro-object-motion-20260911/overview.png",
+      "bytes": 662577
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/agy-warm-amber/detail-1to1.png",
+      "bytes": 309773
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/agy-warm-amber/game.png",
+      "bytes": 2007935
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/agy-warm-amber/transparent.png",
+      "bytes": 254621
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/codex-jade-ticket/detail-1to1.png",
+      "bytes": 311389
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/codex-jade-ticket/game.png",
+      "bytes": 2041599
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/codex-jade-ticket/transparent.png",
+      "bytes": 305197
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/grok-open-keel/detail-1to1.png",
+      "bytes": 344277
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/grok-open-keel/game.png",
+      "bytes": 2064120
+    },
+    {
+      "path": "examples/web-themes/provider-static-20260911/grok-open-keel/transparent.png",
+      "bytes": 323780
+    },
+    {
+      "path": "screenshots/p22.9/real-media-studio.png",
+      "bytes": 115716
+    },
+    {
+      "path": "screenshots/p22/p22-glossary-learning.png",
+      "bytes": 145589
+    },
+    {
+      "path": "screenshots/p22/p22-history-empty.png",
+      "bytes": 78272
+    },
+    {
+      "path": "screenshots/p22/p22-profile.png",
+      "bytes": 149266
+    },
+    {
+      "path": "screenshots/p22/p22-speaker-manager.png",
+      "bytes": 42543
+    },
+    {
+      "path": "screenshots/p22/p22-studio-empty-teach.png",
+      "bytes": 41367
+    },
+    {
+      "path": "tests/fixtures/dual_host_golden.srt",
+      "bytes": 146
+    }
+  ]
+}

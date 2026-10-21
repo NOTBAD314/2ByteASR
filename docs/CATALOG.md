@@ -1,6 +1,6 @@
 # 全部文档目录
 
-整理日期：2026-10-09。共收录 **1094** 份说明、记录与原文。
+整理日期：2026-10-09。共收录 **1385** 份说明、记录与原文。
 
 [按问题开始](README.md) · [当前状态](PROJECT_STATE.md) · [近期变化](RECENT_CHANGES.md) · [离线搜索](library.html)
 
@@ -22,7 +22,7 @@
 | [还有哪些事没做完](TASKS.md) | 找到未完成的检查条件与旧任务续接入口，不自动关闭旧计划。<br>原文件：`docs/TASKS.md` | 项目进展与文档<br>文件名无日期 |
 | [文档怎么写、怎么保持好找](WRITING_GUIDE.md) | 先说明变化和影响，再放细节；维护目录和日期，保留原始依据。<br>原文件：`docs/WRITING_GUIDE.md` | 界面与操作、项目进展与文档<br>文件名无日期 |
 
-## 使用与维护说明（33）
+## 使用与维护说明（81）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -38,8 +38,47 @@
 | [发布凭据怎样配置](../SECRETS_SETUP.md) | 维护者的凭据配置说明；不是用户的模型密钥填写指南。<br>原文件：`SECRETS_SETUP.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [怎样报告安全问题](../SECURITY.md) | 安全问题的报告范围与处理约定。<br>原文件：`SECURITY.md` | 按标题查找<br>文件名无日期 |
 | [程序怎样更新](../UPDATING.md) | 查看不同更新方式与数据保留说明。<br>原文件：`UPDATING.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [程式碼地圖：我要改這個功能，該去哪裡？](CODE_MAP.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/CODE_MAP.md` | 按标题查找<br>文件名无日期 |
+| [開發與測試：在本機跑起來、測試、打包](DEVELOPMENT.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/DEVELOPMENT.md` | 按标题查找<br>文件名无日期 |
 | [已经知道但还要核对的问题](KNOWN_ISSUES.md) | 先看当前开放项，再按日期核对旧问题与后来修订。<br>原文件：`docs/KNOWN_ISSUES.md` | 按标题查找<br>文件名无日期 |
+| [模組搬移對照表（2026-10-15）](MODULE_MOVES.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/MODULE_MOVES.md` | 按标题查找<br>文件名无日期 |
 | [怎样检查修改真的有效](VERIFICATION.md) | 自动测试、真实窗口和人工听审分别证明什么，精确命令留在后文。<br>原文件：`docs/VERIFICATION.md` | 模型与下载、项目进展与文档<br>文件名无日期 |
+| [申请与设置 服务接口：教程目录](api-setup/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/README.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [申請與設定 服务接口：教程目錄](api-setup/README.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/README.zh-Hant.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [Azure OpenAI 部署式转写（进阶，不建议一般使用者）](api-setup/azure.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/azure.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [Azure OpenAI 部署式轉寫（進階，不建議一般使用者）](api-setup/azure.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/azure.zh-Hant.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 阿里云百炼 · 录音文件识别（Qwen3-语音识别 / Qwen-Audio-3.1）](api-setup/bailian-filetrans.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/bailian-filetrans.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 阿里雲百鍊 · 錄音檔案識別（Qwen3-语音识别 / Qwen-Audio-3.1）](api-setup/bailian-filetrans.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/bailian-filetrans.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 阿里云百炼 · 通义千问（文字 AI）](api-setup/bailian-text.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/bailian-text.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 阿里雲百鍊 · 通義千問（文字 AI）](api-setup/bailian-text.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/bailian-text.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 Claude 服务接口（文字 AI）](api-setup/claude.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/claude.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 Claude 服务接口（文字 AI）](api-setup/claude.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/claude.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [账号登录类文字 AI（Grok Account / OpenAI Codex 命令行连接 / Google Antigravity，进阶）](api-setup/cli-accounts.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/cli-accounts.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [賬號登入類文字 AI（Grok Account / OpenAI Codex 命令行连接 / Google Antigravity，進階）](api-setup/cli-accounts.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/cli-accounts.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [自定义 OpenAI 兼容转写（进阶）](api-setup/custom-asr.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/custom-asr.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [自定義 OpenAI 相容轉寫（進階）](api-setup/custom-asr.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/custom-asr.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [自定义 OpenAI 兼容服务（文字 AI，进阶）](api-setup/custom-text.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/custom-text.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [自定義 OpenAI 相容服務（文字 AI，進階）](api-setup/custom-text.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/custom-text.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 DeepSeek（文字 AI）](api-setup/deepseek.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/deepseek.zh-CN.md` | 识别与字幕文字、播放与时间对齐、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 DeepSeek（文字 AI）](api-setup/deepseek.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/deepseek.zh-Hant.md` | 识别与字幕文字、播放与时间对齐、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 Google Gemini（文字 AI）](api-setup/gemini.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/gemini.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 Google Gemini（文字 AI）](api-setup/gemini.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/gemini.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 Groq Whisper](api-setup/groq.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/groq.zh-CN.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 Groq Whisper](api-setup/groq.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/groq.zh-Hant.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 讯飞 Spark-语音识别 2.0（语音听写大模型 中英 V2.0）](api-setup/iflytek-spark.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/iflytek-spark.zh-CN.md` | 识别与字幕文字、模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 訊飛 Spark-语音识别 2.0（語音聽寫大模型 中英 V2.0）](api-setup/iflytek-spark.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/iflytek-spark.zh-Hant.md` | 识别与字幕文字、模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 MOSS-Transcribe-Diarize Pro 云端（MOSI 平台）](api-setup/mosi-moss-pro.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/mosi-moss-pro.zh-CN.md` | 识别与字幕文字、说话人与人名、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 MOSS-Transcribe-Diarize Pro 雲端（MOSI 平台）](api-setup/mosi-moss-pro.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/mosi-moss-pro.zh-Hant.md` | 识别与字幕文字、说话人与人名、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 OpenAI（文字 AI）](api-setup/openai-text.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openai-text.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 OpenAI（文字 AI）](api-setup/openai-text.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openai-text.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 OpenAI 转写](api-setup/openai-transcribe.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openai-transcribe.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 OpenAI 轉寫](api-setup/openai-transcribe.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openai-transcribe.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [OpenRouter 语音转文字（进阶，不建议一般使用者）](api-setup/openrouter.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openrouter.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [OpenRouter 語音轉文字（進階，不建議一般使用者）](api-setup/openrouter.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/openrouter.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 Qwen Cloud（Qwen 官方 服务接口）· 录音文件识别](api-setup/qwen-cloud-filetrans.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/qwen-cloud-filetrans.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 Qwen Cloud（Qwen 官方 服务接口）· 錄音檔案識別](api-setup/qwen-cloud-filetrans.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/qwen-cloud-filetrans.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申请与设置 xAI Grok 服务接口（文字 AI）](api-setup/xai.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/xai.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [申請與設定 xAI Grok 服务接口（文字 AI）](api-setup/xai.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/xai.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
 | [README 素材来源与复现](assets/readme/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/assets/readme/README.md` | 项目进展与文档<br>文件名无日期 |
 | [macOS 原生开发构建](deployment/macos-build.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-build.zh-CN.md` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [Mac 实机简短检查单](deployment/macos-device-checklist.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-device-checklist.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
@@ -59,22 +98,80 @@
 | [游戏术语候选与增量词库设计](specs/terminology-learning.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/specs/terminology-learning.md` | AI 与字效设计<br>文件名无日期 |
 | [Windows 隔离验收准备](windows-qa-preparation.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/windows-qa-preparation.zh-CN.md` | 界面与操作<br>文件名无日期 |
 | [macOS 媒体输入：2026-10-02 功能修订](../packaging/macos/MEDIA_INPUTS.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`packaging/macos/MEDIA_INPUTS.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [2ByteASR 线上词库](../scripts/glossary_hub_templates/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`scripts/glossary_hub_templates/README.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>文件名无日期 |
+| [GitHub README 展示素材复现](../scripts/readme_showcase/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`scripts/readme_showcase/README.md` | 播放与时间对齐、项目进展与文档<br>文件名无日期 |
+| [一致性边界的离线样本](../tests/fixtures/subtitle_consistency/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`tests/fixtures/subtitle_consistency/README.md` | 项目进展与文档<br>文件名无日期 |
+| [twobyteasr 套件地圖](../twobyteasr/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [acceptance：驗收與自我檢查](../twobyteasr/acceptance/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/acceptance/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [界面 translations](../twobyteasr/locales/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/locales/README.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>文件名无日期 |
+| [语音识别：一次辨識任務怎麼跑](../twobyteasr/recognition/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/recognition/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [字幕工作台：工作台畫面](../twobyteasr/studio/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/studio/README.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>文件名无日期 |
+| [timeline：時間怎麼算、編輯怎麼落地](../twobyteasr/timeline/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/timeline/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
 
-## 实现说明（5）
+## 实现说明（7）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
 | [软件各部分怎样配合](../ARCHITECTURE.md) | 从读视频、识别、编辑到导出，先看白话流程，再按需找代码。<br>原文件：`ARCHITECTURE.md` | 识别与字幕文字<br>文件名无日期 |
+| [從工作台操作追到診斷回報](architecture/diagnostics.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/diagnostics.md` | 编辑与导出<br>文件名无日期 |
 | [程序怎样安装、下载模型和更新](architecture/packaging.md) | 安装包、运行环境和模型分别负责什么；本机交付与公开发行分开核对。<br>原文件：`docs/architecture/packaging.md` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [没有 NVIDIA 显卡时能做什么：各平台能力与证据](architecture/platform-support.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/platform-support.md` | 按标题查找<br>文件名无日期 |
 | [录音怎样变成可编辑字幕](architecture/recognition.md) | 模型结果如何对照、安排字词时间、保留来源，剪后素材怎样与预览一致。<br>原文件：`docs/architecture/recognition.md` | 识别与字幕文字、播放与时间对齐、编辑与导出<br>文件名无日期 |
 | [编辑、播放和导出怎样保持一致](architecture/studio.md) | 工作台的时间安排、字幕效果、素材与声音处理，以及撤销和输出。<br>原文件：`docs/architecture/studio.md` | 播放与时间对齐、编辑与导出<br>文件名无日期 |
 | [软件展示网页怎样制作](architecture/web-demo.md) | 展示页的实现说明；展示效果不代替软件功能检查。<br>原文件：`docs/architecture/web-demo.md` | 按标题查找<br>文件名无日期 |
 
-## 未归档任务记录（80）
+## 未归档任务记录（127）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
-| [2026-10-09 产品介绍网站改版（跟随新版桌面界面）](exec-plans/active/2026-10-09-product-page-redesign.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-09-product-page-redesign.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-09 |
+| [2026-10-21 「回报问题」窗口改版：先告诉人从哪里着手](exec-plans/active/2026-10-21-support-dialog-redesign.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-support-dialog-redesign.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 千条字幕改位置后越改越卡：批量「已选」留下的孤儿样式](exec-plans/active/2026-10-21-style-batch-orphans.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-style-batch-orphans.md` | 项目进展与文档<br>2026-10-21 |
+| [2026-10-21 日语 SenseVoice 整集断句失败：相邻识别块的 0.5 秒重叠打乱了字幕顺序](exec-plans/active/2026-10-21-sensevoice-chunk-overlap.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-sensevoice-chunk-overlap.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 播放预览加「原画 / 1/2 画质 / 1/4 画质」](exec-plans/active/2026-10-21-preview-scale.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-preview-scale.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 打开工程“准备超时”：限时改成“没有进展才算超时”，恢复提示不计时](exec-plans/active/2026-10-21-open-readiness-timeout.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-open-readiness-timeout.md` | 项目进展与文档<br>2026-10-21 |
+| [2026-10-21 批量替换改成精简对话框；AI 清理移到 AI 校对旁；工具栏收简繁、回报问题加文字](exec-plans/active/2026-10-21-batch-replace-dialog.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-batch-replace-dialog.md` | 识别与字幕文字、项目进展与文档<br>2026-10-21 |
+| [字幕编辑卡顿、异常退出与诊断测试版](exec-plans/active/2026-10-20-editor-diagnostics-recovery.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-20-editor-diagnostics-recovery.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-20 |
+| [2026-10-19 语言徽章改三色、每个字的时间戳新对齐器调研](exec-plans/active/2026-10-19-language-colors-and-word-aligners.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-19-language-colors-and-word-aligners.md` | 播放与时间对齐、界面与操作、项目进展与文档<br>2026-10-19 |
+| [模型选择、双语导出与成片速度反馈修复](exec-plans/active/2026-10-18-language-bilingual-export-sync.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-18-language-bilingual-export-sync.md` | 播放与时间对齐、编辑与导出、模型与下载、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 日语识别：字幕之间闪空白一帧、重复词叠成几条](exec-plans/active/2026-10-18-flash-gap-and-stacked-repeats.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-18-flash-gap-and-stacked-repeats.md` | 识别与字幕文字、项目进展与文档<br>2026-10-18 |
+| [2026-10-17 安装包最低 Windows 版本：从 22H2（19045）放宽到 1809（17763）](exec-plans/active/2026-10-17-windows-version-floor-1809.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-17-windows-version-floor-1809.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 运行环境跟随程序文件夹，并能把模型和运行环境移到其他磁盘](exec-plans/active/2026-10-17-runtime-and-model-location.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-17-runtime-and-model-location.md` | 模型与下载、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 线上词库（社区词库的浏览、安装、更新与投稿）](exec-plans/active/2026-10-17-online-glossary-hub.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-17-online-glossary-hub.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 没有显卡驱动的电脑打不开工作台播放器：随包 mpv 必须有 vulkan-1.dll](exec-plans/active/2026-10-17-mpv-vulkan-loader.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-17-mpv-vulkan-loader.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 本机 MCP：Claude Desktop 配置被覆盖的原因与提示、Claude Code 一键写入、术语库工具](exec-plans/active/2026-10-17-mcp-registration-and-glossary-tools.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-17-mcp-registration-and-glossary-tools.md` | 项目进展与文档<br>2026-10-17 |
+| [2026-10-16 字幕里显示数学公式（GitHub issue #4）](exec-plans/active/2026-10-16-subtitle-math-formulas.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-16-subtitle-math-formulas.md` | 项目进展与文档<br>2026-10-16 |
+| [2026-10-16 首页「匹配文稿」英文真实窗口验收（Qwen3-语音识别 + Qwen3-ForcedAligner）](exec-plans/active/2026-10-16-home-script-match-english-acceptance.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-16-home-script-match-english-acceptance.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-16 |
+| [2026-10-15 其余本地模型加载时的虚拟内存占用（os error 1455 后续）](exec-plans/active/2026-10-15-worker-page-file-1455.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-worker-page-file-1455.md` | 模型与下载、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 下载本机模型前先看显卡与显存；自订模型位置后下载失败](exec-plans/active/2026-10-15-vram-check-and-model-location.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-vram-check-and-model-location.md` | 模型与下载、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 字幕工作台 审核模式卡顿与重听串条、无边框窗口跑出屏幕](exec-plans/active/2026-10-15-studio-review-and-window-chrome.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-studio-review-and-window-chrome.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 成片预览清晰度、审核点字改错、他/她、手改自动记入词库、多语言匹配文稿](exec-plans/active/2026-10-15-review-click-fix-pronouns-glossary-autosave.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-review-click-fix-pronouns-glossary-autosave.md` | 界面与操作、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 在线 服务接口 步骤的实时进度与 计量单位 用量](exec-plans/active/2026-10-15-api-progress-token-usage.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-api-progress-token-usage.md` | 项目进展与文档<br>2026-10-15 |
+| [2026-10-15 Qwen3 对齐模型加载时“页面文件太小”（os error 1455）](exec-plans/active/2026-10-15-aligner-page-file-1455.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-15-aligner-page-file-1455.md` | 识别与字幕文字、模型与下载、项目进展与文档<br>2026-10-15 |
+| [繁體中文、文字复核真正运行、Mac 上的 MOSS / FireRed、并入日常程序（第三轮）](exec-plans/active/2026-10-14-zh-hant-mac-local-daily.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-zh-hant-mac-local-daily.md` | 识别与字幕文字、项目进展与文档<br>2026-10-14 |
+| [新手教学：过渡不抽搐、高亮处能点、文字精简；日语 CTC 在首页看得到](exec-plans/active/2026-10-14-tutorial-motion-clicks-ctc.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-tutorial-motion-clicks-ctc.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 界面主题扩充与主题系统整理](exec-plans/active/2026-10-14-theme-system-expansion.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-theme-system-expansion.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 运行环境 PyTorch 下载：进度、暂停续传、中途换源](exec-plans/active/2026-10-14-runtime-pytorch-download-progress.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-runtime-pytorch-download-progress.md` | 模型与下载、项目进展与文档<br>2026-10-14 |
+| [没有 NVIDIA 显卡的完整字幕流程（第二轮）：上传方式改回正式路线、补缺口、补验证](exec-plans/active/2026-10-14-no-cuda-cloud-round2.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-no-cuda-cloud-round2.md` | 项目进展与文档<br>2026-10-14 |
+| [2026-10-14 大陆无代理下载：真实网络实测、模型备用来源与下载界面](exec-plans/active/2026-10-14-mainland-download-reliability.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-mainland-download-reliability.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 韩语界面；字幕翻译任意方向（含韩语、英语）；随后与批次修正一起进日常](exec-plans/active/2026-10-14-korean-ui-any-direction-translation.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-korean-ui-any-direction-translation.md` | 界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 GitCode 接入程序内更新、官网、发布脚本；下载窗口日志不再强制滚到底](exec-plans/active/2026-10-14-gitcode-updater-site-pipeline-log-scroll.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-gitcode-updater-site-pipeline-log-scroll.md` | 模型与下载、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 Windows 随附 FFmpeg 换成构建脚本全公开的版本（BtbN 固定 autobuild）](exec-plans/active/2026-10-14-ffmpeg-btbn-corresponding-source.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-14-ffmpeg-btbn-corresponding-source.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-13 模型运行环境下载：国内备用来源与系统代理](exec-plans/active/2026-10-13-runtime-download-domestic-fallback.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-13-runtime-download-domestic-fallback.md` | 模型与下载、项目进展与文档<br>2026-10-13 |
+| [降低使用门槛：新手下一步、设置引导、Qwen Cloud、标点、自订快捷键、MCP 连接](exec-plans/active/2026-10-13-onboarding-settings-convenience.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-13-onboarding-settings-convenience.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-13 |
+| [MOSS 长音频：生成前先算容量，装不下就分成几个大窗口](exec-plans/active/2026-10-13-moss-long-audio-windows.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-13-moss-long-audio-windows.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-13 |
+| [没有 NVIDIA 显卡也能走完字幕流程：云端识别、Mac 本地方案与 服务接口 设置引导](exec-plans/active/2026-10-13-macos-no-cuda-cloud-asr.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-13-macos-no-cuda-cloud-asr.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-10-13 |
+| [2026-10-13 CTC 模型进模型工坊、0.7.0 安装包、清理本地临时目录](exec-plans/active/2026-10-13-ctc-workshop-setup-0.7.0.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-13-ctc-workshop-setup-0.7.0.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-10-13 |
+| [2026-10-12（深夜）主要/次要角色分组、双语字幕缺失与间距、日语时间、本机 MCP](exec-plans/active/2026-10-12-roles-bilingual-timing-mcp.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-12-roles-bilingual-timing-mcp.md` | 播放与时间对齐、项目进展与文档<br>2026-10-12 |
+| [2026-10-12：4× 播放打包、FLV 音画同步、字幕闪空与四个页面开启变慢](exec-plans/active/2026-10-12-playback-pages-regressions.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-12-playback-pages-regressions.md` | 播放与时间对齐、项目进展与文档<br>2026-10-12 |
+| [2026-10-12：日语每个字的对齐与剪切、日译中双语字幕、MOSS 生成速度、按语言断句](exec-plans/active/2026-10-12-japanese-alignment-bilingual-moss.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-12-japanese-alignment-bilingual-moss.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-12 |
+| [2026-10-12 全模型下载：隔离排查、修复与验收](exec-plans/active/2026-10-12-all-model-download-audit.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-12-all-model-download-audit.md` | 模型与下载、项目进展与文档<br>2026-10-12 |
+| [2026-10-11：剪辑助手、Q/W、E/R 闪帧与 MOSS 长音频变慢——六组实际使用问题](exec-plans/active/2026-10-11-six-usage-fixes.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-11-six-usage-fixes.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-11 |
+| [2026-10-11：0.6.5 Setup、元件级更新与 GitHub 草稿发布准备](exec-plans/active/2026-10-11-release-0.6.5-component-updates.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-11-release-0.6.5-component-updates.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-11 |
+| [2026-10-11：全项目性能审计、可验证优化与日常程序验收](exec-plans/active/2026-10-11-performance-audit.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-11-performance-audit.md` | 项目进展与文档<br>2026-10-11 |
+| [2026-10-10 AI 词库校对：全字幕工作区、试听错位、口吃整理与 AI 断句追查](exec-plans/active/2026-10-10-proofread-workspace-audio-stutter.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-10-proofread-workspace-audio-stutter.md` | 识别与字幕文字、项目进展与文档<br>2026-10-10 |
+| [2026-10-10 AI 文字校对整批 total_timeout：真实原因与修复](exec-plans/active/2026-10-10-polish-total-timeout-root-cause.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-10-polish-total-timeout-root-cause.md` | 识别与字幕文字、项目进展与文档<br>2026-10-10 |
+| [2026-10-09：当前软件打包为 0.6.0 Setup](exec-plans/active/2026-10-09-setup-0.6.0.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-09-setup-0.6.0.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-09 |
+| [2026-10-09：整体性能检查与瓶颈修复](exec-plans/active/2026-10-09-performance-overhaul.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-09-performance-overhaul.md` | 项目进展与文档<br>2026-10-09 |
 | [空隙播放、字幕拖动和窗口恢复的七项修订](exec-plans/active/2026-10-08-studio-seven-issue-repair.md) | 修订已进本机日常版；AI断句、人工听审和更多窗口条件仍未全部确认。<br>原文件：`docs/exec-plans/active/2026-10-08-studio-seven-issue-repair.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、界面与操作、项目进展与文档<br>2026-10-08 |
 | [剪过的 FLV 为什么与字幕不同步](exec-plans/active/2026-10-08-edited-flv-recognition-sync.md) | 两段素材曾出现数秒错位，同步修订已交付；人工时间判断及部分显示条件仍待确认。<br>原文件：`docs/exec-plans/active/2026-10-08-edited-flv-recognition-sync.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-08 |
 | [2026-10-06 开关一致性、安全更新与公共共建词库](exec-plans/active/2026-10-06-switch-updates-community-glossary.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-06-switch-updates-community-glossary.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
@@ -155,7 +252,7 @@
 | [任务记录 — 2026-09 · 内置 Agent 命令行连接 收发 + Web Visual Theme 视觉管线](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md` | AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
 | [任务记录 — 2026-09 · 0.2.0 Release Readiness（字幕工作台 大版本发布就绪）](exec-plans/active/2026-09-0.2.0-release-readiness.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-0.2.0-release-readiness.md` | 编辑与导出、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 
-## 长期决定（101）
+## 长期决定（144）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -259,9 +356,52 @@
 | [字幕来源检查记录与可编辑呈现区间分离](adr/0096-caption-source-and-display-intervals.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0096-caption-source-and-display-intervals.md` | 编辑与导出、AI 与字效设计、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [为什么文档先写白话，再保留精确依据](adr/0097-readable-document-library.md) | 统一事实来源、离线目录和历史保全的长期维护约定。<br>原文件：`docs/adr/0097-readable-document-library.md` | 项目进展与文档<br>文件名无日期 |
 | [字幕按出现顺序紧凑避让，交接以可信字词收尾](adr/0098-compact-overlap-and-word-handoffs.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0098-compact-overlap-and-word-handoffs.md` | 说话人与人名<br>文件名无日期 |
+| [重叠字幕取最低空位，不再一直往上叠](adr/0099-overlap-stacking-reuses-lowest-free-row.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0099-overlap-stacking-reuses-lowest-free-row.md` | 说话人与人名<br>文件名无日期 |
+| [界面缩放只放大程序界面；校对页每个修改立即写回工程；大页面按需构造](adr/0100-interface-zoom-and-immediate-proofread-writes.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0100-interface-zoom-and-immediate-proofread-writes.md` | 识别与字幕文字、界面与操作<br>文件名无日期 |
+| [剃刀按实测字词切分，预览画在字幕块内](adr/0101-measured-word-razor-and-in-track-preview.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0101-measured-word-razor-and-in-track-preview.md` | 编辑与导出、AI 与字效设计<br>文件名无日期 |
+| [识别结果的“交付核对”与“重新打开核对”分开；校对建议按完整名字成组；搜索结果里选字批量替换](adr/0102-delivery-vs-reopen-reference-and-proposal-groups.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0102-delivery-vs-reopen-reference-and-proposal-groups.md` | 识别与字幕文字<br>文件名无日期 |
+| [0103 元件级应用内更新与签名更新清单](adr/0103-component-updates-and-signed-feed.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0103-component-updates-and-signed-feed.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [0104 Q/W 自动目标取播放头处或最近的字幕；生成剪辑时字幕随剪辑走](adr/0104-qw-auto-target-and-generated-edit-captions.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0104-qw-auto-target-and-generated-edit-captions.md` | 播放与时间对齐、编辑与导出、AI 与字效设计<br>文件名无日期 |
+| [0105 识别任务按语言分流；日语每个字的时间只取对齐模型实测；译文与原文分开记录](adr/0105-task-language-forced-alignment-and-bilingual-records.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0105-task-language-forced-alignment-and-bilingual-records.md` | 识别与字幕文字、播放与时间对齐、模型与下载、界面与操作<br>文件名无日期 |
+| [0106 本机 MCP 只经运行中的程序读写、修改须程序内批准；说话人主要/次要分组只改时间轴显示](adr/0106-local-mcp-single-writer-and-speaker-role-groups.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0106-local-mcp-single-writer-and-speaker-role-groups.md` | 播放与时间对齐、说话人与人名<br>文件名无日期 |
+| [模型来源身份、安装完成与下载证据](adr/0107-model-source-identity-and-install-transaction.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0107-model-source-identity-and-install-transaction.md` | 说话人与人名、模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [0108 公开主线 PR #2 与开发线合流：采用字体同步与压缩包忽略，审计模块留在程序包内](adr/0108-public-pr2-reconciliation.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0108-public-pr2-reconciliation.md` | 播放与时间对齐、安装、更新与公开发行<br>文件名无日期 |
+| [0109 云端识别不依赖本地运行环境；时间来源如实标记；对齐后端可替换；Mac 本地用独立 MLX 运行环境](adr/0109-cloud-recognition-without-local-runtime-and-honest-timing.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0109-cloud-recognition-without-local-runtime-and-honest-timing.md` | 识别与字幕文字、播放与时间对齐、模型与下载<br>文件名无日期 |
+| [0110 MOSS 能放下就整段；放不下按本机显存与上下文分成几个大窗口，跨窗口用声纹拼接](adr/0110-moss-context-windows-for-long-audio.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0110-moss-context-windows-for-long-audio.md` | 识别与字幕文字、界面与操作<br>文件名无日期 |
+| [0111 首页按实际状态提示下一步；标点是显示与导出样式；快捷键只有一份定义；录音文件识别默认用服务商暂存上传；MCP 连接分清“已写入”与“已连线”](adr/0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md` | 识别与字幕文字、编辑与导出、界面与操作、项目进展与文档<br>文件名无日期 |
+| [0112 录音文件识别的正式路线是自己的 OSS；服务商临时上传只作“仅供试用”；云端时间按服务商的实测粒度保存](adr/0112-own-oss-is-the-filetrans-route-and-honest-provider-timing.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0112-own-oss-is-the-filetrans-route-and-honest-provider-timing.md` | 识别与字幕文字、播放与时间对齐<br>文件名无日期 |
+| [大陆无代理下载：国内固定来源、第三方镜像作最后备用、换源不重下](adr/0113-mainland-auto-sources-and-third-party-mirror-fallback.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0113-mainland-auto-sources-and-third-party-mirror-fallback.md` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [0114 英语是一种任务语言；英文字幕按单词断句，走独立的断句与成片步骤](adr/0114-english-task-language-and-word-based-line-breaking.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0114-english-task-language-and-word-based-line-breaking.md` | 识别与字幕文字、界面与操作<br>文件名无日期 |
+| [0115 新安装的模型默认下载到程序所在文件夹](adr/0115-model-downloads-default-beside-the-program.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0115-model-downloads-default-beside-the-program.md` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [0116 「匹配文稿」只用每个字的时间戳对齐用户自己的文稿](adr/0116-script-match-uses-word-timestamps-only.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0116-script-match-uses-word-timestamps-only.md` | 播放与时间对齐<br>文件名无日期 |
+| [0117 Windows 随附的 FFmpeg 只用构建脚本与依赖提交全部公开、固定的构建](adr/0117-bundled-ffmpeg-from-pinned-public-build-scripts.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0117-bundled-ffmpeg-from-pinned-public-build-scripts.md` | 播放与时间对齐、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [0118 CUDA 版 PyTorch 由应用自己下载：看得到进度、暂停可续传、慢时中途换镜像；下载源选择也管运行环境](adr/0118-app-fetches-cuda-pytorch-resumable-with-live-source-switch.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0118-app-fetches-cuda-pytorch-resumable-with-live-source-switch.md` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [0119 界面主题＝打包颜色表＋主题特征表；深浅色看背景亮度，不按主题名分支](adr/0119-themes-are-tokens-plus-traits-not-key-branches.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0119-themes-are-tokens-plus-traits-not-key-branches.md` | AI 与字效设计、界面与操作<br>文件名无日期 |
+| [0120 GitCode 作为第二个正式发布来源：程序内更新同时问两边，官网按地区选，发布后同步](adr/0120-gitcode-mirror-for-updates-site-and-releases.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0120-gitcode-mirror-for-updates-site-and-releases.md` | 播放与时间对齐、安装、更新与公开发行<br>文件名无日期 |
+| [0121 无边框主窗口保留系统窗口能力，并自己检查是否还在屏幕内](adr/0121-frameless-window-keeps-native-behaviours-and-checks-its-screen.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0121-frameless-window-keeps-native-behaviours-and-checks-its-screen.md` | 界面与操作、项目进展与文档<br>文件名无日期 |
+| [0122 twobyteasr 按功能分子套件，根目錄只留外部程式直接載入的模組](adr/0122-feature-packages-and-root-allowlist.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0122-feature-packages-and-root-allowlist.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [0123 没填 服务接口 Key 的文字 AI 步骤，这次任务改用本地规则，而不是拒绝开始](adr/0123-text-ai-step-without-key-runs-locally.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0123-text-ai-step-without-key-runs-locally.md` | 识别与字幕文字<br>文件名无日期 |
+| [0124 字幕里的数学公式：$…$ 写法、开关存在工程里、只用一套 KaTeX 排版、含公式的字幕不走 ASS](adr/0124-math-formulas-in-captions.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0124-math-formulas-in-captions.md` | AI 与字效设计<br>文件名无日期 |
+| [0125 运行环境文件夹自动清理：旧版本运行环境自动删除、装完立刻维护下载缓存、存储页按实际占用显示](adr/0125-runtime-storage-automatic-cleanup.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0125-runtime-storage-automatic-cleanup.md` | 模型与下载<br>文件名无日期 |
+| [0126 本机 MCP：Claude Desktop 开着时不写它的配置、可写入 Claude Code 用户配置；术语库工具经程序内批准保存](adr/0126-mcp-client-config-quit-first-and-glossary-tools.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0126-mcp-client-config-quit-first-and-glossary-tools.md` | 界面与操作<br>文件名无日期 |
+| [0127 线上词库：一个 Git 仓库加签名目录，GitHub 为源、GitCode 镜像；安装成普通个人词条，更新不碰用户改过的行](adr/0127-online-glossary-hub.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0127-online-glossary-hub.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [0128 逐词字幕使用实测时间，动效独立于外观且按明确范围提交](adr/0128-speech-timed-caption-motion.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0128-speech-timed-caption-motion.md` | 播放与时间对齐、AI 与字效设计<br>文件名无日期 |
+| [0129 运行环境跟随程序文件夹；模型和运行环境可在应用里移到其他磁盘](adr/0129-runtimes-follow-program-folder-and-in-app-move.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0129-runtimes-follow-program-folder-and-in-app-move.md` | 模型与下载<br>文件名无日期 |
+| [0130 视频转场效果共用一套画法，接缝记录用可选 look 字段](adr/0130-video-transition-looks-shared-painter-and-look-field.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0130-video-transition-looks-shared-painter-and-look-field.md` | 按标题查找<br>文件名无日期 |
+| [0131 独立音频输出时，视频按系统时间播放](adr/0131-preview-video-timing-with-external-audio.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0131-preview-video-timing-with-external-audio.md` | 播放与时间对齐、AI 与字效设计<br>文件名无日期 |
+| [0132 繁体中文字幕在交付前转换一次，字词时间匹配不分简繁](adr/0132-traditional-chinese-subtitles-converted-at-delivery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0132-traditional-chinese-subtitles-converted-at-delivery.md` | 识别与字幕文字、播放与时间对齐<br>文件名无日期 |
+| [0133 Montreal Forced Aligner 作为实验字幕时间轴：自己的 conda 运行环境，接口与 Qwen 对齐器相同](adr/0133-mfa-experimental-timeline-conda-runtime.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0133-mfa-experimental-timeline-conda-runtime.md` | 识别与字幕文字、播放与时间对齐、模型与下载<br>文件名无日期 |
+| [0134 韩语任务语言：按词（어절）断句，Qwen3 对齐，Netflix 韩语长度](adr/0134-korean-task-language-and-word-based-line-breaking.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0134-korean-task-language-and-word-based-line-breaking.md` | 识别与字幕文字、界面与操作<br>文件名无日期 |
+| [0135 西、德、法、葡、意、俄共用按词断句器，各带词表](adr/0135-european-languages-share-the-word-breaker.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0135-european-languages-share-the-word-breaker.md` | 识别与字幕文字<br>文件名无日期 |
+| [Docker 保留原桌面，配置与模型独立持久化](adr/0136-docker-browser-desktop-and-container-data.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0136-docker-browser-desktop-and-container-data.md` | 模型与下载<br>文件名无日期 |
+| [SRT 保留正文，独立回读；救援使用保存文字与当前时间轴](adr/0137-srt-readback-and-subtitle-rescue.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0137-srt-readback-and-subtitle-rescue.md` | 识别与字幕文字、播放与时间对齐、编辑与导出<br>文件名无日期 |
+| [字幕修订、编辑草稿与诊断的边界](adr/0138-subtitle-revisions-drafts-and-diagnostics.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0138-subtitle-revisions-drafts-and-diagnostics.md` | 编辑与导出<br>文件名无日期 |
+| [按实际请求记用量，按当次费率估算费用](adr/0139-api-attempt-ledger-and-price-snapshots.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0139-api-attempt-ledger-and-price-snapshots.md` | 按标题查找<br>文件名无日期 |
+| [说话人姓名只属于显示与输出视图](adr/0140-speaker-names-as-display-view.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0140-speaker-names-as-display-view.md` | 说话人与人名<br>文件名无日期 |
+| [操作事件與本機診斷包共用一個來源](adr/0141-unified-local-support-events.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0141-unified-local-support-events.md` | 按标题查找<br>文件名无日期 |
 | [ADR 索引（长期决定）](adr/README.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/README.md` | 项目进展与文档<br>文件名无日期 |
 
-## 素材与展示说明（45）
+## 素材与展示说明（46）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -289,12 +429,12 @@
 | [雪坡探看 — 设计与修订记录](../examples/web-themes/snow-slope-look/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/snow-slope-look/DESIGN.md` | AI 与字效设计<br>文件名无日期 |
 | [雪坡探看](../examples/web-themes/snow-slope-look/README.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/snow-slope-look/README.md` | AI 与字效设计、项目进展与文档<br>文件名无日期 |
 | [字幕主题的离线字体](../renderer/public/fonts/README.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`renderer/public/fonts/README.md` | AI 与字效设计、项目进展与文档<br>文件名无日期 |
-| [产品网站素材与边界](../website/ASSETS.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/ASSETS.md` | 按标题查找<br>文件名无日期 |
-| [连续产品舞台](../website/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/DESIGN.md` | AI 与字效设计<br>文件名无日期 |
-| [2ByteASR / 兔白字幕 产品网站](../website/README.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [素材与数据来源](../website/ASSETS.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/ASSETS.md` | 按标题查找<br>文件名无日期 |
+| [设计说明（2026-10-09）](../website/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/DESIGN.md` | AI 与字效设计<br>文件名无日期 |
+| [2ByteASR / 兔白字幕 产品介绍页](../website/README.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
 | [README 动图与日常入口更新](../website/product-review/DAILY-UPDATE.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/product-review/DAILY-UPDATE.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [本轮品牌落地与首屏微调：验证范围](../website/product-review/VALIDATION.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/product-review/VALIDATION.md` | 按标题查找<br>文件名无日期 |
-| [第三方组件与品牌](../website/public/THIRD_PARTY.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/public/THIRD_PARTY.md` | 按标题查找<br>文件名无日期 |
+| [第三方组件、字体与品牌](../website/public/THIRD_PARTY.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/public/THIRD_PARTY.md` | 按标题查找<br>文件名无日期 |
 | [MIT License](../website/public/licenses/react-dom/LICENSE.txt) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/public/licenses/react-dom/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../website/public/licenses/react/LICENSE.txt) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/public/licenses/react/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [交互网页本地审核记录](../website/review/VALIDATION.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/review/VALIDATION.md` | 按标题查找<br>文件名无日期 |
@@ -310,6 +450,7 @@
 | [压印票根-温玉琥珀](../examples/web-themes/provider-static-20260911/agy-warm-amber/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/provider-static-20260911/agy-warm-amber/DESIGN.md` | AI 与字效设计<br>2026-09-11 |
 | [潮汐压印舷签](../examples/web-themes/provider-static-20260911/codex-jade-ticket/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/provider-static-20260911/codex-jade-ticket/DESIGN.md` | AI 与字效设计<br>2026-09-11 |
 | [琥珀舷刃](../examples/web-themes/provider-static-20260911/grok-open-keel/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/provider-static-20260911/grok-open-keel/DESIGN.md` | AI 与字效设计<br>2026-09-11 |
+| [产品介绍页 · 检查记录（2026-10-09）](../website/review-20261009/VALIDATION.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/review-20261009/VALIDATION.md` | 项目进展与文档<br>2026-10-09 |
 
 ## 许可与分发说明（17）
 
@@ -333,10 +474,107 @@
 | [Node.js is licensed for use as follows](../licenses/node-LICENSE.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/node-LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [当前交付状态（2026-10-08）](../licenses/optional-models/CURRENT_STATUS.md) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/optional-models/CURRENT_STATUS.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 
-## 已归档任务记录（127）
+## 已归档任务记录（224）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [2026-10-21 时间轴工具列：一行、播放条对准画面、说明文字不截断](exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-21 |
+| [0.8.2：日语长片“锁定最终字幕时间轴”失败的补丁版本（已搁置，改由日常线发布）](exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md` | 播放与时间对齐、安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
+| [将开工程与双语修订换入日常入口](exec-plans/completed/2026-10-21-open-followup-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-open-followup-daily-promotion.md` | AI 与字效设计、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 没填 服务接口 Key：AI 断句与校对默认关闭，开始前提醒](exec-plans/completed/2026-10-21-no-key-local-segmentation-warning.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-no-key-local-segmentation-warning.md` | 识别与字幕文字、项目进展与文档<br>2026-10-21 |
+| [2026-10-21 没有 AI 断句时，语速快、不停顿的地方少切在词中间](exec-plans/completed/2026-10-21-local-linebreak-fast-speech.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-local-linebreak-fast-speech.md` | 识别与字幕文字、项目进展与文档<br>2026-10-21 |
+| [安装程序避开“文件夹正在使用”：先删 Python 小版本连接点，遇到占用稍等重试](exec-plans/completed/2026-10-21-installer-uv-in-use-retry.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-installer-uv-in-use-retry.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
+| [下载窗口重做：看得出在动、卡在哪、怎么办](exec-plans/completed/2026-10-21-download-window-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-download-window-redesign.md` | 模型与下载、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-21 |
+| [首次打开改成先推荐云端，新手教学按“AI 小白”重写](exec-plans/completed/2026-10-21-cloud-first-onboarding-tutorial.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-cloud-first-onboarding-tutorial.md` | 项目进展与文档<br>2026-10-21 |
+| [工作台操作日誌與可分享診斷包](exec-plans/completed/2026-10-20-unified-support-diagnostics.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-unified-support-diagnostics.md` | 编辑与导出、项目进展与文档<br>2026-10-20 |
+| [优先修复：已编辑字幕无法导出与独立救援](exec-plans/completed/2026-10-20-subtitle-export-rescue.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-subtitle-export-rescue.md` | 编辑与导出、项目进展与文档<br>2026-10-20 |
+| [字幕工程的一致性检查与保留人工改稿](exec-plans/completed/2026-10-20-subtitle-consistency.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-subtitle-consistency.md` | 项目进展与文档<br>2026-10-20 |
+| [日常入口更新、临时项目归档与文档简化](exec-plans/completed/2026-10-20-stall-daily-cleanup-readable-docs.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-stall-daily-cleanup-readable-docs.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-20 |
+| [设置、字幕日常操作与模型下载八项反馈](exec-plans/completed/2026-10-20-settings-editing-translation-download.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-settings-editing-translation-download.md` | 编辑与导出、模型与下载、项目进展与文档<br>2026-10-20 |
+| [真正释放项目磁盘空间](exec-plans/completed/2026-10-20-reclaim-project-disk-space.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-reclaim-project-disk-space.md` | 项目进展与文档<br>2026-10-20 |
+| [新入口首次开启、双语合并与时间边界复查](exec-plans/completed/2026-10-20-open-bilingual-timing-followup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-open-bilingual-timing-followup.md` | 播放与时间对齐、项目进展与文档<br>2026-10-20 |
+| [已完成反馈测试包合入日常入口](exec-plans/completed/2026-10-20-integrated-feedback-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-integrated-feedback-daily.md` | 项目进展与文档<br>2026-10-20 |
+| [2026-10-20 上游断句数据约定](exec-plans/completed/2026-10-20-grouping-data-contract.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-grouping-data-contract.md` | 识别与字幕文字、项目进展与文档<br>2026-10-20 |
+| [以現行 0.8.1 固定源碼合流日誌與已完成修正](exec-plans/completed/2026-10-20-diagnostics-081-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-20-diagnostics-081-integration.md` | 项目进展与文档<br>2026-10-20 |
+| [2026-10-19 字幕语言分简体中文 / 繁体中文](exec-plans/completed/2026-10-19-subtitle-traditional-chinese.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-subtitle-traditional-chinese.md` | 界面与操作、项目进展与文档<br>2026-10-19 |
+| [2026-10-19 工作台简繁转换、词库校对不分简繁](exec-plans/completed/2026-10-19-studio-chinese-script-convert.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-studio-chinese-script-convert.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-19 |
+| [2026-10-19 界面语言加西班牙语、德语、法语、葡萄牙语、意大利语、俄语](exec-plans/completed/2026-10-19-six-ui-languages.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-six-ui-languages.md` | 界面与操作、项目进展与文档<br>2026-10-19 |
+| [2026-10-19 MFA 运行环境在存储管理里看得到、删得掉](exec-plans/completed/2026-10-19-mfa-runtime-storage.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-mfa-runtime-storage.md` | 模型与下载、项目进展与文档<br>2026-10-19 |
+| [2026-10-19 字幕语言加韩语](exec-plans/completed/2026-10-19-korean-subtitles.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-korean-subtitles.md` | 界面与操作、项目进展与文档<br>2026-10-19 |
+| [2026-10-19 字幕语言与译文加西班牙语、德语、法语、葡萄牙语、意大利语、俄语](exec-plans/completed/2026-10-19-european-subtitle-languages.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-european-subtitle-languages.md` | 界面与操作、项目进展与文档<br>2026-10-19 |
+| [0.8.1 Docker 公开发布](exec-plans/completed/2026-10-19-docker-github-release.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-docker-github-release.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-19 |
+| [0.8.1 Docker 浏览器桌面版](exec-plans/completed/2026-10-19-docker-081.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-19-docker-081.md` | 项目进展与文档<br>2026-10-19 |
+| [2026-10-18 工作台小毛病与设置 / 快捷键关闭逻辑](exec-plans/completed/2026-10-18-workbench-small-fixes.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-workbench-small-fixes.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-10-18 |
+| [字幕时间轴：选择窗口与首页按字幕语言说同一件事](exec-plans/completed/2026-10-18-timeline-choice-follows-spoken-language.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-timeline-choice-follows-spoken-language.md` | 播放与时间对齐、界面与操作、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 样式页第二轮：色块即框、背景开关、字体与动效页修正](exec-plans/completed/2026-10-18-style-panel-round-2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-style-panel-round-2.md` | AI 与字效设计、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 字幕工作台：说话人管理与导出字幕窗口改版](exec-plans/completed/2026-10-18-speaker-export-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-speaker-export-redesign.md` | 编辑与导出、说话人与人名、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 发布 0.8.1（三项用户反馈修正的补丁）](exec-plans/completed/2026-10-18-release-0.8.1.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-release-0.8.1.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 发布 0.8.0（Windows Setup + macOS DMG）](exec-plans/completed/2026-10-18-release-0.8.0.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-release-0.8.0.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-18 |
+| [工作台预览画面与字幕跑快、尾段恢复同步](exec-plans/completed/2026-10-18-preview-clock-speed-sync.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-preview-clock-speed-sync.md` | 播放与时间对齐、编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 预览时钟修正打包进日常](exec-plans/completed/2026-10-18-preview-clock-daily-delivery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-preview-clock-daily-delivery.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 识别与双语导出修正打包进日常](exec-plans/completed/2026-10-18-language-bilingual-export-daily-delivery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-language-bilingual-export-daily-delivery.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 首页识别卡与模型选择卡：说明跟着模型走、语言标清楚、补齐图标](exec-plans/completed/2026-10-18-home-model-cards.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-home-model-cards.md` | 识别与字幕文字、模型与下载、界面与操作、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 词库投稿流程重做](exec-plans/completed/2026-10-18-glossary-submit-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-glossary-submit-redesign.md` | AI 与字效设计、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 AI 服务加 Claude（Anthropic Messages 服务接口，沿用现有 网络请求 层）](exec-plans/completed/2026-10-18-claude-ai-service.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-claude-ai-service.md` | 项目进展与文档<br>2026-10-18 |
+| [2026-10-18 「申请与设置 服务接口」改成跟着做就能完成的引导](exec-plans/completed/2026-10-18-api-setup-dialog-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-api-setup-dialog-redesign.md` | AI 与字效设计、安装、更新与公开发行、项目进展与文档<br>2026-10-18 |
+| [2026-10-18 换 AI 服务后模型下拉只列新服务的模型](exec-plans/completed/2026-10-18-ai-service-model-dropdown.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-18-ai-service-model-dropdown.md` | 模型与下载、项目进展与文档<br>2026-10-18 |
+| [逐词字幕、卡拉 OK 与动效套用流程](exec-plans/completed/2026-10-17-word-captions-motion-workflow.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-word-captions-motion-workflow.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [2026-10-17：视频片段之间的电影感转场（推移模糊、甩镜、缩放模糊、闪白、色散故障、拉伸）](exec-plans/completed/2026-10-17-video-clip-transitions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-video-clip-transitions.md` | 编辑与导出、项目进展与文档<br>2026-10-17 |
+| [Windows 模型选择与日语 CTC 启用状态](exec-plans/completed/2026-10-17-timeline-model-platform-ctc.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-timeline-model-platform-ctc.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 字幕背景能关掉、能改色；样式面板对齐成一张网格](exec-plans/completed/2026-10-17-style-background-and-panel-grid.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-style-background-and-panel-grid.md` | 项目进展与文档<br>2026-10-17 |
+| [2026-10-17 快捷键设置页重做、可改的快捷键加多、主题改用颜色命名](exec-plans/completed/2026-10-17-shortcut-page-and-theme-names.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-shortcut-page-and-theme-names.md` | 编辑与导出、说话人与人名、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 改过的快捷键在写死按键的四处也生效](exec-plans/completed/2026-10-17-shortcut-hardwired-keys.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-shortcut-hardwired-keys.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 审核模式：建议改字移到错字上方（注音式）](exec-plans/completed/2026-10-17-review-suggestion-ruby.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-review-suggestion-ruby.md` | 项目进展与文档<br>2026-10-17 |
+| [2026-10-17 发布 0.7.5（Windows Setup + macOS DMG）](exec-plans/completed/2026-10-17-release-0.7.5.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-release-0.7.5.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 随包 mpv 的上游下载地址已失效：把原包存进项目自己的发布](exec-plans/completed/2026-10-17-mpv-archive-reproducible-build.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-mpv-archive-reproducible-build.md` | 模型与下载、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17：动效面板重做与效果补全](exec-plans/completed/2026-10-17-motion-panel-catalog.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-motion-panel-catalog.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [2026-10-17：独立动效工具面板与蓝白卡拉 OK](exec-plans/completed/2026-10-17-motion-inspector-karaoke.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-motion-inspector-karaoke.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [MOSS 失败时显示真正原因，并核对用户临时可用路线](exec-plans/completed/2026-10-17-moss-worker-failure-reason.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-moss-worker-failure-reason.md` | 识别与字幕文字、项目进展与文档<br>2026-10-17 |
+| [MOSS 长录播修复进入日常版](exec-plans/completed/2026-10-17-moss-long-audio-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-moss-long-audio-daily.md` | 识别与字幕文字、项目进展与文档<br>2026-10-17 |
+| [超长录播在 MOSS 自动分段前超过输入上限](exec-plans/completed/2026-10-17-moss-context-overflow-before-windowing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-moss-context-overflow-before-windowing.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 中国大陆下载：GitCode 与 gh-proxy 链接、程序下载备援加 gh-proxy.org](exec-plans/completed/2026-10-17-mainland-download-links.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-mainland-download-links.md` | 模型与下载、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 主页改版（方案 C′：设置收成一张卡、模型与封面对齐）](exec-plans/completed/2026-10-17-home-layout-c.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-home-layout-c.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 术语库运行时的四个问题：热词顺序、隐藏参考词、绳匠别名、两份通用词表](exec-plans/completed/2026-10-17-glossary-runtime-defects.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-glossary-runtime-defects.md` | 模型与下载、项目进展与文档<br>2026-10-17 |
+| [2026-10-17 术语库页面改版（方案 A：分页）](exec-plans/completed/2026-10-17-glossary-page-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-glossary-page-redesign.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [翻译修复与请求日志进入日常版](exec-plans/completed/2026-10-17-gemini-translation-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-gemini-translation-daily.md` | 项目进展与文档<br>2026-10-17 |
+| [Gemini 连接成功但字幕全部翻译失败](exec-plans/completed/2026-10-17-gemini-subtitle-translation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-gemini-subtitle-translation.md` | 项目进展与文档<br>2026-10-17 |
+| [2026-10-17：重做六款辨识度不足的字效](exec-plans/completed/2026-10-17-distinct-caption-motion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-distinct-caption-motion.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [模型平台与日语 CTC 修正打包进日常](exec-plans/completed/2026-10-17-daily-timeline-models.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-daily-timeline-models.md` | 模型与下载、项目进展与文档<br>2026-10-17 |
+| [连续逐字动效与日常版交付](exec-plans/completed/2026-10-17-continuous-caption-motion-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-continuous-caption-motion-daily.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [2026-10-17：把逐词动效提升为可直接套用的精致字效](exec-plans/completed/2026-10-17-aegisub-caption-motion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-17-aegisub-caption-motion.md` | AI 与字效设计、项目进展与文档<br>2026-10-17 |
+| [2026-10-16 匹配文稿失败时没有任何提示（用户反馈：英文匹配点了没反应）](exec-plans/completed/2026-10-16-script-match-silent-failure.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-script-match-silent-failure.md` | 项目进展与文档<br>2026-10-16 |
+| [2026-10-16 运行环境文件夹自动清理（%LOCALAPPDATA%\2ByteASR\runtimes 用户反馈 17 GB）](exec-plans/completed/2026-10-16-runtime-storage-auto-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-runtime-storage-auto-cleanup.md` | 识别与字幕文字、模型与下载、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 发布 0.7.4（Windows Setup + macOS DMG）](exec-plans/completed/2026-10-16-release-0.7.4.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-release-0.7.4.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 本地磁盘第六轮清理 + 发布 0.7.3（Windows Setup + macOS DMG）](exec-plans/completed/2026-10-16-release-0.7.3-and-disk-cleanup-r6.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-release-0.7.3-and-disk-cleanup-r6.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 社区 PR #5：封面图片边框吸附](exec-plans/completed/2026-10-16-pr5-cover-edge-snap.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-pr5-cover-edge-snap.md` | AI 与字效设计、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 不开 AI 断句时最后一步报“字幕保真检查未通过”：断句不再把数字和量词切开，数字格式化不再抹掉每个字的时间](exec-plans/completed/2026-10-16-number-safe-cuts.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-number-safe-cuts.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 日语影片在“锁定最终字幕时间轴”失败：本地修复的文字与时间单元不一致。（数字改写后假名没有时间）](exec-plans/completed/2026-10-16-japanese-number-timing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-japanese-number-timing.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-16 |
+| [2026-10-16 中文的副词「十分」不再被改成「10分」](exec-plans/completed/2026-10-16-chinese-shifen-adverb.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-16-chinese-shifen-adverb.md` | 项目进展与文档<br>2026-10-16 |
+| [2026-10-15 把 界面.py 裡不屬於主視窗的類別拆成獨立模組](exec-plans/completed/2026-10-15-ui-py-split.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-ui-py-split.md` | 界面与操作、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 工作台里自己点的 AI 功能：没填 Key 时先说明，不再报错](exec-plans/completed/2026-10-15-studio-ai-actions-without-key.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-studio-ai-actions-without-key.md` | 编辑与导出、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 发布 0.7.2（Windows Setup + macOS DMG + 程序内更新 + 四种语言的说明与韩语 README）](exec-plans/completed/2026-10-15-release-0.7.2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-release-0.7.2.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 其余自己点的 AI 功能：没填 Key 时同样先说明](exec-plans/completed/2026-10-15-other-ai-actions-without-key.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-other-ai-actions-without-key.md` | 项目进展与文档<br>2026-10-15 |
+| [2026-10-15 不填 服务接口 Key 也能出字幕；新手教学改成看图跟着做](exec-plans/completed/2026-10-15-no-key-local-export-and-picture-tutorial.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-no-key-local-export-and-picture-tutorial.md` | 编辑与导出、项目进展与文档<br>2026-10-15 |
+| [2026-10-15 程式架構重整：讓人看得懂、找得到](exec-plans/completed/2026-10-15-architecture-readability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-15-architecture-readability.md` | 项目进展与文档<br>2026-10-15 |
+| [界面细节修整、模型默认放在程序旁、「匹配文稿」、日语 CTC 开关、日语/英语推荐方案](exec-plans/completed/2026-10-14-ui-polish-model-location-script-match.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-14-ui-polish-model-location-script-match.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 正式发布 0.7.1（Windows Setup + macOS DMG）](exec-plans/completed/2026-10-14-release-0.7.1.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-14-release-0.7.1.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-14 |
+| [Mac 模型工坊加入 MOSS 与 FireRed（2026-10-14）](exec-plans/completed/2026-10-14-mac-workshop-moss-firered.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-14-mac-workshop-moss-firered.md` | 识别与字幕文字、模型与下载、项目进展与文档<br>2026-10-14 |
+| [GitHub 首页（README）改版与 0.7.1 真实界面素材](exec-plans/completed/2026-10-14-github-readme-refresh.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-14-github-readme-refresh.md` | 界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-14 英文字幕：识别语言“英语”、英中双语、英文断句与校对规则](exec-plans/completed/2026-10-14-english-subtitles.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-14-english-subtitles.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-14 |
+| [2026-10-13 本地磁盘第五轮清理](exec-plans/completed/2026-10-13-local-disk-cleanup-r5.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-13-local-disk-cleanup-r5.md` | 项目进展与文档<br>2026-10-13 |
+| [2026-10-11：官网直接下载最新 Setup](exec-plans/completed/2026-10-11-website-latest-release-download.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-11-website-latest-release-download.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-10-11 |
+| [2026-10-11 本地磁盘第三轮清理](exec-plans/completed/2026-10-11-local-disk-cleanup-r3.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-11-local-disk-cleanup-r3.md` | 项目进展与文档<br>2026-10-11 |
+| [2026-10-10 普通 pytest 不再读写真实用户目录](exec-plans/completed/2026-10-10-test-user-data-isolation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-test-user-data-isolation.md` | 项目进展与文档<br>2026-10-10 |
+| [2026-10-10 启动速度、界面缩放与 AI 词库校对可读性](exec-plans/completed/2026-10-10-startup-zoom-proofread-readability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-startup-zoom-proofread-readability.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-10 |
+| [2026-10-10 剃刀切分退回比例估算：恢复真实每个字的切分，重做切分预览](exec-plans/completed/2026-10-10-razor-word-split.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-razor-word-split.md` | 编辑与导出、项目进展与文档<br>2026-10-10 |
+| [2026-10-10 测试不再让 qtawesome 向 Windows 登记字体](exec-plans/completed/2026-10-10-qtawesome-font-registration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-qtawesome-font-registration.md` | 界面与操作、项目进展与文档<br>2026-10-10 |
+| [2026-10-10 校对后打不开工作台；搜索后直接选字批量改；一字差异只标一字；整个技能名一组建议](exec-plans/completed/2026-10-10-proofread-open-search-groups.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-proofread-open-search-groups.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-10 |
+| [2026-10-10：性能第二轮——跟手、大量字幕、识别后回收](exec-plans/completed/2026-10-10-performance-round2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-performance-round2.md` | 识别与字幕文字、项目进展与文档<br>2026-10-10 |
+| [2026-10-10 本地磁盘第二轮清理](exec-plans/completed/2026-10-10-local-disk-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-10-local-disk-cleanup.md` | 项目进展与文档<br>2026-10-10 |
+| [窗口恢复、字幕列表AI校对与日常入口合并](exec-plans/completed/2026-10-09-window-proofread-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-window-proofread-daily.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-09 |
+| [2026-10-09 产品介绍网站改版（跟随新版桌面界面）](exec-plans/completed/2026-10-09-product-page-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-product-page-redesign.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-09 |
+| [2026-10-09 产品介绍页英文版与日文版](exec-plans/completed/2026-10-09-product-page-en-ja.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-product-page-en-ja.md` | 项目进展与文档<br>2026-10-09 |
+| [2026-10-09 GitHub 首页改用真实界面](exec-plans/completed/2026-10-09-github-readme-refresh.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-github-readme-refresh.md` | 界面与操作、项目进展与文档<br>2026-10-09 |
 | [让文档看得懂、找得到的整理记录](exec-plans/completed/2026-10-09-document-library.md) | 本轮目录、白话入口、历史保全、检索与检查证据。<br>原文件：`docs/exec-plans/completed/2026-10-09-document-library.md` | 项目进展与文档<br>2026-10-09 |
 | [当前截图错帧、等待与字幕编辑卡顿](exec-plans/completed/2026-10-09-cover-edit-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-cover-edit-performance.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-09 |
 | [重叠字幕紧凑排列与说话人交接](exec-plans/completed/2026-10-09-compact-overlap-handoffs.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-09-compact-overlap-handoffs.md` | 说话人与人名、项目进展与文档<br>2026-10-09 |
@@ -465,10 +703,12 @@
 | [播放进程隔离、视频导出与工程一致性](exec-plans/completed/2026-09-playback-export-recovery-design.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-playback-export-recovery-design.md` | 播放与时间对齐、编辑与导出、AI 与字效设计、项目进展与文档<br>文件名无日期 |
 | [首页层级与 V2 同步（2026-09-06 用户验收反馈）](exec-plans/completed/2026-09-home-hierarchy-and-v2-sync.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-home-hierarchy-and-v2-sync.md` | 播放与时间对齐、项目进展与文档<br>文件名无日期 |
 
-## 本机交付说明（10）
+## 本机交付说明（12）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [验收证据](../releases/local-window-proofread-20261009/evidence/INDEX.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-window-proofread-20261009/evidence/INDEX.md` | 安装、更新与公开发行、界面与操作<br>2026-10-09 |
+| [2026-10-09 窗口、AI校对与前轮修复合并](../releases/local-window-proofread-20261009/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-window-proofread-20261009/README.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-09 |
 | [2026-10-08 用户反馈修订（本机日常版）](../releases/local-user-feedback-20261008/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-user-feedback-20261008/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-08 |
 | [双 FLV 剪后字幕同步修复：本机交付与恢复](../releases/local-edited-flv-sync-20261008/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-edited-flv-sync-20261008/README.zh-CN.md` | 播放与时间对齐、编辑与导出、安装、更新与公开发行、项目进展与文档<br>2026-10-08 |
 | [2026-10-06 识别身份、交接、词库与等待修订](../releases/local-recognition-correctness-20261006/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-recognition-correctness-20261006/README.zh-CN.md` | 识别与字幕文字、说话人与人名、安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
@@ -480,18 +720,31 @@
 | [完成页圆角、折叠栏与主次间距修订](../releases/local-completion-layout-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-layout-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
 | [完成页宽幅与视频目标码率：独立候选交付](../releases/local-completion-bitrate-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-bitrate-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
 
-## 旧版本说明（3）
+## 旧版本说明（12）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
 | [安装与首次使用](releases/0.2.6-test.2-start.zh-CN.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.2.6-test.2-start.zh-CN.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [Windows x64 测试版。下载附件中的 2ByteASR-Setup-0.2.6-test.2.Windows程序 安装；Source code 压缩包不是安装程序。](releases/0.2.6-test.2.zh-CN.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.2.6-test.2.zh-CN.md` | 识别与字幕文字、模型与下载、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.6.5（Windows x64）](releases/0.6.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.6.5.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.0（Windows x64）](releases/0.7.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.1（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.2（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.3（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.3.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.3.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.4（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.4.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.4.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.7.5（Windows x64・macOS Apple Silicon 实验版）](releases/0.7.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.7.5.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.0（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.1（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [2ByteASR 0.2.6-test.1 测试说明](testing/0.2.6-test.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/testing/0.2.6-test.1.md` | 识别与字幕文字<br>文件名无日期 |
 
-## 历史调查（105）
+## 历史调查（109）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [整理前的历史原文：TASKS](history/2026-10-20-tasks.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-tasks.md` | 按标题查找<br>2026-10-20 |
+| [整理前的历史原文：RECENT_CHANGES](history/2026-10-20-recent_changes.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-recent_changes.md` | 按标题查找<br>2026-10-20 |
+| [整理前的历史原文：README](history/2026-10-20-readme.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-readme.md` | 项目进展与文档<br>2026-10-20 |
+| [整理前的历史原文：PROJECT_STATE](history/2026-10-20-project_state.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-project_state.md` | 项目进展与文档<br>2026-10-20 |
 | [文档整理前的完整状态记录](reports/archive/2026-10-09-project-state-before-document-library.md) | 保留整理前约24.8万字符的正文、旧构建身份和阶段编号；只供追溯，当前结论看状态页。<br>原文件：`docs/reports/archive/2026-10-09-project-state-before-document-library.md` | 项目进展与文档<br>2026-10-09 |
 | [统一候选MOSS/Qwen两字幕条目下游取证](reports/archive/2026-10-07-unified-moss-qwen-downstream.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-10-07-unified-moss-qwen-downstream.md` | 识别与字幕文字、编辑与导出<br>2026-10-07 |
 | [兔白字幕 / 2ByteASR：首次公开发行实际内容审计](reports/archive/2026-09-30-public-distribution-audit/REPORT.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-09-30-public-distribution-audit/REPORT.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-09-30 |
@@ -686,7 +939,7 @@
 | [许可审核入口（拟议，尚未生效）](legal/README.pre-gpl-20260930.md) | 这份方案已被后来的许可决定接替，只供追溯，不能作为当前使用条件。<br>原文件：`docs/legal/README.pre-gpl-20260930.md` | 安装、更新与公开发行、项目进展与文档<br>2026-09-30 |
 | [自有许可采用前的审阅与决定](legal/REVIEW.pre-gpl-20260930.md) | 这份方案已被后来的许可决定接替，只供追溯，不能作为当前使用条件。<br>原文件：`docs/legal/REVIEW.pre-gpl-20260930.md` | 安装、更新与公开发行<br>2026-09-30 |
 
-## 许可原文（453）
+## 许可原文（491）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -721,21 +974,28 @@
 | [Copyright 2007 Pallets](../licenses/materials/frozen/Werkzeug-3.1.8/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/Werkzeug-3.1.8/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright 1999-present Alibaba Group Holding Ltd.](../licenses/materials/frozen/aliyun-python-sdk-core-2.16.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/aliyun-python-sdk-core-2.16.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright 1999-present Alibaba Group Holding Ltd.](../licenses/materials/frozen/aliyun-python-sdk-kms-2.16.5/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/aliyun-python-sdk-kms-2.16.5/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [The MIT License (MIT)](../licenses/materials/frozen/anyio-4.14.2/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/anyio-4.14.2/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [The MIT License (MIT)](../licenses/materials/frozen/attrs-26.1.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/attrs-26.1.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright retained by original committers. All rights reserved.](../licenses/materials/frozen/av-17.1.0/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/av-17.1.0/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2009, 2010, 2013-2016 by the Brotli Authors.](../licenses/materials/frozen/brotli-1.2.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/brotli-1.2.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [This package contains a modified version of ca-bundle.crt](../licenses/materials/frozen/certifi-2026.7.22/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/certifi-2026.7.22/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Except when otherwise stated (look for LICENSE files in directories or](../licenses/materials/frozen/cffi-2.1.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/cffi-2.1.0/LICENSE` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [MIT License](../licenses/materials/frozen/charset-normalizer-3.4.9/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/charset-normalizer-3.4.9/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright 2014 Pallets](../licenses/materials/frozen/click-8.4.2/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/click-8.4.2/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2010 Jonathan Hartley](../licenses/materials/frozen/colorama-0.4.6/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/colorama-0.4.6/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [This software is OSI Certified Open Source Software.](../licenses/materials/frozen/comtypes-1.4.16/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/comtypes-1.4.16/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [----------------------------------------------------------------------------](../licenses/materials/frozen/crcmod-1.7/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/crcmod-1.7/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [This software is made available under the terms of *either* of the licenses](../licenses/materials/frozen/cryptography-50.0.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/cryptography-50.0.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright © 2026 to present Pydantic Services Inc. and individual contributors.](../licenses/materials/frozen/httpcore2-2.13.1/LICENSE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/httpcore2-2.13.1/LICENSE.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright © 2026 to present Pydantic Services Inc. and individual contributors.](../licenses/materials/frozen/httpx2-2.13.1/LICENSE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/httpx2-2.13.1/LICENSE.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [BSD 3-Clause License](../licenses/materials/frozen/idna-3.18/LICENSE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/idna-3.18/LICENSE.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2013 Amazon.com, Inc. or its affiliates. All Rights Reserved](../licenses/materials/frozen/jmespath-0.10.0/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/jmespath-0.10.0/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2013 Julian Berman](../licenses/materials/frozen/jsonschema-4.26.0/COPYING) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/jsonschema-4.26.0/COPYING` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2022 Julian Berman](../licenses/materials/frozen/jsonschema-specifications-2025.9.1/COPYING) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/jsonschema-specifications-2025.9.1/COPYING` | 安装、更新与公开发行<br>文件名无日期 |
+| [MIT License](../licenses/materials/frozen/mcp-2.3.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/mcp-2.3.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [MIT License](../licenses/materials/frozen/mcp-types-2.3.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/mcp-types-2.3.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2005-2024, NumPy Developers.](../licenses/materials/frozen/numpy-2.2.6/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/numpy-2.2.6/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [Apache License](../licenses/materials/frozen/opentelemetry-api-1.45.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/opentelemetry-api-1.45.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2015 aliyun.com](../licenses/materials/frozen/oss2-2.19.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/oss2-2.19.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [This software is made available under the terms of *either* of the licenses](../licenses/materials/frozen/packaging-26.2/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/packaging-26.2/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [LibTIFF license](../licenses/materials/frozen/pillow-12.3.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pillow-12.3.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
@@ -743,7 +1003,18 @@
 | [BSD 3-Clause License](../licenses/materials/frozen/psutil-7.2.2/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/psutil-7.2.2/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [pycparser -- A C parser in Python](../licenses/materials/frozen/pycparser-3.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pycparser-3.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [The source code in PyCryptodome is partially in the public domain](../licenses/materials/frozen/pycryptodome-3.23.0/LICENSE.rst) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pycryptodome-3.23.0/LICENSE.rst` | 安装、更新与公开发行<br>文件名无日期 |
+| [The MIT License (MIT)](../licenses/materials/frozen/pydantic-2.13.4/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pydantic-2.13.4/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [The MIT License (MIT)](../licenses/materials/frozen/pydantic_core-2.46.4/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pydantic_core-2.46.4/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [The MIT License (MIT)](../licenses/materials/frozen/pypinyin-0.55.0/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pypinyin-0.55.0/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [The MIT License (MIT)](../licenses/materials/frozen/pytest-9.1.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pytest-9.1.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [GNU LESSER GENERAL PUBLIC LICENSE](../licenses/materials/frozen/pywin32-312/adodbapi/license.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/adodbapi/license.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [Unless stated in the specific source file, this work is](../licenses/materials/frozen/pywin32-312/com/License.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/com/License.txt` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [MIT License](../licenses/materials/frozen/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/com/win32comext/mapi/src/MAPIStubLibrary/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [A Python ISAPI extension. Contributed by Phillip Frantz, and is](../licenses/materials/frozen/pywin32-312/isapi/README.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/isapi/README.txt` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [Unless stated in the specific source file, this work is](../licenses/materials/frozen/pywin32-312/pythonwin/License.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/pythonwin/License.txt` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [License for Scintilla and SciTE](../licenses/materials/frozen/pywin32-312/pythonwin/Scintilla/License.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/pythonwin/Scintilla/License.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [A. HISTORY OF THE SOFTWARE](../licenses/materials/frozen/pywin32-312/pythonwin/pywin/idle/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/pythonwin/pywin/idle/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [Unless stated in the specific source file, this work is](../licenses/materials/frozen/pywin32-312/win32/License.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pywin32-312/win32/License.txt` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [Copyright (c) 2022 Julian Berman](../licenses/materials/frozen/referencing-0.37.0/COPYING) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/referencing-0.37.0/COPYING` | 安装、更新与公开发行<br>文件名无日期 |
 | [Apache License](../licenses/materials/frozen/requests-2.33.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/requests-2.33.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Requests](../licenses/materials/frozen/requests-2.33.0/NOTICE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/requests-2.33.0/NOTICE` | 安装、更新与公开发行<br>文件名无日期 |
@@ -752,10 +1023,16 @@
 | [MIT License](../licenses/materials/frozen/setuptools-81.0.0/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/setuptools-81.0.0/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Licensees holding valid commercial Qt licenses may use this software in](../licenses/materials/frozen/shiboken6-6.9.2/LicenseRef-Qt-Commercial.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/shiboken6-6.9.2/LicenseRef-Qt-Commercial.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2010-2024 Benjamin Peterson](../licenses/materials/frozen/six-1.17.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/six-1.17.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright © 2020, sysid.](../licenses/materials/frozen/sse-starlette-3.5.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/sse-starlette-3.5.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright © 2018, Encode OSS Ltd.](../licenses/materials/frozen/starlette-1.3.1/LICENSE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/starlette-1.3.1/LICENSE.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2019, threadpoolctl contributors](../licenses/materials/frozen/threadpoolctl-3.6.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/threadpoolctl-3.6.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/materials/frozen/tomli-2.4.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/tomli-2.4.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [The MIT License (MIT)](../licenses/materials/frozen/truststore-0.10.4/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/truststore-0.10.4/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [MIT License](../licenses/materials/frozen/typing-inspection-0.4.2/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/typing-inspection-0.4.2/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [A. HISTORY OF THE SOFTWARE](../licenses/materials/frozen/typing_extensions-4.16.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/typing_extensions-4.16.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Apache Software License 2.0](../licenses/materials/frozen/tzdata-2026.3/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/tzdata-2026.3/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/materials/frozen/urllib3-2.7.0/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/urllib3-2.7.0/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright © 2017-present, Encode OSS Ltd.](../licenses/materials/frozen/uvicorn-0.52.0/LICENSE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/uvicorn-0.52.0/LICENSE.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) Aymeric Augustin and contributors](../licenses/materials/frozen/websockets-16.1.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/websockets-16.1.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/materials/frozen/wheel-0.45.1/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/wheel-0.45.1/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/materials/gimp/2ByteASR_GIMP_cover_bridge-local_source_snapshot/COPYING-GIMP.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/gimp/2ByteASR_GIMP_cover_bridge-local_source_snapshot/COPYING-GIMP.txt` | 识别与字幕文字、AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
@@ -955,6 +1232,7 @@
 | [The ISC License](../licenses/materials/npm/yallist-3.1.1/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/npm/yallist-3.1.1/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [The ISC License](../licenses/materials/npm/yallist-4.0.0/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/npm/yallist-4.0.0/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/materials/npm/zod-4.4.3/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/npm/zod-4.4.3/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
+| [Apache License](../licenses/materials/opencc/1.4.2/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/opencc/1.4.2/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/materials/pyav-codecs/x264-source/COPYING) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/pyav-codecs/x264-source/COPYING` | 安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/materials/pyav-codecs/x265-source/COPYING) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/pyav-codecs/x265-source/COPYING` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright (c) 2005-2023, PyInstaller Development Team.](../licenses/materials/pyinstaller/6.22.2/COPYING.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/pyinstaller/6.22.2/COPYING.txt` | 安装、更新与公开发行<br>文件名无日期 |
@@ -1039,6 +1317,9 @@
 | [The MIT License (MIT)](../licenses/materials/vendored/base64-js-None/cover-psd-base64-LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vendored/base64-js-None/cover-psd-base64-LICENSE.txt` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [PSD adapter](../licenses/materials/vendored/pako-None/cover-psd-NOTICE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vendored/pako-None/cover-psd-NOTICE.md` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [(The MIT License)](../licenses/materials/vendored/pako-None/cover-psd-pako-LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vendored/pako-None/cover-psd-pako-LICENSE.txt` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
+| [Copyright Kevlin Henney, 1997, 2003, 2012. All rights reserved.](../licenses/materials/vulkan-loader/1.4.363.0/HPND-Kevlin-Henney.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vulkan-loader/1.4.363.0/HPND-Kevlin-Henney.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [The majority of files in this project use the Apache 2.0 License.](../licenses/materials/vulkan-loader/1.4.363.0/Vulkan-Loader-LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vulkan-loader/1.4.363.0/Vulkan-Loader-LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [Copyright (c) 2015-2026 The Khronos Group Inc.](../licenses/materials/vulkan-loader/1.4.363.0/VulkanRT-License.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/vulkan-loader/1.4.363.0/VulkanRT-License.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright 2010 Pallets](../licenses/materials/wheel/Flask-3.1.3/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/wheel/Flask-3.1.3/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Apache License](../licenses/materials/wheel/HyperPyYAML-1.2.3/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/wheel/HyperPyYAML-1.2.3/LICENSE` | 安装、更新与公开发行<br>文件名无日期 |
 | [Copyright 2007 Pallets](../licenses/materials/wheel/Jinja2-3.1.6/LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/wheel/Jinja2-3.1.6/LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
@@ -1130,11 +1411,19 @@
 | [MIT License](../licenses/optional-models/vibevoice/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/optional-models/vibevoice/LICENSE` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/optional-models/vibevoice_1_5b/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/optional-models/vibevoice_1_5b/LICENSE` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
 | [MIT License](../licenses/optional-models/vibevoice_7b/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/optional-models/vibevoice_7b/LICENSE` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
+| [Copyright 2020-2021 BtbN <btbn@btbn.de>](../licenses/source-materials/btbn-ffmpeg-builds-6c9aec5f/BtbN-FFmpeg-Builds-LICENSE.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/btbn-ffmpeg-builds-6c9aec5f/BtbN-FFmpeg-Builds-LICENSE.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [随附 FFmpeg（Windows）的对应源码材料：BtbN/FFmpeg-Builds autobuild-2026-09-30-13-08](../licenses/source-materials/btbn-ffmpeg-builds-6c9aec5f/README.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/btbn-ffmpeg-builds-6c9aec5f/README.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>文件名无日期 |
+| [configuration](../licenses/source-materials/build-records/btbn-ffmpeg-buildconf.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/btbn-ffmpeg-buildconf.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [ffmpeg version n9.0.2-17-g2a571b6068-20260930 Copyright (c) 2000-2026 the FFmpeg developers](../licenses/source-materials/build-records/btbn-ffmpeg-version.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/btbn-ffmpeg-version.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [ffprobe version n9.0.2-17-g2a571b6068-20260930 Copyright (c) 2007-2026 the FFmpeg developers](../licenses/source-materials/build-records/btbn-ffprobe-version.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/btbn-ffprobe-version.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [configuration](../licenses/source-materials/build-records/ffmpeg-buildconf.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/ffmpeg-buildconf.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [ffmpeg version 9.0-essentials_build-www.gyan.dev Copyright (c) 2000-2026 the FFmpeg developers](../licenses/source-materials/build-records/ffmpeg-version.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/ffmpeg-version.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [［cplayer］ Command line options: '--no-config' '--vo=null' '--ao=null' '--idle=no' '--msg-level=all=v'](../licenses/source-materials/build-records/mpv-build.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/mpv-build.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [mpv 上游原包与构建运行记录（2026-10-17 整理）](../licenses/source-materials/build-records/mpv-upstream-run.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/mpv-upstream-run.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [mpv v0.41.0-923-g7b8915bc1 Copyright © 2000-2026 mpv/MPlayer/mplayer2 projects](../licenses/source-materials/build-records/mpv-version.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/mpv-version.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [ffmpeg version n7.1 Copyright (c) 2000-2024 the FFmpeg developers](../licenses/source-materials/build-records/remotion-ffmpeg.exe-version.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/build-records/remotion-ffmpeg.exe-version.txt` | AI 与字效设计、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [FFmpeg 64-bit static Windows build from www.gyan.dev](../licenses/source-materials/gyan-ffmpeg-9.0-essentials/README.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/gyan-ffmpeg-9.0-essentials/README.txt` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>文件名无日期 |
+| [媒体输入来源事实（项目自写说明）](../licenses/source-materials/remotion-4.0.513/MEDIA_PROVENANCE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/MEDIA_PROVENANCE.md` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/source-materials/remotion-4.0.513/splitter-licensed/COPYING.GPLv2.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/splitter-licensed/COPYING.GPLv2.txt` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/source-materials/remotion-4.0.513/splitter-licensed/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/splitter-licensed/LICENSE` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [rust-ffmpeg-splitter 原样源材料](../licenses/source-materials/remotion-4.0.513/splitter-licensed/NOTICE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/splitter-licensed/NOTICE.md` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
@@ -1142,6 +1431,8 @@
 | [Rust FFmpeg splitter](../licenses/source-materials/remotion-4.0.513/splitter/README.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/splitter/README.md` | AI 与字效设计、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [These binaries were generated from](../licenses/source-materials/remotion-4.0.513/sys-SOURCE.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/sys-SOURCE.md` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
 | [GNU GENERAL PUBLIC LICENSE](../licenses/source-materials/remotion-4.0.513/x265-419182243-COPYING.txt) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/remotion-4.0.513/x265-419182243-COPYING.txt` | AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
+| [随附 mpv（Windows）的构建配方：shinchiro/mpv-winbuild-cmake 提交 cd1edc11](../licenses/source-materials/shinchiro-mpv-winbuild-cmake-cd1edc11/README.md) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/source-materials/shinchiro-mpv-winbuild-cmake-cd1edc11/README.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>文件名无日期 |
+| [The glossary libraries in this repository (libraries/*.结构化数据 and index.结构化数据)](../scripts/glossary_hub_templates/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`scripts/glossary_hub_templates/LICENSE` | 播放与时间对齐、安装、更新与公开发行<br>文件名无日期 |
 | [The MIT License (MIT)](../licenses/materials/frozen/pycaw-20251023/LICENSE) | 使用或分发条件的原始文字，摘要不能代替原文。<br>原文件：`licenses/materials/frozen/pycaw-20251023/LICENSE` | 安装、更新与公开发行<br>2025-10-23 |
 
 ## 上游资料（30）

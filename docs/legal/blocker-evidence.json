@@ -1,0 +1,1242 @@
+{
+  "baseline_setup": {
+    "path": "releases/brand-review-20260930/2ByteASR-Setup-0.2.6-test.2.exe",
+    "sha256": "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c"
+  },
+  "protected_checks": {
+    "LICENSE": true,
+    "README.md": true,
+    "README_EN.md": true,
+    "README_JA.md": true,
+    "renderer/service.mjs": true,
+    "dependencies.lock.json": true,
+    "requirements-main.txt": true,
+    "scripts/build_release.py": true
+  },
+  "original_setups_unchanged": {
+    "releases/0.2.6-test.2/2ByteASR-Setup-0.2.6-test.2.exe": true,
+    "releases/brand-review-20260930/2ByteASR-Setup-0.2.6-test.2.exe": true
+  },
+  "new_setup_built_by_this_task": false,
+  "qt": {
+    "copy_hash_comparison": [
+      {
+        "path": "PySide6/Qt6DataVisualization.dll",
+        "state": "excluded"
+      },
+      {
+        "path": "PySide6/Qt6VirtualKeyboard.dll",
+        "state": "excluded"
+      },
+      {
+        "path": "PySide6/QtDataVisualization.pyd",
+        "state": "excluded"
+      },
+      {
+        "path": "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+        "state": "excluded"
+      }
+    ],
+    "inbound_imports": [
+      {
+        "path": "PySide6/QtDataVisualization.pyd",
+        "imports": [
+          "Qt6DataVisualization.dll"
+        ]
+      },
+      {
+        "path": "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+        "imports": [
+          "Qt6VirtualKeyboard.dll"
+        ]
+      }
+    ],
+    "gui": {
+      "qt-trimmed-startup-r2": {
+        "passed": true,
+        "checks_pass": true,
+        "error": null,
+        "process_exit": 0
+      },
+      "qt-trimmed-media": {
+        "passed": true,
+        "checks_pass": true,
+        "error": null,
+        "process_exit": 0
+      },
+      "qt-trimmed-model-ui": {
+        "passed": true,
+        "checks_pass": true,
+        "error": null,
+        "process_exit": 0
+      },
+      "qt-video-export": {
+        "passed": false,
+        "checks": {
+          "progress_monotonic": true,
+          "bar_badge_agree": true,
+          "determinate_bar": true,
+          "preview_aspect_fit": true,
+          "preview_fills_viewport": true,
+          "details_expanded": true,
+          "success_page": true,
+          "own_actual_output": true,
+          "processed_preview_changed": false
+        },
+        "error": "processed_preview_changed: same assertion in baseline and trimmed copy"
+      },
+      "qt-video-export-control": {
+        "passed": false,
+        "checks": {
+          "progress_monotonic": true,
+          "bar_badge_agree": true,
+          "determinate_bar": true,
+          "preview_aspect_fit": true,
+          "preview_fills_viewport": true,
+          "details_expanded": true,
+          "success_page": true,
+          "own_actual_output": true,
+          "processed_preview_changed": false
+        },
+        "error": "processed_preview_changed: same assertion in baseline and trimmed copy"
+      }
+    },
+    "video_outputs": [
+      {
+        "path": "tmp/release-license-blockers-20260930/qt-video-export/exports/[NOTBAD]验收成片.mp4",
+        "probe": {
+          "programs": [],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 320,
+              "height": 180,
+              "nb_read_frames": "24"
+            }
+          ],
+          "format": {
+            "duration": "2.000000"
+          }
+        },
+        "decode_exit": 0
+      },
+      {
+        "path": "tmp/release-license-blockers-20260930/qt-video-export-control/exports/[NOTBAD]验收成片.mp4",
+        "probe": {
+          "programs": [],
+          "stream_groups": [],
+          "streams": [
+            {
+              "codec_name": "h264",
+              "codec_type": "video",
+              "width": 320,
+              "height": 180,
+              "nb_read_frames": "24"
+            }
+          ],
+          "format": {
+            "duration": "2.000000"
+          }
+        },
+        "decode_exit": 0
+      }
+    ],
+    "limits": [
+      "No new Setup verification",
+      "Native Chinese IME and sustained playback not separately verified",
+      "Two-second preview >2-change assertion fails equally in baseline and trimmed copy"
+    ]
+  },
+  "firered_notices": [
+    {
+      "path": "third_party/FireRedASR2S/fireredasr2s/fireredasr2/asr.py",
+      "before_sha256": "7d0d734684039ea3dc2e889868b52818dc79f56259a084bf0f07c5f1d897fed8",
+      "after_sha256": "1395c07aeeba1dde9554638aaf03e9866b04560d08906315a6c7036c2e82897f",
+      "ast_unchanged": true
+    },
+    {
+      "path": "third_party/FireRedASR2S/fireredasr2s/fireredlid/lid.py",
+      "before_sha256": "83c12eb0d871a58af9df9cdf426a379fe480d7364330f1181bb7333c5abc7c95",
+      "after_sha256": "e30c9e34bfb920c51f08ebba84a98d6553fe9c187bc515c782df7941d50e61e9",
+      "ast_unchanged": true
+    },
+    {
+      "path": "third_party/FireRedASR2S/fireredasr2s/fireredpunc/punc.py",
+      "before_sha256": "5edd775de1f4b571574204314949e0ddc3d8269e1d57646696945b98e09ae829",
+      "after_sha256": "0117945103edb42575e482f88df35909fc9eb58dcb9de8daf402c4fa76da1490",
+      "ast_unchanged": true
+    },
+    {
+      "path": "third_party/FireRedASR2S/fireredasr2s/fireredasr2/models/fireredasr_aed.py",
+      "before_sha256": "6e7f1b25012995690d5686ea329ecbc5f469b063ebef82bfefa9f87773a43df7",
+      "after_sha256": "2c614fd3ac8f9ad36246bae4e2e1b328578df1a3fa49b6c3907674637d1e85e6",
+      "ast_unchanged": true
+    },
+    {
+      "path": "third_party/FireRedASR2S/fireredasr2s/fireredvad/core/detect_model.py",
+      "before_sha256": "54cd33f82c5cd6041d98394729579143794be7f5b941e30bf1b313455d8a2bd1",
+      "after_sha256": "ac34acfe27f94c3a8fa6ee28d5a92b00e56bfdc1cb0f38826308e79a808317b7",
+      "ast_unchanged": true
+    }
+  ],
+  "pyav_baseline": {
+    "pyav_version": "17.1.0",
+    "library_versions": {
+      "libavutil": [
+        60,
+        26,
+        101
+      ],
+      "libavcodec": [
+        62,
+        28,
+        101
+      ],
+      "libavformat": [
+        62,
+        12,
+        101
+      ],
+      "libavdevice": [
+        62,
+        3,
+        101
+      ],
+      "libavfilter": [
+        11,
+        14,
+        101
+      ],
+      "libswscale": [
+        9,
+        5,
+        101
+      ],
+      "libswresample": [
+        6,
+        3,
+        101
+      ]
+    },
+    "dlls": {
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll": "518e7467c753c24a0fa639eeb46291ccdc4d7d22acbc7e77ecbf83f1313b096d",
+      "avdevice-62-e71ffbe296e3d34589fb064328316bfc.dll": "b428dbac01fd3ec50d2f590c0a17cfec8a7810c81e4dda8a3260bfc169e8213c",
+      "avfilter-11-780a5681e7b21881ef585cd5ce000321.dll": "8544e61d4b36ef54a3116cba6548b7e229337fac06aae8cc7349c9220cebb70b",
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll": "c8a4ec8dddb1e076b96fafd846fcf8dc63f29cc10f73f0bfe92ce1ca9aab9724",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll": "2150d5b9b0ad85e2256fa1c2273c69d3c4563214a7a78995b1b3473ce7e041bc",
+      "libdav1d-d92ea30c3d9c9934f860c34d1ba70766.dll": "d92ea30c3d9c9934f860c34d1ba7076675153fc43888c8e3f910321cd146790c",
+      "libgcc_s_seh-1-eb70c1c038eb1106448e1bc7e15ae24a.dll": "74da3eafe3cbbf5e36d716361d07e865baec99291ce78cc7fd68db90fca6553d",
+      "libiconv-2-52797ea4538a440d60943a017fb87a4f.dll": "52797ea4538a440d60943a017fb87a4fbdf59591c86be276fd97e696cf901ea9",
+      "libmp3lame-0-7a64829d195e8823e9b581d29ebd8775.dll": "7a64829d195e8823e9b581d29ebd8775c373e5cde8c98e5371e412b911d959f7",
+      "libopencore-amrnb-0-39f66c13099c652115aad3e3dbebfd3a.dll": "39f66c13099c652115aad3e3dbebfd3a21d31badf3340829784ade0962f82a89",
+      "libopencore-amrwb-0-715bb0ad19b03fa41dd3753676655d28.dll": "715bb0ad19b03fa41dd3753676655d28a06511b883e190a2d04694dadf7e0b68",
+      "libopus-0-b7c59d64d75a04d4907fe3036e46c927.dll": "b7c59d64d75a04d4907fe3036e46c92719c9b4cab07b00cbc855a329157bbf28",
+      "libsharpyuv-25eb0c4836aeeccd9b98aeb9ee77a148.dll": "25eb0c4836aeeccd9b98aeb9ee77a148fdc794d9c32133f0abc5b26fb93b9159",
+      "libstdc++-6-6cc2d0c6172bc373353f289ef20782fe.dll": "733212c5ada0c2ef3553b7f2179f97b8746574cfe08ffacbab3fdc56502ea5ac",
+      "libSvtAv1Enc-5eeef79489c86980df49968253b5be77.dll": "5eeef79489c86980df49968253b5be77e73f2cff505ddd7b1fc5cb698e24bd14",
+      "libvpl-7122e3918b8fda828a5af6af73ca944b.dll": "8148a99a895776680067b442f5745e34bd2e3785248691a5f0018fdc9a9f9612",
+      "libvpx-1-c0f634e6ca42adeec806716d1a9e5c3e.dll": "5a6234a999ae13130ac90c8c49999c32aa25d723b5be1a56cd4487b118f78ccc",
+      "libwebp-e5d4f9543eae6d381f6212f006b75bdc.dll": "6ba6cc01fa80e05a63d59aec177e77d661c9d062356bd075b710c9622a6ba6a2",
+      "libwebpmux-c7c66c64054d42d6a25d9c92afeb2d3f.dll": "67477a71150062e1bcaf5606e5ff9abf9a9b28aea61ed3d3c91b57d2f571a750",
+      "libwinpthread-1-26b1e143f68b103d25cd0ba0a146f5b4.dll": "26b1e143f68b103d25cd0ba0a146f5b468c1f1e7b698c9d41a5c9470b2931844",
+      "libx264-165-71900781b680e0e06a1b966b46fee000.dll": "71900781b680e0e06a1b966b46fee000ee1d0e98b62be0ef204ad0275cd3580d",
+      "libx265-7e74dd5103fd9dad5114dffeefd474ce.dll": "d69544b269575ee2afbe34f5974da151d4d229bcce299213ccca5bb61b3b9915",
+      "swresample-6-2f06f0ee7dafc4af6aa424f40df61d57.dll": "ca7131b587661baf6283c5918ee2ae5da14bf219f0eb09d5eed164680487a4c7",
+      "swscale-9-23c45a0fb3712fe0e8e3dafd8d2fd7d1.dll": "410f2f89ee59e474e7a5f6c96b95824f68a2faca9b1108c77060db20d0aa85cb",
+      "zlib1-df406c365e4a532adb993bd06f95ca24.dll": "df406c365e4a532adb993bd06f95ca24a340f72ef1b1a2b59d758f5c0def57fc"
+    },
+    "same_as_baseline_dlls": true,
+    "fixture_generator_sha256": "227af0691433b703ffc5725e47f7d06eefc34b4a72e7870e73d30e2cda483ecf",
+    "samples": [
+      {
+        "name": "h264",
+        "encoder_in_external_ffmpeg": "libx264",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "7088b6a3fe9154c4f63f9c0c8afc7ce2726a55ab5ac93cc5cd232bc6c46196bf",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "hevc10",
+        "encoder_in_external_ffmpeg": "libx265",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p10le",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "8b0c0ded26f89b2bd2e7a7cce8a239ba3c16e9a44acc81ec18ab2e75fff07798",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "av1",
+        "encoder_in_external_ffmpeg": "libaom-av1",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.0,
+          167.0,
+          250.0,
+          333.0,
+          417.0,
+          500.0,
+          583.0,
+          667.0,
+          750.0,
+          833.0,
+          917.0,
+          1000.0,
+          1083.0,
+          1167.0,
+          1250.0,
+          1333.0,
+          1417.0,
+          1500.0,
+          1583.0,
+          1667.0,
+          1750.0,
+          1833.0,
+          1917.0
+        ],
+        "bgra_sha256": "fd01e47d13a0f5153826f990845972e947c26c965b0fe6ef37c0a95d761f7ada",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "passed": false,
+        "error": "UnknownCodecError: libdav1d"
+      },
+      {
+        "name": "vp9",
+        "encoder_in_external_ffmpeg": "libvpx-vp9",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.0,
+          167.0,
+          250.0,
+          333.0,
+          417.0,
+          500.0,
+          583.0,
+          667.0,
+          750.0,
+          833.0,
+          917.0,
+          1000.0,
+          1083.0,
+          1167.0,
+          1250.0,
+          1333.0,
+          1417.0,
+          1500.0,
+          1583.0,
+          1667.0,
+          1750.0,
+          1833.0,
+          1917.0
+        ],
+        "bgra_sha256": "5dd13b717530980ff8331e63d7b5be1bc48d4908ab82827ad73cdd28b4eda0e5",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "prores_alpha",
+        "encoder_in_external_ffmpeg": "prores_ks",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuva444p12le",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "540cfb81e5471f76d5240e5b8804e933c09146d350e427956932e65882687864",
+        "seek_frame_ms": 1000.0,
+        "audio_samples": 96000,
+        "passed": true
+      },
+      {
+        "name": "raw_nut",
+        "encoder_in_external_ffmpeg": "rawvideo",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "bgra",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "11a0f3399c522338e90718840d29311602b7a3aaff6c12818d4beb2e089d0f7f",
+        "seek_frame_ms": 1000.0,
+        "audio_samples": 96000,
+        "passed": true
+      }
+    ],
+    "encoders_invoked_in_pyav": [],
+    "limits": [
+      "synthetic software decode/seek/remux only",
+      "no hardware/GUI/new Setup qualification"
+    ],
+    "passed": false
+  },
+  "pyav_opaque_proposal": {
+    "pyav_version": "17.1.0",
+    "library_versions": {
+      "libavutil": [
+        60,
+        26,
+        101
+      ],
+      "libavcodec": [
+        62,
+        28,
+        101
+      ],
+      "libavformat": [
+        62,
+        12,
+        101
+      ],
+      "libavdevice": [
+        62,
+        3,
+        101
+      ],
+      "libavfilter": [
+        11,
+        14,
+        101
+      ],
+      "libswscale": [
+        9,
+        5,
+        101
+      ],
+      "libswresample": [
+        6,
+        3,
+        101
+      ]
+    },
+    "dlls": {
+      "avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll": "518e7467c753c24a0fa639eeb46291ccdc4d7d22acbc7e77ecbf83f1313b096d",
+      "avdevice-62-e71ffbe296e3d34589fb064328316bfc.dll": "b428dbac01fd3ec50d2f590c0a17cfec8a7810c81e4dda8a3260bfc169e8213c",
+      "avfilter-11-780a5681e7b21881ef585cd5ce000321.dll": "8544e61d4b36ef54a3116cba6548b7e229337fac06aae8cc7349c9220cebb70b",
+      "avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll": "c8a4ec8dddb1e076b96fafd846fcf8dc63f29cc10f73f0bfe92ce1ca9aab9724",
+      "avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll": "2150d5b9b0ad85e2256fa1c2273c69d3c4563214a7a78995b1b3473ce7e041bc",
+      "libdav1d-d92ea30c3d9c9934f860c34d1ba70766.dll": "d92ea30c3d9c9934f860c34d1ba7076675153fc43888c8e3f910321cd146790c",
+      "libgcc_s_seh-1-eb70c1c038eb1106448e1bc7e15ae24a.dll": "74da3eafe3cbbf5e36d716361d07e865baec99291ce78cc7fd68db90fca6553d",
+      "libiconv-2-52797ea4538a440d60943a017fb87a4f.dll": "52797ea4538a440d60943a017fb87a4fbdf59591c86be276fd97e696cf901ea9",
+      "libmp3lame-0-7a64829d195e8823e9b581d29ebd8775.dll": "7a64829d195e8823e9b581d29ebd8775c373e5cde8c98e5371e412b911d959f7",
+      "libopencore-amrnb-0-39f66c13099c652115aad3e3dbebfd3a.dll": "39f66c13099c652115aad3e3dbebfd3a21d31badf3340829784ade0962f82a89",
+      "libopencore-amrwb-0-715bb0ad19b03fa41dd3753676655d28.dll": "715bb0ad19b03fa41dd3753676655d28a06511b883e190a2d04694dadf7e0b68",
+      "libopus-0-b7c59d64d75a04d4907fe3036e46c927.dll": "b7c59d64d75a04d4907fe3036e46c92719c9b4cab07b00cbc855a329157bbf28",
+      "libsharpyuv-25eb0c4836aeeccd9b98aeb9ee77a148.dll": "25eb0c4836aeeccd9b98aeb9ee77a148fdc794d9c32133f0abc5b26fb93b9159",
+      "libstdc++-6-6cc2d0c6172bc373353f289ef20782fe.dll": "733212c5ada0c2ef3553b7f2179f97b8746574cfe08ffacbab3fdc56502ea5ac",
+      "libSvtAv1Enc-5eeef79489c86980df49968253b5be77.dll": "5eeef79489c86980df49968253b5be77e73f2cff505ddd7b1fc5cb698e24bd14",
+      "libvpl-7122e3918b8fda828a5af6af73ca944b.dll": "8148a99a895776680067b442f5745e34bd2e3785248691a5f0018fdc9a9f9612",
+      "libvpx-1-c0f634e6ca42adeec806716d1a9e5c3e.dll": "5a6234a999ae13130ac90c8c49999c32aa25d723b5be1a56cd4487b118f78ccc",
+      "libwebp-e5d4f9543eae6d381f6212f006b75bdc.dll": "6ba6cc01fa80e05a63d59aec177e77d661c9d062356bd075b710c9622a6ba6a2",
+      "libwebpmux-c7c66c64054d42d6a25d9c92afeb2d3f.dll": "67477a71150062e1bcaf5606e5ff9abf9a9b28aea61ed3d3c91b57d2f571a750",
+      "libwinpthread-1-26b1e143f68b103d25cd0ba0a146f5b4.dll": "26b1e143f68b103d25cd0ba0a146f5b468c1f1e7b698c9d41a5c9470b2931844",
+      "libx264-165-71900781b680e0e06a1b966b46fee000.dll": "71900781b680e0e06a1b966b46fee000ee1d0e98b62be0ef204ad0275cd3580d",
+      "libx265-7e74dd5103fd9dad5114dffeefd474ce.dll": "d69544b269575ee2afbe34f5974da151d4d229bcce299213ccca5bb61b3b9915",
+      "swresample-6-2f06f0ee7dafc4af6aa424f40df61d57.dll": "ca7131b587661baf6283c5918ee2ae5da14bf219f0eb09d5eed164680487a4c7",
+      "swscale-9-23c45a0fb3712fe0e8e3dafd8d2fd7d1.dll": "410f2f89ee59e474e7a5f6c96b95824f68a2faca9b1108c77060db20d0aa85cb",
+      "zlib1-df406c365e4a532adb993bd06f95ca24.dll": "df406c365e4a532adb993bd06f95ca24a340f72ef1b1a2b59d758f5c0def57fc"
+    },
+    "same_as_baseline_dlls": true,
+    "fixture_generator_sha256": "227af0691433b703ffc5725e47f7d06eefc34b4a72e7870e73d30e2cda483ecf",
+    "samples": [
+      {
+        "name": "h264",
+        "encoder_in_external_ffmpeg": "libx264",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "7088b6a3fe9154c4f63f9c0c8afc7ce2726a55ab5ac93cc5cd232bc6c46196bf",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "template_codecs": {
+          "0": {
+            "name": "h264",
+            "is_encoder": false
+          },
+          "1": {
+            "name": "aac",
+            "is_encoder": false
+          }
+        },
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "hevc10",
+        "encoder_in_external_ffmpeg": "libx265",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p10le",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "8b0c0ded26f89b2bd2e7a7cce8a239ba3c16e9a44acc81ec18ab2e75fff07798",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "template_codecs": {
+          "0": {
+            "name": "hevc",
+            "is_encoder": false
+          },
+          "1": {
+            "name": "aac",
+            "is_encoder": false
+          }
+        },
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "av1",
+        "encoder_in_external_ffmpeg": "libaom-av1",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.0,
+          167.0,
+          250.0,
+          333.0,
+          417.0,
+          500.0,
+          583.0,
+          667.0,
+          750.0,
+          833.0,
+          917.0,
+          1000.0,
+          1083.0,
+          1167.0,
+          1250.0,
+          1333.0,
+          1417.0,
+          1500.0,
+          1583.0,
+          1667.0,
+          1750.0,
+          1833.0,
+          1917.0
+        ],
+        "bgra_sha256": "fd01e47d13a0f5153826f990845972e947c26c965b0fe6ef37c0a95d761f7ada",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "template_codecs": {
+          "0": {
+            "name": "libdav1d",
+            "is_encoder": false
+          },
+          "1": {
+            "name": "aac",
+            "is_encoder": false
+          }
+        },
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "vp9",
+        "encoder_in_external_ffmpeg": "libvpx-vp9",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuv420p",
+        "pts_ms": [
+          0.0,
+          83.0,
+          167.0,
+          250.0,
+          333.0,
+          417.0,
+          500.0,
+          583.0,
+          667.0,
+          750.0,
+          833.0,
+          917.0,
+          1000.0,
+          1083.0,
+          1167.0,
+          1250.0,
+          1333.0,
+          1417.0,
+          1500.0,
+          1583.0,
+          1667.0,
+          1750.0,
+          1833.0,
+          1917.0
+        ],
+        "bgra_sha256": "5dd13b717530980ff8331e63d7b5be1bc48d4908ab82827ad73cdd28b4eda0e5",
+        "seek_frame_ms": 0.0,
+        "audio_samples": 96256,
+        "template_codecs": {
+          "0": {
+            "name": "vp9",
+            "is_encoder": false
+          },
+          "1": {
+            "name": "aac",
+            "is_encoder": false
+          }
+        },
+        "remux_frames": 24,
+        "passed": true
+      },
+      {
+        "name": "prores_alpha",
+        "encoder_in_external_ffmpeg": "prores_ks",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "yuva444p12le",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "540cfb81e5471f76d5240e5b8804e933c09146d350e427956932e65882687864",
+        "seek_frame_ms": 1000.0,
+        "audio_samples": 96000,
+        "passed": true
+      },
+      {
+        "name": "raw_nut",
+        "encoder_in_external_ffmpeg": "rawvideo",
+        "fixture_exit": 0,
+        "frames": 24,
+        "pixel_format": "bgra",
+        "pts_ms": [
+          0.0,
+          83.333,
+          166.667,
+          250.0,
+          333.333,
+          416.667,
+          500.0,
+          583.333,
+          666.667,
+          750.0,
+          833.333,
+          916.667,
+          1000.0,
+          1083.333,
+          1166.667,
+          1250.0,
+          1333.333,
+          1416.667,
+          1500.0,
+          1583.333,
+          1666.667,
+          1750.0,
+          1833.333,
+          1916.667
+        ],
+        "bgra_sha256": "11a0f3399c522338e90718840d29311602b7a3aaff6c12818d4beb2e089d0f7f",
+        "seek_frame_ms": 1000.0,
+        "audio_samples": 96000,
+        "passed": true
+      }
+    ],
+    "template_opaque": true,
+    "encoding_calls_in_harness": [],
+    "limits": [
+      "synthetic software decode/seek/remux only",
+      "no hardware/GUI/new Setup qualification"
+    ],
+    "passed": true
+  },
+  "remotion_official_tag_match": [
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/README.md",
+      "github_path": "packages/compositor-win32-x64-msvc/README.md",
+      "github_blob_sha": "efeef5bf3448ec8f81675d022d24e7f40db6d48d",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avcodec-61.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/avcodec-61.dll",
+      "github_blob_sha": "530b48409e17a4725cd0e06f05b117a6e8d029a5",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avdevice-61.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/avdevice-61.dll",
+      "github_blob_sha": "790e3e1622fa42fd572020cf49f4912dbd295c84",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avfilter-10.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/avfilter-10.dll",
+      "github_blob_sha": "99844e36bdd3569a313521632d53975ce5bf0df6",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avformat-61.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/avformat-61.dll",
+      "github_blob_sha": "4a53dedb1f39d515fa774e3e9db0872df057aca7",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avutil-59.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/avutil-59.dll",
+      "github_blob_sha": "0a6323d4bd4ed8b5c72e0ade2c6ee812537e714d",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe",
+      "github_path": "packages/compositor-win32-x64-msvc/ffmpeg.exe",
+      "github_blob_sha": "af34833b97275c1d69accf8e49b735d0de29a8dc",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffprobe.exe",
+      "github_path": "packages/compositor-win32-x64-msvc/ffprobe.exe",
+      "github_blob_sha": "f254c15a8ebeadbddbf65622176c16db1aa0c967",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/index.d.ts",
+      "github_path": "packages/compositor-win32-x64-msvc/index.d.ts",
+      "github_blob_sha": "493bb9e7e0125624602fcc738b5a4a1d092d0c9e",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/index.js",
+      "github_path": "packages/compositor-win32-x64-msvc/index.js",
+      "github_blob_sha": "9842c2f10746f99f38a2eb17cf864c71567d4bc0",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/index.mjs",
+      "github_path": "packages/compositor-win32-x64-msvc/index.mjs",
+      "github_blob_sha": "1f49f39ea6c09e24ac8a6ff85f4dc5cbafa098a9",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libgcc_s_seh-1.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/libgcc_s_seh-1.dll",
+      "github_blob_sha": "d39dcd447e8500763a53a1e4cb2fc43946c63b5f",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libssp-0.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/libssp-0.dll",
+      "github_blob_sha": "0d299ed7d39b70fa7532db8cae58ba9f3ed2ace7",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libstdc++-6.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/libstdc++-6.dll",
+      "github_blob_sha": "921ea1b0a2285d50259d7c459640e1db241c5d41",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libvpx-1.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/libvpx-1.dll",
+      "github_blob_sha": "9b4dcea7017e6f0b32ec0c0bb1de53b41f57809d",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libwinpthread-1.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/libwinpthread-1.dll",
+      "github_blob_sha": "52df15b9bb6b85d8d37351c1a12c247519c855f4",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/msvcr100.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/msvcr100.dll",
+      "github_blob_sha": "0f4daa3e33f214fcd9a586e6feb0c8f42b063c1b",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/package.json",
+      "github_path": "packages/compositor-win32-x64-msvc/package.json",
+      "github_blob_sha": "a79fea41a85c76dc564fb8f097cf690f2778f598",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/remotion.exe",
+      "github_path": "packages/compositor-win32-x64-msvc/remotion.exe",
+      "github_blob_sha": "5d2dafc85420101d5d1dd5413e384e6bb25a4f9e",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/swresample-5.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/swresample-5.dll",
+      "github_blob_sha": "147cb7819cf66352923a457d2518c0e4c223c39f",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/swscale-8.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/swscale-8.dll",
+      "github_blob_sha": "a27ebdb141edf87e27875a6071d92b904ec0792a",
+      "matches": true
+    },
+    {
+      "path": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/zlib1.dll",
+      "github_path": "packages/compositor-win32-x64-msvc/zlib1.dll",
+      "github_blob_sha": "8a9be60e3a2ee524a3d9ee2f10a75277917168dd",
+      "matches": true
+    }
+  ],
+  "remotion_fixed_archive_match": [
+    {
+      "member": "remotion/lib/libwinpthread-1.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libwinpthread-1.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/libvpx-1.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libvpx-1.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/zlib1.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/zlib1.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/libssp-0.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libssp-0.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/libstdc++-6.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libstdc++-6.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/msvcr100.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/msvcr100.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/libgcc_s_seh-1.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/libgcc_s_seh-1.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/avcodec-61.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avcodec-61.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/avdevice-61.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avdevice-61.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/avfilter-10.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avfilter-10.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/avformat-61.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avformat-61.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/avutil-59.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/avutil-59.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/swresample-5.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/swresample-5.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/lib/swscale-8.dll",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/swscale-8.dll",
+      "matches": true
+    },
+    {
+      "member": "remotion/share/doc/zimg/README.md",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/README.md",
+      "matches": false
+    },
+    {
+      "member": "remotion/bin/ffmpeg.exe",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe",
+      "matches": true
+    },
+    {
+      "member": "remotion/bin/ffprobe.exe",
+      "file": "dist/brand-review-20260930/2ByteASR/renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffprobe.exe",
+      "matches": true
+    }
+  ],
+  "public_scope_negative_test": {
+    "admitted": false,
+    "findings": [
+      {
+        "path": ".",
+        "reason": "项目许可/权利范围尚未批准；不得从扫描无异常推导发行许可"
+      },
+      {
+        "path": "LICENSE",
+        "reason": "项目根许可尚无正式采用且匹配的摘要；第三方许可不受此规则覆盖"
+      },
+      {
+        "path": "releases",
+        "reason": "旧发行/历史/内部材料边界，未获本次公开批准"
+      }
+    ],
+    "scope": "local candidate files only; never approval of remote refs/releases or legal compatibility"
+  },
+  "other_task_candidate": {
+    "path": "releases/i18n-20260930/2ByteASR-Setup-0.2.6-test.2.exe",
+    "bytes": 1008888088,
+    "sha256": "aeba2f72f80ba57c5eb21325da1fd99f17a9ee90bdaedb66d775a57d4508a4cf",
+    "status": "Other task candidate discovered during work; not covered by baseline audit; not modified."
+  },
+  "official_retrievals": [
+    {
+      "path": "tmp/release-license-blockers-20260930/official/remotion-ffmpeg-license.mdx",
+      "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/packages/docs/docs/miscellaneous/ffmpeg-license.mdx",
+      "sha256": "8eb75aeaeb2e08884a79cca75e4e8ced32eb8116c250098f182cbb504b84a16d",
+      "bytes": 1118
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/remotion-compositor-build.ts",
+      "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/packages/compositor/build.ts",
+      "sha256": "d457fa4c9f66525278349192a1ebbfacb15ca7492ecb7b770a7b2f7e575e49da",
+      "bytes": 10116
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/remotion-Cargo.toml",
+      "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/packages/compositor/Cargo.toml",
+      "sha256": "17a13a3af7745a9ec3de1d5df6ee26096296eeda12459f27f7a051da29dee7ed",
+      "bytes": 672
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/gsap-standard.html",
+      "url": "https://gsap.com/standard-license/",
+      "sha256": "b6cd5122edf854f78ddb8e96e3e2399d8e81bfb310da6959a91ddb074b3c9628",
+      "bytes": 76456
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/ffmpeg-legal.html",
+      "url": "https://ffmpeg.org/legal.html",
+      "sha256": "cd51dc25f9e3200b1e3953aee036f499ed51f01f7ba30563873186cb3f870eda",
+      "bytes": 10686
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/x264-licensing.html",
+      "url": "https://www.videolan.org/developers/x264.html",
+      "sha256": "8ac7051331232bc3423f7c294ee026b062290eb8459679751e822e5f44894a79",
+      "bytes": 27371
+    },
+    {
+      "url": "https://www.x265.org/licensing/",
+      "error": "URLError:failed"
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-compile-fdkaac.mjs",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/compile-fdkaac.mjs",
+      "sha256": "81bd3eef10a7e913de3afa82e5b769ff3e6b9c4ef99a7199e6a25dbd7e92bca0",
+      "bytes": 1593
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-compile-ffmpeg.mjs",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/compile-ffmpeg.mjs",
+      "sha256": "ca6315064f0231b165c387754396fe11b6af7f0f13ef55e1a3c20d351b054c26",
+      "bytes": 12273
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-compile-x264.mjs",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/compile-x264.mjs",
+      "sha256": "d96b232265e71ce6c6d3686499d93c4313b241a987e3e13de56527d9d66c18a9",
+      "bytes": 1479
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-compile-x265.mjs",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/compile-x265.mjs",
+      "sha256": "ba8d42474d5d4c021e5b688edbc6a8c141612b0f1b444a579e7887fa711dea82",
+      "bytes": 5662
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-fdk-aac-free.patch",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/fdk-aac-free.patch",
+      "sha256": "9b5b9ff79930df7ffc2ff551dbfade6e3fd5bd4aadc8766409b1fe639a236b01",
+      "bytes": 290
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-aac.patch",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/aac.patch",
+      "sha256": "b4d769b2bfef905b981aefb6d0aa42b7630e7ae02f750cecc2e0ef950bbc664a",
+      "bytes": 599
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-README.md",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/README.md",
+      "sha256": "9111eb59361b0f08fe85282e09a1c5f52c11df6af8bb52db02e7eb40d368a329",
+      "bytes": 1921
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-LICENSE",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-splitter/50b6a0c0e7e3076e33044254b560f466b67cd245/LICENSE",
+      "sha256": "27372c7f95e030772c8f1d3a1125e738826fcd62220f9d2b0d4bd6d74ecaf92b",
+      "bytes": 692
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/remotion-Cargo.lock",
+      "url": "https://raw.githubusercontent.com/remotion-dev/remotion/v4.0.513/packages/compositor/Cargo.lock",
+      "sha256": "b4a91581f01285822ac83066ba79351025232598cf98d62fc94db67db2a6e7fa",
+      "bytes": 22271
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/splitter-source-39ddfbb2.tar.gz",
+      "url": "https://codeload.github.com/remotion-dev/rust-ffmpeg-splitter/tar.gz/39ddfbb2283857327c5f31635059c399eaab7b4c",
+      "sha256": "2245c3b4d70632ac3afa57ef9153299b75e612ae72299ffa4eb368704e42f37b",
+      "bytes": 41035132
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/sys-windows-archive.gz",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-sys/e20f3b7d15db0386e1ab62cb107ca6bab0cd79ae/zips/x86_64-pc-windows-gnu.gz",
+      "sha256": "5ce7b6e6d6fa49aac970d9121368cf7942f43bd6dfacb13e2bb98a8f01e88489",
+      "bytes": 11106476
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/sys-SOURCE.md",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-sys/e20f3b7d15db0386e1ab62cb107ca6bab0cd79ae/zips/SOURCE.md",
+      "sha256": "2a66becac825cc75be3e9e248448bb6ec22130d609b65e7df4367b04d8625464",
+      "bytes": 468
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/ffmpeg-7.1.tar.xz",
+      "url": "https://ffmpeg.org/releases/ffmpeg-7.1.tar.xz",
+      "sha256": "40973d44970dbc83ef302b0609f2e74982be2d85916dd2ee7472d30678a7abe6",
+      "bytes": 11011364
+    },
+    {
+      "url": "https://people.freedesktop.org/~wtay/fdk-aac-free-2.0.0.tar.gz",
+      "error": "HTTPError"
+    },
+    {
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-sys/e20f3b7d15db0386e1ab62cb107ca6bab0cd79ae/build.rs",
+      "error": "URLError"
+    },
+    {
+      "path": "tmp/release-license-blockers-20260930/official/rust-ffmpeg-sys-Cargo.toml",
+      "url": "https://raw.githubusercontent.com/remotion-dev/rust-ffmpeg-sys/e20f3b7d15db0386e1ab62cb107ca6bab0cd79ae/Cargo.toml",
+      "sha256": "4353b70a407ec2445fb97036891b24fa7ca585eaa27b1ed9478fdf171f62cbcb",
+      "bytes": 2686
+    }
+  ],
+  "material_validation": {
+    "component_count": 604,
+    "material_files": 591,
+    "material_bytes": 32484559,
+    "sha256_and_sizes_valid": true,
+    "local_links_checked": 1737,
+    "source_packaging_rule_coverage": true,
+    "legal_drafts_excluded_by_current_rules": true,
+    "root_apache_license_retained": true,
+    "audit_evidence_statuses_preserved": true,
+    "installer_rebuilt": false,
+    "installer_contains_new_materials_verified": false,
+    "limitation": "Static file/rule checks only; not complete legal clearance, dependency replacement validation or new Setup acceptance."
+  },
+  "attribution_regression_checks": {
+    "idempotent": true,
+    "license_authors_not_component_owners": true,
+    "original_license_bytes_preserved": true
+  },
+  "compositor_codec_embedded_version_strings": [
+    " r3222 b35605a",
+    " r3222 b35605a",
+    "3.4+28-419182243"
+  ],
+  "compositor_x265_source": {
+    "url": "https://codeload.github.com/videolan/x265/tar.gz/419182243fb2e2dfbe91dfc45a51778cf704f849",
+    "revision": "419182243fb2e2dfbe91dfc45a51778cf704f849",
+    "path": "tmp/release-license-blockers-20260930/official/compositor-x265-source.tar.gz",
+    "sha256": "d82fccba4c302b9873ba09d021f9e71bfb85996d90ff4d6a8ba69bcf13dd90b9",
+    "bytes": 1536249,
+    "scope": "base source matches embedded short revision; local build patches still unproven"
+  }
+}

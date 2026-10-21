@@ -4,6 +4,16 @@
 
 - 2026-10-09：[整理前状态长文](2026-10-09-project-state-before-document-library.md) — 保全本轮整理前的全部状态正文，包含旧构建身份、检查证据和阶段编号对照；只供追溯。
 
+- 2026-10-07 · [统一候选MOSS/Qwen两cue下游取证](2026-10-07-unified-moss-qwen-downstream.md) · `unique`：原生135段/完整PCM相同，Qwen实际context/token/batch/运输契约不同；两最终文字首次差异stage及生产下游重放，legacy粒子拒绝绕过的保守修订；真实统一候选推理另验，未声称声学准确率。
+
+- 2026-09-30 · [首次公开发行实际内容审计](2026-09-30-public-distribution-audit/REPORT.md) · `unique`：品牌Setup直接解包/安装树16578项SHA对应、604条A/B/C/D/E组件与固定原文、Git/冻结/归档脱敏扫描、许可整理交接；PyAV/Qt/渲染许可与素材/源码范围仍未放行，无重打包或授权迁移。
+
+- 2026-09-27 · [Windows 安装版模型与小屏实机 QA](2026-09-27-installer-models-small-screen-qa/README.md) · `unique`：r9独立Setup、16资源78.77GB冷下载与HTTP测量、12/13本地最小闭环PASS、无开发工具VM SenseVoice PASS；原VM300%鼠标实测，显示6/9 PASS，Omni与3种DPI组合开放。
+
+- 2026-09-24 · [建库、设计预算与四后端接入](2026-09-24-glossary-budget-asr-backends.md) · `unique`：最新0核对/预算拒发取证、公开Java资源、可选Nemotron与原生Spark/Qwen3.1，独立r2交付，A新模型修复采用/保存重开/导出通过，整稿谱系与真实模型质量边界分列。
+
+- 2026-09-24 · [r5验收后的网络、CLI事件与完整2×修复](2026-09-24-r5-network-cli-audio-repair.md) · `unique`：实际180秒截断取证、同最终EXE的6次新请求、公开事件、三组完整PCM逐层比较；新三稿技术失败、Minecraft403与真人听感明确开放。
+
 - 2026-09-16 · [识别交接、FireRed测量与有限设计比较](2026-09-16-recognition-design/README.md) · `unique`：同路径热缓存1127条恢复闭环、实际GPU批次增量、同素材FireRed三条件、6生成/2重做有限比较、最终EXE新作应用重开及真实视频导出；普通短输入审美稳定性与API实际重叠未过。
 
 - 2026-09-16 · [认可原作还原与普通生成质量](2026-09-16-reference-quality/README.md) · `unique`：同原稿18点像素对照、失败请求匹配、受控纹理恢复、4生成/4修复全账、三轮未达视觉标准与独立包原作闭环；目标B未完成。

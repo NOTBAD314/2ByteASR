@@ -1,0 +1,31 @@
+{
+  "ref": "c221fffd976d85d961613afcf1369ffd07921865",
+  "files": 128,
+  "bytes": 1936434,
+  "media": [
+    {
+      "path": "assets/2byteasr-icon-transparent.png",
+      "bytes": 251550
+    },
+    {
+      "path": "assets/2byteasr-icon.jpg",
+      "bytes": 41991
+    },
+    {
+      "path": "assets/screenshots/ui-progress.png",
+      "bytes": 185914
+    },
+    {
+      "path": "assets/screenshots/ui-result.png",
+      "bytes": 101160
+    },
+    {
+      "path": "assets/screenshots/ui-settings.png",
+      "bytes": 143382
+    },
+    {
+      "path": "tests/fixtures/dual_host_golden.srt",
+      "bytes": 146
+    }
+  ]
+}

@@ -1,9 +1,49 @@
 # ADR 索引（Architecture Decision Records）
 
+- 2026-10-20：[0139 实际请求用量与当次费率快照](0139-api-attempt-ledger-and-price-snapshots.md)、[0140 姓名作为显示与输出视图](0140-speaker-names-as-display-view.md)。
+
+- 2026-10-20：[0137 SRT 保留正文并独立回读，字幕救援沿用保存文字与当前时间轴](0137-srt-readback-and-subtitle-rescue.md)（独立测试包与完整应用候选分别验收）。
+
+- 2026-10-19：[0135 西、德、法、葡、意、俄共用按词断句器，各带词表](0135-european-languages-share-the-word-breaker.md)（源码，未打包；补充 0114 英语、0134 韩语）。
+- 2026-10-19：[0133 Montreal Forced Aligner 作为实验字幕时间轴：自己的 conda 运行环境，接口与 Qwen 对齐器相同](0133-mfa-experimental-timeline-conda-runtime.md)（源码，未打包；只用于中文、日语，英语韩语仍用 Qwen3）。
+- 2026-10-19：[0134 韩语任务语言：按词（어절）断句，Qwen3 对齐，Netflix 韩语长度](0134-korean-task-language-and-word-based-line-breaking.md)（源码，未打包；补充 0114 英语）。
+- 2026-10-19：[0132 繁体中文字幕在交付前转换一次，字词时间匹配不分简繁](0132-traditional-chinese-subtitles-converted-at-delivery.md)（源码，未打包；首页字幕语言分简体中文 / 繁体中文，本机 OpenCC 词典转换；下午补：工作台“简繁”转换已有工程，繁體工程的词库比对与复核不分简繁）。
+- 2026-10-17：[0130 视频转场效果共用一套画法，接缝记录用可选 `look` 字段](0130-video-transition-looks-shared-painter-and-look-field.md)（源码，未打包；推移模糊、甩镜、缩放模糊、闪白、色散故障、拉伸）。
+- 2026-10-17：[0129 运行环境跟随程序文件夹；模型和运行环境可在应用里移到其他磁盘](0129-runtimes-follow-program-folder-and-in-app-move.md)（源码，未打包；补充 2026-10-14 模型跟随程序文件夹与 0125）。
+- 2026-10-17：[0128 逐词字幕使用实测时间，动效独立于外观且按明确范围提交](0128-speech-timed-caption-motion.md)。
+
 普通读者可以把 ADR 理解为“为什么作出这个长期决定”。无需记住编号，按主题去[文档目录](../CATALOG.md)或[检索页](../library.html)找；项目现状仍看[当前状态](../PROJECT_STATE.md)。
 
 - 2026-10-09：[0097 文档先让人读懂，再保留精确依据](0097-readable-document-library.md)。
 - 2026-10-09：[0098 字幕按出现顺序紧凑避让，交接以可信字词收口](0098-compact-overlap-and-word-handoffs.md)。
+- 2026-10-10：[0099 重叠字幕取最低空位，不再一直往上叠](0099-overlap-stacking-reuses-lowest-free-row.md)（取代 0098 的向上排列一条）。
+- 2026-10-10：[0100 界面缩放只放大程序界面；校对页每个修改立即写回工程；大页面按需构造](0100-interface-zoom-and-immediate-proofread-writes.md)。
+- 2026-10-10：[0101 剃刀按实测字词切分，预览画在字幕块内](0101-measured-word-razor-and-in-track-preview.md)（取代 0046 的“无证据按比例分配”与大预览卡）。
+- 2026-10-10：[0102 识别结果的交付核对与重新打开核对分开；校对建议按完整名字成组；搜索结果里选字批量替换](0102-delivery-vs-reopen-reference-and-proposal-groups.md)（补充 0100 的校对页写回与批量替换）。
+- 2026-10-11：[0103 元件级程序内更新与签名更新清单](0103-component-updates-and-signed-feed.md)（取代停用的 ZIP 热替换；Setup 仍是唯一新安装入口与完整主程序包回退）。
+- 2026-10-13：[0108 公开主线 PR #2 与开发线合流：采用字体同步与压缩包忽略，审计模块留在程序包内](0108-public-pr2-reconciliation.md)
+- 2026-10-14：[0114 英语是一种任务语言；英文字幕按单词断句，走独立的断句与成片步骤](0114-english-task-language-and-word-based-line-breaking.md)（源码，未打包；扩展 0105 决定 1 与 8）。
+- 2026-10-14：[0112 录音文件识别的正式路线是自己的 OSS；服务商临时上传只作“仅供试用”；云端时间按服务商的实测粒度保存](0112-own-oss-is-the-filetrans-route-and-honest-provider-timing.md)（源码，未打包；取代 0111 决定 4）。
+- 2026-10-14：[0113 大陆无代理下载：国内固定来源、第三方镜像作最后备用、换源不重下](0113-mainland-auto-sources-and-third-party-mirror-fallback.md)（源码，未打包；修订 0107“第三方镜像只能手动选择”）。
+- 2026-10-14：[0115 新安装的模型默认下载到程序所在文件夹](0115-model-downloads-default-beside-the-program.md)（日常 r10；已有模型不搬）。
+- 2026-10-14：[0116 「匹配文稿」只用字级时间戳对齐用户自己的文稿](0116-script-match-uses-word-timestamps-only.md)（日常 r10；工作台用已有字词时间，首页只跑 FireRed 字级时间）。
+- 2026-10-14：[0117 Windows 随附的 FFmpeg 只用构建脚本与依赖提交全部公开、固定的构建](0117-bundled-ffmpeg-from-pinned-public-build-scripts.md)（开发树已换为 BtbN 月末构建；首个随附版本待定）。
+- 2026-10-14：[0118 CUDA 版 PyTorch 由应用自己下载：看得到进度、暂停可续传、慢时中途换镜像；下载源选择也管运行环境](0118-app-fetches-cuda-pytorch-resumable-with-live-source-switch.md)（源码，未打包；取代 0.7.1 开始前的 8 MB 测速）。
+- 2026-10-14：[0119 界面主题＝冻结颜色表＋主题特征表；深浅色看背景亮度，不按主题名分支](0119-themes-are-tokens-plus-traits-not-key-branches.md)（源码，未打包；新增 10 套主题与外观页主题画廊）。
+- 2026-10-14：[0120 GitCode 作为第二个正式发布来源：程序内更新同时问两边，官网按地区选，发布后同步](0120-gitcode-mirror-for-updates-site-and-releases.md)（源码分支；官网待上线）。
+- 2026-10-15：[0121 无边框主窗口保留系统窗口能力，并自己检查是否还在屏幕内](0121-frameless-window-keeps-native-behaviours-and-checks-its-screen.md)（源码，未打包；最大化窗口被移到别的屏后回到屏内、最小化还原回原屏、单击标题栏不还原）。
+- 2026-10-15：[0122 twobyteasr 按功能分子套件，根目錄只留外部程式直接載入的模組](0122-feature-packages-and-root-allowlist.md)（10-15 18:26 已併入共享工作區；搬移由 `scripts/module_moves.py` 依對照表重放）。
+- 2026-10-17：[0127 线上词库：一个 Git 仓库加签名目录，GitHub 为源、GitCode 镜像；安装成普通个人词条，更新不碰用户改过的行](0127-online-glossary-hub.md)（源码，未打包；线上仓库已发布首批 7 个词库）。
+- 2026-10-17：[0126 本机 MCP：Claude Desktop 开着时不写它的配置、可写入 Claude Code 用户配置；术语库工具经程序内批准保存](0126-mcp-client-config-quit-first-and-glossary-tools.md)（源码，未打包；补充 0106、0111 第 5 条）。
+- 2026-10-16：[0125 运行环境文件夹自动清理：旧版本运行环境自动删除、装完立刻维护下载缓存、存储页按实际占用显示](0125-runtime-storage-automatic-cleanup.md)（源码，未打包；取代 0118 第 7 条“装完保留安装包”）。
+- 2026-10-16：[0124 字幕里的数学公式：`$…$` 写法、开关存在工程里、只用一套 KaTeX 排版、含公式的字幕不走 ASS](0124-math-formulas-in-captions.md)（提议；没写代码，排版引擎待出图验证）。
+- 2026-10-15：[0123 没填 API Key 的文字 AI 步骤，这次任务改用本地规则，而不是拒绝开始](0123-text-ai-step-without-key-runs-locally.md)（源码，未打包；只认“没填”，其它配置错误照旧拦下；已保存开关不变）。
+- 2026-10-13：[0111 首页按实际状态提示下一步；标点是显示与导出样式；快捷键只有一份定义；录音文件识别默认用服务商暂存上传；MCP 连接分清“已写入”与“已连线”](0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md)（源码，未打包；修订 0109 轮“录音文件识别必须自备 OSS”）。
+- 2026-10-13：[0110 MOSS 能放下就整段；放不下按本机显存与上下文分成几个大窗口，跨窗口用声纹拼接](0110-moss-context-windows-for-long-audio.md)（修订 2026-10-06 的“一律整段”）。
+- 2026-10-13：[0109 云端识别不依赖本地运行环境；时间来源如实标记；对齐后端可替换；Mac 本地用独立 MLX 运行环境](0109-cloud-recognition-without-local-runtime-and-honest-timing.md)（源码，未打包）。
+- 2026-10-12（深夜）：[0106 本机 MCP 只经运行中的程序读写、修改须程序内批准；说话人主要/次要分组只改时间轴显示](0106-local-mcp-single-writer-and-speaker-role-groups.md)。
+- 2026-10-12：[0105 识别任务按语言分流；日语字级时间只取对齐模型实测；译文与原文分开记录](0105-task-language-forced-alignment-and-bilingual-records.md)。
+- 2026-10-11：[0104 Q/W 自动目标取播放头处或最近的字幕；生成剪辑时字幕随剪辑走](0104-qw-auto-target-and-generated-edit-captions.md)（取代 0077 中“自动高亮不占用字幕目标”一条）。
 
 只记录 **durable** 的架构决策（边界、所有权、协议、长期约定）。实现细节级别的决定写在当时的
 exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：

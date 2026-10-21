@@ -1,0 +1,286 @@
+[
+  {
+    "path": "assets/fonts/Cubic11.ttf",
+    "sha256": "a0a497da038cf228eed911cc43738b1e35ebb69ab24c125623eca5087da66c80",
+    "names": {
+      "0": [
+        "[Cubic 11]\nCopyright (c) 2022-2025 ACh\nCopyright (c) 2022 Cubic 11 Project Authors\r\nThese fonts are free software.\r\nUnlimited permission is granted to use, copy, and distribute them, with or without modification, either commercially or noncommercially.\r\nTHESE FONTS ARE PROVIDED \"AS IS\" WITHOUT WARRANTY.\r\n\r\n\r\n\r\n[JF Dot M+H 12]\r\nCopyright(c) 2005 M+ FONTS PROJECT\r\n[M+ BITMAP FONTS]\r\nCopyright (C) 2002-2004 COZ\r\nThese fonts are free software.\r\nUnlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.\r\nTHESE FONTS ARE PROVIDED \"AS IS\" WITHOUT WARRANTY.\r\n\r\n",
+        "[Cubic 11]\nCopyright (c) 2022-2025 ACh\nCopyright (c) 2022 Cubic 11 Project Authors\r\nThese fonts are free software.\r\nUnlimited permission is granted to use, copy, and distribute them, with or without modification, either commercially or noncommercially.\r\nTHESE FONTS ARE PROVIDED \"AS IS\" WITHOUT WARRANTY.\r\n此字型是免費的。\r\n無論您是否進行對本字型進行商業或非商業性修改，均可無限制地使用，複製和分發它們。\r\n本字型的衍生品之授權必須與此字型相同，且不作任何擔保。\r\n[JF Dot M+H 12]\r\nCopyright(c) 2005 M+ FONTS PROJECT\r\n[M+ BITMAP FONTS]\r\nCopyright (C) 2002-2004 COZ\r\nThese fonts are free software.\r\nUnlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.\r\nTHESE FONTS ARE PROVIDED \"AS IS\" WITHOUT WARRANTY.\r\nこれらのフォントはフリー（自由な）ソフトウエアです。\r\nあらゆる改変の有無に関わらず、また商業的な利用であっても、自由にご利用、複製、再配布することができますが、全て無保証とさせていただきます。"
+      ],
+      "1": [
+        "Cubic 11",
+        "俐方体11号",
+        "俐方體11号",
+        "俐方體11號"
+      ],
+      "5": [
+        "1.451"
+      ]
+    }
+  },
+  {
+    "path": "assets/fonts/SourceHanSansSC-Heavy.otf",
+    "sha256": "6374b11bc4c2cd4bd7be1a1d64cf5047906c8a6a025c64e023c6792e50ba985e",
+    "names": {
+      "0": [
+        "© 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."
+      ],
+      "1": [
+        "Source Han Sans SC Heavy",
+        "思源黑体 Heavy"
+      ],
+      "5": [
+        "Version 2.005;addfeatures 5.0.0b21"
+      ],
+      "13": [
+        "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+      ],
+      "14": [
+        "http://scripts.sil.org/OFL"
+      ]
+    }
+  },
+  {
+    "path": "assets/fonts/SourceHanSansSC-Medium.otf",
+    "sha256": "1df61d31687d04fd2f928a3bb6ca6cd61f0e988cc267cf317f32406edbb49f70",
+    "names": {
+      "0": [
+        "© 2014-2025 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'."
+      ],
+      "1": [
+        "Source Han Sans SC Medium",
+        "思源黑体 Medium"
+      ],
+      "5": [
+        "Version 2.005;addfeatures 5.0.0b21"
+      ],
+      "13": [
+        "This Font Software is licensed under the SIL Open Font License, Version 1.1. This Font Software is distributed on an \"AS IS\" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the SIL Open Font License for the specific language, permissions and limitations governing your use of this Font Software."
+      ],
+      "14": [
+        "http://scripts.sil.org/OFL"
+      ]
+    }
+  },
+  {
+    "path": "assets/fonts/ZCOOLKuaiLe-Regular.ttf",
+    "sha256": "812a6fc1fe54b6d73a419245c32dfeba8aa33104d5be90d1cf6af082007cb71d",
+    "names": {
+      "0": [
+        "Copyright 2018 The ZCOOL KuaiLe Project Authors (https://github.com/googlefonts/zcool-kuaile)"
+      ],
+      "1": [
+        "ZCOOL KuaiLe"
+      ],
+      "5": [
+        "Version 2.001"
+      ],
+      "13": [
+        "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: https://openfontlicense.org"
+      ],
+      "14": [
+        "https://openfontlicense.org"
+      ]
+    }
+  },
+  {
+    "path": "assets/fonts/ZCOOLQingKeHuangYou-Regular.ttf",
+    "sha256": "54f0c0df4308cd74cd0f2fd3494ae054dbc4a1fd6fa7d71f4807eb4cdd8b4136",
+    "names": {
+      "0": [
+        "Copyright 2018 The ZCOOL QingKe HuangYou Project Authors (https://www.github.com/googlefonts/zcool-qingke-huangyou)"
+      ],
+      "1": [
+        "ZCOOL QingKe HuangYou",
+        "Õ¾¿áÇì¿Æ»ÆÓÍÌå",
+        "站酷庆科黄油体"
+      ],
+      "5": [
+        "Version 1.000"
+      ],
+      "13": [
+        "This Font Software is licensed under the SIL Open Font License, Version 1.1. This license is available with a FAQ at: http://scripts.sil.org/OFL"
+      ],
+      "14": [
+        "http://scripts.sil.org/OFL"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/codicon-0.0.36.ttf",
+    "sha256": "360527575395ad70f940eff1e43eb7c2ec64f4e69f89dc5861b73420d2a578f0",
+    "names": {
+      "1": [
+        "codicon"
+      ],
+      "5": [
+        "Version 1.11"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/elusiveicons-webfont-2.0.ttf",
+    "sha256": "29b93f3fe666bf73dcc857869aee47532f710c0a16959c6275dc5bc2e3be4c9e",
+    "names": {
+      "0": [
+        ""
+      ],
+      "1": [
+        "elusiveicons"
+      ],
+      "5": [
+        "Version 001.000 "
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome5-brands-webfont-5.15.4.ttf",
+    "sha256": "cda59d6efffa685830fd95b55f64ae9cb51279cd34b2410b69f84c7ec30157d9",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 5 Brands Regular"
+      ],
+      "5": [
+        "331.524 (Font Awesome version: 5.15.4)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome5-regular-webfont-5.15.4.ttf",
+    "sha256": "fb5143dfe010d47b0fdedd36e4bac1ac8ff2e39b9f20b64891a88a7a219422f5",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 5 Free Regular"
+      ],
+      "5": [
+        "331.524 (Font Awesome version: 5.15.4)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome5-solid-webfont-5.15.4.ttf",
+    "sha256": "4c5431bc1b2abf8aed5c614f2f32120d666bdda640cb1a7678d70e08cdd4323f",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 5 Free Solid"
+      ],
+      "5": [
+        "331.524 (Font Awesome version: 5.15.4)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome6-brands-webfont-6.7.2.ttf",
+    "sha256": "808443ae6c8204395add8543da8a90a60b9376fb0f87ed8e8ea37d109596d805",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 6 Brands Regular"
+      ],
+      "5": [
+        "Version 775.01953125 (Font Awesome version: 6.7.2)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome6-regular-webfont-6.7.2.ttf",
+    "sha256": "cffc8c04d8257c600e0533bdf7cfbf0775b801b50bc39a6f8122ee0c48a1373d",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 6 Free Regular"
+      ],
+      "5": [
+        "Version 775.01953125 (Font Awesome version: 6.7.2)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/fontawesome6-solid-webfont-6.7.2.ttf",
+    "sha256": "220d6d592b543eb991b8c11137ef0082c27d6ff6fdaa25e4335945f57a487c6c",
+    "names": {
+      "0": [
+        "Copyright (c) Font Awesome"
+      ],
+      "1": [
+        "Font Awesome 6 Free Solid"
+      ],
+      "5": [
+        "Version 775.01953125 (Font Awesome version: 6.7.2)"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/materialdesignicons5-webfont-5.9.55.ttf",
+    "sha256": "f89ca374a7545105f70a6345919083f9011badade1ff17f5e99f97853e7c33da",
+    "names": {
+      "1": [
+        "Material Design Icons 5.9.55"
+      ],
+      "5": [
+        "Version 1.0"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/materialdesignicons6-webfont-6.9.96.ttf",
+    "sha256": "be825c1294d3c4f046c8e496b18f8f0c7d2864e339c81bdab9297f17ffac1938",
+    "names": {
+      "1": [
+        "Material Design Icons"
+      ],
+      "5": [
+        "Version 1.0"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/phosphor-1.3.0.ttf",
+    "sha256": "351874de64758f3b7fb405cd078ac0ed5ffb9717fb5b9b10013ac03d4c13680b",
+    "names": {
+      "0": [
+        "Phosphor Icons"
+      ],
+      "1": [
+        "Phosphor"
+      ],
+      "5": [
+        "Version 1.3"
+      ],
+      "13": [
+        "MIT"
+      ],
+      "14": [
+        "https://raw.githubusercontent.com/phosphor-icons/phosphor-home/master/LICENSE"
+      ]
+    }
+  },
+  {
+    "path": "qtawesome/fonts/remixicon-2.5.0.ttf",
+    "sha256": "0ac8bc3ccea26ed47e96844ef26675969c669714d723c081101e51799d501520",
+    "names": {
+      "0": [
+        "Remix Icon"
+      ],
+      "1": [
+        "remixicon"
+      ],
+      "5": [
+        "Version 2.5"
+      ]
+    }
+  }
+]

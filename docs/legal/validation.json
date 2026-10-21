@@ -1,0 +1,32 @@
+{
+  "component_count": 604,
+  "material_files": 553,
+  "material_bytes": 19813563,
+  "sha256_and_sizes_valid": true,
+  "local_links_checked": 1640,
+  "source_packaging_rule_coverage": true,
+  "legal_drafts_excluded_by_current_rules": true,
+  "root_apache_license_retained": true,
+  "audit_evidence_statuses_preserved": true,
+  "installer_rebuilt": false,
+  "installer_contains_new_materials_verified": false,
+  "limitation": "Static file/rule checks only; not complete legal clearance, dependency replacement validation or new Setup acceptance.",
+  "protected_files_unchanged": {
+    "LICENSE": true,
+    "README.md": true,
+    "README_EN.md": true,
+    "README_JA.md": true,
+    "scripts/build_release.py": true,
+    "packaging/2byteasr_main.spec": true,
+    "installer/2ByteASR-frozen.iss": true,
+    "dependencies.lock.json": true,
+    "renderer/package-lock.json": true
+  },
+  "both_original_setups_unchanged": true,
+  "concurrent_workspace_change": {
+    "initial_head": "3623f6f39ed2e8e8de3bd6bfd3b7a455a40f0b15",
+    "observed_head": "ccdbbff2d5e7ebda86c84f6a2f18721d8263f391",
+    "commit": "i18n: unify live language bindings and English/Japanese catalogs",
+    "scope": "Another task advanced the development branch/index; preserved without reset. This task uses a separate temporary index and local legal branch."
+  }
+}

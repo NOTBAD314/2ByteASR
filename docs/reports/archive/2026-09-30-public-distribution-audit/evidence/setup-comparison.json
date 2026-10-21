@@ -1,0 +1,41 @@
+{
+  "setup_sha256": "0d2796a1a2e1de154aa8be02ec1a7b907a2f69386c9660dc81fe0a744c88878c",
+  "extractor_version": "2.67.11",
+  "extractor_archive_sha256": "851772538a041229102ad9964542d49dc00c74002e3091a70469c079ae368f52",
+  "app_files": 16578,
+  "missing": [],
+  "mismatch": [],
+  "extra_app": [],
+  "embedded_files": [
+    {
+      "path": "install_script.iss",
+      "bytes": 2793812,
+      "sha256": "cf5f2c9e72cb0c156b75ff3568b8b064134f1c0bfda765856cf4e5888feb76f0"
+    },
+    {
+      "path": "embedded/CompiledCode.bin",
+      "bytes": 793,
+      "sha256": "666f7d0630d28719555088a44fdff15aa3095a306ffaf20793a169bc44a9ef04"
+    },
+    {
+      "path": "embedded/License.txt",
+      "bytes": 11357,
+      "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+    },
+    {
+      "path": "embedded/WizardImage0.png",
+      "bytes": 5767,
+      "sha256": "4a2c8a612ec44f96fad0c6f3eaecbc4984059e752466ced081f26ee3513a6d11"
+    },
+    {
+      "path": "embedded/WizardSmallImage0.png",
+      "bytes": 10005,
+      "sha256": "897c5aaf489e8fe952c16a13afdc714a283b1f2b9c18588920dd8ba3a66ccdcd"
+    },
+    {
+      "path": "embedded/default.isl",
+      "bytes": 205,
+      "sha256": "080ef04bbc8128e489c84e6976d6617334947b88f3554fc7045e46db43ccfe69"
+    }
+  ]
+}

@@ -1,0 +1,9294 @@
+[
+  {
+    "name": "struct",
+    "type": "m"
+  },
+  {
+    "name": "pyimod01_archive",
+    "type": "m"
+  },
+  {
+    "name": "pyimod02_importers",
+    "type": "m"
+  },
+  {
+    "name": "pyimod03_ctypes",
+    "type": "m"
+  },
+  {
+    "name": "pyimod04_pywin32",
+    "type": "m"
+  },
+  {
+    "name": "pyiboot01_bootstrap",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_inspect",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_cryptography_openssl",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_pkgutil",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_setuptools",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_pyside6",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_pkgres",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth_multiprocessing",
+    "type": "s"
+  },
+  {
+    "name": "pyi_rth__tkinter",
+    "type": "s"
+  },
+  {
+    "name": "quick_start",
+    "type": "s"
+  },
+  {
+    "name": "PYZ.pyz",
+    "type": "z"
+  },
+  {
+    "name": "Crypto",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.AES",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.ARC2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.DES",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.DES3",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.PKCS1_OAEP",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher.PKCS1_v1_5",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._EKSBlowfish",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_cbc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_ccm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_cfb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_ctr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_eax",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_ecb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_gcm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_kw",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_kwp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_ocb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_ofb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_openpgp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._mode_siv",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Cipher._pkcs1_oaep_decode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.BLAKE2s",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.CMAC",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.HMAC",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.MD5",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA1",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA224",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA256",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA384",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA3_224",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA3_256",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA3_384",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA3_512",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.SHA512",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Hash.keccak",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.IO",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.IO.PEM",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.IO.PKCS8",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.IO._PBES",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math.Numbers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math.Primality",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math._IntegerBase",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math._IntegerCustom",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math._IntegerGMP",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Math._IntegerNative",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Protocol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Protocol.KDF",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.PublicKey",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.PublicKey.RSA",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.PublicKey._openssh",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Random",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Random.random",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Signature",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Signature.pss",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.Counter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.Padding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util._cpu_features",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util._file_system",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util._raw_api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.asn1",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.number",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.py3compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Crypto.Util.strxor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.Cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.Dependencies",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.Distutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.Inline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.IpythonMagic",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Build.SharedModule",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.CodeWriter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.AnalysedTreeTransforms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Annotate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.AutoDocTransforms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Buffer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Builtin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.CmdLine",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.CodeGeneration",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.CythonScope",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Dataclass",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.DebugFlags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.ExprNodes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Future",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Interpreter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Lexicon",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Main",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.MatchCaseNodes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.MemoryView",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.ModuleNode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Naming",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Nodes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Optimize",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Options",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.ParseTreeTransforms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Pipeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.PyrexTypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Pythran",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.StringEncoding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Symtab",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.TreeFragment",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.TreePath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.TypeInference",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.TypeSlots",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.UFuncs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.UtilNodes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.UtilityCode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Compiler.Version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Debugger",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Debugger.DebugWriter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Debugging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Distutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Distutils.build_ext",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Distutils.extension",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Plex",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Plex.Errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Plex.Lexicons",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Plex.Regexps",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Shadow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Tempita",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.Tempita._looper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "Cython.TestUtils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.AvifImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.BlpImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.BmpImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.BufrStubImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.CurImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.DcxImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.DdsImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.EpsImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ExifTags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.FitsImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.FliImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.FpxImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.FtexImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.GbrImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.GifImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.GimpGradientFile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.GimpPaletteFile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.GribStubImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.Hdf5StubImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.IcnsImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.IcoImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.Image",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageChops",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageCms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageColor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageDraw",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageDraw2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageFile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageFilter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageFont",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageGrab",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageMath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageMode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageOps",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImagePalette",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImagePath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageQt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageSequence",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageShow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageStat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageText",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageTk",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImageWin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.ImtImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.IptcImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.Jpeg2KImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.JpegImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.JpegPresets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.McIdasImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.MicImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.MpegImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.MpoImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.MspImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PaletteFile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PalmImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PcdImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PcxImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PdfImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PdfParser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PixarImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PngImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PpmImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.PsdImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.QoiImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.SgiImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.SpiderImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.SunImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.TgaImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.TiffImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.TiffTags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.WebPImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.WmfImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.XVThumbImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.XbmImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.XpmImagePlugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL._binary",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL._deprecate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL._typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL._util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL._version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PIL.features",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PySide6",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PySide6.support",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "PySide6.support.deprecated",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "__future__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_aix_support",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_bootsubprocess",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_compat_pickle",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_compression",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_distutils_hack",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_distutils_hack.override",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_markupbase",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_osx_support",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_py_abc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_pydecimal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_pyi_rth_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_pyi_rth_utils.qt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_sitebuiltins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_strptime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "_threading_local",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.acs_exception",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.acs_exception.error_code",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.acs_exception.error_msg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.acs_exception.error_type",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.acs_exception.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.algorithm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.algorithm.sha_hmac1",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.algorithm.sha_hmac256",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.composer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.composer.roa_signature_composer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.composer.rpc_signature_composer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.credentials",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.access_key_signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.ecs_ram_role_signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.ram_role_arn_signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.rsa_key_pair_signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.signer_factory",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.auth.signers.sts_token_signer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.chained_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.default_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.endpoint_resolver_base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.endpoint_resolver_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.local_config_global_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.local_config_regional_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.location",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.location.DescribeEndpointsRequest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.location_service_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.resolver_endpoint_request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.endpoint.user_customized_endpoint_resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http.format_type",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http.http_request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http.http_response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http.method_type",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.http.protocol_type",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.retry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.retry.backoff_strategy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.retry.retry_condition",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.retry.retry_policy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.retry.retry_policy_context",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.utils.parameter_helper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.utils.validation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.__version__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests._internal_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.adapters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.certs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.cookies",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.hooks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.models",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.certifi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.certifi.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.big5freq",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.big5prober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.chardistribution",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.charsetgroupprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.charsetprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.codingstatemachine",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.cp949prober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.enums",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.escprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.escsm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.eucjpprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.euckrfreq",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.euckrprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.euctwfreq",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.euctwprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.gb2312freq",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.gb2312prober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.hebrewprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.jisfreq",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.jpcntx",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langbulgarianmodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langcyrillicmodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langgreekmodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langhebrewmodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langthaimodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.langturkishmodel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.latin1prober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.mbcharsetprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.mbcsgroupprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.mbcssm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.sbcharsetprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.sbcsgroupprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.sjisprober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.universaldetector",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.utf8prober",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.chardet.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3._collections",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.connectionpool",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.contrib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.contrib._appengine_environ",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.contrib.pyopenssl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.contrib.socks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.fields",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.filepost",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.backports",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.backports.makefile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.ordered_dict",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.six",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.socks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.ssl_match_hostname",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.packages.ssl_match_hostname._implementation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.poolmanager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.queue",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.retry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.ssl_",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.timeout",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.url",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.packages.urllib3.util.wait",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.sessions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.status_codes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.requests.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkcore.vendored.six",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.endpoint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.request.v20160120",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.request.v20160120.DecryptRequest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.request.v20160120.EncryptRequest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "aliyunsdkkms.request.v20160120.GenerateDataKeyRequest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "argparse",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ast",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.base_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.base_futures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.base_subprocess",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.base_tasks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.coroutines",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.format_helpers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.futures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.locks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.log",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.mixins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.proactor_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.protocols",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.queues",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.runners",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.selector_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.sslproto",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.staggered",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.streams",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.subprocess",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.tasks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.threads",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.transports",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.trsock",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.unix_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.windows_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "asyncio.windows_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._cmp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._funcs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._make",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._next_gen",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr._version_info",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr.converters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr.filters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr.setters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attr.validators",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs.converters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs.filters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs.setters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "attrs.validators",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.__main__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.about",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.audio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.codec",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.container",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.datasets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.filter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.sidedata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.subtitles",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "av.video",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "base64",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "bdb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "bisect",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "brotli",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "bz2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cProfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "calendar",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "certifi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "certifi.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi._imp_emulation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi._shimmed_dist_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.cffi_opcode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.commontypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.cparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.error",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.ffiplatform",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.lock",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.model",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.pkgconfig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.recompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.vengine_cpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.vengine_gen",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cffi.verifier",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cgi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.constant",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.legacy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.models",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "charset_normalizer.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "chunk",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cmd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "code",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "codeop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama.ansi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama.ansitowin32",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama.initialise",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama.win32",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorama.winterm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "colorsys",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.GUID",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._comobject",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._memberspec",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._meta",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._npsupport",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit._cominterface_meta_patcher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit.activeobj",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit.bstr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit.instancemethod",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit.misc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._post_coinit.unknwn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._safearray",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._tlib_version_checker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes._vtbl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.automation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._activeobj",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._code_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._create",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._generate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client._managing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client.dynamic",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.client.lazybind",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.connectionpoints",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.errorinfo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.gen",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.hresult",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.messageloop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.patcher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.persist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.safearray",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.stream",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.codegenerator",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.comments",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.heads",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.helpers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.modulenamer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.namespaces",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.packing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.codegenerator.typeannotator",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.tlbparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.typedesc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.tools.typedesc_base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "comtypes.typeinfo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "concurrent",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "concurrent.futures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "concurrent.futures._base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "concurrent.futures.process",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "concurrent.futures.thread",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "configparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "contextlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "contextvars",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "copy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "crcmod",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "crcmod._crcfunpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "crcmod.crcmod",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "crcmod.predefined",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.__about__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat._oid",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.backends",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.backends.openssl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.backends.openssl.backend",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.bindings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.bindings.openssl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.bindings.openssl._conditional",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.bindings.openssl.binding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.decrepit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.decrepit.ciphers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.decrepit.ciphers.algorithms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.decrepit.ciphers.modes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives._asymmetric",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives._cipheralgorithm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives._modes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives._serialization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.dh",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.dsa",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.ec",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.ed25519",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.ed448",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.mldsa",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.mlkem",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.padding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.rsa",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.types",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.x25519",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.asymmetric.x448",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.ciphers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.ciphers.algorithms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.ciphers.base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.ciphers.modes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.constant_time",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.hashes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.serialization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.serialization.base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.hazmat.primitives.serialization.ssh",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.certificate_transparency",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.extensions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.general_name",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.name",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.oid",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cryptography.x509.verification",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "csv",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes._aix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes._endian",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.macholib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.macholib.dyld",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.macholib.dylib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.macholib.framework",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ctypes.wintypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "cython",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "dataclasses",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "datetime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "decimal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "difflib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "dis",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils._msvccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.archive_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.ccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.cmd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.command",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.command.bdist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.command.build",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.command.build_ext",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.command.sdist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.debug",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.dep_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.dir_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.dist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.extension",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.fancy_getopt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.file_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.filelist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.log",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.msvc9compiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.spawn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.sysconfig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.text_file",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "distutils.versionpredicate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "doctest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email._encoded_words",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email._header_value_parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email._parseaddr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email._policybase",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.base64mime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.charset",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.contentmanager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.encoders",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.feedparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.generator",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.header",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.headerregistry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.iterators",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.message",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.policy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.quoprimime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "email.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "fileinput",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "fnmatch",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "fractions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ftplib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "getopt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "getpass",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "gettext",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "glob",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "gzip",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "hashlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "hmac",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "html",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "html.entities",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "html.parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "http.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "http.cookiejar",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "http.cookies",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "http.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna.idnadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna.intranges",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna.package_data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "idna.uts46data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "imp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib._abc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib._adapters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib._bootstrap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib._bootstrap_external",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib._common",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.abc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.machinery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._adapters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._collections",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._functools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._itertools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._meta",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.metadata._text",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.readers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.resources",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "importlib.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "inspect",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ipaddress",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba._compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.finalseg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.finalseg.prob_emit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.finalseg.prob_start",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.finalseg.prob_trans",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small.creator",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small.nets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small.predict",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small.reader_small",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jieba.lac_small.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.ast",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.functions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.lexer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jmespath.visitor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "json",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "json.decoder",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "json.encoder",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "json.scanner",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._format",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._keywords",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._legacy_keywords",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._types",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema._utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema.protocols",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema.validators",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema_specifications",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "jsonschema_specifications._core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "logging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "lzma",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "markupsafe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "markupsafe._native",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "mimetypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "moss_firered_pipeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.context",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.dummy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.dummy.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.forkserver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.heap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.managers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.pool",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.popen_fork",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.popen_forkserver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.popen_spawn_posix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.popen_spawn_win32",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.process",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.queues",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.reduction",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.resource_sharer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.resource_tracker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.shared_memory",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.sharedctypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.spawn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.synchronize",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "multiprocessing.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "netrc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "nturl2path",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numbers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.__config__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._array_api_info",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._add_newdocs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._add_newdocs_scalars",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._asarray",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._dtype",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._dtype_ctypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._internal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._machar",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._methods",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._string_helpers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._type_aliases",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core._ufunc_config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.arrayprint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.defchararray",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.einsumfunc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.fromnumeric",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.function_base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.getlimits",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.memmap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.multiarray",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.numeric",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.numerictypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.overrides",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.printoptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.records",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.shape_base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.strings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.tests",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.tests._natype",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._core.umath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._distributor_init",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._expired_attrs_2_0",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._globals",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._pytesttester",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._add_docstring",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._array_like",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._char_codes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._dtype_like",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._nbit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._nbit_base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._nested_sequence",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._scalars",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._shape",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._typing._ufunc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._utils._convertions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy._utils._inspect",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.char",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.core._utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.ctypeslib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.dtypes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.__version__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py._backends",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py._backends._backend",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py._backends._distutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py._backends._meson",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py._isocbind",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.auxfuncs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.capi_maps",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.cb_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.cfuncs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.common_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.crackfortran",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.diagnose",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.f2py2e",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.f90mod_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.func2subr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.symbolic",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.f2py.use_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.fft",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.fft._helper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.fft._pocketfft",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.fft.helper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._array_utils_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._arraypad_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._arraysetops_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._arrayterator_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._datasource",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._function_base_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._histograms_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._index_tricks_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._iotools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._nanfunctions_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._npyio_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._polynomial_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._scimath_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._shape_base_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._stride_tricks_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._twodim_base_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._type_check_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._ufunclike_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._utils_impl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib._version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.array_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.format",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.introspect",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.mixins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.npyio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.recfunctions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.scimath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.lib.stride_tricks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.linalg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.linalg._linalg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.linalg.linalg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.ma",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.ma.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.ma.extras",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.ma.mrecords",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.matlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.matrixlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.matrixlib.defmatrix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial._polybase",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.chebyshev",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.hermite",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.hermite_e",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.laguerre",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.legendre",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.polynomial",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.polynomial.polyutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.random",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.random._pickle",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.rec",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.strings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.testing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.testing._private",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.testing._private.extbuild",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.testing._private.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.testing.overrides",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "numpy.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "opcode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "optparse",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.crc64_combine",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.credentials",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.crypto",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.crypto_bucket",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.defaults",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.headers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.iterators",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.models",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.resumable",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.select_params",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.select_response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.task_queue",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "oss2.xml_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._elffile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._manylinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._musllinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging._tokenizer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.dependency_groups",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.direct_url",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.licenses",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.licenses._spdx",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.markers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.pylock",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.requirements",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.specifiers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.tags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "packaging.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pathlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pdb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pickle",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pkg_resources",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pkgutil",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platform",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs._xdg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.android",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.macos",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.unix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "platformdirs.windows",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "plistlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pprint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "profile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pstats",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "psutil",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "psutil._common",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "psutil._ntuples",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "psutil._pswindows",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "py_compile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.audioclient",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.audioclient.depend",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.audiopolicy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.endpointvolume",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.endpointvolume.depend",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.mmdeviceapi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.mmdeviceapi.depend",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.mmdeviceapi.depend.structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.api.policyconfig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.pycaw",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycaw.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycparser.ast_transforms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycparser.c_ast",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycparser.c_lexer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pycparser.c_parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pydoc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pydoc_data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pydoc_data.topics",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.console",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.filter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.filters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters._mapping",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.bbcode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.groff",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.html",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.img",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.irc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.latex",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.other",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.pangomarkup",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.rtf",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.svg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.terminal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.formatters.terminal256",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._ada_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._asy_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._cl_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._cocoa_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._csound_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._css_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._googlesql_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._julia_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._lasso_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._lilypond_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._lua_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._luau_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._mapping",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._mql_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._mysql_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._openedge_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._php_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._postgres_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._qlik_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._scheme_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._scilab_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._sourcemod_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._sql_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._stan_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._stata_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._tsql_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._usd_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._vbscript_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers._vim_builtins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.actionscript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ada",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.agile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.algebra",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ambient",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.amdgpu",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ampl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.apdlexer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.apl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.archetype",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.arrow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.arturo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.asc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.asm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.asn1",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.automation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.bare",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.basic",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.bdd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.berry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.bibtex",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.blueprint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.boa",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.bqn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.business",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.c_cpp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.c_like",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.capnproto",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.carbon",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.cddl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.chapel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.clean",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.codeql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.comal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.compiled",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.configs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.console",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.cplint",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.crystal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.csound",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.css",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.d",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dalvik",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dax",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.devicetree",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.diff",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dns",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dotnet",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dsls",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.dylan",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ecl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.eiffel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.elm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.elpi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.email",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.erlang",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.esoteric",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ezhil",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.factor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.fantom",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.felix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.fift",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.floscript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.forth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.fortran",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.foxpro",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.freefem",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.func",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.functional",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.futhark",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.gcodelexer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.gdscript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.gleam",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.go",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.grammar_notation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.graph",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.graphics",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.graphql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.graphviz",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.gsql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.hare",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.haskell",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.haxe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.hdl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.hexdump",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.html",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.idl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.igor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.inferno",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.installers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.int_fiction",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.iolang",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.j",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.javascript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.jmespath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.jslt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.json5",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.jsonnet",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.jsx",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.julia",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.jvm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.kuin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.kusto",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ldap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.lean",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.lilypond",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.lisp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.macaulay2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.make",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.maple",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.markup",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.math",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.matlab",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.maxima",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.meson",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.mime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.minecraft",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.mips",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.modeling",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.modula2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.mojo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.monte",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.mosel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ncl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.nimrod",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.nit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.nix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.numbair",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.oberon",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.objective",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ooc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.openscad",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.other",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.parasail",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.parsers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.pascal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.pawn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.pddl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.perl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.phix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.php",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.pointless",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.pony",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.praat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.procfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.prolog",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.promql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.prql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ptx",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.python",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.q",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.qlik",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.qvt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.r",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rdf",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rebol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rego",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rell",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.resource",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ride",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rita",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rnc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.roboconf",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.robotframework",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ruby",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.rust",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.sas",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.savi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.scdoc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.scripting",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.sgf",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.shell",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.sieve",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.slash",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.smalltalk",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.smithy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.smv",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.snobol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.solidity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.soong",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.sophia",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.special",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.spice",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.sql",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.srcinfo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.stata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.supercollider",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tablegen",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tact",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tcl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.teal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.templates",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.teraterm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.testing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.text",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.textedit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.textfmts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.theorem",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.thingsdb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tlb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tls",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.tnt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.trafficscript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.typoscript",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.typst",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.ul4",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.unicon",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.urbi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.usd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.varnish",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.verification",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.verifpal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.vip",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.vyper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.web",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.webassembly",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.webidl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.webmisc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.wgsl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.whiley",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.wowtoc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.wren",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.x10",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.xorg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.yang",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.yara",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.lexers.zig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.modeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.plugin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.regexopt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.scanner",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.style",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles._mapping",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.abap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.algol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.algol_nu",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.arduino",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.autumn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.borland",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.bw",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.coffee",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.colorful",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.default",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.dracula",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.emacs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.friendly",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.friendly_grayscale",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.fruity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.gh_dark",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.gruvbox",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.igor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.inkpot",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.lightbulb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.lilypond",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.lovelace",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.manni",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.material",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.monokai",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.murphy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.native",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.nord",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.onedark",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.paraiso_dark",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.paraiso_light",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.pastie",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.perldoc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.rainbow_dash",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.rrt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.sas",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.solarized",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.staroffice",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.stata_dark",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.stata_light",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.tango",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.trac",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.vim",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.vs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.xcode",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.styles.zenburn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.token",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.unistring",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pygments.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib._tone_rule",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib.neutral_tone",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib.tone_convert",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib.tone_sandhi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.contrib.uv",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.converter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.phonetic_symbol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.phrases_dict",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.pinyin_dict",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.seg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.seg.mmseg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.seg.simpleseg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.standard",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style._constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style._tone_convert",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style._tone_rule",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style._utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.bopomofo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.braille_mainland",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.cyrillic",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.finals",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.gwoyeu",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.initials",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.others",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.tone",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.style.wadegiles",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pypinyin.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pyximport",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pyximport.pyxbuild",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "pyximport.pyximport",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtawesome",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtawesome._version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtawesome.animation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtawesome.iconic_font",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtawesome.styles",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.QtCore",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.QtDataVisualization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.QtGui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.QtWidgets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy._utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.enums_compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "qtpy.sip",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "queue",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "quopri",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "random",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing._attrs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing._core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing.jsonschema",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "referencing.typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.__version__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests._internal_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.adapters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.api",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.certs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.cookies",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.hooks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.models",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.packages",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.sessions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.status_codes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "requests.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "rlcompleter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "rpds",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "runpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "secrets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "selectors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._core_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._discovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils._log",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils._macos_compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils._modified",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils._msvccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.archive_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.ccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.cmd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command._framework_compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.bdist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.bdist_dumb",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.bdist_rpm",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.build",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.build_clib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.build_ext",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.build_py",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.build_scripts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.check",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.clean",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install_data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install_egg_info",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install_headers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install_lib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.install_scripts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.command.sdist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compat.numpy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compat.py39",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.cygwin",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.msvc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.unix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.compilers.C.zos",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.cygwinccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.debug",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.dep_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.dir_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.dist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.extension",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.fancy_getopt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.file_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.filelist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.log",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.spawn",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.sysconfig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.text_file",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.unixccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.versionpredicate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._distutils.zosccompiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._entry_points",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._imp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._importlib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._itertools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._normalization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._path",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._reqs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._shutil",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._static",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.backports",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.backports.tarfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.backports.tarfile.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.backports.tarfile.compat.py38",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._adapters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._collections",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._functools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._itertools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._meta",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._text",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata._typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata.compat.py311",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.importlib_metadata.compat.py39",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.jaraco",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.jaraco.context",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.jaraco.functools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.jaraco.text",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.more_itertools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.more_itertools.more",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.more_itertools.recipes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._elffile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._manylinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._musllinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging._tokenizer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.markers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.requirements",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.specifiers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.tags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.packaging.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp._functools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp.compat.overlay",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp.compat.py310",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp.compat.py313",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools._vendor.zipp.glob",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.archive_util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command._requirestxt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.bdist_egg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.bdist_wheel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.build",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.build_ext",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.egg_info",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.sdist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.command.setopt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.compat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.compat.py310",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.compat.py311",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.compat.py39",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._apply_pyprojecttoml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject.error_reporting",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject.extra_validations",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject.fastjsonschema_exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject.fastjsonschema_validations",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config._validate_pyproject.formats",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config.expand",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config.pyprojecttoml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.config.setupcfg",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.depends",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.discovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.dist",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.errors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.extension",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.glob",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.installer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.logging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.monkey",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.msvc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.unicode_utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.warnings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.wheel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "setuptools.windows_support",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "shiboken6",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "shlex",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "shutil",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "signal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "site",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "six",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "socket",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "socketserver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "soundcard",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "soundcard.coreaudio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "soundcard.coreaudioconstants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "soundcard.mediafoundation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "soundcard.pulseaudio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "ssl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "statistics",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "string",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "stringprep",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "subprocess",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "subtitle_core",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "sysconfig",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tarfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tempfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "textwrap",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "threading",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "threadpoolctl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tkinter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tkinter.commondialog",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tkinter.constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tkinter.messagebox",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "token",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tokenize",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tomli",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tomli._parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tomli._re",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tomli._types",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tracemalloc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "tty",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.advanced_live_renderer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.advanced_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.advanced_renderer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ai_design_adapter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ai_design_call_budget",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ai_providers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.application_settings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.application_settings_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.art_direction",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.artifact_speaker_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.artwork_recovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_api_process",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_backends_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_http_transport",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_progress",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_provider_snapshot",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.asr_schema",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ass_compile_actor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ass_compiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ass_font_units",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_diagnostic_marker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_engine",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_graph",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_graph_acceptance",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_pcm_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_playback_graph",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_process",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.audio_session_status",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_generation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_html",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_motion_review",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_partial",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_prompt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_repair",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_theme_contract",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.authored_visual_revision",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.autosave_deadline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.avsync",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.balatro_runtime_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.balatro_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.build_identity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.candidate_attempt",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.candidate_controls",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.candidate_preview_player",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.candidate_scheduler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_arbitration",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_boundary_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_boundary_publisher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_card_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_cli_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_components",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_creative_pipeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_design_trials",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_effects",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_frame_time",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_ice",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_ice_legacy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_living_motion",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_material_direction",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_noita",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_pixel_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_playback_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_provider_selftest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_proxy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_reference_catalog",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_reference_search",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_repair_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_runtime_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_scene",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_style_reference",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_surfaces",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_text_layout",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.caption_type_effects",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cli_schema",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.clip_time_mapper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cloud_asr_jobs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.codex_cli_provider",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.color_picker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.completion_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.composed_text_probe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.config_audio_fidelity_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.correction",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.correction_safety",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_canvas",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_document",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_editor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_font_picker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_font_selftest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_frame_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_gimp_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_label",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_library",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_local_library",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_performance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_psd",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_render",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_samples",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_studio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_templates_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_workbench",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cover_workflow_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cue_affix_checks_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cue_boundary_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cue_cleanup",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cue_word_alignment",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.cut_range_frame_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.data_roots_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.data_roots_inspect",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.components",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.control_qss",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.controls",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.presentation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.studio_qss",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.surface_qss",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design.tokens",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design_guidance",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design_progress",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design_recovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design_task_budget",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.design_timing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.desktop_intake",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.display_timing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.domain_terms",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.download_sources",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.effect_dsl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.endurance_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.environment",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.environment_repair",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.execution_process_view",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_affix",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_cancel_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_completion_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_filtergraph",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_media",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_notification",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_preferences",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_presets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_progress",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_success",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_sync_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_timeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.export_validation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.feedback_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.font_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.font_system",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.frame_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.frame_export_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_binding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_build",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_execution",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_execution_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_layout_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_learning",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_outcome",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_skill",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_skill_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_sources",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_task_manager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_ui_loop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_update_selftest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.glossary_write_feedback",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.gradient_word_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.grouping",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.gui_performance",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.gui_thread_handoff",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.hardware",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.home_studio_entry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.i18n",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.i18n_round_20260919",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.i18n_round_20260919_ja",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.incremental_asr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.indexed_media",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.installer_model_qa",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.interaction_runtime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.intra_phrase_spacing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.latest_work",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.live_edit_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.live_layer_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.live_web_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.llm_adapter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.llm_config",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.local_subtitle_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.login_acceptance_probe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.long_project_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_branding",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_dialogs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_glossary",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_helpers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_popup",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_smart_glossary",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.main_ui_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.material_contract",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_availability",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_graph_integrity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_ingest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_intake",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_service",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.media_time",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.minecraft_catalogs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_benchmarks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_discovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_evaluation_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_integrity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_registry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_storage",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_task_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.model_workshop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.models",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.moss_cue_paging_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.motion_library",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.motion_ownership",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.motion_spec_repair",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.nemotron_diarization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.nemotron_stream",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.nemotron_workshop_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.network_policy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.normal_ai_entry_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.number_fidelity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.offline_audit_io",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.output",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.overlay_buffer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.p62_regression_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.pipeline_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.pipeline_runtime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.pixel_motion",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_audit_selftest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_clock",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_gc_budget",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_performance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_probe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.playback_tail_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.polishing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.preset_application",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.preset_export_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.process_diagnostics",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.process_job",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.processes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.product_brand_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.project_dirty_guard",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.project_isolation_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.project_profiles",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.project_range",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.project_range_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_diagnostics",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_input_budget",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_registry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_service",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.provider_stream",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.qss_retheme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.qwen31_asr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.r5_repair_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recognition_delivery_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recognition_history",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recognition_input",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recognition_plans",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recognition_recovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recovery_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recovery_audio_session_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.recovery_theme_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.release_blocker_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.reliability_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.renderer_service",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.reporting",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.request_operations",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.resolved_caption_style",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.resource_governor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime_fixes_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime_paths",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime_registry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.runtime_trace",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.saved_theme_tasks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.secondary_video",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.secondary_video_process",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.segmentation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.segmentation_alignment",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.selection_geometry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.selection_geometry_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.selection_scope",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.sentence_refine",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.service",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.settings",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.short_closeout_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.single_instance",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.single_track_recognition_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.smart_glossary",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.source_artifact",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.spark_asr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_diarization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_evidence",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_identity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_names",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_organization",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_recovery",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_strategy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speaker_workflow_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.speakers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.stage9_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.startup_selftest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.startup_trace",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.static_caption_contract",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.static_caption_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.structured_failure",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.structured_output",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_advanced_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_ai",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_ai_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_ai_progress_window",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_analysis_request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_ass_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_autocut",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_canvas_edit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_cards",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_clip_edit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_commands",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_context_tabs",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_cue_controller",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_cue_table",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_danmaku",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_design_target",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_edit_assembly",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_edit_commands",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_edit_sequence",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_export_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_fill_editors",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_find_replace",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_font_combo",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_fonts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_geometry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_helpers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_highlight_analyzer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_highlight_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_hub",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_live_canvas",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_availability",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_commands",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_drop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_pool",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_media_pool_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_motion_browser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_mpv",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_multisource_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_performance",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_playback_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_polish_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_position_overlay",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_project",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_project_controller",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_project_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_qc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_readiness",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_reasr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_render",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_render_queue",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_review",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_review_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_revisions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_runtime_state",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_sentence_refine_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_sequence_mapper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_session",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_shortcuts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_speaker_manager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_speech_cut",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_style_controller",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_style_panel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_style_widgets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_subtitle_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_text_tools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_theme_draft",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_timeline",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_timing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_timing_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_track_delete",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_track_gain",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_track_header",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_translation_dialog",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_video_canvas",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_video_flow",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_video_track",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_web_theme_browser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_web_theme_workshop",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_widgets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.studio_workspace",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.style_library",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.style_presets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.style_recipe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.style_resolution",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.subtitle_fidelity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.subtitle_raster_publisher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.subtitle_stacking",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.task_execution_events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.teach_hints",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.temp_audio_storage",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.term_constants",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.terminology_polish_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.test_isolation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.text_rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.text_similarity",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_application_ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_art_direction_v2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_concept_dialog",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_design_preservation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_design_spec_v3",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_direction_preview",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_dom",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_draft",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_draft_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_generation_policy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_local_polish",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_manager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_motion",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_persistence",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_revision_constraints",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_texture_resource",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_usability_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.theme_visual_bounds",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.themed_icons",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timeline_cue_gesture",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timeline_delivery_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timeline_edit_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timeline_scrub",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timeline_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.timing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.transport_cursor_overlay",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.typography",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui_motion",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui_navigation",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui_recognition",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.ui_widgets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.updater",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.user_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.user_feedback_r3_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_composition_worker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_compositor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_decode_pipe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_decode_worker",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_export",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.video_filmstrip",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.visible_pixel_probe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.visible_playback_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.visual_design_graph",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.visual_runtime",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.visual_snapshot",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.waveform_cache",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_caption_preflight",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_clock_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_placement",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_theme",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_theme_compiler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.web_theme_fonts",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.window_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.window_constraints",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.windows_file_workflow_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.windows_ipc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.workflow_acceptance_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.workflow_glossary_selection_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.workflow_sustained_audio_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "twobyteasr.workshop_playhead_audit",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "typing_extensions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest._log",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.async_case",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.case",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.loader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.main",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.mock",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.result",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.runner",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.signals",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.suite",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "unittest.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib.error",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib.parse",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3._base_connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3._collections",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3._request_methods",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3._version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.connectionpool",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.emscripten",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.emscripten.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.emscripten.fetch",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.emscripten.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.emscripten.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.pyopenssl",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.contrib.socks",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.fields",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.filepost",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.http2",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.http2.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.http2.probe",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.poolmanager",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.proxy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.retry",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.ssl_",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.ssl_match_hostname",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.ssltransport",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.timeout",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.url",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "urllib3.util.wait",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "uu",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "uuid",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wave",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "webbrowser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.__main__",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.async_timeout",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.compatibility",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.messages",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.router",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.asyncio.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.cli",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.datastructures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.extensions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.extensions.base",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.extensions.permessage_deflate",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.frames",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.headers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.http11",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.imports",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.framing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.handshake",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.protocol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.legacy.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.protocol",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.proxy",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.streams",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.connection",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.messages",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.router",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.server",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.sync.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.typing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.uri",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "websockets.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug._internal",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug._reloader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.accept",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.auth",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.cache_control",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.csp",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.etag",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.file_storage",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.headers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.mixins",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.range",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.datastructures.structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.debug",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.debug.console",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.debug.repr",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.debug.tbtools",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.formparser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.middleware",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.middleware.shared_data",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing.converters",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing.exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing.map",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing.matcher",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.routing.rules",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio.http",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio.multipart",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.sansio.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.security",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.serving",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.test",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.urls",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.user_agent",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.wrappers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.wrappers.request",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.wrappers.response",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "werkzeug.wsgi",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.cli",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.cli.convert",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.cli.pack",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.cli.tags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.cli.unpack",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.macosx_libfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.metadata",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.util",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._elffile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._manylinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._musllinux",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._structures",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging._tokenizer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.markers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.requirements",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.specifiers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.tags",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.utils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.vendored.packaging.version",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "wheel.wheelfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.etree",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.etree.ElementInclude",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.etree.ElementPath",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.etree.ElementTree",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.etree.cElementTree",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.parsers",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.parsers.expat",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax._exceptions",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax.expatreader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax.handler",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax.saxutils",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xml.sax.xmlreader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xmlrpc",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "xmlrpc.client",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.composer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.constructor",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.cyaml",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.dumper",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.emitter",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.error",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.events",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.loader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.nodes",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.parser",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.reader",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.representer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.resolver",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.scanner",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.serializer",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "yaml.tokens",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "zipfile",
+    "type": "PYZ_module"
+  },
+  {
+    "name": "zipimport",
+    "type": "PYZ_module"
+  }
+]

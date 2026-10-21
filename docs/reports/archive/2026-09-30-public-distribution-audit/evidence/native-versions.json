@@ -1,0 +1,2466 @@
+[
+  {
+    "path": "_asyncio.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_brotli.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "_bz2.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_cffi_backend.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "_ctypes.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_decimal.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_elementtree.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_hashlib.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_lzma.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_multiprocessing.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_overlapped.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_queue.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_socket.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_ssl.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_tkinter.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "_uuid.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "2ByteASR.exe",
+    "file_version": "0.2.6.2",
+    "product_version": "0.2.6-test.2",
+    "company": "2ByteASR contributors",
+    "copyright": ""
+  },
+  {
+    "path": "ada92cb5d92a588d1b93__mypyc.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "api-ms-win-core-console-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-datetime-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-debug-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-errorhandling-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-fibers-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-fibers-l1-1-1.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-file-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-file-l1-2-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-file-l2-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-handle-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-heap-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-interlocked-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-kernel32-legacy-l1-1-1.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-libraryloader-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-localization-l1-2-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-memory-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-namedpipe-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-processenvironment-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-processthreads-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-processthreads-l1-1-1.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-profile-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-rtlsupport-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-string-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-synch-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-synch-l1-2-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-sysinfo-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-sysinfo-l1-2-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-timezone-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-core-util-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-conio-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-convert-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-environment-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-filesystem-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-heap-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-locale-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-math-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-multibyte-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-private-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-process-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-runtime-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-stdio-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-string-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-time-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "api-ms-win-crt-utility-l1-1-0.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "avcodec-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "avdevice-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "avfilter-10.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "avformat-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "avutil-59.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libcrypto-1_1.dll",
+    "file_version": "1.1.1t",
+    "product_version": "1.1.1t",
+    "company": "The OpenSSL Project, https://www.openssl.org/",
+    "copyright": "Copyright 1998-2023 The OpenSSL Authors. All rights reserved."
+  },
+  {
+    "path": "libcrypto-3-x64.dll",
+    "file_version": "3.6.4",
+    "product_version": "3.6.4",
+    "company": "The OpenSSL Project, https://www.openssl.org/",
+    "copyright": "Copyright 1998-2026 The OpenSSL Authors. All rights reserved."
+  },
+  {
+    "path": "libffi-7.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libgcc_s_seh-1.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libssl-1_1.dll",
+    "file_version": "1.1.1t",
+    "product_version": "1.1.1t",
+    "company": "The OpenSSL Project, https://www.openssl.org/",
+    "copyright": "Copyright 1998-2023 The OpenSSL Authors. All rights reserved."
+  },
+  {
+    "path": "libssl-3-x64.dll",
+    "file_version": "3.6.4",
+    "product_version": "3.6.4",
+    "company": "The OpenSSL Project, https://www.openssl.org/",
+    "copyright": "Copyright 1998-2026 The OpenSSL Authors. All rights reserved."
+  },
+  {
+    "path": "libssp-0.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libstdc++-6.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libvpx-1.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "libwinpthread-1.dll",
+    "file_version": "1, 0, 0, 0",
+    "product_version": "1, 0, 0, 0",
+    "company": "MingW-W64 Project. All rights reserved.",
+    "copyright": "Copyright (C) MingW-W64 Project Members 2010-2011"
+  },
+  {
+    "path": "MSVCR100.dll",
+    "file_version": "10.00.40219.473",
+    "product_version": "10.00.40219.473",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation.  All rights reserved."
+  },
+  {
+    "path": "pyexpat.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "python3.dll",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "python310.dll",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "select.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "swresample-5.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "swscale-8.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "tcl86t.dll",
+    "file_version": "8.6.12",
+    "product_version": "8.6.12",
+    "company": "ActiveState Corporation",
+    "copyright": "Copyright © 2001 by ActiveState Corporation, et al"
+  },
+  {
+    "path": "tk86t.dll",
+    "file_version": "8.6.12",
+    "product_version": "8.6.12",
+    "company": "ActiveState Corporation",
+    "copyright": "Copyright © 2001 by ActiveState Corporation, et al"
+  },
+  {
+    "path": "ucrtbase.dll",
+    "file_version": "10.0.26100.4654 (WinBuild.160101.0800)",
+    "product_version": "10.0.26100.4654",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "unicodedata.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "VCRUNTIME140_1.dll",
+    "file_version": "14.29.30139.0 built by: vcwrkspc",
+    "product_version": "14.29.30139.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "VCRUNTIME140.dll",
+    "file_version": "14.29.30139.0 built by: vcwrkspc",
+    "product_version": "14.29.30139.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "winsound.pyd",
+    "file_version": "3.10.11",
+    "product_version": "3.10.11",
+    "company": "Python Software Foundation",
+    "copyright": "Copyright © 2001-2023 Python Software Foundation. Copyright © 2000 BeOpen.com. Copyright © 1995-2001 CNRI. Copyright © 1991-1995 SMC."
+  },
+  {
+    "path": "zlib1.dll",
+    "file_version": "2.2.11",
+    "product_version": "1.2.11",
+    "company": "",
+    "copyright": "(C) 1995-2017 Jean-loup Gailly & Mark Adler"
+  },
+  {
+    "path": "av/_core.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/bitstream.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/buffer.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/device.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/dictionary.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/error.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/format.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/frame.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/index.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/logging.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/opaque.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/packet.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/plane.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/stream.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/utils.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/codeccontext.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/fifo.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/format.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/frame.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/layout.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/plane.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/resampler.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/audio/stream.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/codec/codec.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/codec/context.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/codec/hwaccel.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/container/core.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/container/input.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/container/output.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/container/pyio.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/container/streams.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/filter/context.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/filter/filter.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/filter/graph.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/filter/link.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/filter/loudnorm.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/sidedata/encparams.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/sidedata/motionvectors.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/sidedata/sidedata.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/subtitles/codeccontext.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/subtitles/stream.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/subtitles/subtitle.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/codeccontext.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/format.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/frame.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/plane.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/reformatter.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av/video/stream.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/avcodec-62-0f4d449c1bbaaa5eeb9f8a10b4cc7e85.dll",
+    "file_version": "62.28.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/avdevice-62-e71ffbe296e3d34589fb064328316bfc.dll",
+    "file_version": "62.3.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/avfilter-11-780a5681e7b21881ef585cd5ce000321.dll",
+    "file_version": "11.14.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/avformat-62-9c2d3ee2527a13ca0fdcb82b33ed040a.dll",
+    "file_version": "62.12.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/avutil-60-21bd72d722406bd9f4b24262cf4b35f3.dll",
+    "file_version": "60.26.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/libdav1d-d92ea30c3d9c9934f860c34d1ba70766.dll",
+    "file_version": "7.0.0",
+    "product_version": "1.5.3",
+    "company": "VideoLAN",
+    "copyright": "Copyright © 2018-2025 VideoLAN and dav1d Authors"
+  },
+  {
+    "path": "av.libs/libgcc_s_seh-1-eb70c1c038eb1106448e1bc7e15ae24a.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libiconv-2-52797ea4538a440d60943a017fb87a4f.dll",
+    "file_version": "1.19",
+    "product_version": "1.19",
+    "company": "Free Software Foundation",
+    "copyright": "Copyright (C) 1999-2026"
+  },
+  {
+    "path": "av.libs/libmp3lame-0-7a64829d195e8823e9b581d29ebd8775.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libopencore-amrnb-0-39f66c13099c652115aad3e3dbebfd3a.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libopencore-amrwb-0-715bb0ad19b03fa41dd3753676655d28.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libopus-0-b7c59d64d75a04d4907fe3036e46c927.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libsharpyuv-25eb0c4836aeeccd9b98aeb9ee77a148.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libstdc++-6-6cc2d0c6172bc373353f289ef20782fe.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libSvtAv1Enc-5eeef79489c86980df49968253b5be77.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libvpl-7122e3918b8fda828a5af6af73ca944b.dll",
+    "file_version": "2.16.0.0",
+    "product_version": "2.16",
+    "company": "Intel",
+    "copyright": "Copyright (C) 2021 Intel Corporation"
+  },
+  {
+    "path": "av.libs/libvpx-1-c0f634e6ca42adeec806716d1a9e5c3e.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libwebp-e5d4f9543eae6d381f6212f006b75bdc.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libwebpmux-c7c66c64054d42d6a25d9c92afeb2d3f.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "av.libs/libwinpthread-1-26b1e143f68b103d25cd0ba0a146f5b4.dll",
+    "file_version": "1, 0, 0, 0",
+    "product_version": "1, 0, 0, 0",
+    "company": "MinGW-W64 Project. All rights reserved.",
+    "copyright": "Copyright (C) MinGW-W64 Project Members 2010-2023"
+  },
+  {
+    "path": "av.libs/libx264-165-71900781b680e0e06a1b966b46fee000.dll",
+    "file_version": "0.165.x",
+    "product_version": "0.165.x",
+    "company": "x264 project",
+    "copyright": "Copyright (C) 2003-2025 x264 project"
+  },
+  {
+    "path": "av.libs/libx265-7e74dd5103fd9dad5114dffeefd474ce.dll",
+    "file_version": "4.2+1-e444744",
+    "product_version": "4.2+1-e444744",
+    "company": "",
+    "copyright": "Multicoreware: GPLv2 or commercial"
+  },
+  {
+    "path": "av.libs/swresample-6-2f06f0ee7dafc4af6aa424f40df61d57.dll",
+    "file_version": "6.3.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/swscale-9-23c45a0fb3712fe0e8e3dafd8d2fd7d1.dll",
+    "file_version": "9.5.101",
+    "product_version": "8.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2026 FFmpeg Project"
+  },
+  {
+    "path": "av.libs/zlib1-df406c365e4a532adb993bd06f95ca24.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "charset_normalizer/cd.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "charset_normalizer/md.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "crcmod/_crcfunext.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_ARC4.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_chacha20.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_pkcs1_decode.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_aes.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_aesni.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_arc2.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_blowfish.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_cast.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_cbc.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_cfb.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_ctr.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_des.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_des3.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_ecb.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_eksblowfish.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_ocb.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_raw_ofb.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Cipher/_Salsa20.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_BLAKE2b.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_BLAKE2s.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_ghash_clmul.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_ghash_portable.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_keccak.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_MD2.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_MD4.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_MD5.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_poly1305.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_RIPEMD160.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_SHA1.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_SHA224.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_SHA256.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_SHA384.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Hash/_SHA512.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Math/_modexp.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Protocol/_scrypt.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/PublicKey/_curve25519.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/PublicKey/_curve448.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/PublicKey/_ec_ws.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/PublicKey/_ed25519.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/PublicKey/_ed448.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Util/_cpuid_c.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Crypto/Util/_strxor.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "cryptography/hazmat/bindings/_rust.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/StringIOTree.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Utils.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/Code.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/FlowControl.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/FusedNode.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/LineTable.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/Parsing.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/Scanning.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Compiler/Visitor.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Plex/Actions.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Plex/DFA.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Plex/Machines.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Plex/Scanners.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Plex/Transitions.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "Cython/Tempita/_tempita.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "markupsafe/_speedups.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/fft/_pocketfft_umath.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/linalg/_umath_linalg.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_bounded_integers.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_common.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_generator.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_mt19937.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_pcg64.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_philox.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/_sfc64.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/bit_generator.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/random/mtrand.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/_core/_multiarray_tests.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy/_core/_multiarray_umath.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy.libs/libscipy_openblas64_-13e2df515630b4a41f92893938845698.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "numpy.libs/msvcp140-263139962577ecda4cd9469ca360a746.dll",
+    "file_version": "14.40.33810.0",
+    "product_version": "14.40.33810.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PIL/_avif.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_imaging.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_imagingcms.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_imagingft.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_imagingmath.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_imagingtk.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PIL/_webp.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "psutil/_psutil_windows.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/avcodec-61.dll",
+    "file_version": "61.19.101",
+    "product_version": "7.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2025 FFmpeg Project"
+  },
+  {
+    "path": "PySide6/avformat-61.dll",
+    "file_version": "61.7.100",
+    "product_version": "7.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2025 FFmpeg Project"
+  },
+  {
+    "path": "PySide6/avutil-59.dll",
+    "file_version": "59.39.100",
+    "product_version": "7.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2025 FFmpeg Project"
+  },
+  {
+    "path": "PySide6/MSVCP140_1.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PySide6/MSVCP140_2.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PySide6/MSVCP140.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PySide6/opengl32sw.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/pyside6.abi3.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/Qt6Core.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6DataVisualization.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Gui.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Multimedia.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6MultimediaWidgets.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Network.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6OpenGL.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6OpenGLWidgets.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Pdf.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Qml.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6QmlMeta.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6QmlModels.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6QmlWorkerScript.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Quick.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Svg.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Test.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6VirtualKeyboard.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/Qt6Widgets.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/QtCore.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtDataVisualization.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtGui.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtMultimedia.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtMultimediaWidgets.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtNetwork.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtOpenGL.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtOpenGLWidgets.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtTest.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/QtWidgets.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "PySide6/swresample-5.dll",
+    "file_version": "5.3.100",
+    "product_version": "7.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2025 FFmpeg Project"
+  },
+  {
+    "path": "PySide6/swscale-8.dll",
+    "file_version": "8.3.100",
+    "product_version": "7.1.1",
+    "company": "FFmpeg Project",
+    "copyright": "Copyright (C) 2000-2025 FFmpeg Project"
+  },
+  {
+    "path": "PySide6/VCRUNTIME140_1.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PySide6/VCRUNTIME140.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "PySide6/plugins/generic/qtuiotouchplugin.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/iconengines/qsvgicon.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qgif.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qicns.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qico.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qjpeg.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qpdf.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qsvg.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qtga.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qtiff.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qwbmp.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/imageformats/qwebp.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/multimedia/ffmpegmediaplugin.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/multimedia/windowsmediaplugin.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/networkinformation/qnetworklistmanager.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/platforms/qdirect2d.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/platforms/qminimal.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/platforms/qoffscreen.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/platforms/qwindows.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/styles/qmodernwindowsstyle.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/tls/qcertonlybackend.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/tls/qopensslbackend.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "PySide6/plugins/tls/qschannelbackend.dll",
+    "file_version": "6.9.2.0",
+    "product_version": "6.9.2.0",
+    "company": "The Qt Company Ltd.",
+    "copyright": "Copyright (C) The Qt Company Ltd. and other contributors."
+  },
+  {
+    "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/libEGL.dll",
+    "file_version": "2.1.27518 git hash: 52de74cd085c",
+    "product_version": "2.1.27518 git hash: 52de74cd085c",
+    "company": "",
+    "copyright": "Copyright (C) 2015 Google Inc."
+  },
+  {
+    "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/libGLESv2.dll",
+    "file_version": "2.1.27518 git hash: 52de74cd085c",
+    "product_version": "2.1.27518 git hash: 52de74cd085c",
+    "company": "",
+    "copyright": "Copyright (C) 2015 Google Inc."
+  },
+  {
+    "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/vk_swiftshader.dll",
+    "file_version": "5.0.0",
+    "product_version": "5.0.0",
+    "company": "",
+    "copyright": "Copyright (C) 2018 Google Inc."
+  },
+  {
+    "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/vulkan-1.dll",
+    "file_version": "Vulkan Loader",
+    "product_version": "Vulkan Loader",
+    "company": "",
+    "copyright": "Copyright (C) 2015-2026"
+  },
+  {
+    "path": "renderer/node_modules/@esbuild/win32-x64/esbuild.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/avcodec-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/avdevice-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/avfilter-10.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/avformat-61.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/avutil-59.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffmpeg.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/ffprobe.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/libgcc_s_seh-1.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/libssp-0.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/libstdc++-6.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/libvpx-1.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/libwinpthread-1.dll",
+    "file_version": "1, 0, 0, 0",
+    "product_version": "1, 0, 0, 0",
+    "company": "MingW-W64 Project. All rights reserved.",
+    "copyright": "Copyright (C) MingW-W64 Project Members 2010-2011"
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/msvcr100.dll",
+    "file_version": "10.00.40219.473",
+    "product_version": "10.00.40219.473",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation.  All rights reserved."
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/remotion.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/swresample-5.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/swscale-8.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "renderer/node_modules/@remotion/compositor-win32-x64-msvc/zlib1.dll",
+    "file_version": "2.2.11",
+    "product_version": "1.2.11",
+    "company": "",
+    "copyright": "(C) 1995-2017 Jean-loup Gailly & Mark Adler"
+  },
+  {
+    "path": "renderer/node_modules/@rspack/binding-win32-x64-msvc/rspack.win32-x64-msvc.node",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "rpds/rpds.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "scripts/ShortcutIdentity.exe",
+    "file_version": "0.0.0.0",
+    "product_version": "0.0.0.0",
+    "company": "",
+    "copyright": " "
+  },
+  {
+    "path": "shiboken6/MSVCP140.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "shiboken6/Shiboken.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "shiboken6/shiboken6.abi3.dll",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "shiboken6/VCRUNTIME140_1.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "shiboken6/VCRUNTIME140.dll",
+    "file_version": "14.44.35211.0",
+    "product_version": "14.44.35211.0",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "tools/ffmpeg/bin/ffmpeg.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "tools/ffmpeg/bin/ffprobe.exe",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "tools/mpv/d3dcompiler_43.dll",
+    "file_version": "10.0.18362.1 (WinBuild.160101.0800)",
+    "product_version": "10.0.18362.1",
+    "company": "Microsoft Corporation",
+    "copyright": "© Microsoft Corporation. All rights reserved."
+  },
+  {
+    "path": "tools/mpv/mpv.exe",
+    "file_version": "v0.41.0-923-g7b8915bc1",
+    "product_version": "v0.41.0-923-g7b8915bc1",
+    "company": "mpv",
+    "copyright": "Copyright © 2000-2026 mpv/MPlayer/mplayer2 projects"
+  },
+  {
+    "path": "tools/node/node.exe",
+    "file_version": "24.13.0",
+    "product_version": "24.13.0",
+    "company": "Node.js",
+    "copyright": "Copyright Node.js contributors. MIT license."
+  },
+  {
+    "path": "websockets/speedups.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  },
+  {
+    "path": "yaml/_yaml.cp310-win_amd64.pyd",
+    "file_version": null,
+    "product_version": null,
+    "company": null,
+    "copyright": null
+  }
+]

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "docs/release-0.2.6-test.2-zh",
+    "commit": {
+      "sha": "200807db226562c0f47e38d7dd0437e64b2e13a0",
+      "url": "https://api.github.com/repos/NOTBAD314/2ByteASR/commits/200807db226562c0f47e38d7dd0437e64b2e13a0"
+    },
+    "protected": false
+  },
+  {
+    "name": "main",
+    "commit": {
+      "sha": "cb44e9c15c61b76b177ba314ae5f08c6d3cc4dc7",
+      "url": "https://api.github.com/repos/NOTBAD314/2ByteASR/commits/cb44e9c15c61b76b177ba314ae5f08c6d3cc4dc7"
+    },
+    "protected": false
+  }
+]

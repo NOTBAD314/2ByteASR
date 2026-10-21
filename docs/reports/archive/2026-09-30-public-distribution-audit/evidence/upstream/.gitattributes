@@ -1,0 +1,2 @@
+# Preserve downloaded upstream evidence byte-for-byte, including line endings.
+* -text

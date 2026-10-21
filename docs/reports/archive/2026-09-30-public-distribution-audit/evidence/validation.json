@@ -1,0 +1,9 @@
+{
+  "format": "custom JSON, not SPDX/CycloneDX",
+  "components": 604,
+  "unique_ids": true,
+  "required_fields_valid": true,
+  "scopes_valid": true,
+  "actual_payload_files": 16578,
+  "all_json_roundtrip": true
+}

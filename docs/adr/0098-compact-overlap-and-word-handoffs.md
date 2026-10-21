@@ -2,7 +2,7 @@
 
 ## 状态
 
-Accepted，2026-10-09。源码和实际工程副本已验证；未替换日常EXE。
+Accepted，2026-10-09。源码和实际工程副本已验证；未替换日常EXE。“按出现顺序一直向上”这一条已由 [ADR0099](0099-overlap-stacking-reuses-lowest-free-row.md)（2026-10-10）取代。
 
 ## 问题
 

@@ -1,0 +1,284 @@
+{
+  "source-scan": {
+    "coverage": {
+      "files": 5633,
+      "streams": 2737,
+      "bytes": 580745420,
+      "nontext_not_content_scanned": 2896
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; raw streams over 32MiB listed as skipped.",
+    "hit_categories": {
+      "credential_literal": 44,
+      "private_home": 378,
+      "email": 24,
+      "signed_url": 4
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "git-scan": {
+    "refs": [
+      "refs/codex/turn-diffs/captures/1790762892587/08441d04-5e52-4e80-b5cb-fbc546eee80e/base 0536eaf43c87cb6d23799822463c3d591eedb517",
+      "refs/codex/turn-diffs/checkpoints/0fc6ed70474ae1bcb52717a214efefa5/b43c76c1e93d8ba7308f0f6ade55aa27/1790750974843/7bc70a46-fe41-429e-b55a-f91696b6755c 8bd5edaf7408736167999acbcef21e5008d14f5f",
+      "refs/codex/turn-diffs/checkpoints/14f4dd953761c92d0ff9bda5c5ef4dc2/3fdb0f42398716384f275d89855bc670/1790611152440/92006e21-fadc-47dd-a165-c6c5f47563d0 0def68560015ca137a84aa65eb3846cd5ed55c53",
+      "refs/codex/turn-diffs/checkpoints/34862ebd958d0ab0e177fef49d5a9596/63a518c964fd81a3ece4cf8e4dac2d9c/1790533343128/ded64197-a081-4d1b-ba34-d2d35528c9e8 2feb4128b15e1f8d1c7525ae136d0030b70292ac",
+      "refs/codex/turn-diffs/checkpoints/6222bdd8f72d75545afb71f1e8772094/8ce40a5d7b7082fd4a5a3786e08fb476/1790223681886/2555efb8-89ca-4752-8573-bfa869ad2728 3d6e51e74342e25efbd80df3952c38ee6dcffd02",
+      "refs/codex/turn-diffs/checkpoints/6339d8c2a7e5a7cfa8d9fdfe3035353d/ac94102894d0840f31266df581af8afe/1790711258074/2b95e0a4-f8d1-4655-9de6-296176d6b03e de248dbcc1863f1474b08b4ec28037e0334939d2",
+      "refs/codex/turn-diffs/checkpoints/6a859735742719c94f9e6db8bbafe3de/7624a57ea1e46e5998359b9704038371/1790655889386/4ae673b4-a7c8-43e8-b179-dc4ba2921d73 8f0610468d11681dce48d63b7c3e4255bc45bb37",
+      "refs/codex/turn-diffs/checkpoints/6ae72d8e5e5d675ff96e05d4d7feadd6/2c9295bde06aea01f42903c3c3ef094e/1790527183871/39693596-c995-4340-9108-df8e8fdc5c41 7b3d26662455e54c6d3db45c132c9a9f7315978d",
+      "refs/codex/turn-diffs/checkpoints/6e9f020c5aa025d6928e333eda028289/445fc7bdfa3b8e98c6ca12cf2554b0ae/1790438031562/b43a34b3-6ed2-4fd7-9b88-3c4069e6d2f9 08b5be98d7b50f12c8139306b827c607fd4ffaca",
+      "refs/codex/turn-diffs/checkpoints/796a59f7c81c3526c7c79fa9bc45c49b/8c6f76a69d5173eb4b384cc6f0901a05/1790591443904/a8f08fe7-9232-4016-aa03-11bc601f2a9a 9735868dfbc59978afc4ec2cca848daeba986fbf",
+      "refs/codex/turn-diffs/checkpoints/88cb8e288fac5388fbeb280d239a07da/46007e11d814a275e8a79f367dff64d3/1790572694871/5c6867e7-d800-4bdd-8484-1699b2428412 183e21b341c961852e79b2f76e1b2af58fcf1229",
+      "refs/codex/turn-diffs/checkpoints/91f6dea7ac82dc8bd9e466eb73ab56ee/841249868de0d8611b8778741cc0c307/1790178560666/30b5b2a1-df7b-4bb2-8476-d4d960e3ce11 9c1db18356472c86eb03efa8084d0c7d9d353d6e",
+      "refs/codex/turn-diffs/checkpoints/94ff46808f9c2268b7e0d2e8e76af2cd/de56ddc6c2b4611d4b06291baebe1c8f/1790442182064/7d058448-53b5-4c3e-b26c-f7f9d9f176e5 5a30b450643627402173dcacbcf8b62f89c9674f",
+      "refs/codex/turn-diffs/checkpoints/a3ecdf52add9d093b9b18ad743057625/b0ad86447fe8a51e4296e7e7fc2356d0/1790332305036/a12d4ecd-a029-448a-b43a-a8e35e069e04 1c5fb29f62364bf145ae6d3f5030ce281efd0026",
+      "refs/codex/turn-diffs/checkpoints/ad33410e32dc649921bea13a85b2d2db/928dacdbe6abc9c245c214fc00e26ac5/1790337563249/8d03c091-c651-4115-a74a-b34d3d38ca39 8b4d4faf6f448dbd65ef57c37a879fefd07f3c10",
+      "refs/codex/turn-diffs/checkpoints/b34832610b36cdee7158d441ee568d95/3e6990be0067babcf3136b826525e15b/1790405375447/0987fa5b-171e-45a2-8b02-0cbd0b5f02a6 0c08f2fc820f9171f126b3a84dab9553bf8791f1",
+      "refs/codex/turn-diffs/checkpoints/ba0b1c516eaf835f68c4c6744fb4aab0/8b869bdfd22d81f2392b656ddbc55de6/1790272543059/460b21bc-6662-4ea2-9bf1-963ee0942ffc c30926d63b79fd044a872b2e7bfc8a173dda7d60",
+      "refs/codex/turn-diffs/checkpoints/bec9fbad2c297d39265df314a0ab9246/1e280daeaaf9cd2f63c8d2fb78d05e64/1790324535749/74ecbf34-3279-4e2a-8290-41f9973b85c9 1af2c7159d5ae16eac50c33e1c0f9d12c76d6066",
+      "refs/codex/turn-diffs/checkpoints/bfeb8e0bb99ab323c1f5eb1bc871d371/de1bcf24deeb65029114f536cb494452/1790762491236/f41f148e-095a-4b0b-af50-39d6a82d3c6f 0536eaf43c87cb6d23799822463c3d591eedb517",
+      "refs/codex/turn-diffs/checkpoints/cc08e252fbee6fd12170998aefeea0ff/0b8e7f063d3de230c50c32553d0e862f/1790501634965/1c0dffe9-46b7-454a-bafa-794aad1b5dd2 7c82316a2527452aa50f4bf4424dbfe3988856b1",
+      "refs/codex/turn-diffs/checkpoints/ccdded856d1da31b5a40dc4c3ec4bc50/eebb8437d8bec40b94cb085e659da399/1790677511382/d0a18df6-542b-4075-a3a3-1b8813efe31e e70909130ff1fd41b30c5b1abd22cacb3b3020ce",
+      "refs/codex/turn-diffs/checkpoints/ccece39422b8eb21f4b4a0637c0bed1a/553c635f17551681b354ddc7851e6843/1790585677454/a9f5f88a-009f-4e59-886f-3106f1047747 61c58b35f8aea009f946f2f3753847e097ad56d4",
+      "refs/codex/turn-diffs/checkpoints/d7134ff67f0ab9915fc3663b9ed1c9f8/29b0131cdd3bb967b18a7189e6a819c1/1790393655889/779df702-0b8d-4afb-ba20-7f18273907f1 a456681fcac4487caee9ca86745040de760cdcb1",
+      "refs/codex/turn-diffs/checkpoints/f11d6ed55bd90afe9c7be0697ebc8797/287d67590527035cea16db2d131b8e2e/1790702658710/68540e45-3e33-495c-a2c8-1e7bdcda6abe e36e90c3a471448033b582d5e6e88fff36774d76",
+      "refs/heads/codex/brand-readme-20260930 7d433731e7e05768e7d432d132167ae871c51bdb",
+      "refs/heads/codex/interactive-web-review 1a695a3fe0d1938b23db9beb4fec3427fd09ef5f",
+      "refs/heads/codex/product-continuity-review 67752d5b180bedf36dc4b862165ec4eb4d7a0bf1",
+      "refs/heads/codex/product-motion-brand-polish fb002826e49a3cdd1e32b0f314950fd0778dc9ae",
+      "refs/heads/codex/product-readme-i18n-20260930 cb44e9c15c61b76b177ba314ae5f08c6d3cc4dc7",
+      "refs/heads/codex/product-readme-publish-20260930 d5db5a42592ea827bb327dc355dfb69778d75386",
+      "refs/heads/codex/product-scroll-review 447a55cda150ccc93a4bb828383b4389e02a1437",
+      "refs/heads/codex/product-story-review 55a8d0f79c6d0b8ff931d10bfaded81818eb139b",
+      "refs/heads/codex/readme-motion-daily-20260930 fc47d932b9095e1e0a999cee01089af052f96a93",
+      "refs/heads/docs/release-0.2.6-test.2-zh 200807db226562c0f47e38d7dd0437e64b2e13a0",
+      "refs/heads/feature/subtitle-studio 3623f6f39ed2e8e8de3bd6bfd3b7a455a40f0b15",
+      "refs/heads/main c7124319fc3982cba30e567ca7075790740eadf6",
+      "refs/remotes/origin/HEAD cb44e9c15c61b76b177ba314ae5f08c6d3cc4dc7",
+      "refs/remotes/origin/docs/release-0.2.6-test.2-zh 200807db226562c0f47e38d7dd0437e64b2e13a0",
+      "refs/remotes/origin/main cb44e9c15c61b76b177ba314ae5f08c6d3cc4dc7",
+      "refs/t3/checkpoints/N2RkYzExZmEtN2JkNy00YzE0LWFjZTctMjNiMzFmMWMyZDUw/turn/0 fc9e0f68194f9805a3e1ec1c2c56d56a80023fd4",
+      "refs/tags/p22-rc1-baseline a13b5d77d47e8e3ece9fdc5bb3d6aebd529546b6"
+    ],
+    "head": "3623f6f39ed2e8e8de3bd6bfd3b7a455a40f0b15",
+    "commits": 840,
+    "objects": 18176,
+    "blobs": 11274,
+    "oversized_blobs": [
+      {
+        "oid": "28d34f5c73ccf16a393be08d4a8342201565742a",
+        "path": "",
+        "bytes": 48024064
+      },
+      {
+        "oid": "5dceefdd77fbdc767418dc519835269596e12524",
+        "path": "",
+        "bytes": 102802944
+      },
+      {
+        "oid": "d5a5567b04602dab710cc6ad83af1f5908404d79",
+        "path": "",
+        "bytes": 102599168
+      }
+    ],
+    "includes_unreachable_objects": true,
+    "coverage": {
+      "streams": 11271,
+      "bytes": 1517897259
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; raw streams over 32MiB listed as skipped.",
+    "hit_categories": {
+      "private_home": 476,
+      "credential_literal": 130,
+      "email": 136,
+      "provider_token": 31,
+      "private_key": 9,
+      "signed_url": 8
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "git-large-scan": {
+    "coverage": {
+      "streams": 32,
+      "bytes": 253455872,
+      "streamed_binary_files": 3
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+    "hit_categories": {
+      "private_home": 2,
+      "email": 8,
+      "provider_token": 6,
+      "private_key": 8
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "payload-scan": {
+    "coverage": {
+      "files": 16578,
+      "streams": 34176,
+      "bytes": 935552803,
+      "zip_archives": 84,
+      "archive_members": 41732,
+      "nontext_not_content_scanned": 1772
+    },
+    "skipped": [
+      {
+        "path": "renderer/node_modules/.remotion/chrome-headless-shell/win64/chrome-headless-shell-win64/chrome-headless-shell.exe",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 202939392
+      },
+      {
+        "path": "renderer/node_modules/@rspack/binding-win32-x64-msvc/rspack.win32-x64-msvc.node",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 47762432
+      },
+      {
+        "path": "tools/ffmpeg/bin/ffmpeg.exe",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 102802944
+      },
+      {
+        "path": "tools/ffmpeg/bin/ffprobe.exe",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 102599168
+      },
+      {
+        "path": "tools/mpv/mpv.exe",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 119761408
+      },
+      {
+        "path": "tools/node/node.exe",
+        "reason": "raw_file_over_32MiB",
+        "bytes": 89953280
+      },
+      {
+        "path": "wheels/nagisa-0.2.11-cp310-cp310-win_amd64.whl!nagisa/data/nagisa_v001.model",
+        "reason": "encrypted_or_member_over_32MiB",
+        "bytes": 40274433
+      },
+      {
+        "path": "wheels/numpy-2.2.6-cp310-cp310-win_amd64.whl!numpy-2.2.6-cp310-cp310-win_amd64.whl",
+        "reason": "BadZipFile"
+      },
+      {
+        "path": "wheels/scipy-1.15.3-cp310-cp310-win_amd64.whl!scipy-1.15.3-cp310-cp310-win_amd64.whl",
+        "reason": "BadZipFile"
+      },
+      {
+        "path": "wheels/torch-2.11.0+cpu-cp310-cp310-win_amd64.whl!torch/lib/torch_cpu.dll",
+        "reason": "encrypted_or_member_over_32MiB",
+        "bytes": 265820160
+      },
+      {
+        "path": "wheels/torch-2.11.0+cpu-cp312-cp312-win_amd64.whl!torch/lib/torch_cpu.dll",
+        "reason": "encrypted_or_member_over_32MiB",
+        "bytes": 265820160
+      }
+    ],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; raw streams over 32MiB listed as skipped.",
+    "hit_categories": {
+      "email": 726,
+      "private_home": 118,
+      "private_key": 12,
+      "credential_literal": 144,
+      "signed_url": 7,
+      "provider_token": 2
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "stage-scan": {
+    "coverage": {
+      "files": 15046,
+      "nontext_not_content_scanned": 603,
+      "streams": 34227,
+      "bytes": 2142531919,
+      "streamed_binary_files": 9,
+      "zip_archives": 83,
+      "archive_members": 41581,
+      "archive_suffix_nonzip_members": 2
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+    "hit_categories": {
+      "email": 703,
+      "private_home": 111,
+      "credential_literal": 144,
+      "private_key": 14,
+      "signed_url": 7,
+      "provider_token": 11
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "build-work-scan": {
+    "coverage": {
+      "files": 16,
+      "streams": 159,
+      "bytes": 18912940,
+      "nontext_not_content_scanned": 7,
+      "zip_archives": 1,
+      "archive_members": 151
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+    "hit_categories": {
+      "email": 27,
+      "private_home": 2
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "frozen-scan": {
+    "exe_sha256": "d9533a8c54ee391469876b46a6d059d1db0a074b4cbabf3a557711e857eec7d1",
+    "coverage": {
+      "streams": 325168,
+      "bytes": 12307868
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; raw streams over 32MiB listed as skipped.",
+    "hit_categories": {
+      "email": 50,
+      "private_key": 1,
+      "private_home": 8,
+      "signed_url": 1,
+      "credential_literal": 1
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "website-zip-scan": {
+    "coverage": {
+      "files": 4,
+      "zip_archives": 4,
+      "archive_members": 378,
+      "streams": 205,
+      "bytes": 11192564
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+    "hit_categories": {
+      "email": 7,
+      "private_home": 4
+    },
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  },
+  "setup-embedded-scan": {
+    "coverage": {
+      "streams": 6,
+      "bytes": 2821939
+    },
+    "skipped": [],
+    "limitation": "Offline heuristic triage only; no credentials validated; no image OCR/audio transcription; large binaries scanned in chunks with 1024-byte overlap; encoded/encrypted secrets can be missed.",
+    "hit_categories": {},
+    "confirmed_active_secrets": 0,
+    "interpretation": "No credential validity tests; raw detections include fixtures, parsers, upstream published keys and build paths. See report triage."
+  }
+}
