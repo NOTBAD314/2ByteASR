@@ -51,13 +51,13 @@
 
 第 5 步（声学时间与显示时间分开、每步记录）：
 
-- [ ] 工程里保存每条字幕的声学起止（不可改证据）；字幕起止仍是显示时间。需用户同意格式新增。
-- [ ] 每一步的时间（对齐原始输出 → 对回原文 → 可靠片段 → 组成字幕 → 停顿吸附 → CTC → 显示规则 → 手动编辑）按改前、改后、理由只追加记录；CTC 不再改写对齐证据的句尾，CTC 记录不再只留前 60 条。
-- [ ] Studio 在字幕条下显示声学时间细条；改显示时间不改声学证据。真实窗口验证。
+- [x] 工程里保存每条字幕的声学起止（不可改证据）；字幕起止仍是显示时间。（不新增工程字段：声学起止就是工程里已有、不可改的对齐证据——`cue-align:` 证据行或重新对齐回执里的首个、末个实测字词及其分级——由 `timeline/acoustic_span.py` 读出；见 Decisions。）
+- [x] 每一步的时间（对齐原始输出 → 对回原文 → 可靠片段 → 组成字幕 → 停顿吸附 → CTC → 显示规则 → 手动编辑）按改前、改后、理由只追加记录；CTC 不再改写对齐证据的句尾，CTC 记录不再只留前 60 条。（对齐原始输出与对回原文、可靠片段：第 1、3 步的 `timing-evidence/` 回执；断句后 → 最终计时 → 显示尾巴 → 最终字幕对齐 → 停顿吸附 → CTC → 显示规则：`recognition/timing_ledger.py` 写的 `timing-ledger-*.json.gz`，回执不截断，末尾附每条字幕的显示时间与声学起止；手动编辑：`projects/timing_journal.py` 追加到应用数据目录的 `timing-journal/`。CTC 与停顿吸附只改标为 `cue_edge` 的片段（显示边缘的估算），从不改模型实测的片段，声学起止也不取它们。）
+- [x] Studio 在字幕条下显示声学时间细条；改显示时间不改声学证据。真实窗口验证。（两头都确认是实线，否则虚线；第四、五轮真实窗口验收。）
 
 ## Current state
 
-2026-10-22：第 1–4 步完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动）。第 5 步进行中（用户 10-22 说“没问题就一直继续，全部完成后再通知”）。
+2026-10-22：五步都已完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动），计划移入 completed。打包、换入日常需用户另说；仍未做的见 Decisions 最后两条与 Findings（显示时间不自动按实测改；暂停画面叠影没查；日语逐字切分不在本计划）。
 
 ## Tasks
 
@@ -65,7 +65,7 @@
 - [x] 第 2 步：中文最终字幕成段对齐（`chinese_final_alignment` 决定哪些中文任务走；繁體交付后对齐证据保留；工程证据写对对齐器名字）
 - [x] 第 3 步：字间可靠度分级 + 交叉验证（`recognition/boundary_grades.py`；`cue_forced_alignment.second_opinion` / `grade_final_cues`；`asr.run_qwen_aligner_worker(engine="qwen3")`）
 - [x] 第 4 步：按文字位置切分 + 重新对齐提示（`timeline/text_split.py`、`StudioCueController.split_at_text`、行内编辑框 / 样式面板 Ctrl+Enter、时间轴菜单“按文字位置拆分…”，`studio_realign` 通用化并分级；修正重新对齐后读不到字词的旧问题）
-- [ ] 第 5 步：声学 / 显示时间分开 + 每步记录（先请用户同意工程格式新增）
+- [x] 第 5 步：声学 / 显示时间分开 + 每步记录（`timeline/acoustic_span.py`、时间轴细条、`recognition/timing_ledger.py`、`projects/timing_journal.py`）
 - [ ] 每步完成后：PROJECT_STATE、RECENT_CHANGES、KNOWN_ISSUES，`document_library.py build` / `check`，分支提交
 
 ## Findings
@@ -108,6 +108,11 @@
 - 被确认的 99 个句首与字幕显示起点：中位差 10 ms，只有 2 条晚 100 ms 以上（正是“逐渐”“关卡”）。显示起点总体已经贴近实测，第 5 步再定显示规则。
 - 整次识别 151 秒，比第 2 步多约 18 秒（Qwen3 在 GPU 上复核）；`timing-evidence/` 多了 `final_cues-chinese-qwen3.json.gz`（70 KB）。用户数据目录与素材文件夹前后不变。
 
+### 第 5 步实测（2026-10-22）
+
+- 《雨之城》完整识别的流水账（`timing-ledger-*.json.gz`，6 KB）：断句后 → 最终计时改了 124/126 条（例：第 1 条 140–1430 → 133–1933 ms，起点对到帧、终点加阅读尾巴并补上到下一句的空隙）→ 显示尾巴保护 0 条 → 最终字幕对齐 0 条（只加字级时间）→ 停顿吸附 10 条（5 个切点，回执完整）→ 显示规则 0 条；末尾 126 条的显示与声学并排：显示起点比实测首字中位晚 10 ms，显示终点比实测末字中位晚 204 ms（阅读尾巴）。
+- 真实窗口：细条在两头都确认的字幕下是实线、有一头不可靠的是虚线（第 3 条“什么品质的游戏啊”结尾不可靠）；选中字幕的细条起初被选中光晕盖住，下移到方块下方 5 像素后可见。拆分、撤销都追加进 `timing-journal/`（撤销拆分时被删的半条起初漏记，已补上）。
+
 ### 第 4 步实测（2026-10-22，真实窗口，《雨之城》第 3 步的工程副本）
 
 - 可独立切：“看｜开头这个路面”按时间轴菜单“按文字位置拆分…”打开编辑框、Ctrl+Enter，一步拆在 350 ms（两侧字词边界），状态栏“已按声学切点拆分”。
@@ -136,9 +141,13 @@
 
 - 2026-10-22：第 4 步做法。入口：时间轴行内编辑框（双击字幕）里按 Ctrl+Enter，或右键“在光标处拆分”；样式面板的字幕文字框同样 Ctrl+Enter。位置按“光标后第一个内容字之前”算（标点、空格随左边）。分级来源依次是：重新对齐写进回执的分级（工程时钟）→ 字幕自己的 `cue-align:` 证据行（按证据引用找，拆过的字幕按文字在原文中的位置取对应一段）→ 都没有时按字词时间判断“只能整词 / 未分级（不可靠）”。可独立切：切点取两侧字词的空隙中间（有停顿就是停顿中间），时间来自 Studio 当前的字词时间（工程时钟），不用证据时钟换算；只能整词：弹出菜单给左右最近的可独立切位置；不可靠：弹出菜单给“重新对齐这条字幕”、最近的可独立切位置，以及标明是估算的“仍在这里切”。“重新对齐”沿用现有的 `studio_realign`（原来只开放日语），改成所有有对齐器的语言，结果同时做第 3 步的分级并写进回执。
 
+- 2026-10-22：第 5 步不给字幕加“声学起止”字段。字幕的声学时间早已作为不可改证据存在工程里（每条字幕的 `cue-align:` 证据行；Studio 重新对齐写在回执里），`acoustic_span` 直接读出首个、末个实测字词和两端分级；字幕自己的起止仍是显示时间。这样不改工程格式，旧工程照样能显示（有证据就有细条）。
+- 2026-10-22：手动编辑记录不放进工程：很多测试与撤销逻辑要求撤销后工程完全一致，只追加的记录会破坏它；写到应用数据目录 `timing-journal/<工程名>-<路径散列>.jsonl`，撤销、重做也记为新的一行。
+- 2026-10-22：显示时间仍不自动按实测改。真实素材上被确认的句首与显示起点中位差 10 ms，只有 2 条晚 100 ms 以上（其中“关卡”是塞音闭塞，用实测反而偏早）；显示规则（提前、尾巴、帧对齐、补空隙）保持现状，差异在流水账和细条上看得到。
+
 ## Blockers
 
-- 第 5 步要在工程里新增声学时间字段，需用户同意。
+- （已解除）第 5 步原以为要在工程里新增声学时间字段、需用户同意；实际声学起止可以从工程里已有的不可改证据读出，没有改工程格式。
 - 没有人工标注的正确边界，只能比较新旧差异、看频谱。用户若指出出问题的工程和字幕，可以先标几条正确边界作为每一步改善的量尺。
 
 ## Progress
@@ -152,3 +161,4 @@
 - 2026-10-22：第 3 步代码。新模块 `recognition/boundary_grades.py`（`grade_caption`、`SpeechBand` 整条音轨分块算语音频带能量、`caption_boundaries` 给 Studio）；`cue_forced_alignment.align_final_cues` 主对齐后调 `second_opinion`（另一个对齐器，回执同样存档）与 `grade_final_cues`；`evidence_row` 带上 `boundaries` / `boundary_policy` / `second`，`remap_whitespace_only` 一起换位置；`asr.run_qwen_aligner_worker` 加 `engine="qwen3"` 绕过 MFA 路由。测试 `tests/test_chinese_final_cue_alignment.py` 增至 7 项（分级、停顿、合成音轨、繁體后读分级、文字改过）。
 - 2026-10-22：第 3 步检查。相关 38 个测试文件逐个运行，只有改前就失败的 2 个文件、5 项。完整识别见上面“第 3 步实测”。分析脚本 `tmp/mfa-boundaries-20261022/grade_report.py`。
 - 2026-10-22：第 4 步代码与检查。新模块 `timeline/text_split.py`；`boundary_grades.caption_boundaries` 按证据引用查、拆过的字幕读自己那一段（`slice_rows`）；`studio_caption_timeline.caption_replacement_receipts` 拆分时切分级、合并时去掉；`studio_realign` 通用化并分级；`cue_word_alignment` 接受 `realign:` 字词；控制器 / 时间轴 / 工作区 / 页面接线；18 条界面文字补了 en、ja、ko、es、de、fr、pt、it、ru（繁體按字转换，等重新生成）。测试 `tests/test_chinese_final_cue_alignment.py` 13 项；相关测试文件逐个运行，失败的 7 个文件（`test_studio_cue_controller`、`test_studio_timing`、`test_i18n_round`、`test_playhead_edit_target`、`test_studio_ui`（中途崩溃，崩溃前进度相同）、`test_p71_runtime_state`、`test_user_feedback_editor`）在改前副本（`make_base_root4.py`）上失败完全相同。真实窗口验收新增场景 `text-split`（`twobyteasr/acceptance/text_split_audit.py`、`scripts/verify_text_split_headed.py`），第三轮 11 项通过。
+- 2026-10-22：第 5 步代码与检查。新模块 `timeline/acoustic_span.py`、`recognition/timing_ledger.py`、`projects/timing_journal.py`；时间轴 `_paint_acoustic_span` / `acoustic_span_of`；流水线在断句存证后建流水账、各步记检查点、最后存档；页面切换工程时订阅编辑记录。测试 `tests/test_chinese_final_cue_alignment.py` 19 项。相关 48 个测试文件逐个运行：有失败的 15 个文件在改前副本（`make_base_root5.py`）上失败完全相同（`test_studio_ui`、`test_first_media_plan_hex_round` 中途崩溃，崩溃前进度相同）。完整识别（`fullrun.py rain9 mfa_aligner step5b`）写出 `timing-ledger-*.json.gz`，用户数据与素材文件夹前后不变。真实窗口第五轮 13 项通过（细条：选中字幕也看得到，且比字幕方块短——显示终点 1933 ms、实测末字 1440 ms，差的是阅读尾巴；编辑记录 8 行）。计划移入 completed。
