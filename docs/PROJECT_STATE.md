@@ -68,6 +68,8 @@
 
 ## 文件和文档整理
 
+**10-21 晚第九轮清理（待你运行删除）**：项目又涨到约 393 GB（WizTree），C 盘只剩约 60 GB。这一轮把约 77 GB 移进 `archive/local-cleanup-20261021/_pending-delete`（实际可释放约 72 GB）：首次部署冷部署测试安装 30 GB、6 个被取代的候选程序 15 GB、开工程修订与回报窗口候选的旧构建程序 15 GB、5 份旧回退 11 GB、被否决的构建 4 GB、验收解压副本 2 GB。关掉兔白后运行 `.\.venv-main\Scripts\python.exe archive\local-cleanup-20261021\delete_pending.py --yes`，C 盘空闲预计到约 132 GB。0.8.2 发布会话正在用的目录、当前日常和三份回退、带 Git 历史的源码都没动（29 个文件的 SHA 前后一致）；`local-daily-20261020-stall`、`-mfa-root`、`-ui-languages`、`-open-followup`、`-onboarding-deploy` 的回退脚本从此不能用。发布完成后还能再清约 100 GB 以上（回报窗口 r1–r5 构建等）。[说明](../archive/local-cleanup-20261021/README.zh-CN.md)
+
 这次已实际删除约 **84.7 GB** 的旧备份、重复构建和确认可放弃的验收材料。WizTree 显示项目占盘从约 **225.4 GB 降到 141.7 GB**。当前日常、最近回退、模型、工程和源码保留；完整文件核对与原入口检查通过。[清理结果与保留范围](../archive/disk-reclaim-20261020/README.zh-CN.md)。
 
 文档入口保持简短，旧长篇记录和检查证据保留；旧完整备份、临时测试包不能再一概按历史说明恢复。
