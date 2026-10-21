@@ -1,0 +1,7 @@
+{
+ "zh": "· 修正：日语影片在最后一步“锁定最终字幕时间轴”失败，报“Qwen 单条本地修复未覆盖完整原文。”（影片里有很长的拖音时会出现，前面的识别、校对和断句都白跑）。现在切不开的地方一律改用保留全部文字的硬切，任务能正常完成。",
+ "zh-Hant": "· 修正：日語影片在最後一步「鎖定最終字幕時間軸」失敗，報「Qwen 单条本地修复未覆盖完整原文。」（影片裡有很長的拖音時會出現，前面的辨識、校對和斷句都白跑）。現在切不開的地方一律改用保留全部文字的硬切，任務能正常完成。",
+ "en": "· Fixed: Japanese videos could fail at the very last step (locking the final subtitle timeline) with “Qwen 单条本地修复未覆盖完整原文。” when the video had long drawn-out sounds, wasting the finished recognition, proofreading and line breaking. Places that cannot be split normally now always fall back to a hard split that keeps every character, so the task completes.",
+ "ja": "· 修正：日本語の動画が最後の手順（最終字幕タイムラインの確定）で「Qwen 单条本地修复未覆盖完整原文。」というエラーになり、失敗することがありました（長く伸ばした音がある場合）。それまでの認識・校正・改行がすべて無駄になっていました。通常の位置で分けられない箇所は、文字をすべて残す強制分割に必ず切り替わるようになり、処理が最後まで完了します。",
+ "ko": "· 수정: 일본어 영상이 마지막 단계(최종 자막 타임라인 확정)에서 \"Qwen 单条本地修复未覆盖完整原文。\" 오류로 실패하던 문제(길게 늘인 소리가 있을 때). 앞서 끝난 인식·교정·줄 나눔이 모두 헛수고가 됐습니다. 이제 보통 방식으로 나눌 수 없는 곳은 항상 모든 글자를 남기는 강제 분할로 처리되어 작업이 끝까지 완료됩니다."
+}
