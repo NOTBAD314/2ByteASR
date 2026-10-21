@@ -46,8 +46,8 @@
 
 第 4 步（按文字位置切分）：
 
-- [ ] 光标放在两个字之间切分：可独立切 → 用声学切点（有停顿取停顿中间）；只能整词 → 提示最近的词边界；不可靠 → 提示“重新对齐这条”（只对这条及同说话人相邻字幕的当前文字重跑）。
-- [ ] 真实窗口验证（私有桌面），截图存证。
+- [x] 光标放在两个字之间切分：可独立切 → 用声学切点（有停顿取停顿中间）；只能整词 → 提示最近的词边界；不可靠 → 提示“重新对齐这条”（只对这条及同说话人相邻字幕的当前文字重跑）。
+- [x] 真实窗口验证（私有桌面），截图存证。（`scripts/verify_text_split_headed.py` 第三轮 11 项通过，截图在 `tmp/mfa-boundaries-20261022/headed-text-split-r3/`。）
 
 第 5 步（声学时间与显示时间分开、每步记录）：
 
@@ -57,14 +57,14 @@
 
 ## Current state
 
-2026-10-22：第 1–3 步完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动）。第 4–5 步未开始；下一步是第 4 步（按文字位置切分 + 重新对齐提示），它读第 3 步的分级。
+2026-10-22：第 1–4 步完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动）。第 5 步进行中（用户 10-22 说“没问题就一直继续，全部完成后再通知”）。
 
 ## Tasks
 
 - [x] 第 1 步：`mfa_aligner_worker.py` 逐字切分改为“词典拆法 → 确定的音系规则 → 整词保留”，记录每个词的切分方式；回执带 MFA 原始词层、音素层；新模块保存对齐器回执到素材缓存 `timing-evidence/`；流水线三处调用传入保存位置；测试；真实 MFA 跑一次
 - [x] 第 2 步：中文最终字幕成段对齐（`chinese_final_alignment` 决定哪些中文任务走；繁體交付后对齐证据保留；工程证据写对对齐器名字）
 - [x] 第 3 步：字间可靠度分级 + 交叉验证（`recognition/boundary_grades.py`；`cue_forced_alignment.second_opinion` / `grade_final_cues`；`asr.run_qwen_aligner_worker(engine="qwen3")`）
-- [ ] 第 4 步：按文字位置切分 + 重新对齐提示
+- [x] 第 4 步：按文字位置切分 + 重新对齐提示（`timeline/text_split.py`、`StudioCueController.split_at_text`、行内编辑框 / 样式面板 Ctrl+Enter、时间轴菜单“按文字位置拆分…”，`studio_realign` 通用化并分级；修正重新对齐后读不到字词的旧问题）
 - [ ] 第 5 步：声学 / 显示时间分开 + 每步记录（先请用户同意工程格式新增）
 - [ ] 每步完成后：PROJECT_STATE、RECENT_CHANGES、KNOWN_ISSUES，`document_library.py build` / `check`，分支提交
 
@@ -108,6 +108,14 @@
 - 被确认的 99 个句首与字幕显示起点：中位差 10 ms，只有 2 条晚 100 ms 以上（正是“逐渐”“关卡”）。显示起点总体已经贴近实测，第 5 步再定显示规则。
 - 整次识别 151 秒，比第 2 步多约 18 秒（Qwen3 在 GPU 上复核）；`timing-evidence/` 多了 `final_cues-chinese-qwen3.json.gz`（70 KB）。用户数据目录与素材文件夹前后不变。
 
+### 第 4 步实测（2026-10-22，真实窗口，《雨之城》第 3 步的工程副本）
+
+- 可独立切：“看｜开头这个路面”按时间轴菜单“按文字位置拆分…”打开编辑框、Ctrl+Enter，一步拆在 350 ms（两侧字词边界），状态栏“已按声学切点拆分”。
+- 只能整词：“什么品质｜的游戏啊”——MFA 把“品质”拆开后“质”70 ms、“的”60 ms，两个字太快被合成一段“质的”，这个位置落在里面；菜单说明后给出“改在「什么品｜质的游戏啊」切开”，选了就拆在 3760 ms。提示文字因此改为“这里在一个词里面，或和旁边的字连读太快”。这条字幕结尾“戏啊”两个对齐器差约 770 ms，被标为不可靠。
+- 不可靠：“也能感｜觉出来它是个”（两个对齐器差 60 ms）菜单依次是“重新对齐这条字幕，再在这里拆分”、两个最近的可独立切位置、“仍在这里切（估算）”。重新对齐（MFA + Qwen3 复核，约 60 秒）后这个位置仍是两者相差 60 ms，于是再次给出同样的选择——这是如实的结果，不是失败。
+- **发现并修正一个旧问题**：重新对齐写进回执的字词（来源 `realign:<id>`）在读取时被当成“来源缺失”丢掉，重新对齐后字幕反而没有字词时间（第二轮真实窗口里菜单因此少了“改在…”选项）；日语原有的“重新对齐字词时间”也有这个问题。改后第三轮验收读回 9 个字词，选项恢复。
+- 截图里暂停画面的原生字幕与选框文字叠在一起，打开编辑框前就有，判断与本轮无关，没查。
+
 ### 第 1 步实测（2026-10-22）
 
 - **MFA 词典的写法**（`models/MFA-mandarin`，3.4.3 模型）：每个音节一个带声调的韵母；零声母 a/o/e 开头的字带 ʔ（安 `ʔ a n`），i/u/y 开头的不带（衣 `i`）；轻声音节不标声调（了 `l ə`）；`rules.yaml` 有 15 条无上下文规则：删 ʔ、删 ɻ、声母与介音合并（`n j`→ɲ、`t j`→tʲ…）。词典里韵尾 n 在 i / y 前写成 ɲ（阴影 `i ɲ i ŋ`，346 个双字词）；跨字的 `n j` 合并（信仰 `ɕ i ɲ a ŋ`）只有 8 个。
@@ -126,6 +134,8 @@
 - 2026-10-22：第 3 步的“第二份证据”= 另一个对齐器（主用 MFA → Qwen3；主用 Qwen3 且装了 MFA、中日文任务 → MFA）对同一批任务再对齐，或语音频带里的清楚停顿（句首要求停顿结束在起点、句尾要求停顿开始在终点、句中只要碰到）。一致阈值 50 ms（按区间距离算：词间有空隙时两边的空隙区间相距不超过 50 ms）。第二个对齐器只确认或质疑，它的时间不替换主对齐器的。两个对齐器都没有、或第二个失败时只用停顿，失败记 `boundary_second_opinion` 事件，不影响识别结果。
 - 2026-10-22：主用 Qwen3 的日语任务若装了 MFA，也会多跑一次 MFA（CPU；10-19 实测《日常》19 话最终字幕一轮 72 秒）做复核；这是交叉验证的代价，提示行写明。没装 MFA 时只用停顿，句中逐字切点多数会是“不可靠：未确认”。
 
+- 2026-10-22：第 4 步做法。入口：时间轴行内编辑框（双击字幕）里按 Ctrl+Enter，或右键“在光标处拆分”；样式面板的字幕文字框同样 Ctrl+Enter。位置按“光标后第一个内容字之前”算（标点、空格随左边）。分级来源依次是：重新对齐写进回执的分级（工程时钟）→ 字幕自己的 `cue-align:` 证据行（按证据引用找，拆过的字幕按文字在原文中的位置取对应一段）→ 都没有时按字词时间判断“只能整词 / 未分级（不可靠）”。可独立切：切点取两侧字词的空隙中间（有停顿就是停顿中间），时间来自 Studio 当前的字词时间（工程时钟），不用证据时钟换算；只能整词：弹出菜单给左右最近的可独立切位置；不可靠：弹出菜单给“重新对齐这条字幕”、最近的可独立切位置，以及标明是估算的“仍在这里切”。“重新对齐”沿用现有的 `studio_realign`（原来只开放日语），改成所有有对齐器的语言，结果同时做第 3 步的分级并写进回执。
+
 ## Blockers
 
 - 第 5 步要在工程里新增声学时间字段，需用户同意。
@@ -141,3 +151,4 @@
 - 2026-10-22：第 2 步检查。相关 38 个测试文件逐个运行，只有改前就失败的 2 个文件、5 项失败（与第 1 步改前副本上的失败相同）。完整识别第一次因输出路径被第 1 步那次的工程占用而没存工程（程序的保护，不是本轮问题），换新目录（复用 MOSS 缓存）重跑成功：日志“126/126 条字幕有模型实测的字词片段”“5 个未实测的切点移到了前面的停顿处（中位 116 ms）”，`timing-evidence/` 多了 `final_cues-chinese-mfa.json.gz`（78 KB）。对比脚本 `compare_projects.py`、`edge_gaps.py`，结果在 `tmp/mfa-boundaries-20261022/`。
 - 2026-10-22：第 3 步代码。新模块 `recognition/boundary_grades.py`（`grade_caption`、`SpeechBand` 整条音轨分块算语音频带能量、`caption_boundaries` 给 Studio）；`cue_forced_alignment.align_final_cues` 主对齐后调 `second_opinion`（另一个对齐器，回执同样存档）与 `grade_final_cues`；`evidence_row` 带上 `boundaries` / `boundary_policy` / `second`，`remap_whitespace_only` 一起换位置；`asr.run_qwen_aligner_worker` 加 `engine="qwen3"` 绕过 MFA 路由。测试 `tests/test_chinese_final_cue_alignment.py` 增至 7 项（分级、停顿、合成音轨、繁體后读分级、文字改过）。
 - 2026-10-22：第 3 步检查。相关 38 个测试文件逐个运行，只有改前就失败的 2 个文件、5 项。完整识别见上面“第 3 步实测”。分析脚本 `tmp/mfa-boundaries-20261022/grade_report.py`。
+- 2026-10-22：第 4 步代码与检查。新模块 `timeline/text_split.py`；`boundary_grades.caption_boundaries` 按证据引用查、拆过的字幕读自己那一段（`slice_rows`）；`studio_caption_timeline.caption_replacement_receipts` 拆分时切分级、合并时去掉；`studio_realign` 通用化并分级；`cue_word_alignment` 接受 `realign:` 字词；控制器 / 时间轴 / 工作区 / 页面接线；18 条界面文字补了 en、ja、ko、es、de、fr、pt、it、ru（繁體按字转换，等重新生成）。测试 `tests/test_chinese_final_cue_alignment.py` 13 项；相关测试文件逐个运行，失败的 7 个文件（`test_studio_cue_controller`、`test_studio_timing`、`test_i18n_round`、`test_playhead_edit_target`、`test_studio_ui`（中途崩溃，崩溃前进度相同）、`test_p71_runtime_state`、`test_user_feedback_editor`）在改前副本（`make_base_root4.py`）上失败完全相同。真实窗口验收新增场景 `text-split`（`twobyteasr/acceptance/text_split_audit.py`、`scripts/verify_text_split_headed.py`），第三轮 11 项通过。

@@ -1,5 +1,17 @@
 # Subtitle Studio 架构（播放 / 视觉双渲染 / 编辑导出）
 
+## 2026-10-22：按文字位置拆分（Ctrl+Enter）；“重新对齐字词时间”开放给所有有对齐器的语言（源码，未打包）
+
+用户要求：选一个文字位置时找对应的可靠声学切点，能独立对应的字按字切，不能的保留为整体或提示重新对齐（[计划](../exec-plans/active/2026-10-22-mfa-reliable-cut-points.md)第 4 步）。
+
+- **入口**：时间轴行内编辑框里 Ctrl+Enter（`_TimelineInlineEdit.split_requested` → `WaveformTimeline.text_split_requested`）；时间轴右键“按文字位置拆分…”打开编辑框（光标在末尾）并在状态栏提示；样式面板字幕文字框 Ctrl+Enter（`page._cue_text_split_shortcut`）。编辑框里改过的文字先提交再拆。行内编辑框不加右键菜单：菜单弹出会让编辑框失焦而提交关闭。
+- **决定**：`timeline/text_split.plan_text_split`（不依赖界面）。位置取光标后第一个内容字。分级来源依次：重新对齐回执里的 `boundaries`（工程时钟）→ 字幕的 `cue-align:` 证据行（按证据引用查；拆过的字幕读自己那一段，`boundary_grades.slice_rows`）→ 都没有时按字词时间判“只能整词 / 未分级”。可独立切：时间取 Studio 当前字词时间（工程时钟）两侧字词空隙的中间（≥ 20 ms 才算空隙），否则取右字起点，不换算证据时钟；只能整词：给左右最近的可独立切位置；不可靠：先给“重新对齐这条字幕，再在这里拆分”，再给最近的可独立切位置，最后是“仍在这里切（时间是估算的）”。
+- **提交**：`StudioCueController.split_at_text` / `commit_text_split`（`split_cue_command`，一步撤销），菜单 `_offer_text_split`（`page._text_split_menu`）。
+- **重新对齐**：`studio_realign` 按工程语言（`aligner_language`）运行，用时间轴所选的对齐器（选了 MFA 就用 MFA），再用 `cue_forced_alignment.second_opinion` 与 `SpeechBand` 分级，写进回执（`boundaries`、`boundary_policy`、`boundary_second`）；完成后按原位置重新规划这次拆分。菜单名改为“重新对齐字词时间（{count} 条）”；日语专属的停顿校正与 CTC 两项不变。
+- **回执**：拆分时 `caption_replacement_receipts` 给两半各留自己那一段分级，合并后去掉分级（需要重新对齐）。
+- **修正一个旧问题**：重新对齐写进回执的字词 `evidence_ref` 是 `realign:<id>`，`cue_word_alignment._independent_words` 把它当成“来源缺失”拒收，重新对齐后反而读不到字词时间（日语版本来就有这个问题）；现在与 `term:` 一样接受。
+- **检查**：`tests/test_chinese_final_cue_alignment.py`；真实窗口 `scripts/verify_text_split_headed.py`（场景 `text-split`，私有桌面、源码运行、隔离数据，只读借用模型与 MFA 运行环境）11 项通过。截图里暂停画面的原生字幕在打开编辑框和拆分后都与选框文字叠在一起，打开编辑框前就有，判断与本轮无关，没查。
+
 ## 2026-10-21：批量替换只剩查找 / 替换；AI 清理与「应用术语库」各自成窗
 
 用户反馈「字幕文本工具」四个分页难用、空白多。现在 `studio/studio_find_replace.py` 里三个窗口共用 `_TextPreviewDialog`：可勾选的预览清单、`PreviewBinding` 新鲜度检查、词库快照摘要检查、一次 `BatchReplaceTextCommand` 应用与关闭时取消后台校对；各窗口只放自己的输入区，并用 `_current_scope / _row_text / _row_html / _apply_extras / _after_apply` 说明自己的范围、行文字、撤销标题与学习规则。
