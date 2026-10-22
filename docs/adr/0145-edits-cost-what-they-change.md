@@ -1,6 +1,6 @@
 # ADR 0145：编辑的成本只和改动有关——冻结数据按对象共享、自动保存写检查点加增量、重活进常驻工作进程
 
-2026-10-22。采用。来自 report-eb10（2090 条双语字幕、62 MB 工程，改字幕“很卡”）的阶段 1–3，计划见 [编辑卡顿计划](../exec-plans/active/2026-10-22-editing-stall-crash-user-report.md)。
+2026-10-22。采用。来自 report-eb10（2090 条双语字幕、62 MB 工程，改字幕“很卡”）的阶段 1–3，计划见 [编辑卡顿计划](../exec-plans/completed/2026-10-22-editing-stall-crash-user-report.md)。
 
 ## 问题
 
