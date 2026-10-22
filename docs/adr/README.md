@@ -1,5 +1,6 @@
 # ADR 索引（Architecture Decision Records）
 
+- 2026-10-22：[0145 编辑的成本只和改动有关（冻结数据按对象共享、自动保存写检查点加增量、重活进常驻工作进程）](0145-edits-cost-what-they-change.md)（10-22 晚打成测试候选 `releases/candidate-082-stall-stages-20261022`，未换入日常）。
 - 2026-10-22：[0144 桌面程序的垃圾回收只在界面线程做（关掉 Python 自动回收，界面线程按同样阈值回收）](0144-garbage-collection-only-on-gui-thread.md)（源码完成，等换入日常）。
 - 2026-10-22：[0142 拆分字幕时译文跟着拆（本地估计、标需更新）；刀片切在字的声音中间时移到字界](0142-split-divides-translation-and-razor-snaps-to-words.md)（10-22 14:37 随日常换入）。
 
