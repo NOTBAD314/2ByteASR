@@ -23,4 +23,4 @@
 
 - 不改工程格式：`translation_records` 里多两个可选字段，旧版本打开时忽略（记录仍是“有译文、需更新”）。
 - 拆分后的中文是估计，可能和日文的语序对不上；它被标成需更新，导出时提示“N 条译文需要更新”。
-- 测试：`tests/test_subtitle_translation.py`、`tests/test_razor_word_split.py`。计划与检查见 [2026-10-22 用户回报计划](../exec-plans/active/2026-10-22-ja-split-translation-and-performance-report.md)。
+- 测试：`tests/test_subtitle_translation.py`、`tests/test_razor_word_split.py`。计划与检查见 [2026-10-22 用户回报计划](../exec-plans/completed/2026-10-22-ja-split-translation-and-performance-report.md)。
