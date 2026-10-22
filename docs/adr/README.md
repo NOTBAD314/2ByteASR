@@ -1,5 +1,6 @@
 # ADR 索引（Architecture Decision Records）
 
+- 2026-10-22：[0144 桌面程序的垃圾回收只在界面线程做（关掉 Python 自动回收，界面线程按同样阈值回收）](0144-garbage-collection-only-on-gui-thread.md)（源码完成，等换入日常）。
 - 2026-10-22：[0142 拆分字幕时译文跟着拆（本地估计、标需更新）；刀片切在字的声音中间时移到字界](0142-split-divides-translation-and-razor-snaps-to-words.md)（10-22 14:37 随日常换入）。
 
 - 2026-10-20：[0139 实际请求用量与当次费率快照](0139-api-attempt-ledger-and-price-snapshots.md)、[0140 姓名作为显示与输出视图](0140-speaker-names-as-display-view.md)。
