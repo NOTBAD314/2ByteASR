@@ -1,5 +1,7 @@
 # ADR 索引（Architecture Decision Records）
 
+- 2026-10-22：[0142 拆分字幕时译文跟着拆（本地估计、标需更新）；刀片切在字的声音中间时移到字界](0142-split-divides-translation-and-razor-snaps-to-words.md)（源码，未打包）。
+
 - 2026-10-20：[0139 实际请求用量与当次费率快照](0139-api-attempt-ledger-and-price-snapshots.md)、[0140 姓名作为显示与输出视图](0140-speaker-names-as-display-view.md)。
 
 - 2026-10-20：[0137 SRT 保留正文并独立回读，字幕救援沿用保存文字与当前时间轴](0137-srt-readback-and-subtitle-rescue.md)（独立测试包与完整应用候选分别验收）。
