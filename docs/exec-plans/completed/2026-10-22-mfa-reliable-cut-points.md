@@ -57,7 +57,7 @@
 
 ## Current state
 
-2026-10-22：五步都已完成（源码，分支 `claude/mfa-boundaries-20261022`，未打包，日常未动），计划移入 completed。打包、换入日常需用户另说；仍未做的见 Decisions 最后两条与 Findings（显示时间不自动按实测改；暂停画面叠影没查；日语逐字切分不在本计划）。
+2026-10-22：五步都已完成（源码，分支 `claude/mfa-boundaries-20261022`），计划移入 completed。11:09 按用户要求打包换入日常（EXE `dd63a472…`，来源 `claude/daily-mfa-boundaries-20261022` `f9e1bb03`，[使用与回退](../../../releases/local-daily-20261022-mfa-boundaries/README.zh-CN.md)）；仍未做的见 Decisions 最后两条与 Findings（显示时间不自动按实测改；暂停画面叠影没查；日语逐字切分不在本计划）。
 
 ## Tasks
 
@@ -162,3 +162,4 @@
 - 2026-10-22：第 3 步检查。相关 38 个测试文件逐个运行，只有改前就失败的 2 个文件、5 项。完整识别见上面“第 3 步实测”。分析脚本 `tmp/mfa-boundaries-20261022/grade_report.py`。
 - 2026-10-22：第 4 步代码与检查。新模块 `timeline/text_split.py`；`boundary_grades.caption_boundaries` 按证据引用查、拆过的字幕读自己那一段（`slice_rows`）；`studio_caption_timeline.caption_replacement_receipts` 拆分时切分级、合并时去掉；`studio_realign` 通用化并分级；`cue_word_alignment` 接受 `realign:` 字词；控制器 / 时间轴 / 工作区 / 页面接线；18 条界面文字补了 en、ja、ko、es、de、fr、pt、it、ru（繁體按字转换，等重新生成）。测试 `tests/test_chinese_final_cue_alignment.py` 13 项；相关测试文件逐个运行，失败的 7 个文件（`test_studio_cue_controller`、`test_studio_timing`、`test_i18n_round`、`test_playhead_edit_target`、`test_studio_ui`（中途崩溃，崩溃前进度相同）、`test_p71_runtime_state`、`test_user_feedback_editor`）在改前副本（`make_base_root4.py`）上失败完全相同。真实窗口验收新增场景 `text-split`（`twobyteasr/acceptance/text_split_audit.py`、`scripts/verify_text_split_headed.py`），第三轮 11 项通过。
 - 2026-10-22：第 5 步代码与检查。新模块 `timeline/acoustic_span.py`、`recognition/timing_ledger.py`、`projects/timing_journal.py`；时间轴 `_paint_acoustic_span` / `acoustic_span_of`；流水线在断句存证后建流水账、各步记检查点、最后存档；页面切换工程时订阅编辑记录。测试 `tests/test_chinese_final_cue_alignment.py` 19 项。相关 48 个测试文件逐个运行：有失败的 15 个文件在改前副本（`make_base_root5.py`）上失败完全相同（`test_studio_ui`、`test_first_media_plan_hex_round` 中途崩溃，崩溃前进度相同）。完整识别（`fullrun.py rain9 mfa_aligner step5b`）写出 `timing-ledger-*.json.gz`，用户数据与素材文件夹前后不变。真实窗口第五轮 13 项通过（细条：选中字幕也看得到，且比字幕方块短——显示终点 1933 ms、实测末字 1440 ms，差的是阅读尾巴；编辑记录 8 行）。计划移入 completed。
+- 2026-10-22：打包换入日常。五个提交移植到日常来源 `814c9792`（分支 `claude/daily-mfa-boundaries-20261022` `f9e1bb03`：两边相同的文件取分支版本，不同的三方合并，语言文件只追加本计划的键，验收场景登记按锚点加）；日常源码上 101 个相关测试文件与 `814c9792` 失败名单相同，本计划两个测试文件 42 项全过（工作树缺字体时 13 项失败，接上字体后全过）。打包（`tmp/daily-mfa-boundaries-20261022/build-r1`）与上一版日常逐文件比只差这五步，EXE 内代码一致；打包程序真实窗口按文字位置拆分 13/13、完整流程 25/25；打包程序真实识别《雨之城》前段与源码运行分级完全相同（126 条，993 / 54 / 110）。11:09 换入，旧版保留在 `releases/local-daily-20261022-mfa-boundaries/previous-daily`；换入后原根启动器拆分 13/13、日常 EXE 完整流程 25/25。
