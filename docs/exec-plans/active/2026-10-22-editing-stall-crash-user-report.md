@@ -166,7 +166,7 @@ PySide 在每次调用 Qt 时都会放开 GIL，回到 Python 时再抢回来。
 2. 自动保存快照：大块元数据（`asr_evidence`、`generation_metadata`、`edit_history`、`original_outputs`、字幕存档）改用“改动计数”判断是否需要重新冻结，不再每次整份 `marshal` 比对。界面线程上的快照目标 < 20 ms。
 3. ASS 预览快照、`caption.scene` 合成同样按改动字幕增量。
 4. 垃圾回收只在界面线程做：后台线程不再触发自动回收（关闭自动回收 + 界面线程定时回收第 0/1 代、空闲时回收第 2 代），同时修掉第 5 条的崩溃路径。需要配合 1–3 减少临时对象，否则第 2 代会更久。
-   - **2026-10-22 傍晚已做**（另一份用户回报顺带，ADR 0144）：`playback/playback_gc_budget.GuiThreadCollector`，分支 `claude/ja-split-perf-20261022` `c620c2e2`，在合成候选 `releases/candidate-082-combined-20261022` 里，未换入日常。见 [计划](2026-10-22-open-crash-playback-hitch.md)。
+   - **2026-10-22 傍晚已做**（另一份用户回报顺带，ADR 0144）：`playback/playback_gc_budget.GuiThreadCollector`，分支 `claude/ja-split-perf-20261022` `c620c2e2`，随合成候选 17:31 换入日常（EXE `7748e6bc…`，`releases/local-daily-20261022-combined`）。见 [计划](../completed/2026-10-22-open-crash-playback-hitch.md)。
 
 5. 正式保存（Ctrl+S）的冻结与写盘移出界面线程（阶段 0 实测同规模约 3 秒）。
 

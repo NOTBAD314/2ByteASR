@@ -24,4 +24,4 @@ Python 的自动垃圾回收在“正好在分配对象的那条线程”上运�
 - 循环垃圾只在界面线程回收；界面线程长时间忙时，循环垃圾会多留一会儿（内存稍高），不会在后台线程上析构 Qt 对象。
 - 回收本来就要持有 GIL、所有 Python 线程一起停，换到界面线程做不增加总停顿；用户工程上实测播放时的界面间隔与改前同样好（见计划）。
 - 不能证明 15:26 那次闪退就是这个原因（没有原生 dump）；若再出现访问违规，先看诊断里 `GC_PAUSE` 是否仍只在 MainThread。
-- 测试：`tests/test_playback_gc_budget.py`（阈值、完整回收的增长条件、后台线程分配后 Qt 对象在界面线程析构）。计划见 [2026-10-22 用户回报计划](../exec-plans/active/2026-10-22-open-crash-playback-hitch.md)。
+- 测试：`tests/test_playback_gc_budget.py`（阈值、完整回收的增长条件、后台线程分配后 Qt 对象在界面线程析构）。计划见 [2026-10-22 用户回报计划](../exec-plans/completed/2026-10-22-open-crash-playback-hitch.md)。
