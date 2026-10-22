@@ -245,6 +245,7 @@ Windows mpv 继续负责视频和观察时间，PCM 端点继续独占声音。�
 - **审核条固定高度**：候选区放进固定 92 px 的滚动区（`studio_workspace.REVIEW_DOCK_ROW_HEIGHT`），宽度够时 3–4 张候选卡一行（每张至少约 260 px），放不下的上下滚动；视频区高度不再随每条字幕的候选数变化（此前审核条 125/163/255 px 来回变，视频与字幕层每切一条都重新排版）。同一条字幕、同样列数时不重建卡片（`_review_cards_signature`），窗口改宽只在列数变化时重排。
 - **主窗口**（决定 0121）：`MainWindow` 加 `WindowSystemMenuHint | WindowMinMaxButtonsHint`；`window_constraints.special_geometry_broken` / `place_on_screen` 修好被系统移到别的屏、没铺满或跑出屏外的最大化/全屏窗口；最小化前记住所在屏；`begin_title_drag` 让主标题栏与 Studio 工具栏单击不还原、拖动才还原。失败提示框（`CompletionDialog`）详情放进最高 240 px 的滚动区。
 - 实机检查：`scripts/verify_review_window_headed.py --output tmp/<新目录> [--exe …]`（场景 `review-window`，私有桌面，本机所有显示器）。
+- **拖动与用户放下的位置**（决定 0143，2026-10-22）：`WindowBounds` 在 Windows 的移动/改尺寸循环里（`in_move_size_loop`：`GUI_INMOVESIZE` 或 `_title_drag`）不纠正，结束后再查；进程内一个 `SetWinEventHook(MOVESIZESTART…END)` 通过 `move_size_event` 记下用户拖过，结束后保存 HWND 位置。窗口还在这个位置时 `constrain(user_placed=True)` 只要求标题栏顶端 160×40（`TITLE_REACH`，`title_reachable`）落在某块屏上；其他移动和 `within_parent` 对话框仍整个放进边界。实机检查：`scripts/verify_window_drag_headed.py`（场景 `window-drag`，模型工坊页面）。
 
 ## 2026-10-14（下午）「匹配文稿」、工具栏与传输条细节（日常 r10；决定 0116）
 

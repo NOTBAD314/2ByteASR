@@ -396,7 +396,7 @@ Frozen confirmed别名本地落实，英文规范大小写及数字原样，独�
 
 完成页紧凑摘要→并排任务/日志折叠→有限宽度三张等权卡（导出、Studio、完成返回）→居中次操作，窄窗换列/滚动。单素材长文件名省略且完整tooltip，多素材按报告路径绑定全部目标。返回显式主菜单，不要求SRT，待保存或恢复的Studio内容先实际保存并确认，失败常驻提示。完成页全部分支移除压制入口，Studio视频导出保持。
 
-本地确认词库与`enable_term_search`本次选项独立，后者默认关闭且不增加持久settings字段。实际搜索能力在请求前检查；DeepSeek普通HTTP无检索执行器时unsupported，不制造31个模型失败。成功polished缓存独立于搜索；真实检索回执+HTTPS来源才计核验。`completion_retry`沿原处理ID及服务快照只重试未完成文字/搜索范围，直接进入Studio差异预览，保护手工文本和模糊投影；不重跑ASR、不自动应用。见[ADR0086](../adr/0086-recognition-outcomes-and-optional-search.md)及[本轮计划](../exec-plans/completed/2026-10-04-completion-status-search.md)。
+本地确认词库与`enable_term_search`本次选项独立，后者默认关闭且不增加持久settings字段。实际搜索能力在请求前检查；DeepSeek普通HTTP无检索执行器时unsupported，不制造31个模型失败。成功polished缓存独立于搜索；真实检索回执+HTTPS来源才计核验。`completion_retry`沿原处理ID及服务快照只重试未完成文字/搜索范围，直接进入Studio差异预览，保护手工文本和模糊投影；不重跑ASR、不自动应用。见[ADR0086](../adr/0086-recognition-outcomes-and-optional-search.md)及[本轮计划](../exec-plans/completed/2026-10-04-completion-status-search.md)。2026-10-22：联网核验借用 polish 角色的服务；任务冻结的文字 AI 计划里没有 polish（文字校对关闭）时，`task_role_enabled('polish')` 为假，`term_search_capability` 返回 `not_configured` 并写明原因，不再调用会抛错的 `task_provider_snapshot('polish')`（[计划](../exec-plans/completed/2026-10-22-term-search-polish-off-and-window-drag.md)）。
 
 2026-10-04 本轮原生身份（覆盖历史独立开关描述）：speaker_strategy.resolve以任务冻结models.primary_asr_backend派生MOSS/native。主页与工坊删除独立第四角色及旧两行，旧single/auto/Nemotron/ECAPA选择不控制新任务、不强换主ASR；MOSS只消费这次主转写返回，无额外调用。API/Qwen解析保留实际返回的speaker，未返回时保持合理单轨。任务新主稿cache策略primary-native-identities-v4；原ASR缓存不删除。
 ProjectProfile.asr_config为实际三角色快照，角色摘要同步且手动参数差异标custom，保留方案名字。只有新project constructor运行native lane政策；原有人工合轨/改名不在load时重建。显式organize继续保存cue_origins/original_speakers，导出策略独立。真实MOSS短对话和洛克单人推理、生产合块/断句/保存/分轨导出2/1身份见本轮plan；没有声学确认真人身份声明。
