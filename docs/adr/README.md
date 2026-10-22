@@ -45,7 +45,7 @@
 - 2026-10-13：[0111 首页按实际状态提示下一步；标点是显示与导出样式；快捷键只有一份定义；录音文件识别默认用服务商暂存上传；MCP 连接分清“已写入”与“已连线”](0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md)（源码，未打包；修订 0109 轮“录音文件识别必须自备 OSS”）。
 - 2026-10-13：[0110 MOSS 能放下就整段；放不下按本机显存与上下文分成几个大窗口，跨窗口用声纹拼接](0110-moss-context-windows-for-long-audio.md)（修订 2026-10-06 的“一律整段”）。
 - 2026-10-13：[0109 云端识别不依赖本地运行环境；时间来源如实标记；对齐后端可替换；Mac 本地用独立 MLX 运行环境](0109-cloud-recognition-without-local-runtime-and-honest-timing.md)（源码，未打包）。
-- 2026-10-12（深夜）：[0106 本机 MCP 只经运行中的程序读写、修改须程序内批准；说话人主要/次要分组只改时间轴显示](0106-local-mcp-single-writer-and-speaker-role-groups.md)。
+- 2026-10-12（深夜）：[0106 本机 MCP 只经运行中的程序读写、修改须程序内批准；说话人主要/次要分组只改时间轴显示](0106-local-mcp-single-writer-and-speaker-role-groups.md)（2026-10-22 晚修订：默认只留字幕最多的两位各一轨、其余一轨，个数可在应用设置改）。
 - 2026-10-12：[0105 识别任务按语言分流；日语字级时间只取对齐模型实测；译文与原文分开记录](0105-task-language-forced-alignment-and-bilingual-records.md)。
 - 2026-10-11：[0104 Q/W 自动目标取播放头处或最近的字幕；生成剪辑时字幕随剪辑走](0104-qw-auto-target-and-generated-edit-captions.md)（取代 0077 中“自动高亮不占用字幕目标”一条）。
 
