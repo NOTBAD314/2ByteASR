@@ -32,7 +32,7 @@
 - 源码完成，测试候选已打包：`releases/candidate-082-ja-split-perf-20261022`（EXE `80abc3b1…`），**未换入日常**，等你试用后决定。
 - 源码分支 `claude/ja-split-perf-20261022`，工作树 `tmp/ja-split-perf-20261022/source`，基底 = 当前日常来源 `2808ac55`（`claude/candidate-082-stall-stage0-20261022`）。
 - 证据：用户附的识别流水账（`新建文本文档.txt`，任务 `07941e37…`）、诊断会话 `session-a2ab7612…`（12:23–12:38）、Claude 桌面日志、Windows 事件日志。
-- 后台监视器 `tmp/ja-split-perf-20261022/tools/system_freeze_monitor.py` 仍在记录到今晚（只读，`monitor/live2-20261022.jsonl`，另有 `monitor/gpu-20261022.csv`），万一再出现整机卡可直接对上时间。
+- 后台监视器 `tmp/ja-split-perf-20261022/tools/system_freeze_monitor.py` 仍在记录到今晚（只读，`monitor/live2-20261022.jsonl`，GPU 记录 `monitor/gpu-20261022.csv` 已在 16:00 停止），万一再出现整机卡可直接对上时间。
 
 ## Findings
 
