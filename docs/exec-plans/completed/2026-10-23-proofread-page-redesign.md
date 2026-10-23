@@ -1,6 +1,6 @@
 # AI 词库校对页重设计（按说话人筛选、查找替换合一、版面）
 
-日期：2026-10-23。**用户选方案 A，源码完成，未打包、未换入日常**（要不要打包换入，完成后问用户）。代码分支 `claude/proofread-redesign-20261023`（`ad711670` + `7aaf7eb9`，基底 = 日常来源 `claude/home-widgets-redesign-20261023` `e793799e`），工作树 `tmp/proofread-redesign-20261023/source`，对照用基底工作树 `tmp/proofread-redesign-20261023/base`。
+日期：2026-10-23。**用户选方案 A；23:45 换入日常**（EXE `0578c825…`，叠在 23:41 工作台面板日常 `68b9d30f…` 上），[使用与回退](../../../releases/local-daily-20261023-proofread/README.zh-CN.md)。日常来源 `claude/daily-panels-proofread-20261023` `ee04b246`。代码分支 `claude/proofread-redesign-20261023`（`ad711670` + `7aaf7eb9`，基底 = 日常来源 `claude/home-widgets-redesign-20261023` `e793799e`），工作树 `tmp/proofread-redesign-20261023/source`，对照用基底工作树 `tmp/proofread-redesign-20261023/base`。
 
 设计稿：<https://claude.ai/artifact/QWgusYrXFn6peddRNeDfth>（私人画布：用户截图；方案 A / B / C；最后一张是方案 A 做进程序后的真实窗口截图）。
 
@@ -60,3 +60,5 @@
 
 - 10-23：M1 完成（画布 4 张）。
 - 10-23 晚：用户选 A。M2、M3 完成。真实窗口 `scripts/verify_proofread_redesign_headed.py`（自带词库「原神」与 16 条三位说话人的工程，隔离数据）：砂色 + 深紫 100% 51/51（`tmp/headed-r1`）；120% 加英文、俄文 77/77（`tmp/headed-r5-z120`）；warm + 深紫 57/57（`tmp/headed-r6-warm`）。跑前跑后对照真实 `%LOCALAPPDATA%\2ByteASR` 文件清单没有变化。相关测试 63 个文件逐个与基底 `e793799e` 对照（每个文件一个进程，`tmp/proofread-redesign-20261023/tests-base` / `tests-branch`，`compare_tests.py`）：没有新增失败；两边是同样的 12 项原有失败（译文覆盖率、zh-Hant 覆盖率、无 Key 翻译提示、无畏契约术语链等），`test_run_reentry_guard.py` 两边都超时。日常来源在本轮之后已变（工作台面板会话说当前日常 = EXE `5405e329…`、来源 `c47394c2`），以后打包要叠在当时的日常来源上；与工作台面板改版只在 `locales/*.json` 和验收场景登记表重叠。
+- 10-23 23:00：用户看了真实截图后要求：词库那行统计放到「词库」标题旁并缩短用词，词库列表前几项要完整显示、不要切掉半行（第一印象难看）。改为标题旁「已选 1 · 18 个规范词」（整句放在悬停提示），需要注意的事（识别后已更新、词条冲突、找不到词库、未选词库）只在有时才写在列表下；列表按实际行高最多显示 4 个完整行，缩放后重算（提交 `bca12f3c`，新译文 4 条）。真实窗口 83/83（加了「只显示完整行」「数目在标题行」两项检查）。
+- 10-23 23:45：用户要求跟着正在打包的工作台面板那轮一起进日常。面板那轮只获准打包自己的分支，所以约定它先换入、这一轮叠在它的打包上：合并到 `7ffb5b54`（译文按键合并、验收场景两段都留）得到 `ee04b246`，以面板的 `build-r1/source` 为底打包（`tmp/proofread-redesign-20261023/candidate`），和面板那版逐文件比只差本轮 4 个模块与 2 个文件，运行库取自 `5405e329` 那版（与面板相同），构建核对 0 处不符。打包程序：校对页 83/83、120% 63/63、完整编辑 25/25；面板换入并做完它的换入后检查，按 `68b9d30f…` 守门换入，新旧两版逐文件核对通过；换入后 `dist` 83/83、25/25，根目录启动器 69/69。
