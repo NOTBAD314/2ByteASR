@@ -1,6 +1,6 @@
 # 导出字幕视频页重设计（版面、只导出字幕、范围、组件）
 
-日期：2026-10-23 至 10-24。**用户选方案 A（两栏整理），源码完成，未打包、未换入日常**（要不要打包换入，问用户）。代码分支 `claude/export-page-redesign-20261023`（`9bb62f59` + `b9faea59`，基底 = 本机日常来源 `claude/daily-panels-proofread-20261023` `ee04b246`，即 10-23 23:45 换入日常的那份），工作树 `tmp/export-page-redesign-20261023/source`，对照用基底工作树 `tmp/export-page-redesign-20261023/base`。
+日期：2026-10-23 至 10-24。**用户选方案 A（两栏整理），10-24 01:00 换入日常（EXE `fdf851a1…`，用户：「打包换入日常」）。** 日常来源 `claude/daily-export-page-20261024` `296f3790` = MOSS Pro 日常来源 `66e39242` + 合并本分支；[使用与回退](../../../releases/local-daily-20261024-export-page/README.zh-CN.md)。代码分支 `claude/export-page-redesign-20261023`（`9bb62f59` + `b9faea59`，基底 = 本机日常来源 `claude/daily-panels-proofread-20261023` `ee04b246`，即 10-23 23:45 换入日常的那份），工作树 `tmp/export-page-redesign-20261023/source`，对照用基底工作树 `tmp/export-page-redesign-20261023/base`。
 
 设计稿：<https://claude.ai/artifact/MN2nXP3hpB9t56TyQXfyD4>（私人画布：用户截图；方案 A / B / C）。
 
@@ -47,7 +47,7 @@
 - [x] M2 方案 A 实作（`9bb62f59`）：新模块 `exports/export_setup_widgets.py`（页样式表 `export_setup_qss`、`captioned` / `show_field`、`PresetChips`、`name_well` / `fit_affix`、`fill_pills`、`source_is_audio_only`）；`studio_export_ui.py` 的设置页各段改用卡片、折叠卡（`design/soft_widgets.FoldCard`）、分段（`SegmentedControl`）；时间条重画；新文案九种语言；`tests/test_export_page_redesign.py`；真实窗口场景 `export-page`（`scripts/verify_export_page_headed.py`、`acceptance/export_page_audit.py`）。
 - [x] M3 真实窗口修正（`b9faea59`）：俄文「加入队列」被截 16 px → 按钮最小宽度、长语言可变宽；字幕折叠记住展开；GOP「自动」翻译；`test_p74b` 先展开折叠再点格式。
 - [x] M4 相关测试与基底逐个对照、真实窗口复查、文档。
-- [ ] M5 打包与换入日常——等用户决定。
+- [x] M5 打包与换入日常（10-24 01:00）：先在 `0578c825…` 上打第一版并通过窗口检查；MOSS Pro 会话也有已验证的候选，约好它先换（00:46，`336332b0…`），这一版在它的暂存树上重打（`296f3790`），和它逐文件比只差本轮 16 个文件，窗口检查通过后换入，换入后 `dist` 与根目录启动器再查。
 
 ## Findings
 
@@ -70,7 +70,6 @@
 ## Blockers
 
 - **另一个会话（Codex）的工作台音频导出候选** `codex/workbench-audio-global-perf-20261023`（`4c69ad7d`，还没进日常）也改了 `studio_export_ui.py`：加「导出类型：影片 / 音频」、WebM / AV1、`AudioExportControls`，和这次改的 `_file_settings` / `_setup_page` 同几段。两边合并时要手动把「导出类型」放进「输出文件」卡、`AudioExportControls` 放进左栏（建议放在「画面与编码」下面），格式分段会多一项 WebM（放不下时自动变成下拉框）。
-- 打包与换入日常等用户决定。
 
 ## Progress
 
@@ -78,3 +77,4 @@
 - 10-24：用户选 A。M2–M4 完成。
   - 测试：24 个相关测试文件与基底逐个对照，**没有新增失败**；`test_export_field_layout` 1024×700 那一项在基底就失败、现在通过；`test_p8c_r5_closure` 两边都超时；新文件 `test_export_page_redesign.py` 6 项通过。
   - 真实窗口（源码，私有桌面，隔离数据，样例工程 `match-fixture`）：砂色 / 深紫默认与全展开、1024×700 窄窗口、英文 / 俄文、从折叠标题行导出字幕（写出 2 个文件、折叠展开、显示「打开所在文件夹」）——第二轮 21/21 通过、程序正常关闭（第一轮俄文「加入队列」被截，已修）；最后提交（`b9faea59`）上再跑一轮也是 21/21、正常关闭。截图在 `tmp/export-page-redesign-20261023/source/tmp/headed-r3/`。
+- 10-24 01:00：换入日常。打包程序真实窗口：第一版（`0578c825…` 上，EXE `f97e5d5a…`）导出页 21/21、完整编辑 25/25；换入的这版（MOSS Pro 日常上，EXE `fdf851a1…`）同样 21/21、25/25；换入后 `dist` 21/21、25/25，根目录启动器导出页 21/21（打开 `296f3790`）。新旧两版 18,797 / 18,794 个文件逐个核对，根目录启动器、设置、运行环境登记没变；检查后 `dist` 仍与清单相同。另一个会话的磁盘清理曾把完整编辑检查用的 `tmp/open-followup-20261020/original` 移进待删区，已请它放回。
