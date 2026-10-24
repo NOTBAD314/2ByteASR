@@ -51,7 +51,7 @@
 1. [x] 认出审查拦下（新、旧状态与上传被拒），整理 MOSI 原因。
 2. [x] 报错、建议、确认框、排查报告的新说法与翻译。
 3. [x] 测试。
-4. [ ] 相关测试与基底对照。
+4. [x] 相关测试与基底对照。
 5. [x] 真实窗口（源码）。
 6. [x] KNOWN_ISSUES、提交。
 7. [ ] 第二部分：等你从下面方案里选。
@@ -100,4 +100,5 @@
 - 10-24 晚：第一部分源码与测试完成，提交 `dbff3ee0`。
 - 新测试 7 项（`tests/test_no_cuda_cloud_asr.py` 4 项：用户原错误分两段、0.8.4 已存状态、上传时 403、真实 worker 进程对本机假 MOSI；`tests/test_run_diagnosis.py` 3 项：worker 新报错、0.8.4 报告原文、上传时 403 文字）：拷到基底 `563a5405` 上全部失败，分支上全部通过。
 - 真实窗口（源码，私有桌面，隔离资料，本机假 MOSI，61.5 分钟合成语音切 3 段，第 2 段回用户的原错误）22/22：三段按顺序各传一次；完成页报错以新标题句开头、带「第 2 / 3 段（18:40–39:02）」「任务编号 seg-2」和整理后的原因、没有「按“重试失败项”并确认重新提交」；排查原因第一条是新原因、依据带段落与原因、按钮是「选择主力转写模型…」「配置在线识别服务…」；「重试失败项」确认框标题「仍要重新提交被拦下的音频？」、默认「取消」，取消后没有上传；从首页再开始读已存状态、同样说法、没有上传。截图在 `tmp/mosi-guardrail-20261024/source/tmp/headed-blocked-source`。
+- 相关测试 22 个文件（MOSI、云端 worker、排查规则与窗口、完成页重试、翻译与繁體、包结构等）逐个运行，分支与基底失败名单相同：`test_run_reentry_guard.py` 两边都超时；`test_completion_retry_ui`、`test_i18n_round`、`test_module_layout`（2 项）、`test_review_features`、`test_studio_ai_actions_without_key`、`test_zh_hant_ui` 两边同样失败。对照时分支多一项 `test_mosi_upload_is_not_bounded_by_the_connect_timeout`（KNOWN_ISSUES 记的回环 HTTPS 计时不稳定测试，失败在测试自己的对照步骤：Windows 报 `SSLWantWriteError` 而不是 write timed out）；单独各跑 10 次：基底失败 2 次，分支 0 次。
 - 没做：打包程序里看、真实 MOSI（没有会被拦的音频）、其他界面语言的真实窗口（翻译只过了 `i18n_locales.py check`）。
