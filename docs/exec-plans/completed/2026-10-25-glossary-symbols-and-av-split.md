@@ -1,6 +1,6 @@
 # 术语可写符号、自带词库可删；工作台素材分开拖视频 / 音频、双击预览
 
-更新：2026-10-25。源码已改并验收；未打包、未换日常。
+更新：2026-10-25。源码已改并验收；16:28 换入日常（EXE `88359708…`）。
 
 ## Goal
 
@@ -13,7 +13,7 @@
 
 ## Non-goals
 
-不改识别结果格式、`.2byteasr` 工程格式（只用已有字段：`VideoClip.audio_enabled`、不连视频的 `AudioClip`）、设置格式；不做源监视器的入点 / 出点、不做多音轨素材的「分离音频」；不打包、不换日常。
+不改识别结果格式、`.2byteasr` 工程格式（只用已有字段：`VideoClip.audio_enabled`、不连视频的 `AudioClip`）、设置格式；不做源监视器的入点 / 出点、不做多音轨素材的「分离音频」；（最初不打包；用户之后要求打包换入，见 Progress。）
 
 ## Acceptance criteria
 
@@ -75,3 +75,10 @@
 - 术语：`glossary_input.clean_glossary_term` 保存；`subtitle_rules/chinese_punctuation.py`（从 `text_rules` 搬出，`keep=`）；`terminology.symbol_free_spelling` / `symbol_spellings_pattern`、`TermResolver` 推断别名；`subtitle_core.unhide_runtime_game_profile` / `hidden_runtime_game_profile_names`，`glossary_catalog` 跳过隐藏的自带词库；术语库页：列表右键、自带词库删除提示、「恢复自带词库」。
 - 工作台：`studio/studio_source_monitor.py`（预览、拖动 MIME、落点与放下）；`timeline/studio_media_pool.py`（`placement_plan` / `apply_placement` / `add_audio_clip` / `create_audio_track` / `detach_clip_audio`）；`projects/studio_project.py` 两处契约；媒体池拖动 / 双击 / 右键；页面拖放；时间线落点绘制；片段菜单「分离音频」；切换工程关闭预览。
 - 翻译：39 条，九种语言 + 繁體中文。
+
+## 打包与换入（用户 10-25 下午要求：打包换进日常，换入前先跑打包程序的真实窗口检查）
+
+- 底：`dist` 仍是 12:53 日常（EXE `a52cb817…` = `tmp/daily-combined-20261025/candidate/build-r3`，其原始码 `03dfb4eb` 正是本分支的底）；没有别的会话在打包或换日常。
+- 构建 `tmp/glossary-av-20261025/candidate/build-r1`（`build_candidate.py`：复制 build-r3 的暂存树、叠上 `c2240aa1` 的 LF 检出；1,646 个原始文件）：EXE `88359708b82ee914…`。与 12:53 日常比：文件改 27、加 4、删 0；模块改 15、新 3，全部是这一轮的（`compare-vs-daily-final.json` passed）；47 个运行库 DLL 与 `base_library.zip` 照惯例从 build-r3 取；EXE 内程序与原始码一致（910 个模块、1,631 个随包原始文件，0 处不符）。
+- 打包程序真实窗口 21 套（`candidate_checks.py`，私有桌面、隔离数据）与 12:53 那版结果相同：本轮 35/35、只重新识别一段 45/45（本机真实模型）、导航 110/110、导航回归 141/141、设置分类 13/13、更新提醒 20/20、字幕工作台 24/24 与 12 个场景，其余全过；API 设置 61/63 的两项与 12:53 相同（原有）。检查编进打包资料夹的 51 个 `.pyc` 按构建清单删除。
+- 16:28:37 换入（`releases/local-daily-20261025-glossary-av`，日常已关 20 秒、守门 `a52cb817…`）：新旧两版 18,874／18,870 逐文件核对，根目录启动器、设置、运行环境登记没变。换入后 `dist` 上 20 套（除会编 `.pyc` 的真实识别）结果相同；根目录 `2ByteASR.exe` 打开新版（`c2240aa1`），导出页 21/21；之后 `dist` 与备份仍与清单逐个相同。证据：`releases/local-daily-20261025-glossary-av/evidence/`。
