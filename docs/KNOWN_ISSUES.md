@@ -1,5 +1,15 @@
 # 已知问题与技术债（活清单）
 
+<!-- release-087-mac-20261027:start -->
+## 2026-10-27：Mac 版识别完进工作台可能卡在「准备播放器」（0.8.7 因此只发 Windows）
+
+10-26 起的统一加载卡（`103f9545`）给 Qt 播放路径（macOS 用 QVideoSink）加了一条放行条件：已解码画面的 pts 和播放位置相差超过 max(50 ms, 1.5 帧) 就不算就绪（`twobyteasr/studio/studio_readiness.py` 的 `player_surface_ready`）。0.8.7 发布前的 Mac run 40507178649（macOS 14 runner）里，首页识别完进工作台：播放器 READY、已应用的定位目标是 0，画面却停在 pts 0.667（第 21 帧）、time-pos 0，30 秒后报「准备超时；请检查素材和播放器状态。」，后面的导出没有执行。同一提交的 run 40503285978 这一步通过，macOS 15 上同一个 DMG 也通过，所以是偶发。用户可以点重试或返回，但要先等 30 秒。Windows 走 mpv 的画面见证分支，不经过这条检查。证据在 `tmp/release-087/mac2/macos-arm64-receipts-*/desktop-flow/result.json`（`studio_failure_snapshot.readiness.profile.player_wait`）。
+
+还没修。方向：暂停状态下定位完成后，以已应用的定位状态为准，或者定位后主动要一帧；修完要在 Mac CI 上反复跑首页 → 工作台确认。0.8.7 因此没发 Mac 版，Mac 仍是 0.8.6。
+
+另：Mac CI 的 artifact 已贴着 600 MiB 上限。这次收据 43.7 MB（含 16 MB 动效视频）+ DMG 577.3 MB + `macos_collect_artifacts.py` 留的 8 MiB 超了 194 KB，DMG 没传上去；0.8.7 用只改 workflow 的 CI 分支 `ci/macos-0.8.7-dmg` 在收集前去掉动效视频才拿到 DMG。下一版前要让收集脚本先保 DMG，或者不收那段视频。
+<!-- release-087-mac-20261027:end -->
+
 ## 2026-10-21：10-19 进过日常的日语断句一轮（ja-prompt）在日常线里丢了（0.8.2 也没有，未补回）
 
 - **看到的**：日语短字幕合并、日语 AI 断句提示词改写（照抄原文、插竖线）、断句提示词可自己改这一轮（分支 `claude/angry-darwin-1ed30d`，`7573c026` / `aa8d1681`）10-19 00:08 换进过日常，现在的日常 r5′ 和公开 0.8.2 里都没有：没有 `merge_short_japanese_cues`、`grouping_prompts`，`TIMING_LOGIC_VERSION` 仍是 v10，「断句提示词」只剩旧的只读查看页。共享开发树里也没有。
