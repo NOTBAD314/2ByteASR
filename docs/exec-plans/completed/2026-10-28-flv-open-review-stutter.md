@@ -1,6 +1,6 @@
 # 2026-10-28：FLV 进不去工作台、待检查问题太多、预览卡顿
 
-**状态：已换入日常（15:03，EXE `f68ea289…`，源码 `3a1962f5`）。卡顿只做了诊断记录的小改进，主体未解决，见 Findings 与[已知问题](../../KNOWN_ISSUES.md)。**
+**状态：两次换入日常——15:03（EXE `f68ea289…`，源码 `3a1962f5`：FLV 进工作台、待检查降噪）与 16:17（EXE `eccf78a5…`，源码 `ebc55f42`：卡顿主因）。剩余见[已知问题](../../KNOWN_ISSUES.md)。**
 
 ## Goal
 
@@ -59,3 +59,14 @@
 ## Blockers
 
 无。
+
+## 第二段：卡顿（用户要求接着修，15:10–16:20）
+
+- **工具**：`twobyteasr/acceptance/interaction_freeze_audit.py`（`--freeze-audit`）。安静条件下 1 小时工程只有保存明显卡（首次 1.29 s / 0.55 s）；加 400 万个对象把堆撑到用户的 2.3 GB，保存线程照样 53 ms + 135–548 ms，堆大小不是主因。
+- **抢锁**：开一个做「缩进 JSON」的后台线程再操作，回首页 0.22 → 3.0 s、回工作台约 1.05 s、暂停 0.2–0.3 s。工作台显示时已有 1 ms + 1 ms 定时器（10-22），0.5 ms 实测更差（与当时结论一致）。三个全应用事件过滤器（studio_ui、theme_manager、i18n）每个事件各进一次 Python，抢锁时只占界面 Python 时间的 6–28%，合并收益有限，没做。
+- **主因**：用户会话 14:11:52–14:12:27 播放顺、无界面停顿；14:12:28 进词库校对页、14:13:59 回来后才开始卡。重现同样顺序：回来后交接间隔停在 0.0003，筛选 1,409 ms、Ctrl+S 7.6 s、暂停 434 ms、回工作台 884 ms——和用户 1.18 s / 10 s / 1.27 s 同量级。
+- **修法**：`gui_thread_handoff` 改成申请表（取最小值、无人时恢复、外部设定照样尊重），`GuiThreadHandoff` 与 `responsive_background` 都走它；词库校对页 `showEvent/hideEvent` 管可见，`_page_left` 时本地匹配延后（AI 不延后），回来按原范围重跑。用「离开过」而不是 `isVisible()`：从没显示过的页（测试、离屏）照旧立即匹配——第一版用 `isVisible()` 让 8 个旧测试失败。
+- **结果**（源码，`tmp/freeze-proofread-after-r3`）：回来后筛选 48 ms、Ctrl+S 0.51 s、暂停 44 ms、回首页 212 ms、回工作台 164 ms；打包版（`tmp/freeze-exe-r2`）47 ms / 0.47 s / 21 ms / 190 ms / 155 ms。
+- **测试**：交接申请表、离开页面停掉并重跑本地匹配各 1 项（旧代码都失败）；相关 24 个文件新旧失败相同（`test_studio_ai_actions_without_key` 1 项原有；`test_batch_replace_dialog` 旧代码一次超时、重跑通过）。
+- **构建/换入**：`build/tmp/daily-build-r2`，与 15:03 日常只差 4 个模块；打包真实识别 31/31；16:17 换入（`releases/daily-flv-freeze-20261028`，备份 `f68ea289…`），桌面入口 31/31，48 个 `.pyc` 按清单删除，日常 18,972 / 备份 18,971 再校验一致。
+- **一次闪退**（`tmp/freeze-proofread-before-r2`）：旧代码下回来后词库校对后台匹配 0xC0000005，停在 `asr_source_evidence.project_clock`；未查清，记入已知问题。
