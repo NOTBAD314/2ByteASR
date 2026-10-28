@@ -30,13 +30,13 @@
 
 ## Current state
 
-完成（源码分支，未打包、未换入日常）。工作区 `tmp/number-fidelity-20261028/source`，分支 `claude/number-fidelity-20261028`（底 = 日常源码 `71780738`）；对照基底工作区 `tmp/number-fidelity-20261028/base`。复现与对照脚本在 `tmp/number-fidelity-20261028/probe/`（`fuzz_final_check.py`、`why_fail.py`、`run_tests.py`，结果 `harsh-*.txt`、`tests-*/summary.txt`）。
+完成，已换入日常（2026-10-28 13:28，EXE `6522c7bc…`，源码 `claude/daily-number-fidelity-20261028` `e3e522a2`；使用与回退见 `releases/daily-number-fidelity-20261028/README.zh-CN.md`）。工作区 `tmp/number-fidelity-20261028/source`，分支 `claude/number-fidelity-20261028`（底 = 日常源码 `71780738`）；对照基底工作区 `tmp/number-fidelity-20261028/base`。复现与对照脚本在 `tmp/number-fidelity-20261028/probe/`（`fuzz_final_check.py`、`why_fail.py`、`run_tests.py`，结果 `harsh-*.txt`、`tests-*/summary.txt`）。
 
 ## Tasks
 
 - [x] 读用户运行日志，定位检查代码（`subtitle_rules/subtitle_fidelity.py::recover_final_content`）
 - [x] 本地复现同一报错（合成数字密集讲课，`FUZZ_HARSH=1`：150 次 24 次失败）
-- [x] 测试（先失败）：`tests/test_number_dense_fidelity.py` 31 项，改前能运行的 25 项里 15 项失败
+- [x] 测试（先失败）：`tests/test_number_dense_fidelity.py` 33 项，改前能运行的 25 项里 15 项失败
 - [x] 实现：`number_fidelity.numeric_spans` / `cuts_inside_numbers` / `cues_read_source_numbers`；`recover_final_content` 新通过条件与 `_shorten_rebuilt_times`；本地断句禁切数字串、硬切兜底延伸
 - [x] 合成复跑、相关测试改前改后对照
 - [x] 排查卡片（说明、修正情况、依据里的 `split_numbers`，八种外语译文）与文档
@@ -51,6 +51,7 @@
 ## Decisions
 
 - 通过条件是“旧规则通过，或者逐字一致且 `cues_read_source_numbers`”。不把旧规则换掉：旧规则能通过的情况保持通过，不引入新的失败。
+- 连起来读时跨过段落交界的数字不算（打包版真实识别抓到：SenseVoice 把相邻两段写成 `1112134` 与 `50%`，接成一条读出 `111213450%`，两个数字黏成一个；第一版会放行）。
 - 第一版只要求“没有切点落在数字中间”，旧测试 `test_user_report_final_check_passes`（10-23 用户案例）抓出它会放过「两」单独一条（一个字一条的坏结果原本靠读数不同触发重建）。改为：字幕读出的数字必须是原文同一位置能读出的（按段或连段，连段文字先 `clean_subtitle_text`）；两种读法都认定的数字，所在字幕必须照样读出。
 - 数字跨度按每个识别段分别计算（段落交界本来就是分开的两次读数），包括 `TOKEN`（数字串、百分之、小数）、比例、时刻、约数四类。
 - 时间修整只缩短显示：重叠时前一条结尾收到后一条开头，单条最长 5 秒，不超出这一段原文的结尾；起点和文字不动。
@@ -63,4 +64,6 @@
 
 - 2026-10-28 上午：读日志、定位、复现。
 - 2026-10-28 中午：测试先失败；实现；10-23 用户案例测试抓出第一版放得太宽，改成按原文读法比较；`finished_cue_limits` 提前读取让 `test_pipeline_runtime` 的替身报错，改回只在重建时读取。
+- 2026-10-28 傍晚：打包日常时在打包程序里跑合成数字讲课（SenseVoice、不开 AI）：旧日常判一次不一致并整段重建，原因是两段的 `1112134`、`50%` 被接成 `111213450%`；第一版规则会放过它。改为连起来读时跨过段落交界的数字不算，补测试 2 项（改前失败），第一次打包（r1）作废。
+- 2026-10-28 13:28：r2（`e3e522a2`）换入日常。与旧日常逐模块对照只差本轮 5 个模块（3,540 个），逐文件只差新程序、构建记录、9 个语言文件和 5 个源码副本；构建真相 973 个模块零错误；发布内容扫描与旧日常相同 5 条；打包程序真实识别 61 秒数字讲课新旧都 31/31、字幕一字不差；换入后经桌面入口 31/31（日志确认新日常）。
 - 2026-10-28 下午：合成 300 次改前 48 次 / 改后 0 次整份失败（改后唯一一处输出不合格是合成工具把单个 8 秒的字直接当成字幕，改前同样有，不是产品问题）；相关 70 个测试文件逐个运行，改前改后失败项相同（36 个文件 164 项，都是这个工作区原有的失败，例如缺字体、工具），新增失败 0；`tests/test_conservative_numbers.py::test_saved_numeric_mapping_never_becomes_acoustic_word_evidence` 在日常底同样失败。繁体中文译文没生成（OpenCC 环境已不在），按字转换显示。
