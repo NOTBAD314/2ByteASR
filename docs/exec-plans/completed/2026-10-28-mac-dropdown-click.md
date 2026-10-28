@@ -1,6 +1,6 @@
 # 2026-10-28：Mac 版下拉框选项点不中
 
-**状态：源码已修（分支 `claude/mac-combo-click-20261028`，底 = 日常源码 `3a1962f5`，修正 `3d02bd21`）。Windows 真实窗口、GitHub Actions 的 macOS 14 / 15 虚拟 Mac（DMG 装好的程序、系统级真实点击）都确认：修正后能选中，旧代码在 Mac 上正好选不中。没打包、没换日常、没发布。**
+**状态：已换入日常（17:24，EXE `6604b497…`，源码 `claude/daily-mac-combo-click-20261028` `88519332` = 16:17 日常源码 `ebc55f42` + 修正 `3d02bd21` 与检查）。Windows 真实窗口、GitHub Actions 的 macOS 14 / 15 虚拟 Mac（DMG 装好的程序、系统级真实点击）都确认：修正后能选中，旧代码在 Mac 上正好选不中。Mac 包和公开版还没有。**
 
 ## Goal
 
@@ -8,7 +8,7 @@ Mac 用户：首页「标点」「字幕显示」等下拉框能打开、列出�
 
 ## Non-goals
 
-不改下拉框外观、行高、位置、动画；不碰原生 `QComboBox` / `StudioComboBox` 的弹出列表（`combo_popup.prepare_combo`）；不打包、不换日常、不发布。
+不改下拉框外观、行高、位置、动画；不碰原生 `QComboBox` / `StudioComboBox` 的弹出列表（`combo_popup.prepare_combo`）；不发布（换日常是你后来要的）。
 
 ## Acceptance criteria
 
@@ -51,7 +51,8 @@ Mac 用户：首页「标点」「字幕显示」等下拉框能打开、列出�
 - [x] Windows 真实窗口检查，新旧对照（`ecdbacd6`，`a78696e8` 加 Mac 部分与 `--old-check`）
 - [x] Mac 实测（运行 40656999054）
 - [x] 文档、提交
-- [ ] 进日常 / 公开版（等你决定）
+- [x] 进日常（你要的；17:24 换入）
+- [ ] Mac 包 / 公开版（等你决定）
 
 ## Progress
 
@@ -62,7 +63,10 @@ Mac 用户：首页「标点」「字幕显示」等下拉框能打开、列出�
 - 16:20 加 Mac 部分后 Windows 再跑：新代码 29/29；`--old-check` 18/29（另有 2 次按指针投递的点选没选中）。证据 `tmp/.../source/tmp/headed-v2-fix`、`headed-v2-old`。
 - 16:28 推送 `ci/macos-dropdown-click-20261028`（`6fce219c`），运行 [40656999054](https://github.com/NOTBAD314/2ByteASR/actions/runs/40656999054)（不下模型）。macOS 14 任务：构建、DMG、装机、空白工程都通过；下拉框真实点击新代码 17/17、旧判断 10/17（4 次选择里 2 次该变没变、按住时列表都不在、滚动条收起）；离屏测试 6/6。macOS 15 任务：同样 17/17 与 10/17。证据（回执 1 天后在 GitHub 上过期，已下载）：`tmp/mac-combo-click-20261028/mac-run-40656999054`。DMG 没下载，运行页上保留 1 天。
 - 测试前后 `%LOCALAPPDATA%\2ByteASR`（除缓存、模型、日志）文件清单逐项相同。
+- 17:05 打日常：工作树 `tmp/mac-combo-click-20261028/build`（分支 `claude/daily-mac-combo-click-20261028`），从 16:17 日常源码 `ebc55f42` 挑入 `3d02bd21`、`ecdbacd6`、`a78696e8`（无冲突）= `88519332`；被 git 忽略的输入从 16:17 日常的冻结源码复制 13,892 个并核对哈希，git 仍干净；`build_release.py --channel daily-mac-dropdown` 冻结（1,739 个源码文件）。与日常逐模块对照：3,541 个模块只差 `main_ui_popup`、`studio_acceptance_audit` 与新增 `home_dropdown_click_audit`；逐文件只差新 EXE、构建记录、2 个改动与 3 个新增源码副本；从日常复制 52 个运行库与说明（同上一轮）。
+- 打包候选：下拉框真实窗口 29/29，旧判断放回 18/29；打包真实识别（61 秒数字讲课、SenseVoice、不开 AI）31/31，识别文字、17→15 条与上一版日常的同一检查相同。检查写进候选的 48 个 `.pyc` 按清单删掉。
+- 17:24 换入日常（`releases/daily-mac-dropdown-20261028`，备份 EXE `eccf78a5…`，按 `eccf78a5…` 守门）；经桌面入口下拉框 29/29、真实识别 31/31，身份 `88519332`；写进日常的 48 个 `.pyc` 按清单删掉，日常 18,975 / 备份 18,972 个文件再校验一致。
 
 ## Blockers
 
-无。打包进日常、出 Mac 包或公开版等你决定。
+无。Mac 包或公开版等你决定。
