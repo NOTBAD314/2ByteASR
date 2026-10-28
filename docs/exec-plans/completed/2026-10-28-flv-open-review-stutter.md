@@ -1,6 +1,6 @@
 # 2026-10-28：FLV 进不去工作台、待检查问题太多、预览卡顿
 
-**状态：两次换入日常——15:03（EXE `f68ea289…`，源码 `3a1962f5`：FLV 进工作台、待检查降噪）与 16:17（EXE `eccf78a5…`，源码 `ebc55f42`：卡顿主因）。剩余见[已知问题](../../KNOWN_ISSUES.md)。**
+**状态：三次换入日常——15:03（EXE `f68ea289…`，源码 `3a1962f5`：FLV 进工作台、待检查降噪）、16:17（EXE `eccf78a5…`，源码 `ebc55f42`：卡顿主因）与 17:42（EXE `1352a66c…`，源码 `ea6ab5c7`：AI 断句不再整份退回、AI 批次 4 路并发；合入 17:24 的 Mac 下拉框日常）。识别快结束时闪退未修。剩余见[已知问题](../../KNOWN_ISSUES.md)。**
 
 ## Goal
 
@@ -70,3 +70,17 @@
 - **测试**：交接申请表、离开页面停掉并重跑本地匹配各 1 项（旧代码都失败）；相关 24 个文件新旧失败相同（`test_studio_ai_actions_without_key` 1 项原有；`test_batch_replace_dialog` 旧代码一次超时、重跑通过）。
 - **构建/换入**：`build/tmp/daily-build-r2`，与 15:03 日常只差 4 个模块；打包真实识别 31/31；16:17 换入（`releases/daily-flv-freeze-20261028`，备份 `f68ea289…`），桌面入口 31/31，48 个 `.pyc` 按清单删除，日常 18,972 / 备份 18,971 再校验一致。
 - **一次闪退**（`tmp/freeze-proofread-before-r2`）：旧代码下回来后词库校对后台匹配 0xC0000005，停在 `asr_source_evidence.project_clock`；未查清，记入已知问题。
+
+## 第三段：智能断句、识别速度、闪退（用户 17:00 反馈）
+
+用户：1 小时录播「智能断句很多错误或完全没区分」；云端识别本身 2 分钟、其余很久，要多线程；识别快结束时闪退。（AI 配置教程默认临时上传、运行环境国内镜像另开会话处理。）
+
+- **断句根因**：今天三次识别（20 分钟 `pv20`、1 小时 14:03 `roco1403`、1 小时 16:32 `roco1632`）的 AI 断句 33 / 72 / 50 批全部通过原文对照；第 9 步之后的本地收尾里，`merge_same_speaker_dangling_cues`（孤字并回）或 `merge_isolated_two_character_cues`（两字并回）十来处合并中有一处把同一说话人的两段合过了别人的插话或 2 秒以上停顿，`_restore_grouped_source` 失败，`postprocess_fallback` 把整份换成本地断句（记录 `grouping_postprocess_rejected`）。三次都是整份本地断句。
+- **断句修法**：`grouping._contract_safe_pass` 包住四步收尾：整步合规照用；否则按「改动覆盖的输入条」把改动分组，逐组试、只留合规的，记 `grouping_postprocess_partial`（步名、组数、保留、跳过）。最后的整份检查不变。
+- **重放**（`checks/replay_grouping_from_trace.py`，用运行记录里每批的 AI 结果 + 缓存的校对后字幕，只读）：旧代码三次都失败；新代码 pv20 两字合并 11 处留 10、roco1403 孤字合并 11 处留 10、roco1632 孤字合并 10 处留 9，三次对照检查都通过、AI 断句保留。跳过那处的一两个字留成单独一条（pv20 剩 7 条单字、roco1403 剩 9 条，多为语气词）。
+- **速度**：`ProviderService` 只有 2 个线程，且 `scheduling_capacity` 取 `min(设置, 资源管理 background_limit=2)`，设置写 4 路实际 2 路。改成 4 个线程、不受本地后台上限（那是给代理/波形/预览的），播放/拖动时仍 1 路。按 roco1632 每批耗时算：校对约 63 → 32 s、断句约 38 → 19 s。FireRed 与云端并行：语言「中文」时已并行；「自动」时要等云端判断语言（1 小时约 3 分钟），`test_language_stage_scheduling` 写明是有意的，提前开跑需要能在判断出非中文时立刻停掉 FireRed——试改后撤回，没做。
+- **闪退**：用户 16:40 那次 faulthandler 记录流水线线程在第 11 步保存（`studio_project.to_dict` → `dataclasses.asdict`），界面线程在往进度列表加一行。复制同一工程反复 `to_dict` + 跨线程发事件 + 界面线程 GC（`checks/save_crash_stress.py`、`signal_refcount_probe.py`、`signal_threads_probe.py`）没重现；排除栈溢出、内存不足。Windows 没给 `2ByteASR.exe` 存转储（本机 LocalDumps 没有这一项），看不到出错模块。
+- **重现到的另一种闪退**：`%LOCALAPPDATA%\CrashDumps\python.exe.44188.dmp`（0.5 ms 交接间隔试验）与 `python.exe.53068.dmp`（旧代码 0.3 ms 残留）都在界面线程 `ui._switch_page` 的同步 `pages.repaint()` 里，`Qt6Gui.dll+0x249300`（`QTransform::type`）读 0x120，经 `QPainter::drawPixmap` → 光栅引擎；faulthandler 的「Current thread」就是这条界面线程（第二段把 53068 记成词库校对后台线程，是看错了线程）。与用户那次是否同因不确定。
+- **测试**：`test_grouping_postprocess_contract.py` 2 项（跨说话人那处只跳过它、合规整步照用）；断句相关 23 个文件逐个运行新旧失败相同（9 项原有）；`test_context_grouping_budget` 一项写死 2 路，改为 4 路 / 播放 1 路；合入 Mac 下拉框日常后 `test_dropdown_popups`、`test_grouping_postprocess_contract`、`test_context_grouping_budget`、`test_package_layout` 全过。
+- **合入**：构建 r3 时发现日常已在 17:24 被 Mac 下拉框轮换成 EXE `6604b497…`（源码 `88519332`，同样以 `ebc55f42` 为底），于是把 `88519332` 合进 `claude/daily-flv-studio-20261028`（`ea6ab5c7`）重新构建 r4。
+- **构建/换入**：`build/tmp/daily-build-r4`，与 17:24 日常 3,542 个模块只差 `grouping`、`provider_service`，逐文件只差 4 个；候选打包真实识别 31/31；17:42 换入（`releases/daily-flv-grouping-20261028`，备份 `6604b497…`），桌面入口 31/31、身份 `ea6ab5c7`，48 个 `.pyc` 按清单删除，日常与备份各 18,975 个文件再校验一致。
