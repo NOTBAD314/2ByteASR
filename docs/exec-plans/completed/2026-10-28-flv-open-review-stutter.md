@@ -1,6 +1,6 @@
 # 2026-10-28：FLV 进不去工作台、待检查问题太多、预览卡顿
 
-**状态：三次换入日常——15:03（EXE `f68ea289…`，源码 `3a1962f5`：FLV 进工作台、待检查降噪）、16:17（EXE `eccf78a5…`，源码 `ebc55f42`：卡顿主因）与 17:42（EXE `1352a66c…`，源码 `ea6ab5c7`：AI 断句不再整份退回、AI 批次 4 路并发；合入 17:24 的 Mac 下拉框日常）。识别快结束时闪退未修。剩余见[已知问题](../../KNOWN_ISSUES.md)。**
+**状态：四次换入日常——15:03（EXE `f68ea289…`，源码 `3a1962f5`：FLV 进工作台、待检查降噪）、16:17（EXE `eccf78a5…`，源码 `ebc55f42`：卡顿主因）、17:42（EXE `1352a66c…`，源码 `ea6ab5c7`：AI 断句不再整份退回、AI 批次 4 路并发；合入 17:24 的 Mac 下拉框日常）与 19:40（EXE `44901993…`，源码 `a37d2a06`：合入录音文件识别临时空间、大陆运行环境、Mac 对齐模型就绪三个分支）。识别快结束时闪退未修。剩余见[已知问题](../../KNOWN_ISSUES.md)。**
 
 ## Goal
 
@@ -84,3 +84,12 @@
 - **测试**：`test_grouping_postprocess_contract.py` 2 项（跨说话人那处只跳过它、合规整步照用）；断句相关 23 个文件逐个运行新旧失败相同（9 项原有）；`test_context_grouping_budget` 一项写死 2 路，改为 4 路 / 播放 1 路；合入 Mac 下拉框日常后 `test_dropdown_popups`、`test_grouping_postprocess_contract`、`test_context_grouping_budget`、`test_package_layout` 全过。
 - **合入**：构建 r3 时发现日常已在 17:24 被 Mac 下拉框轮换成 EXE `6604b497…`（源码 `88519332`，同样以 `ebc55f42` 为底），于是把 `88519332` 合进 `claude/daily-flv-studio-20261028`（`ea6ab5c7`）重新构建 r4。
 - **构建/换入**：`build/tmp/daily-build-r4`，与 17:24 日常 3,542 个模块只差 `grouping`、`provider_service`，逐文件只差 4 个；候选打包真实识别 31/31；17:42 换入（`releases/daily-flv-grouping-20261028`，备份 `6604b497…`），桌面入口 31/31、身份 `ea6ab5c7`，48 个 `.pyc` 按清单删除，日常与备份各 18,975 个文件再校验一致。
+
+## 第四段：把已修好的分支打包进日常（用户 19:00「都完成後可以把已修復的內容都打包進日常」）
+
+用户已按发布说明加了 `2ByteASR.exe` 的崩溃转储设置（`HKLM\…\LocalDumps\2ByteASR.exe`，`%LOCALAPPDATA%\CrashDumps`、minidump、保留 5 个），目前还没有转储。
+
+- **合入**：`claude/filetrans-temp-upload-20261028`（`00ef8246`）、`claude/mainland-runtime-20261028`（`de7f2c20`）、`claude/mac-mlx-ready-20261028`（`3f16ae81`，另一会话修好、说明写着打包时接到最新日常上）合进 `claude/daily-flv-studio-20261028`。代码无冲突（`model_workshop.py`、`ui.py` 自动合并，内容核对过）；文档开头各自一节两边保留；9 个外语文件末尾词条取并集（逐个核对等于两边并集、无重复键）。Mac 发布链接在 worktree 里不可达，改成纯文本路径。没合 10-25 MAI 说话人对齐（`claude/mai-speaker-align-20261025`）：反向套用检查失败，改动已套不上现在的识别代码。
+- **测试**（`checks/tests6-*`、`tests8-*`）：41 个相关文件与日常源码 `3f0bdee5` 对照，共同失败 33 项；只在合并后失败的 4 项都是运行环境分支新测试：3 项缺不入库的 MOSS 源码与 `wheels/`（在运行环境分支目录 37/37 通过；`install_managed_backend.py` 只在有 `wheels/model_wheels.json` 时把内置 wheel 当已有），1 项 `test_mainland_download_sources` 仍写阿里云排第一（运行环境分支上同样失败）→ `5b76d2c4` 改测试。加入 Mac 修正后 25 个文件新旧失败相同（9 项）。
+- **构建**：r5（两分支）与日常差 10 个模块；r6（加 Mac）3,543 个模块，比日常多 1 个、改 11 个，文件多 5 个、改 38 个。打包候选：r5/r6 真实识别 31/31；「申请与设置 API」`--exe` r5 深色/暖色 75/75、r6 深色 75/75；Mac 首页 `--exe` r6 9/9；`tools/packaged_runtime_check.py` 用 r5 打包脚本从零准备 FireRedVAD（CPU、自动）120 秒通过（测速中科大 4.5 MB/s 最快，66 个依赖 90.9 MiB 自己下载、离线安装、本地加载验证通过；本机平常网络）。这次检查在 r5 目录留下 51 个 `.pyc` 和 PowerShell `ModuleAnalysisCache`（测试目录里也出现，记入已知问题）；r6 未跑这项，换入的是干净的 r6。
+- **换入**：19:40（`releases/daily-setup-runtime-20261028`，备份 `1352a66c…`），桌面入口 31/31、身份 `a37d2a06`，48 个 `.pyc` 按清单删除，日常 18,980 / 备份 18,975 个文件再校验一致。
