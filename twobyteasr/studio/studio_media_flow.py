@@ -2375,8 +2375,9 @@ class StudioMediaFlowMixin:
             self._waveform_cancel_event.set()
             cancel_event = threading.Event()
             self._waveform_cancel_event = cancel_event
+        from ..runtime_paths import detect_install_root
         from ..system.platform_media import ffmpeg_tool
-        ffmpeg = ffmpeg_tool()
+        ffmpeg = ffmpeg_tool(root=detect_install_root())
         self._waveform_generation += 1
         generation = self._waveform_generation
         if not current_cache:
