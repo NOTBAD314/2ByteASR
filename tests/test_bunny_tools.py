@@ -658,6 +658,11 @@ def test_ai_fixes_spend_the_users_key_only_with_a_click_unless_allowed(app, stud
     class Running:
         def isRunning(self):
             return True
+    def dispatch(**kwargs):
+        started.append(kwargs)
+        page._refine_worker = Running()
+        return 'qa-refine-task'
+
     monkeypatch.setattr(llm_config, 'text_ai_key_missing', lambda settings, stage: False)
     monkeypatch.setattr(page, 'run_sentence_refine',
                         lambda **kw: started.append(kw) or setattr(page, '_refine_worker', Running()) or 'test-id')

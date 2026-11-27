@@ -44,7 +44,7 @@ def native_host_problem() -> str:
 
 def input_paths(root: Path) -> list[Path]:
     selected=[]
-    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","installer","native/twobyte_engine")
+    trees=("twobyteasr","scripts","packaging","renderer","assets","licenses","lexicons","third_party","docs/design","docs/api-setup","installer","native/twobyte_engine")
     for directory in trees:
         parent=root/directory
         if not parent.exists(): continue
