@@ -6,11 +6,11 @@
 
 ### Free subtitle software: transcribe, proofread, translate, edit and export in one place
 
-Runs on Windows and Mac. With an NVIDIA GPU, everything can stay offline.
+Runs on Windows and Mac. Local transcription can run offline after the models are downloaded.
 
 [Download 1.2.0](#download) · [Features](#features) · [FAQ](#faq) · [User guide](docs/product-guide.en.md)
 
-**English** · [中文](README_ZH.md) · [日本語](README_JA.md) · [한국어](README_KO.md)
+**English** · [中文](README_ZH.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md)
 
 </div>
 
@@ -85,7 +85,7 @@ Comes with term libraries for several games, and you can add your own.
 
 ## What AI does, and what it doesn't
 
-<img src="docs/assets/readme/mg-ai-en.webp" width="100%" alt="AI line breaks only decide where to split and never edit words; AI proofreading needs backing from other models; translation and Tubai only run when turned on and only send subtitle text, while video stays local; without AI you can still transcribe, edit and export">
+See [what data AI features send](#faq) before enabling an online service.
 
 ## Ask Tubai
 
@@ -123,9 +123,11 @@ Yes. No paid features, no sign-up. Only cloud transcription and AI features use 
 </details>
 
 <details>
-<summary><b>Is my video uploaded?</b></summary>
+<summary><b>What data is sent to online services?</b></summary>
 
-Not with local transcription. With cloud transcription, the audio goes to the provider you chose. AI features only send subtitle text.
+Local transcription does not send audio to a cloud transcription service. Cloud transcription sends the audio it needs to the provider you choose. What a text AI feature sends to your configured service depends on the feature and settings, such as subtitle text for translation or messages to Tubai.
+
+If you enable the screen-viewing permission in Tubai, it can send a screenshot of 2ByteASR's own windows to a model that supports images when needed. Capture is limited to 2ByteASR. Images you paste or drag into the chat can also be sent with your message to a model that supports images, even with screen viewing turned off.
 
 </details>
 

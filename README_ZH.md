@@ -6,11 +6,11 @@
 
 ### 免费的字幕软件，识别、校对、翻译、剪辑、导出一次做完
 
-Windows 和 Mac 都能用，有 NVIDIA 显卡可以全程离线。
+Windows 和 Mac 都能用。下载模型后，本机识别可以离线运行。
 
 [下载 1.2.0](#下载) · [功能](#功能) · [常见问题](#常见问题) · [使用指南](docs/product-guide.zh-CN.md)
 
-[English](README.md) · **中文** · [日本語](README_JA.md) · [한국어](README_KO.md)
+[English](README.md) · **中文** · [日本語](README_JA.md) · [한국어](README_KO.md) · [Türkçe](README_TR.md)
 
 </div>
 
@@ -85,7 +85,7 @@ YouTube、B 站的视频连同字幕一起下载。
 
 ## AI 做什么、不做什么
 
-<img src="docs/assets/readme/mg-ai-zh.webp" width="100%" alt="AI 断句只决定在哪里断开，不能改字；AI 校对改字要有其他模型作依据，没依据不改；翻译和兔白打开才用，只发送字幕文字，视频留在本机；不配置 AI 也能完整识别、编辑和导出">
+<img src="docs/assets/readme/mg-ai-zh.webp" width="100%" alt="三栏示意图：AI 断句标出切分点，AI 校对高亮更正的词，翻译与兔白一栏显示开关和对话气泡">
 
 ## 不会用就问兔白
 
@@ -125,9 +125,11 @@ Linux可使用[Docker 0.8.1版](https://github.com/NOTBAD314/2ByteASR/releases/t
 </details>
 
 <details>
-<summary><b>视频会被上传吗？</b></summary>
+<summary><b>哪些数据会发给在线服务？</b></summary>
 
-本机识别不会。用云端识别时，音频会发给你选的服务商；AI 功能只发字幕文字。
+本机识别不会把音频发给云端识别服务。使用云端识别时，所需音频会发给你选择的服务商。文字 AI 发给你配置的服务的内容取决于功能和设置，例如用于翻译的字幕文字或发给兔白的聊天内容。
+
+在「兔白权限」里开启看画面后，兔白可在需要时截取 2ByteASR 自己的窗口，发给支持看图的模型。截图范围限于 2ByteASR。你也可以主动把图片粘贴或拖进聊天输入框，图片可随发送的消息交给支持看图的模型，无需开启看画面权限。
 
 </details>
 

@@ -1,45 +1,38 @@
 # 2ByteASR user guide
 
-Last checked: 2026-10-15, for the public release **0.7.2**. This guide replaces the earlier version that described "0.5.0" and said no public installer was available; that is no longer true.
-
 [Back to the README](../README.md) · [Interface tour](product-demo.en.md) · [API setup guides (Chinese)](api-setup/README.md) · [中文](product-guide.zh-CN.md) · [日本語](product-guide.ja.md) · [한국어](product-guide.ko.md)
 
 **Contents:** [Which file to download](#which-file-to-download) · [Installing on Windows](#installing-on-windows) · [Installing on Mac (experimental)](#installing-on-mac-experimental) · [First launch](#first-launch) · [Choosing a recognition route](#choosing-a-recognition-route) · [Costs and privacy](#costs-and-privacy) · [Recognition plans and models](#recognition-plans-and-models) · [Everyday Studio actions](#everyday-studio-actions) · [Input and output](#input-and-output) · [Updating](#updating) · [Common questions](#common-questions) · [Running from source](#running-from-source) · [Reporting problems](#reporting-problems)
 
 ## Which file to download
 
-| Your computer | Download | Status |
-| --- | --- | --- |
-| Windows 10 22H2 (19045) or later, 64-bit | [`2ByteASR-Setup-0.7.2.exe`](https://github.com/NOTBAD314/2ByteASR/releases/download/v0.7.2/2ByteASR-Setup-0.7.2.exe) (about 1 GB) | Stable |
-| Mac with Apple silicon (M1 or later), macOS 15 or later | [`2ByteASR-0.7.2-macos-arm64-Setup.dmg`](https://github.com/NOTBAD314/2ByteASR/releases/download/v0.7.2/2ByteASR-0.7.2-macos-arm64-Setup.dmg) (about 0.5 GB) | Experimental; Intel Macs not supported |
+Open the official [GitHub Releases page](https://github.com/NOTBAD314/2ByteASR/releases). Pick the newest public, non-prerelease entry that provides an installer for your platform. Windows and macOS may have different current versions. Check the release notes for system requirements and open **Assets** to find the installer. If the newest release covers only one platform, follow its download notes or look down the release list for the other platform.
 
-What the other files on the [Releases page](https://github.com/NOTBAD314/2ByteASR/releases/latest) are for:
-
-| File | For |
+| Your computer | Installer in Assets |
 | --- | --- |
-| `2ByteASR-Source-0.7.2.zip` | Reading or rebuilding the installer: the complete build inputs of the Windows installer |
-| `2ByteASR-ThirdParty-Materials-0.7.2.zip`, `mingw-w64-libiconv-…src.tar.zst`, `…GPL-Additional-Permission.txt` | Third-party licence terms, notices and upstream source |
-| `2ByteASR-update.json(.sig)`, `2ByteASR-0.7.2-<component>-<hash>.zip` | Used automatically by in-app updates; no need to download |
-| `SHA256SUMS.txt(.sig)` | Checking that a download is complete and was published by this project |
+| Windows (64-bit x64) | The Windows Setup `.exe` |
+| Mac with Apple silicon (M series) | The experimental macOS `arm64` `.dmg` |
+
+Other assets include source archives, third-party materials and files for in-app updates. If the release provides `SHA256SUMS.txt`, use it to verify the installer from that release.
 
 ## Installing on Windows
 
-1. Download `2ByteASR-Setup-0.7.2.exe`. To check it, open PowerShell in the download folder, run `certutil -hashfile 2ByteASR-Setup-0.7.2.exe SHA256`, and compare with `SHA256SUMS.txt` from the release.
-2. Run the installer. It installs to `%LOCALAPPDATA%\Programs\2ByteASR` by default, needs no administrator rights, and can go on another drive. It takes about 1.9 GB.
+1. Download the Windows Setup `.exe` using [Which file to download](#which-file-to-download). If its release provides `SHA256SUMS.txt`, take it from that same release. In PowerShell in the download folder, run `Get-FileHash -Algorithm SHA256 -LiteralPath ".\your-downloaded-setup.exe"` with the actual filename and compare the result with the entry for that file.
+2. Run the installer. It installs to `%LOCALAPPDATA%\Programs\2ByteASR` by default, needs no administrator rights, and can go on another drive.
 3. The installer is **not code-signed**, so Windows may show "unknown publisher" or "Windows protected your PC". Once you have confirmed the file came from this repository's Releases and the checksum matches, click "More info" → "Run anyway". **There is no need to turn off SmartScreen, antivirus or other security features, and you should not.**
 4. Start the app from the Start menu or the desktop shortcut.
 
-**Already installed an earlier version?** From 0.6.5, 0.7.0 or 0.7.2, use "Check for updates" in the app; it downloads only what changed (about 50 MB from 0.7.2). From 0.6.0 or earlier, close the app and run the new installer over it **without uninstalling first**. Settings, glossaries, projects, downloaded models and runtimes are kept.
+**Already installed an earlier version?** See [Updating](#updating) for which Windows versions support in-app updates and how to install over an older version.
 
 **Where files go:** settings, glossaries, projects and logs live in `%LOCALAPPDATA%\2ByteASR`. On a new installation, models download to a `models` folder next to the program (install on drive D and the models go to D too); models downloaded earlier are reused where they are.
 
 ## Installing on Mac (experimental)
 
-**Supported:** Apple silicon (M series) with macOS 14 or later (from 0.8.5; 0.8.4 and earlier need macOS 15). **Intel Macs are not supported.** 16 GB of memory or more is recommended; 8 GB Macs have not been tested. This version was checked only on GitHub's virtual Macs (virtual M1, 7 GB of memory), not on a physical Mac.
+Check the Mac release notes for the minimum macOS version. This installer is for Apple silicon Macs. 16 GB of memory or more is recommended.
 
-1. Download the DMG. To check it, run `shasum -a 256 2ByteASR-0.7.2-macos-arm64-Setup.dmg` in Terminal and compare with `SHA256SUMS.txt`.
+1. Download the Apple silicon `arm64` `.dmg` using [Which file to download](#which-file-to-download). If its release provides `SHA256SUMS.txt`, take it from that same release. In Terminal in the download folder, run `shasum -a 256 "./your-downloaded-installer.dmg"` with the actual filename and compare the result with the entry for that file.
 2. Open the DMG and drag `2ByteASR` into Applications.
-3. The app has **no Developer ID signature and is not notarized by Apple**. The first time, Control-click the app in Finder, choose "Open", then "Open" again. If it is still blocked, go to System Settings → Privacy & Security and click "Open Anyway" near the bottom. **There is no need to turn off Gatekeeper or other security settings, and you should not.**
+3. If macOS blocks the unnotarized app, verify the download first, then follow [Apple's instructions for opening the app](https://support.apple.com/en-us/102445).
 4. After that, open it normally.
 
 Models, runtimes, settings, projects and logs are in `~/Library/Application Support/2ByteASR`; API keys are kept in the macOS Keychain. Known limits of the Mac version (speed, the top toolbar overlapping in narrow windows, the status "部分降级成功", partially degraded, without text review) are listed in the [Mac notes](deployment/macos-experimental.zh-CN.md) (Chinese).
@@ -52,8 +45,8 @@ On a fresh installation, the first launch asks how you want to transcribe (once;
 | --- | --- | --- | --- |
 | **On this computer** (Windows) | MOSS + FireRedASR2-AED + Qwen3-ASR | About 11 GB of models plus the runtime (including CUDA PyTorch) | An NVIDIA GPU; speakers, character timing and model comparison |
 | **Cloud recognition** | MOSS Pro cloud (MOSI), Alibaba Cloud Bailian, Qwen Cloud and others | No models | No GPU and quick results; needs an API key, pay as you go |
-| **Light, on this computer** | SenseVoice on the CPU | About 0.9 GB plus the runtime | No GPU and no uploads; slower, one speaker |
-| **On this Mac** (Apple silicon) | MLX Qwen3-ASR and aligner | About 2.3 GB plus the runtime | Macs, without uploads; a community port not yet checked on a physical Mac |
+| **Light, on this computer** | SenseVoice on the CPU | About 0.9 GB plus the runtime | No GPU or cloud transcription needed; slower, one speaker |
+| **On this Mac** (Apple silicon) | MLX Qwen3-ASR and aligner | About 2.3 GB plus the runtime | Local transcription on Apple silicon |
 
 Local choices open the Model workshop and start downloading; the cloud choice opens "Apply for and set up an API" so you can sign up and enter your key. Without an NVIDIA GPU, the "On this computer" card says no usable NVIDIA GPU was found and cannot be selected.
 
@@ -65,8 +58,8 @@ To learn the interface first, open Help → Beginner tutorial. The 31-step anima
 | --- | --- | --- | --- | --- |
 | Windows with an NVIDIA GPU | Local MOSS + FireRedASR2-AED + Qwen3-ASR | Yes (MOSS) | Yes (measured by FireRed) | Three |
 | Windows without an NVIDIA GPU | Cloud recognition | MOSS Pro cloud and Qwen-Audio 3.1 yes; other services no | Bailian / Qwen Cloud yes; services with sentence times only are marked as estimated | None |
-| Windows without an NVIDIA GPU, no uploads | Light local (SenseVoice) | No | Yes once you add the local Qwen3 aligner (CPU capable) | None |
-| Cloud + local alignment | Cloud writes the text, the local Qwen3 aligner adds timing | Depends on the service | Yes (aligned locally, nothing uploaded) | None |
+| Windows without an NVIDIA GPU, local transcription | Light local (SenseVoice) | No | Yes once you add the local Qwen3 aligner (CPU capable) | None |
+| Cloud + local alignment | Cloud writes the text, the local Qwen3 aligner adds timing | Depends on the service | Yes (aligned locally) | None |
 | Mac with Apple silicon | On this Mac (MLX), or MOSS + FireRed on the Apple GPU (prepared in the Model workshop), or cloud | Yes with MOSS | Yes | Two with MOSS + FireRed |
 
 Notes:
@@ -79,9 +72,9 @@ Notes:
 ## Costs and privacy
 
 - **The app is free**, with no paid features, sign-up or subscription.
-- **Local recognition:** after the models are downloaded it works offline; your media stays on your computer.
+- **Local recognition:** after the models are downloaded it works offline and sends no audio to a cloud transcription service.
 - **Cloud recognition:** audio is uploaded to the provider you choose and billed by them (check their pricing page). The app never signs you up or pays for you.
-- **Text AI** (DeepSeek, Alibaba Cloud Bailian, OpenAI, Gemini, xAI or a custom compatible service, all with your own key): only subtitle text is sent. It is used by AI segmentation, AI proofreading, the AI mode of AI glossary proofreading, subtitle translation (Chinese, Japanese and English subtitles into Simplified or Traditional Chinese, English, Japanese or Korean), AI term building and web updates of glossaries, AI ranking of highlight candidates, and AI Subtitle Design. Without it these features are unavailable or fall back to local rules; recognition, editing and export work as usual.
+- **Text AI** (DeepSeek, Alibaba Cloud Bailian, OpenAI, Gemini, xAI or a custom compatible service, all with your own key): what is sent depends on the feature and settings. See the [README FAQ](../README.md#faq) for what Tubai can send. Text AI is used by AI segmentation, AI proofreading, the AI mode of AI glossary proofreading, subtitle translation (Chinese, Japanese and English subtitles into Simplified or Traditional Chinese, English, Japanese or Korean), AI term building and web updates of glossaries, AI ranking of highlight candidates, and AI Subtitle Design. Without it these features are unavailable or fall back to local rules; recognition, editing and export work as usual.
 - **External AI (MCP):** off by default. When enabled, your AI client reads the current project's subtitle text and sends it to the AI service that client uses.
 
 ## Recognition plans and models
