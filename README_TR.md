@@ -6,9 +6,9 @@
 
 ### Ücretsiz altyazı yazılımı: tek bir yerde yazıya dökün, düzeltin, çevirin, düzenleyin ve dışa aktarın
 
-Windows ve Mac'te çalışır. Bir NVIDIA GPU ile her şey çevrimdışı kalabilir.
+Windows ve Mac'te çalışır. Modeller indirildikten sonra yerel yazıya dökme çevrimdışı çalışabilir.
 
-[İndir 1.2.0](#i̇ndir) · [Özellikler](#özellikler) · [SSS](#sss) · [Kullanım kılavuzu](docs/product-guide.en.md)
+[İndir 1.2.0](#i̇ndir) · [Özellikler](#özellikler) · [SSS](#sss) · [Kullanım kılavuzu (İngilizce)](docs/product-guide.en.md)
 
 [English](README.md) · [中文](README_ZH.md) · [日本語](README_JA.md) · [한국어](README_KO.md) · **Türkçe**
 
@@ -85,7 +85,7 @@ Dilleri, doğruluğu ve hızı yan yana karşılaştırın.
 
 ## Yapay zeka ne yapar, ne yapmaz
 
-<img src="docs/assets/readme/mg-ai-en.webp" width="100%" alt="Yapay zeka satır sonları yalnızca nereden bölüneceğine karar verir ve kelimeleri asla düzenlemez; yapay zeka düzeltmesi diğer modellerden destek gerektirir; çeviri ve Tubai yalnızca açıldığında çalışır ve yalnızca altyazı metnini gönderir, video yerel kalır; yapay zeka olmadan da yazıya dökebilir, düzenleyebilir ve dışa aktarabilirsiniz">
+Çevrimiçi bir hizmeti etkinleştirmeden önce [AI özelliklerinin hangi verileri gönderdiğini](#sss) inceleyin.
 
 ## Tubai'ye Sorun
 
@@ -109,7 +109,7 @@ Güncel sürümler **Windows 1.2.0** (2026-11-28) ve **Apple silicon Mac 1.1.2**
 | Windows 10 1809 veya üzeri, 64-bit | [2ByteASR-Setup-1.2.0.exe](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.2.0/2ByteASR-Setup-1.2.0.exe), yaklaşık 1178 MB |
 | Apple silicon Mac (M1 veya üzeri), macOS 14 veya üzeri | [2ByteASR-1.1.2-macos-arm64-Setup.dmg](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.1.2/2ByteASR-1.1.2-macos-arm64-Setup.dmg), yaklaşık 592 MB; **deneysel**, Intel derlemesi yok |
 
-Mevcut sürümün üzerine kurulum yapmadan önce çalışmanızı kaydedip çıkın. Windows 0.6.5 veya üzeri uygulama içi güncellemeleri de destekler. Mac'te Uygulamalar klasöründeki uygulamayı değiştirin. [Sürüm notları](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.2.0) · [GitCode yansısı](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.2.0) · [Windows kılavuzu](docs/product-guide.en.md#installing-on-windows) · [Mac kılavuzu](docs/product-guide.en.md#installing-on-mac-experimental). Windows Authenticode ile imzalanmamıştır; Mac Apple tarafından noter onaylı değildir. Kaynak, lisans, bileşen ve imza dosyaları kaynak teslimi, doğrulama ve uygulama içi güncellemeler içindir.
+Mevcut sürümün üzerine kurulum yapmadan önce çalışmanızı kaydedip çıkın. Windows 0.6.5 veya üzeri uygulama içi güncellemeleri de destekler. Mac'te Uygulamalar klasöründeki uygulamayı değiştirin. [Sürüm notları](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.2.0) · [GitCode yansısı](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.2.0) · [Windows kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-windows) · [Mac kılavuzu (İngilizce)](docs/product-guide.en.md#installing-on-mac-experimental). Windows Authenticode ile imzalanmamıştır; Mac Apple tarafından noter onaylı değildir. Kaynak, lisans, bileşen ve imza dosyaları kaynak teslimi, doğrulama ve uygulama içi güncellemeler içindir.
 
 Linux: [Docker 0.8.1 sürümü](https://github.com/NOTBAD314/2ByteASR/releases/tag/v0.8.1-docker.1) kullanılmaya devam etmektedir; bkz. [Derleme ve çalıştırma](README.docker.md).
 
@@ -123,9 +123,11 @@ Evet. Ücretli özellik yok, kayıt yok. Yalnızca bulut yazıya dökme ve yapay
 </details>
 
 <details>
-<summary><b>Videom yükleniyor mu?</b></summary>
+<summary><b>Çevrimiçi hizmetlere hangi veriler gönderilir?</b></summary>
 
-Yerel yazıya dökmede hayır. Bulut yazıya dökmede ses seçtiğiniz sağlayıcıya gider. Yapay zeka özellikleri yalnızca altyazı metnini gönderir.
+Yerel yazıya dökme, bulut yazıya dökme hizmetlerine ses göndermez. Bulutta yazıya dökme için gereken ses, seçtiğiniz sağlayıcıya gönderilir. Metin tabanlı yapay zekanın ayarladığınız hizmete gönderdiği içerik, özelliğe ve ayarlarınıza bağlıdır. Örneğin çeviri için altyazı metni veya Tubai'ye yazdığınız sohbet mesajları gönderilebilir.
+
+Tubai'ye ekranı görme izni verirseniz, gerektiğinde 2ByteASR'nin kendi pencerelerinden ekran görüntüsü alıp görselleri işleyebilen bir modele gönderebilir. Ekran görüntüsü 2ByteASR pencereleriyle sınırlıdır. Sohbet kutusuna yapıştırdığınız veya sürükleyip bıraktığınız görseller de mesajınızla birlikte görselleri işleyebilen bir modele gönderilebilir. Bunun için ekranı görme iznini açmanız gerekmez.
 
 </details>
 
@@ -138,7 +140,7 @@ Yerel yazıya dökmede hayır. Bulut yazıya dökmede ses seçtiğiniz sağlayı
 | NVIDIA GPU'suz Windows | Bulut veya CPU üzerinde hafif yerel seçenek |
 | Apple silicon Mac | Yerel veya bulut; 16 GB veya daha fazla bellek önerilir |
 
-Modeller ilk kez yazıya döktüğünüzde indirilir; NVIDIA yüksek kaliteli set yaklaşık 11 GB'tır. Bkz. [Tanıma rotası seçme](docs/product-guide.en.md#choosing-a-recognition-route).
+Modeller ilk kez yazıya döktüğünüzde indirilir; NVIDIA yüksek kaliteli set yaklaşık 11 GB'tır. Bkz. [Tanıma rotası seçme (İngilizce)](docs/product-guide.en.md#choosing-a-recognition-route).
 
 </details>
 
@@ -155,4 +157,4 @@ Yükleyiciler kodla imzalanmamıştır, bu yüzden sistem sizi uyarır. Dosyalar
 - Bir sorun mu buldunuz? Sürümünüz ve bir ekran görüntüsüyle bir [issue](https://github.com/NOTBAD314/2ByteASR/issues) açın.
 - Sohbet: [Discord](https://discord.gg/PSuTx9XfV) · QQ grubu 1124254900
 - Kod [GPL-3.0](LICENSE) lisanslıdır. Onunla oluşturduğunuz altyazılar ve videolar sizindir. Üçüncü taraf bileşenler: [bildirimler](THIRD_PARTY_NOTICES.md).
-- Daha fazlası: [Kullanım kılavuzu](docs/product-guide.en.md) · [API kurulumu](docs/api-setup/README.md) · [Değişiklik günlüğü](CHANGELOG.md) · [Katkıda bulunma](CONTRIBUTING.md)
+- Daha fazlası: [Kullanım kılavuzu (İngilizce)](docs/product-guide.en.md) · [API kurulumu](docs/api-setup/README.md) · [Değişiklik günlüğü](CHANGELOG.md) · [Katkıda bulunma](CONTRIBUTING.md)
