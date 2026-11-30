@@ -1,0 +1,4 @@
+{
+  "zh": "· 网页 AI 词库直接导入：GPT / Gemini 的回答原样贴回或拖 txt，分类自动对到 11 类。\n· 兔白两种性格：默认活泼调皮，也可以在设置里换回软萌乖巧。\n· 闪轴与补录先预览：逐处确认再修改，一次撤销就能还原。\n· 长工程更顺：拆分、删除、撤销和查找替换更快，AI 长回复不再中途超时。\n· 修正审核分割与进度页：Shift+C 分割不再出错，离开进度页后也能回去取消识别。",
+  "en": "Glossaries written by GPT or Gemini can be pasted or dropped in as they are, with categories sorted automatically. Tubai gains a second personality to choose from. Subtitle flicker fixes and supplementary subtitles are previewed before they apply and undo in one step. Long projects edit faster, long AI replies no longer time out early, and Shift+C splitting in review and returning to a running recognition are fixed."
+}
