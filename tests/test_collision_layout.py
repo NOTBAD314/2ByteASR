@@ -1,5 +1,6 @@
 """Actual renderer pixels and baseline ownership for active-set collision layout."""
 from copy import deepcopy
+from concurrent.futures import Future
 from dataclasses import replace
 
 import pytest
@@ -66,6 +67,43 @@ def test_detached_collision_indexes_match_the_live_timeline():
     shape = lambda index: {key: [(cue.id, cue.start_ms, cue.end_ms, cue.continuity_break)
                                  for cue in cluster] for key, cluster in index.items()}
     assert shape(detached) == shape(expected)
+
+
+def test_interactive_collision_index_retries_off_gui_after_worker_failure(monkeypatch):
+    from twobyteasr.caption_style import collision_layout
+    from twobyteasr.projects.studio_revisions import StudioRevisionStore
+
+    p = project(count=129)
+    cue = p.cues[0]
+    revision = StudioRevisionStore(p).render
+    layout = collision_layout.ProjectCollisionLayout()
+    clock = [10.0]
+    attempts = []
+
+    def reject_live_index(*args):
+        pytest.fail('Interactive lookups must not scan the whole live project on worker failure')
+
+    def prepare_again(candidate):
+        attempts.append(candidate)
+        return {cue.id: (cue,)}
+
+    monkeypatch.setattr(collision_layout, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(collision_layout, 'prepare_component_index', reject_live_index)
+    monkeypatch.setattr(collision_layout, '_detached_component_index', prepare_again)
+    failed = Future()
+    failed.set_exception(SystemError('temporary background index failure'))
+    layout.pending = collision_layout.component_index_key(p, revision), failed
+
+    assert not layout.for_cues(p, [cue], revision, work_ms=5).ready
+    assert not layout.for_cues(p, [cue], revision, work_ms=5).ready
+    assert attempts == [] and layout.pending is None
+
+    clock[0] += .3
+    assert not layout.for_cues(p, [cue], revision, work_ms=5).ready
+    layout.pending[1].result(timeout=2)
+    assert attempts == [revision]
+    finished = layout.for_cues(p, [cue], revision, work_ms=5)
+    assert finished.ready and finished.offsets == {cue.id: 0.0}
 
 
 def test_thick_strokes_have_real_visible_gap_and_do_not_edit_project():

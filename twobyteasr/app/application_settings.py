@@ -239,7 +239,8 @@ def _new_dialog(owner, parent, preferences, repaired_fields, *, clear_recent, re
         advanced_owner=advanced_owner, repaired_fields=repaired_fields,
     )
     report_button = dialog.add_report_button("回报问题／导出诊断")
-    report_button.clicked.connect(lambda: open_support_dialog(dialog, getattr(parent, "_studio_page", None)))
+    report_button.clicked.connect(lambda: open_support_dialog(
+        dialog, getattr(parent, "_studio_page", None), settings_parent=dialog))
     dialog.finished.connect(lambda code: emit("settings.dialog",result="completed",phase="closed",dialog_code=code))
     dialog.destroyed.connect(lambda: emit("settings.dialog",result="completed",phase="destroyed"))
     return dialog

@@ -574,7 +574,7 @@ def constrain(widget, *, within_parent=False, user_placed=False):
         return
     # User placement never requires the entire window to fit. In particular,
     # do not resize a tall window before deciding its title is already usable.
-    if user_placed and not within_parent and widget.windowType() == Qt.Window:
+    if user_placed and not within_parent and widget.windowType() in (Qt.Window, Qt.Dialog):
         frame = widget.frameGeometry()
         if title_reachable(frame):
             trace_motion(widget, 'bounds-skip', actor='constrain', reason='reachable-user-title')

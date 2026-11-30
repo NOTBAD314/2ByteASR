@@ -14,7 +14,7 @@ def _app():
     return QApplication.instance() or QApplication([])
 
 
-def test_endpoint_failure_fails_the_gate_only_after_the_recovery_grace(tmp_path, monkeypatch):
+def test_persistent_audio_failure_offers_editing_after_recovery_grace(tmp_path, monkeypatch):
     _app()
     os.environ["LOCALAPPDATA"] = str(tmp_path / "local")
     from twobyteasr.studio.studio_ui import SubtitleStudioPage
@@ -26,6 +26,9 @@ def test_endpoint_failure_fails_the_gate_only_after_the_recovery_grace(tmp_path,
         gate.steps, gate.hydrated = None, True
         state = {"state": "ENDPOINT_FAILED", "decoder_error": "Audio endpoint disconnected"}
         monkeypatch.setattr(page.audio_engine, "telemetry_snapshot", lambda: dict(state))
+        from types import SimpleNamespace
+        monkeypatch.setattr(page.audio_engine,"playback_readiness",
+                            lambda: SimpleNamespace(failed=state["state"]=="ENDPOINT_FAILED"))
         failures = []
         monkeypatch.setattr(gate, "fail", lambda stage, error: failures.append((stage, error)))
         gate._tick()
@@ -38,7 +41,10 @@ def test_endpoint_failure_fails_the_gate_only_after_the_recovery_grace(tmp_path,
         gate._tick()
         gate._audio_failed_since = time.monotonic() - gate.AUDIO_RECOVERY_GRACE_S - 1
         gate._tick()
-        assert ("准备音频", "Audio endpoint disconnected") in failures         # persisted: fails
+        assert gate.profile["audio_unavailable"]=="Audio endpoint disconnected"
+        assert gate.profile["audio_ready"] is False
+        assert "音频输出不可用" in page.audio_status_label.text() and not page.audio_status_banner.isHidden()
+        assert not any(stage=="准备音频" for stage,_ in failures)
         gate.cancel()
     finally:
         page.close_page()

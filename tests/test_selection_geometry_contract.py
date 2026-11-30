@@ -27,3 +27,34 @@ def test_missing_measured_pixels_have_no_invisible_resize_hit_target():
     from twobyteasr.studio.studio_position_overlay import SubtitlePositionOverlay
     owner=SimpleNamespace(_subtitle_rect=lambda:QRectF())
     assert SubtitlePositionOverlay._handle_at(owner,QPoint(0,0))==''
+
+
+def test_clearing_hidden_transform_handles_only_resets_changed_cursor():
+    from PySide6.QtCore import QEvent, QObject, Qt
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio.studio_position_overlay import SubtitlePositionOverlay
+
+    class CursorChanges(QObject):
+        count = 0
+
+        def eventFilter(self, watched, event):
+            if event.type() == QEvent.Type.CursorChange:
+                self.count += 1
+            return False
+
+    app = QApplication.instance() or QApplication([])
+    overlay = SubtitlePositionOverlay()
+    changes = CursorChanges(overlay)
+    overlay.installEventFilter(changes)
+    overlay.clear_hit_region()
+    overlay.clear_hit_region()
+    assert overlay.cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert changes.count == 1
+
+    overlay.setCursor(Qt.CursorShape.SizeAllCursor)
+    overlay.clear_hit_region()
+    overlay.clear_hit_region()
+    assert overlay.cursor().shape() == Qt.CursorShape.ArrowCursor
+    assert changes.count == 3
+    overlay.deleteLater()
+    app.processEvents()

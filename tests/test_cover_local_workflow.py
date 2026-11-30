@@ -2,15 +2,17 @@
 from dataclasses import asdict
 import hashlib
 import io
+import os
 from pathlib import Path
 import time
 from types import SimpleNamespace
 
 from PIL import Image
 import pytest
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QFontDatabase
-from PySide6.QtWidgets import QApplication, QDialog, QLabel, QVBoxLayout, QWidget
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
 
 from twobyteasr.cover.cover_document import CoverDocument
 from twobyteasr.cover.cover_editor import CoverEditor
@@ -168,6 +170,239 @@ def test_studio_template_selection_opens_full_local_copy(tmp_path, app, monkeypa
     wait_job(app, editor)
     assert [asdict(layer) for layer in editor.session.document.layers] == [asdict(layer) for layer in doc.layers]
     assert editor.session.filename == ''
+
+
+def test_create_cover_waits_for_pending_widget_preparation(app):
+    page = QWidget()
+    page.save_state = QLabel(page)
+    page.project = None
+    install_cover_button(page, QVBoxLayout(page))
+    page.show()
+    controller = page.cover_controller
+
+    controller.prewarm_editor()
+    preparing = controller._preparing_editor
+    controller.open_blank_from_menu()
+    controller._open_queued_blank()
+    assert controller.editor is None and not preparing.isVisible()
+
+    deadline = time.monotonic() + 8
+    while controller.editor is None and time.monotonic() < deadline:
+        QTest.qWait(10)
+    try:
+        assert controller.editor is preparing and preparing.isVisible()
+        assert controller._preparing_editor is None
+        assert preparing.view.scene() is not None
+    finally:
+        preparing.close()
+        page.close()
+
+
+def test_optional_cover_preparation_yields_to_playback_but_explicit_open_progresses(app):
+    page = QWidget()
+    page.save_state = QLabel(page)
+    page.project = None
+    page.video = SimpleNamespace(_paused=True, _buffered_play_pending=True)
+    install_cover_button(page, QVBoxLayout(page))
+    page.show()
+    controller = page.cover_controller
+    try:
+        controller.prewarm_editor()
+        assert controller._preparing_editor is None and controller._prepare_timer.isActive()
+
+        controller.open_blank_from_menu()
+        controller._open_queued_blank()
+        preparing = controller._preparing_editor
+        assert preparing is not None and controller.editor is None
+        assert not preparing.isVisible()
+        deadline = time.monotonic() + 5
+        while controller.editor is None and time.monotonic() < deadline:
+            QTest.qWait(10)
+        assert controller.editor is preparing and preparing.isVisible()
+    finally:
+        if controller.editor:
+            controller.editor.close()
+        page.close()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows uses the non-blocking cover owner')
+def test_workbench_input_is_guarded_until_cover_hides(app):
+    page = QWidget()
+    page.save_state = QLabel(page)
+    page.project = None
+    layout = QVBoxLayout(page)
+    action = QPushButton('Workbench action')
+    layout.addWidget(action)
+    install_cover_button(page, layout)
+    seen = []
+    action.clicked.connect(lambda: seen.append(True))
+    page.show()
+    controller = page.cover_controller
+    editor = controller.new_cover()
+    assert editor.windowModality() == Qt.NonModal and controller.blocks_workspace_input()
+    QTest.mouseClick(action, Qt.LeftButton)
+    assert seen == []
+    controller.begin_frame_update(editor)
+    assert not controller.blocks_workspace_input()
+    QTest.mouseClick(action, Qt.LeftButton)
+    assert seen == [True]
+    editor.close()
+    page.close()
+
+
+@pytest.mark.skipif(os.name != 'nt', reason='Windows keeps the menu on the workbench surface')
+def test_workbench_menu_dismisses_and_routes_keyboard_actions(app):
+    page = QWidget()
+    page.resize(600, 400)
+    layout = QVBoxLayout(page)
+    page.save_state = QLabel(page)
+    layout.addWidget(page.save_state)
+    previous = QLineEdit(page)
+    layout.addWidget(previous)
+    install_cover_button(page, layout)
+    layout.addStretch()
+    page.show()
+    QApplication.setActiveWindow(page)
+    previous.setFocus()
+
+    button = page.make_cover_button
+    menu = button.menu()
+    button.showMenu()
+    assert menu.isVisible() and menu.window() is page
+    QTest.keyClick(menu, Qt.Key_Escape)
+    assert menu.isHidden() and previous.hasFocus()
+
+    button.showMenu()
+    QTest.mouseClick(previous, Qt.LeftButton)
+    assert menu.isHidden() and previous.hasFocus()
+
+    button.setFocus()
+    QTest.keyClick(button, Qt.Key_Down)
+    assert menu.isVisible() and menu.hasFocus()
+    menu.setActiveAction(menu.actions()[1])
+    QTest.keyClick(menu, Qt.Key_Return)
+    assert menu.isHidden() and page.save_state.text()
+    deadline = time.monotonic() + 5
+    while page.cover_controller.editor is None and time.monotonic() < deadline:
+        QTest.qWait(10)
+    assert page.cover_controller.editor is not None
+    assert page.save_state.text() == '封面编辑器已打开。'
+    page.cover_controller.editor.close()
+    page.close()
+
+
+def test_cover_resize_handles_only_restack_when_their_order_changes(app):
+    editor = CoverEditor()
+    chrome = editor.chrome.window
+    overlays = (chrome.mask, *chrome.grips.values())
+    changes = []
+
+    class StackEvents(QObject):
+        def eventFilter(self, watched, event):
+            if event.type() == QEvent.ZOrderChange:
+                changes.append(watched)
+            return False
+
+    editor.show()
+    chrome._place()
+    observer = StackEvents(editor)
+    for widget in overlays:
+        widget.installEventFilter(observer)
+    try:
+        chrome._place()
+        assert changes == []
+
+        popup = QWidget(editor)
+        popup.show()
+        popup.raise_()
+        chrome._place()
+        assert all(widget in changes for widget in overlays)
+        changes.clear()
+        chrome._place()
+        assert changes == []
+    finally:
+        editor.close()
+
+
+def test_cover_history_updates_controls_without_a_second_property_rebuild(app, monkeypatch):
+    editor = CoverEditor(document())
+    layer_id = editor.session.document.layers[-1].id
+    editor.session.selected = {layer_id}
+    editor.view.sync_document()
+    editor.refresh()
+    original = editor._refresh_layer_rows
+    refreshes, removed_weights = [], []
+    editor.font_weight.model().rowsRemoved.connect(lambda *_: removed_weights.append(True))
+
+    def inspect_rows(doc):
+        refreshes.append(doc.layer(layer_id).x)
+        original(doc)
+
+    monkeypatch.setattr(editor, '_refresh_layer_rows', inspect_rows)
+    original_x = editor.session.document.layer(layer_id).x
+    editor.session.edit('移动图层', lambda doc: setattr(doc.layer(layer_id), 'x', original_x+20))
+    assert refreshes == [original_x+20]
+    assert editor.undo_button.isEnabled() and not editor.redo_button.isEnabled()
+
+    editor.session.undo.undo()
+    assert refreshes == [original_x+20, original_x]
+    assert not editor.undo_button.isEnabled() and editor.redo_button.isEnabled()
+    assert removed_weights == []
+    editor.deleteLater()
+
+
+def test_text_resize_adopts_only_the_latest_preview_for_the_open_document(app):
+    from twobyteasr.cover.cover_canvas import CoverSession, CoverView
+
+    class HeldPreview(QObject):
+        finished = Signal(object)
+        failed = Signal(str)
+
+        def start(self, render):
+            self.render = render
+
+    session = CoverSession(document())
+    view = CoverView(session, preview_job_type=HeldPreview)
+    view.show()
+    layer_id = session.document.layers[-1].id
+    original_image = view.items_by_id[layer_id].image
+    deliveries = []
+    view.preview_ready.connect(lambda: deliveries.append(True))
+
+    def resize_text(amount):
+        before = session.document.snapshot()
+        layer = session.document.layer(layer_id)
+        layer.width += amount
+        view.items_by_id[layer_id].resize_preview(layer)
+        view._commit_gesture(before, layer_id)
+
+    try:
+        resize_text(30)
+        first = view._text_preview_job
+        resize_text(40)
+        assert view._text_preview_job is first and view.items_by_id[layer_id].image is original_image
+        first.finished.emit(first.render())
+        QTest.qWait(10)
+        assert view.items_by_id[layer_id].image is original_image and deliveries == []
+
+        latest = view._text_preview_job
+        assert latest is not None and latest is not first
+        renderer = latest.render()
+        latest.finished.emit(renderer)
+        QTest.qWait(10)
+        assert view.items_by_id[layer_id].image is next(iter(renderer.texts.values()))
+        assert deliveries == [True]
+
+        resize_text(20)
+        old_document_job = view._text_preview_job
+        session.reset(session.document.snapshot(), clean=True)
+        reopened_image = view.items_by_id[layer_id].image
+        old_document_job.finished.emit(old_document_job.render())
+        QTest.qWait(10)
+        assert view.items_by_id[layer_id].image is reopened_image
+        assert deliveries == [True]
+    finally:
+        view.close()
 
 
 def test_current_screenshot_enters_local_editor_without_choice_page(app, monkeypatch):

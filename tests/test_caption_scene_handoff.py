@@ -35,7 +35,7 @@ def app():
 
 def _spin(seconds):
     loop = QEventLoop()
-    QTimer.singleShot(int(seconds * 1000), loop.quit)
+    QTimer.singleShot(int(seconds * 1000), loop, loop.quit)
     loop.exec()
 
 
@@ -96,7 +96,11 @@ class FakePage(QObject):
         self.undo_stack = SimpleNamespace(isClean=lambda: True)
         self.now_ms = 0
         self.traces = []
+        self.selection_syncs = 0
         self._prepared = {}
+
+    def _sync_canvas_selection(self):
+        self.selection_syncs += 1
 
     def _studio_trace(self, event, **fields):
         self.traces.append((event, fields))
@@ -143,6 +147,27 @@ def _present(scene, page, ms):
     page.now_ms = ms
     cues = [c for c in page.project.cues if c.start_ms <= ms < c.end_ms]
     scene.present(cues, ms)
+
+
+def test_present_builds_one_scene_for_the_token_and_raster(app, monkeypatch):
+    page = _page()
+    page.video._paused = True
+    scene = CaptionScene(page)
+    build = scene.scene_items
+    calls = []
+
+    def prepare(cues):
+        calls.append(tuple(cue.id for cue in cues))
+        return build(cues)
+
+    monkeypatch.setattr(scene, 'scene_items', prepare)
+    try:
+        _present(scene, page, 100)
+        assert calls == [('a',)]
+        assert _until(lambda: ('publish', ('a',)) in page.video.calls)
+    finally:
+        scene.close()
+        scene.thread.join(3)
 
 
 def _slow_frames(monkeypatch, seconds):
@@ -222,19 +247,31 @@ def test_animated_playback_bounds_preheat_cadence_and_refreshes_new_cue(app, mon
 
 
 def test_pending_html_never_replaces_complete_scene_with_blank(app,monkeypatch):
+    from twobyteasr.rendering.caption_disk_cache import CaptionDiskCache
+
+    monkeypatch.setattr(CaptionDiskCache, 'get', lambda self, key, *, expected_size=None: None)
     page=_page();page.video._paused=True
     scene=CaptionScene(page)
     try:
         _present(scene,page,100)
         assert _until(lambda:('publish',('a',)) in page.video.calls)
         original=scene_module.SceneRasterizer.frame
+        requested=threading.Event()
         def pending(self,*args,**kwargs):
             image,rows=original(self,*args,**kwargs)
             rows[0]['status']='pending'
+            requested.set()
             return image,rows
         monkeypatch.setattr(scene_module.SceneRasterizer,'frame',pending)
-        page.video.calls.clear();page._revision_store.render.visual_revision+=1
-        _present(scene,page,100);_spin(.15)
+        # The current raster stays published while its evicted cache entry
+        # is prepared again. An unrelated revision reuses the cached pixels.
+        page.video.calls.clear()
+        with scene.lock:
+            scene.frames.clear()
+        scene.last_request=None
+        _present(scene,page,100)
+        assert _until(requested.is_set)
+        _spin(.05)
         assert not any(call[0]=='publish' for call in page.video.calls)
         assert not any(call[0]=='remove' for call in page.video.calls)
         monkeypatch.setattr(scene_module.SceneRasterizer,'frame',original)
@@ -257,6 +294,7 @@ def test_playing_handoff_replaces_previous_raster_without_blank(app, monkeypatch
         assert any(event == "CAPTION_SCENE_HELD" for event, _ in page.traces)
         assert _until(lambda: ("publish", ("b",)) in page.video.calls)
         assert ("remove", 1) not in page.video.calls
+        assert page.selection_syncs >= 2
         held = [f for e, f in page.traces if e == "CAPTION_SCENE" and f.get("held_previous_ms") is not None]
         assert held and held[-1]["held_previous_ms"] < scene_module.HOLD_PREVIOUS_MS
     finally:

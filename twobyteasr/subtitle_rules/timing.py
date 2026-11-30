@@ -532,6 +532,8 @@ def bridge_short_display_gaps(
     cues,
     audio_seconds,
     timeline_fps=TIMELINE_FPS,
+    *,
+    full_track=True,
 ):
     """补齐不足 500ms 的空白（全轨空白，以及同一说话人在别人字幕仍在时的
     短暂消失），不移动下一条句首。"""
@@ -554,9 +556,14 @@ def bridge_short_display_gaps(
     ]
     changed = 0
     largest_gap_frames = 0
-    from .display_continuity import VERSION, MICRO_GAP_MS
-    blocked = {index for index,cue in enumerate(rows) if getattr(cue,'timing_locked',False)
-               or getattr(cue, "display_timing_receipt", {}).get("measured_pause_after_ms")}
+    from .display_continuity import VERSION, MICRO_GAP_MS, boundary_blocked
+    blocked = set()
+    for index, cue in enumerate(rows):
+        receipt = getattr(cue, "display_timing_receipt", {}) or {}
+        transform = getattr(cue, "transform", {}) or {}
+        if boundary_blocked(cue, receipt) or receipt.get("measured_pause_after_ms") or (
+                receipt.get("protected_start") or transform.get("protected_start")):
+            blocked.add(index)
     continuous = set()
     previous = {}
     for index,cue in enumerate(rows):
@@ -569,7 +576,8 @@ def bridge_short_display_gaps(
         previous[cue.speaker] = index
     from .segmentation_profiles import current_profile
     maximum = current_profile().max_seconds * timeline_fps
-    for index, end_frame in short_gap_bridges(frames, bridge_frames, blocked=blocked, continuous=continuous,
+    for index, end_frame in short_gap_bridges(frames, bridge_frames, full_track=full_track,
+            blocked=blocked, continuous=continuous,
             micro_threshold=MICRO_GAP_MS*timeline_fps/1000, max_duration=maximum).items():
         cue = rows[index]
         receipt = getattr(cue, "display_timing_receipt", {})
@@ -603,7 +611,7 @@ def bridge_short_display_gaps(
     return cues
 
 
-def lock_cue_endpoints_to_frames(cues, timeline_fps=TIMELINE_FPS):
+def lock_cue_endpoints_to_frames(cues, timeline_fps=TIMELINE_FPS, *, preserve_locked=False):
     """Put every endpoint on the frame grid; endpoints that were equal stay equal.
 
     Returns how many cues moved. A cue never ends before its start frame + 1.
@@ -612,6 +620,8 @@ def lock_cue_endpoints_to_frames(cues, timeline_fps=TIMELINE_FPS):
     from math import ceil
     moved = 0
     for cue in cues:
+        if preserve_locked and getattr(cue, "timing_locked", False):
+            continue
         start_frame = max(0, ceil(float(cue.start) * fps-1e-7))
         end_frame = max(start_frame + 1, ceil(float(cue.end) * fps-1e-7))
         start, end = start_frame / fps, end_frame / fps
@@ -621,29 +631,69 @@ def lock_cue_endpoints_to_frames(cues, timeline_fps=TIMELINE_FPS):
     return moved
 
 
-def _display_flicker_gaps(cues, timeline_fps):
-    """Gaps of at most the bridge threshold between consecutive lines (blank frames on screen)."""
-    rows = sorted(cues, key=lambda cue: (cue.start, cue.end))
-    limit = SHORT_DISPLAY_GAP_BRIDGE_SECONDS + 0.5 / float(timeline_fps or TIMELINE_FPS)
-    count, cover = 0, None
-    for cue in rows:
-        if cover is not None and 0 < cue.start - cover <= limit:
-            count += 1
-        cover = cue.end if cover is None else max(cover, cue.end)
-    return count
+def finish_display_handoffs(cues, *, stage="", moved_to_frame_grid=0, protected_boundaries=()):
+    """Close display-only gaps after the last operation that can move a caption."""
+    from math import isfinite
+    from bisect import bisect_left
+    from .display_continuity import (MAX_GAP_MS, FINAL_HANDOFF_VERSION, display_gap_plan,
+                                     display_boundary_reason, display_sequence_key)
+
+    if any(not isfinite(c.start) or not isfinite(c.end) or c.start < 0 or c.end <= c.start
+           for c in cues):
+        raise ValueError("最终字幕显示时间非法。")
+    cuts = sorted(protected_boundaries)
+
+    def protection(left, right, end, start):
+        for cue, edge in ((cues[left], "end"), (cues[right], "start")):
+            reason = display_boundary_reason(cue, edge, getattr(cue, "display_timing_receipt", {}))
+            if reason:
+                return reason
+        cut = bisect_left(cuts, end)
+        return "protected_clip_boundary" if cut < len(cuts) and cuts[cut] <= start else ""
+
+    def visible(cue):
+        transform = getattr(cue, "transform", {}) or {}
+        return not getattr(cue, "hidden", False) and not transform.get("hidden") and transform.get("visible", True)
+
+    def plan():
+        return display_gap_plan(((index, display_sequence_key(cue), round(cue.start*1000), round(cue.end*1000))
+                                 for index, cue in enumerate(cues) if visible(cue)), protection=protection)
+
+    decisions = plan()
+    for decision in decisions:
+        left, right = (cues[decision[key]] for key in ("cue_id", "successor_id"))
+        decision.update(cue_id=left.cue_id, successor_id=right.cue_id)
+        if not decision["bridged"]:
+            continue
+        before = [round(left.start * 1000), round(left.end * 1000)]
+        left.end = right.start
+        after = [before[0], round(left.end * 1000)]
+        left.display_handoff = dict(version=FINAL_HANDOFF_VERSION,
+            base_display_interval_ms=before, display_interval_ms=after,
+            successor_id=right.cue_id, successor_speaker=right.speaker,
+            reason="bounded_display_continuation", speech_evidence_changed=False)
+    remaining = plan()
+    unresolved = sum(decision["bridged"] for decision in remaining)
+    bridged = [decision["gap_ms"] for decision in decisions if decision["bridged"]]
+    if bridged:
+        record_run_event("short_display_gap_bridge", changed=len(bridged), maximum_gap_ms=max(bridged),
+                         threshold_ms=MAX_GAP_MS)
+    if decisions or moved_to_frame_grid or stage == "delivery":
+        record_run_event("display_frame_relock", stage=stage, moved_to_frame_grid=moved_to_frame_grid,
+                         short_gaps_before=len(decisions), short_gaps_after=len(remaining),
+                         short_gaps_eligible=len(bridged), short_gaps_bridged=len(bridged),
+                         short_gaps_protected=len(remaining)-unresolved, short_gaps_unresolved=unresolved,
+                         bridge_threshold_ms=MAX_GAP_MS, bridge_decisions=decisions)
+    if unresolved:
+        raise ValueError(f"最终字幕仍有 {unresolved} 处可衔接短空隙。")
+    return cues
 
 
-def relock_display_timing(cues, audio_seconds, timeline_fps=TIMELINE_FPS, *, stage=""):
-    """Frame quantization after an endpoint change, retaining natural pauses.
-
-    Equal endpoints use one frame mapping. Short acoustic pauses stay intact.
-    Explicit gap-closing remains available as a separate undoable UI action.
-    """
-    if not cues:
-        return cues
-    moved = lock_cue_endpoints_to_frames(cues, timeline_fps)
-    gaps_before = _display_flicker_gaps(cues, timeline_fps)
-    bridge_short_display_gaps(cues,audio_seconds,timeline_fps)
+def relock_display_timing(cues, audio_seconds, timeline_fps=TIMELINE_FPS, *, stage="", bridge=True):
+    """Quantize display endpoints and restore measured English cuts before gap closure."""
+    from .language_rules import active_task_language
+    moved = lock_cue_endpoints_to_frames(cues, timeline_fps,
+                                         preserve_locked=active_task_language() == "zh")
     for cue in cues:
         receipt = (getattr(cue, "grouping_boundary_receipt", None) or {}).get("measured_english_break")
         if not receipt:
@@ -655,15 +705,11 @@ def relock_display_timing(cues, audio_seconds, timeline_fps=TIMELINE_FPS, *, sta
             start, end = first / 1000, last / 1000
         if end > start:
             cue.start, cue.end = start, end
-    gaps_after = _display_flicker_gaps(cues, timeline_fps)
-    if moved or gaps_before:
-        record_run_event(
-            "display_frame_relock",
-            stage=stage,
-            moved_to_frame_grid=moved,
-            short_gaps_before=gaps_before,
-            short_gaps_after=gaps_after,
-        )
+    if bridge:
+        finish_display_handoffs(cues, stage=stage, moved_to_frame_grid=moved)
+        # Standalone callers also use the existing per-speaker reading hold
+        # when another speaker already covers the display interval.
+        bridge_short_display_gaps(cues, audio_seconds, timeline_fps, full_track=False)
     return cues
 
 

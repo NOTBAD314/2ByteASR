@@ -1,5 +1,6 @@
 """Exact, small text dependencies; recognition evidence is not a search input."""
 from dataclasses import dataclass
+from functools import cached_property
 import hashlib
 import marshal
 from ..diagnostics.text_work import count, measured
@@ -36,6 +37,6 @@ class TextSnapshot:
     mode: str
     tracks: tuple | None
 
-    @property
+    @cached_property
     def lookup(self):
         return {entry.key:entry for entry in self.entries}

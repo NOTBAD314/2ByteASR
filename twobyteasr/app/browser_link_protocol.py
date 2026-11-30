@@ -4,15 +4,23 @@ from __future__ import annotations
 import json
 import re
 import struct
+import time
 from urllib.parse import parse_qs, urlsplit
 
 from ..media.link_authorization import from_browser
 from ..media.link_catalog import BILIBILI_HOSTS, YOUTUBE_HOSTS, media_url
 
 HOST_NAME = "org.twobyteasr.helper"
+PROTOCOL_VERSION = 2
+REQUEST_MAX_AGE = 60
 NATIVE_LIMIT = 64 * 1024
-MODES = {"both", "subtitles", "recognize"}
+LEGACY_MODES = {"both", "subtitles", "recognize"}
+MODES = LEGACY_MODES | {"video", "audio"}
 PING_BROWSERS = {"Chrome", "Edge", "Brave", "Firefox"}
+
+
+class UnsupportedProtocol(ValueError):
+    pass
 
 
 def browser_video_url(value):
@@ -30,22 +38,35 @@ def browser_video_url(value):
 
 
 def validate(data, *, allow_ping=False):
-    if not isinstance(data, dict) or type(data.get("version")) is not int or data["version"] != 1:
-        raise ValueError("助手协议版本不相容。")
+    if not isinstance(data, dict) or type(data.get("version")) is not int:
+        raise ValueError("助手消息无效。")
+    version = data["version"]
+    if version not in {1, PROTOCOL_VERSION}:
+        raise UnsupportedProtocol("助手协议版本不相容。")
     if allow_ping and data.get("action") == "ping" and set(data) <= {"version", "action", "browser"}:
-        # 2026-11-26: the helper names its browser so the install window can
-        # tick "tried it" and show the last contact per browser.
         browser = data.get("browser")
+        reply = {"version": version, "action": "ping"}
         if browser is None:
-            return {"version": 1, "action": "ping"}
+            return reply
         if isinstance(browser, str) and browser in PING_BROWSERS:
-            return {"version": 1, "action": "ping", "browser": browser}
+            return {**reply, "browser": browser}
         raise ValueError("助手操作无效。")
-    if (data.get("action") != "download" or set(data) - {"version", "action", "url", "mode", "cookies"}
-            or not isinstance(data.get("mode"), str) or data["mode"] not in MODES):
+    expected = {"version", "action", "url", "mode", "cookies"}
+    receipt = {}
+    if version == PROTOCOL_VERSION:
+        expected |= {"request_id", "issued_at"}
+        request_id, issued_at = data.get("request_id"), data.get("issued_at")
+        now = time.time()
+        if (not isinstance(request_id, str) or not re.fullmatch(r"[0-9a-f]{32}", request_id)
+                or type(issued_at) is not int or not -5 <= now - issued_at <= REQUEST_MAX_AGE):
+            raise ValueError("助手请求已过期或编号无效。")
+        receipt = {"request_id": request_id, "issued_at": issued_at}
+    modes = MODES if version == PROTOCOL_VERSION else LEGACY_MODES
+    if (data.get("action") != "download" or set(data) - expected
+            or not isinstance(data.get("mode"), str) or data["mode"] not in modes):
         raise ValueError("助手操作无效。")
     url = browser_video_url(data.get("url"))
-    clean = dict(version=1, action="download", url=url, mode=data["mode"])
+    clean = dict(version=version, action="download", url=url, mode=data["mode"], **receipt)
     if "cookies" in data:
         target = urlsplit(url)
         if target.scheme != "https" or target.netloc not in {"www.youtube.com", "www.bilibili.com"}:
@@ -81,6 +102,8 @@ def serve(source, sink, deliver):
             raise ValueError("助手消息超过大小限制。")
         message = validate(json.loads(_read_exact(source, size)), allow_ping=True)
         result = deliver(message)
+    except UnsupportedProtocol:
+        result = {"ok": False, "code": "incompatible", "protocol": PROTOCOL_VERSION}
     except (EOFError, TypeError, ValueError, RecursionError):
         result = {"ok": False, "code": "invalid_message"}
     except (OSError, RuntimeError):

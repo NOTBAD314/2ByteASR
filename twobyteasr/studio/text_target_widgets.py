@@ -81,7 +81,7 @@ class TextTargetSelector(QWidget):
         self.note.setParent(self)
         self.note.hide()
 
-    def bind(self, project, page=None):
+    def bind(self, project, page=None, *, discovered_targets=None):
         self._project = project
         self.mode.blockSignals(True)
         self.track.blockSignals(True)
@@ -92,7 +92,8 @@ class TextTargetSelector(QWidget):
         if self.defer_entries:
             from types import SimpleNamespace
             from .subtitle_text_targets import discover_text_targets
-            entries=[SimpleNamespace(target=ref) for ref in discover_text_targets(project)]
+            targets = discover_text_targets(project) if discovered_targets is None else discovered_targets
+            entries = [SimpleNamespace(target=ref) for ref in targets]
         else:entries = text_entries(project, mode="translation")
         timeline = getattr(page, "timeline", None)
         selected = getattr(getattr(page, "session", None), "selected_cue_id", "")
@@ -101,7 +102,9 @@ class TextTargetSelector(QWidget):
         if self.defer_entries and project is not None:
             from ..subtitle_rules.subtitle_translation import translation_view
             from ..subtitle_rules.language_rules import project_language
-            cue=next((c for c in project.cues if c.id==selected),None)
+            cue = getattr(page, '_cue_lookup', {}).get(selected)
+            if cue is None and selected:
+                cue = next((c for c in project.cues if c.id == selected), None)
             imported=project.generation_metadata.get('subtitle_imports',{}).get('tracks',{})
             info=imported.get(cue.speaker_id,{}) if cue is not None else {}
             foreign=(info.get('role')=='translation' or info.get('role')=='independent'

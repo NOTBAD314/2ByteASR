@@ -130,8 +130,12 @@ def test_real_edge_has_ten_logical_pixels_both_sides(timeline):
     pos = point(t, c.timeline_out_ms); pos.setX(pos.x()+9)
     assert t._media_edge_at(pos) == ('V2', c.id, 'trim_right')
     QTest.mousePress(t, Qt.LeftButton, Qt.NoModifier, pos)
-    assert t._clip_drag and t._clip_drag['mode'] == 'trim_right'
-    QTest.keyClick(t, Qt.Key_Escape)
+    try:
+        assert t._clip_drag and t._clip_drag['mode'] == 'trim_right'
+        QTest.keyClick(t, Qt.Key_Escape)
+        assert t._clip_drag is None
+    finally:
+        QTest.mouseRelease(t, Qt.LeftButton, Qt.NoModifier, pos)
 
 
 def test_viewport_edge_is_not_a_real_clip_edge(timeline):

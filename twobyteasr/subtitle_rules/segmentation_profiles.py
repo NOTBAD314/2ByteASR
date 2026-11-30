@@ -155,7 +155,7 @@ def graphemes(text):
         for i,ch in enumerate(str(text)):
             regional=0x1f1e6<=ord(ch)<=0x1f1ff
             previous_regional=bool(previous and 0x1f1e6<=ord(previous)<=0x1f1ff)
-            joins=bool(i and (unicodedata.category(ch).startswith('M') or ch in '\u200d\ufe0f\ufe0e'
+            joins=bool(i and (unicodedata.category(ch).startswith('M') or ch in '\u200d\ufe0f\ufe0e\uff9e\uff9f'
                 or 0x1f3fb<=ord(ch)<=0x1f3ff or regional and previous_regional and i-start==1
                 or previous=='\u200d' or 'VIRAMA' in unicodedata.name(previous,'')))
             if i and not joins:

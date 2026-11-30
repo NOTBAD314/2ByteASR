@@ -14,7 +14,7 @@ import re
 from .grouping_syntax import (
     INDEPENDENT_RESPONSES, PERSONAL_PRONOUNS, repeated_units, syntax_boundary_evidence,
 )
-from .text_rules import content_exact, display_length
+from .text_rules import content_exact, content_only, display_length
 from .word_tags import pos_tags
 
 
@@ -65,7 +65,9 @@ class SourceIndex:
     def build(cls, text):
         positions = [i for i, char in enumerate(text) if content_exact(char)]
         content = content_exact(text)
-        if len(positions) != len(content) or len(content) != display_length(text):
+        # The Chinese quality rules also index lowercased lexical evidence.
+        # Keep the local fallback if that evidence expands a source code point.
+        if len(positions) != len(content) or (enabled() and len(content_only(text)) != len(content)):
             from .grouping_contract import GroupingContractError
             raise GroupingContractError("来源字符索引与长度口径不一致。", category="index_unit_mismatch")
         # Non-counting characters belong to the preceding content character.
@@ -786,7 +788,7 @@ class BoundaryQuality:
         return True, "passed"
 
 
-def quality_for_segments(segments, tokens=(), *, protected=()):
+def quality_for_segments(segments, tokens=(), *, protected=(), acoustic_evidence=None):
     from .segmentation_alignment import (segment_content_timeline,
         hard_break_character_offsets, protected_source_boundary_offsets,
         firered_pause_character_gaps, tokens_near_segments)
@@ -811,6 +813,16 @@ def quality_for_segments(segments, tokens=(), *, protected=()):
             required.add(cursor)
     units, cursor = [], 0
     pauses = firered_pause_character_gaps(segments, tokens)
+    if acoustic_evidence is None:
+        from .language_rules import active_task_language
+        if active_task_language() == "zh" and any(
+                t.get("timing_basis") == "firered_ctc_measured" for t in tokens):
+            from .grouping_acoustics import grouping_acoustic_evidence
+            acoustic_evidence = grouping_acoustic_evidence(segments, tokens)
+    source_words, measured_edges = acoustic_evidence or ((), {})
+    if any(words for _, words in source_words):
+        pauses = {offset: row["gap_ms"]/1000 for offset, row in measured_edges.items()
+                  if not row["speaker_change"] and not row["speaker_conflict"]}
     native_long_pauses = set()
     from ..recognition.word_timing_provenance import suspicious_numeric_word
     for segment in segments:
@@ -838,6 +850,18 @@ def quality_for_segments(segments, tokens=(), *, protected=()):
         cursor += display_length(segment.text)
     quality = BoundaryQuality("".join(s.text for s in segments), units=units,
                               required=required, pauses=pauses)
+    quality.measured_edges = measured_edges
+    quality.commercial_rules = acoustic_evidence is not None
+    quality.commercial_rules = acoustic_evidence is not None
+    quality.acoustic_starts, quality.acoustic_ends = {}, {}
+    quality.acoustic_words = {}
+    offset = 0
+    for segment, words in source_words:
+        for word in words:
+            quality.acoustic_starts[offset+word["start"]] = (word["start_ms"]/1000, word["basis"])
+            quality.acoustic_ends[offset+word["end"]] = (word["end_ms"]/1000, word["basis"])
+            quality.acoustic_words[offset+word["start"]] = (offset+word["end"], word)
+        offset += display_length(segment.text)
     quality.boundary_reasons.update({edge: 'measured_long_silence' for edge in native_long_pauses})
     cursor = 0
     for left, right in zip(segments, segments[1:]):
@@ -882,7 +906,8 @@ def quality_for_segments(segments, tokens=(), *, protected=()):
                     and quality.pauses.get(position,0.)<.35):
                 quality.forbidden.add(position)
         evidence = segment.caption_arbitration.get("word_timing", {})
-        if evidence.get("basis") == "uniform_display_estimate":
+        if (evidence.get("basis") == "uniform_display_estimate"
+                and not any(cursor < edge < end for edge in measured_edges)):
             quality.estimated_ranges.append((cursor,end))
             if end-cursor<=quality.max_chars and quality.duration(cursor,end)<2*quality.display_floor:
                 quality.estimated_split_offsets.update(range(cursor+1,end))
@@ -1008,20 +1033,33 @@ def cues_from_quality(segments, boundaries, tokens=(), *, protected=(), record=N
                 # Any unnumbered prefix or suffix belongs to its own source.
                 pieces.append(index.slice(lo - left, hi - left))
         text = "".join(pieces)
-        unit_start = quality.units[start].start
-        unit_end = quality.units[end-1].end
+        unit_start, start_basis = getattr(quality, "acoustic_starts", {}).get(
+            start, (quality.units[start].start, None))
+        unit_end, end_basis = getattr(quality, "acoustic_ends", {}).get(
+            end, (quality.units[end-1].end, None))
         # Preserve the measured/estimated acoustic envelope. A display minimum
         # never moves a cue into a different source or across a turn.
         low, high = min(s.start for s in owners), max(s.end for s in owners)
+        if not (low <= unit_start < unit_end <= high):
+            if not low <= unit_start < high:
+                unit_start, start_basis = quality.units[start].start, None
+            if not low < unit_end <= high or unit_end <= unit_start:
+                unit_end, end_basis = quality.units[end-1].end, None
+        if unit_end <= unit_start:
+            unit_start, start_basis = quality.units[start].start, None
         cue_start = max(low, min(unit_start, high-.001))
         cue_end = max(cue_start+.001, min(high, unit_end))
         cues.append(SubtitleCue(0, cue_start, cue_end, text,
             speaker=owners[0].speaker,
             timing_locked=all(s.timing_locked for s in owners)))
-        cues[-1].start_timing_basis = boundary_timing_basis(owners,tokens,cue_start,"start",quality.index.content[start])
-        cues[-1].end_timing_basis = boundary_timing_basis(owners,tokens,cue_end,"end",quality.index.content[end-1])
+        cues[-1].start_timing_basis = start_basis or boundary_timing_basis(owners,tokens,cue_start,"start",quality.index.content[start])
+        cues[-1].end_timing_basis = end_basis or boundary_timing_basis(owners,tokens,cue_end,"end",quality.index.content[end-1])
         cues[-1].timing_basis = (f"quality={QUALITY_VERSION};domain=acoustic_before_display;"
             f"start={cues[-1].start_timing_basis};end={cues[-1].end_timing_basis}")
+        from .grouping_acoustics import cue_acoustic_word_spans
+        word_spans = cue_acoustic_word_spans(text, start, end, getattr(quality, "acoustic_words", {}))
+        if word_spans:
+            cues[-1].acoustic_word_spans = {"text": text, "pieces": word_spans}
         start = end
     validate_grouping_result(segments, cues)
     if record:

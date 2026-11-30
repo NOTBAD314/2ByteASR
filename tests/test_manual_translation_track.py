@@ -86,12 +86,32 @@ def point(timeline, ms):
     return QPoint(round(timeline._time_to_x(ms)), round(timeline._track_layout()[1].center().y()))
 
 
+def open_selected_inline_translation(page):
+    from shiboken6 import isValid
+    from twobyteasr.studio.studio_ui import SubtitleStudioPage
+
+    timeline = page.timeline
+    located = []
+    timeline.cue_start_requested.connect(located.append)
+    try:
+        QTest.mouseDClick(timeline, Qt.LeftButton, pos=point(timeline, 640750))
+    finally:
+        timeline.cue_start_requested.disconnect(located.append)
+    assert located == ["171"]
+    assert timeline.selected_lane == "translation" and timeline.selected_id == "171"
+    assert timeline._inline_editor is None
+    assert SubtitleStudioPage._edit_selected_translation(page)
+    editor = timeline._inline_editor
+    assert editor is not None and isValid(editor)
+    return editor
+
+
 def test_missing_position_double_click_paste_commit_undo_save_export(page, app, tmp_path):
     p, t = page.project, page.timeline
     original = copy.deepcopy(p.cues)
     st.apply_translation_result(p, pending(p, failure=True))
     before = st.status_counts(p)
-    QTest.mouseDClick(t, Qt.LeftButton, pos=point(t, 640750))
+    open_selected_inline_translation(page)
     assert t._inline_target == ("171", True)
     QApplication.clipboard().setText("但 DaVinci YRGB\n采用色彩管理")
     QTest.keySequence(t._inline_editor, "Ctrl+V")
@@ -233,11 +253,11 @@ def test_hit_ranges_overlap_zoom_scroll_and_blank_do_not_use_stale_selection(pag
 
 def test_cancel_and_empty_commit_do_not_create_records(page):
     t = page.timeline
-    QTest.mouseDClick(t, Qt.LeftButton, pos=point(t, 640750))
+    open_selected_inline_translation(page)
     t._inline_editor.setPlainText("cancel me")
     QTest.keyClick(t._inline_editor, Qt.Key_Escape)
     assert not st.records_of(page.project)
-    QTest.mouseDClick(t, Qt.LeftButton, pos=point(t, 640750))
+    open_selected_inline_translation(page)
     QTest.keyClick(t._inline_editor, Qt.Key_Return)
     assert not st.records_of(page.project)
     assert page.undo_stack.count() == 0
@@ -245,8 +265,7 @@ def test_cancel_and_empty_commit_do_not_create_records(page):
 
 def test_inline_ime_enter_newline_and_language_switch(page):
     t = page.timeline
-    QTest.mouseDClick(t, Qt.LeftButton, pos=point(t, 640750))
-    editor = t._inline_editor
+    editor = open_selected_inline_translation(page)
     QApplication.sendEvent(editor, QInputMethodEvent("中文", []))
     QTest.keyClick(editor, Qt.Key_Return)
     assert t._inline_editor is editor and not st.records_of(page.project)

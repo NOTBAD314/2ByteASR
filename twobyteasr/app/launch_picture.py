@@ -197,6 +197,7 @@ def show(app, *, arguments=()):
         while not shell.painted and time.perf_counter() < deadline:
             app.processEvents(QEventLoop.ProcessEventsFlag.ExcludeUserInputEvents)
         _start_motion(shell, meta)
+        _trace_handoff("created", shell, kind=kind, painted=bool(shell.painted))
         return shell
     except Exception:  # noqa: BLE001 - the app starts as it always did
         dismiss()
@@ -427,6 +428,7 @@ def dismiss(fade: bool = True) -> None:
     window, _WINDOW = _WINDOW, None
     if shell is None:
         return
+    _trace_handoff("dismiss", shell, window, fade=fade)
     if fade and _SHOWN_AT is not None and _LOAD_S is None:
         _LOAD_S = time.perf_counter() - _SHOWN_AT          # kept at the close for the next start's stages
     try:
@@ -528,19 +530,38 @@ def _land(shell, window) -> bool:
         at = shell.mapFromGlobal(window.mapToGlobal(QPoint(0, 0)))
         if not motion.land(picture, (float(at.x()), float(at.y())), targets):
             return False
+        _trace_handoff("landing_started", shell, window)
         _click_through(shell)                   # clicks reach the real window during the flight
         shell.setCursor(Qt.CursorShape.ArrowCursor)
         began = time.perf_counter()
         limit = (tokens.PAGE_IN.ms + LAND_GRACE_MS) / 1000
         timer = QTimer(shell)
         timer.setTimerType(Qt.TimerType.PreciseTimer)
+        stopped = None
 
         def check():
-            if not motion.landed() and time.perf_counter() - began < limit:
+            nonlocal stopped
+            if stopped is None:
+                if not motion.landed() and time.perf_counter() - began < limit:
+                    return
+                import threading
+                stopped = threading.Event()
+
+                def stop_drawing():
+                    try:
+                        motion.stop()
+                    finally:
+                        stopped.set()
+
+                # The visible handoff is done. Keep the hidden native
+                # handle alive until the helper finishes its last draw.
+                _trace_handoff('landing_finished' if motion.landed() else 'landing_cancelled', shell, window)
+                shell.hide()
+                threading.Thread(target=stop_drawing, name='launch-motion-retire', daemon=True).start()
+                return
+            if not stopped.is_set():
                 return
             timer.stop()
-            motion.stop()
-            shell.hide()
             shell.deleteLater()
             if shell in _FADING:
                 _FADING.remove(shell)
@@ -551,6 +572,26 @@ def _land(shell, window) -> bool:
         return True
     except Exception:  # noqa: BLE001 - fades as before
         return False
+
+
+def _trace_handoff(event, shell, window=None, **details):
+    from ..diagnostics.startup_trace import trace
+    trace("LAUNCH_PICTURE_LIFECYCLE", event=event, cover_id=id(shell),
+          main_id=id(window) if window is not None else None, **details)
+
+
+def cancel_handoff():
+    """Close launch-owned surfaces when the application exits mid-transition."""
+    dismiss(fade=False)
+    for shell in tuple(_FADING):
+        try:
+            _stop_motion(shell)
+            _trace_handoff("cancelled_on_shutdown", shell)
+            shell.hide()
+            shell.deleteLater()
+        except RuntimeError:
+            pass
+    _FADING.clear()
 
 
 def release_cover() -> None:
@@ -673,6 +714,7 @@ def _fade_out(shell) -> bool:
             progress = (time.perf_counter() - began) * 1000 / tokens.LAUNCH_HANDOFF.ms
             if progress >= 1.0:
                 timer.stop()
+                _trace_handoff("fade_finished", shell)
                 shell.hide()
                 shell.deleteLater()
                 if shell in _FADING:

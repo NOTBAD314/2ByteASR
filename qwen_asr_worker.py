@@ -84,7 +84,10 @@ def main() -> None:
     load_ms = (time.perf_counter() - load_started) * 1000.0
     _emit("loaded", elapsed_ms=round(load_ms, 3), weights_loader=weights_loader)
     generated = []
-    from twobyteasr.recognition.qwen_generation import generation_measure, retry_token_budget
+    from twobyteasr.recognition.qwen_generation import (
+        generation_incomplete, generation_measure, initial_token_budget, join_overlap, retry_token_budget,
+    )
+    cancel_file = Path(policy['cancel_file']) if policy.get('cancel_file') else None
     if policy.get('generation_evidence'):
         original_generate = model.model.generate
         def measured_generate(*a, **kw):
@@ -97,11 +100,24 @@ def main() -> None:
                     limit=int(kw.get('max_new_tokens', model.max_new_tokens)), input_tokens=prefix))
             return value
         model.model.generate = measured_generate
+
+    def decode(audio, jobs, budget):
+        if cancel_file is not None and cancel_file.exists():
+            raise RuntimeError('Qwen recognition cancelled; partial checkpoint retained')
+        generated.clear()
+        model.max_new_tokens = budget
+        values = model.transcribe(audio=audio,
+            context=[str(job.get('context') or '') for job in jobs],
+            language=[job.get('language', language) for job in jobs], return_time_stamps=False)
+        if len(values) != len(jobs) or (policy.get('generation_evidence') and len(generated) != len(jobs)):
+            raise RuntimeError('Qwen generation evidence/window mapping mismatch')
+        return values, generated[:]
+
     try:
         results = []
         inference_started = time.perf_counter()
         for offset in range(0, len(jobs), batch_size):
-            if policy.get('cancel_file') and Path(policy['cancel_file']).exists():
+            if cancel_file is not None and cancel_file.exists():
                 raise RuntimeError('Qwen recognition cancelled; partial checkpoint retained')
             batch = jobs[offset:offset + batch_size]
             audio = []
@@ -112,39 +128,39 @@ def main() -> None:
                 if pcm.size != int(job["samples"]) or hashlib.sha256(pcm.tobytes()).hexdigest() != job["pcm_sha256"]:
                     raise RuntimeError("Qwen PCM fingerprint mismatch")
                 audio.append((pcm, sample_rate))
-            generation_start = len(generated)
-            values = model.transcribe(audio=audio,
-                context=[str(job.get("context") or "") for job in batch],
-                language=[job.get('language', language) for job in batch], return_time_stamps=False)
-            if len(values) != len(batch):
-                raise RuntimeError("Qwen returned a partial batch")
-            measures = generated[generation_start:]
-            if policy.get('generation_evidence') and len(measures) != len(batch):
-                raise RuntimeError('Qwen generation evidence/window mapping mismatch')
+            budget = max(initial_token_budget(job['samples'] / sample_rate, job.get('language', language),
+                                              max_new_tokens) for job in batch)
+            values, measures = decode(audio, batch, budget)
             for row_index, (job, value) in enumerate(zip(batch, values)):
                 measure = measures[row_index] if measures else None
-                if measure and measure['token_limit_reached']:
-                    previous = dict(measure, text=str(getattr(value,'text','') or ''))
+                recovered_text = None
+                if generation_incomplete(measure):
+                    previous = dict(measure)
                     budget = retry_token_budget(job['end']-job['start'], measure['max_new_tokens'])
-                    if budget > measure['max_new_tokens']:
-                        if policy.get('cancel_file') and Path(policy['cancel_file']).exists():
-                            raise RuntimeError('Qwen recognition cancelled before local retry')
-                        # Re-run this exact PCM once, no context change, no
-                        # concatenation of a truncated prefix with its retry.
-                        before = len(generated)
-                        model.max_new_tokens = budget
-                        try:
-                            value = model.transcribe(audio=[audio[row_index]],
-                                context=[str(job.get('context') or '')],
-                                language=[job.get('language',language)], return_time_stamps=False)[0]
-                        finally:
-                            model.max_new_tokens = max_new_tokens
-                        if len(generated) != before+1:
-                            raise RuntimeError('Qwen retry generation/window mapping mismatch')
-                        measure = dict(generated[-1], retry_count=1, initial=previous)
-                    else:
-                        measure = dict(measure, retry_count=0)
-                text = str(getattr(value, "text", "") or "").strip()
+                    if measure['token_limit_reached'] and not measure['repetition_loop'] and budget > measure['max_new_tokens']:
+                        retried, retry_measures = decode([audio[row_index]], [job], budget)
+                        value, measure = retried[0], dict(retry_measures[0], retry_count=1, initial=previous)
+                    pcm = audio[row_index][0]
+                    if generation_incomplete(measure) and pcm.size >= 8 * sample_rate:
+                        midpoint, pad = pcm.size // 2, sample_rate
+                        windows = [pcm[:midpoint + pad], pcm[midpoint - pad:]]
+                        part_budget = min(1024, max(initial_token_budget(window.size / sample_rate,
+                            job.get('language', language), max_new_tokens) for window in windows) + 64)
+                        # Decode sequentially so padded retries cannot double the
+                        # normal batch's memory requirement.
+                        halves = [decode([(window, sample_rate)], [job], part_budget) for window in windows]
+                        parts = [evidence[0] for _, evidence in halves]
+                        part_lang = [getattr(result[0], 'language', '') for result, _ in halves]
+                        if not any(generation_incomplete(part) for part in parts) and part_lang[0] == part_lang[1]:
+                            recovered_text = join_overlap(*(str(getattr(result[0], 'text', '') or '')
+                                for result, _ in halves), part_lang[0] or job.get('language', language))
+                        measure = dict(measure, split_recovery=dict(parts=parts,
+                            overlap_samples=2 * pad, outcome='joined' if recovered_text else 'unresolved'))
+                        if recovered_text:
+                            measure.update(token_limit_reached=False, repetition_loop=False,
+                                eos_observed=True, stop_reason='joined_complete_windows',
+                                output_tokens=sum(part['output_tokens'] for part in parts))
+                text = recovered_text or str(getattr(value, "text", "") or "").strip()
                 try:
                     confidence = float(getattr(value, "confidence", 0.0)) if text else 0.0
                 except (TypeError, ValueError):

@@ -177,7 +177,7 @@ def run_manifest(args,out):
         for key in ('source','exe','capture','presentmon'):
             value=getattr(args,key)
             if value:command.extend(['--'+key,str(value.resolve())])
-        for key in ('elevate_presentmon','maximized','follow','audible','wait_foreground'):
+        for key in ('elevate_presentmon','maximized','follow','audible','wait_foreground','cut_validation'):
             if case.get(key,getattr(args,key)):command.append('--'+key.replace('_','-'))
         if case.get('barcode_y',args.barcode_y)>=0:command.extend(['--barcode-y',str(case.get('barcode_y',args.barcode_y))])
         for region in case.get('regions',[]):command.extend(['--region',str(region)])
@@ -210,6 +210,7 @@ def main():
     p.add_argument('--frame-code-period',type=int,default=4096,help='Source-frame-code repeat period; use 1800 only for an explicitly 30s-looped 60fps fixture')
     p.add_argument('--diagnostics',choices=['off','normal','detailed'],default='normal')
     p.add_argument('--follow',action='store_true');p.add_argument('--audible',action='store_true')
+    p.add_argument('--cut-validation',action='store_true',help='Capture primary project PCM and prepare an eligible cut preview before timing')
     p.add_argument('--compare',type=Path,help='Previous summary.json, all repeats retained')
     a=p.parse_args();out=a.output.resolve()
     from twobyteasr.diagnostics.playback_diagnostic import output_root
@@ -271,6 +272,7 @@ def main():
           'presentmon':str(a.presentmon.resolve()) if a.presentmon else '',
           'elevate_presentmon':a.elevate_presentmon,'maximized':a.maximized,'phase':a.phase,'desktop':a.desktop,'interface_zoom_percent':a.zoom,
           'wait_foreground':a.wait_foreground}
+    spec['cut_validation']=a.cut_validation
     spec['regions']=a.region
     spec['capture_capabilities']=capabilities
     spec['capture_sha256']=hashlib.sha256(a.capture.read_bytes()).hexdigest() if a.capture else None

@@ -143,13 +143,15 @@ class RoundedWindow(QObject):
     frameless and rounded. ``title_areas`` move it; call before it is shown."""
 
     def __init__(self, window: QWidget, content: QWidget, title_areas=(), buttons: WindowButtons | None = None,
-                 *, radius: int = RADIUS, shadow: int = SHADOW, maximizable: bool = True):
+                 *, radius: int = RADIUS, shadow: int = SHADOW, maximizable: bool = True,
+                 bounded_title_drag=False):
         super().__init__(window)
         self.window = window
         self.content = content
         self.radius = radius
         self.shadow = shadow
         self.maximizable = maximizable
+        self.bounded_title_drag = bounded_title_drag
         self.buttons = buttons
         self.title_areas = list(title_areas)
         self.maximized = False
@@ -174,9 +176,13 @@ class RoundedWindow(QObject):
             "top_right": _Grip(window, edges.TopEdge | edges.RightEdge, cursors.SizeBDiagCursor),
             "bottom_left": _Grip(window, edges.BottomEdge | edges.LeftEdge, cursors.SizeBDiagCursor),
         }
+        self._placed_rect = None
         window.installEventFilter(self)
         for area in self.title_areas:
             area.installEventFilter(self)
+        if bounded_title_drag:
+            from .window_constraints import install_window_bounds
+            install_window_bounds(window, resizable=False).within_parent = False
         self._sync()
 
     # --------------------------------------------------------------- state
@@ -218,6 +224,15 @@ class RoundedWindow(QObject):
 
     def _place(self):
         rect = self.content_rect()
+        overlays = (self.mask, *self.grips.values())
+        if rect == self._placed_rect:
+            # QWidget.children() reflects the stacking order. A layout
+            # request alone need not invalidate every overlay on this window.
+            stacked = tuple(child for child in self.window.children()
+                            if isinstance(child, QWidget) and not child.isWindow())
+            if stacked[-len(overlays):] == overlays:
+                return
+        self._placed_rect = rect
         self.mask.setGeometry(rect)
         self.mask.raise_()
         g = GRIP
@@ -256,12 +271,26 @@ class RoundedWindow(QObject):
             return False
         if kind == QEvent.Type.MouseButtonDblClick and event.button() == Qt.MouseButton.LeftButton:
             if self.maximizable:
+                if self.bounded_title_drag:
+                    from .window_constraints import cancel_title_drag
+                    cancel_title_drag(self.window, 'maximize-double-click')
                 self.toggle_maximized()
             return True
         if kind == QEvent.Type.MouseButtonPress and event.button() == Qt.MouseButton.LeftButton:
+            if self.bounded_title_drag and not self.maximized:
+                from .window_constraints import begin_title_drag
+                position = event.globalPosition().toPoint()
+                begin_title_drag(self.window, position, position.y() - self.window.frameGeometry().top(),
+                                 source=watched)
+                return True
             handle = self.window.windowHandle()
             if handle is not None and not self.maximized:
                 handle.startSystemMove()
+                return True
+        if self.bounded_title_drag and kind == QEvent.Type.MouseMove and event.buttons() & Qt.MouseButton.LeftButton:
+            drag = getattr(self.window, '_title_drag', None)
+            if drag is not None:
+                drag.advance(event.globalPosition().toPoint())
                 return True
         return False
 

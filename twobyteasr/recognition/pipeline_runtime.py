@@ -134,6 +134,32 @@ def normalize_delivered_cue_text(cues, legacy=None):
     return changed
 
 
+def _guard_display_onset_order(cues, prior_starts, legacy):
+    """Reject a VAD onset change if it moves a cue before its same-speaker neighbour."""
+    lanes = {}
+    for cue in cues:
+        lanes.setdefault(cue.speaker, []).append(cue)
+    restored = set()
+    for lane in lanes.values():
+        while True:
+            inverted = [(left, right) for left, right in zip(lane, lane[1:]) if right.start < left.start]
+            if not inverted:
+                break
+            changed = False
+            for pair in inverted:
+                for cue in pair:
+                    previous = prior_starts[id(cue)]
+                    if previous != cue.start:
+                        cue.start = previous
+                        restored.add(cue.cue_id)
+                        changed = True
+            if not changed:
+                break
+    if restored:
+        legacy.record_run_event("display_onset_order_restored", source_order_kept=True,
+                                cue_count=len(restored), cue_ids=sorted(restored)[:80])
+
+
 def finalize_cues(    cues,
     segments,
     firered_tokens,
@@ -244,11 +270,14 @@ def finalize_cues(    cues,
             firered_tokens,
         )
     finalized = legacy.normalize_cue_times(finalized, timeline_fps)
+    prior_starts = {id(cue): cue.start for cue in finalized} if quality_managed else None
     finalized = legacy.snap_cue_starts_to_vad_onsets(
         finalized,
         speech_regions,
         timeline_fps,
     )
+    if prior_starts is not None:
+        _guard_display_onset_order(finalized, prior_starts, legacy)
     boundary_phase('normalized_and_vad_onsets', finalized)
     finalized = legacy.extend_cue_tails_by_speaker(
         finalized,
@@ -272,11 +301,12 @@ def finalize_cues(    cues,
     boundary_phase('validated_and_content_recovered', finalized)
     overlap_audit = protect_runtime_display_tails(finalized, segments)
     legacy.record_run_event('display_overlap_protection', policy_version=4, pairs=overlap_audit)
-    # Recovered cues and protected tails carry raw times: back on the frame
-    # grid, and short gaps closed with the same rule as above (2026-10-18).
-    legacy.relock_display_timing(finalized, audio_seconds, timeline_fps, stage='final_display')
+    # Recovered cues and protected tails can carry raw times. Quantize them
+    # here and close display gaps at delivery, after subsequent refinements.
+    legacy.relock_display_timing(finalized, audio_seconds, timeline_fps, stage='final_display', bridge=False)
     if segments:
-        finalized.sort(key=lambda c:(c.start,c.end,c.speaker))
+        finalized.sort(key=(lambda c: (c.start, c.cue_id)) if quality_managed
+                       else (lambda c: (c.start, c.end, c.speaker)))
         for index,cue in enumerate(finalized,1):cue.cue_id=index
     boundary_phase('final_half_open_display', finalized)
     overlaps = final_display_overlaps(finalized)
@@ -321,7 +351,7 @@ def finalize_english_cues(cues, segments, speech_regions, audio_seconds, timelin
         from ..subtitle_rules.english_text import RULES, display_length
     fps = float(timeline_fps or 30)
     frame = 1.0 / fps
-    finalized = [cue for cue in sorted(cues, key=lambda c: (c.start, c.end, c.speaker)) if str(cue.text or "").strip()]
+    finalized = [cue for cue in sorted(cues, key=lambda c: (c.start, c.cue_id)) if str(cue.text or "").strip()]
     if not finalized:
         raise RuntimeError("断句后没有可用字幕。")
     retained={}
@@ -344,7 +374,9 @@ def finalize_english_cues(cues, segments, speech_regions, audio_seconds, timelin
             end = min(end, float(audio_seconds))
         cue.start = ceil(start * fps-1e-7) / fps
         cue.end = max(ceil(end * fps-1e-7) / fps, cue.start + frame)
+    prior_starts = {id(cue): cue.start for cue in finalized}
     finalized = legacy.snap_cue_starts_to_vad_onsets(finalized, speech_regions, timeline_fps)
+    _guard_display_onset_order(finalized, prior_starts, legacy)
     finalized = legacy.extend_cue_tails_by_speaker(finalized, audio_seconds, timeline_fps)
     for cue in finalized:
         if cue.end - cue.start > RULES.max_seconds and (cue.cue_id,cue.speaker,cue.text) not in retained:
@@ -354,7 +386,7 @@ def finalize_english_cues(cues, segments, speech_regions, audio_seconds, timelin
     overlap_audit = protect_runtime_display_tails(finalized, segments)
     legacy.record_run_event('display_overlap_protection', policy_version=4, pairs=overlap_audit)
     # One endpoint mapping across every language. Acoustic pauses remain.
-    legacy.relock_display_timing(finalized, audio_seconds, timeline_fps, stage='word_final_display')
+    legacy.relock_display_timing(finalized, audio_seconds, timeline_fps, stage='word_final_display', bridge=False)
     for cue in finalized:
         key=(cue.cue_id,cue.speaker,cue.text)
         if key in retained:
@@ -364,7 +396,7 @@ def finalize_english_cues(cues, segments, speech_regions, audio_seconds, timelin
     if retained:
         legacy.record_run_event('indivisible_language_duration_retained',language=profile.code,count=len(retained),
             reason='source_word_or_conservative_utterance_exceeds_duration; original_interval_retained')
-    finalized.sort(key=lambda c: (c.start, c.end, c.speaker))
+    finalized.sort(key=lambda c: (c.start, c.cue_id))
     for index, cue in enumerate(finalized, 1):
         cue.cue_id = index
     lengths = sorted(display_length(cue.text) for cue in finalized)
@@ -409,8 +441,15 @@ def complete_media_run(
 ):
     """Write outputs transactionally, finish the report, and return public paths."""
     runtime_context = runtime_context or get_runtime_context()
+    # Coverage uses acoustic evidence and must see the pre-handoff intervals.
     from .speech_coverage import finalize as finalize_coverage
     finalize_coverage(runtime_context, cues, legacy)
+    from ..subtitle_rules.timing import finish_display_handoffs
+    snapshot = runtime_context.recognition_snapshot or {}
+    clips = snapshot.get("sequence", {}).get("segments", ())
+    range_start = (snapshot.get("range_ms") or (0,))[0]
+    cuts = {right["timeline_in_ms"] - range_start for left, right in zip(clips, clips[1:])
+            if left["source_path"] != right["source_path"] or left["source_out_ms"] != right["source_in_ms"]}
     from .delivery_checkpoint import save as save_delivery_checkpoint
     delivery_arguments = dict(cues=cues, segments=segments, file_index=file_index, file_total=file_total,
         audio_seconds=audio_seconds, txt_path=txt_path, srt_path=srt_path, stage_index=stage_index,
@@ -430,6 +469,9 @@ def complete_media_run(
     if background_lyrics is None:
         from .background_lyrics import mark_background_lyrics
         background_lyrics = mark_background_lyrics(cues, runtime_context, legacy) or {}
+    lyrics = {(row["start_ms"], row["end_ms"], row["text"]) for row in background_lyrics.get("lines", ())}
+    display_cues = [cue for cue in cues if (round(cue.start*1000), round(cue.end*1000), cue.text) not in lyrics]
+    finish_display_handoffs(display_cues, stage="delivery", protected_boundaries=cuts)
     delivery_arguments["background_lyrics"] = background_lyrics
     # Cached timing, optional aligners and delivered-script conversion can all
     # run after the initial finalizer. Refresh against the exact saved cues.

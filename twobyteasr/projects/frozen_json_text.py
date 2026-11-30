@@ -21,7 +21,7 @@ from time import perf_counter_ns
 from ..diagnostics.save_trace import current as current_save_trace
 from typing import Any, Iterable
 
-from .studio_revisions import FrozenBlob, FrozenMap, PersistenceRevision, freeze_json, thaw_json
+from .studio_revisions import FrozenBlob, FrozenMap, FrozenReceiptRows, PersistenceRevision, freeze_json, thaw_json
 
 # studio_state keys a content fingerprint ignores (studio_project).
 FINGERPRINT_IGNORED_STATE = frozenset({"last_opened", "review_risks", "review_confirmations", "cue_statuses"})
@@ -164,7 +164,7 @@ class FrozenTextCache:
 
     def frozen(self, value) -> str:
         """``encoder(thaw_json(value))``."""
-        if isinstance(value, (FrozenMap, FrozenBlob)) or (isinstance(value, tuple) and value):
+        if isinstance(value, (FrozenMap, FrozenBlob, FrozenReceiptRows)) or (isinstance(value, tuple) and value):
             return self._lookup(value, lambda: self._encoder(thaw_json(value)))
         return self._encoder(thaw_json(value))
 

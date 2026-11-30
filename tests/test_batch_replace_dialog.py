@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+from time import monotonic
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -54,6 +55,13 @@ def _show(app, dialog):
     app.processEvents()
 
 
+def _await(predicate):
+    deadline = monotonic() + 5
+    while not predicate() and monotonic() < deadline:
+        QTest.qWait(10)
+    assert predicate()
+
+
 def test_dialog_is_find_replace_only(app, page):
     dialog = FindReplaceDialog(page, page)
     try:
@@ -86,6 +94,7 @@ def test_down_moves_to_replace_up_returns_and_enter_applies(app, page):
         # Enter straight after typing: the live preview has not run yet.
         assert dialog._search_timer.isActive()
         QTest.keyClick(dialog.replace_edit, Qt.Key.Key_Return)
+        _await(lambda: page.session.undo_stack.count() == 1)
         assert _texts(page) == ["她这波打得好", "我觉得她应该先撤，她血不多了", "对面打野在上路", "她的大招还有十秒"]
         assert page.session.undo_stack.count() == 1
         assert "4" in dialog.status_label.text() and "Ctrl+Z" in dialog.status_label.text()
@@ -105,6 +114,7 @@ def test_enter_applies_only_checked_rows_and_rows_show_both_versions(app, page):
         dialog.replace_edit.setText("她")
         dialog._search_timer.stop()
         dialog._do_preview()
+        _await(lambda: not dialog._search_pending)
         # 2026-10-30 (draft C): one card per cue; two matches in one sentence share it.
         assert dialog.preview.count() == 3
         assert len(dialog._checked_hits()) == 4 and dialog.all_button.text() == "替换 4 处"
@@ -115,6 +125,7 @@ def test_enter_applies_only_checked_rows_and_rows_show_both_versions(app, page):
         dialog.preview.item(1).setCheckState(Qt.CheckState.Unchecked)
         assert dialog.all_button.text() == "替换 2 处"
         QTest.keyClick(dialog.find_edit, Qt.Key.Key_Enter)
+        _await(lambda: page.session.undo_stack.count() == 1 and not dialog._search_pending)
         assert _texts(page) == ["她这波打得好", "我觉得尼奈应该先撤，尼奈血不多了", "对面打野在上路", "她的大招还有十秒"]
         assert page.session.undo_stack.count() == 1
         # The unchecked cue is still offered afterwards, still unticked,
@@ -139,10 +150,24 @@ def test_swap_and_select_none(app, page):
         dialog.swap_button.click()
         dialog._search_timer.stop()
         dialog._do_preview()
+        _await(lambda: not dialog._search_pending)
         dialog.select_none_button.click()
         assert not dialog._checked_hits() and not dialog.all_button.isEnabled()
         dialog.select_all_button.click()
         assert len(dialog._checked_hits()) == 4 and dialog.all_button.isEnabled()
+    finally:
+        dialog.close()
+
+
+def test_closing_find_cancels_pending_search_slices(app, page):
+    dialog = FindReplaceDialog(page, page)
+    try:
+        _show(app, dialog)
+        dialog.find_edit.setText("尼奈")
+        dialog._do_preview()
+        assert dialog._search_pending and dialog._slice_timer.isActive()
+        QTest.keyClick(dialog.find_edit, Qt.Key.Key_Escape)
+        assert not dialog._search_pending and not dialog._slice_timer.isActive()
     finally:
         dialog.close()
 
@@ -157,21 +182,23 @@ def test_soft_card_frame_title_and_short_empty_window(app, page):
         assert dialog.chrome.maximizable is False
         QTest.mouseDClick(dialog.title_bar, Qt.MouseButton.LeftButton)
         assert not dialog.chrome.maximized
-        assert dialog.target_summary.text() == "原文 · 4 条文本"
+        assert not dialog.text_targets._count_ready
         assert dialog.preview.isHidden() and not dialog._empty_row.isHidden()
         assert not dialog.count_badge.label.isVisible()
         empty_height = dialog.height()
         assert dialog.maximumHeight() == empty_height   # nothing to list: the window does not stretch
         dialog.find_edit.setText("尼奈")
-        QTest.qWait(400)
+        _await(lambda: dialog.text_targets._count_ready and not dialog._search_pending)
+        assert dialog.target_summary.text() == "原文 · 4 条文本"
         assert not dialog.preview.isHidden() and dialog._empty_row.isHidden()
         assert dialog.count_badge.label.isVisible() and dialog.count_badge.label.text() == "4"
+        _await(lambda: dialog.maximumHeight() > empty_height)
         assert dialog.height() > empty_height and dialog.maximumHeight() > empty_height
         # Three rows: the list is as tall as they are, not a blank stretch.
         need = sum(dialog.preview.sizeHintForRow(i) + 2 * dialog.preview.spacing() for i in range(3))
         assert dialog.preview.viewport().height() <= need + dialog.preview.sizeHintForRow(0)
         dialog.find_edit.setText("")
-        QTest.qWait(400)
+        _await(lambda: dialog.height() == empty_height and dialog.preview.isHidden())
         assert dialog.height() == empty_height and dialog.preview.isHidden()
         dialog.close_button.click()
         assert not dialog.isVisible()
@@ -184,11 +211,13 @@ def test_bad_regex_is_said_and_counted_as_unsearchable(app, page):
     try:
         dialog.regex_box.setChecked(True)
         dialog.find_edit.setText("尼奈(")
+        _await(lambda: dialog.find_edit.property("regexError") is True)
         assert dialog.count_badge.label.text() == "!"
         assert dialog.find_edit.property("regexError") is True
         assert "正则表达式写法有误" in dialog.status_label.text() and dialog.status_label.property("error") is True
         assert not dialog.next_button.isEnabled()
         dialog.regex_box.setChecked(False)
+        _await(lambda: dialog.find_edit.property("regexError") is False and dialog.count_badge.label.text() == "0")
         assert dialog.count_badge.label.text() == "0" and dialog.find_edit.property("regexError") is False
         assert dialog.status_label.property("error") is False
     finally:
@@ -221,6 +250,8 @@ def test_regex_replacement_is_not_learned(app, page, monkeypatch):
         dialog.regex_box.setChecked(True)
         dialog._search_timer.stop()
         dialog._do_preview()
+        _await(lambda: not dialog._search_pending)
+        assert dialog._checked_hits()
         assert dialog._apply_extras(dialog._checked_hits()) == {"title": "尼."}
         dialog.regex_box.setChecked(False)
         dialog.find_edit.setText("尼奈")
@@ -240,6 +271,7 @@ def test_regex_replaces_trailing_spaces_now_that_text_tidy_is_gone(app, page):
         dialog.find_edit.setText(r"\s+$")
         dialog.replace_edit.setText("")
         QTest.keyClick(dialog.find_edit, Qt.Key.Key_Return)
+        _await(lambda: page.session.undo_stack.count() == 1)
         assert _texts(page)[2:4] == ["对面打野在上路", "尼奈的大招还有十秒"]
         assert page.session.undo_stack.count() == 1
     finally:

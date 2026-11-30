@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import os
 from pathlib import Path
-import threading
 import time
 
-from PySide6.QtCore import QEvent, QObject, QRect, QRectF, QSettings, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtCore import QEvent, QRect, QRectF, QSettings, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import QAction, QColor, QDesktopServices, QFont, QIcon, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColorDialog,
     QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
@@ -15,30 +15,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QColo
     QToolBar, QToolButton, QMenu, QGridLayout, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget, QSizePolicy, QFrame)
 
 from .cover_canvas import CoverSession, CoverView
-from .cover_document import CoverDocument, valid_size
-from .cover_render import export_image, image_filter, load_image_file, read_image_bytes, text_font
+from .cover_document import CoverDocument, now, valid_size
+from .cover_export_path import suggested_export_path
+from .cover_jobs import CoverJob
+from .cover_render import CoverRenderer, export_image, image_filter, load_image_file, read_image_bytes, text_font
 
-from ..i18n import bind_text
-
-from ..i18n import tr
-
-
-class CoverJob(QObject):
-    finished = Signal(object)
-    failed = Signal(str)
-
-    def start(self, function):
-        def run():
-            from shiboken6 import isValid
-            try:
-                value = function()
-            except Exception as exc:
-                if isValid(self):
-                    self.failed.emit(str(exc))
-            else:
-                if isValid(self):
-                    self.finished.emit(value)
-        threading.Thread(target=run, name='cover-file-io', daemon=True).start()
+from ..i18n import bind_text, current_language, tr
 
 
 class CoverLayerDelegate(QStyledItemDelegate):
@@ -122,6 +104,8 @@ class CoverPropertyStack(QStackedWidget):
         return self.currentWidget().minimumSizeHint() if self.currentWidget() else super().minimumSizeHint()
 
     def setCurrentIndex(self,index):
+        if index == self.currentIndex():
+            return
         super().setCurrentIndex(index)
         self.updateGeometry()
 
@@ -129,9 +113,13 @@ class CoverPropertyStack(QStackedWidget):
 class CoverEditor(QDialog):
     """A separate top-level modal prevents Studio shortcuts and edits leaking in."""
 
-    def __init__(self, document=None, parent=None):
+    SURFACE_MOTION = True
+    LIVE_OPEN = True
+    closed = Signal()
+
+    def __init__(self, document=None, parent=None, *, prepare_in_slices=False):
         super().__init__(parent, Qt.Window)
-        self.setWindowModality(Qt.ApplicationModal)
+        self.setWindowModality(Qt.WindowModal)
         self.setAttribute(Qt.WA_DeleteOnClose)
         self.setObjectName('coverEditor')
         self.resize(1280, 820)
@@ -139,26 +127,66 @@ class CoverEditor(QDialog):
         self.settings = QSettings('2ByteASR', '2ByteASR')
         self.session = CoverSession(document, self)
         self.frame_document = document.snapshot() if document is not None and document.source.get('captured_at') else None
-        self.session.saved_signature = ''
+        if document is not None and document.layers:
+            self.session.saved_signature = ''
         self.busy = False
+        self.project_export_name = None
+        self._export_picker = None
+        self._save_picker = None
+        self._save_options = None
+        self._export_job = None
+        self._layer_rows = ()
+        self._layer_icons = {}
+        self._font_weight_inputs = None
         self._refreshing = False
         self._close_after_save = False
         self._after_save = None
+        self._closing_with_motion = False
+        self.finished.connect(self._finish_window_close)
         self.last_export = ''
         self.metrics = []
         self.jobs = set()
+        self._preparation = self._prepare_interface()
+        if not prepare_in_slices:
+            self.finish_preparation()
+
+    def finish_preparation(self):
+        from ..design.gui_slices import finish
+
+        if self._preparation is not None:
+            finish(self._preparation)
+            self._preparation = None
+
+    def advance_preparation(self):
+        if self._preparation is not None:
+            try:
+                next(self._preparation)
+                return False
+            except StopIteration:
+                self._preparation = None
+        return True
+
+    def _prepare_interface(self):
         from .cover_local_library import LocalCoverLibrary
         self.library = LocalCoverLibrary()
-        self._build()
-        self.refresh_theme_palette()
+        yield
+        # New children inherit the sheet as they are built. Installing it
+        # afterward repolishes the entire editor during first preparation.
+        self.restyle()
+        yield from self._build()
+        yield
+        self._apply_preview_palette()
         self._autosave = QTimer(self)
         self._autosave.setSingleShot(True)
         self._autosave.setInterval(2500)
         self._autosave.timeout.connect(self.save_local_draft)
         self.session.changed.connect(self._autosave.start)
         self.session.changed.connect(self.refresh)
-        self.session.undo.indexChanged.connect(self.refresh)
+        self.session.undo.indexChanged.connect(self._refresh_undo_controls)
         self.view.selection_changed.connect(self.refresh)
+        self.view.preview_ready.connect(self.refresh)
+        self.view.preview_failed.connect(
+            lambda reason: bind_text(self.status, '文字预览更新失败：{reason}', reason=reason))
         self.view.edit_text.connect(self.edit_text)
         self.view.files_dropped.connect(self.add_images)
         self.refresh()
@@ -177,7 +205,6 @@ class CoverEditor(QDialog):
         from ..app.candy_chrome import CandyChrome
         from .cover_widgets import FeedPreview, ZoomPill, icon_button, text_button
         self.chrome = CandyChrome(self, '未命名封面 · 2ByteASR 封面', 'fa5s.image')
-        self.restyle()
         layout = self.chrome.layout
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -199,6 +226,7 @@ class CoverEditor(QDialog):
         action('save', '保存 PSD', self.save_dialog, QKeySequence.Save)
         action('save_as', '另存为', lambda: self.save_dialog(save_as=True), QKeySequence.SaveAs)
         action('export', '导出图片', self.export_dialog, 'Ctrl+E')
+        action('export_jpeg', '导出 JPEG…', self.export_jpeg_dialog)
         action('templates', '选择模板', self.choose_template)
         action('save_template', '保存为模板', self.save_template_dialog)
         draft = self.library.draft()
@@ -238,7 +266,7 @@ class CoverEditor(QDialog):
                     menu.addAction(self.cover_actions[key])
             button.setMenu(menu)
             return button
-        self.file_button = menu_button('文件', 'fa5s.file', ('new', 'open', 'save_as'))
+        self.file_button = menu_button('文件', 'fa5s.file', ('new', 'open', 'save_as', 'export_jpeg'))
         self.template_button = menu_button('模板', 'fa5s.th-large', ('templates', 'save_template', 'restore'))
         self.toolbar.addWidget(group(self.file_button, self.template_button))
         self.undo_button = icon_button('fa5s.undo', '撤销 Ctrl+Z', size=30, icon_size=14)
@@ -260,6 +288,7 @@ class CoverEditor(QDialog):
         self.export_button = text_button('导出图片', icon='fa5s.download', kind='primary')
         self.export_button.clicked.connect(self.cover_actions['export'].trigger)
         self.toolbar.addWidget(self.export_button)
+        yield
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -296,7 +325,7 @@ class CoverEditor(QDialog):
         canvas_host.setObjectName('coverMat')
         stack = QGridLayout(canvas_host)
         stack.setContentsMargins(0, 0, 0, 0)
-        self.view = CoverView(self.session)
+        self.view = CoverView(self.session, preview_job_type=CoverJob)
         self.view.fit_padding = (30, 26, 30, 168)
         # Room to centre the canvas in the free area above the floating bar; no scroll bars
         # (pan with Space + drag or the middle button, zoom with the wheel or the pill).
@@ -326,13 +355,15 @@ class CoverEditor(QDialog):
         self.feed_preview = FeedPreview(self.session)
         floating(self.feed_preview, Qt.AlignRight | Qt.AlignBottom)
         self.splitter.addWidget(canvas_host)
+        yield
 
         sidebar = self.sidebar = QWidget()
         sidebar.setMinimumWidth(300)
+        self.splitter.addWidget(sidebar)
         side = QVBoxLayout(sidebar)
         side.setContentsMargins(10, 0, 14, 10)
         side.setSpacing(10)
-        layers_card = QFrame()
+        layers_card = QFrame(sidebar)
         layers_card.setObjectName('coverCard')
         layers_box = QVBoxLayout(layers_card)
         layers_box.setContentsMargins(10, 10, 10, 10)
@@ -375,8 +406,9 @@ class CoverEditor(QDialog):
             layer_buttons.addWidget(button)
         layers_box.addLayout(layer_buttons)
         side.addWidget(layers_card)
+        yield
 
-        properties_card = QFrame()
+        properties_card = QFrame(sidebar)
         properties_card.setObjectName('coverCard')
         properties_box = QVBoxLayout(properties_card)
         properties_box.setContentsMargins(12, 10, 4, 6)
@@ -384,7 +416,7 @@ class CoverEditor(QDialog):
         self.property_title = QLabel('画布')
         self.property_title.setObjectName('coverSectionTitle')
         properties_box.addWidget(self.property_title)
-        self.scroll = QScrollArea()
+        self.scroll = QScrollArea(properties_card)
         self.scroll.setWidgetResizable(True)
         self.scroll.setFrameShape(QScrollArea.NoFrame)
         self.scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -393,12 +425,13 @@ class CoverEditor(QDialog):
         properties = QVBoxLayout(property_host)
         properties.setContentsMargins(0, 4, 6, 6)
         properties.setSpacing(6)
-        self._build_properties(properties)
-        properties.addStretch()
+        # Attach an empty container so Qt does not repolish the finished tree.
         self.scroll.setWidget(property_host)
         properties_box.addWidget(self.scroll, 1)
         side.addWidget(properties_card, 1)
-        self.splitter.addWidget(sidebar)
+        yield from self._build_properties(properties)
+        properties.addStretch()
+        yield
         self.splitter.setStretchFactor(0, 1)
         self.splitter.setStretchFactor(1, 0)
         self.splitter.setSizes([930, 320])
@@ -471,8 +504,10 @@ class CoverEditor(QDialog):
         properties.addWidget(self.common)
         self.pages = CoverPropertyStack()
         properties.addWidget(self.pages)
+        yield
 
         self.canvas_page = QWidget()
+        self.pages.addWidget(self.canvas_page)
         canvas = QVBoxLayout(self.canvas_page)
         canvas.setContentsMargins(0, 0, 0, 0)
         canvas.setSpacing(8)
@@ -520,9 +555,10 @@ class CoverEditor(QDialog):
         self.source_label.setWordWrap(True)
         canvas.addWidget(self.source_label)
         canvas.addStretch(1)
-        self.pages.addWidget(self.canvas_page)
+        yield
 
         self.image_page = QWidget()
+        self.pages.addWidget(self.image_page)
         image_layout = QVBoxLayout(self.image_page)
         image_layout.setAlignment(Qt.AlignTop)
         image_layout.setSpacing(8)
@@ -541,9 +577,9 @@ class CoverEditor(QDialog):
         center_layer.clicked.connect(lambda: self.fit_selected('center'))
         image_tools.addWidget(center_layer)
         image_layout.addLayout(image_tools)
-        self.pages.addWidget(self.image_page)
 
         self.text_page = QWidget()
+        self.pages.addWidget(self.text_page)
         text_layout = QVBoxLayout(self.text_page)
         text_layout.setContentsMargins(0, 0, 0, 0)
         text_layout.setSpacing(8)
@@ -577,6 +613,7 @@ class CoverEditor(QDialog):
         self.font_warning.setObjectName('coverHint')
         self.font_warning.setWordWrap(True)
         text_layout.addWidget(self.font_warning)
+        yield
         self.text_numbers = {}
         def slider(key, low, high, zero=''):
             row = SliderRow(low, high, zero_text=zero)
@@ -597,6 +634,7 @@ class CoverEditor(QDialog):
         self.stroke_color = self._color_dot('stroke_color', '描边颜色')
         stroke_row.addWidget(self.stroke_color)
         text_layout.addWidget(form_row('描边', stroke_host))
+        yield
         shadow_host = QWidget()
         shadow_row = QHBoxLayout(shadow_host)
         shadow_row.setContentsMargins(0, 0, 0, 0)
@@ -624,6 +662,7 @@ class CoverEditor(QDialog):
         self.shadow_details.hide()
         self.shadow_more.toggled.connect(self.shadow_details.setVisible)
         text_layout.addWidget(self.shadow_details)
+        yield
         self.alignment = Segmented([('左对齐', 'left', 'fa5s.align-left'), ('居中', 'center', 'fa5s.align-center'),
                                     ('右对齐', 'right', 'fa5s.align-right')], icon_only=True)
         self.alignment.changed.connect(lambda value: self.change_style('alignment', value))
@@ -633,7 +672,6 @@ class CoverEditor(QDialog):
         align_row.addWidget(self.alignment)
         align_row.addStretch(1)
         text_layout.addWidget(form_row('对齐', align_host))
-        self.pages.addWidget(self.text_page)
         self.multi_page = QLabel('已选中多个图层。\n在画布中一起拖动，或复制 / 删除。\n锁定的图层不会移动或删除。')
         self.multi_page.setObjectName('coverHint')
         self.multi_page.setWordWrap(True)
@@ -674,6 +712,9 @@ class CoverEditor(QDialog):
 
     def refresh_theme_palette(self):
         self.restyle()
+        self._apply_preview_palette()
+
+    def _apply_preview_palette(self):
         if hasattr(self, 'text_color'):
             self.text_color.set_theme(self.theme.accent, self.theme.border_strong)
             for dot in self.color_buttons.values():
@@ -696,37 +737,25 @@ class CoverEditor(QDialog):
     def selected_layer(self):
         return self.session.document.layer(next(iter(self.session.selected))) if len(self.session.selected) == 1 else None
 
-    def refresh(self, *_):
-        self._refreshing = True
-        doc = self.session.document
-        name = Path(self.session.filename).name if self.session.filename else '未命名封面'
-        bind_text(self, '{value0}{name} · 2ByteASR 封面', property='windowTitle', value0='● ' if self.session.dirty else '', name=name)
-        bind_text(self.chrome.title, '{value0}{name} · 2ByteASR 封面', value0='● ' if self.session.dirty else '', name=name)
+    def _refresh_undo_controls(self):
         self.cover_actions['undo'].setEnabled(self.session.undo.canUndo())
         self.cover_actions['redo'].setEnabled(self.session.undo.canRedo())
         self.undo_button.setEnabled(self.session.undo.canUndo())
         self.redo_button.setEnabled(self.session.undo.canRedo())
+
+    def refresh(self, *_):
+        self._refreshing = True
+        doc = self.session.document
+        name = Path(self.session.filename).name if self.session.filename else '未命名封面'
+        dirty_mark = '● ' if self.session.dirty else ''
+        bind_text(self, '{value0}{name} · 2ByteASR 封面', property='windowTitle', value0=dirty_mark, name=name)
+        bind_text(self.chrome.title, '{value0}{name} · 2ByteASR 封面', value0=dirty_mark, name=name)
+        self._refresh_undo_controls()
         self.open_image.setEnabled(bool(self.last_export))
         self.open_folder.setEnabled(bool(self.last_export))
         self.open_image.setVisible(bool(self.last_export))
         self.open_folder.setVisible(bool(self.last_export))
-        self.layers.blockSignals(True)
-        self.layers.clear()
-        for layer in reversed(doc.layers):
-            item = QListWidgetItem(layer.name)
-            try:
-                preview = self.view.renderer.layer_image(doc, layer)
-                item.setIcon(QIcon(QPixmap.fromImage(preview.scaled(80, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation))))
-            except (ValueError, OSError):
-                pass
-            item.setSizeHint(QSize(120, CoverLayerDelegate.ROW))
-            item.setData(Qt.UserRole, layer.id)
-            item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
-            item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
-            bind_text(item, ('已锁定 · ' if layer.locked else '') + ('可编辑文字' if layer.kind == 'text' else '图片图层'), property='toolTip')
-            self.layers.addItem(item)
-            item.setSelected(layer.id in self.session.selected)
-        self.layers.blockSignals(False)
+        self._refresh_layer_rows(doc)
         layer = self.selected_layer()
         self.cover_actions['lock'].setEnabled(bool(self.session.selected))
         self.rail_buttons['lock'].setEnabled(bool(self.session.selected))
@@ -773,6 +802,35 @@ class CoverEditor(QDialog):
                 self.alignment.set_value(layer.style.get('alignment', 'left'))
         self._refreshing = False
 
+    def _refresh_layer_rows(self, doc):
+        layers = tuple(reversed(doc.layers))
+        images = [self.view.items_by_id[layer.id].image for layer in layers]
+        keys = [image.cacheKey() if image is not None else 0 for image in images]
+        state = tuple((layer.id, layer.name, layer.locked, layer.visible, key) for layer, key in zip(layers, keys))
+        self.layers.blockSignals(True)
+        if state != self._layer_rows:
+            self._layer_rows = state
+            self.layers.clear()
+            icons = {}
+            for layer, image, key in zip(layers, images, keys):
+                item = QListWidgetItem(layer.name)
+                if image is not None:
+                    icon = self._layer_icons.get(key)
+                    if icon is None:
+                        icon = QIcon(QPixmap.fromImage(image.scaled(80, 56, Qt.KeepAspectRatio, Qt.SmoothTransformation)))
+                    icons[key] = icon
+                    item.setIcon(icon)
+                item.setSizeHint(QSize(120, CoverLayerDelegate.ROW))
+                item.setData(Qt.UserRole, layer.id)
+                item.setFlags(item.flags() | Qt.ItemIsEditable | Qt.ItemIsUserCheckable)
+                item.setCheckState(Qt.Checked if layer.visible else Qt.Unchecked)
+                bind_text(item, ('已锁定 · ' if layer.locked else '') + ('可编辑文字' if layer.kind == 'text' else '图片图层'), property='toolTip')
+                self.layers.addItem(item)
+            self._layer_icons = icons
+        for index, layer in enumerate(layers):
+            self.layers.item(index).setSelected(layer.id in self.session.selected)
+        self.layers.blockSignals(False)
+
     def toggle_lock(self):
         ids = self.session.selected.copy()
         layers = [layer for layer in self.session.document.layers if layer.id in ids]
@@ -800,8 +858,12 @@ class CoverEditor(QDialog):
 
     def refresh_weights(self, layer):
         family = str(layer.style.get('family', ''))
-        values = {(face.weight, face.style) for face in self.font_faces if family.casefold() in {a.casefold() for a in face.aliases}}
         requested = (int(layer.style.get('weight', 900)), layer.style.get('font_style', 'Heavy'))
+        inputs = family.casefold(), requested, current_language()
+        if inputs == self._font_weight_inputs:
+            return
+        self._font_weight_inputs = inputs
+        values = {(face.weight, face.style) for face in self.font_faces if inputs[0] in {a.casefold() for a in face.aliases}}
         self.font_weight.clear()
         for weight, style in sorted(values):
             from .cover_font_picker import style_label
@@ -1152,14 +1214,21 @@ class CoverEditor(QDialog):
             self.open_document(path)
 
     def open_document(self, path, draft=False):
-        def finish(document):
+        from .cover_psd import load_local_psd
+
+        def load():
+            document = load_local_psd(path) if str(path).lower().endswith('.psd') else CoverDocument.load(path)
+            return document, CoverRenderer(preview=True).prepare(document)
+
+        def finish(result):
+            document, preview = result
+            self.view.renderer.adopt(preview)
             self.session.reset(document, '' if draft else path)
             self.settings.setValue('cover/project_directory', str(Path(path).parent))
             self.view.fit_canvas()
             if document.warnings:
                 self.status.setText('\n'.join(document.warnings))
-        from .cover_psd import load_local_psd
-        return self.run_job('恢复草稿' if draft else '打开封面工程', lambda: load_local_psd(path) if str(path).lower().endswith('.psd') else CoverDocument.load(path), finish)
+        return self.run_job('恢复草稿' if draft else '打开封面工程', load, finish)
 
     def save_dialog(self, checked=False, *, save_as=False):
         path = self.session.filename
@@ -1217,33 +1286,48 @@ class CoverEditor(QDialog):
             return
         from .cover_templates_ui import TemplatePicker
         picker = TemplatePicker(self.library, self.settings, self, local=True, has_frame=self.frame_document is not None,
-                                frame=self.frame_document)
-        if picker.exec() != QDialog.Accepted:
-            return
-        if picker.selected.get('blank'):
-            before=self.session.document.snapshot()
-            self.session.document=CoverDocument(id=before.id)
-            self.session.commit(before,'应用空白模板')
-            self.view.fit_canvas()
-        else:
-            self.apply_template(picker.selected, replace=picker.replace.isChecked(), texts=picker.selected_texts)
+                                frame=self.frame_document, defer_preview=True)
+        try:
+            if picker.exec() != QDialog.Accepted:
+                return
+            if picker.selected.get('blank'):
+                before = self.session.document.snapshot()
+                self.session.document = CoverDocument(id=before.id)
+                self.session.commit(before, '应用空白模板')
+                self.view.fit_canvas()
+            else:
+                self.apply_template(picker.selected, replace=picker.replace.isChecked(), texts=picker.selected_texts,
+                                    loaded_document=picker.selected_document)
+        finally:
+            picker.deleteLater()
 
-    def apply_template(self, entry, *, replace=False, texts=None):
+    def apply_template(self, entry, *, replace=False, texts=None, loaded_document=None):
         """Open a copy of ``entry``; ``texts`` maps text-layer ids to titles typed in the picker."""
         frame = self.frame_document.snapshot() if replace and self.frame_document is not None else None
         texts = dict(texts or {})
+        # Carry over the editor's bounded preview cache. Each worker owns its
+        # dictionaries and reads the cached QImages without modifying them.
+        preview = CoverRenderer(preview=True)
+        preview.adopt(self.view.renderer)
+
         def load():
-            document = self.library.load_copy(entry)
+            if loaded_document is None:
+                document = self.library.load_copy(entry)
+            else:
+                document = loaded_document.snapshot()
+                document.created_at = document.modified_at = now()
             if frame is not None:
                 self.library.replace_frame(document, frame)
             for key, text in texts.items():
                 layer = document.layer(key)
                 if layer is not None and layer.kind == 'text':
                     layer.text = text
-            return document
-        def finish(document):
+            return document, preview.prepare(document)
+        def finish(result):
+            document, preview = result
             # Template application is one reversible document transaction.
             before = self.session.document.snapshot()
+            self.view.renderer.adopt(preview)
             document.id = before.id
             self.session.document = document
             self.session.commit(before, '应用模板和底图')
@@ -1343,17 +1427,17 @@ class CoverEditor(QDialog):
         return self.run_job('保存模板', work, finish)
 
     def export_dialog(self):
-        if self.busy:
+        self._choose_export_path('.png', 95)
+
+    def export_jpeg_dialog(self):
+        if self.busy or self._export_picker is not None or self._export_job is not None:
             return
-        from .cover_widgets import Segmented, SliderRow, Swatch, form_row
-        dialog, layout = self._small_dialog('导出封面图片', (430, 200))
-        format_box = Segmented([('PNG · 保留透明区域', 'png'), ('JPEG · 合成背景色', 'jpg')])
-        format_box.set_value(str(self.settings.value('cover/export_format', 'png')) if str(self.settings.value('cover/export_format', 'png')) in ('png', 'jpg') else 'png')
-        layout.addWidget(format_box)
+        from .cover_widgets import SliderRow, Swatch, form_row
+        dialog, layout = self._small_dialog('导出 JPEG', (430, 200))
+        self._export_picker = dialog
         quality = SliderRow(1, 100, suffix=' %')
         quality.set_value(int(self.settings.value('cover/jpeg_quality', 95)))
-        quality_row = form_row('JPEG 质量', quality, label_width=64)
-        layout.addWidget(quality_row)
+        layout.addWidget(form_row('JPEG 质量', quality, label_width=64))
         color = QColor(self.session.document.jpeg_background)
         color_button = Swatch(color.name())
         color_button.ring, color_button.edge = QColor(self.theme.accent), QColor(self.theme.border_strong)
@@ -1370,38 +1454,151 @@ class CoverEditor(QDialog):
         color_row.setContentsMargins(0, 0, 0, 0)
         color_row.addWidget(color_button)
         color_row.addStretch(1)
-        background_row = form_row('JPEG 背景', color_host, label_width=64)
-        layout.addWidget(background_row)
-        def follow(value):
-            quality_row.setVisible(value == 'jpg')
-            background_row.setVisible(value == 'jpg')
-            self.fit_small(dialog)
-        format_box.changed.connect(follow)
+        layout.addWidget(form_row('JPEG 背景', color_host, label_width=64))
         self._dialog_buttons(dialog, layout, '导出')
-        follow(format_box.value())
-        if dialog.exec() != QDialog.Accepted:
-            return
-        self.settings.setValue('cover/export_format', format_box.value())
-        suffix = '.jpg' if format_box.value() == 'jpg' else '.png'
-        path, _ = QFileDialog.getSaveFileName(self, tr('导出封面图片'),
-            str(Path(self.directory('export_directory'))/('我的封面'+suffix)), 'JPEG (*.jpg *.jpeg)' if suffix == '.jpg' else 'PNG (*.png)')
-        if not path:
-            return
-        if Path(path).suffix.lower() not in ('.png', '.jpg', '.jpeg'):
-            path += suffix
-        self.session.edit('JPEG 背景色', lambda doc: setattr(doc, 'jpeg_background', color.name()))
-        self.export_document(path, int(quality.value()))
+        self.fit_small(dialog)
+        def finished(result):
+            self._export_picker = None
+            if result == QDialog.Accepted:
+                self._choose_export_path('.jpg', int(quality.value()), color.name())
+            dialog.deleteLater()
+        dialog.finished.connect(finished)
+        dialog.open()
 
-    def export_document(self, path, quality=95):
+    def _choose_export_path(self, suffix, quality, jpeg_background=None):
+        if self.busy or self._export_picker is not None or self._export_job is not None:
+            return
+        from ..playback.playback_gc_budget import note_gui_interaction
+        note_gui_interaction()
+        name = self.project_export_name() if self.project_export_name is not None else ''
+        document = self.session.document
+        background = document.layer(document.background_id)
+        source_name = document.asset_names.get(background.asset, '') if background is not None and not document.source.get('captured_at') else ''
+        directory = str(self.settings.value('cover/export_directory', ''))
+        if not directory:
+            pictures = Path.home() / 'Pictures'
+            directory = str(pictures if pictures.is_dir() else Path.home())
+        target = suggested_export_path(directory, name, source_name, suffix=suffix)
+        bind_text(self.status, '请选择图片的保存位置…')
+        title = tr('导出封面图片')
+        label = 'PNG (*.png)' if suffix == '.png' else 'JPEG (*.jpg *.jpeg)'
+        if os.name == 'nt':
+            from shiboken6 import isValid
+            from ..system.windows_save_dialog import can_restore_focus, save_file
+
+            owner = int(self.winId())
+            parent = self.parentWidget()
+            workbench = int(parent.window().winId()) if parent is not None else owner
+            return_focus = self.focusWidget()
+            pattern = '*.png' if suffix == '.png' else '*.jpg;*.jpeg'
+            job = self._export_picker = CoverJob(self)
+
+            def finish(path, error=None):
+                if self._export_picker is not job:
+                    return
+                self._export_picker = None
+                job.deleteLater()
+                if self.isVisible() and can_restore_focus(owner, workbench):
+                    self.activateWindow()
+                    if QApplication.activeWindow() is not self:
+                        QApplication.setActiveWindow(self)
+                    if (return_focus is not None and isValid(return_focus)
+                            and return_focus.isEnabled() and return_focus.isVisible()):
+                        return_focus.setFocus(Qt.ActiveWindowFocusReason)
+                if error is not None:
+                    self.error(error)
+                elif path:
+                    self.export_document(path, quality, jpeg_background=jpeg_background)
+                else:
+                    bind_text(self.status, '已取消导出。')
+
+            job.finished.connect(finish, Qt.QueuedConnection)
+            job.failed.connect(lambda message: finish(None, message), Qt.QueuedConnection)
+            # Give the editor a turn to present feedback before Windows opens
+            # its own modal surface. The worker receives only plain values.
+            QTimer.singleShot(0, self, lambda: job.start(lambda: save_file(owner, target, title, label, pattern)))
+            return
+
+        dialog = self.prepare_save_picker()
+        self._export_picker = dialog
+        self._save_options = quality, jpeg_background
+        dialog.setWindowTitle(title)
+        dialog.setNameFilter(label)
+        dialog.setDefaultSuffix(suffix[1:])
+        dialog.setDirectory(str(target.parent))
+        dialog.selectFile(target.name)
+        QTimer.singleShot(0, self, dialog.open)
+
+    def prepare_save_picker(self):
+        if self._save_picker is None:
+            dialog = QFileDialog(self)
+            dialog.setObjectName('coverNativeSaveDialog')
+            dialog.setAcceptMode(QFileDialog.AcceptSave)
+            dialog.setFileMode(QFileDialog.AnyFile)
+            dialog.setWindowModality(Qt.WindowModal)
+            dialog.finished.connect(self._finish_save_picker)
+            self._save_picker = dialog
+        return self._save_picker
+
+    def _finish_save_picker(self, result):
+        if self._export_picker is not self._save_picker:
+            return
+        self._export_picker = None
+        quality, background = self._save_options
+        self._save_options = None
+        if result != QDialog.Accepted:
+            bind_text(self.status, '已取消导出。')
+            return
+        paths = self._save_picker.selectedFiles()
+        if paths:
+            self.export_document(paths[0], quality, jpeg_background=background)
+
+    def export_document(self, path, quality=95, *, jpeg_background=None):
+        if self.busy or self._export_job is not None:
+            return False
         self.flush_text()
         snapshot = self.session.document.snapshot()
+        if jpeg_background is not None:
+            snapshot.jpeg_background = jpeg_background
+        job = self._export_job = CoverJob(self)
+        started = time.perf_counter()
+        bind_text(self.status, '正在后台导出图片…')
+        self.cover_actions['export'].setEnabled(False)
+        self.cover_actions['export_jpeg'].setEnabled(False)
+        self.export_button.setEnabled(False)
+
+        def cleanup(error=None, *, stages=None):
+            self._export_job = None
+            self.cover_actions['export'].setEnabled(True)
+            self.cover_actions['export_jpeg'].setEnabled(True)
+            self.export_button.setEnabled(True)
+            metric = dict(action='导出图片', elapsed_seconds=time.perf_counter()-started)
+            if error is not None:
+                metric['error'] = error
+            if stages is not None:
+                metric['stages_ms'] = stages
+            self.metrics.append(metric)
+            job.deleteLater()
+
         def finish(receipt):
+            cleanup(stages=receipt.get('stages_ms'))
             self.last_export = receipt['path']
             self.settings.setValue('cover/export_directory', str(Path(path).parent))
-            self.settings.setValue('cover/jpeg_quality', quality)
+            if receipt['format'] != 'png':
+                self.settings.setValue('cover/jpeg_quality', quality)
             bind_text(self.status, '已导出 {value0} × {value1} · {value2}', value0=receipt['width'], value1=receipt['height'], value2=Path(path).name)
-            self.refresh()
-        return self.run_job('导出图片', lambda: export_image(snapshot, path, quality=quality), finish)
+            for button in (self.open_image, self.open_folder):
+                button.setEnabled(True)
+                button.show()
+
+        def failed(message):
+            cleanup(message)
+            self.error(message)
+
+        job.finished.connect(finish, Qt.ConnectionType.QueuedConnection)
+        job.failed.connect(failed, Qt.ConnectionType.QueuedConnection)
+        job.start(lambda: export_image(snapshot, path, quality=quality))
+        return True
 
     def open_result(self, folder=False):
         if self.last_export:
@@ -1412,8 +1609,14 @@ class CoverEditor(QDialog):
         self.close()
 
     def closeEvent(self, event):
+        if self._closing_with_motion:
+            event.ignore()
+            return
         self.flush_text()
-        if self.busy:
+        if self._export_picker is not None:
+            event.ignore()
+            return
+        if self.busy or self._export_job is not None:
             bind_text(self.status, '文件操作正在完成，请稍候再关闭。')
             event.ignore()
             return
@@ -1429,6 +1632,28 @@ class CoverEditor(QDialog):
                 event.ignore()
                 return
         self.settings.setValue('cover/geometry', self.saveGeometry())
-        self.settings.sync()
         self._autosave.stop()
+        from ..design.transitions import animate_done
+        pooled = not self.testAttribute(Qt.WA_DeleteOnClose)
+        finish = self._hide_for_reuse if pooled else None
+        self._closing_with_motion = True
+        if animate_done(self, QDialog.Rejected, on_closed=finish):
+            event.ignore()
+            return
+        if pooled:
+            event.ignore()
+            self._hide_for_reuse()
+            return
+        self._closing_with_motion = False
         event.accept()
+        self.closed.emit()
+
+    def _hide_for_reuse(self):
+        self.hide()
+        self._closing_with_motion = False
+        self.closed.emit()
+
+    def _finish_window_close(self, _result):
+        if self._closing_with_motion:
+            self._closing_with_motion = False
+            self.closed.emit()

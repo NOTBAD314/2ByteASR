@@ -85,7 +85,7 @@ def main():
     parser.add_argument('--start', type=float, default=20.)
     parser.add_argument('--seconds', type=float, default=20.)
     parser.add_argument('--expected-fps', type=float, default=60.)
-    parser.add_argument('--timeout', type=int, default=1800)
+    parser.add_argument('--timeout', type=int, default=300)
     parser.add_argument('--job-timeout', type=int, default=600)
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--scale', choices=('1', '1.25', '1.5'), default='1')

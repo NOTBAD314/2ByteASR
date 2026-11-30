@@ -145,7 +145,7 @@ class CaptionSeekPreparation(QObject):
         if any(getattr(item,'web',None) is not None for _,item in prepared):return True
         rect=page.position_overlay._content_rect().toRect()
         if rect.isEmpty():return False
-        token=scene.scene_token(cues,rect,page.video._playback_clock.generation)
+        token=scene.scene_token(cues,rect,page.video._playback_clock.generation,items=prepared)
         key=scene.frame_key(token)
         with scene.lock:
             cached=scene.frames.get(key)

@@ -234,13 +234,18 @@ class TaskJournal:
                             "studio_project_failed", "queue_failed", "queue_cancelled", "subtitle_delivery",
                             "task_cache_prepared", "ready_shard_completed", "ready_shard_failed", "ready_shard_queued"}
         critical = critical or kind in {'remote_submission_intent', 'remote_task_accepted', 'mosi_scheduler', 'pipeline_work_progress'}
-        critical = critical or kind == 'language_guard_summary'
+        critical = critical or kind in {'language_guard_summary', 'queue_preparation'}
         if not critical and time.monotonic() - self._last_progress_write < 2.:
             return
         with self.lock:
             task = self.record["task"]
             if kind == "queue_configured":
                 self.record["settings"] = public_config(payload.get("runtime_settings") or {})
+            if kind == "queue_preparation":
+                task["current_stage"] = str(payload["label"])
+            if kind == "queue_failed":
+                task["failure"] = public_config({key: payload[key] for key in
+                    ("failure_stage", "exception_type", "stack", "details", "snapshot", "clips") if key in payload})
             if kind == 'task_cache_prepared':
                 task.setdefault('cache_directories', {})[str(payload['cache_dir'])] = payload['identity']
             if kind == "media_started":
@@ -346,7 +351,9 @@ class TaskJournal:
                 status = ("cancelled" if "cancelled" in statuses else "failed" if statuses and all(s=="failed" for s in statuses)
                           else "partial" if any(s not in {"success", "no_speech", "skipped"} for s in statuses) else "completed")
                 if len(statuses)==1 and statuses[0] in {'no_speech','needs_recovery','empty_result'}:status=statuses[0]
-                if not statuses:status='failed';error=error or '没有可以处理的素材。'
+                if not statuses:
+                    status = "failed"
+                    error = error or self.record["task"].get("last_error") or "没有可以处理的素材。"
                 if statuses and all(s in {'success','degraded_success','no_speech','skipped'} for s in statuses):
                     outcomes=[]
                     for item in results:

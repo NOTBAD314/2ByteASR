@@ -12,6 +12,8 @@ import math
 import time
 import traceback
 import uuid
+import weakref
+from shiboken6 import isValid
 from collections import deque
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -55,8 +57,9 @@ class MpvCanvas(QFrame):
     _initial_player_ready = Signal(object, object, str)
     _player_recovered = Signal(object, object, str)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, studio_owner=None):
         super().__init__(parent)
+        self._studio_owner_ref = weakref.ref(studio_owner) if studio_owner is not None else None
         self.setObjectName("videoSurface")
         self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors, sys.platform == 'win32')
         self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow, sys.platform != 'darwin')
@@ -68,6 +71,7 @@ class MpvCanvas(QFrame):
         self.controller: MpvController | None = None
         self._submitted_load_position: dict[str, object] | None = None
         self._media_path = ""
+        self._media_streaming = False
         self._navigation_visible = True
         self._navigation_generation = 0
         self._presentation_block_reasons: set[str] = set()
@@ -389,13 +393,14 @@ class MpvCanvas(QFrame):
 
     def _recovery_load_intent(self):
         seconds = self._base_time
-        if self._project_time_mapping_enabled:
+        if self._project_time_mapping_enabled and not self._media_streaming:
             seconds = self._media_time_mapping.project_to_source_ms(seconds * 1000,
                 timeline_in_ms=self._project_timeline_in_ms, source_in_ms=self._project_source_in_ms,
                 playback_rate=self._project_playback_rate) / 1000
         page = self._studio_page()
         request = getattr(page, '_readiness', None)
         return dict(path=self._media_path, ass=self._ass_path, seconds=seconds,
+            streaming=self._media_streaming,
             playing=bool(self._startup_play_requested or self.playback_intended),
             generation=getattr(self, '_load_generation', 0),
             project=getattr(page, 'project', None), request=request,
@@ -533,8 +538,16 @@ class MpvCanvas(QFrame):
             return  # Retain an idle instance, never reopen a cancelled project.
         self._recovery_installing = True
         try:
-            self.load(intent['path'], intent['ass'], start_seconds=intent['seconds'])
-            self._startup_play_requested = intent['playing']
+            if intent['streaming']:
+                # A rolling stream accepts one playback connection. Re-resolve the project
+                # position against its source clips after the old player disconnects.
+                page._cut_preview.abandon()
+                page._seek(intent['seconds'], cut_jump=True)
+                page._sync_play_button(True)
+                self._startup_play_requested = False
+            else:
+                self.load(intent['path'], intent['ass'], start_seconds=intent['seconds'])
+                self._startup_play_requested = intent['playing']
             controller.post_set_subtitle_visible(self._native_subtitle_visible)
         finally:
             self._recovery_installing = False
@@ -1287,6 +1300,7 @@ class MpvCanvas(QFrame):
         self._clock_only = False
         self._active_seek_trace = None
         self._media_path = media_path
+        self._media_streaming = False
         self._ass_path = ass_path
         self._video_display_size = (0, 0)
         try:
@@ -1439,6 +1453,7 @@ class MpvCanvas(QFrame):
         source = str(Path(media_path).absolute())
         self._hold_media_cache(source)
         self._media_path = source
+        self._media_streaming = False
         self._ass_path = str(ass_path or "")
         self._video_display_size = (0, 0)
         controller = self.controller
@@ -1463,6 +1478,8 @@ class MpvCanvas(QFrame):
         *,
         source_seconds: float,
         project_ms: int,
+        streaming: bool = False,
+        stream_audio: bool = False,
     ) -> bool:
         """Atomically rebind mpv and seek while project time stays authoritative.
 
@@ -1478,9 +1495,10 @@ class MpvCanvas(QFrame):
         post = getattr(controller, "post_load_at", None)
         if controller is None or not controller.running or not callable(post):
             return False
-        source = str(Path(media_path).absolute())
-        self._hold_media_cache(source)
-        self._publish_first_picture(source)
+        source = media_path if streaming else str(Path(media_path).absolute())
+        if not streaming:
+            self._hold_media_cache(source)
+            self._publish_first_picture(source)
         target = max(0.0, float(source_seconds))
         display_seconds = max(0, int(project_ms)) / 1000.0
         trace = self._active_seek_trace
@@ -1503,6 +1521,8 @@ class MpvCanvas(QFrame):
             source,
             target,
             generation=self._playback_clock.generation,
+            **({'streaming': True, 'stream_audio': stream_audio,
+                'subtitle_delay': -project_ms/1000} if streaming else {}),
         ):
             return False
         post_speed = getattr(controller, "post_set_speed", None)
@@ -1513,6 +1533,7 @@ class MpvCanvas(QFrame):
             controller.set_speed(transport_rate)
         self.mark_seek_stage("T3_seek_command_posted", accurate=True, media_rebind=True)
         self._media_path = source
+        self._media_streaming = streaming
         self._ass_path = str(ass_path or "")
         self._video_display_size = (0, 0)
         self._media_attached = True
@@ -1563,6 +1584,7 @@ class MpvCanvas(QFrame):
         self.suspend_media_async(reanchor=False)
         self._media_attached = False
         self._media_path = ''
+        self._media_streaming = False
         self._startup_state = 'READY'
         self._playback_source_dead = False
         self._eof_reached = False
@@ -1846,29 +1868,38 @@ class MpvCanvas(QFrame):
         parent.update(area)
         if sys.platform != 'win32' or QApplication.platformName() != 'windows':
             return
-        window = self.window()
-        ratio = window.devicePixelRatioF() or 1.0
-        canvas = self
+        pending = self.__dict__.setdefault('_vacated_window_redraws', {})
 
-        def redraw(children: bool):
+        def redraw(key, children: bool):
+            region = pending.pop(key)
             from shiboken6 import isValid
-            if not isValid(window) or not window.isVisible() or not isValid(canvas):
+            if not isValid(parent):
+                return
+            window = parent.window()
+            if not window.isVisible():
                 return
             import ctypes
             from ctypes import wintypes
-            box = area.united(canvas.geometry()) if children else area
+            ratio = window.devicePixelRatioF() or 1.0
+            box = region.united(self.geometry()) if children and self.parentWidget() is parent else region
             corner = parent.mapTo(window, box.topLeft())
             rect = wintypes.RECT(int(corner.x() * ratio), int(corner.y() * ratio),
                                  int((corner.x() + box.width()) * ratio) + 1, int((corner.y() + box.height()) * ratio) + 1)
-            # RDW_INVALIDATE | RDW_ERASE | RDW_UPDATENOW, with RDW_NOCHILDREN while mpv may still
-            # be resizing (redrawing its window then tore the picture where the old and new
-            # rectangles overlap) and RDW_ALLCHILDREN once it has caught up.
-            flags = 0x0105 | (0x0080 if children else 0x0040)
+            # Invalidate and erase in both passes. Clear vacated pixels in
+            # the Qt window now, but let Windows deliver paint to the mpv
+            # child normally. UPDATENOW with ALLCHILDREN waits on the other
+            # process and blocks input during resize.
+            flags = 0x0005 | (0x0080 if children else 0x0140)
             ctypes.windll.user32.RedrawWindow(wintypes.HWND(int(window.winId())), ctypes.byref(rect), None, flags)
         # mpv follows the new size from its own process, sometimes well after this frame (under
         # a panel motion's cover later still), so this repeats until it has surely caught up.
         for delay, children in ((0, False), (150, False), (400, True), (900, True)):
-            QTimer.singleShot(delay, window, lambda children=children: redraw(children))
+            key = parent, delay
+            if key in pending:
+                pending[key] = pending[key].united(area)
+                continue
+            pending[key] = area
+            QTimer.singleShot(delay, self, lambda key=key, children=children: redraw(key, children))
         # A paused picture is not drawn again at the new size by itself (it stayed a crop of the
         # old frame): ask once, after the moves of one layout change have settled.
         timer = self.__dict__.get('_redraw_timer')
@@ -1984,6 +2015,7 @@ class MpvCanvas(QFrame):
         self.set_project_time_mapping(enabled=False)
         self.enter_empty_playback_state()
         self._media_path = ""
+        self._media_streaming = False
         self._ass_path = ""
         self._pending_seek_target = None
         self._pending_seek_deadline = 0.0
@@ -2487,6 +2519,10 @@ class MpvCanvas(QFrame):
 
     def _studio_page(self):
         """Find the owning SubtitleStudioPage through nested Qt containers."""
+        owner_ref=getattr(self, '_studio_owner_ref', None)
+        if owner_ref is not None:
+            owner=owner_ref()
+            return owner if owner is not None and isValid(owner) else None
         current = self.parentWidget()
         while current is not None:
             if callable(getattr(current, "_studio_trace", None)):
@@ -3691,10 +3727,15 @@ class MpvCanvas(QFrame):
         posted = False
         if callable(post):
             try:
+                extra = {}
+                cut = getattr(page, '_next_decoder_cut_stop', None)
+                if self._seek_hold_active and cut and cut[0] is self.controller and cut[1]:
+                    extra['source_out_ms'] = cut[1][2]
                 posted = bool(post(
                     target,
                     accurate=accurate,
                     generation=self._playback_clock.generation,
+                    **extra,
                 ))
             except TypeError:
                 posted = bool(post(target, accurate=accurate))
@@ -3773,6 +3814,10 @@ class MpvCanvas(QFrame):
 
     def set_paused(self, paused: bool, *, align_position: bool = True) -> None:
         if getattr(self,'_closing',False):return
+        if not paused and self._paused:
+            from ..playback.playback_gc_budget import note_gui_interaction
+
+            note_gui_interaction()
         page = self._studio_page()
         from ..diagnostics.event_log import emit
         import traceback

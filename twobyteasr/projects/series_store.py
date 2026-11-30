@@ -253,6 +253,22 @@ class VoiceprintMatch:
     reason: str = ""
 
 
+def series_has_assets(rec: "SeriesRecord | None") -> bool:
+    """A scheme worth borrowing holds a glossary, a cast member or a subtitle style (2026-11-30)."""
+    if rec is None:
+        return False
+    visual = rec.visual if isinstance(rec.visual, dict) else {}
+    has_style = bool(visual.get("subtitle_style_preset") or visual.get("style_overrides") or visual.get("preset"))
+    return bool(rec.glossary_ids or rec.cast or has_style)
+
+
+def last_useful_series(store: "SeriesStore") -> "SeriesRecord | None":
+    """The last selected scheme for a project not bound to one, or None when that scheme is empty."""
+    last_id = store.last_selected_id()
+    rec = store.get(last_id) if last_id else None
+    return rec if series_has_assets(rec) else None
+
+
 class SeriesStore:
     """Atomic file-backed Series Store with lossless migration & voiceprint bank."""
 

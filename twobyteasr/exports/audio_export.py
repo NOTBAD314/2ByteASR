@@ -7,15 +7,16 @@ def capture_audio_mix(project):
     return capture_audio_graph(project)['segments']
 
 
-def audio_mix_arguments(ffmpeg, job, layers):
-    inputs, filters, label = compile_audio_mix(ffmpeg, job, layers)
+def audio_mix_arguments(ffmpeg, job, layers, *, require_audio=False):
+    inputs, filters, label = compile_audio_mix(ffmpeg, job, layers, audio_verified=require_audio,
+                                              measure_clips=require_audio)
     if not label:
         return ['-an']
     return inputs+['-filter_complex_threads','1','-filter_complex',';'.join(filters),'-map',label,'-c:a','pcm_s16le']
 
 
 def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=48000, channels=2,
-                      audio_only=False, audio_verified=False):
+                      audio_only=False, audio_verified=False, measure_clips=False):
     from .timeline_media import resolve_audio_layers
     if not audio_only:
         layers, _ = resolve_audio_layers(layers, ffmpeg)
@@ -60,9 +61,11 @@ def compile_audio_mix(ffmpeg, job, layers, *, input_offset=1, sample_rate=48000,
         tempo_padding = 'apad=pad_dur=0.1,' if abs(rate-1.) > .001 else ''
         from ..playback.audio_envelope import envelope_filter
         envelope=envelope_filter(layer.get('audio_envelopes',()),origin_ms=a*1000,channels=channels)
+        measurement = (f'astats@asrclip{len(labels)}=metadata=0:reset=0:'
+                       'measure_perchannel=none:measure_overall=Number_of_samples,') if measure_clips else ''
         filters.append(f'[{index}:a:{int(layer.get("stream_index",0))}]{head}asetpts=PTS-STARTPTS,{lead}{tempo_padding}{_atempo_chain(rate)},'
             f'asetpts=N/SR/TB,atrim=duration={b-a:.6f},volume={gain_amplitude(layer["gain_db"]):.9f},aresample={sample_rate},'
-            f'{envelope}apad=pad_dur=0.1,'
+            f'{measurement}{envelope}apad=pad_dur=0.1,'
             f'adelay={round((a-start)*sample_rate)}S:all=1,asetpts=N/SR/TB[{label}]')
         labels.append(f'[{label}]')
     if not labels:

@@ -91,6 +91,17 @@ def start(window,out):
         if not p.video._paused:p._toggle_playback()
         p._set_speed(float(spec.get('rate',1)));p._seek(float(spec.get('start',5)))
         yield lambda:not p.video._playback_clock.exact_seek_pending
+        if spec.get('cut_validation'):
+            cut = getattr(p, '_cut_preview', None)
+            if cut is not None:
+                yield lambda:cut.worker is None
+                if not cut.bind(p.timeline.playhead_ms):
+                    raise RuntimeError('prepared-cut route did not bind')
+                p._sync_multitrack_preview_at(p.timeline.playhead_ms)
+                yield lambda:not p.video._playback_clock.exact_seek_pending and p._playback_buffers_ready()
+            result['transport'] = p._playback_mode
+            p.audio_engine.capture_pcm('cut-device', True)
+            yield lambda:(out/'cut-device.started').exists()
         yield 1.
         c=p.video.controller
         if spec.get('desktop','foreground')=='foreground':
@@ -131,6 +142,9 @@ def start(window,out):
             if presentmon.poll() is not None:
                 result['presentmon_error']=(out/'presentmon-launch.log').read_text('utf8',errors='replace')
         if visibility[0] is not None:
+            # The initial gate runs before screenshots, focus transfer and
+            # late native layout. Lock the ROI used for the actual collector.
+            visibility[0].expected_roi = None
             yield visibility[0].ready
             result['viewport']=video_viewport(c)
             result['window']={'logical_size':[window.width(),window.height()],'dpr':window.devicePixelRatioF(),'screen':window.screen().name()}
@@ -152,7 +166,10 @@ def start(window,out):
             if capture.poll() is not None:raise RuntimeError('desktop capture failed: '+(out/'capture.log').read_text('utf8',errors='replace'))
             if spec.get('capture_capabilities',{}).get('multi_region'):
                 yield lambda:all((out/(r['name']+'-desktop.csv.ready')).exists() for r in spec.get('regions',[])) or capture.poll() is not None
-        result['checks']['correct_speed']=abs(float(c.observed_property('speed',0))-float(spec.get('rate',1)))<.001
+        speed = c.observed_property('speed', None)
+        if speed is None and spec.get('cut_validation'):
+            speed = c.get_property('speed', 0)
+        result['checks']['correct_speed']=abs(float(speed or 0)-float(spec.get('rate',1)))<.001
         if visibility[0] is not None and not visibility[0].observe()['valid']:
             visibility[0].sample()
             raise RuntimeError('foreground or native ROI changed while collector initialized; playback did not start')
@@ -197,6 +214,9 @@ def start(window,out):
         result['after']=c.observed_properties()
         result['project_end_ms']=int(p.timeline.playhead_ms)
         result['play_end_qpc']=end;beat.stop();snapshots.stop();p.video.set_paused(True)
+        if spec.get('cut_validation'):
+            p.audio_engine.capture_pcm('cut-device', False)
+            yield lambda:(out/'cut-device.json').exists()
         (out/'video-upload-samples.json').write_text(json.dumps(list(p.video._video_upload_samples.copy()),default=str),'utf8')
         result['desktop_mode']=spec.get('desktop','foreground')
         result['checks']['advanced_at_rate']=abs(float(result['after'].get('time-pos',0))-float(result['before'].get('time-pos',0))-(end-begin)*float(spec.get('rate',1)))<.4

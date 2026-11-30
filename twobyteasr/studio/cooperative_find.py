@@ -32,6 +32,8 @@ class CooperativeFind:
         self._search_pending=False
         job=getattr(self,'_regex_job',None)
         if job is not None:job['cancel'].set()
+        job=getattr(self,'_literal_job',None)
+        if job is not None:job['cancel'].set()
         work=getattr(self,'_search_work',None)
         if work is not None:
             self._last_search_metrics=work.finish('cancelled')
@@ -128,14 +130,30 @@ class CooperativeFind:
             count('regex_process_jobs')
             count('matched_entries_scanned',len(entries))
         elif query[0].strip() and pattern is not None:
-            deadline=perf_counter()+self.SEARCH_BUDGET_S
-            for offset in range(0,len(entries),64):
-                with work.activate('matching'):
-                    hits.extend(match_text_entries(entries[offset:offset+64],pattern,query[1],regex=query[5],body_only=query[6],locked_ids=locked))
-                    count('matched_entries_scanned',len(entries[offset:offset+64]))
-                if perf_counter()>=deadline:
+            if len(entries) >= 2000:
+                from .literal_search_job import start_literal_job
+                previous = getattr(self, '_literal_job', None)
+                self._slice_timer.setInterval(8)
+                while previous is not None and previous['thread'].is_alive():
                     yield
-                    deadline=perf_counter()+self.SEARCH_BUDGET_S
+                job = self._literal_job = start_literal_job(tuple(entries), pattern, query, locked)
+                while job['thread'].is_alive():
+                    yield
+                self._literal_job = None
+                self._slice_timer.setInterval(0)
+                if 'error' in job:
+                    raise RuntimeError(job['error'])
+                hits = job['hits']
+                count('matched_entries_scanned', len(entries))
+            else:
+                deadline=perf_counter()+self.SEARCH_BUDGET_S
+                for offset in range(0,len(entries),64):
+                    with work.activate('matching'):
+                        hits.extend(match_text_entries(entries[offset:offset+64],pattern,query[1],regex=query[5],body_only=query[6],locked_ids=locked))
+                        count('matched_entries_scanned',len(entries[offset:offset+64]))
+                    if perf_counter()>=deadline:
+                        yield
+                        deadline=perf_counter()+self.SEARCH_BUDGET_S
         # Compare exact inputs again: revisions alone do not catch every
         # importer/direct assignment. An old project/query cannot publish.
         with work.activate('publish_validation'):
@@ -149,7 +167,7 @@ class CooperativeFind:
         self._preview_hits=[]
         self._applied_rows.clear()
         self.preview.clear()
-        texts={key:entry.text for key,entry in lookup.items()}
+        texts = {hit.target_key: lookup[hit.target_key].text for hit in hits}
         colors=_preview_colors() if hits else {}
         pending=[]
         deadline=perf_counter()+self.SEARCH_BUDGET_S

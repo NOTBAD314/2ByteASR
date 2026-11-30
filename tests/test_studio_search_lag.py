@@ -3,8 +3,9 @@ import copy
 import time
 from types import SimpleNamespace
 import pytest
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QEvent, QObject, QTimer
 from PySide6.QtGui import QUndoStack
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication,QWidget
 from twobyteasr.acceptance.studio_search_fixture import make_project
 from twobyteasr.studio.studio_find_replace import FindReplaceDialog,TextReplaceBinding,apply_occurrences
@@ -96,6 +97,87 @@ def test_binding_ignores_playhead_and_rejects_different_instance():
     assert b.matches(p)
     other=copy.deepcopy(p)
     assert not b.matches(other)
+
+
+def test_workspace_find_does_not_build_a_snapshot_for_an_empty_field():
+    page = Page(make_project(2200, 20, 0))
+    page.show()
+    dialog = FindReplaceDialog(page, defer_project=True)
+    try:
+        page.resize(dialog.width() + 240, 760)
+        assert dialog.isHidden() and dialog.x() > 0
+        dialog.present()
+        QTest.qWait(230)
+        assert not dialog._search_timer.isActive()
+        assert getattr(dialog, '_text_snapshot', None) is None
+        dialog.find_edit.setText('勇者')
+        assert dialog._search_timer.isActive()
+        dialog.present()
+        assert dialog.find_edit.selectedText() == '勇者'
+        dialog.find_edit.clear()
+        assert not dialog._search_timer.isActive()
+    finally:
+        dialog.reject()
+        page.close()
+
+
+def test_reopening_prepared_find_keeps_its_polished_metaobject():
+    class PolishEvents(QObject):
+        def __init__(self):
+            super().__init__()
+            self.count = 0
+
+        def eventFilter(self, _widget, event):
+            if event.type() == QEvent.Type.Polish:
+                self.count += 1
+            return False
+
+    page = Page(make_project(30, 0, 0))
+    page.show()
+    dialog = FindReplaceDialog(page, defer_project=True)
+    dialog.ensurePolished()
+    APP.processEvents()
+    observer = PolishEvents()
+    dialog.installEventFilter(observer)
+    methods = dialog.metaObject().methodCount()
+    try:
+        dialog.present()
+        assert dialog.metaObject().methodCount() == methods
+        dialog.reject()
+        dialog.present()
+        assert observer.count == 0
+        assert dialog.find_edit.hasFocus()
+    finally:
+        dialog.reject()
+        page.close()
+
+
+def test_find_target_preparation_reads_revision_without_scanning_cue_identities(monkeypatch):
+    from twobyteasr.projects import studio_runtime_state
+
+    project = make_project(2200, 0, 0)
+    studio_runtime_state.state_for(project)
+    page = Page(project)
+    page.show()
+    APP.setActiveWindow(page)
+    dialog = FindReplaceDialog(page, defer_project=True)
+
+    def unexpected_index_scan(_project):
+        raise AssertionError('Preparing Find targets only needs the live revision')
+
+    try:
+        monkeypatch.setattr(studio_runtime_state, 'state_for', unexpected_index_scan)
+        dialog.present()
+        dialog._prepare_search_controls()
+        deadline = time.monotonic() + 3
+        while dialog._search_project is not project and time.monotonic() < deadline:
+            QTest.qWait(10)
+        assert dialog._search_project is project
+        assert dialog.find_edit.hasFocus()
+        assert getattr(dialog, '_text_snapshot', None) is None
+    finally:
+        dialog.reject()
+        page.close()
 
 
 def test_dialog_input_no_scan_cancellation_cache_and_batched_results(monkeypatch):

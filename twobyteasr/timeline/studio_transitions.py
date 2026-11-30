@@ -115,6 +115,8 @@ def _constraint(graph, item):
 
 
 def reconcile_transitions(project):
+    if project.studio_state.get(KEY, []) == []:
+        return []
     graph = _graph(project)
     from .studio_edit_sequence import sequence_of
     lineage=sequence_of(project).segment_lineage

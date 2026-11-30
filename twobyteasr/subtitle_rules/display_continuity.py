@@ -8,6 +8,165 @@ VERSION = 'display-continuity-v1'
 MICRO_GAP_MS = 200
 MAX_GAP_MS = 500
 MAX_DISPLAY_MS = 5000
+FINAL_HANDOFF_VERSION = "display-half-open-gap500-v3"
+GAP_REVIEW_OVERRIDES = frozenset({"automatic_lyric_boundary", "ordinary_clip_boundary"})
+
+
+def display_sequence_key(cue):
+    transform = getattr(cue, "transform", {}) or {}
+    return (getattr(cue, "continuity_track", "") or transform.get("track_id", ""),
+            getattr(cue, "caption_role", "") or transform.get("subtitle_role", "original"))
+
+
+def display_boundary_reason(cue, edge, receipt=None):
+    transform = getattr(cue, "transform", {}) or {}
+    receipt = receipt or {}
+    if getattr(cue, "timing_locked", False) or any(
+            values.get("timing_locked") or values.get("manual_timing") for values in (transform, receipt)):
+        return "manual_timing"
+    if transform.get("display_break") or receipt.get("display_break"):
+        return "authored_display_break"
+    if transform.get(f"protected_{edge}") or receipt.get(f"protected_{edge}"):
+        return f"protected_{edge}"
+    if edge == "end" and transform.get("no_display_extension"):
+        return "no_display_extension"
+    return ""
+
+
+def display_gap_plan(rows, *, threshold_ms=MAX_GAP_MS, protection, progress=None):
+    """Plan end-only holds between coverage blocks of each display sequence."""
+    if not 1 <= threshold_ms <= 60_000:
+        raise ValueError("字幕衔接阈值须为 1–60000 毫秒。")
+    ordered = sorted(rows, key=lambda row: (row[2], -row[3], str(row[0])))
+    decisions = []
+    covered = {}
+    for index, (cue_id, key, start, end) in enumerate(ordered):
+        if progress and index % 256 == 0 and not progress(index, len(ordered)):
+            return None
+        prior = covered.get(key)
+        if prior is not None and 0 < start - prior[1] <= threshold_ms:
+            left_id, before = prior
+            reason = protection(left_id, cue_id, before, start)
+            decisions.append(dict(cue_id=left_id, successor_id=cue_id, gap_ms=start-before,
+                before=before, after=start if not reason else before,
+                reason=reason or "bounded_display_continuation", bridged=not reason))
+        if prior is None or end > prior[1]:
+            covered[key] = (cue_id, end)
+    return decisions if not progress or progress(len(ordered), len(ordered)) else None
+
+
+def reference_display_end_ms(cue):
+    """Discard only a still-valid synthetic tail when preparing speech operations."""
+    receipt = cue.transform.get("display_handoff") or {}
+    actual = [cue.start_ms, cue.end_ms]
+    base = receipt.get("base_display_interval_ms")
+    if (receipt.get("speech_evidence_changed") is False and receipt.get("display_interval_ms") == actual
+            and isinstance(base, (list, tuple)) and len(base) == 2 and base[0] == actual[0]
+            and isinstance(base[1], int) and actual[0] < base[1] <= actual[1]):
+        return base[1]
+    return cue.end_ms
+
+
+def project_gap_plan(project, selected=(), *, threshold_ms=MAX_GAP_MS, per_speaker=False,
+                     progress=None, overrides=(), inspect_hidden_lyrics=False):
+    """Plan a user-confirmed repair on visible project cues in canonical time."""
+    from bisect import bisect_left
+    from itertools import accumulate
+    from ..timeline.studio_edit_sequence import caption_projection_sequence
+    from ..caption_style.bilingual_layout import settings_from_state, translation_for_cue
+    from ..recognition.background_lyrics import SPEAKER_ID
+
+    visible = {cue.id: cue for cue in visible_display_cues(project)}
+    overrides = set(overrides)
+    lyric_receipt = project.generation_metadata.get("background_lyrics") or {}
+    automatic_lyrics = {row.get("text") for row in lyric_receipt.get("lines", ())
+                        if isinstance(row, dict)}
+    hidden_lyrics = {cue.id: cue for cue in project.cues
+                     if cue.id not in visible and cue.speaker_id == SPEAKER_ID
+                     and cue.original_text in automatic_lyrics
+                     and not cue.transform.get("hidden") and cue.transform.get("visible", True)}
+    active = dict(visible)
+    for pair in overrides:
+        active.update((cue_id, hidden_lyrics[cue_id]) for cue_id in pair if cue_id in hidden_lyrics)
+    instances = (project.studio_state.get("caption_timeline") or {}).get("instances", {})
+    selected = set(selected)
+    locked = set(project.studio_state.get("locked_speakers", ()))
+    explicit = set((project.studio_state.get("ai_sentence_refine") or {}).get("protected_after_cue_ids", ()))
+    sequence = caption_projection_sequence(project)
+    timeline_clock = project.render_settings.get("_cue_domain") == "timeline"
+    cuts = sorted({(right.timeline_in_ms if timeline_clock else left.source_out_ms)
+                   for left, right in zip(sequence.segments, sequence.segments[1:])
+                   if left.source_path != right.source_path or left.source_out_ms != right.source_in_ms
+                   or left.timeline_out_ms != right.timeline_in_ms})
+    mode = settings_from_state(project.studio_state).mode
+    translations = project.generation_metadata.get("translations") or {}
+    occupied = sorted((cue.start_ms, cue.end_ms) for cue in active.values())
+    starts = [start for start, _ in occupied]
+    ends = list(accumulate((end for _, end in occupied), max))
+
+    def sequence_key(cue):
+        key = display_sequence_key(cue)
+        return key + (cue.speaker_id,) if per_speaker else key
+
+    def protect(cues, left_id, right_id, end, start):
+        left, right = cues[left_id], cues[right_id]
+        if mode == "bilingual" and (bool(translation_for_cue(translations, left_id)) !=
+                                    bool(translation_for_cue(translations, right_id))):
+            return "different_visible_language_layers"
+        overlap = bisect_left(starts, start) - 1
+        if per_speaker and overlap >= 0 and ends[overlap] > end:
+            return "overlapping_display"
+        if selected and (left_id not in selected or right_id not in selected):
+            return "outside_selection"
+        if left_id in explicit:
+            return "authored_display_break"
+        for cue, edge in ((left, "end"), (right, "start")):
+            if cue.speaker_id in locked:
+                return "locked_speaker_track"
+            reason = display_boundary_reason(cue, edge, instances.get(cue.id))
+            if reason:
+                return reason
+            handoff = cue.transform.get("display_handoff")
+            if handoff and handoff.get("display_interval_ms") != [cue.start_ms, cue.end_ms]:
+                return "edited_display_boundary"
+        if any(cue.effect_id not in ("", "none") or cue.transform.get("preserve_animation_timing")
+               or cue.transform.get("subtitle_role") in {"lyric", "lyrics"}
+               or (cue.speaker_id == SPEAKER_ID and cue.original_text not in automatic_lyrics)
+               for cue in (left, right)):
+            return "special_caption_timing"
+        cut = bisect_left(cuts, end)
+        if (source_cut(left, right, instances.get(left_id, {}), instances.get(right_id, {}))
+                or (cut < len(cuts) and cuts[cut] <= start)):
+            return "ordinary_clip_boundary" if timeline_clock else "protected_clip_boundary"
+        if left.speaker_id == SPEAKER_ID or right.speaker_id == SPEAKER_ID:
+            return "automatic_lyric_boundary"
+        return ""
+
+    def plan(cues, progress=None):
+        return display_gap_plan(((cue.id, sequence_key(cue), cue.start_ms, cue.end_ms) for cue in cues.values()),
+                                threshold_ms=threshold_ms,
+                                protection=lambda *args: protect(cues, *args), progress=progress)
+
+    decisions = plan(active, progress)
+    if decisions is None:
+        return None
+    if inspect_hidden_lyrics and hidden_lyrics:
+        known = {(row["cue_id"], row["successor_id"]) for row in decisions}
+        for row in plan({**visible, **hidden_lyrics}):
+            pair = row["cue_id"], row["successor_id"]
+            if pair not in known and any(cue_id in hidden_lyrics for cue_id in pair):
+                decisions.append(row)
+        decisions.sort(key=lambda row: (row["before"], row["cue_id"], row["successor_id"]))
+    for row in decisions:
+        pair = row["cue_id"], row["successor_id"]
+        hidden = any(cue_id in hidden_lyrics for cue_id in pair)
+        if row["reason"] in GAP_REVIEW_OVERRIDES:
+            row["overridable"] = True
+            if pair in overrides and all(cue_id in active for cue_id in pair):
+                row.update(bridged=True, after=row["before"] + row["gap_ms"], override=True)
+        if hidden:
+            row["hidden_lyric"] = True
+    return decisions
 
 
 def chain_key(cue):

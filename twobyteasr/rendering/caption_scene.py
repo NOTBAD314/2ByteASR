@@ -565,7 +565,8 @@ class CaptionScene(QObject):
         if rect.isEmpty():
             return True
         generation = page.video.playback_position_snapshot().playback_generation
-        token = self.scene_token(cues,rect,generation)
+        prepared = self.scene_items(cues)
+        token = self.scene_token(cues, rect, generation, items=prepared)
         token_changed = token != self.token
         warm_epoch = None if bool(getattr(page.video, '_paused', True)) else self.motion_epoch(token)
         if warm_epoch != self._motion_warm_epoch:
@@ -626,7 +627,6 @@ class CaptionScene(QObject):
             page._visual_ownership.commit(VisualOwner.NONE, cue_id='')
             return True
         self._cleared_token = None
-        prepared = self.scene_items(cues)
         from .caption_playback_cache import FailedCaption
         if any(item is None for _,item in prepared):
             # Model/style edits create a new render revision even when paused.
@@ -754,12 +754,12 @@ class CaptionScene(QObject):
             cues = active_cues(self.page, int(at))
             if not cues:
                 continue
-            token = self.scene_token(cues, rect, generation)
+            prepared = self.scene_items(cues)
+            token = self.scene_token(cues, rect, generation, items=prepared)
             width,height=token[6][:2]
             with self.lock:
                 if self.frame_key(token) in self.frames or token in self.warm_pending:
                     continue
-            prepared = self.scene_items(cues)
             if any(p is None for _, p in prepared):
                 waiting.append(int(at))  # retried when the caption cache is ready
                 continue
@@ -789,8 +789,7 @@ class CaptionScene(QObject):
         translated=translations_of(page.project.generation_metadata)
         items = [(cue.id,self.prepare(cue)) for cue in cues
                  if layer_visible(page.project,cue,'translation' if mode=='translation' and translated.get(cue.id) else 'original')]
-        if settings_from_state(page.project.studio_state).mode == "bilingual":
-            translated = translations_of(page.project.generation_metadata)
+        if mode == "bilingual":
             cache = getattr(page, '_caption_playback_cache', None)
             for cue in cues:
                 if not layer_visible(page.project,cue,'translation') or not str(translated.get(cue.id, '') or '').strip():
@@ -836,9 +835,10 @@ class CaptionScene(QObject):
                       if key in preview and prepared is not None and hasattr(prepared,'snapshot') else prepared)
                      for key,prepared in items)
 
-    def scene_token(self,cues,rect,generation):
+    def scene_token(self, cues, rect, generation, *, items=None):
         page=self.page;revision=page._revision_store.render
-        items = self.scene_items(cues)
+        if items is None:
+            items = self.scene_items(cues)
         dependencies = ('content-v1', bool(self.project.studio_state.get('auto_subtitle_stacking', True)), tuple((key, getattr(p,'snapshot_hash',None),
             getattr(p,'font_signature',()), getattr(p,'layout_offset',None),
             repr(getattr(p,'interaction_transform',None))) for key,p in items))
@@ -872,11 +872,11 @@ class CaptionScene(QObject):
         for at in boundaries:
             cues=active_cues(self.page,at)
             if not cues:continue
-            token=self.scene_token(cues,rect,generation)
+            prepared=self.scene_items(cues)
+            token=self.scene_token(cues, rect, generation, items=prepared)
             width,height=token[6][:2]
             with self.lock:
                 if self.frame_key(token) in self.frames or token in self.warm_pending:continue
-            prepared=self.scene_items(cues)
             if any(p is None for _,p in prepared):continue
             for _,p in prepared:
                 if getattr(p, 'web', None):
@@ -998,7 +998,7 @@ class CaptionScene(QObject):
                         disk_keys, disk_key = (), None
                     cached = None
                     for candidate in disk_keys:
-                        cached = disk.get(candidate)
+                        cached = disk.get(candidate, expected_size=(width, height))
                         if cached is not None:break
                     if cached is not None:
                         image, rows = cached
@@ -1063,7 +1063,7 @@ class CaptionScene(QObject):
                     with self.lock:
                         foreground_waiting = self.pending is not None
                     if not foreground_waiting:
-                        disk.put(disk_key, image, rows)
+                        disk.put(disk_key, image, rows, bounds=(pixels.raw_geometry or {}).get('bounds'))
                 self.disk_stats = disk.stats()
         finally:
             rasterizer.close()

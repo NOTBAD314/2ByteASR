@@ -12,6 +12,7 @@ The ticks live in the onboarding state (``tasks_done``), next to ``chapters_done
 from __future__ import annotations
 
 from dataclasses import dataclass
+import sys
 
 
 @dataclass(frozen=True)
@@ -43,11 +44,11 @@ BY_KEY = {task.key: task for task in TASKS}
 
 
 def _practising() -> bool:
-    try:
-        from .home_tour import GuidedTour
-        return GuidedTour.live > 0
-    except Exception:  # noqa: BLE001
-        return False
+    # A tour cannot be running before its module has been loaded. Importing
+    # the widget here made the first real razor command construct tour types.
+    module = sys.modules.get("twobyteasr.app.home_tour")
+    tour = getattr(module, "GuidedTour", None)
+    return tour is not None and tour.live > 0
 
 
 def mark(key: str) -> bool:

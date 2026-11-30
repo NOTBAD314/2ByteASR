@@ -17,9 +17,11 @@ lines never re-wrap while the words appear.
 from __future__ import annotations
 
 import html
+import json
 import math
 import random
 import re
+import threading
 import time
 from functools import lru_cache
 
@@ -104,15 +106,16 @@ WORD_JOINER = '⁠'
 _KEEP_MARKED = 8             # a marked run up to this long never breaks inside
 _KEEP_WORD = 6               # nor a word up to this long
 _words_ready = None
+_words_lock = threading.Lock()
 
 
 def warm_words() -> None:
     """Load jieba's dictionary off the GUI thread (about 0.8 s the first time)."""
     global _words_ready
-    if _words_ready is not None:
-        return
-    import threading
-    _words_ready = threading.Event()
+    with _words_lock:
+        if _words_ready is not None:
+            return
+        ready = _words_ready = threading.Event()
 
     def load():
         try:
@@ -125,8 +128,12 @@ def warm_words() -> None:
         except Exception:  # noqa: BLE001 - without jieba only marked runs stay whole
             pass
         finally:
-            _words_ready.set()
-    threading.Thread(target=load, name='bunny-words', daemon=True).start()
+            ready.set()
+    try:
+        threading.Thread(target=load, name='bunny-words', daemon=True).start()
+    except RuntimeError:
+        with _words_lock:
+            _words_ready = None
 
 
 def words_ready() -> bool:
@@ -486,7 +493,7 @@ def _resonance(f, F, B):
     return 1.0 / ((1 - x * x) ** 2 + (f * B / (F * F)) ** 2) ** 0.5
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=256)
 def syllable_pcm(consonant: str, vowel: str, spread: int = 2, glide: int = 2, mood: str = '') -> bytes:
     """One babble syllable as 48 kHz stereo int16 PCM (b'' without numpy); ``mood``: a ``VOICE_MOODS`` key."""
     try:
@@ -594,52 +601,18 @@ class MascotVoice(QObject):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.enabled = voice_enabled()
-        self._sink = None            # QAudioSink once needed; False when there is no usable output
-        self._stream = None
+        from .mascot_audio import MascotAudio
+        self._audio = MascotAudio(self)
         self._last = 0.0
 
-    def _output(self):
-        if self._sink is None:
-            try:
-                from PySide6.QtGui import QGuiApplication
-                from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
-                if QGuiApplication.platformName() in ('offscreen', 'minimal'):
-                    raise RuntimeError('no one to hear it (tests, audits)')
-                device = QMediaDevices.defaultAudioOutput()
-                fmt = QAudioFormat()
-                fmt.setSampleRate(RATE)
-                fmt.setChannelCount(2)
-                fmt.setSampleFormat(QAudioFormat.SampleFormat.Int16)
-                if device.isNull() or not device.isFormatSupported(fmt):
-                    raise RuntimeError('no 48 kHz stereo output')
-                self._stream = _BabbleStream(self)
-                self._stream.open(QIODevice.OpenModeFlag.ReadOnly)
-                sink = QAudioSink(device, fmt, self)
-                sink.setBufferSize(7680)          # 40 ms: the mouth and the sound stay together
-                sink.setVolume(self.VOLUME)
-                sink.start(self._stream)
-                self._sink = sink
-            except Exception:  # noqa: BLE001 - no audio: the bunny talks silently
-                self._sink = False
-        return self._sink or None
-
     def warm_up(self) -> None:
-        """Make the syllables and open the output before the first word (about 0.1 s, once)."""
+        """Start the isolated audio output before the first word."""
         if self.enabled:
-            for char in '嗨我是兔白跟着点几下就会啦':   # the greeting's syllables, ready before it starts
-                syllable_pcm(*self.syllable_for(char))
-            self._output()
+            self._audio.warm()
 
     def close(self) -> None:
-        """Let go of the audio output (the tutorial closed)."""
-        if self._sink:
-            try:
-                self._sink.stop()
-            except Exception:  # noqa: BLE001
-                pass
-        if self._stream is not None:
-            self._stream.close()
-        self._sink, self._stream = None, None
+        """Release the optional audio endpoint without waiting for the device."""
+        self._audio.close()
 
     def set_enabled(self, on: bool) -> None:
         self.enabled = bool(on)
@@ -656,12 +629,11 @@ class MascotVoice(QObject):
         return consonant, vowel, (code >> 7) % len(SPREAD), (code >> 11) % len(GLIDES)
 
     def play_pcm(self, pcm: bytes) -> bool:
-        """Mix a ready 48 kHz stereo int16 sound into her output (``bunny_sfx``); False when muted or
-        there is no output. 2026-11-27: her sound effects share this one output with her voice."""
-        if not self.enabled or not pcm or self._output() is None:
-            return False
-        self._stream.push(pcm)
-        return True
+        """Queue ready 48 kHz stereo int16 samples on the same output as the voice."""
+        return bool(self.enabled and pcm and self._audio.send(b'P' + pcm))
+
+    def play_effect(self, name: str, variant: int, pitch: float, volume: float) -> bool:
+        return self.enabled and self._audio.send(b'E' + json.dumps((name, variant, pitch, volume)).encode('ascii'))
 
     def say(self, char: str, mood: str = '') -> bool:
         """A syllable for ``char`` (punctuation and spaces are silent); True when one starts.
@@ -675,9 +647,8 @@ class MascotVoice(QObject):
         self._last = now
         if not self.enabled:
             return True   # the mouth still moves
-        pcm = syllable_pcm(*self.syllable_for(char), mood if mood in VOICE_MOODS else '')
-        if pcm and self._output() is not None:
-            self._stream.push(pcm)
+        syllable = (*self.syllable_for(char), mood if mood in VOICE_MOODS else '')
+        self._audio.send(b'V' + json.dumps(syllable).encode('ascii'))
         return True
 
 

@@ -1,7 +1,7 @@
 """Rational media-frame timing; cue endpoints remain untouched."""
 from fractions import Fraction
 import math
-from functools import wraps
+from functools import lru_cache, wraps
 
 
 def caption_sample_transaction(method):
@@ -17,33 +17,39 @@ def caption_sample_transaction(method):
     return invoke
 
 
+@lru_cache(maxsize=64)
+def _rational_rate(value):
+    return Fraction(str(value)).limit_denominator(100_100)
+
+
 def project_frame_rate(project):
     source=str(getattr(getattr(project,'media',None),'path','')).replace('\\','/').casefold()
     for asset in getattr(project,'media_pool',()):
         if str(asset.canonical_source).replace('\\','/').casefold()==source:
             value=asset.video_metadata.get('fps')
             if isinstance(value,(int,float)) and math.isfinite(value) and value>0:
-                return Fraction(str(value)).limit_denominator(100_100)
+                return _rational_rate(value)
     value=getattr(project,'render_settings',{}).get('fps')
     if isinstance(value,(int,float)) and math.isfinite(value) and value>0:
-        return Fraction(str(value)).limit_denominator(100_100)
+        return _rational_rate(value)
     return None
 
 
+@lru_cache(maxsize=256)
 def observed_frame_ms(milliseconds, rate):
     """Recover a CFR frame from an observed PTS, including IPC decimal rounding.
 
     This is for discrete media observations, never an interpolated wall clock.
     """
     if rate is None:return milliseconds
-    rate=Fraction(str(rate)).limit_denominator(100_100)
+    rate=_rational_rate(rate)
     index=round(Fraction(str(milliseconds))*rate/1000)
     return Fraction(index*1000,1)/rate
 
 
 def first_frame_ms(milliseconds, rate):
     if rate is None:return milliseconds
-    rate=Fraction(str(rate)).limit_denominator(100_100)
+    rate=_rational_rate(rate)
     index=math.ceil(Fraction(str(milliseconds))*rate/1000)
     return Fraction(index*1000,1)/rate
 

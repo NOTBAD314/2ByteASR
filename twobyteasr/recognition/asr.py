@@ -791,6 +791,7 @@ def aligner_tokens(payload, *, source="qwen-forced-aligner"):
         text = str(row.get("text") or "")
         if row.get('status') not in (None,'aligned'):
             continue
+        text_revision = hashlib.sha256(text.encode("utf-8")).hexdigest()
         window_start = row.get("window_start_ms")
         window_end = row.get("window_end_ms")
         previous_char = previous_start = previous_end = -1
@@ -827,6 +828,7 @@ def aligner_tokens(payload, *, source="qwen-forced-aligner"):
                                                      "is_transcript_correctness": False},
                            "granularity": piece.get("granularity"), "start_basis": piece.get("start_basis"),
                            "end_basis": piece.get("end_basis"), "alignment_job": str(row.get("id")),
+                           "alignment_text_sha256": text_revision,
                            "alignment_key": str(row.get("id")).split("#", 1)[0]})
     return sorted(tokens, key=lambda item: (item["start"], item["end"]))
 
@@ -847,6 +849,53 @@ def summarize_aligner_payload(payload):
             "load_ms": payload.get("load_ms"), "inference_ms": payload.get("inference_ms")}
 
 
+def _retry_japanese_alignment(audio, jobs, payload):
+    """One tighter PCM pass for failed or collapsed Japanese source windows."""
+    first = {row.get("id"): row for row in payload.get("results") or ()}
+    if not first:
+        return payload
+    requested = []
+    for job in jobs:
+        row = first.get(job["id"], {})
+        if row.get("status") == "aligned" and not (row.get("stats") or {}).get("compressed"):
+            continue
+        start, end = job["parent_pcm_range_ms"]
+        if not 180 <= end - start <= 25000:
+            continue
+        left, right = max(0, start - 90), end + 90
+        if (left, right) == (job["window_start_ms"], job["window_end_ms"]):
+            continue
+        requested.append(dict(job, window_start_ms=left, window_end_ms=right))
+        if len(requested) == 48:
+            break
+    if not requested:
+        return payload
+    try:
+        retry = run_qwen_aligner_worker(audio, requested)
+    except CancelledError:
+        raise
+    except Exception as error:
+        record_run_event("forced_alignment_range_retry", reason=type(error).__name__, attempted=len(requested), recovered=0)
+        return payload
+    targets = {job["id"]: job for job in requested}
+    replacements = {}
+    same_model = all(retry.get(key) == payload.get(key) for key in ("model", "model_revision", "code", "unit_policy"))
+    if same_model:
+        for row in retry.get("results") or ():
+            target = targets.get(row.get("id"))
+            if (target is None or row.get("text") != target["text"] or row.get("status") != "aligned"
+                    or (row.get("stats") or {}).get("compressed") or not aligner_tokens({"results": [row]})):
+                continue
+            replacements[row["id"]] = row
+    record_run_event("forced_alignment_range_retry", reason="tight_parent_pcm",
+                     attempted=len(requested), recovered=len(replacements),
+                     remaining_ids=[key for key in targets if key not in replacements])
+    if not replacements:
+        return payload
+    return dict(payload, results=[replacements.get(job["id"], first.get(job["id"]))
+                                  for job in jobs if job["id"] in replacements or job["id"] in first])
+
+
 def transcribe_qwen_aligner_reference(audio_source, transcript_segments, *, language=None, raise_errors=False,
                                       evidence_dir=None):
     """Forced-align the primary transcript per segment with Qwen3-ForcedAligner.
@@ -865,9 +914,11 @@ def transcribe_qwen_aligner_reference(audio_source, transcript_segments, *, lang
     owns_audio = isinstance(audio_source, (str, bytes, os.PathLike))
     audio = decode_audio_to_array(audio_source) if owns_audio else audio_source
     from twobyteasr.forced_alignment import segment_alignment_key
+    from .source_duplicates import remove_exact_source_copies
     jobs = []
     seen = {}
-    for row in transcript_segments or ():
+    rows = remove_exact_source_copies(transcript_segments or (), record=record_run_event, stage="alignment_input")
+    for row in rows:
         start_ms = int(round(float(row.get("start", 0.0)) * 1000))
         end_ms = int(round(float(row.get("end", 0.0)) * 1000))
         text = str(row.get("text") or "")
@@ -910,6 +961,8 @@ def transcribe_qwen_aligner_reference(audio_source, transcript_segments, *, lang
         else:
             add_review_item(0.0, "时间轴模型失败", str(exc)[:160], priority=2)
         return []
+    if language == "Japanese":
+        payload = _retry_japanese_alignment(audio, jobs, payload)
     if not owns_audio and str(language).casefold() in {'english', 'japanese'}:
         # Reuse is task-private and checked again against the exact PCM hash,
         # model receipt, source text and speaker before any cue is attached.
@@ -3208,12 +3261,27 @@ def _run_isolated_asr_worker(command, output_path, *, model_id, audio_input, mod
                         worker_state=event['event'],**{key:value for key,value in event.items() if key!='event'})
         _raise_if_queue_cancelled()
     except BaseException:
-        if cancel_handler is not None and process.poll() is None:
-            try:
-                cancel_handler()
-                process.wait(timeout=3)
-            except Exception:
-                pass
+        if cancel_handler is not None:
+            from ..providers.cloud_api_worker import remote_cancel_receipt
+            if process.poll() is None:
+                try:
+                    cancel_handler()
+                except OSError:
+                    pass  # The process tree is still retired below.
+            # Drain the worker's cancellation receipt while it exits. Ignore
+            # late transcription results so no cancelled work is published.
+            cancel_deadline = time.perf_counter() + 4
+            while (time.perf_counter() < cancel_deadline
+                   and (process.poll() is None or any(reader.is_alive() for reader in readers)
+                        or not lines.empty())):
+                try:
+                    _, line = lines.get(timeout=.05)
+                    if event_handler is not None and line.startswith('[2BYTEASR_API] '):
+                        event = json.loads(line[len('[2BYTEASR_API] '):])
+                        if remote_cancel_receipt(event):
+                            event_handler(event)
+                except (queue.Empty, ValueError, OSError):
+                    pass
         # Windows venv launchers are parents of the actual Python worker.
         # taskkill completion may precede descendant handle release.
         import psutil
@@ -3502,9 +3570,9 @@ def _transcribe_qwen_worker(audio, chunks, model_path, *, context, evidence_root
             context_sha256=audit["context_sha256"], worker_sha256=audit["worker_sha256"],
             evidence_path=str(Path(evidence_root) / "qwen-native-windows.json"))
         references = []
+        from .qwen_generation import generation_incomplete
         for chunk, value in zip(chunks, values):
-            if ((value.get('generation') or {}).get('token_limit_reached')
-                    or (value.get('generation') or {}).get('stop_reason') == 'other_stop'):
+            if generation_incomplete(value.get('generation')):
                 record_run_event('qwen_window_incomplete', source_window_id=value['segment_id'],
                     start=chunk['start'], end=chunk['end'], generation=value['generation'],
                     action='raw_diagnostic_retained; no_independent_vote')

@@ -160,6 +160,7 @@ def test_moss_run_stays_determinate_and_names_the_action():
 
 def test_cancel_feedback_persists_and_the_end_closes_every_row():
     import time
+    from types import SimpleNamespace
     from twobyteasr.recognition.service import CancellationToken
     win = _window()
     try:
@@ -168,9 +169,16 @@ def test_cancel_feedback_persists_and_the_end_closes_every_row():
         win._handle_event(_stage("stage_started", 2, "MOSS 全局说话人与粗时间转写", "独立 Python 3.12 + GPU"))
         win._handle_event(_event("asr_worker_started", payload=dict(backend="moss")))
         win._handle_event(_moss("generation", 120, 20.0, 20.0))
+        win._active_job_id = win._background_job = 'test-progress'
+        win._run_in_progress = True
+        win._background_running = True
+        win._background_current = ''
+        win._cancelled_job_ids = set()
+        win.worker = SimpleNamespace(media_paths=['test.wav'])
         win.token = CancellationToken()
         win._cancel_run()
         assert win.cancel_run_button.text() == "正在取消…"
+        win._active_job_id = ''
         # Late model events no longer overwrite the cancel state.
         win._handle_event(_moss("generation", 160, 21.0, 21.0))
         assert win.progress_stage.text() == "正在安全取消…"
@@ -189,6 +197,7 @@ def test_cancel_feedback_persists_and_the_end_closes_every_row():
         assert [card._state for card in win.phase_cards] == ["cancelled", "notrun", "notrun", "notrun"]
         assert win.progress_percent.text() != "100%"
     finally:
+        win.worker = None
         win.token = None
         win.close()
 

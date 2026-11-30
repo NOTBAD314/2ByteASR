@@ -1987,7 +1987,9 @@ def _merge_moss_chunks(payload, audio_seconds, legacy, shared_audio=None):
                     deduplicated[-1] = item
                 continue
         deduplicated.append(item)
-    payload["segments"] = _drop_redundant_cover_segments(deduplicated, legacy)
+    from twobyteasr.recognition.source_duplicates import remove_exact_source_copies
+    merged = remove_exact_source_copies(deduplicated, record=legacy.record_run_event, stage="moss_chunks")
+    payload["segments"] = _drop_redundant_cover_segments(merged, legacy)
     payload["chunk_summaries"] = chunk_summaries
     payload.pop("chunks", None)
     canonical = normalize_moss_result(payload, producer="moss_chunk_merger", consumer="moss_pipeline")
@@ -2841,9 +2843,10 @@ def build_moss_host_primary_segments(
         consumer="build_moss_host_primary_segments",
     )
     # 旧缓存也可能来自尚未做覆盖式去重的分块版本，因此主稿入口再做一次幂等清理。
-    moss_segments = _drop_redundant_cover_segments(
-        list(moss_payload.get("segments", [])), legacy
-    )
+    from twobyteasr.recognition.source_duplicates import remove_exact_source_copies
+    moss_segments = remove_exact_source_copies(list(moss_payload.get("segments", [])),
+        record=legacy.record_run_event, stage="moss_host_assembly")
+    moss_segments = _drop_redundant_cover_segments(moss_segments, legacy)
     moss_payload["segments"] = moss_segments
     from twobyteasr.recognition.speech_coverage import checkpoint as coverage_checkpoint, recovery_speaker
     coverage_state = getattr(runtime_context, 'speech_coverage', {})
@@ -2930,11 +2933,17 @@ def build_moss_host_primary_segments(
                 "confidence": float(token.get("confidence", 0.75)),
                 "source": str(token.get("source") or ""),
                 "alignment_key": str(token.get("alignment_key") or ""),
+                "alignment_job": str(token.get("alignment_job") or ""),
+                "alignment_text_sha256": str(token.get("alignment_text_sha256") or ""),
             }
         )
     # Forced-aligner tokens are this transcript's own words placed in time:
     # timing evidence only, never an independent second opinion on the text.
     aligner_mode = bool(tokens) and all(token["source"] == "qwen-forced-aligner" for token in tokens)
+    aligned_by_key = {}
+    if aligner_mode:
+        for token in tokens:
+            aligned_by_key.setdefault(token["alignment_key"], []).append(token)
     from twobyteasr.subtitle_rules.language_rules import JA as _JA, japanese_display_source
     from twobyteasr.forced_alignment import segment_alignment_key
     japanese = getattr(runtime_context, "task_language", "") == _JA
@@ -2972,7 +2981,18 @@ def build_moss_host_primary_segments(
         aligned_window = None
         if aligner_mode:
             key = segment_alignment_key(moss.get("speaker"), moss["start"], moss["end"])
-            own = [token for token in tokens if token["alignment_key"] == key]
+            text_revision = hashlib.sha256(raw_moss_text.encode("utf-8")).hexdigest()
+            matching = [token for token in aligned_by_key.get(key, ())
+                        if token["alignment_text_sha256"] == text_revision]
+            legacy_tokens = [token for token in aligned_by_key.get(key, ()) if not token["alignment_text_sha256"]]
+            if legacy_tokens and len({token["alignment_job"] for token in legacy_tokens}) != 1:
+                legacy_tokens = []
+            own = matching or legacy_tokens
+            if own:
+                # Earlier per-copy jobs shared one speaker/time key. Use one
+                # matching receipt so its character clock is never duplicated.
+                receipt = own[0]["alignment_job"]
+                own = [token for token in own if token["alignment_job"] == receipt]
             nearby_tokens = own
             raw_firered, firered_candidate, firered_similarity, firered_window = "", "", 0.0, None
             if own:
@@ -4988,7 +5008,7 @@ def process_media(
         cues, segments = long_pipeline.collect()
         from twobyteasr.subtitle_rules.display_timing import protect_runtime_display_tails
         overlap_audit = protect_runtime_display_tails(cues, segments)
-        legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage='ready_shards_collection')
+        legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage='ready_shards_collection', bridge=False)
         cues = legacy.validate_final_cues(cues, segments, audio_seconds, validate_text=False)
         if speaker_mode != 'single':
             review_scoped_voiceprints(cues, shared_audio, legacy, runtime_context, paths, speaker_processing, audit_branch)
@@ -5084,11 +5104,22 @@ def process_media(
                     else "Qwen3-ASR VAD短块复核"
                 )
             )
-        if review_backend == "local":
-            # A selected local model is an acceptance source, never a silent
-            # cache substitute.  Keep old artifacts for forensic comparison but
-            # force a real load/inference for this stage.
-            legacy.record_run_event("CACHE_REJECTED", stage="qwen", reason="real_execution_required")
+        def run_review():
+            if review_backend == "firered_llm":
+                return legacy.transcribe_firered_llm_reference(media_path, speech_regions, shared_audio, keep_empty=True)
+            if review_backend == "firered":
+                return legacy.transcribe_primary_reference("firered", media_path, speech_regions, shared_audio, audio_seconds)
+            if review_backend != "local":
+                return legacy.transcribe_qwen_reference(media_path, speech_regions, shared_audio)
+            glossary = getattr(runtime_context, "glossary_snapshot", None)
+            return legacy.run_cached_stage("qwen", cache_context,
+                lambda: legacy.transcribe_qwen_reference(media_path, speech_regions, shared_audio),
+                should_cache=bool, extra_signature={
+                    "language": runtime_context.task_language, "speech_regions": speech_regions,
+                    "model": _path_signature(legacy.resolve_qwen_asr_local_source()),
+                    "worker": _path_signature(paths["qwen_worker"]),
+                    "glossary": glossary.digest if glossary else "",
+                })
         return _run_audited_model_stage(
             legacy,
             model_id=review_backend if review_backend in {"firered", "firered_llm", "haas_ja"} else "qwen3-asr",
@@ -5109,11 +5140,7 @@ def process_media(
                 stage_total,
                 stage_label,
                 resource,
-                lambda: (legacy.transcribe_firered_llm_reference(media_path, speech_regions, shared_audio, keep_empty=True)
-                         if review_backend == "firered_llm" else
-                         legacy.transcribe_primary_reference("firered", media_path, speech_regions, shared_audio, audio_seconds)
-                         if review_backend == "firered" else
-                         legacy.transcribe_qwen_reference(media_path, speech_regions, shared_audio)),
+                run_review,
             ),
             selected=True,
             allow_failure=True,
@@ -5600,7 +5627,7 @@ def process_media(
     # 规整后的文字和说话人插话边界重新计算缓存签名。
     save_speaker_evidence(speaker_audit_root, 'corrected-before-editorial', legacy.serialize_segments(segments))
     before_editorial = snapshot_text(segments, guard_policy)
-    segments = legacy.apply_editorial_segment_rules(segments)
+    segments = legacy.apply_editorial_segment_rules(segments, preserve_source_ids=True)
     validate_edits(before_editorial, segments, guard_policy, 'editorial', legacy.record_run_event)
     # Cloud/cached polishing and editorial formatting may alter casing. The
     # authoritative local pass runs before grouping and its word alignment.
@@ -5609,6 +5636,11 @@ def process_media(
     validate_edits(before_final_glossary, segments, guard_policy, 'source_glossary_final', legacy.record_run_event)
     segments = preserve_source_for_delivery(source_segments, segments, record=legacy.record_run_event,
         summary=runtime_context.polishing_summary)
+    from twobyteasr.recognition.source_duplicates import remove_exact_source_copies
+    grouping_seed = segments
+    segments = remove_exact_source_copies(segments, record=legacy.record_run_event, stage="adopted_draft")
+    if segments is grouping_seed:
+        grouping_seed = None
     from twobyteasr.recognition.edited_text_alignment import realign_edited_segments
     from twobyteasr.subtitle_rules.language_rules import qwen_language_name
     alignment_backend = str(getattr(legacy, "FIRERED_ASR_BACKEND", "off"))
@@ -5723,13 +5755,16 @@ def process_media(
                 encoder=legacy.serialize_segments, decoder=legacy.deserialize_segments,
                 extra_signature={'segments': legacy.serialize_segments(_unmarked), 'prompt': PAUSE_PROMPT,
                                  'provider': runtime_context.provider_snapshot.fingerprint})
-        can_resume_grouping = (grouping_profile.code == 'zh' and not analysis_transcript
-            and runtime_context.subtitle_output == 'original' and not primary_backend.startswith('vibevoice_')
+        can_resume_grouping = (grouping_profile.code in {'zh', 'ja'} and not analysis_transcript
+            and not primary_backend.startswith('vibevoice_')
             and not chinese_final_alignment(runtime_context.task_language, legacy.FIRERED_ASR_BACKEND))
         if can_resume_grouping:
             grouping_checkpoint.save(runtime_context, legacy, segments, firered_tokens, speech_regions,
                 seconds=audio_seconds, fps=timeline_fps, stage=stage_index, use_ai=grouping_uses_ai,
-                cache_context=cache_context)
+                cache_context=cache_context, grouping_seed=grouping_seed,
+                delivery=dict(include_srt=alignment_backend != "off", model_statuses=_model_stage_summary(legacy),
+                    local_alignment=japanese_task and alignment_backend not in {"off", "haas_native"},
+                    review_classification=fused_review_counts, real_three_source_cues=real_three_source_cues))
         cues = legacy.run_timed_stage(
         stage_index,
         stage_total,
@@ -5756,6 +5791,7 @@ def process_media(
                     cache_context=cache_context,
                     use_ai=grouping_uses_ai,
                     provider_snapshot=runtime_context.provider_snapshot,
+                    packing_segments=grouping_seed,
             )),
             encoder=legacy.serialize_cues,
             decoder=legacy.deserialize_cues,
@@ -5801,7 +5837,7 @@ def process_media(
             extra_signature={
                 **alternate_coverage_signature,
                 "cues": legacy.serialize_cues(cues),
-                "mode": "vibevoice-native-chunk-measured-words-v1" if primary_backend.startswith('vibevoice_') else "moss-outer-strict-vad-onset-firered-inner-tail200-gap500-turn-protection-v6",
+                "mode": "vibevoice-native-chunk-measured-words-v1" if primary_backend.startswith('vibevoice_') else "moss-outer-strict-vad-onset-firered-inner-tail200-turn-protection-v7",
                 "firered_execution": _model_stage_summary(legacy).get("firered", {}),
                 "firered_result_hash": legacy.stable_digest(firered_tokens),
                 "final_timing_owner": timing_owner,
@@ -5859,11 +5895,10 @@ def process_media(
         if snapped:
             print(f"   [{'中文切点' if chinese_aligned else '英语切点' if english_task else '日语切点'}] {len(snapped)} 个未实测的切点移到了前面的停顿处（中位 "
                   f"{sorted(c['old_ms'] - c['new_ms'] for c in snapped)[len(snapped) // 2]} ms）。")
-        # Pause refinements run after the frame quantizing and short-gap
-        # bridging; put the result back under the same rules (2026-10-18:
-        # a start moved 12 ms later showed a blank frame between two lines).
-        legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage="after_word_refinements")
-        timing_ledger.checkpoint("display_rules", cues, reason="frame grid, minimum duration and short-gap bridging again")
+        # Refined boundaries return to the frame grid before the delivery
+        # pass closes short gaps against those final endpoints.
+        legacy.relock_display_timing(cues, audio_seconds, timeline_fps, stage="after_word_refinements", bridge=False)
+        timing_ledger.checkpoint("display_rules", cues, reason="frame grid and minimum duration after word refinements")
     timing_ledger.acoustic(cues)
     saved_ledger = timing_ledger.save(timing_evidence_root, job_id=str(getattr(runtime_context, "job_id", "") or ""),
                                       language=str(getattr(runtime_context, "task_language", "") or ""),

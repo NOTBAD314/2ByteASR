@@ -134,6 +134,18 @@ def _tour(app, steps, floating=False):
     return window, tour
 
 
+def _close_tour_and_host(tour, window, completed):
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from shiboken6 import isValid
+
+    # Match a running workbench: deliver the tour's posted retirement while
+    # its main window is still alive. Verify the actual native destruction.
+    tour.close_tour(completed)
+    QCoreApplication.sendPostedEvents(tour, QEvent.Type.DeferredDelete)
+    assert not isValid(tour)
+    window.close()
+
+
 def test_the_bunny_stands_away_from_the_outline_and_the_pointer_leaves_the_card(app):
     from PySide6.QtCore import QRectF
     from PySide6.QtWidgets import QPushButton
@@ -153,8 +165,7 @@ def test_the_bunny_stands_away_from_the_outline_and_the_pointer_leaves_the_card(
     assert mascot.center().x() > card.center().x()                    # ...so the bunny is on its far side
     assert tour.pointer is not None and abs(tour.pointer[1].x() - (card.left() + 1)) < 1.5
     assert not QRectF(bubble.geometry()).intersects(tour.hole)
-    tour.close_tour(True)
-    window.close()
+    _close_tour_and_host(tour, window, True)
 
 
 def test_words_are_typed_a_click_shows_them_and_the_bunny_chats(app, monkeypatch):
@@ -191,8 +202,7 @@ def test_words_are_typed_a_click_shows_them_and_the_bunny_chats(app, monkeypatch
     assert tour.mask().isEmpty() or tour.mask().contains(tour.chat.geometry().center())
     tour.go(0)                                                         # the step changes: the balloon goes
     assert not tour.chat.isVisible()
-    tour.close_tour(True)
-    window.close()
+    _close_tour_and_host(tour, window, True)
 
 
 def test_the_voice_button_switches_and_remembers(app, monkeypatch):
@@ -205,8 +215,7 @@ def test_the_voice_button_switches_and_remembers(app, monkeypatch):
     tour.voice_button.click()
     assert saved == {'on': False} and not tour.voice.enabled
     assert '关' in tour.voice_button.toolTip() or 'off' in tour.voice_button.toolTip().lower()
-    tour.close_tour(False)
-    window.close()
+    _close_tour_and_host(tour, window, False)
 
 
 def test_the_help_menu_keeps_five_round_entries(app, monkeypatch):
@@ -306,8 +315,7 @@ def test_the_bunny_is_dragged_slides_bounces_and_shakes_the_window(app, monkeypa
     assert tour.mask().isEmpty() or tour.mask().contains(tour._mascot_rect().center().toPoint())
     tour.go(1)                                                          # next step: back beside the card
     assert tour.bubble.docked and mascot.parentWidget() is tour.bubble
-    tour.close_tour(True)
-    window.close()
+    _close_tour_and_host(tour, window, True)
 
 
 def test_a_shake_is_local_and_never_moves_the_window(app):
@@ -326,5 +334,4 @@ def test_a_shake_is_local_and_never_moves_the_window(app):
            tour._shake.state() != QVariantAnimation.State.Running, 2.0)
     assert len(seen) > 2 and window.pos() == origin
     assert mascot.impact_offset == QPointF()
-    tour.close_tour(False)
-    window.close()
+    _close_tour_and_host(tour, window, False)

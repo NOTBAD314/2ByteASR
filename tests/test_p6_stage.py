@@ -140,8 +140,10 @@ def test_qw_ripple_shifts_and_deletes_cues_as_one_undo():
 
 def test_video_lock_blocks_ripple_semantics_helper():
     project = _project()
-    assert sequence_of(project).video_track_locked is True
     stack = QUndoStack()
+    assert sequence_of(project).video_track_locked is False
+    stack.push(set_video_lock_command(project, True))
+    assert sequence_of(project).video_track_locked is True
     stack.push(set_video_lock_command(project, False))
     assert sequence_of(project).video_track_locked is False
     stack.undo()
@@ -255,9 +257,15 @@ def test_danmaku_xml_parse_and_aggregate(tmp_path):
     assert windows[0].spike > 1.0
 
 
-def test_discovers_user_livestream_clip_skills():
+def test_discovers_user_livestream_clip_skills(tmp_path, monkeypatch):
     from twobyteasr.studio.studio_highlight_analyzer import HighlightSkillAdapter
 
+    # Exercise default user discovery inside the isolated home.
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: tmp_path))
+    for name in ("livestream-clip-finder", "bilibili-title-lab"):
+        folder = tmp_path / ".codex" / "skills" / name
+        folder.mkdir(parents=True)
+        (folder / "SKILL.md").write_text(name, encoding="utf8")
     skill = HighlightSkillAdapter.discover()
     assert skill.found is True
     assert "livestream-clip-finder" in skill.path or "light-danmaku-clip-ranker" in skill.path

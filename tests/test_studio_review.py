@@ -38,11 +38,12 @@ def test_review_risk_combines_timing_readability_confidence_and_disagreement():
     project = SubtitleProject(
         media=StudioMedia(path="D:/review.mp4", duration_ms=10_000),
         cues=[
-            StudioCue("high", 0, 300, "这是一条在极短时间里根本读不完的字幕", evidence_refs=["e:1"]),
+            StudioCue("high", 0, 180, "我在东门等天平", evidence_refs=["e:1"]),
             StudioCue("safe", 2000, 4000, "正常字幕", evidence_refs=["e:2"]),
         ],
         asr_evidence={
-            "e:1": {"moss_text": "天平", "qwen_asr_text": "甜品", "confidence": 0.31},
+            "e:1": {"start_ms":0,"end_ms":180,"text":"我在东门等天平",
+                    "moss_text":"我在东门等天平","qwen_asr_text":"我在东门等甜品","confidence":0.31},
             "e:2": {"moss_text": "正常字幕", "qwen_asr_text": "正常字幕", "confidence": 0.97},
         },
     )
@@ -51,7 +52,9 @@ def test_review_risk_combines_timing_readability_confidence_and_disagreement():
 
     assert risks["high"].level == "high"
     assert "多模型文本不一致" in risks["high"].reasons
-    assert any(reason.startswith("低置信度") for reason in risks["high"].reasons)
+    from twobyteasr.subtitle_rules.studio_qc import SubtitleQCEngine, QCSeverity
+    issues=SubtitleQCEngine().analyze(project).for_cue("high")
+    assert any(issue.issue_type=="low_confidence" and issue.severity==QCSeverity.INFO for issue in issues)
     assert risks["safe"].level == "confident"
 
 
@@ -90,8 +93,8 @@ def test_priority_review_confirmation_advances_and_persists_state(tmp_path, monk
     project = SubtitleProject(
         media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=10_000),
         cues=[
-            StudioCue("a", 0, 250, "第一条非常快的字幕"),
-            StudioCue("b", 1000, 1250, "第二条非常快的字幕"),
+            StudioCue("a", 0, 180, "第一条非常快的字幕"),
+            StudioCue("b", 1000, 1180, "第二条非常快的字幕"),
             StudioCue("c", 3000, 5000, "正常"),
         ],
     )
@@ -100,6 +103,8 @@ def test_priority_review_confirmation_advances_and_persists_state(tmp_path, monk
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
     page.open_project(path)
+    page.show()
+    page._refresh_review_risks(sync=True)
     _drain_chunked_qc(page)
     page._activate_filter("critical")
     page._set_review_mode(True)
@@ -155,8 +160,8 @@ def test_priority_review_real_key_events_and_editor_focus_safety(tmp_path, monke
     project = SubtitleProject(
         media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=10_000),
         cues=[
-            StudioCue("a", 0, 250, "第一条非常快的字幕"),
-            StudioCue("b", 1000, 1250, "第二条非常快的字幕"),
+            StudioCue("a", 0, 180, "第一条非常快的字幕"),
+            StudioCue("b", 1000, 1180, "第二条非常快的字幕"),
         ],
     )
     path = save_project(project, tmp_path / "review-keys.2byteproj")
@@ -167,6 +172,7 @@ def test_priority_review_real_key_events_and_editor_focus_safety(tmp_path, monke
     page.show()
     page.activateWindow()
     page.open_project(path)
+    page._refresh_review_risks(sync=True)
     page._set_review_mode(True)
     page.select_cue("a")
     app.processEvents()
@@ -202,8 +208,10 @@ def test_priority_review_real_key_events_and_editor_focus_safety(tmp_path, monke
     from twobyteasr.studio.studio_cue_table import _cue_status
     assert _cue_status(page.project, page._cue_lookup["a"]) == "done"
     assert page.selected_cue_id == "b"
+    entry_filter = page._review_session.scope.filter_mode
     QTest.keyClick(page, Qt.Key.Key_Escape)
-    assert page.cue_model.filter_status == "all"
+    assert not page._review_mode and not page.selected_cue_id
+    assert page.cue_model.filter_status == entry_filter == 'critical'
     page.close_page()
     page.deleteLater()
 
@@ -226,8 +234,10 @@ def test_removed_checks_page_does_not_implicitly_rewrite_project(tmp_path, monke
 
     assert not hasattr(page, 'safe_fix_card')
     assert not hasattr(page, '_apply_safe_fixes')
-    assert page.context_drawer.count() == 5
-    assert '检查' not in [page.context_drawer.tabToolTip(i) for i in range(5)]
+    tabs=[page.context_drawer.tabText(i) for i in range(page.context_drawer.count())]
+    assert "样式" in tabs and "AI设计" in tabs
+    assert '检查' not in tabs
+    assert '检查' not in [page.context_drawer.tabToolTip(i) for i in range(len(tabs))]
     assert page.undo_stack.count() == 0
     assert page.project.cues[0].text == "  第一条 １２！！  "
     page.close_page()

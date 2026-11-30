@@ -25,20 +25,48 @@ LEVELS = (               # (points from, name, how she talks at this level)
     (150, '最好的朋友', '最亲近：最放得开、最会接梗，也最会在对方累的时候先关心人；但从不越界、不黏人。'),
 )
 GREETINGS = (
-    (('嗨～小兔纸，我是兔白。', '有不懂的随时问我，想聊天也可以哦。'),),
+    (('嗨～小兔纸，我是兔白！', '有不懂的尽管问我，想一起玩或者聊天也行哦。'),
+     ('叮咚～钥匙扣兔白报到！', '遇到难搞的字幕就甩过来，我就在旁边看着呢。'),
+     ('你好呀小兔纸～', '我虽然有点调皮爱玩，干正事的时候可灵啦！')),
+    (('来啦来啦！', '今天准备做哪一段视频呀，兔白已经准备好咯！'),
+     ('哟，又见面了～', '有事叫我帮忙，没事跟兔白聊两句也好呀。'),
+     ('来得正好！', '我刚刚差点把按钮推倒……咳，先干正事吗？'),
+     ('小兔纸上线啦～', '今天先听写新片，还是去工作台改几句呀？')),
+    (('老搭档来啦！', '说吧，今天要我帮你盯哪一摊，还是先玩会儿？'),
+     ('你来啦～', '~~才没有特意在等你呢~~ 刚好在窗口这边转圈而已！'),
+     ('终于打开软件啦！', '需要帮忙随时喊兔白，找东西改词我都熟得很！'),
+     ('又准时来啦！', '放心放心，平时归平时调皮，正事我肯定帮你接住！')),
+    (('小兔纸～', '等你半天了呢，今天先开工还是先聊聊？'),
+     ('你可算来啦！', '__偷偷说，胡萝卜行动进度今天还是 0.01%__ 咳，正事优先！'),
+     ('老样子！', '今天想做新片、调样式，还是找兔白帮你查点什么？'),
+     ('^^哇^^，总算来啦！', '再不来，我都要一个人在上面蹦跶完三圈咯～')),
+)
+SOFT_GREETINGS = (
+    (('嗨～小兔纸，我是兔白。', '有不懂的随时问我，想聊天也可以哦。'),
+     ('你好呀小兔纸～', '做字幕遇到哪里卡住了，直接问兔白就好。')),
     (('小兔纸来啦～', '今天做什么字幕？兔白都准备好了。'),
-     ('哟，又见面了。', '有事就说，没事聊两句也行～')),
+     ('哟，又见面了。', '有事就说，没事聊两句也行～'),
+     ('欢迎回来呀～', '今天想先处理哪一段？兔白陪着你。')),
     (('老搭档上线！', '说吧，今天要兔白帮你搞定什么？'),
-     ('来啦来啦～', '~~才没有在等你~~ 刚好有空而已。')),
+     ('来啦来啦～', '~~才没有在等你~~ 刚好有空而已。'),
+     ('小兔纸辛苦啦～', '今天也一起慢慢把字幕做漂亮吧。')),
     (('小兔纸～', '兔白今天也在这等你，工作还是聊下天呀？'),
-     ('你来啦！', '__偷偷说，秘密计划进度今天也是 0.01%__ 咳，先做字幕。')),
+     ('你来啦！', '__偷偷说，秘密计划进度今天也是 0.01%__ 咳，先做字幕。'),
+     ('真好，又见面了～', '累了的话先歇口气，兔白随时都在。')),
 )
 LEVEL_UP = (
+    '',
+    '感觉跟小兔纸混熟了不少……以后说话也不用太拘着了吧？',
+    '不知不觉一起做完这么多片子……行吧，你这个老搭档兔白认下了。',
+    '^^欧耶^^，跟小兔纸待一块儿最自在啦。~~刚才的话不算，别往心里记啊~~',
+)
+SOFT_LEVEL_UP = (
     '',
     '感觉和小兔纸熟起来了～以后兔白说话可以随便一点了吧？',
     '不知不觉一起做了这么多字幕……哼，勉强承认你是兔白的老搭档了。',
     '^^欧耶^^，小兔纸已经是兔白最好的朋友啦。~~这句话录下来~~ 不许笑！',
 )
+_LAST_GREETING: tuple = ()
 
 
 def _allowed() -> bool:
@@ -93,7 +121,17 @@ def note(kind: str, today: str | None = None) -> int:
     return level(values)
 
 
-def level_up_line() -> str:
+def _style_name(style: str | None = None) -> str:
+    if style in ('lively', 'soft'):
+        return style
+    try:
+        from . import bunny_permissions
+        return bunny_permissions.current_style()
+    except Exception:  # noqa: BLE001
+        return 'lively'
+
+
+def level_up_line(style: str | None = None) -> str:
     """Her words for a level reached but not yet said ('' when there is none); saying it is recorded."""
     values = load()
     now = level(values)
@@ -101,7 +139,8 @@ def level_up_line() -> str:
         return ''
     values['told'] = now
     _save(values)
-    return LEVEL_UP[now]
+    lines = SOFT_LEVEL_UP if _style_name(style) == 'soft' else LEVEL_UP
+    return lines[now]
 
 
 def welcome_due(today: str | None = None) -> bool:
@@ -117,8 +156,14 @@ def welcome_due(today: str | None = None) -> bool:
     return True
 
 
-def greeting(rng=random) -> tuple:
-    return rng.choice(GREETINGS[level()])
+def greeting(rng=random, style: str | None = None) -> tuple:
+    global _LAST_GREETING
+    table = SOFT_GREETINGS if _style_name(style) == 'soft' else GREETINGS
+    choices = list(table[level()])
+    fresh = [item for item in choices if item != _LAST_GREETING] or choices
+    picked = rng.choice(fresh)
+    _LAST_GREETING = picked
+    return picked
 
 
 def inner_line() -> str:
@@ -133,5 +178,5 @@ def clear() -> None:
     save_state({key: value for key, value in load_state().items() if key != KEY})
 
 
-__all__ = ['LEVELS', 'clear', 'greeting', 'inner_line', 'level', 'level_up_line', 'load', 'note', 'points',
-           'welcome_due']
+__all__ = ['GREETINGS', 'LEVELS', 'LEVEL_UP', 'SOFT_GREETINGS', 'SOFT_LEVEL_UP', 'clear', 'greeting',
+           'inner_line', 'level', 'level_up_line', 'load', 'note', 'points', 'welcome_due']

@@ -137,6 +137,33 @@ def test_cancelled_project_is_never_reloaded_by_recovery(canvas, monkeypatch):
     assert not loads and video._media_path == ''
 
 
+def test_rolling_stream_recovery_returns_to_project_position(canvas, monkeypatch):
+    from types import SimpleNamespace
+
+    video, old = canvas
+    entered, release, _, loads = recovery_fixture(video, old, monkeypatch)
+    stream_url = 'http://127.0.0.1:65000/expired-preview'
+    video._media_path = stream_url
+    video._media_streaming = True
+    video._base_time = 21.5
+    video.set_project_time_mapping(enabled=True, timeline_in_ms=20000, source_in_ms=0)
+    resumed = []
+    page = SimpleNamespace(project=object(), _cut_preview=SimpleNamespace(abandon=lambda: resumed.append('retire')),
+                           _seek=lambda seconds, **_: resumed.append(seconds),
+                           _sync_play_button=lambda paused: resumed.append(paused),
+                           _studio_trace=lambda *_, **__: None,
+                           _preview_timer=SimpleNamespace(start=lambda _: None))
+    monkeypatch.setattr(video, '_studio_page', lambda: page)
+    try:
+        assert video._request_player_recovery('injected_timeout')
+        assert entered.wait(1)
+    finally:
+        release.set()
+    until(lambda: video._recovery_request is None)
+    assert not loads
+    assert resumed == ['retire', 21.5, True]
+
+
 def test_rebuild_budget_ends_attempt_and_new_load_gets_new_budget(canvas, tmp_path, monkeypatch):
     video, old = canvas
     video._media_path = 'A.mp4'

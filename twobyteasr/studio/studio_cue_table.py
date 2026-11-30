@@ -6,6 +6,7 @@ from ..i18n import tr
 from ..diagnostics.playback_probe import measured
 
 from collections.abc import Iterable, Mapping
+from bisect import bisect_left
 
 from PySide6.QtCore import QAbstractTableModel, QEvent, QModelIndex, QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QTextLayout, QPalette
@@ -427,6 +428,39 @@ class CueTableModel(QAbstractTableModel):
         self._rebuild_rows()
         self.endResetModel()
 
+    def include_review_split(self, parent_id: str, part_id: str) -> None:
+        if self.scope_ids is not None and parent_id in self.scope_ids:
+            position = self.scope_ids.index(parent_id) + 1
+            self.scope_ids = (*self.scope_ids[:position], part_id, *self.scope_ids[position:])
+            if self.review_anchor_id == parent_id:
+                self.review_anchor_id = ''
+
+    def forget_review_split(self, discarded: set[str]) -> None:
+        if self.scope_ids is not None:
+            self.scope_ids = tuple(key for key in self.scope_ids if key not in discarded)
+
+    def release_review_anchor(self, next_id: str) -> None:
+        anchor = self.review_anchor_id
+        if anchor and anchor != next_id:
+            self.review_anchor_id = ''
+            if self.filter_status != 'all' or self.query.strip():
+                self.refresh_caption_splice({anchor})
+
+    def review_neighbor(self, cue, delta: int):
+        """A filtered caption remains a time anchor between visible rows."""
+        if not self._rows or cue is None:
+            return None
+        row = self.row_for_cue_id(cue.id)
+        if row >= 0:
+            row += delta
+        else:
+            source = next((i for i, item in enumerate(self._view_cues) if item.id == cue.id), -1)
+            row = bisect_left(self._rows, (cue.start_ms, source),
+                              key=lambda index: (self._view_cues[index].start_ms, index))
+            if delta < 0:
+                row -= 1
+        return self.cue_at(row) if 0 <= row < self.rowCount() else None
+
     def source_row(self, row: int) -> int:
         return self._rows[row]
 
@@ -477,18 +511,58 @@ class CueTableModel(QAbstractTableModel):
         if self.text_layer != old_layer:
             self.text_layer_changed.emit(self.text_layer)
 
+    def refresh_ordered_splice(self, affected):
+        """Keep persistent Qt indexes for surviving captions in an ordinary ripple."""
+        if self.filter_status != 'all' or self.scope_ids is not None or self.query.strip():
+            return False
+        old_ids = [self._view_cues[row].id for row in self._rows]
+        view = list(self.project.cues)
+        order = sorted(range(len(view)), key=lambda row: view[row].start_ms)
+        new_ids = [view[row].id for row in order]
+        first = 0
+        shared = min(len(old_ids),len(new_ids))
+        while first < shared and old_ids[first] == new_ids[first]:
+            first += 1
+        old_end, new_end = len(old_ids), len(new_ids)
+        while old_end > first and new_end > first and old_ids[old_end-1] == new_ids[new_end-1]:
+            old_end -= 1
+            new_end -= 1
+        if not set(old_ids[first:old_end]).isdisjoint(new_ids[first:new_end]):
+            return False  # The edit also reordered surviving items.
+        if old_end > first:
+            self.beginRemoveRows(QModelIndex(), first, old_end-1)
+            del self._rows[first:old_end]
+            self._cue_row_lookup = {self._view_cues[row].id:i for i,row in enumerate(self._rows)}
+            self.endRemoveRows()
+        self._view_cues = view
+        self._rows = order[:first] + order[new_end:]
+        if new_end > first:
+            self.beginInsertRows(QModelIndex(),first,new_end-1)
+            self._rows[first:first] = order[first:new_end]
+            self._cue_row_lookup = {key:i for i,key in enumerate(new_ids)}
+            self.endInsertRows()
+        changed = [i for i,key in enumerate(new_ids) if key in affected and not first <= i < new_end]
+        if changed:
+            self.dataChanged.emit(self.index(changed[0],0),self.index(changed[-1],self.columnCount()-1))
+        return True
+
     def refresh_caption_splice(self, affected):
         """Keep unrelated rows and selection indexes during a small editor splice."""
+        from ..timeline.studio_edit_sequence import projected_cues
+
         affected = set(affected)
         visible = [self.cue_at(row).id for row in range(self.rowCount())]
+        view = list(projected_cues(self.project, domain="timeline"))
+        source = {cue.id: row for row, cue in enumerate(view)}
+        if any(key not in affected and key not in source for key in visible):
+            return False
         for row in reversed(range(len(visible))):
             if visible[row] in affected:
                 self.beginRemoveRows(QModelIndex(), row, row)
                 self._rows.pop(row)
                 visible.pop(row)
                 self.endRemoveRows()
-        self._view_cues = list(self.project.cues)
-        source = {cue.id: row for row, cue in enumerate(self._view_cues)}
+        self._view_cues = view
         self._rows = [source[key] for key in visible]
         scope = set(self.scope_ids) if self.scope_ids is not None else None
         needle = self.query.casefold().strip()
@@ -505,13 +579,13 @@ class CueTableModel(QAbstractTableModel):
                     continue
                 if not self.matches_query(cue, needle):
                     continue
-            key = (cue.start_ms, source[cue.id], cue.id)
-            row = next((i for i, old in enumerate(self._rows) if
-                        (self._view_cues[old].start_ms, old, self._view_cues[old].id) > key), len(self._rows))
+            row = bisect_left(self._rows, (cue.start_ms, source[cue.id]),
+                              key=lambda index: (self._view_cues[index].start_ms, index))
             self.beginInsertRows(QModelIndex(), row, row)
             self._rows.insert(row, source[cue.id])
             self.endInsertRows()
         self._cue_row_lookup = {self.cue_at(row).id: row for row in range(self.rowCount())}
+        return True
 
     def refresh_cue(self, cue_id: str, columns: tuple[int, ...] | None = None) -> None:
         if (self.filter_status != "all" or self.query.strip()):

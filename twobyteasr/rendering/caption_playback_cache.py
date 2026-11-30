@@ -156,9 +156,11 @@ def _reuse_caption_state(value, previous, plain):
     a one-letter edit created hundreds of thousands of disposable objects.
     Reuse is based on the immutable revision object, never mutable GUI identity.
     """
-    from ..projects.studio_revisions import FrozenMap, thaw_json
+    from ..projects.studio_revisions import FrozenMap, FrozenReceiptRows, thaw_json
     if value is previous:
         return plain
+    if isinstance(value, FrozenReceiptRows):
+        return value.thaw(previous, plain)
     if isinstance(value, FrozenMap) and isinstance(previous, FrozenMap) and isinstance(plain, dict):
         old = dict(previous.items)
         return {key: _reuse_caption_state(item, old.get(key), plain.get(key))

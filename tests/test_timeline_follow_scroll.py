@@ -93,6 +93,78 @@ def test_shifted_picture_matches_a_fresh_drawing():
         timeline.close()
 
 
+def test_retained_middle_split_matches_complete_overview_pixels():
+    from dataclasses import replace
+    from twobyteasr.projects.studio_runtime_state import state_for
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of, runtime_of
+    from twobyteasr.timeline.studio_clip_edit import playhead_edit_command
+
+    timeline = WaveformTimeline()
+    timeline.resize(1200,400)
+    duration=3000000
+    project=SubtitleProject(media=StudioMedia("local-fixture.mp4",duration_ms=duration),
+        cues=[StudioCue(str(i),i*6000,i*6000+2800,"總覽字幕") for i in range(500)])
+    project.validate()
+    project.render_settings["_cue_domain"]="timeline"
+    video,audio=project.video_tracks[0],project.audio_tracks[0]
+    sequence=sequence_of(project)
+    video.locked=sequence.video_track_locked=False
+    vs,au,seg=video.clips[0],audio.clips[0],sequence.segments[0]
+    video.clips=[];audio.clips=[];sequence.segments=[]
+    for i in range(300):
+        times=dict(timeline_in_ms=i*10000,timeline_out_ms=(i+1)*10000,
+                   source_in_ms=i*10000,source_out_ms=(i+1)*10000)
+        clip=replace(vs,id=f"v{i}",**times)
+        video.clips.append(clip)
+        audio.clips.append(replace(au,id=f"a{i}",linked_video_clip_id=clip.id,**times))
+        sequence.segments.append(replace(seg,id=clip.id,**times))
+    runtime_of(project).reindex()
+    timeline.show()
+    timeline.set_project(project)
+    timeline.set_visible_window(0,duration)
+    APP.processEvents()
+    command=playhead_edit_command(project,"split",1455000)
+    state=state_for(project)
+    try:
+        for change in (command.redo,command.undo):
+            timeline.prepare_static_picture()
+            previous=timeline._indexed_caption_token
+            change()
+            timeline.refresh_media_graph(unchanged_caption_token=previous,runtime=state,
+                                         retained_partition=(1450000,1460000))
+            timeline.prepare_static_picture()
+            assert timeline._last_paint_stats.get("retained_media_repaint")
+            local=timeline._static_timeline_cache[1].toImage()
+            timeline.update()
+            timeline.prepare_static_picture()
+            assert local==timeline._static_timeline_cache[1].toImage()
+    finally:
+        timeline.close()
+
+
+def test_waveform_status_patch_matches_static_picture_with_and_without_follow():
+    timeline=make_timeline()
+    try:
+        timeline.project.validate()
+        timeline.set_project(timeline.project)
+        for follow in (False,True):
+            if follow:
+                timeline.follow_playing_playhead(8000)
+            timeline.update()
+            timeline.prepare_static_picture()
+            message="波形測試中" if not follow else "波形測試中 70%"
+            timeline.set_waveform_state("LOADING",message)
+            timeline._media_refinement_ready(scope="waveform")
+            timeline.prepare_static_picture()
+            assert timeline._last_paint_stats.get("waveform_row_repaint")
+            actual=timeline._static_timeline_cache[1].toImage()
+            timeline.update()
+            timeline.prepare_static_picture()
+            assert actual==timeline._static_timeline_cache[1].toImage()
+    finally:
+        timeline.close()
+
+
 def test_selection_that_follows_the_playing_caption_does_not_redraw():
     timeline = make_timeline()
     try:

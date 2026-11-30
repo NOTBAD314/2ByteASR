@@ -103,6 +103,43 @@ def test_repeated_waveform_refinements_redraw_the_timeline_once_per_interval(mon
     timeline.close()
 
 
+def test_full_timeline_paint_consumes_queued_media_refinement(monkeypatch):
+    app = _app()
+    from twobyteasr.studio.studio_timeline import WaveformTimeline
+
+    timeline = WaveformTimeline()
+    timeline.thumbnail_requests_enabled = False
+    timeline.resize(900, 300)
+    timeline.show()
+    app.processEvents()
+    timeline.set_waveform_state('LOADING', 'first')
+    timeline.grab()
+
+    drawn = []
+    render = timeline._render_static
+
+    def record(*args, **kwargs):
+        drawn.append(timeline.waveform_message)
+        return render(*args, **kwargs)
+
+    monkeypatch.setattr(timeline, '_render_static', record)
+    timeline.set_waveform_state('LOADING', 'before zoom')
+    timer = timeline._refinement_throttle_timer
+    assert timer.isActive()
+    timeline.set_visible_window(0, max(1000, timeline.visible_duration_ms // 2))
+    timeline.grab()
+    assert drawn == ['before zoom']
+    assert not timer.isActive()
+
+    timeline.set_waveform_state('LOADING', 'after zoom')
+    assert timer.isActive()
+    timer.stop()
+    timer.timeout.emit()
+    timeline.grab()
+    assert drawn == ['before zoom', 'after zoom']
+    timeline.close()
+
+
 def test_resting_ink_wash_is_built_once_per_size_and_colour(monkeypatch):
     _app()
     from twobyteasr.design import ink_wash

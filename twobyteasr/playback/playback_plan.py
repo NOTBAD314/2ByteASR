@@ -34,6 +34,28 @@ class IntervalIndex:
             index -= 1
         return tuple(row for _, row in sorted(found))
 
+    def splice_partition(self, index, count, replacements):
+        """Replace one interval by a partition of it, or rejoin its pieces.
+
+        The caller proved the union and ordering are unchanged. Pieces
+        inherit their parent's precedence and cannot overlap each other.
+        Prefix maxima after the partition therefore remain valid as well.
+        """
+        stop = index + count
+        order = self.rows[index][0]
+        rows = tuple((order, item, end) for item, start, end in replacements)
+        starts = tuple(start for item, start, end in replacements)
+        prefix = []
+        high = self.prefix_ends[index-1] if index else 0
+        for _, _, end in rows:
+            high = max(high, end)
+            prefix.append(high)
+        result = object.__new__(IntervalIndex)
+        result.rows = self.rows[:index] + rows + self.rows[stop:]
+        result.starts = self.starts[:index] + starts + self.starts[stop:]
+        result.prefix_ends = self.prefix_ends[:index] + tuple(prefix) + self.prefix_ends[stop:]
+        return result
+
 
 class PlaybackPlan:
     def __init__(self, project, revision):
@@ -77,6 +99,8 @@ class PlaybackPlan:
         self.upcoming = tuple(sorted(upcoming, key=lambda x: x[0]))
         self.upcoming_starts = tuple(row[0] for row in self.upcoming)
         self.audio_graph = capture_audio_graph(project)
+        self._single_linked_audio = (len(project.video_tracks)==len(project.audio_tracks)==len(project.av_track_groups)==1
+                                     and project.av_track_groups[0].linked)
         self.audio_index = IntervalIndex(self.audio_graph['segments'],
                                         lambda x: x['timeline_in_ms'], lambda x: x['timeline_out_ms'])
         self.build_ms = (perf_counter() - began) * 1000
@@ -93,15 +117,98 @@ class PlaybackPlan:
             matches.extend((track, clip) for clip in (seam_clips or active[-1:]))
         return matches
 
-    def audio_at(self, milliseconds):
-        return [{**row, 'project_ms': int(milliseconds),
+    def audio_at(self, milliseconds, *, decoder_spans=False):
+        active = [{**row, 'project_ms': int(milliseconds),
                  'source_ms': row['source_in_ms'] + round((milliseconds-row['timeline_in_ms'])*row['playback_rate'])}
                 for row in self.audio_index.at(milliseconds)]
+        if decoder_spans and len(active)==1 and self._single_linked_audio:
+            if not hasattr(self,'_decoder_audio_runs'):
+                self._decoder_audio_runs = self._build_audio_runs()
+            stops,runs = self._decoder_audio_runs
+            i = bisect_right(stops,milliseconds)
+            if i<len(runs) and runs[i][0]<=milliseconds:
+                active[0]['decoder_span'] = runs[i]
+        return active
+
+    def _build_audio_runs(self):
+        """One decoder may span adjacent clips only while every PCM input remains identical."""
+        rows=self.audio_graph['segments']
+        if self.audio_graph['clip_transitions'] or len(self.audio_graph['mix_order'])!=1:
+            return (),()
+        runs=[]
+        previous=None
+        for row in rows:
+            start,end=row['timeline_in_ms'],row['timeline_out_ms']
+            if (row['playback_rate']!=1 or row['audio_envelopes']
+                    or end-start!=row['source_out_ms']-row['source_in_ms'] or runs and start<runs[-1][1]):
+                return (),()
+            identity=tuple(row[k] for k in ('source_path','asset_id','track_id','audio_track_id','stream_index',
+                                             'stream_start_ms','gain_db','project_gain_db'))
+            if runs and identity==previous and start==runs[-1][1] and row['source_in_ms']==runs[-1][3]:
+                runs[-1]=(runs[-1][0],end,runs[-1][2],row['source_out_ms'],row['asset_id'],row['stream_index'],row['stream_start_ms'])
+            else:
+                runs.append((start,end,row['source_in_ms'],row['source_out_ms'],row['asset_id'],row['stream_index'],row['stream_start_ms']))
+            previous=identity
+        return tuple(r[1] for r in runs),tuple(runs)
 
     def prewarm_at(self, milliseconds, horizon_ms=1500):
         first = bisect_right(self.upcoming_starts, milliseconds)
         last = bisect_right(self.upcoming_starts, milliseconds + horizon_ms)
         return self.upcoming[first:last]
+
+    def decoder_cut_stops(self, project):
+        # A retained razor inherits this snapshot: it partitions one
+        # continuous source interval without changing any media out-point.
+        if not hasattr(self,'_decoder_cut_stops'):
+            from .cut_preview import describe_primary_cut_preview, single_source_cut_stops
+            self._decoder_cut_stops = single_source_cut_stops(describe_primary_cut_preview(project,self))
+        return self._decoder_cut_stops
+
+    def splice_linked_razor(self, index, removed, video_track, audio_track, inserted):
+        """Publish a local replacement only for a one-to-one linked, audible primary lane."""
+        began = perf_counter()
+        if len(self.tracks) != 1 or self.windows or self.upcoming or self.audio_graph['clip_transitions']:
+            return None
+        old_track, video_index, seams = self.tracks[0]
+        layers = self.audio_graph['inputs']
+        segments = self.audio_graph['segments']
+        length = len(old_track.clips)
+        if (old_track.id != video_track.id or seams.rows or index+len(removed)>length
+                or any(len(rows)!=length for rows in (video_index.rows, layers, segments, self.audio_index.rows))):
+            return None
+        stop = index + len(removed)
+        for intervals in (video_index,self.audio_index):
+            if ((index and intervals.prefix_ends[index-1] > removed[0].timeline_in_ms)
+                    or (stop < length and intervals.starts[stop] < removed[-1].timeline_out_ms)):
+                return None
+        geometry = ('source_in_ms','source_out_ms','timeline_in_ms','timeline_out_ms')
+        for offset, old_clip in enumerate(removed, index):
+            if video_index.rows[offset][1] is not old_clip or self.audio_index.rows[offset][1] is not segments[offset]:
+                return None
+            for row in (layers[offset], segments[offset]):
+                if (row['clip_id'] != old_clip.id or row['audio_envelopes']
+                        or any(row[name] != getattr(old_clip,name) for name in geometry)):
+                    return None
+        clips = video_track.clips[index:index+inserted]
+        sounds = audio_track.clips[index:index+inserted]
+        if len(clips)!=inserted or len(sounds)!=inserted:
+            return None
+        def replace_rows(template):
+            return [dict(template, clip_id=clip.id, audio_clip_id=sound.id,
+                         **{name:getattr(clip,name) for name in geometry}) for clip,sound in zip(clips,sounds)]
+        replaced_layers = replace_rows(layers[index])
+        replaced_segments = replace_rows(segments[index])
+        plan = copy.copy(self)
+        video = video_index.splice_partition(index,len(removed),
+            [(c,c.timeline_in_ms,c.timeline_out_ms) for c in clips])
+        plan.tracks = [(video_track,video,seams)]
+        plan.audio_graph = dict(self.audio_graph,inputs=layers[:index]+replaced_layers+layers[stop:],
+                                segments=segments[:index]+replaced_segments+segments[stop:])
+        plan.audio_index = self.audio_index.splice_partition(index,len(removed),
+            [(r,r['timeline_in_ms'],r['timeline_out_ms']) for r in replaced_segments])
+        plan.samples = 0
+        plan.build_ms = (perf_counter()-began)*1000
+        return plan
 
 
 def playback_plan(project):

@@ -171,6 +171,11 @@ class Pose:
         dx, dy = rot((lx - COM[0]) * self.scale, (ly - COM[1]) * self.scale, self.angle)
         return self.x + dx, self.y + dy
 
+    def valid(self) -> bool:
+        # Window-relative coordinates, with room for large multi-display desktops.
+        return (abs(self.x) <= 131072 and abs(self.y) <= 131072
+                and abs(self.angle) <= 10000 and 0 < self.scale <= 8)
+
 
 @dataclass
 class Squash:
@@ -216,6 +221,28 @@ class Rig:
         for state in self.parts.values():
             state.ready = False
         self.pose = None
+        self._spin = self._alpha = 0.0
+
+    def valid(self) -> bool:
+        if self.pose is not None and not self.pose.valid():
+            return False
+        if self.ring_link is not None and not all(math.isfinite(v) for v in self.ring_link):
+            return False
+        for part in PARTS:
+            state = self.parts[part.id]
+            if not (
+                0 < state.k_mul <= 5 and 0 < state.limit_mul <= 1.25
+                and abs(state.angle) <= max(part.limit * 1.25, abs(state.target))
+                and abs(state.target) <= math.pi
+                and abs(state.lift) <= part.length and abs(state.lift_target) <= part.length
+                and -.1 <= state.stretch <= .5 and -.1 <= state.stretch_target <= .5
+                and all(math.isfinite(v) for v in (
+                    state.spin, state.lift_v, state.stretch_v, state.x, state.y,
+                    state.vx, state.vy, state.ax, state.ay,
+                ))
+            ):
+                return False
+        return math.isfinite(self._spin) and math.isfinite(self._alpha)
 
     def advance(self, dt: float, pose: Pose, gravity: float = GRAVITY):
         """Step from the last pose to ``pose`` over ``dt`` seconds, in fixed steps."""
@@ -226,7 +253,7 @@ class Rig:
             return
         dt = min(dt, 0.1)                 # a stall (a hidden window) is not a fling
         start = self.pose
-        steps = max(1, min(48, round(dt / STEP)))
+        steps = math.ceil(dt / STEP)
         h = dt / steps
         turn = wrap(pose.angle - start.angle)
         for i in range(1, steps + 1):

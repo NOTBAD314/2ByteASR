@@ -672,7 +672,7 @@ class GuidedTour(QWidget):
     def _typing_done(self):
         if not self._greeted and self.mode == 'shown' and self.bubble.mascot is not None:
             self._greeted = True
-            QTimer.singleShot(250, lambda: self.mode == 'shown' and self._show_chat(GREETING))
+            QTimer.singleShot(250, self, lambda: self.mode == 'shown' and self._show_chat(GREETING))
 
     # ------------------------------------------------------------ 兔白 picked up and thrown (2026-11-11)
     # 2026-11-11 round 2 (user): like the DVD logo - no gravity; it bounces off all four window
@@ -1169,7 +1169,7 @@ class GuidedTour(QWidget):
         self.raise_()
         self._follow.start()
         if self.bubble.mascot is not None:
-            QTimer.singleShot(0, self.voice.warm_up)   # while the outline glides to the first step
+            QTimer.singleShot(0, self, lambda: self.mode != 'closed' and self.voice.warm_up())
         self.go(0)
 
     def _step(self) -> TourStep | None:
@@ -1542,16 +1542,16 @@ class GuidedTour(QWidget):
                 # Once, when the step has settled. A banner that a background check
                 # adds above the target moves it right after the step shows; the
                 # box glides again and the single 450 ms try used to miss (10-23).
-                if self.index != index or index in self._auto_done:
+                if self.mode == 'closed' or self.index != index or index in self._auto_done:
                     return
                 if self.mode != 'shown':
                     tries[0] += 1
                     if tries[0] <= 40:
-                        QTimer.singleShot(150, run_auto)
+                        QTimer.singleShot(150, self, run_auto)
                     return
                 self._auto_done.add(index)
                 self._run_action(action)
-            QTimer.singleShot(450, run_auto)
+            QTimer.singleShot(450, self, run_auto)
         if step.interactive and step.host is None:
             keys = None
             try:
@@ -1780,7 +1780,7 @@ class GuidedTour(QWidget):
                 if self._target(self.index) is None:
                     self._set_hole(QRectF())
                 self._apply_mask()
-                QTimer.singleShot(300, lambda index=self.index: index == self.index and self.go(index + 1))
+                QTimer.singleShot(300, self, lambda index=self.index: self.mode != 'closed' and index == self.index and self.go(index + 1))
                 return
         if self.mode == 'away' and self._stuck and not self._advancing and self._is_ready(self.index):
             self._resume(navigate=False)   # the page that did not come is there now
@@ -2176,7 +2176,7 @@ class GuidedTour(QWidget):
         if kind == QEvent.Type.WindowActivate and self.mode in ('wait', 'glide', 'shown'):
             host = self._step_host()
             if host is not None and watched is host:   # AI 设置 came forward again (a guide closed)
-                QTimer.singleShot(0, self._raise_above_host)
+                QTimer.singleShot(0, self, self._raise_above_host)
             return False
         if kind == QEvent.Type.ShortcutOverride:
             if self._keys_are_ours(watched, event):

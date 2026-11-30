@@ -3,6 +3,8 @@ from contextlib import contextmanager
 from types import SimpleNamespace as NS
 
 import pytest
+from PySide6.QtCore import QRect, Qt
+from PySide6.QtGui import QRegion
 
 from twobyteasr.app.ui import MainWindow
 from twobyteasr.design import native_visibility_commit
@@ -53,12 +55,20 @@ def test_editor_cannot_be_exposed_before_cover_submission_is_verified(verified):
     assert events == ([('pause', True), ('show', studio), 'raise-cover', 'queued-work'] if verified else [])
 
 
-def test_destination_native_page_paint_follows_shell_paint():
+@pytest.mark.parametrize('native', [False, True])
+def test_destination_native_page_paint_follows_shell_paint(native):
     events = []
     layout = NS(activate=lambda: None)
-    window = NS(repaint=lambda: events.append('shell'),
+    shell_rect = QRect(0, 0, 640, 480)
+    pages_rect = QRect(20, 30, 600, 400)
+    window = NS(repaint=lambda *args: events.append(('shell', args)), rect=lambda: shell_rect,
+                built_page=lambda name: None,
                 _page_changed=lambda index: events.append('chrome'), layout=lambda: layout,
                 pages=NS(repaint=lambda: events.append('pages'), currentIndex=lambda: 0,
-                         layout=lambda: layout))
+                         currentWidget=lambda: None, layout=lambda: layout,
+                         isVisible=lambda: True, mapTo=lambda _target, _point: pages_rect.topLeft(),
+                         size=pages_rect.size,
+                         testAttribute=lambda flag: native and flag == Qt.WidgetAttribute.WA_NativeWindow))
     MainWindow._paint_loading_destination(window)
-    assert events == ['chrome', 'shell', 'pages']
+    repaint_args = (QRegion(shell_rect).subtracted(QRegion(pages_rect)),) if native else ()
+    assert events == ['chrome', ('shell', repaint_args), 'pages']

@@ -19,7 +19,7 @@ from ..projects.mission_plan import (
     build_mission_plan,
     load_from_project,
 )
-from ..projects.series_store import SeriesStore
+from ..projects.series_store import SeriesStore, last_useful_series
 
 
 def ensure_tracker(page: Any) -> MicroUpgradeTracker:
@@ -38,9 +38,19 @@ def _active_series(page: Any) -> tuple[SeriesStore, str, str]:
     sid = str(binding.get("series_id") or "") if isinstance(binding, dict) else ""
     rec = store.get(sid) if sid else None
     if rec is None:
-        last_id = store.last_selected_id()
-        rec = store.get(last_id) if last_id else None
+        # 2026-11-30: an unbound project only borrows the last scheme when it holds something;
+        # an empty one (often auto-named after another video) is not shown on unrelated projects.
+        rec = last_useful_series(store)
     return (store, rec.id, rec.name) if rec is not None else (store, "", "")
+
+
+def _series_is_borrowed(page: Any, series_id: str) -> bool:
+    """True when the shown scheme is the last-used one, not one this project is bound to."""
+    project = getattr(page, "project", None)
+    state = getattr(project, "studio_state", None) if project is not None else None
+    binding = state.get("series_binding") if isinstance(state, dict) else None
+    bound = str(binding.get("series_id") or "") if isinstance(binding, dict) else ""
+    return bool(series_id) and bound != series_id
 
 
 def _project_review_issues(page: Any, limit: int = 30) -> list[dict[str, Any]]:
@@ -174,7 +184,8 @@ def refresh_finish_checklist(page: Any) -> MissionPlan | None:
         previous_state=prev.to_state_dict() if prev is not None else None,
     )
     attach_to_project(project, plan)
-    panel.set_plan(plan, save_items=save_items, pipeline_config=pipe_cfg, scheme_counts=_scheme_counts(rec))
+    panel.set_plan(plan, save_items=save_items, pipeline_config=pipe_cfg, scheme_counts=_scheme_counts(rec),
+                   scheme_borrowed=_series_is_borrowed(page, series_id))
     _update_tab_chrome(page, plan)
     return plan
 

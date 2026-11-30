@@ -82,7 +82,7 @@ def _revision(project, cue):
     return hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:16]
 
 
-def caption_timeline_range(project, cue_id):
+def caption_timeline_range(project, cue_id, *, speech_reference=False):
     """(cue, (start, end), domain) of a stable caption id in project time.
 
     Timeline-domain projects store captions in project time. Legacy projects
@@ -92,6 +92,14 @@ def caption_timeline_range(project, cue_id):
     cue = next((c for c in project.cues if c.id == cue_id), None)
     if cue is None:
         raise PreviewUnavailable("这条字幕已不在当前工程里（可能已被删除或重新断句），请刷新列表")
+    if speech_reference:
+        from ..subtitle_rules.display_continuity import reference_display_end_ms
+        speech_end = reference_display_end_ms(cue)
+        if speech_end != cue.end_ms:
+            cue = copy.copy(cue)
+            cue.end_ms = speech_end
+            project = copy.copy(project)
+            project.cues = [cue]
     domain = (project.render_settings or {}).get("_cue_domain") or "source"
     if domain == "timeline":
         return cue, (int(cue.start_ms), int(cue.end_ms)), "timeline"

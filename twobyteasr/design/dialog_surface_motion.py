@@ -24,6 +24,7 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.amount = 0.0
         self.initial = 0.0
         self.result = None
+        self.on_closed = None
         self.clock = None
         self.backdrop = None
         self._disposed = False
@@ -55,10 +56,11 @@ class DialogSurfaceMotion(QGraphicsEffect):
         self.update()
         self.timer.start(self.frame_ms)
 
-    def close(self, result):
+    def close(self, result, *, on_closed=None):
         if self.result is not None:
             return
         self.result = result
+        self.on_closed = on_closed
         self.opening = False
         self.initial = self.amount
         # A close before the first visible frame has no panel to animate.
@@ -66,6 +68,11 @@ class DialogSurfaceMotion(QGraphicsEffect):
             self.finish()
             return
         self.arm()
+        # A covered or deactivated window may receive no paint to acknowledge
+        # the closing frame. Keep the normal motion, but release its owner if
+        # the platform stops exposing the backing store altogether.
+        from .transitions import GHOST_SAFETY_MS
+        QTimer.singleShot(GHOST_SAFETY_MS, self, self.finish)
 
     def tick(self):
         from .transitions import _keep_heap_quiet
@@ -117,6 +124,9 @@ class DialogSurfaceMotion(QGraphicsEffect):
         # During the terminal opening paint the real controls have already
         # painted into this same backing store. No native opacity change.
         if result is not None and not cancelled and dialog.isVisible():
-            QDialog.done(dialog, result)
+            if self.on_closed is None:
+                QDialog.done(dialog, result)
+            else:
+                self.on_closed()
         if dialog.graphicsEffect() is self:
             dialog.setGraphicsEffect(None)

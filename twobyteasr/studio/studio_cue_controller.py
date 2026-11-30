@@ -827,11 +827,19 @@ class StudioCueController:
         dirty = delta.dirty
         affected = set(delta.affected_cue_ids)
         from ..timeline.studio_caption_timeline import independent_captions
-        editor_splice = delta.action_id in {'caption_editor_preview', 'caption_editor_commit'} and independent_captions(project)
+        editor_edit = delta.action_id in {'caption_editor_preview', 'caption_editor_commit'}
+        editor_splice = editor_edit and independent_captions(project)
+        review_splice = bool(editor_edit and page._review_mode and dirty & DirtyDomain.CUE_MODEL)
+        local_review_qc = review_splice and hasattr(project, '_qc_result') and not page._qc_full_scan_pending
+        local_clip_splice = (delta.cue_replacement_complete and 0 < len(affected) <= 32
+                             and independent_captions(project))
         if dirty & (DirtyDomain.CUE_CONTENT | DirtyDomain.CUE_TIMING | DirtyDomain.CUE_MODEL
                     | DirtyDomain.QC | DirtyDomain.CLIP_STATUS | DirtyDomain.PROJECT_METADATA
                     | DirtyDomain.SEQUENCE_STRUCTURE):
-            page._cue_summary_pending = True
+            if local_review_qc:
+                page._review_splice_summary_pending = True
+            else:
+                page._cue_summary_pending = True
         if dirty & DirtyDomain.AUTOSAVE:
             bind_text(page.save_state, '未保存')
         if dirty & DirtyDomain.CUE_MODEL:
@@ -858,9 +866,18 @@ class StudioCueController:
                 cue.id: page._manual_text_baselines.get(cue.id, cue.text)
                 for cue in project.cues
             }
-            if editor_splice:
-                page.cue_model.refresh_caption_splice(affected)
-            else:
+            if review_splice:
+                page._sync_review_split_scope()
+            review_rows = affected
+            if local_review_qc:
+                from ..subtitle_rules.current_issues import invalidate
+                invalidate(project, affected)
+                review_rows = page._refresh_review_risks(cue_ids=affected, sync=True, update_selection=False)
+            ordered_splice = (delta.cue_replacement_complete and independent_captions(project)
+                              and page.cue_model.refresh_ordered_splice(affected))
+            if not ordered_splice and (editor_splice or local_clip_splice or review_splice):
+                ordered_splice = page.cue_model.refresh_caption_splice(review_rows)
+            if not ordered_splice:
                 page.cue_model.refresh()
             if delta.selection_after != self.session.selected_cue_id:
                 self.session.selected_cue_id = delta.selection_after
@@ -923,7 +940,7 @@ class StudioCueController:
             else:
                 page.timeline.update()
 
-        if dirty & DirtyDomain.QC:
+        if dirty & DirtyDomain.QC and not local_review_qc:
             from ..subtitle_rules.current_issues import invalidate
             local = (affected and not dirty & (DirtyDomain.CUE_MODEL | DirtyDomain.SEQUENCE_STRUCTURE)
                      and (not dirty & DirtyDomain.PROJECT_METADATA or dirty & DirtyDomain.CUE_TIMING))
@@ -998,6 +1015,8 @@ class StudioCueController:
                 page.timeline._highlight_key_moment=mapped[0] if mapped else None
         if dirty & DirtyDomain.AUTOSAVE:
             page._schedule_autosave()
+        if review_splice and not getattr(page, '_caption_draft', None) and delta.action_id == 'caption_editor_commit':
+            page._restore_visible_review_selection()
         if visual_dirty and not scene_requested:
             # Paused edits have no following playback tick. Re-evaluate the
             # active set now, retire the old scene token, and prepare only the

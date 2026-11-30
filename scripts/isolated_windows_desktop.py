@@ -11,6 +11,10 @@ import uuid
 def run_on_desktop(command, *, cwd, env, output, timeout, desktop_name=None):
     if os.name != 'nt':
         raise RuntimeError('Windows desktop isolation is required')
+    if timeout <= 0:
+        raise ValueError('The verification timeout must be positive')
+    if env.get('TWOBYTEASR_QA_EXTENDED_AUTHORIZED') != '1':
+        timeout = min(timeout, 600)
     output = Path(output); output.mkdir(parents=True, exist_ok=True)
     user = ctypes.WinDLL('user32', use_last_error=True)
     kernel = ctypes.WinDLL('kernel32', use_last_error=True)
@@ -56,7 +60,7 @@ def run_on_desktop(command, *, cwd, env, output, timeout, desktop_name=None):
                 if time.monotonic()>end:
                     # Only this explicitly created verification tree.
                     subprocess.run(['taskkill','/PID',str(info.dwProcessId),'/T','/F'],capture_output=True,
-                        creationflags=subprocess.CREATE_NO_WINDOW)
+                        creationflags=subprocess.CREATE_NO_WINDOW, timeout=15)
                     raise TimeoutError(f'Owned verification process {info.dwProcessId} timed out')
                 time.sleep(.1)
     finally:

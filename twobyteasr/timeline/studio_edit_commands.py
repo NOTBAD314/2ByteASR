@@ -210,7 +210,9 @@ def razor_video_command(
     changed: ChangedCallback | None = None,
 ) -> EditSequenceCommand:
     before = sequence_of(project)
-    after = split_at_playhead(before, playhead_ms)
+    # The command's state transaction validates the applied sequence exactly
+    # once on every redo and undo.
+    after = split_at_playhead(before, playhead_ms, validate=False)
     return EditSequenceCommand(project, after, project.cues, "拆分视频", changed)
 
 

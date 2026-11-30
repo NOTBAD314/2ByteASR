@@ -269,6 +269,7 @@ def pack_items(items, build_messages, *, operation, max_tokens, schema=None):
 
 
 DETERMINISTIC_FAILURES = frozenset({
+    'tls_error', 'tls_certificate', 'tls_ca_path', 'tls_configuration',
     'request_too_large', 'payload_too_large', 'transport_length',
     'authentication_required', 'cancelled', 'permission_denied', 'forbidden',
     'configuration_error', 'not_installed', 'unsupported_cli', 'unsupported_search',
@@ -281,6 +282,9 @@ TASK_CONFIGURATION_FAILURES = frozenset({'unknown_model', 'model_unavailable', '
 def failure_category(error):
     if getattr(error, 'winerror', None) == 206:
         return 'transport_length'
+    from requests.exceptions import SSLError
+    if isinstance(error, SSLError):
+        return 'tls_error'
     return str(getattr(error, 'category', 'request_error'))
 
 

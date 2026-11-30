@@ -283,7 +283,7 @@ def audit(win, output: Path, theme: str) -> int:
               and standing.fold_reason == 'start' and not standing._greeted)
         shot('00-bunny-standing')
         from twobyteasr.app.bunny_head_bubble import reading_ms
-        folded = puck.carrier.bubble
+        folded = puck._bubble()
         folded.reset()
         idle_tip = '我在這裡陪你整理字幕，口誤和重複的片段也可以慢慢整理。'
         folded.note([idle_tip], answer=False)
@@ -883,9 +883,77 @@ def audit(win, output: Path, theme: str) -> int:
     return 0 if result['passed'] else 1
 
 
+def start_endurance(window, output):
+    """Exercise the installed rabbit through ordinary page changes for 30 minutes."""
+    import psutil
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.app.bunny_chat import current_page
+
+    begin = time.monotonic()
+    process = psutil.Process()
+    state = dict(completed=False, passed=False, moves=[], snapshots=[], failures=[])
+    pages = ('首页', '模型工坊', '字幕工作台')
+    actions = (window._return_to_settings, window.model_workshop_button.click,
+               window.subtitle_studio_button.click)
+    timer = QTimer(window)
+    timer.setInterval(250)
+    deadline = 0
+    pending = None
+    next_move = 5
+
+    def save():
+        path = output/'endurance-progress.json'
+        path.write_text(json.dumps(state, ensure_ascii=False, indent=2), 'utf8')
+
+    def tick():
+        nonlocal deadline, pending, next_move
+        elapsed = time.monotonic() - begin
+        page = current_page(window)
+        if pending is not None and (page == pending or elapsed >= deadline):
+            state['moves'].append(dict(expected=pending, actual=page, elapsed=round(elapsed, 3)))
+            if page != pending:
+                state['failures'].append(f'page remained {page}, expected {pending}')
+            pending = None
+            next_move = elapsed + 3
+        index = len(state['moves'])
+        if pending is None and index < 100 and elapsed >= next_move:
+            target = (0 if index % 2 else 2 if index % 10 == 0 else 1)
+            pending = pages[target]
+            deadline = elapsed + 20
+            actions[target]()
+        snapshots = state['snapshots']
+        chat = getattr(window, '_bunny_chat', None)
+        mascot = getattr(chat, 'mascot', None)
+        if (mascot is not None and
+                (not snapshots or elapsed - snapshots[-1]['elapsed'] >= 15 or elapsed >= 1800)):
+            image = mascot.grab()
+            picture = f'frame-{len(snapshots):03d}.png'
+            rig = mascot._layers() is not None
+            if not rig or image.isNull() or not image.save(str(output/picture)):
+                state['failures'].append(f'raster capture failed at {elapsed:.3f} seconds')
+            snapshots.append(dict(elapsed=elapsed, page=page, picture=picture, rig=rig,
+                                  visible=mascot.isVisible(), animated=mascot._timer.isActive(),
+                                  rss=process.memory_info().rss, threads=process.num_threads(),
+                                  cache_entries=len(mascot._assets.cache), cache_bytes=mascot._assets.bytes))
+            save()
+        if elapsed >= 1800:
+            timer.stop()
+            state['completed'] = True
+            state['passed'] = bool(snapshots) and len(state['moves']) == 100 and not state['failures']
+            (output/'result.json').write_text(json.dumps(state, ensure_ascii=False, indent=2), 'utf8')
+            QApplication.instance().exit(0 if state['passed'] else 1)
+
+    timer.timeout.connect(tick)
+    timer.start()
+
+
 def start(window, output):
     from PySide6.QtCore import QTimer
     from PySide6.QtWidgets import QApplication
+    if os.environ.get('TWOBYTEASR_ACCEPTANCE_BUNNY_ENDURANCE') == '1':
+        start_endurance(window, output)
+        return
     def run():
         try:
             code = audit(window, output, os.environ.get('TWOBYTEASR_BUNNY_THEME', 'sand'))

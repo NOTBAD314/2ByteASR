@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import time
 from pathlib import Path
 
@@ -64,8 +65,7 @@ class TimingJournal:
             if before == after:
                 continue
             self._pending.append({"t": stamp, "revision": int(delta.revision), "action": str(delta.action_id),
-                                  "cue": cue_id, "before": list(before) if before else None,
-                                  "after": list(after) if after else None,
+                                  "cue": cue_id, "before": before, "after": after,
                                   "text": str(cue.text)[:24] if cue is not None else ""})
             if after is None:
                 self._times.pop(cue_id, None)
@@ -81,9 +81,27 @@ class TimingJournal:
         target = journal_path(path)
         try:
             target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open("a", encoding="utf-8") as stream:
-                for row in self._pending:
-                    stream.write(json.dumps(dict(row, project=str(path)), ensure_ascii=False) + "\n")
+            # One append for a whole committed delta keeps a long ripple's
+            # thousands of records together. Tuples encode as JSON arrays.
+            try:
+                from orjson import dumps
+            except ImportError:
+                encode = json.JSONEncoder(ensure_ascii=False, separators=(',', ':')).encode
+                def dumps(value):
+                    return encode(value).encode('utf8')
+            location = str(path)
+            newline = os.linesep.encode('ascii')
+            payload = bytearray()
+            for row in self._pending:
+                row['project'] = location
+                try:
+                    encoded = dumps(row)
+                except (TypeError, UnicodeError):
+                    encoded = json.dumps(row, ensure_ascii=True).encode('ascii')
+                payload.extend(encoded)
+                payload.extend(newline)
+            with target.open('ab') as stream:
+                stream.write(payload)
         except OSError:
             return None
         self._pending.clear()

@@ -13,10 +13,10 @@ import html
 import time
 
 import qtawesome as qta
-from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen, QTextCursor
 from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
-                               QProgressBar, QSizePolicy, QVBoxLayout, QWidget)
+                               QProgressBar, QPushButton, QSizePolicy, QVBoxLayout, QWidget)
 
 from .ui_zoom import px as _zpx  # painted text follows the interface zoom
 from ..i18n import bind_text, translate
@@ -29,6 +29,52 @@ def _theme():
     from ..design.ui_theme import theme_definition
 
     return theme_definition(theme_key())
+
+
+class ActiveRecognitionEntry(QFrame):
+    """A route back to the MainWindow's currently running recognition."""
+
+    requested = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from ..design.presentation import button_role
+
+        self._job_id = ''
+        self._description = ()
+        self.setObjectName('activeRecognitionEntry')
+        layout = QHBoxLayout(self)
+        title = bind_text(QLabel(self), '正在识别')
+        title.setObjectName('activeRecognitionTitle')
+        self.detail = QLabel(self)
+        self.detail.setTextFormat(Qt.TextFormat.PlainText)
+        self.detail.setWordWrap(True)
+        button = bind_text(QPushButton(self), '查看进度')
+        button.setObjectName('activeRecognitionProgressButton')
+        button_role(button, 'primary')
+        button.clicked.connect(lambda: self.requested.emit(self._job_id))
+        layout.addWidget(title)
+        layout.addWidget(self.detail, 1)
+        layout.addWidget(button)
+        self.refresh_theme_palette()
+        self.hide()
+
+    def refresh_theme_palette(self):
+        theme = _theme()
+        self.setStyleSheet(
+            f'QFrame#activeRecognitionEntry {{background: {theme.accent_tint};'
+            f' border: 1px solid {theme.border}; border-radius: 10px;}}'
+            f' QFrame#activeRecognitionEntry QLabel {{color: {theme.text}; background: transparent;}}'
+            f' QLabel#activeRecognitionTitle {{color: {theme.accent_text}; font-weight: 700;}}'
+        )
+
+    def update_task(self, job_id, media='', stage='', percent=''):
+        self._job_id = job_id
+        self.setVisible(bool(job_id))
+        description = (media, stage, percent)
+        if job_id and self._description != description:
+            self._description = description
+            self.detail.setText(' · '.join(value for value in description if value))
 
 
 # --------------------------------------------------------------------------

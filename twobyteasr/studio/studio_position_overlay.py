@@ -443,7 +443,9 @@ class SubtitlePositionOverlay(QWidget):
         self._origin_bounds = None
         self._measured_bounds = None
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
-        self.setCursor(Qt.CursorShape.ArrowCursor)
+        if (not self.testAttribute(Qt.WidgetAttribute.WA_SetCursor)
+                or self.cursor().shape() != Qt.CursorShape.ArrowCursor):
+            self.setCursor(Qt.CursorShape.ArrowCursor)
         owner = self.parentWidget()
         remover = getattr(owner, 'remove_compositor_overlay', None)
         if callable(remover):remover(owner.TRANSFORM_OVERLAY_ID)

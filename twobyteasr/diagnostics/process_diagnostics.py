@@ -82,21 +82,25 @@ def _run():
         # Windows (consoles, browsers, firewall prompts) appear when a child
         # starts. Watch new children every 0.5 s; long-lived ones (mpv, the
         # media probe, renderers) only every 5 s. Polling them all at 2 Hz
-        # cost ~20% of a core for hours. Keep one filtered EnumWindows per
-        # child: sharing a single full snapshot instead measured 3-5 GUI
-        # heartbeat gaps >=100 ms per 5 s idle (1 this way), cause not found.
+        # cost ~20% of a core for hours. Multiple filtered EnumWindows calls
+        # also traverse every HWND once per child. Only visible windows feed
+        # either observation below, so take one snapshot without hidden titles.
         now=time.monotonic()
         if not _poll_due(owned,now,last):continue
         last=now
         # One shared native census serves every child. On Windows it releases
         # the GIL during the system walk, like the resource sampler.
         tree=_process_tree(psutil)
+        windows = _window_snapshot(None, visible_only=True)
+        windows_by_pid = {}
+        for window in windows:
+            windows_by_pid.setdefault(window['pid'], []).append(window)
         for pid,(process,path,payload,_started) in list(owned.items()):
             try:
                 if not process.is_running():owned.pop(pid,None);continue
                 family=[process,*(_descendants(psutil,tree,pid) if tree is not None else process.children(recursive=True))]
                 for child in family:
-                    for window in _window_snapshot(child.pid):
+                    for window in windows_by_pid.get(child.pid, ()):
                         identity=(child.pid,child.create_time(),window['hwnd'],window['title'])
                         if not window['visible'] or identity in seen:continue
                         seen.add(identity)
@@ -111,7 +115,7 @@ def _run():
         # A system firewall/permission dialog may be owned by Windows rather
         # than by the application. Observe it; never claim or terminate it.
         if owned:
-            for window in _window_snapshot(None):
+            for window in windows:
                 title=window['title'].lower()
                 if not window['visible'] or not any(x in title for x in ('安全警报','防火墙','windows security','firewall','用户账户控制')):continue
                 identity=(window['hwnd'],window['title'])

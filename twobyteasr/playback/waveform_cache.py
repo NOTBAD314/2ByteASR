@@ -731,7 +731,10 @@ def _decode_audio_buckets(
     pending = np.empty(0, dtype=np.int16)
     frames = 0
     samples = 0
-    chunks: queue.Queue[bytes] = queue.Queue()
+    # Let the decoder block on its pipe when indexing/storage falls behind.
+    # Sixteen 64 KiB blocks hold about 33 s of mono 16 kHz PCM.
+    chunks: queue.Queue[bytes] = queue.Queue(maxsize=16)
+    stop_reader = threading.Event()
     reader_done = threading.Event()
     reader_errors: list[BaseException] = []
 
@@ -741,7 +744,14 @@ def _decode_audio_buckets(
                 chunk = process.stdout.read(64 * 1024)
                 if not chunk:
                     break
-                chunks.put(chunk)
+                while not stop_reader.is_set():
+                    try:
+                        chunks.put(chunk, timeout=0.05)
+                        break
+                    except queue.Full:
+                        continue
+                if stop_reader.is_set():
+                    return
         except BaseException as exc:
             reader_errors.append(exc)
         finally:
@@ -760,7 +770,7 @@ def _decode_audio_buckets(
             try:
                 chunk = chunks.get(timeout=0.05)
             except queue.Empty:
-                if reader_done.is_set():
+                if reader_done.is_set() and chunks.empty():
                     break
                 continue
             decoded = np.frombuffer(chunk, dtype="<i2")
@@ -790,6 +800,7 @@ def _decode_audio_buckets(
                 f"ffmpeg waveform decode failed ({return_code}): {stderr[-1200:]}"
             )
     except BaseException:
+        stop_reader.set()
         if process.poll() is None:
             process.kill()
         try:
@@ -1097,9 +1108,28 @@ def generate_progressive_waveform_cache(
     return final
 
 
+class WaveformPublication:
+    """Hold each append-only pyramid file until its last reader is retired."""
+    def __init__(self):
+        self.token = object()
+        self._leases = {}
+
+    def hold(self, path, acquire):
+        # All publications of one pyramid are constructed on its decode worker.
+        if path not in self._leases:
+            lease = acquire(path)
+            lease.__enter__()
+            self._leases[path] = lease
+
+    def __del__(self):
+        _retire_storage_leases(tuple(self._leases.values()))
+
+
 class WaveformCache:
-    def __init__(self, cache_dir: str | os.PathLike[str]) -> None:
+    def __init__(self, cache_dir: str | os.PathLike[str], *, publication=None) -> None:
         self.root = Path(cache_dir)
+        self._publication_owner = publication
+        self.publication = publication.token if publication is not None else None
         self.metadata = WaveformMetadata.from_dict(
             json.loads((self.root / "metadata.json").read_text(encoding="utf-8"))
         )
@@ -1112,7 +1142,10 @@ class WaveformCache:
             if path.is_file():
                 register_cache(path,'waveform',producer='waveform_cache',source=self.metadata.source_path,
                                protected_reason='波形正在生成' if self.metadata.incomplete else '')
-                lease=cache_lease(path);lease.__enter__();self._storage_leases.append(lease)
+                if publication is None:
+                    lease=cache_lease(path);lease.__enter__();self._storage_leases.append(lease)
+                else:
+                    publication.hold(path, cache_lease)
 
     def __del__(self):
         leases = getattr(self, '_storage_leases', ())
@@ -1196,3 +1229,16 @@ class WaveformCache:
             chunks.append(tile[max(0,first-tile_index*256):min(256,last-tile_index*256)])
         self.stats['points']+=last-first
         return level, np.concatenate(chunks)
+
+    def tile_source(self, start, end, pixels):
+        """Identity of the immutable, fully published LOD buckets in this window."""
+        publication = getattr(self, "publication", None)
+        if publication is None:
+            return self
+        level = self.choose_level(start, end, pixels)
+        origin = self.metadata.sample_timeline_origin_ms
+        if not level.file.startswith("lod") or end > origin + level.frames * level.milliseconds_per_frame:
+            return self
+        # Within one _LivePyramid generation the declared prefix is append-only.
+        # The central tile key already includes both endpoints and pixel scale.
+        return (publication, self.root, level.file, level.level, level.milliseconds_per_frame, origin)

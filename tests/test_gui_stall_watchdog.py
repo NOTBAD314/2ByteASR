@@ -93,7 +93,6 @@ def test_native_hang_dump_lists_every_thread(app, monkeypatch, tmp_path):
     emitted = []
     monkeypatch.setattr(GuiStallWatchdog, "_emit", lambda self, record: emitted.append(dict(record)))
     monkeypatch.setattr(watchdog_module, "HANG_DUMP_S", 0.3)
-    monkeypatch.setattr(watchdog_module, "HANG_REARM_S", 0.05)
     path = tmp_path / "logs" / "gui-hang-1.txt"
     watchdog = GuiStallWatchdog()
     watchdog.start(hang_dump_path=path)
@@ -107,7 +106,7 @@ def test_native_hang_dump_lists_every_thread(app, monkeypatch, tmp_path):
     assert len(dumps) == 1
     text = dumps[0]["text"]
     assert "_block_gui_thread_for" in text and "gui-stall-watchdog" not in text  # stacks, no names
-    assert text.count("Thread 0x") >= 2  # the GUI thread and the sampler thread
+    assert text.lower().count("thread 0x") >= 2  # the GUI thread and the sampler thread
     assert not path.exists()  # emptied after collection, removed on stop
 
 

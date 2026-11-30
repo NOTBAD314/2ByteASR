@@ -12,6 +12,58 @@ from twobyteasr.diagnostics.build_identity import (
 )
 
 
+def test_empty_source_inventory_is_identified_as_unknown(tmp_path):
+    assert source_snapshot_sha256(tmp_path, ()) == ("unknown", 0)
+
+
+def test_gui_and_diagnostics_share_one_build_scan(monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    from twobyteasr.diagnostics import build_identity as identity
+    entered, release = Event(), Event()
+    calls = []
+    expected = object()
+    def scan():
+        calls.append(1)
+        entered.set()
+        assert release.wait(2)
+        return expected
+    monkeypatch.setattr(identity, "_DEFAULT_IDENTITY_CACHE", None)
+    monkeypatch.setattr(identity, "_compute_build_identity", scan)
+    with ThreadPoolExecutor(max_workers=2) as workers:
+        first = workers.submit(identity.load_build_identity)
+        assert entered.wait(2)
+        second = workers.submit(identity.load_build_identity)
+        release.set()
+        assert first.result() is second.result() is expected
+    assert calls == [1]
+
+
+def test_git_inventory_retains_unicode_paths_and_skips_removed_files(tmp_path):
+    import hashlib
+    import subprocess
+    from twobyteasr.diagnostics.build_identity import _git_revision
+
+    def git(*args):
+        return subprocess.check_output(["git","-C",str(tmp_path),*args],text=True).strip()
+    git("init","-q")
+    src = tmp_path/"twobyteasr"
+    src.mkdir()
+    live, gone = src/"字幕.py", src/"gone.py"
+    live.write_bytes(b"first")
+    gone.write_bytes(b"older")
+    git("add",".")
+    git("-c","user.name=test","-c","user.email=test@local","commit","-qm","initial")
+    head = git("rev-parse","HEAD")
+    assert _git_revision(tmp_path) == (head,False)
+    gone.unlink()
+    assert _git_revision(tmp_path) == (head,True)
+    name = live.relative_to(tmp_path).as_posix().encode("utf8")
+    data = live.read_bytes()
+    expected = hashlib.sha256(len(name).to_bytes(4,"big")+name+len(data).to_bytes(8,"big")+data).hexdigest()
+    assert source_snapshot_sha256(tmp_path) == (expected,1)
+
+
 def test_source_snapshot_excludes_renderer_dependencies_and_outputs():
     assert _is_source_file("renderer/src/index.tsx") is True
     assert _is_source_file("renderer/service.mjs") is True

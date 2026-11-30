@@ -6,7 +6,27 @@ import traceback
 from pathlib import Path
 
 
-def start(window,out):
+def start(window, out):
+    from PySide6.QtCore import QTimer
+
+    deadline = time.monotonic() + 90
+
+    def enter_when_ready():
+        page = window.built_page('studio')
+        if page is not None and page._workspace_ready:
+            _run(window, page, out)
+        elif time.monotonic() < deadline:
+            QTimer.singleShot(50, window, enter_when_ready)
+        else:
+            (out/'result.json').write_text(json.dumps({
+                'passed': False, 'checks': {}, 'error': 'Studio workspace construction did not finish',
+            }), encoding='utf8')
+            window.close()
+
+    enter_when_ready()
+
+
+def _run(window, page, out):
     import faulthandler
     stack_log=(out/'thread-stacks.log').open('w',encoding='utf8')
     faulthandler.dump_traceback_later(45,repeat=True,file=stack_log)
@@ -20,7 +40,6 @@ def start(window,out):
     config=json.loads((out/'config.json').read_text('utf8'))
     report=dict(passed=False,checks={},identity=load_build_identity().to_dict(),provider_calls=0,
                 source_fixture=config['source_fixture'],ranges=[],images=[])
-    page=window.studio_page
     started=time.monotonic()
 
     def pump(seconds=.1):

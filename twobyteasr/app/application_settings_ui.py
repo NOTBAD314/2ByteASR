@@ -367,6 +367,15 @@ class ApplicationSettingsDialog(SpringDialog):
             stacked(doing, '兔白能做多少', ChoiceChips(self.bunny_level),
                     '只指路：只看、只讲，不动手。修改先问我：换页面、跳播放头、选字幕、设入出点、开面板和窗口直接做，'
                     '整体偏移、改说话人名字、改样式、首页语言设置要你按「帮我做」。能撤销的直接做：这些修改也直接做，事后可以一键撤销。')
+            self.bunny_style = field_width(StudioComboBox(), 'preferred')
+            self.bunny_style.setObjectName('bunnyStyleSetting')
+            for value in bunny_permissions.STYLES:
+                self.bunny_style.addItem(tr(bunny_permissions.STYLE_LABELS[value]), value)
+            self.bunny_style.setCurrentIndex(max(0, self.bunny_style.findData(values.get('style', 'lively'))))
+            bind_text(self.bunny_style, '兔白性格风格', property='accessibleName')
+            row(doing, '兔白性格风格', self.bunny_style,
+                '默认「活泼调皮」更像单纯可爱的小孩子，爱玩爱捣蛋也会主动帮人；选「软萌乖巧」保留更温柔安静的陪伴语气；'
+                '无论哪种风格，遇到报错和正事都会优先认真解决')
             reading = section(bunny)
             self.bunny_read_subtitles = toggle(values['read_subtitles'])
             bind_text(self.bunny_read_subtitles, '让兔白读字幕原文', property='accessibleName')
@@ -448,7 +457,8 @@ class ApplicationSettingsDialog(SpringDialog):
         self.buttons.accepted.connect(self.accept);self.buttons.rejected.connect(self.reject)
         f.addWidget(self.buttons);column.addWidget(footer)
         apply_secondary_surface_theme(self)
-        self.chrome=RoundedWindow(self, self.root, title_areas=[brand, header], radius=26, maximizable=False)
+        self.chrome=RoundedWindow(self, self.root, title_areas=[brand, header], radius=26,
+                                  maximizable=False, bounded_title_drag=True)
         # The rounded window resizes from its edges; the bounds' corner grip
         # would sit in the transparent shadow.
         from PySide6.QtWidgets import QSizeGrip
@@ -1425,7 +1435,9 @@ class ApplicationSettingsDialog(SpringDialog):
         from . import bunny_permissions
         from .bunny_chat import REASONING_KEY
         from .onboarding import load_state, save_state
-        bunny_permissions.save({'level': level.currentData(), 'read_subtitles': self.bunny_read_subtitles.isChecked(),
+        bunny_permissions.save({'level': level.currentData(),
+                                'style': (self.bunny_style.currentData() if self.__dict__.get('bunny_style') is not None else 'lively'),
+                                'read_subtitles': self.bunny_read_subtitles.isChecked(),
                                 'read_diagnostics': self.bunny_read_diagnostics.isChecked(),
                                 'allow_paid': self.bunny_allow_paid.isChecked(),
                                 'remember': self.bunny_remember.isChecked(),

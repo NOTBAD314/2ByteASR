@@ -43,7 +43,7 @@ def main():
     parser.add_argument("--profile-phases", default="",
                         help="cProfile whole phases on the GUI thread, e.g. playback,idle")
     parser.add_argument("--drag-repeats", default="5")
-    parser.add_argument("--timeout", type=int, default=1200)
+    parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args()
     if args.exe and args.source_entry:
         parser.error("--source-entry and --exe are mutually exclusive")

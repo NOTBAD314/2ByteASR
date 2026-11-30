@@ -13,6 +13,7 @@ import sys
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from threading import Lock
 from typing import Iterable
 
 
@@ -173,7 +174,7 @@ def _run_git(root: Path, *args: str) -> str:
         )
     except (OSError, subprocess.SubprocessError):
         return ""
-    return completed.stdout.strip()
+    return completed.stdout if "-z" in args else completed.stdout.strip()
 
 
 def _version_payload(root: Path) -> dict[str, object]:
@@ -199,42 +200,66 @@ def _is_source_file(relative: str) -> bool:
     return normalized.startswith(_SOURCE_ROOTS) and Path(normalized).suffix.lower() in _SOURCE_EXTENSIONS
 
 
+def _source_names(root: Path):
+    listed = _run_git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
+    return sorted((name for name in listed.split("\0") if name and _is_source_file(name)), key=str.lower)
+
+
+def _git_revision(root: Path):
+    status = _run_git(root, "status", "--porcelain=v2", "--branch", "--untracked-files=all")
+    commit = "unknown"
+    dirty = False
+    for line in status.splitlines():
+        if line.startswith("# branch.oid "):
+            oid = line.removeprefix("# branch.oid ")
+            if oid != "(initial)":
+                commit = oid
+        elif line and not line.startswith("#"):
+            dirty = True
+    return commit, dirty
+
+
 def source_snapshot_files(root: Path) -> tuple[Path, ...]:
-    listed = _run_git(root, "ls-files", "--cached", "--others", "--exclude-standard")
-    files: list[Path] = []
-    for relative in listed.splitlines():
-        if not _is_source_file(relative):
-            continue
-        candidate = root / relative
-        if candidate.is_file():
-            files.append(candidate)
-    return tuple(sorted(files, key=lambda item: item.relative_to(root).as_posix().lower()))
+    return tuple(path for name in _source_names(root) if (path := root/name).is_file())
 
 
 def source_snapshot_sha256(root: Path, files: Iterable[Path] | None = None) -> tuple[str, int]:
     digest = hashlib.sha256()
     count = 0
-    for path in files if files is not None else source_snapshot_files(root):
-        relative = path.relative_to(root).as_posix().encode("utf-8")
+    names = ((path.relative_to(root).as_posix(), path) for path in files) if files is not None else (
+        (name, root/name) for name in _source_names(root))
+    for name, path in names:
+        try:
+            data = path.read_bytes()
+        except (FileNotFoundError, NotADirectoryError, IsADirectoryError):
+            # Git may still list a removed/replaced tracked path. A missing
+            # explicit input or an unreadable regular file remains an error.
+            if files is not None:
+                raise
+            continue
+        except PermissionError:
+            if files is not None or not path.is_dir():
+                raise
+            continue
+        relative = name.encode("utf-8")
         digest.update(len(relative).to_bytes(4, "big"))
         digest.update(relative)
-        data = path.read_bytes()
         digest.update(len(data).to_bytes(8, "big"))
         digest.update(data)
         count += 1
-    return digest.hexdigest(), count
+    return (digest.hexdigest() if count else "unknown"), count
 
 
 def create_build_metadata(root: Path, *, channel: str = "") -> dict[str, object]:
     root = root.resolve()
     version = _version_payload(root)
     source_sha256, source_file_count = source_snapshot_sha256(root)
-    status = _run_git(root, "status", "--porcelain", "--untracked-files=all")
+    commit, dirty = _git_revision(root)
     return {
         "schema_version": 1,
         "app_version": str(version.get("version") or "unknown"),
-        "git_sha": _run_git(root, "rev-parse", "HEAD") or "unknown",
-        "git_dirty": bool(status),
+        "git_sha": commit,
+        "git_dirty": dirty,
         "build_time": datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
         "build_channel": channel or str(version.get("channel") or "unknown"),
         "source_sha256": source_sha256,
@@ -267,12 +292,14 @@ def _read_metadata(path: Path) -> dict[str, object]:
 
 
 _DEFAULT_IDENTITY_CACHE: BuildIdentity | None = None
+_DEFAULT_IDENTITY_LOCK = Lock()
 
 
 def invalidate_build_identity_cache() -> None:
     """构建/打包脚本写入新元数据后可调用；运行期身份不变无需失效。"""
     global _DEFAULT_IDENTITY_CACHE
-    _DEFAULT_IDENTITY_CACHE = None
+    with _DEFAULT_IDENTITY_LOCK:
+        _DEFAULT_IDENTITY_CACHE = None
 
 
 def load_build_identity(
@@ -289,8 +316,10 @@ def load_build_identity(
         global _DEFAULT_IDENTITY_CACHE
         if _DEFAULT_IDENTITY_CACHE is not None:
             return _DEFAULT_IDENTITY_CACHE
-        _DEFAULT_IDENTITY_CACHE = _compute_build_identity()
-        return _DEFAULT_IDENTITY_CACHE
+        with _DEFAULT_IDENTITY_LOCK:
+            if _DEFAULT_IDENTITY_CACHE is None:
+                _DEFAULT_IDENTITY_CACHE = _compute_build_identity()
+            return _DEFAULT_IDENTITY_CACHE
     return _compute_build_identity(
         metadata_path=metadata_path,
         packaged=packaged,
@@ -319,12 +348,12 @@ def _compute_build_identity(
                 break
     if not payload:
         version = _version_payload(root)
-        status = _run_git(root, "status", "--porcelain", "--untracked-files=all")
+        commit, dirty = _git_revision(root)
         source_sha256, source_file_count = source_snapshot_sha256(root)
         payload = {
             "app_version": str(version.get("version") or "unknown"),
-            "git_sha": _run_git(root, "rev-parse", "HEAD") or "unknown",
-            "git_dirty": bool(status),
+            "git_sha": commit,
+            "git_dirty": dirty,
             "build_time": "not-built",
             "build_channel": str(version.get("channel") or "source"),
             "source_sha256": source_sha256,

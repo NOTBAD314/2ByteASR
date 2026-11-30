@@ -23,6 +23,7 @@ from __future__ import annotations
 import math
 import random
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Callable
 
 # Canvas points (rig.json): the feet, the key ring, the face, the top of the head.
@@ -46,13 +47,29 @@ class Pose:
     blush: float = 1.0              # 1 normal; 2 twice as red
     blush_scale: float = 1.0        # the blush drawn larger (shy)
     lens_flash: float = 0.0         # 0..1 a bright star flashing on the glasses
-    paws: dict = field(default_factory=dict)   # 'left'/'right' -> (dx, dy, turn): the paws apart
+    paws: dict = field(default_factory=dict)   # 'left'/'right' -> (dx, dy, turn[, scale])
     fog: float = 0.0                # 0..1 misted glasses
     eyes_closed: bool | None = None
     mouth_open: bool | None = None
     glare: float | None = None      # force the glasses' glare sweep to this progress (0..1)
     base: bool = True               # keep the mood's own idle motion underneath
     hang: float = 0.0               # degrees about the key ring (dangling from a control, 2026-11-26)
+
+    def valid(self) -> bool:
+        # Bounds are in the authored 900 × 888 canvas, independent of screen DPI.
+        return (
+            abs(self.dx) <= 900 and abs(self.dy) <= 888
+            and .2 <= self.sx <= 3 and .2 <= self.sy <= 3
+            and abs(self.turn) <= 720 and abs(self.spin) <= 720 and abs(self.hang) <= 720
+            and 0 <= self.blush <= 8 and .2 <= self.blush_scale <= 3
+            and 0 <= self.lens_flash <= 1 and 0 <= self.fog <= 1
+            and (self.glare is None or 0 <= self.glare <= 1)
+            and all(abs(value) <= 720 for value in self.layer_turn.values())
+            and all(abs(x) <= 900 and abs(y) <= 888 for x, y in self.layer_shift.values())
+            and all(abs(x) <= 900 and abs(y) <= 888 and abs(angle) <= 720
+                    and len(scale) <= 1 and all(.2 <= value <= 3 for value in scale)
+                    for x, y, angle, *scale in self.paws.values())
+        )
 
 
 @dataclass(frozen=True)
@@ -566,15 +583,23 @@ def _sticker_font(size):
     return font
 
 
-def _text(painter, x, y, text, size, color, bold=True):
-    """``text`` centred on (x, y) as an outlined shape: white edge, coloured fill."""
+@lru_cache(maxsize=128)
+def _sticker_outline(font, text):
     from PySide6.QtCore import QPointF
-    from PySide6.QtGui import QFontMetricsF, QPainterPath, QPen
-    font = _sticker_font(size)
+    from PySide6.QtGui import QFontMetricsF, QPainterPath
     metrics = QFontMetricsF(font)
     path = QPainterPath()
-    path.addText(QPointF(x - metrics.horizontalAdvance(text) / 2, y + (metrics.ascent() - metrics.descent()) / 2),
-                 font, text)
+    path.addText(QPointF(), font, text)
+    return path, metrics.horizontalAdvance(text) / 2, (metrics.ascent() - metrics.descent()) / 2
+
+
+def _text(painter, x, y, text, size, color, bold=True):
+    """Draw the original vector outline with this frame's position, pen and fill."""
+    from PySide6.QtGui import QPen
+    outline, half_advance, baseline = _sticker_outline(_sticker_font(size), text)
+    # Qt places glyphs on its 26.6 coordinate grid before applying the
+    # painter transform. Preserve the original addText baseline exactly.
+    path = outline.translated(math.trunc((x-half_advance)*64)/64, math.trunc((y+baseline)*64)/64)
     alpha = color.alphaF()
     painter.setPen(QPen(_color('#ffffff', alpha), max(1.0, size / 14)))
     painter.setBrush(color)

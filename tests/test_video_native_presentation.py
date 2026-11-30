@@ -1,7 +1,9 @@
 """The native presentation contract, including alpha, slot ownership and cleanup."""
+import sys
 from types import SimpleNamespace
 
-from PySide6.QtCore import QObject, QRect, Qt, Signal
+import pytest
+from PySide6.QtCore import QObject, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget
@@ -26,6 +28,39 @@ class NativeSurface(QWidget):
 
     def remove_compositor_overlay(self, slot, **kwargs):
         self.frames.pop(slot, None)
+
+
+@pytest.mark.skipif(sys.platform != 'win32', reason='Windows player window redraw flags')
+def test_vacated_window_coalesces_redraw_and_keeps_child_paint_queued(monkeypatch):
+    import ctypes
+
+    root = QWidget()
+    canvas = QWidget(root)
+    canvas.setGeometry(40, 10, 160, 100)
+    canvas._redraw_paused_picture = lambda: None
+    root.show()
+    callbacks, redraws = [], []
+    monkeypatch.setattr(QApplication, 'platformName', lambda: 'windows')
+    monkeypatch.setattr(QTimer, 'singleShot', lambda delay, owner, fn: callbacks.append((delay, fn)))
+    def record(_window, rect, _region, mode):
+        redraws.append((mode, rect._obj.left, rect._obj.right))
+
+    monkeypatch.setattr(ctypes.windll.user32, 'RedrawWindow', record)
+    try:
+        MpvCanvas._repaint_vacated(canvas, QRect(10, 10, 160, 100))
+        MpvCanvas._repaint_vacated(canvas, QRect(30, 10, 145, 100))
+        assert [delay for delay, _ in callbacks] == [0, 150, 400, 900]
+        for _, callback in callbacks:
+            callback()
+        ratio = root.devicePixelRatioF()
+        left = int(9*ratio)
+        parent_right, child_right = int(176*ratio)+1, int(200*ratio)+1
+        assert redraws == [(0x0145, left, parent_right), (0x0145, left, parent_right),
+                           (0x0085, left, child_right), (0x0085, left, child_right)]
+        assert not canvas._vacated_window_redraws
+    finally:
+        canvas._redraw_timer.stop()
+        root.close()
 
 
 def test_scene_publishes_latest_pixels_and_clears_hidden_or_stale_frames():

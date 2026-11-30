@@ -117,3 +117,15 @@ def test_the_entrance_waits_for_her_real_layers(app, window, monkeypatch):
     mascot._entrance['asked'] -= bunny_mascot.ENTRANCE_WAIT_S + 1
     mascot.repaint()
     assert not mascot.entering(), 'layers that never come do not keep her hidden'
+
+
+def test_explicit_open_reuses_startup_construction(app, window):
+    from twobyteasr.app import bunny_chat
+
+    ready = []
+    pending = bunny_chat.show_bunny(window, defer_panel=True, on_ready=lambda: ready.append(True))
+    assert bunny_chat.show_bunny(window, defer_panel=True) is pending
+    assert bunny_chat.open_bunny_chat(window) is pending
+    assert window._bunny_chat is pending
+    assert _until(app, lambda: pending.isVisible() and ready == [True])
+    assert '_bunny_chat_pending' not in window.__dict__

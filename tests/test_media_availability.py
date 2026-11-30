@@ -46,6 +46,39 @@ def test_timeout_and_cancel_reap_the_owned_probe_process(tmp_path):
     assert {p.pid for p in multiprocessing.active_children()} == baseline
 
 
+def test_missing_probe_binary_does_not_mark_readable_footage_offline(tmp_path, monkeypatch):
+    from twobyteasr.media import media_availability as availability
+    from twobyteasr.studio import studio_helpers
+
+    source = tmp_path / 'clip.mkv'
+    source.write_bytes(b'fixture')
+    requested = iter([(str(source), True, {}), None])
+    result = []
+
+    class Connection:
+        def recv(self):
+            return next(requested)
+
+        def send(self, value):
+            result.append(value)
+
+        def close(self):
+            pass
+
+    def missing_probe(_):
+        raise FileNotFoundError('ffprobe unavailable')
+
+    monkeypatch.setattr(studio_helpers, 'probe_media_identity', missing_probe)
+    availability._probe_worker(Connection())
+    record, = result
+    assert record['status'] == 'probe_unavailable'
+    assert record['verified_available']
+    project = SubtitleProject(media=StudioMedia(str(source), duration_ms=2000, width=1920, height=1080))
+    project.validate()
+    availability.apply_availability(project, {str(source): record})
+    assert not project.media_pool[0].offline and availability.media_available(project, str(source))
+
+
 def test_periodic_checks_reuse_one_worker_until_it_is_discarded(tmp_path):
     source = tmp_path/'readable'
     source.write_bytes(b'a')

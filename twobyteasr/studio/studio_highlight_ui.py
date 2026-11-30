@@ -432,13 +432,10 @@ class HighlightAssistantPanel(QWidget):
         layout.setSpacing(7)
         from .rough_cut_ui import RoughCutControlBar
         self.rough_cut_bar = RoughCutControlBar(self)
-        layout.addWidget(self.rough_cut_bar, 1)
         self.clip_tools = QWidget()
         tools_layout = QVBoxLayout(self.clip_tools)
         tools_layout.setContentsMargins(0, 0, 0, 0)
         tools_layout.setSpacing(layout.spacing())
-        self.rough_cut_bar.fold_changed.connect(self._show_clip_tools)
-        self._show_clip_tools(self.rough_cut_bar.is_folded())
         title = QLabel("剪辑助手")
         title.setObjectName("sectionTitle")
         title.hide()
@@ -487,9 +484,12 @@ class HighlightAssistantPanel(QWidget):
         self._tabs_row=tabs_row
         tabs_row.setContentsMargins(4, 4, 4, 4)
         tabs_row.setSpacing(2)
+        # 2026-11-30: 文稿粗剪 joins the row on top, so 找值得剪的片段 is never hidden below its steps.
+        self.rough_tab_button = QPushButton("文稿粗剪")
         self.clips_tab_button = QPushButton("找值得剪的片段")
         self.pauses_tab_button = QPushButton("压缩口播停顿")
-        for button, icon_name, tool in ((self.clips_tab_button, "fa5s.magic", "clips"),
+        for button, icon_name, tool in ((self.rough_tab_button, "fa5s.cut", "rough"),
+                                        (self.clips_tab_button, "fa5s.magic", "clips"),
                                         (self.pauses_tab_button, "fa5s.wave-square", "pauses")):
             button.setCheckable(True)
             button.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -500,9 +500,11 @@ class HighlightAssistantPanel(QWidget):
             install_themed_icon(button, icon_name, "accent")
             button.clicked.connect(lambda _checked=False, tool=tool: self.set_tool(tool))
             tabs_row.addWidget(button, 1)
-        self.clips_tab_button.setChecked(True)
         layout.addWidget(self.tool_tabs)
+        layout.addWidget(self.rough_cut_bar, 1)
         layout.addWidget(self.clip_tools, 1)
+        self.rough_cut_bar.fold_changed.connect(self._show_clip_tools)
+        self._show_clip_tools(self.rough_cut_bar.is_folded())
 
         self.config_header_host = QWidget()
         config_header = QHBoxLayout(self.config_header_host)
@@ -972,7 +974,7 @@ class HighlightAssistantPanel(QWidget):
         self._rows_pending=False
         if not hasattr(self,'_generate_row'):return
         available=max(1,self.width()-28)
-        rows=((self._tabs_row,(self.clips_tab_button,self.pauses_tab_button)),
+        rows=((self._tabs_row,(self.rough_tab_button,self.clips_tab_button,self.pauses_tab_button)),
               (self._config_header_row,(self.analyze_button,self.config_toggle)),
               (self._generate_row,(self.generate_button,self.restore_button)))
         for row,buttons in rows:
@@ -1091,15 +1093,24 @@ class HighlightAssistantPanel(QWidget):
         self._apply_stage()
 
     def _show_clip_tools(self, folded: bool) -> None:
+        # The tab row on top replaces the folded rough-cut title row.
         self.clip_tools.setVisible(folded)
+        self.rough_cut_bar.setVisible(not folded)
         self.layout().setStretchFactor(self.rough_cut_bar, 0 if folded else 1)
+        tool = getattr(self, "_tool", "clips")
+        self.rough_tab_button.setChecked(not folded)
+        self.clips_tab_button.setChecked(folded and tool == "clips")
+        self.pauses_tab_button.setChecked(folded and tool == "pauses")
 
     def set_tool(self, tool: str) -> None:
-        """Show the selected tool in the space used by the rough-cut steps."""
-        self.rough_cut_bar.set_folded(True, by_user=True)
+        """Show the selected tool: 文稿粗剪, or one of the clip tools in the space it used."""
+        if tool == "rough":
+            self.rough_cut_bar.set_folded(False, by_user=True)
+            self._show_clip_tools(False)
+            return
         self._tool = "pauses" if tool == "pauses" else "clips"
-        self.clips_tab_button.setChecked(self._tool == "clips")
-        self.pauses_tab_button.setChecked(self._tool == "pauses")
+        self.rough_cut_bar.set_folded(True, by_user=True)
+        self._show_clip_tools(True)
         self._apply_stage()
 
     def _apply_stage(self) -> None:

@@ -276,7 +276,8 @@ def editorial_handoff_reason(left, right, *, third=False):
     return 'bounded_tail_handoff'
 
 
-_MEASURED_BOUNDARY_BASES = {"provider_word", "forced_aligner_word", "firered_word"}
+_MEASURED_BOUNDARY_BASES = {"provider_word", "forced_aligner_word", "firered_word",
+                            "firered_ctc_measured", "aligner_words", "provider_words"}
 
 
 def begin_display_receipts(cues, grouped):
@@ -296,6 +297,10 @@ def begin_display_receipts(cues, grouped):
             "display_ms": pre_display,
             "adjustments": [],
         }
+        words = getattr(source, "acoustic_word_spans", None)
+        if words and words.get("text") == cue.text:
+            from copy import deepcopy
+            cue.display_timing_receipt["acoustic_word_spans"] = deepcopy(words)
     ordered = sorted(cues, key=lambda cue: (cue.start, cue.end, cue.speaker))
     last_by_speaker = {}
     for cue in ordered:

@@ -2225,7 +2225,7 @@ MAX_HELD_SUBTITLE_SECONDS = 4.00
 
 # 与下一条之间有足够空白的独立字幕，在识别尾音后多保留 200ms，避免突兀消失。
 from twobyteasr.subtitle_rules.display_continuity import MICRO_GAP_MS, MAX_GAP_MS
-ISOLATED_CUE_TAIL_SECONDS = MICRO_GAP_MS / 1000
+ISOLATED_CUE_TAIL_SECONDS = 0.2
 
 
 # 默认尾帧仍只增加 200ms；如果所有轨道在相邻字幕间仍剩不足 500ms 的空白，
@@ -2296,7 +2296,7 @@ CACHE_STAGE_VERSIONS = {
 POLISH_LOGIC_VERSION = "polish-v33-second-opinion-term-edits"
 GROUP_LOGIC_VERSION = "group-v68-japanese-ai-provenance-retention"
 # v11: Japanese short lines join (10-18); v12: lines of one Japanese sentence join within two lines (10-21).
-TIMING_LOGIC_VERSION = "timing-v21-editor-and-source-identity"
+TIMING_LOGIC_VERSION = "timing-v23-shared-display-gap500"
 
 
 # 复核清单只打印在运行窗口，不增加第三个输出文件。
@@ -2563,11 +2563,18 @@ def deserialize_segments(items):
     return result
 
 
+_CUE_RECEIPT_FIELDS = (
+    'source_spans', 'timing_basis', 'start_timing_basis', 'end_timing_basis',
+    'segmentation_language', 'forced_alignment', 'display_handoff', 'display_timing_receipt',
+    'grouping_origin', 'grouping_boundary_receipt', 'acoustic_word_spans',
+)
+
+
 def serialize_cues(cues):
     rows=[]
     for cue in cues:
         row=asdict(cue)
-        for key in ('source_spans','timing_basis','segmentation_language','forced_alignment','display_handoff','grouping_origin','grouping_boundary_receipt'):
+        for key in _CUE_RECEIPT_FIELDS:
             if hasattr(cue,key):row[key]=copy.deepcopy(getattr(cue,key))
         rows.append(row)
     return rows
@@ -2584,7 +2591,7 @@ def deserialize_cues(items):
             timing_locked=bool(item.get("timing_locked", False)),
             speaker=str(item.get("speaker", "S00")),
         )
-        for key in ('source_spans','timing_basis','segmentation_language','forced_alignment','display_handoff','grouping_origin','grouping_boundary_receipt'):
+        for key in _CUE_RECEIPT_FIELDS:
             if key in item:setattr(cue,key,copy.deepcopy(item[key]))
         result.append(cue)
     return result

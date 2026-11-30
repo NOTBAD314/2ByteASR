@@ -54,15 +54,22 @@ def test_replay_window_ignores_an_overlapping_speaker_and_clamps_at_zero():
 def _page(tmp_path, monkeypatch, cues):
     app = _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=20_000), cues=cues)
+    duration = max(20_000, max((cue.end_ms for cue in cues), default=0) + 1000)
+    project = SubtitleProject(media=StudioMedia(path=str(tmp_path / "review.mp4"), duration_ms=duration), cues=cues)
     path = save_project(project, tmp_path / "review.2byteproj")
     page = SubtitleStudioPage()
     monkeypatch.setattr(page.video, "load", lambda *_args, **_kwargs: None)
     monkeypatch.setattr(page, "_generate_waveform", lambda *_args, **_kwargs: None)
     page.resize(1600, 950)
+    if app.platformName() == 'windows':
+        # This fixture has no video decoder. Load through the hidden-page
+        # entry before showing the same Qt window and exercising shortcuts.
+        page.open_project(path)
     page.show()
-    page.open_project(path)
+    if page.project is None:
+        page.open_project(path)
     app.processEvents()
+    assert page.project is not None
     # These small unit fixtures exercise review itself. Normal-entry headed
     # checks separately cover asynchronous first analysis / deferred entry.
     page._refresh_review_risks(sync=True)

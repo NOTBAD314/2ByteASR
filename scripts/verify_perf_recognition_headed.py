@@ -61,7 +61,7 @@ def main():
                         help="Explicit non-secret settings fixture; avoids reading daily settings")
     parser.add_argument("--model-root", type=Path, default=ROOT / "models",
                         help="Explicit existing read-only model resource directory")
-    parser.add_argument("--timeout", type=int, default=3000)
+    parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(ROOT / "tmp") or out.exists():

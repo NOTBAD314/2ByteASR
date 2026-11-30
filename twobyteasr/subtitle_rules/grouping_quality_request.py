@@ -380,6 +380,19 @@ def correction_regression(quality, before, candidate, left, right):
     from .ai_boundary_policy import (natural_lines, flagged_edges, length_cost, short_join_limit,
                                      CLAUSE_PAUSE_SECONDS)
     removed = old-new-set(getattr(quality, 'required', ()))
+    if getattr(quality, "commercial_rules", False):
+        from .ai_boundary_policy import inspect
+        kinds = {"semantic_boundary", "incomplete_expression", "word_or_dependency_split",
+                 "dependent_opener", "dangling_edge"}
+        def semantic_damage(cuts):
+            return {(item["kind"], item.get("reason"), item["start"], item["end"])
+                    for item in inspect(quality, cuts, advisory=True)
+                    if item["kind"] in kinds and left <= item["start"] < right}
+        if semantic_damage(candidate)-semantic_damage(before):
+            return "new_window_semantic_damage"
+        if any(quality.pauses.get(cut, 0.) >= .5 and cut not in flagged_edges(quality, before)
+               for cut in removed):
+            return "removed_measured_clause_pause"
     if removed:
         flagged = flagged_edges(quality, sorted(before))
         edges = [0, *sorted(candidate)]
@@ -464,6 +477,11 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                     for span in source_spans if span['content_start'] < right and left < span['content_end']]
                 body['previous_rejections'] = [failure for (a, b), failure in rejected.items()
                                                if a < right and left < b]
+                if getattr(quality, "commercial_rules", False):
+                    offered_marks = set(body["allowed_boundaries"])
+                    body["measured_pauses"] = [dict(evidence, offset=pos-left)
+                        for pos, evidence in quality.measured_edges.items()
+                        if left < pos < right and pos-left in offered_marks]
                 if round_number > 1:
                     body['read_only_context'] = dict(before=quality.index.slice(max(0, left-64), left),
                         after=quality.index.slice(right, min(quality.total, right+64)))
@@ -509,7 +527,11 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                 "按完整意群选点：不拆词和固定短语，不把动词的宾语、量词后的名词、方位数量短语"
                 "（上一条）或连词谓语留到下一条，也不把下一句的开头词挂在上一条末尾。"
                 "逗号、连接词和短气口不单独触发切分。current_answer是当前结果，可整体重排本window内的断点。"
-                "source_text里两个汉字之间的空格是已标出的句内停顿（相当于逗号），需要换行时优先选在空格处。")),
+                + ("逐条比较修改后的整个窗口。保留量词或数量主语和它所属的谓语、修饰语和中心语、上一句的疑问尾。"
+                 "measured_pauses 的 offset 是窗口内的标记，时间仅供参考。gap_ms 是相邻字词的实测间隔，"
+                 "VAD 和左右语义共同决定是不是气口。不要返回时间戳。"
+                 if getattr(quality, "commercial_rules", False) else
+                 "source_text里两个汉字之间的空格是已标出的句内停顿（相当于逗号），需要换行时优先选在空格处。"))),
                 dict(role="user", content=json.dumps(request, ensure_ascii=False, separators=(",",":")))]
             try:
                 prepare_input(messages, schema=WINDOW_SCHEMA, max_tokens=QualityRetryBudget.RESERVE_CAP,
@@ -615,6 +637,9 @@ def retry_quality_windows(quality, original, local, *, provider, snapshot, schem
                         reason = status
                     elif regression:
                         status, reason = 'rejected_by_gate', regression
+                    elif (getattr(quality, "commercial_rules", False)
+                          and score >= answer_score(quality, result, left, right)):
+                        status, reason = 'rejected_by_gate', 'window_quality_not_improved'
                     elif (len(hard_issues) > 0 and len(hard_issues) >= sum(x['kind'] in HARD_KINDS for x in old_issues)
                           or len(local_issues) > len(old_issues)
                           and not any(x['kind'] in HARD_KINDS for x in old_issues)):

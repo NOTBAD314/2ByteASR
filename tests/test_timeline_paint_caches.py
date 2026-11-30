@@ -1,4 +1,5 @@
 """Raster reuse must follow decoded pixels, scale and viewport geometry."""
+import pytest
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter, QPixmap
 from PySide6.QtWidgets import QApplication
@@ -6,6 +7,71 @@ from PySide6.QtWidgets import QApplication
 from twobyteasr.studio.video_filmstrip import FilmstripCache
 
 APP=QApplication.instance() or QApplication([])
+
+
+@pytest.mark.parametrize('dpr', (1.0, 1.25, 1.75))
+def test_media_refinement_matches_a_full_timeline_picture(dpr, monkeypatch):
+    from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
+    from twobyteasr.studio.studio_timeline import WaveformTimeline
+
+    timeline = WaveformTimeline()
+    timeline.resize(1120, 340)
+    timeline.set_project(SubtitleProject(
+        StudioMedia('unavailable.mp4', duration_ms=60000),
+        cues=[StudioCue('caption', 100, 2000, '字幕保留原样')],
+    ))
+    timeline.thumbnail_requests_enabled = False
+    timeline.set_visible_window(0, 10000)
+    palette = timeline._timeline_palette()
+
+    def picture():
+        timeline._paint_geometry_cache = {}
+        timeline._waveform_tile_jobs = {}
+        try:
+            return timeline._static_picture(palette, dpr)[0].toImage().copy()
+        finally:
+            timeline._paint_geometry_cache = None
+
+    try:
+        timeline.ensurePolished()
+        picture()
+        timeline.update()
+        picture()
+        timeline.set_waveform_state('LOADING', '正在生成波形…')
+        # A throttled filmstrip result already exists when the waveform
+        # repaint reaches the backing store. Never consume it as audio-only.
+        with monkeypatch.context() as deferred:
+            deferred.setattr(timeline, '_throttle_refinement', lambda: True)
+            timeline._media_refinement_ready(throttle=True, scope="filmstrip")
+        patched = picture()
+        assert timeline._last_paint_stats['media_patch']
+        timeline.update()
+        assert picture() == patched
+
+        timeline.visible_start_ms = 20
+        timeline.set_waveform_state('READY')
+        picture()
+        assert 'media_patch' not in timeline._last_paint_stats
+
+        # A following view shifts its overscan cache instead of changing the
+        # pixel coordinates that were used to draw it.
+        monkeypatch.setattr(timeline, '_following', lambda: True)
+        timeline.visible_start_ms = 0
+        timeline.update()
+        picture()
+        timeline.visible_start_ms = 180
+        timeline.set_waveform_state('LOADING', '正在刷新波形…')
+        timeline._media_refinement_ready(scope="filmstrip")
+        patched = picture()
+        assert timeline._last_paint_stats['media_patch']
+        assert timeline._last_paint_stats['static_shift_px'] > 0
+        assert timeline.visible_start_ms == 180
+
+        timeline.visible_start_ms = 0
+        timeline.update()
+        assert picture() == patched
+    finally:
+        timeline.close()
 
 
 def test_background_media_refinements_merge_during_canvas_gesture(monkeypatch):

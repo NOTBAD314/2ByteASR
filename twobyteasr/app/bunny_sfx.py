@@ -3,7 +3,7 @@
 User (2026-11-27): give 兔白's actions cute sound effects — walking, being grabbed, catching the
 pointer, mending, and so on; every action should have one.
 
-Everything is synthesised here with numpy (no sound files): short, soft and bright, never
+The sounds are authored here with numpy: short, soft and bright, never
 piercing, a little quieter than her babble voice. Her vocal bits ("nya!", "eek", giggles) are her
 own babble syllables (``tour_mascot.syllable_pcm``), so they sound like her. She is a keychain
 (「一动就叮当响」), so catching the pointer, swinging and spinning ring like little keychain bells.
@@ -14,8 +14,8 @@ under the offscreen platform (tests, audits) or without numpy, nothing plays and
 
 Names (``NAMES``): hop, pip, land, plop, leap, pounce, catch, grab, whee, bonk, clank, knock, wipe,
 page, tap, pop, giggle, puff, snore, swing, cheer, sparkle, dizzy, spin, pat, hmph, yawn. The sounds
-are made once, in a background thread a little after she appears (``WARM_AFTER_S``), so the first
-hop never waits for numpy.
+for ordinary moves are shipped as lossless PCM generated from these recipes. Custom pitches
+and installations missing the bank retain the synthesizer.
 """
 from __future__ import annotations
 
@@ -231,8 +231,7 @@ _PITCH = (1.0, 1.06, 0.95, 1.12)
 _LOUDNESS = {'snore': 0.5, 'page': 0.8, 'wipe': 0.7, 'pip': 0.6, 'hop': 0.8, 'puff': 0.7, 'yawn': 0.7}
 
 
-@lru_cache(maxsize=None)
-def sound_pcm(name: str, variant: int = 0, pitch: float = 1.0) -> bytes:
+def _synthesize(name: str, variant: int = 0, pitch: float = 1.0) -> bytes:
     """Sound ``name`` as 48 kHz stereo int16 PCM (b'' without numpy). ``variant`` picks one of a few
     pitches; ``pitch`` scales it further (a domino row rises step by step)."""
     try:
@@ -251,6 +250,27 @@ def sound_pcm(name: str, variant: int = 0, pitch: float = 1.0) -> bytes:
     return np.repeat(mono, 2).tobytes()
 
 
+@lru_cache(maxsize=1)
+def _bank_path():
+    from ..runtime_paths import detect_install_root
+    return detect_install_root() / 'assets' / 'mascot' / 'bunny' / 'sounds.pcm.zip'
+
+
+@lru_cache(maxsize=128)
+def sound_pcm(name: str, variant: int = 0, pitch: float = 1.0) -> bytes:
+    """Load one authored sound. Keep arbitrary pitches on the original synthesis path."""
+    from zipfile import BadZipFile, ZipFile
+    variant %= VARIANTS
+    pitch_key = round(float(pitch) * 1000)
+    if pitch_key / 1000 == pitch:
+        try:
+            with ZipFile(_bank_path()) as bank:
+                return bank.read(f'{name}/{variant}-{pitch_key}')
+        except (FileNotFoundError, KeyError, BadZipFile):
+            pass
+    return _synthesize(name, variant, pitch)
+
+
 # ---------------------------------------------------------------- playing
 class BunnySfx:
     """Plays the effects through ``voice`` (a ``tour_mascot.MascotVoice``), rate-limited per name."""
@@ -259,7 +279,7 @@ class BunnySfx:
         self.voice = voice
         self._last: dict[str, float] = {}
         self._rng = random.Random()
-        if warm and getattr(voice, 'enabled', False):
+        if warm and getattr(voice, 'enabled', False) and not hasattr(voice, 'play_effect') and not _bank_path().is_file():
             import threading
             timer = threading.Timer(WARM_AFTER_S, warm_up)
             timer.daemon = True
@@ -274,7 +294,10 @@ class BunnySfx:
             return False
         self._last[name] = now
         try:
-            pcm = sound_pcm(name, self._rng.randrange(VARIANTS), round(float(pitch), 3))
+            variant, tuned = self._rng.randrange(VARIANTS), round(float(pitch), 3)
+            if hasattr(voice, 'play_effect'):
+                return bool(voice.play_effect(name, variant, tuned, volume))
+            pcm = sound_pcm(name, variant, tuned)
             if not pcm:
                 return False
             if volume != 1.0:

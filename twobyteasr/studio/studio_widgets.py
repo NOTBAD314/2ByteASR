@@ -9,10 +9,10 @@ from ..design.themed_icons import themed_icon, colored_icon
 from ..design.ui_theme import MUTED
 
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtGui import QMouseEvent, QPainter, QWheelEvent
 from PySide6.QtWidgets import QDoubleSpinBox, QSpinBox
 
-from ..i18n import bind_text
+from ..i18n import bind_text, tr
 
 
 class StudioStatusLabel(QLabel):
@@ -26,24 +26,33 @@ class StudioStatusLabel(QLabel):
         return self._full_text
 
     def setText(self, text):
-        self._full_text = str(text)
-        self.setToolTip(self._full_text)
-        self._elide()
-
-    def _elide(self):
-        super().setText(self.fontMetrics().elidedText(self._full_text, Qt.TextElideMode.ElideRight, max(20,self.width())))
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._elide()
+        text = str(text)
+        if text == self._full_text:
+            return
+        self._full_text = text
+        self.setToolTip(text)
+        self.setAccessibleName(text)
+        self.update()
 
     def sizeHint(self):
-        # The whole message, not its elided form: a label shortened once
-        # would otherwise keep asking for its short width (2026-10-18).
-        hint = super().sizeHint()
+        # Reserve the same toolbar slot across short and long statuses.
+        # QLabel.setText would invalidate size hints and reflow Studio for
+        # each update, even when only these pixels change.
         margins = self.contentsMargins()
-        width = self.fontMetrics().horizontalAdvance(getattr(self, '_full_text', '')) + margins.left() + margins.right() + 4
-        return QSize(width, hint.height())
+        metrics = self.fontMetrics()
+        width = metrics.horizontalAdvance(tr('正在打开封面编辑器…')) + margins.left() + margins.right() + 4
+        height = metrics.height() + margins.top() + margins.bottom()
+        return QSize(width, height)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        area = self.contentsRect()
+        shown = self.fontMetrics().elidedText(self._full_text, Qt.ElideRight, area.width())
+        painter = QPainter(self)
+        flags = int(self.alignment()) | int(Qt.TextSingleLine)
+        self.style().drawItemText(painter, area, flags,
+                                  self.palette(), self.isEnabled(), shown, self.foregroundRole())
+        painter.end()
 
 
 class _ScrubMixin:

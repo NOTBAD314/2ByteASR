@@ -26,8 +26,228 @@ def project():
     return p
 
 
+def test_continuous_razor_preserves_inflight_qc_but_ripple_retires_it():
+    from twobyteasr.projects.studio_runtime_state import state_for
+    from twobyteasr.subtitle_rules.studio_qc import SubtitleQCEngine
+    from twobyteasr.timeline.studio_clip_edit import playhead_edit_command
+    from twobyteasr.timeline.razor_splice import RazorSplice
+
+    p = project()
+    p.render_settings["_cue_domain"] = "timeline"
+    p.generation_metadata["translations"] = {"cross":"保留已校對譯文"}
+    p.asr_evidence["word:1"] = dict(text="人工跨界",start_ms=1799000,end_ms=1801000)
+    p.cues[0].evidence_refs = ["word:1"]
+    state = state_for(p)
+    original_epoch = state.qc_revision
+    expected = SubtitleQCEngine().analyze(p).issues_by_cue
+    stack = QUndoStack()
+    command = playhead_edit_command(p, "split", 1800000)
+    assert isinstance(command, RazorSplice)
+    stack.push(command)
+    for action in (None,stack.undo,stack.redo):
+        if action:
+            action()
+        assert SubtitleQCEngine().analyze(p).issues_by_cue == expected
+        assert state.qc_revision == original_epoch
+    stack.push(playhead_edit_command(p, "ripple_end", 2700000))
+    assert state.qc_revision > original_epoch
+
+
+def test_immediate_ripple_consumes_draft_once_and_retains_owned_undo(monkeypatch):
+    from twobyteasr.timeline.studio_clip_edit import ClipEditCommand, push_playhead_edit
+    p = project()
+    p.render_settings["_cue_domain"] = "timeline"
+    p.generation_metadata["translations"] = {"cross":"翻譯","kept":"保留"}
+    stack = QUndoStack()
+    materialized = []
+    original = ClipEditCommand._materialize
+    def observe(command, snapshot):
+        materialized.append(snapshot is command._after)
+        return original(command, snapshot)
+    monkeypatch.setattr(ClipEditCommand, "_materialize", observe)
+    def content():
+        return copy.deepcopy((p.video_tracks,p.audio_tracks,p.av_track_groups,sequence_of(p).to_dict(),
+                              p.cues,p.generation_metadata,p.studio_state))
+    before = content()
+    push_playhead_edit(stack,p,"ripple_end",2000000)
+    after = content()
+    assert before != after and not materialized
+    p.video_tracks[0].clips[0].effects["extra"] = "transient"
+    stack.undo()
+    assert content()==before
+    stack.redo()
+    assert content()==after and materialized==[False,True]
+
+
+def test_prepared_media_replacement_restores_original_graph_on_rejection():
+    from twobyteasr.projects.studio_runtime_state import DirtyDomain as D, state_for
+    from twobyteasr.timeline.studio_edit_sequence import replace_runtime_sequence
+
+    p = project()
+    old_videos, old_audios, old_sequence = p.video_tracks, p.audio_tracks, sequence_of(p)
+    new_videos = copy.deepcopy(old_videos)
+    new_videos[0].clips.append(copy.deepcopy(new_videos[0].clips[0]))
+    state = state_for(p)
+    before = state.revision
+    with pytest.raises(ValueError, match="duplicate"):
+        with state.transaction(p, action_id="prepared-rollback",
+                               dirty=D.VIDEO_TRACKS | D.SEQUENCE_STRUCTURE, replace_media=True):
+            p.video_tracks = new_videos
+            p.audio_tracks = copy.deepcopy(old_audios)
+            replace_runtime_sequence(p, copy.deepcopy(old_sequence), validate=False)
+    assert state.revision == before
+    assert p.video_tracks is old_videos and p.audio_tracks is old_audios
+    assert sequence_of(p) is old_sequence
+    assert len(old_videos[0].clips) == 1
+
+
+def test_failed_ripple_restores_original_translation_maps_and_untouched_history(monkeypatch):
+    from twobyteasr.projects import studio_runtime_state as runtime
+    from twobyteasr.timeline.studio_clip_edit import push_playhead_edit
+    from twobyteasr.timeline.caption_translation_splice import TranslationSplice
+    p=project()
+    p.render_settings["_cue_domain"]="timeline"
+    view={"kept":"人工譯稿","cross":"跨界"}
+    stored={"version":1,"records":{k:dict(text=v,keep_notes=[1,2]) for k,v in view.items()}}
+    p.generation_metadata.update(translations=view,translation_records=stored)
+    unrelated=stored["records"]["cross"]
+    original=TranslationSplice.apply
+    with pytest.raises(ValueError,match="reject prepared translation"):
+        # Raise before QUndoStack takes ownership, using its synchronous
+        # push contract so the Python exception is directly observable.
+        class RejectingStack:
+            def push(self,command): command.redo()
+        def reject(splice,project,forward,**kwargs):
+            original(splice,project,forward,**kwargs)
+            assert project.generation_metadata["translations"] is not view
+            assert project.generation_metadata["translation_records"]["records"]["cross"] is unrelated
+            raise ValueError("reject prepared translation")
+        monkeypatch.setattr(TranslationSplice,"apply",reject)
+        push_playhead_edit(RejectingStack(),p,"ripple_end",2000000)
+    assert p.generation_metadata["translations"] is view
+    assert p.generation_metadata["translation_records"] is stored
+    assert view=={"kept":"人工譯稿","cross":"跨界"}
+    assert runtime.state_for(p)._active is None
+
+
+def test_timeline_ripple_shares_unchanged_caption_and_restores_changed_row():
+    from twobyteasr.projects.studio_revisions import StudioRevisionStore
+    from twobyteasr.projects.studio_runtime_state import state_for
+    from twobyteasr.timeline.studio_clip_edit import ripple_ranges_command
+
+    p = project()
+    p.render_settings["_cue_domain"] = "timeline"
+    untouched, shifted = p.cues
+    revisions = StudioRevisionStore(p)
+    state_for(p).subscribe(revisions.consume)
+    original_render_row = next(item for item in revisions.render.timeline_cues if item.id == untouched.id)
+    original_interval = shifted.start_ms, shifted.end_ms
+    shifted_render_row = next(item for item in revisions.render.timeline_cues if item.id == shifted.id)
+    command = ripple_ranges_command(p, [(1_804_000, 1_805_000)])
+    assert (shifted.start_ms, shifted.end_ms) == original_interval
+    assert command.affected_cues == {shifted.id}
+
+    command.redo()
+    assert p.cues[0] is untouched
+    assert next(item for item in revisions.render.timeline_cues if item.id == untouched.id) is original_render_row
+    assert (p.cues[1].start_ms, p.cues[1].end_ms) == tuple(point - 1_000 for point in original_interval)
+    moved_render_row = next(item for item in revisions.render.timeline_cues if item.id == shifted.id)
+    assert moved_render_row.transform is shifted_render_row.transform
+    assert moved_render_row.appearance_override is shifted_render_row.appearance_override
+    assert moved_render_row.to_dict() == dict(shifted_render_row.to_dict(),
+                                            start_ms=p.cues[1].start_ms, end_ms=p.cues[1].end_ms)
+    command.undo()
+    assert p.cues[0] is untouched
+    assert (p.cues[1].start_ms, p.cues[1].end_ms) == original_interval
+    command.redo()
+    assert p.cues[0] is untouched
+
+
+def test_prepared_caption_replacement_restores_original_list_on_rejection():
+    from twobyteasr.projects.studio_runtime_state import DirtyDomain as D, state_for
+
+    p = project()
+    original = p.cues
+    state = state_for(p)
+    with pytest.raises(ValueError, match="duplicate cue"):
+        with state.transaction(p, action_id="caption-rollback", dirty=D.CUE_MODEL,
+                               replace_cues=True, affected_cue_ids={original[0].id}):
+            p.cues = [original[0], copy.deepcopy(original[0])]
+    assert p.cues is original
+    assert state.cue_by_id[original[1].id] is original[1]
+
+
+def test_media_snapshot_owns_transform_effects_and_linked_audio():
+    from twobyteasr.timeline.studio_clip_edit import _snapshot
+
+    p = project()
+    video = p.video_tracks[0].clips[0]
+    original_color = video.effects["chromaKey"]["color"]
+    original_rotation = video.transform.rotation
+    original_gain = p.audio_tracks[0].clips[0].gain_db
+    tracks, audio, _, _ = _snapshot(p)
+    tracks[0].clips[0].transform.rotation = 30
+    tracks[0].clips[0].effects["chromaKey"]["color"] = "#0000FF"
+    audio[0].clips[0].gain_db = 2.0
+    assert video.effects["chromaKey"]["color"] == original_color
+    assert video.transform.rotation == original_rotation
+    assert p.audio_tracks[0].clips[0].gain_db == original_gain
+
+
 def clip(p, lane='V1', index=0):
     return next(t for t in p.video_tracks if t.id == lane).clips[index]
+
+
+@pytest.mark.parametrize("online",[False,True])
+def test_local_keyboard_razor_retains_unaffected_clips_and_survives_reopen(tmp_path,online):
+    from twobyteasr.timeline.razor_splice import RazorSplice
+    from twobyteasr.timeline.studio_clip_edit import playhead_edit_command
+    from twobyteasr.playback.playback_plan import playback_plan, PlaybackPlan
+
+    p = project()
+    p.render_settings["_cue_domain"] = "timeline"
+    edit(p, "V1", "split", time_ms=4000)
+    if online:
+        media=tmp_path/'long.mp4'
+        media.touch()
+        p.media.path=p.media_pool[0].canonical_source=sequence_of(p).source_path=str(media)
+        p.media_pool[0].offline=False
+        for segment in sequence_of(p).segments:
+            segment.source_path=str(media)
+    untouched = p.video_tracks[0].clips[1]
+    audio = p.audio_tracks[0].clips[1]
+    original = copy.deepcopy(p.video_tracks)
+    previous_plan = playback_plan(p)
+    prior_audio=previous_plan.audio_at(2000,decoder_spans=True)
+    command = playhead_edit_command(p, "split", 2000)
+    assert isinstance(command, RazorSplice)
+    command.redo()
+    patched = playback_plan(p)
+    reference = PlaybackPlan(p,patched.revision)
+    assert patched.audio_graph == reference.audio_graph
+    if online:
+        from twobyteasr.playback.audio_engine import _decoder_owner, _with_decode_source
+        next_audio=patched.audio_at(2000,decoder_spans=True)
+        prior=_with_decode_source(dict(prior_audio[0]))
+        current=_with_decode_source(dict(next_audio[0]))
+        assert prior['clip_id']!=current['clip_id']
+        assert _decoder_owner(prior)==_decoder_owner(current)
+        assert prior['source_out_ms']==current['source_out_ms']
+        assert patched.audio_graph['segments'][-1] is previous_plan.audio_graph['segments'][-1]
+        assert previous_plan.video_at(2000)[0][1].id != patched.video_at(2000)[0][1].id
+    for point in (0,1999,2000,3999,4000,5000):
+        assert patched.video_at(point)==reference.video_at(point)
+        assert patched.audio_at(point)==reference.audio_at(point)
+    assert p.video_tracks[0].clips[2] is untouched
+    assert p.audio_tracks[0].clips[2] is audio
+    child = p.video_tracks[0].clips[1].id
+    assert_linked(p)
+    command.undo()
+    assert p.video_tracks == original
+    command.redo()
+    reopened = load_project(save_project(p, tmp_path / "local.2byteproj"))
+    assert reopened.video_tracks[0].clips[1].id == child
+    assert_linked(reopened)
 
 
 def edit(p, lane, action, **kwargs):
@@ -53,6 +273,30 @@ def assert_linked(p, lane='V1'):
         assert (sound.source_in_ms, sound.source_out_ms, sound.timeline_in_ms, sound.timeline_out_ms) == (c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms)
     if lane == 'V1':
         assert [(s.id, s.source_in_ms, s.source_out_ms, s.timeline_in_ms, s.timeline_out_ms) for s in sequence_of(p).segments] == [(c.id, c.source_in_ms, c.source_out_ms, c.timeline_in_ms, c.timeline_out_ms) for c in p.video_tracks[0].clips]
+
+
+def test_legacy_clip_identity_uses_unique_source_coordinates(monkeypatch):
+    from twobyteasr.projects import studio_project
+    from twobyteasr.timeline.studio_clip_edit import _working_copy
+
+    p = project()
+    edit(p, 'V1', 'split', time_ms=2000)
+    edit(p, 'V1', 'split', clip_id=clip(p, index=1).id, time_ms=4000)
+    original = sequence_of(p).segments[1].id
+    clip(p, index=1).id = 'legacy-hydrated-id'
+    normalization_calls = []
+    normalize = studio_project._normalized_media_source
+
+    def record(source):
+        normalization_calls.append(source)
+        return normalize(source)
+
+    monkeypatch.setattr(studio_project, '_normalized_media_source', record)
+    working = _working_copy(p, independent=False)
+
+    assert original in sequence_of(working).segment_lineage['legacy-hydrated-id']
+    assert 'legacy-hydrated-id' not in sequence_of(p).segment_lineage
+    assert len(normalization_calls) == len(set(normalization_calls))
 
 
 @pytest.mark.parametrize('lane', ['V1','V2'])

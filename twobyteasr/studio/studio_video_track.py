@@ -342,6 +342,7 @@ def paint_video_track(
     role_label: str = "",
     paint_stats: dict | None = None,
     offline_sources: set[str] | None = None,
+    damage: tuple[int,int] | None = None,
 ) -> None:
     video_fill = QColor(getattr(palette, "video_clip", "") or mix(palette.track_background, palette.clip_selected_border, 0.35))
     # The timeline already painted the empty canvas and time grid. Only the
@@ -370,11 +371,15 @@ def paint_video_track(
     # path in the expensive rounded-card/text renderer.
     average_width = content_width / max(1, len(visible_segments))
     dense_lod = len(visible_segments) > 240 or average_width < 12.0
+    if paint_stats is not None:
+        paint_stats['video_dense_lod'] = dense_lod
     if dense_lod:
         occupied: list[tuple[int, int]] = []
         offline_spans: list[tuple[int, int]] = []
         selected_set = set(selected_ids or ()) | ({selected_id} if selected_id else set())
         for segment in visible_segments:
+            if damage is not None and (segment.timeline_out_ms < damage[0] or segment.timeline_in_ms > damage[1]):
+                continue
             if segment.id in selected_set:
                 continue
             left = time_to_x(segment.timeline_in_ms)
@@ -416,6 +421,8 @@ def paint_video_track(
         paint_cut_bridges(painter, palette, cuts, time_to_x, header_width, content_right,
                           track.top() + 4, track.height() - 8)
     for index, segment in enumerate(visible_segments):
+        if damage is not None and (segment.timeline_out_ms < damage[0] or segment.timeline_in_ms > damage[1]):
+            continue
         left = time_to_x(segment.timeline_in_ms)
         right = time_to_x(segment.timeline_out_ms)
         if right < header_width or left > content_right:

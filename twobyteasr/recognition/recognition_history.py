@@ -2893,6 +2893,9 @@ class RecognitionHistoryPage(QWidget):
         refresh.clicked.connect(self.refresh)
         header.addWidget(refresh)
         body.addLayout(header)
+        from ..app.progress_widgets import ActiveRecognitionEntry
+        self.active_recognition_entry = ActiveRecognitionEntry(content)
+        body.addWidget(self.active_recognition_entry)
         scroll = QScrollArea()
         scroll.setObjectName("historyScroll")
         scroll.setWidgetResizable(True)

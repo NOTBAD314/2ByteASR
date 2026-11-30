@@ -9,7 +9,7 @@ importable from here).
 
 from __future__ import annotations
 
-from ..diagnostics.studio_events import observed
+from ..diagnostics.studio_events import observed, revision as read_project_revision
 from ..diagnostics.text_work import operation_measured
 
 from collections import Counter
@@ -20,7 +20,7 @@ import copy
 import html
 import weakref
 
-from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, QThread, Signal
+from PySide6.QtCore import QEvent, QRect, QSize, Qt, QTimer, QThread, Signal, Slot
 from PySide6.QtGui import QAbstractTextDocumentLayout, QColor, QPalette, QTextDocument
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -604,7 +604,9 @@ class _TextPreviewDialog(QDialog):
         self._entry_by_key = {}
 
     def _scope_box(self) -> QComboBox:
-        combo = QComboBox()
+        from ..design.combo_popup import DeferredPopupComboBox
+
+        combo = DeferredPopupComboBox()
         combo.addItem("当前字幕", SCOPE_CURRENT)
         combo.addItem("选中字幕", SCOPE_SELECTED)
         combo.addItem("当前说话人", SCOPE_SPEAKER)
@@ -937,24 +939,65 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
 
     _title = "批量替换"
 
-    def __init__(self, page, parent=None):
+    def __init__(self, page, parent=None, *, defer_project=False, prepare_in_slices=False):
         super().__init__(page, parent)
+        self._preparation = self._build_panel(defer_project)
+        if not prepare_in_slices:
+            self.finish_preparation()
+
+    def finish_preparation(self):
+        from ..design.gui_slices import finish
+
+        if self._preparation is not None:
+            finish(self._preparation)
+            self._preparation = None
+
+    def advance_preparation(self):
+        if self._preparation is not None:
+            try:
+                next(self._preparation)
+                return False
+            except StopIteration:
+                self._preparation = None
+        return True
+
+    def _build_panel(self, defer_project):
         from ..app.rounded_window import SHADOW, RoundedWindow
+        from ..design.gui_slices import GuiSlice
         from ..design.themed_icons import install_themed_icon, themed_icon
         from . import find_replace_card as card
         from .text_target_widgets import TextTargetSelector
 
+        budget = GuiSlice()
         # 2026-11-02 (user picked draft B 「软糖卡片」): no Windows title bar, a
         # rounded window that is short until there is something to list.
         self._shown_rows = None
-        self.setMinimumWidth(560 + 2 * SHADOW)
-        self.resize(640 + 2 * SHADOW, 340 + 2 * SHADOW)
+        if defer_project:
+            self.setWindowFlags(Qt.WindowType.Widget)
+            # mpv owns a native child. A raster-only panel would be painted
+            # underneath it wherever the two rectangles intersect.
+            self.setAttribute(Qt.WidgetAttribute.WA_DontCreateNativeAncestors)
+            self.setAttribute(Qt.WidgetAttribute.WA_NativeWindow)
+            self.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
+            self.hide()
+            self.setMinimumWidth(560)
+            self.resize(640, 340)
+        else:
+            self.setMinimumWidth(560 + 2 * SHADOW)
+            self.resize(640 + 2 * SHADOW, 340 + 2 * SHADOW)
         self._preview_query = None
+        self._defer_project = defer_project
+        self._presented_project = None
+        self._return_focus = None
         self._skipped = Counter()
+        self._replacement_summary = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
         self.root = QWidget()
         self.root.setObjectName("replaceRoot")
+        if defer_project:
+            self.root.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+            self.root.setAttribute(Qt.WidgetAttribute.WA_OpaquePaintEvent)
         outer.addWidget(self.root)
         column = QVBoxLayout(self.root)
         column.setContentsMargins(0, 0, 0, 0)
@@ -968,7 +1011,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
 
         # 原文 / 译文 / 两者 on the left, the range on the right.
         self.text_targets = TextTargetSelector(self, compact=True, defer_entries=True)
-        self.text_targets.bind(self._page.session.project, self._page)
+        self.text_targets.bind(None if defer_project else self._page.session.project, self._page)
         self.text_targets.changed.connect(self._text_target_changed)
         self.text_targets.changed.connect(self._update_target_summary)
         self.scope_combo = self._scope_box()
@@ -984,6 +1027,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         targets.addStretch(1)
         targets.addWidget(self.scope_combo)
         layout.addLayout(targets)
+        yield from budget.checkpoint()
 
         fields = QHBoxLayout()
         fields.setSpacing(8)
@@ -1011,6 +1055,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         fields.addWidget(self.swap_button, 0, Qt.AlignmentFlag.AlignVCenter)
         fields.addWidget(self.replace_edit, 1)
         layout.addLayout(fields)
+        yield from budget.checkpoint()
 
         self.lock_box = _option_chip("不修改锁定字幕", checked=True)
         install_themed_icon(self.lock_box, "fa5s.lock", "secondary")
@@ -1035,6 +1080,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         layout.addWidget(_chip_row((self.lock_box, self.case_box, self.word_box, self.regex_box,
                                     self.body_box, self.project_entity_box, self.more_options_button)))
         self._show_more_options(False)
+        yield from budget.checkpoint()
 
         # One card: a head line, then the matches, or one line saying what to do.
         self.result_card = QFrame()
@@ -1057,6 +1103,7 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         bind_text(self._empty_hint, '也可以在字幕里选字后右键「批量替换相同文字…」')
         card_layout.addWidget(self._empty_row)
         layout.addWidget(self.result_card, 1)
+        yield from budget.checkpoint()
 
         self._search_timer = QTimer(self)
         self._search_timer.setSingleShot(True)
@@ -1083,17 +1130,138 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             actions.addWidget(button)
         column.addWidget(footer)
 
-        self.chrome = RoundedWindow(self, self.root, title_areas=[self.title_bar], radius=card.RADIUS,
-                                    maximizable=False)
+        if not defer_project:
+            self.chrome = RoundedWindow(self, self.root, title_areas=[self.title_bar], radius=card.RADIUS,
+                                        maximizable=False)
+        yield
         self._finish_setup()
+        yield
         self.refresh_theme_palette()
+        yield
         self.project_entity_box.setEnabled(self.text_targets.mode_value()=='original')
         self._update_target_summary()
-        self._page.session.undo_stack.indexChanged.connect(self._external_text_change)
-        self._stack_connected = True
+        self.finished.connect(self._restore_focus)
+        if not defer_project:
+            self._page.session.undo_stack.indexChanged.connect(self._external_text_change)
+            self._stack_connected = True
+        else:
+            self._page.installEventFilter(self)
         self.find_edit.setFocus()
 
     # ---------------------------------------------------------- frame
+    def present(self, text=''):
+        project = self._page.session.project
+        if self.isVisible() and self._presented_project and self._presented_project[0] != id(project):
+            self.reject()
+        if self.isVisible():
+            self.raise_()
+            if text:
+                self.prefill_find(text)
+            else:
+                self._focus_find()
+            return
+        revision = getattr(self._page.session, 'generation', None)
+        if self._presented_project != (id(project), revision):
+            if self._presented_project is not None and self._presented_project[0] != id(project):
+                self.find_edit.clear()
+                self.replace_edit.clear()
+                self._text_snapshot = None
+            self._presented_project = (id(project), revision)
+            self._search_project = None
+        self._return_focus = QApplication.focusWidget()
+        self._prepare_after_paint = True
+        self._place_search_panel()
+        self.show()
+        self.raise_()
+        if text:
+            self.prefill_find(text)
+        else:
+            self._focus_find()
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if getattr(self, '_prepare_after_paint', False):
+            self._prepare_after_paint = False
+            QTimer.singleShot(0, self, self._prepare_search_controls)
+
+    def _focus_find(self):
+        if not self.find_edit.hasFocus():
+            self.find_edit.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        if self.find_edit.text():
+            self.find_edit.selectAll()
+
+    def _place_search_panel(self):
+        from ..app.ui_zoom import px
+        inset = px(14)
+        self.move(max(0, self._page.width() - self.width() - inset), inset)
+
+    def _restore_focus(self, _result):
+        from shiboken6 import isValid
+        previous, self._return_focus = self._return_focus, None
+        if previous is not None and isValid(previous) and previous.isVisible() and previous.isEnabled():
+            previous.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def _prepare_search_controls(self):
+        if not self.isVisible():
+            return
+        item = self.scope_combo.model().item(self.scope_combo.findData(SCOPE_SELECTED))
+        item.setEnabled(bool(self._page.selected_cue_ids()))
+        project = self._page.session.project
+        if project is None:
+            return
+
+        # Preparing the panel needs the current revision, not a refreshed
+        # command lookup. state_for() checks every canonical cue identity.
+        revision = read_project_revision(project)
+        if self._search_project is not project:
+            from .subtitle_text_targets import discover_text_target_steps
+
+            self._advance_search_targets(project, revision, getattr(self, '_search_generation', 0),
+                                         discover_text_target_steps(project))
+        else:
+            self._refresh_remembered_query(project, revision)
+
+    def _advance_search_targets(self, project, revision, generation, steps):
+        if (not self.isVisible() or self._page.session.project is not project
+                or self._search_project is project or getattr(self, '_search_generation', 0) != generation):
+            return
+        if read_project_revision(project) != revision:
+            QTimer.singleShot(1, self, self._prepare_search_controls)
+            return
+        try:
+            next(steps)
+        except StopIteration as result:
+            self.text_targets.bind(project, self._page, discovered_targets=result.value)
+            self._search_project = project
+            self._update_target_summary()
+            self._refresh_remembered_query(project, revision)
+        else:
+            QTimer.singleShot(1, self, lambda: self._advance_search_targets(project, revision, generation, steps))
+
+    def _refresh_remembered_query(self, project, revision):
+        if not self.find_edit.text().strip() or self._search_timer.isActive() or getattr(self, '_search_pending', False):
+            return
+        binding = self._preview_binding
+        if (self._current_scope() != SCOPE_ALL or binding is None
+                or binding.project is not project or binding.revision != revision
+                or self._preview_query != self._query()):
+            self._queue_live_search()
+
+    def hideEvent(self, event):
+        self.cancel_text_search()
+        super().hideEvent(event)
+
+    def retire_project(self):
+        self._return_focus = None
+        self.reject()
+        self._presented_project = None
+        self._search_project = None
+        self._text_snapshot = None
+        self.text_targets.bind(None)
+        self.find_edit.clear()
+        self.replace_edit.clear()
+        self._search_timer.stop()
+
     def refresh_theme_palette(self) -> None:
         from ..app.ui_zoom import set_sheet
         from ..design.studio_theme import refresh_secondary_surface_theme
@@ -1110,8 +1278,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         if getattr(self, "_theme_refresh_pending", False):
             self.refresh_theme_palette()
         super().showEvent(event)
-        QTimer.singleShot(0, self._fit_height)
-        if getattr(self,'_preview_binding',None) is None:self._queue_live_search()
+        if not self._defer_project:
+            QTimer.singleShot(0, self._fit_height)
+            if self._preview_binding is None:
+                self._queue_live_search()
 
     def _update_target_summary(self, *_args) -> None:
         label, count = self.text_targets.summary()
@@ -1121,12 +1291,12 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
         bind_text(self.target_summary, '{scope} · {count} 条文本', scope=label, count=count)
         self.target_summary.setToolTip(self.text_targets.note.text())
 
-    def _fit_height(self) -> None:
+    def _fit_height(self, *, preparing=False) -> None:
         """Short with nothing to list (and not stretchable then); with matches, as
         tall as the rows need up to a limit. Runs only when what is listed changes,
         so a window made taller by hand stays so until the next search."""
         from ..app.ui_zoom import px
-        if not self.isVisible():
+        if not preparing and not self.isVisible():
             return
         rows = self.preview.count() if self._preview_hits else 0
         if not rows and getattr(self,'_keep_result_height',False):return
@@ -1153,8 +1323,13 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
 
     # ---------------------------------------------------------- keyboard
     def eventFilter(self, watched, event):
+        if watched is self._page and event.type() == QEvent.Type.Resize:
+            self._place_search_panel()
         if event.type() == QEvent.Type.KeyPress and watched in (self.find_edit, self.replace_edit):
             key = event.key()
+            if key == Qt.Key.Key_Escape and self._defer_project:
+                self.reject()
+                return True
             if key == Qt.Key.Key_Down and watched is self.find_edit:
                 self.replace_edit.setFocus(Qt.FocusReason.TabFocusReason)
                 self.replace_edit.end(False)
@@ -1266,12 +1441,10 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def _after_apply(self, total: int, cue_count: int) -> None:
         self._keep_result_height=True
         self._restore_skipped = self._skipped
-        self._do_preview()
-        self._refresh_status()
         if total:
             result = self._page._last_text_edit_result
-            bind_text(self.status_label, '已替换 {hits} 处，涉及 {cues} 条字幕 / {texts} 条文本（可 Ctrl+Z 一次撤销）',
-                      hits=total, cues=result.cue_count, texts=cue_count)
+            self._replacement_summary = (total, result.cue_count, cue_count)
+        self._do_preview()
         # Ready for the next pair: the find text is selected, so typing replaces it.
         self.find_edit.setFocus()
         self.find_edit.selectAll()
@@ -1280,10 +1453,18 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def _queue_live_search(self, *_args) -> None:
         from ..playback.playback_gc_budget import note_gui_interaction
         note_gui_interaction()
+        self._replacement_summary = None
         self._keep_result_height=False
         self.cancel_text_search()
         self._preview_binding = None
         self._preview_query = None
+        if self._defer_project and not self.find_edit.text().strip():
+            self._search_timer.stop()
+            self._preview_hits = []
+            self._preview_row_hits = []
+            self.preview.clear()
+            self._refresh_status()
+            return
         self._refresh_status()
         self._search_timer.start()
 
@@ -1322,15 +1503,27 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
             hits = self._preview_hits
         else:
             self.count_badge.set_count(None, tr('正在查找…'))
-            bind_text(self.status_label, '正在查找…')
+            if not self._show_replacement_summary():
+                bind_text(self.status_label, '正在查找…')
             return
         self.count_badge.set_count(len(hits))
         if not hits:
-            bind_text(self.status_label, '没有匹配的字幕')
             self.next_button.setEnabled(False)
+        if self._show_replacement_summary():
+            return
+        if not hits:
+            bind_text(self.status_label, '没有匹配的字幕')
             return
         bind_text(self.status_label, '匹配 {cues} 条字幕 · {texts} 条文本 · {hits} 处',
                   cues=len({h.cue_id for h in hits}), texts=len({h.target_key for h in hits}), hits=len(hits))
+
+    def _show_replacement_summary(self):
+        if self._replacement_summary is None:
+            return False
+        hits, cues, texts = self._replacement_summary
+        bind_text(self.status_label, '已替换 {hits} 处，涉及 {cues} 条字幕 / {texts} 条文本（可 Ctrl+Z 一次撤销）',
+                  hits=hits, cues=cues, texts=texts)
+        return True
 
     def _mark_status_error(self, error: bool) -> None:
         if self.status_label.property("error") != error:
@@ -1390,8 +1583,12 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
     def _do_replace_all(self) -> None:
         self.start_text_search(action='apply')
 
-    def _external_text_change(self,*_args):
-        if self.isVisible() and not self._applying:self._queue_live_search()
+    @Slot(int)
+    def _external_text_change(self, _index):
+        # The first show connects this signal. Register the slot before
+        # prewarming so the connection cannot invalidate Qt's polish state.
+        if self.isVisible() and not self._applying:
+            self._queue_live_search()
 
     def done(self, result):
         from ..playback.playback_gc_budget import note_gui_interaction
@@ -1405,11 +1602,12 @@ class FindReplaceDialog(CooperativeFind, _TextPreviewDialog):
                 pass
             self._stack_connected = False
         from ..design.transitions import animate_done
-        if not animate_done(self, result):
+        if self._defer_project or not animate_done(self, result):
             super().done(result)
         # Parent-owned dialogs can outlive exec(). Keep closed windows from
         # retaining another whole project's text snapshot and result graph.
-        self._text_snapshot=None
+        if not self._defer_project:
+            self._text_snapshot=None
         self._entry_by_key={}
         self._preview_hits=[]
         self._preview_row_hits=[]

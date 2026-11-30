@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from copy import deepcopy
+from dataclasses import dataclass
 import time
 
 from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QKeySequence, QPainter, QPen, QUndoCommand, QUndoStack
+from PySide6.QtGui import QBrush, QColor, QImage, QKeySequence, QPainter, QPen, QTransform, QUndoCommand, QUndoStack
 from PySide6.QtWidgets import QGraphicsItem, QGraphicsObject, QGraphicsScene, QGraphicsView
 
 from .cover_document import CoverDocument, new_id
@@ -46,6 +47,7 @@ class CoverSession(QObject):
         self.filename = ''
         self.saved_signature = self.document.signature()
         self.selected = set()
+        self.document_generation = 0
 
     @property
     def dirty(self):
@@ -56,21 +58,24 @@ class CoverSession(QObject):
         self.selected.intersection_update(layer.id for layer in self.document.layers)
         self.changed.emit()
 
-    def reset(self, document, filename=''):
+    def reset(self, document, filename='', *, clean=False):
         self.undo.clear()
+        self.document_generation += 1
         self.document = document
         self.filename = str(filename)
         self.selected.clear()
-        self.saved_signature = document.signature() if filename else ''
+        self.saved_signature = document.signature() if filename or clean else ''
         self.changed.emit()
 
-    def commit(self, before, label, merge_key=''):
+    def commit(self, before, label, merge_key='') -> bool:
         used = {layer.asset for layer in self.document.layers if layer.asset}
         self.document.assets = {key: value for key, value in self.document.assets.items() if key in used}
         self.document.asset_names = {key: value for key, value in self.document.asset_names.items() if key in used}
         after = self.document.snapshot()
         if before.signature() != after.signature():
             self.undo.push(DocumentChange(self, before, after, label, merge_key))
+            return True
+        return False
 
     def edit(self, label, operation, merge_key=''):
         before = self.document.snapshot()
@@ -107,6 +112,20 @@ class CoverSession(QObject):
         self.changed.emit()
 
 
+def _preview_image_key(layer):
+    if layer.kind == 'image':
+        return layer.asset, layer.width, layer.height
+    return layer.text, layer.width, layer.style.copy()
+
+
+@dataclass(frozen=True)
+class _TextPreviewRequest:
+    document: CoverDocument
+    document_generation: int
+    layer_id: str
+    image_key: tuple
+
+
 class LayerItem(QGraphicsObject):
     def __init__(self, view, layer):
         super().__init__()
@@ -114,6 +133,7 @@ class LayerItem(QGraphicsObject):
         self.rect = QRectF()
         self.image = None
         self.error = ''
+        self._image_key = None
         self.setFlags(QGraphicsItem.ItemIsSelectable | QGraphicsItem.ItemSendsGeometryChanges)
         self.setAcceptHoverEvents(True)
         self.update_layer(layer)
@@ -122,21 +142,27 @@ class LayerItem(QGraphicsObject):
         return self.rect
 
     def update_layer(self, layer):
-        self.prepareGeometryChange()
         self.layer = layer
-        self.error = ''
-        try:
-            self.image = self.view.renderer.layer_image(self.view.session.document, layer)
-            self.rect = self.view.renderer.layer_rect(self.view.session.document, layer)
-        except (ValueError, OSError) as exc:
-            self.image = None
-            self.rect = QRectF(0, 0, layer.width, layer.height)
-            self.error = str(exc)
+        key = _preview_image_key(layer)
+        if self._image_key != key and not self.view._waiting_for_text_preview(layer, key):
+            self._image_key = key
+            self.error = ''
+            try:
+                image = self.view.renderer.layer_image(self.view.session.document, layer)
+                rect = self.view.renderer.layer_rect(self.view.session.document, layer)
+            except (ValueError, OSError) as exc:
+                image = None
+                rect = QRectF(0, 0, layer.width, layer.height)
+                self.error = str(exc)
+            if rect != self.rect:
+                self.prepareGeometryChange()
+                self.rect = rect
+            self.image = image
+            self.update()
         self.setVisible(layer.visible)
         self.setFlag(QGraphicsItem.ItemIsMovable, not layer.locked)
         self.setPos(layer.x, layer.y)
         self.setOpacity(layer.opacity)
-        self.update()
 
     def paint(self, painter, option, widget=None):
         if self.image is not None:
@@ -145,6 +171,13 @@ class LayerItem(QGraphicsObject):
             painter.fillRect(self.rect, QColor('#ebd9cd'))
             painter.setPen(QColor('#6d352e'))
             painter.drawText(self.rect.adjusted(8, 8, -8, -8), Qt.AlignCenter | Qt.TextWordWrap, '素材不可用\n选择图层后重新定位')
+
+    def resize_preview(self, layer):
+        self.prepareGeometryChange()
+        self.rect = QRectF(0, 0, layer.width, layer.height)
+        self.setPos(layer.x, layer.y)
+        self._image_key = None
+        self.update()
 
     def itemChange(self, change, value):
         if (change == QGraphicsItem.ItemPositionChange and not self.view.syncing and
@@ -169,11 +202,17 @@ class CoverView(QGraphicsView):
     edit_text = Signal(str)
     files_dropped = Signal(list)
     zoom_changed = Signal(float)
+    preview_ready = Signal()
+    preview_failed = Signal(str)
 
-    def __init__(self, session, parent=None):
+    def __init__(self, session, parent=None, *, preview_job_type=None):
         super().__init__(parent)
         self.session = session
-        self.renderer = CoverRenderer()
+        self.renderer = CoverRenderer(preview=True)
+        self._preview_job_type = preview_job_type
+        self._text_preview_job = None
+        self._text_preview_request = None
+        self.after_first_paint = None
         self.items_by_id = {}
         self.syncing = False
         self.drag_constraint = None
@@ -190,6 +229,11 @@ class CoverView(QGraphicsView):
         self.scene_margin = .25
         self.mat_color = None
         self.duration_corner = False
+        self._canvas_background = None
+        self._checker = QImage(2, 2, QImage.Format_RGB32)
+        self._checker.fill(QColor('#e1e6e2'))
+        self._checker.setPixelColor(0, 1, QColor('#f6f8f5'))
+        self._checker.setPixelColor(1, 0, QColor('#f6f8f5'))
         self.setMouseTracking(True)
         self.setScene(QGraphicsScene(self))
         self.setObjectName('coverCanvas')
@@ -206,6 +250,12 @@ class CoverView(QGraphicsView):
         # setScene()/setDragMode() can reset the native viewport's tracking.
         self.setMouseTracking(True)
         self.viewport().setMouseTracking(True)
+
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if self.after_first_paint is not None:
+            callback, self.after_first_paint = self.after_first_paint, None
+            callback()
 
     def sync_document(self):
         self.syncing = True
@@ -227,11 +277,15 @@ class CoverView(QGraphicsView):
             item.setZValue(z)
             item.setSelected(layer.id in self.session.selected)
         margin = self.scene_margin
-        self.scene().setSceneRect(-document.width*margin, -document.height*margin,
-                                  document.width*(1+2*margin), document.height*(1+2*margin))
+        scene_rect = QRectF(-document.width*margin, -document.height*margin,
+                           document.width*(1+2*margin), document.height*(1+2*margin))
+        background = (scene_rect, document.background)
+        if self._canvas_background != background:
+            self._canvas_background = background
+            self.scene().setSceneRect(scene_rect)
+            self.viewport().update()
         self.renderer.release_unused(document)
         self.syncing = False
-        self.viewport().update()
 
     def on_selection(self):
         if self.syncing:
@@ -239,6 +293,69 @@ class CoverView(QGraphicsView):
         self.session.selected = {item.layer.id for item in self.scene().selectedItems() if isinstance(item, LayerItem)}
         self.selection_changed.emit()
         self.viewport().update()
+
+    def _selection_update(self):
+        items = [item for item in self.scene().selectedItems() if isinstance(item, LayerItem)]
+        for item in items:
+            bounds = self.mapFromScene(item.sceneBoundingRect()).boundingRect()
+            self.viewport().update(bounds.adjusted(-7, -7, 7, 7))
+
+    def _waiting_for_text_preview(self, layer, key):
+        request = self._text_preview_request
+        return (request is not None and request.document.id == self.session.document.id
+                and request.document_generation == self.session.document_generation
+                and request.layer_id == layer.id and request.image_key == key)
+
+    def _commit_gesture(self, before, resized_layer_id=None):
+        document = self.session.document
+        layer = document.layer(resized_layer_id) if resized_layer_id is not None else None
+        original = before.layer(resized_layer_id) if layer is not None else None
+        if (self._preview_job_type is not None and layer is not None and original is not None
+                and layer.kind == 'text' and _preview_image_key(layer) != _preview_image_key(original)):
+            snapshot = document.snapshot()
+            self._text_preview_request = _TextPreviewRequest(
+                snapshot, self.session.document_generation, layer.id, _preview_image_key(snapshot.layer(layer.id)))
+        committed = self.session.commit(before, '缩放图层' if resized_layer_id is not None else '移动图层')
+        if resized_layer_id is not None and not committed:
+            self.sync_document()
+        self._start_text_preview()
+
+    def _start_text_preview(self):
+        request = self._text_preview_request
+        if request is None or self._text_preview_job is not None:
+            return
+        layer = self.session.document.layer(request.layer_id)
+        if layer is None or not self._waiting_for_text_preview(layer, _preview_image_key(layer)):
+            self._text_preview_request = None
+            return
+        job = self._text_preview_job = self._preview_job_type(self)
+
+        def render():
+            renderer = CoverRenderer(preview=True)
+            renderer.layer_image(request.document, request.document.layer(request.layer_id))
+            return renderer
+
+        def complete(renderer, error=''):
+            if self._text_preview_job is not job:
+                return
+            self._text_preview_job = None
+            job.deleteLater()
+            if self._text_preview_request is request:
+                current = self.session.document.layer(request.layer_id)
+                matches = current is not None and self._waiting_for_text_preview(current, _preview_image_key(current))
+                self._text_preview_request = None
+                if matches and self.isVisible():
+                    if renderer is not None:
+                        self.renderer.adopt(renderer)
+                        self.sync_document()
+                        self.preview_ready.emit()
+                    else:
+                        self.preview_failed.emit(error)
+            self._start_text_preview()
+
+        job.finished.connect(complete, Qt.QueuedConnection)
+        job.failed.connect(lambda error: complete(None, error), Qt.QueuedConnection)
+        job.start(render)
 
     def fit_canvas(self):
         self.auto_fit = True
@@ -280,15 +397,16 @@ class CoverView(QGraphicsView):
         canvas = QRectF(0, 0, doc.width, doc.height)
         painter.save()
         painter.setClipRect(canvas)
-        painter.fillRect(canvas, QColor('#e1e6e2'))
-        step = 16/max(.02, self.transform().m11())
+        color = QColor(doc.background)
         visible = rect.intersected(canvas)
-        left, top = int(visible.left()/step), int(visible.top()/step)
-        for y in range(top, int(visible.bottom()/step)+1):
-            for x in range(left, int(visible.right()/step)+1):
-                if (x+y) % 2:
-                    painter.fillRect(QRectF(x*step, y*step, step, step), QColor('#f6f8f5'))
-        painter.fillRect(canvas, QColor(doc.background))
+        if color.alpha() < 255:
+            step = 16/max(.02, self.transform().m11())
+            pattern = QBrush(self._checker)
+            pattern.setTransform(QTransform.fromScale(step, step))
+            painter.setRenderHint(QPainter.SmoothPixmapTransform, False)
+            painter.fillRect(visible, pattern)
+        if color.alpha():
+            painter.fillRect(visible, color)
         painter.restore()
 
     def drawForeground(self, painter, rect):
@@ -434,18 +552,29 @@ class CoverView(QGraphicsView):
                 layer.x = bounds.center().x()-width/2
             if proportional and not vertical:
                 layer.y = bounds.center().y()-height/2
-            self.sync_document()
+            self._selection_update()
+            self.syncing = True
+            try:
+                self.items_by_id[key].resize_preview(layer)
+            finally:
+                self.syncing = False
+            self._selection_update()
             event.accept()
             return
+        old_handle = self.hover_handle
         self.hover_handle = self.hit_handle(event.position().toPoint())
         if self.drag_constraint is not None:
             self.drag_constraint.modifiers = event.modifiers()
+        dragging = bool(event.buttons() & Qt.LeftButton and self.before_drag is not None)
+        if dragging:
+            self._selection_update()
         super().mouseMoveEvent(event)
         if self.hover_handle is not None:
             self.setCursor(self.handle_cursor(self.hover_handle))
         elif not event.buttons():
             self.unsetCursor()
-        self.viewport().update()
+        if dragging or old_handle != self.hover_handle:
+            self._selection_update()
 
     def mouseReleaseEvent(self, event):
         if self.drag_constraint is not None:
@@ -455,16 +584,16 @@ class CoverView(QGraphicsView):
             self.unsetCursor()
             event.accept()
             return
-        was_resize = self.resize_drag is not None
+        resized_layer_id = self.resize_drag[0] if self.resize_drag is not None else None
         self.resize_drag = None
-        if was_resize:
+        if resized_layer_id is not None:
             self.viewport().releaseMouse()
             self.unsetCursor()
-        if not was_resize:
+        else:
             super().mouseReleaseEvent(event)
         if self.before_drag is not None:
             before, self.before_drag = self.before_drag, None
-            self.session.commit(before, '缩放图层' if was_resize else '移动图层')
+            self._commit_gesture(before, resized_layer_id)
         self.viewport().update()
 
     def focusOutEvent(self, event):
@@ -472,11 +601,12 @@ class CoverView(QGraphicsView):
             self.drag_constraint.clear()
         self.space_down = False
         if self.resize_drag:
+            resized_layer_id = self.resize_drag[0]
             self.resize_drag = None
             self.viewport().releaseMouse()
             if self.before_drag is not None:
                 before, self.before_drag = self.before_drag, None
-                self.session.commit(before, '缩放图层')
+                self._commit_gesture(before, resized_layer_id)
         self.pan_point = None
         self.unsetCursor()
         super().focusOutEvent(event)

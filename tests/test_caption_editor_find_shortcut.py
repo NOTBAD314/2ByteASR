@@ -10,10 +10,16 @@ from twobyteasr.studio.studio_find_replace import FindReplaceDialog
 @pytest.fixture
 def opened(monkeypatch):
     dialogs = []
-    monkeypatch.setattr(FindReplaceDialog, 'exec', lambda self: dialogs.append(self) or 0)
+    present = FindReplaceDialog.present
+
+    def observe_panel(dialog, text=''):
+        present(dialog, text)
+        dialogs.append(dialog)
+
+    monkeypatch.setattr(FindReplaceDialog, 'present', observe_panel)
     yield dialogs
     for dialog in dialogs:
-        dialog.deleteLater()
+        dialog.reject()
 
 
 def press(widget, key=Qt.Key_F):

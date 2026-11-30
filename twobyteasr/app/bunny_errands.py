@@ -109,6 +109,336 @@ SMALL_HEIGHT = 96             # her height in the studio's editor (logical px at
 NAP_S = (22.0, 42.0)          # one nap in a corner of the editor
 EDITOR_QUIET_S = 1.0          # in the editor she may go to a corner even while the user works
 ONE_BUTTON = ('push', 'tug', 'knock', 'flick', 'tickle', 'polish', 'lift', 'blow', 'lean_nap')
+RECENT_HISTORY = 4
+
+# 2026-11-28: Dual-style (lively = 活泼调皮, soft = 软萌乖巧) head-bubble pools (>= 10 unique lines each).
+ERRAND_POOLS = {
+    'land_dizzy': (
+        ('晕晕的……谁把我甩成小陀螺的啊！', '眼前一堆小星星绕着圈飘……', '呜……眼镜框都在眼皮底下晃重影了！',
+         '地面自己在斜来斜去……站不稳了啦！', '这一甩把视线晃出三四个重影来了……', '呜哇，两只耳朵全绕成麻花了……',
+         '晕机啦……先原地蹲三秒别惹我！', '晃得脑袋嗡嗡响，刚想干嘛来着？', '世界怎么还在自己打转啊喂！',
+         '等、等我十秒，深呼吸顺一顺……'),
+        ('晕晕的……', '星星在转～', '小脑袋晕乎乎的……', '地面在轻轻晃呀……',
+         '缓一下下就站稳啦～', '耳朵晃得软绵绵的……', '眼睛变成小蚊香咯～',
+         '呼……深呼吸恢复中……', '轻轻放我下来嘛，好晕呀～', '转得小发卡都要歪掉了……'),
+    ),
+    'land_cheer': (
+        ('哈哈落得挺稳，刚才视野还怪开阔的～', '再来一次？刚刚在半空吹风挺舒服！', '呀吼～安稳落地，一滴灰没沾着！',
+         '芜湖！刚才差点在半空翻个小跟头～', '稳稳踩住桌面！小兔子当然不会摔跤！', '好耶，这下飞高高体验挺过瘾的～',
+         '空中俯瞰了一下全屏，每个角落都看清了！', '哒！安全着陆，耳朵都没歪半点～', '叮当落回原地，继续逛逛看！',
+         '刚才那道弧线还蛮标准的吧？拍拍爪子继续～'),
+        ('再来一次！', '好玩！再扔一次～', '呀吼～', '飞起来好开心呀！',
+         '嘿嘿，安全着陆成功！', '像小降落伞一样飘下来了～', '轻飘飘的真好玩！',
+         '落地满分～有没有吓到你？', '好耶，又活蹦乱跳了呢！', '下次再带着兔白飞高高～'),
+    ),
+    'land_pout': (
+        ('哼，突然丢过来干嘛，这笔先记小本本上！', '我要闹脾气了啊！等下看见你光标晃过去就扑！', '你等着～竟敢随便丢小兔子！',
+         '喂！扔之前好歹数个一二三吧，吓我一跳！！', '差点一屁股坐地上！别靠过来，让我哼一会儿！', '再乱扔我就蹲角落用背对着你了哦！',
+         '哼唧！连个落脚垫都不给铺，摔疼了怎么办！', '气鼓鼓！今天先不主动凑过去帮你按东西了……大概。', '算你狠，等我缓过来顺手去拍歪你一个按钮！',
+         '不搭理你五秒钟……四、三……行了别拿光标逗我！'),
+        ('哼，扔我！', '我要报仇！', '你等着～', '坏蛋，欺负兔白……',
+         '突然被抛出去吓一跳嘛～', '哼，不理你三秒钟！', '下次不能这么丢小兔子呀……',
+         '小嘴要翘起来啦，哼～', '轻点放我回桌面嘛～', '小心我等下偷扑你的光标哦～'),
+    ),
+    'land_spin': (
+        ('转一圈～落地！给几分？', '满分落位，顺便转晕了一丢丢……没有的事！', '空中旋风小回旋！落点正正好好～',
+         '叮铃！空中 360 度转身安全着陆！', '刚才那个落地挺利落吧？自己都意外！', '哒！收尾姿势摆稳了，不用鼓掌也行～',
+         '转呀转～正好把刚刚那点晕乎劲甩出去！', '哼哼，论四脚着地这一项从没输过！', '滴溜溜一转，又蹲回老地方了！',
+         '完美着陆，连头顶那撮呆毛都没乱！'),
+        ('转一圈～落地！', '满分落地！', '滴溜溜转着落下来啦～', '嘿嘿，转得像小裙摆吧！',
+         '完美着陆，哒！', '稳稳当当站好咯～', '转圈降落好优雅呀～',
+         '亮晶晶的一圈落地成功！', '没有摔跤，超棒的对吧？', '小爪子拍拍灰，站直啦～'),
+    ),
+    'land_flap': (
+        ('耳朵扇一扇就飘回来了，降落伞实锤！', '嘿嘿，没事～耳朵扑棱两下就稳住！', '靠双耳滑翔下来，这招挺省力吧？',
+         '耳朵启动！扑棱扑棱安全着陆！', '还好耳力惊人……不对，耳朵够大，直接空中刹住车！', '大耳朵展开当滑翔翼——呼，稳得很！',
+         '刚才差点脸着地，多亏耳朵兜了一把风！', '扑棱棱～飞回来一点不费劲！', '谁说长耳朵只是摆设的，关键时刻能当翅膀用！',
+         '耳尖带风，轻飘飘落地一点没磕着～'),
+        ('飞起来啦～', '嘿嘿，没事～', '耳朵扑棱扑棱飞回来啦～', '长耳朵当小翅膀用咯～',
+         '轻飘飘落地，一点都不疼！', '呜哇，差点像小羽毛飘走呢～', '扇扇耳朵就稳住平衡啦！',
+         '顺风滑翔成功～', '耳朵软软的好像真会飞呢～', '平安落地，继续陪着你呀～'),
+    ),
+    'pounce_caught': (
+        ('抓到了！动来动去的，不抓怎么行！', '嘿！逮住你了，看你光标还往哪儿溜！', '抱住不放了！谁让你刚才一直从头顶晃过去～',
+         '捉捕成功！先挂在上面玩两秒再还给你～', '逮到一只大老鼠……不对，鼠标指针！咬一口看看。', '抓住咯！顺便搭个便车在窗口逛逛～',
+         '嘻嘻，吊在光标底下像挂了个小铃铛吧？', '一抓一个准！别乱晃了，把我晃掉算你的哦！', '不撒手！让我多挂两秒过过瘾！',
+         '动来动去的实在忍不住嘛，抓住就不放啦～', '哇哦，空中拦截成功！快带我去那边看看！', '抓紧了抓紧了，往旁边按钮滑过去呗！'),
+        ('抓到了！', '嘿！逮到你了', '喵呜～', '不放手啦～',
+         '成功抱住光标啦！', '嘿嘿，跟我一起荡秋千吧～', '抓紧鼠标不掉下去哦～',
+         '小兔白挂在指针上啦，好不好玩？', '逮住啦～今天也要陪着我呀！', '蹭蹭光标，让我挂一会儿嘛～',
+         '抓得牢牢的，风吹不走咯～', '跟着鼠标一起滑呀滑～'),
+    ),
+    'pounce_missed': (
+        ('欸？跑掉了，手速溜得跟泥鳅一样！', '差一厘米！刚才差点就抱住它尾巴了！', '切，跑得真快……其实刚才我只是想原地跳一下！',
+         '可恶！就差 0.1 秒就能挂上去了！', '扭这么快干嘛，故意躲着我玩对不对？', '呜哇扑空了……才没有扑空，我本来就是想跳高高玩！',
+         '停停停！怎么爪子一伸过去你就闪开了！', '啪叽落地……地面太滑不算数！', '滑走也太狡猾了吧，有本事再原速晃一次！',
+         '算你跑得快，等下蹲好角度再逮你一次！'),
+        ('欸？跑掉了', '好快！', '下次一定抓到', '呜哇，扑了个空呢……',
+         '滑溜溜的好难抓呀～', '就差一点点了嘛……', '鼠标跑得好快呀，追不上咯～',
+         '哼唧，不跟我玩捉迷藏吗～', '啪叽落地……下次瞄准一点！', '乖乖停下来让我抱一下嘛～'),
+    ),
+    'fix_gear_start': (
+        ('齿轮卡着看着难受，我拿扳手拧两下～', '这只齿轮转一顿一顿的，等我看看咋回事。', '交给兔白吧，逛归逛，修东西可顺手了！',
+         '咔嚓！听这声就知道缺了点润滑劲儿！', '谁把设置齿轮拧歪啦？顺手帮你正一正～', '拿上家伙！看看里面是不是螺丝松了。',
+         '让我蹲近点瞧瞧怎么咔哒咔哒响……', '别急，我先敲两下听听响声对不对！', '发现偷懒不转的小齿轮一颗，修一下！',
+         '拎起大扳手！虽然比我胳膊还粗一圈，照样能拧动！'),
+        ('我来修修看！', '齿轮好像卡住了？', '交给兔白～', '让我拿着小扳手瞧瞧～',
+         '怎么卡住啦，我来帮帮忙～', '叮叮当当～开始小维修咯！', '齿轮别偷懒呀，快动起来～',
+         '仔细检查一下这颗小齿轮～', '准备动手修修看哦！', '兔白会小心一点拧紧的～'),
+    ),
+    'fix_gear_loose': (
+        ('果然松了！怪不得刚才晃来晃去的。', '哎呀，螺丝晃得快掉下来了，难怪转不动！', '找到毛病了——这颗齿轮松了一截！',
+         '难怪卡壳！等我叮当敲四下把它砸实诚！', '就是这儿松着呢，站稳别晃，两下修好！', '松成这样还能撑着挂这儿，真不容易！',
+         '嘎吱嘎吱响，我帮你敲回原本的卡槽里～', '找准缝隙！一二三四，敲紧它！', '小毛病，敲两扳手包它立马顺溜！',
+         '歪得这么明显，还好我瞎逛路过看见了！'),
+        ('齿轮松了！', '真的松掉一点点呢～', '啊，摇摇晃晃的好危险～', '马上帮你敲紧实哦！',
+         '怪不得刚才不听话呀～', '找到原因啦，我来拧一拧～', '一二三四，轻敲复位～',
+         '乖乖站好别歪咯～', '这就给你敲回原位呀！', '再拧紧一点点就好～'),
+    ),
+    'fix_gear_done': (
+        ('修好啦！看吧，转起来顺溜多了吧～', '丝滑如新！顺手还给擦了擦灰呢～', '搞定！这下它能好好转一阵了！',
+         '亮晶晶～刚才那点杂音总算没了！', '啪！修机收工，继续回去找角落打盹～', '完美搞定，总比一直咔咔响顺眼多啦！',
+         '拧紧咯，顺便用帕子蹭掉点油灰～', '小意思，以后看到歪齿轮我还顺手帮你敲。', '嘿嘿，这把大扳手用起来越来越趁手了！',
+         '叮～维修完成，不用谢，记得干完活摸两下头就行～'),
+        ('修好啦！', '擦擦汗，完美修好咯～', '叮～转得好顺滑呀！', '搞定啦，开心～',
+         '齿轮乖乖归位了呢！', '亮晶晶的好精神呀～', '小修理成功，拍拍手！',
+         '呼～累一点点但是值得～', '现在可以稳稳当当地转咯！', '兔白厉害吧～夸夸我！'),
+    ),
+    'fix_gear_need_key': (
+        ('要填好 Key 才会转哦，没钥匙我也发动不了呀～', '外面齿轮拧顺了，里边还得自己填把 Key 才行！', '没 API Key 齿轮也是空转，只能先把位置摆正～',
+         '叮！顺便提醒：里边放上 Key 之后就会彻底转起来了。', '敲得再响，里面没填 Key 它还只是只装饰齿轮哦～', '记得进去填 Key 呀，不然文字 AI 唤醒不了的！',
+         '外头我都整理齐整了，就等小兔纸把 Key 填进去～', '齿轮算是修利落了，剩下的看你的 Key 啦！', '先把位置给你摆端正，填好 Key 就能直接开跑！',
+         '扳手只能修机械部分，Key 得老板自己亲手填哦～'),
+        ('要填好 Key 才会转哦', '记得把 Key 填进去才会启动呀～', '修好位置啦，还差设置好 Key 呢～', '填完 API Key 就能陪你好好干活了～',
+         '光拧好齿轮还不够，里面要写 Key 呀！', '等小兔纸放进 Key，这里就会转动咯～', '先把连接准备好哦～',
+         '兔白帮你敲好啦，剩下的就靠 Key 了呢～', '记得去里面测试一下连接哦～', '就差最后一把 Key 钥匙啦～'),
+    ),
+    'read_book_start': (
+        ('借术语库翻两眼～顺便认认里边的新词。', '让我看看这本厚书里最近又加了啥奇怪角色名～', '多认几个词，回头帮你校对的时候不容易漏！',
+         '拿来看两秒就还！绝不弄皱一页纸～', '偷瞄一眼里边写了什么游戏专名，很好奇！', '学习时间～免得老被人说只会蹲角落打盹。',
+         '这书看着这么厚，肯定记了一堆游戏招式和黑话！', '借这本词典翻十秒，一会儿就原路放回去～', '来背几个难读的人名，下次听写准一点！',
+         '瞅瞅这里都收了哪些常见错写法，涨点见识！'),
+        ('借术语库看看～', '让兔白翻翻这本', '今天学几个新词', '借小本本看一眼哦～',
+         '让我来学习里面的名字呀～', '好奇里面记了哪些好词呢！', '安安静静读一会儿书～',
+         '看书时间到咯～', '把常用词都偷偷记在小脑袋里！', '翻开书页看看都有什么～'),
+    ),
+    'read_book_borrow': (
+        ('借一下～马上看完就放回去！', '咻！接稳了，还挺沉一本的！', '起飞！自己飞到我爪子里来了～',
+         '临时征用五秒钟参考资料～', '捧起来翻两页看看字！', '哎呀接住了！密密麻麻全都是名词啊！',
+         '就浏览两页，保证不乱涂乱画不折角！', '拿走瞄两眼～放心，肯定记得还！', '啪！稳稳抱住飞过来的小词典～',
+         '翻页中……暂时先别催我。'),
+        ('借一下～', '小心翼翼接住啦！', '捧在怀里看一看～', '马上看完就还给你哦～',
+         '轻轻翻开第一页～', '好多整整齐齐的字呀！', '让我靠着坐着看一会儿～',
+         '唔……仔细找找重点词～', '飞到小爪子里来啦～', '借用两秒钟哦！'),
+    ),
+    'read_book_learned': (
+        ('嗯嗯，记住了！下次不会把那几个词听歪了～', '原来这个名字这么写呀，怪不得老觉得哪里违和！', '又多认了几个词，脑瓜子充实了一点点～',
+         '记牢了！下回校对的时候一眼就能拎出来！', '收到！以后绝不把好端端的人名写错字！', '记下来了！回头干活绝对派得上用场～',
+         '哦豁，居然还有这种别名写法，不看书真不知道！', '好多词看着好眼熟，以前看实况直播好像刷到过！', '弄懂啦，再遇上肯定分毫不差写出来！',
+         '哇，连这么偏的角色外号都在里头，真全啊！'),
+        ('嗯嗯，记住了！', '原来这个词这样写', '又学到了～', '小脑袋记下好几个新词啦！',
+         '以后遇到不会再写错咯～', '好多有趣的专有名词呀！', '认真背下来了呢～',
+         '知识一点点变多啦～', '记牢了记牢了！', '谢谢这本小字典教我那么多～'),
+    ),
+    'read_book_return': (
+        ('还给你～完好无损一页没丢！', '咻——精准丢回！正好卡回原来缝里！', '看完了放回去！有借有还才能下次再借～',
+         '啪嗒！归位！这准头还不赖吧？', '原路送回～过两天再来借两眼！', '还书成功！没有超期不用交胡萝卜罚款吧？',
+         '回去吧小书～今天勉强算用功五秒钟了！', '嗖！稳稳插回原本那个按钮里！', '搞定！书本一根线头都没蹭松，放回去了！',
+         '物归原主，继续去巡逻看哪儿好蹲了～'),
+        ('还给你～', '轻轻放回原位啦～', '完好无损地还回来咯！', '谢谢借给我看，拜拜～',
+         '咻～接好小书本呀！', '安全回到按钮里啦～', '读完啦，放回去整整齐齐～',
+         '下次再来看新的词哦！', '完美归还，心情美美的～', '放好咯，拍拍小爪子！'),
+    ),
+    'push_try': (
+        ('嘿——咻！让我看看这东西推不推得动！', '使劲推两下——怎么焊在上面似的这么沉！', '动一动啊喂！再不挪窝我也用两只爪子一起顶了！',
+         '用力——！感觉它故意站着跟我较劲！', '1、2、3——推歪它！就推歪一丢丢！', '看着这么整齐就特别想推推看嘛！',
+         '哼，今天非看看它能歪出多少像素不可！', '呀啊——连吃胡萝卜的力气都使出来了！', '推歪一厘米算我赢！快动呀！',
+         '嘎吱嘎吱——快被我挪动一点了喂！'),
+        ('嘿——咻！', '使劲推一推～', '好重呀，动起来动起来！', '兔白用全身力气推咯～',
+         '一、二、三，用力呀！', '摇摇晃晃地快推歪啦～', '小爪子顶住，冲呀！',
+         '有点沉沉的呢，嘿咻！', '加油加油，再推一点点～', '呼～推得好卖力呀！'),
+    ),
+    'push_tumble': (
+        ('哎呦……它居然自己弹回来把我顶翻了！！', '呜哇！没推动反而把自己弹了一屁股墩！', '嘶——后撤打滚……__刚其实只是想翻个身晒肚子__！',
+         '太赖皮了！还没推正经就先弹回来撞人！', '哎哟喂！滚了一圈幸好眼镜架得稳没摔着！', '可恶！弹性这么大，这把先打个平手！',
+         '砰！……没事没事一点都不疼，才没出糗呢！', '呜，被个小按钮弹坐地上了，好没面子……', '呜哇弹力好足！差点一路滚去窗口另一端！',
+         '咕噜噜翻了个跟头坐那儿……不许笑！'),
+        ('哎呦……', '呜哇，弹回来好痛……', '咕噜滚了一圈呀……', '哇呀，按钮弹得太快了！',
+         '哎呦喂，坐了一个小屁股墩……', '幸好有软毛缓冲，不痛不痛～', '它突然弹回来了啦呜～',
+         '小脑袋敲地板一下下……', '没站稳，翻了个小跟斗～', '呜，按钮欺负小兔子……'),
+    ),
+    'tug_try': (
+        ('拉、拉不动……钉死在面板上了吗？！', '嘿咻——给我往这边挪两毫米呗！', '拔萝卜似的拽它，咋纹丝不动啊！！',
+         '使劲——！这按钮抓地力也太夸张了吧！', '啊——！感觉快要把整个框边扯弯了！', '别死撑着了，跟我一起退一步嘛～',
+         '咬紧牙关！今天偏要拉得它晃一晃！', '呀啊啊——小型拔河现场，裁判呢！', '怎么死活拉不动，底层代码焊死了不成？！',
+         '快了快了！已经看见它微微颤了两下！'),
+        ('拉、拉不动……', '好沉呀，像在拔大萝卜～', '使劲往后拉呀拉～', '嘿咻嘿咻，怎么这么重呀～',
+         '抓住边缘拼命往回拽～', '哇，固定得好牢固呀！', '一、二、三，用力扯一点！',
+         '快拉动了吧？再试一下下！', '爪子都要打滑了啦～', '好倔强的按钮呢～'),
+    ),
+    'tug_tumble': (
+        ('呜哇！突然撒手太阴险了吧！！', '啪叽！直接飞坐地上了……', '救命——往后仰太猛差点栽进缝里！',
+         '哇啊！！松这么脆，惯性一下把我弹飞了！', '咕噜噜滚三圈！__还好没让谁看到……吧？__', '哪个按钮学会突然松手弹人了！！太奸诈了！',
+         '呜哇！！翻了个大跟头，幸好屁股毛厚垫了一下！', '可恶，差点摔晕，下次踩稳重心再来拽它！', '哎呦！背着地摔得好响！容我爬起来拍拍灰……',
+         '弹这么远干嘛不改行当弹簧床去啊喂！'),
+        ('呜哇！', '啪叽一下飞出来啦……', '呜，一下子弹开了，吓一跳！', '咕噜噜滚到后面去了～',
+         '呀啊，惯性好大呀！', '摔了一跤……快爬起来拍拍～', '怎么突然松掉了呀呜呜……',
+         '翻了一个小小的跟头～', '哎呀，小耳朵甩到前面来了！', '差点飞过头了，真危险呀～'),
+    ),
+    'stomp': (
+        ('弹弹床～免费小蹦床先踩两脚！', '蹦！跳高高！踩起来 Q 弹 Q 弹的真解压～', '哒哒～最后一跳直接窜起半截！',
+         '芜湖！这按钮的回弹力居然还挺好～', '1 跳、2 跳、3 跳——起飞！！', '踩踩踩！看看上面能撑住我蹦几下！',
+         '软绵绵的像弹性海绵垫，蹦着停不下来！', '看我三连跳踩出一地小星星～', '小兔子蹦床时间到！嘿咻——！',
+         '咚咚咚！放心，我轻着呢，绝对踩不坏你的界面～'),
+        ('弹弹床～', '蹦蹦跳跳好开心呀～', '像柔软的小海绵垫子！', '一二三，跳高高！',
+         '哇，弹起来好高好高～', '哒哒，最后大跳冲上天！', '按钮软绵绵的真舒服呢！',
+         '兔白要在上面开小派对咯～', '跳得停不下来啦，嘿嘿～', '最喜欢这只弹性十足的按钮了！'),
+    ),
+    'knock_ask': (
+        ('有人在里面吗？扣扣扣～', '敲三下看看，里面是不是藏了什么小彩蛋！', '喂？里面住着哪个平时看不见的按钮吗？',
+         '咚咚！例行检查一下门板结不结实～', '奇怪，敲起来回声空空的，里面不会真是空的吧？', '芝麻开门？……万一真弹出一串文字呢！',
+         '哈喽？有人在里面摸鱼睡午觉没？', '敲三下赌里面会不会掉出一根胡萝卜～', '在不在呀？不吱声我就继续敲咯！',
+         '笃笃笃——快吱一声，兔白路过看看～'),
+        ('有人在家吗？', '咚咚咚，请开一下门～', '里面住着谁呀？', '轻轻敲三下问个好～',
+         '哈喽～有谁在休息吗？', '敲一敲听听什么声音呀～', '好奇里面是什么样子的～',
+         '叩叩～兔白来串门咯！', '小手手敲敲门板～', '喂？听得到兔白说话吗？'),
+    ),
+    'knock_moved': (
+        ('哇！它自己动了！！里面真住着啥啊？！', '%%呜哇%%！怎么敲一下真的抖起来了？！', '吓我一跳！按钮还能自己喘气的吗？！',
+         '救命！这东西成精了要反咬人了！！', '快闪快闪！敲个门真有回应也太吓兔子了！', '哇哦！！居然带震动回礼，吓一激灵！',
+         '妈呀！刚才它绝对晃着朝我瞪过来了！', '赶紧后退两步！原来按钮也有起床气～', '吓得呆毛全炸直了！溜了溜了不敲了！',
+         '不逗它玩了！里面真藏了什么东西吧！！'),
+        ('哇！它动了！', '呀！真的摇起来了，吓一跳！', '里面真的住着谁吗？！', '呜哇，差点以为要开门了呢～',
+         '抖了一下下，好好玩呀！', '小退一步，怕怕又好奇～', '竟然真的有回应耶！',
+         '吓得耳朵都立直啦！', '它是不是也被敲醒了呀？', '嘿嘿，还会打招呼的按钮～'),
+    ),
+    'flick': (
+        ('嘿嘿，转起来了！弹这一指准头如何？', '叮！小陀螺上线，看能自己转几圈不倒！', '指尖轻轻一拨～图标转成小风扇了！',
+         '转得好圆！比预期还多转了两圈半～', '滴溜溜～把静止的小图标拨成大风车啦！', '手痒拨一下！看它滴溜溜转着好有意思～',
+         '咻啪——！看我这一弹！', '转吧转吧！看最后停下来指向哪一头～', '轻轻一弹就转出 560 度大回旋，厉害吧！',
+         '哈哈，图标转得像坐上了游乐场咖啡杯～'),
+        ('嘿嘿，转起来了', '转呀转呀像小陀螺～', '轻轻一拨就转好多圈呢！', '哇，转得亮晶晶的！',
+         '滴溜溜转起来好好看～', '一二三，转圈圈比赛开始！', '图标跟着跳了一支小圆舞曲～',
+         '手艺不错吧～转得好圆呢！', '呼呼，风车转转转！', '转晕了没有呀，小按钮～'),
+    ),
+    'tickle': (
+        ('它在笑耶！原来按钮也怕被挠痒痒！', '看我无影小爪子——哈哈哈终于憋不住了吧！', '哈哈它抖成小波浪线了，再轻挠两下！',
+         '别板着脸装严肃啦，快笑出来！', '挠出一连串小心心啦，全给它逗笑咯～', '痒不痒啊？再抖两下我就放过你～',
+         '原来硬邦邦的界面控件也经不起挠痒痒！', '嘿嘿嘿，看把它笑得前仰后合的！', '找到痒痒肉了！今天要把这排按钮全逗笑～',
+         '嘀咕嘀咕～笑得整个边框都在轻轻颤了！'),
+        ('它在笑耶！', '嘿嘿，按钮也被逗笑啦～', '哈哈好痒吧，冒出小心心了呢！', '小爪子轻轻挠一挠～',
+         '扭来扭去的样子好可爱呀！', '一起笑得开心一点嘛～', '看，它也喜欢被挠痒痒！',
+         '咕叽咕叽～逗笑一只按钮成功！', '冒出好多粉色爱心泡泡～', '笑容传染过来啦，好幸福！'),
+    ),
+    'polish_wipe': (
+        ('擦一擦～顺手帮按钮掸掸灰！', '左边刷刷右边刷刷，比擦玻璃还仔细！', '上面落了一层灰，几天没管这里了吧？',
+         '呼哧呼哧～闹腾完顺手做做保洁～', '这块污渍交给我，三秒擦回原色！', '嘿咻嘿咻，左边擦完换右边！',
+         '一二三四擦一擦，干干净净看着爽！', '免费帮小兔纸擦亮工作区，厉害吧～', '刷刷刷——连小边角都擦一遍！',
+         '刷刷擦得干干净净，这样看着才舒服嘛！'),
+        ('擦一擦～', '左擦擦，右擦擦，变干净咯～', '拿出小手帕认真擦拭～', '把小灰尘全部擦走啦！',
+         '沙沙沙～大扫除开始咯！', '细心擦干净每一个小角落～', '按钮也要干干净净才精神嘛！',
+         '晃呀晃地擦得好起劲～', '小手帕派上大用场咯！', '一会儿就变得一尘不染啦～'),
+    ),
+    'polish_shine': (
+        ('亮晶晶～擦得像刚装上的新按钮一样！', 'blingbling！干净得能反光当镜子照了！', '哇哦，闪闪发亮，手艺不赖吧？',
+         '搞定！反光亮堂堂的，看着舒坦多了！', '趁反光顺便照一下我眼镜有没有歪～', '焕然一新！干完正经保洁心里美滋滋～',
+         '闪闪发光！今天的大扫除收工大吉！', '叮～擦出黄金小星星特效的感觉还挺爽！', '搞定！看，平时瞎玩归玩，干活还是像样的吧！',
+         '锃光瓦亮！待会儿点起来手感估计能滑溜两倍～'),
+        ('亮晶晶～', '擦得闪闪发光啦！', '哇，好干净好漂亮呀！', '亮得都能照出小兔耳朵了～',
+         '完美擦亮，开心地转一圈～', '像刚拆封的一样崭新呢！', '好棒，按钮开心地发光了呢～',
+         '清理完毕，成就感满满！', '这样看起来是不是舒服多啦～', '亮晶晶的好喜欢呀！'),
+    ),
+    'domino': (
+        ('倒了倒了～排那么齐，不拍倒手真的好痒！！', '我就轻轻碰了一下哦……它们自己倒一排的！', '哒哒哒哒——整整齐齐全倒下来也太好玩了吧！',
+         '哇哦！一个挨着一个全倒下去，简直强迫症福音！', '哈哈好整齐！__等下它们自己弹回去应该不会露馅吧__？', '今日快乐源泉：一爪子推平一整排按钮！',
+         '连环倒下成功！先声明不是我先动的手！', '咔嚓咔嚓全趴下啦！__快溜快溜假装刚才没来过～__', '这声响听得真解压，手痒治好了一半！',
+         '一巴掌扫倒一整排～__好啦好啦它们马上会自己站起来的__。'),
+        ('倒了倒了～', '一个接一个倒下去好好看！', '哗啦啦像小多米诺骨牌一样～', '哒哒哒～一排全倒完啦！',
+         '好有节奏感的声音呀，好听～', '哇，全部排着队弯腰咯！', '成功推倒一整排，好开心！',
+         '像一阵小风吹过去一样呢～', '看着它们整齐倒下好解压呀！', '嘿嘿，等下还会自己弹回来哦～'),
+    ),
+    'lift': (
+        ('嘿……好重……举铁还是稍微高估这双小胳膊了！', '啊——！举起这整块按钮算我高估自己！', '别看个头小，举起来还是勉强……__发抖中__',
+         '举高高挑战！撑住三秒算我赢！', '呜哇好沉——这里面到底塞了多少功能代码啊！！', '颤抖吧重量！今天偏要把它顶上头顶！',
+         '1、2、3……快放下来！！差点砸着自己脚面！', '咬牙硬撑……哎哟爪子要打滑抽筋了！', '在举起来和原地躺平之间疯狂坚持！',
+         '好重好重……平时怎么点着不觉得它这么沉呢！'),
+        ('嘿……好重……', '用双手举起来啦……好沉呀……', '哇，举过头顶咯！摇摇晃晃的……', '坚持住坚持住，一二三～',
+         '呀，比想象中还要重一点点呢～', '呼……累坏小兔子了，快放下来吧！', '力量爆发！努力举起来了呢！',
+         '顶在头上好重呀，擦擦汗～', '锻炼手臂时间到……呼呼……', '啪嗒放下，好险没砸到脚～'),
+    ),
+    'blow': (
+        ('呼～干净了！兔子牌便携小风枪！', '把讨厌的陈年浮灰一口气吹散！', '呼——！顺便给过热的界面降降温！',
+         '肺活量超级稳，吸足气——呼！', '灰尘退散！这吹得比气吹还好使！', '大口深呼吸——噗呼！！透亮干爽啦！',
+         '省了你拿刷子扫了，厉害不？', '开工前习惯性掸掸土，待会儿用着清爽！', '呼——哇，差点把我刘海一起吹翘起来！',
+         '清爽咯清爽咯，看着顺眼多了！'),
+        ('呼～干净了', '轻轻一吹，小灰尘飞走咯！', '吸一口气，呼——！清清爽爽～', '把积灰都吹散啦～',
+         '小微风吹过去，舒服多了呢～', '呼呼～小按钮变清爽咯！', '吹走灰尘，好运快来～',
+         '像小蒲公英一样把灰吹走咯！', '呼～一点灰都不剩啦！', '干净啦，满意地笑一笑～'),
+    ),
+    'lean_nap': (
+        ('我、我没睡！刚才只是闭目检查刚才有没有漏掉什么！', '呜哇！？谁推我——一直醒着盯着呢！', '刚才绝对没打瞌睡……只是不小心眯了一小下！',
+         '惊醒！随时待命，绝对没有在摸鱼！', '差点就靠这儿睡着了，亏得按钮抖了我一把！', '哈啊——干嘛干嘛？该干正事了吗？！',
+         '__明明才打了一小会盹……__ 才没有流口水！', '呜啊！靠山动了！！差点一头栽下去！', '没睡着没睡着！只是眼镜戴太舒服犯迷糊！',
+         '哪有打盹！刚才是在闭眼养神准备随时干活！'),
+        ('我、我没睡！', '呜哇！被按钮晃醒了呀～', '没有偷懒打瞌睡……只有一点点困～', '差点就睡着了呢，吓一跳！',
+         '嘿嘿，靠着这里暖洋洋的好好睡～', '哈啊……刚才只闭上眼睛几秒钟啦～', '惊醒了！耳朵立刻竖直！',
+         '抱歉抱歉，马上打起精神来！', '被靠着的按钮轻轻弹醒啦～', '揉揉眼睛，兔白一直都很清醒哦～'),
+    ),
+    'sit_on': (
+        ('坐一下下～这个高位置我先蹲了！', '上面视野挺阔朗，顺便能看清你在忙啥。', '借用按钮顶歇两分钟，晃晃脚真舒坦～',
+         '把两只脚垂下来晃悠，挺自在的～', '占到制高点！先声明这个好位置归我了！', '坐高点儿一眼就能瞄到光标在哪晃！',
+         '借用一会儿当临时小板凳，歇够就下去～', '宝座占好咯，要干活还是发会儿呆？', '占到好座位啦，今天这块地盘归我看管！',
+         '高处风景还行，感觉比蹲右下角风凉快～'),
+        ('坐一下下～', '这里视野不错', '借我坐坐', '晃着小脚丫在这里歇会儿～',
+         '占到一个舒服的小位置啦！', '从高处看大家工作好有趣～', '安静坐在这里陪着你哦！',
+         '像小阳台一样通风又好坐～', '蹭蹭位置，乖乖坐好不乱动～', '歇息一下再跳回去呀！'),
+    ),
+    'hang_start': (
+        ('荡秋千咯～顶部扶手结结实实的还真好玩！', '抓紧啦！高空吊环开晃～', '嘿！吊在按钮底下比挂在钥匙环还威风！',
+         '起飞——把这排工具栏改造成游乐单杠！', '两只爪子紧抓边缘！下边经过的自行让路哦～', '挂住了！在上面晃呀晃地像荡秋千一样！',
+         '芜湖～悬空晃悠还挺凉快！', '抓牢别松手，从左边一路荡到右边去！', '吊环选手兔白就位，晃起来咯～',
+         '手劲大着呢，才不会轻易掉下来！'),
+        ('荡秋千咯～', '抓紧啦！', '嘿！', '抓着上面的按钮荡秋千喽～',
+         '晃呀晃呀，好好玩！', '小手手牢牢抓着边边不放～', '好像小吊床一样摇来摇去！',
+         '上面风凉凉的，好开心呀！', '咻～荡过去找下一个按钮拉拉手！', '小脚在空中晃啊晃的～'),
+    ),
+    'hang_high': (
+        ('好高呀～感觉再晃半下都能碰着标题栏了！', '哇哦，往下看按钮都变得小小一块！', '荡这么高太刺激啦，风刮得耳朵直抖！',
+         '荡到最高点啦！上面风好凉快呀～', '呜哇好像有点高……__才不会怕呢，抓稳就好__！', '晃起来了！看我像不像自由飘荡的小吊坠！',
+         '这高度有点晕……但视野好到不想下去！', '再晃高一丢丢！马上摸着顶栏了耶！', '嘿嘿，在高处晃来晃去发出清脆的叮当声～',
+         '离下面好远哦，千万别趁现在切页面啊喂！'),
+        ('好高～', '哇，下面好远呀～', '荡得好高好开心！', '耳边都是风呼呼的声音呢！',
+         '小心抓紧，不害怕哦～', '轻轻荡过去啦～', '视野一下子变得好开阔！',
+         '摇摇晃晃的像在云朵上荡秋千～', '哇，再晃高一点点咯！', '高空兜风真有趣呀～'),
+    ),
+    'card_hop_start': (
+        ('跳过去～挨个检阅一下这几张卡片！', '一、二、三！看兔白踏着卡片轻功跳！', '这张工程瞅一眼～刚刚好像看到熟词了！',
+         '跳格子开局！爪子踩过去咯～', '蹦蹦蹦！每一张卡片我都要巡视一遍！', '开始小巡逻！从头到尾每张卡片踩一脚～',
+         '顺着卡片跳一圈，帮你瞧瞧最近做了多少！', '哒哒哒连续小跳跃——冲！', '这张借过一脚，下一张我也来踩一下！',
+         '走起！把整排卡片当台阶一阶阶跳过去！'),
+        ('跳过去～', '一、二、三！', '这个工程看看～', '哒哒哒，跳格子玩咯～',
+         '顺着小卡片一格格跳过去～', '轻巧踩过去，看看这一张！', '像小青蛙一样连续跳过去啦！',
+         '这一排卡片好像小台阶呢～', '换个卡片继续逛逛～', '稳稳当当跳到另一张上面咯！'),
+    ),
+    'card_hop_end': (
+        ('好多工程呀！看来最近真没少做东西！', '跳累了～先跳回角落蹲两秒喘口气！', '巡逻一圈回来咯，满满一排全是战绩！',
+         '哇哦攒这么多素材，产能挺猛啊！', '三连跳平安返航！今日份运动量达标～', '跑完一圈喘口气，快抓抓耳背犒劳下自己～',
+         '每一张卡片都稳稳踩过去了，轻功满分！', '工程列表排得像零食柜一样整齐好看！', '跳了一圈舒坦了，回老地方继续蹲着看你干活～',
+         '全卡片巡逻完毕！平安落回原点，收工！'),
+        ('好多工程呀', '跳累了～', '哇，每张卡片都去看了一遍呢！', '小脚丫跳得有点酸酸的，回去歇会儿～',
+         '这么多作品真厉害呀！', '逛了一圈好满足～', '一二三，平安跳完回原地啦！',
+         '呼～深呼吸，开心的小巡逻结束咯！', '每张都暖洋洋的，真好～', '跳完收工，回去坐好陪着你～'),
+    ),
+    'inspect': (
+        ('这个模型看着挺猛，回头做字幕肯定靠它！', '嗯……下载要等一小会儿，不急，我帮你看着进度～', '兔白记住它名字了！下回换方案好帮你找！',
+         '仔仔细细瞧了一遍——嗯，参数看着挺靠谱的呀！', '凑近看看说明，这不正好对上你平时的需求吗？', '研究完毕：确实实用，适合放进常用列表！',
+         '细节鉴定结束！是个扛打的好模型，放心下！', '贴这么近把版本号跟体积都帮你瞄准了～', '哇哦，感觉等下安装好一定比之前快一截！',
+         '就挑中这个啦，等下载完就能直接派上用场～'),
+        ('这个模型看起来很厉害', '嗯……下载要等一下', '兔白记住它了', '拿着小放大镜认真看一看～',
+         '仔细检查完啦，好像很可靠的呢！', '好棒的工具，等下完就能用咯～', '字都看清楚啦，兔白记在心里咯！',
+         '哇，感觉这个模型好温柔好好用～', '凑近瞧瞧细节……嗯嗯不错不错！', '以后就拜托这位模型伙伴咯～'),
+    ),
+}
 
 
 def _say(text: str) -> str:
@@ -529,17 +859,17 @@ class BunnyErrands(SceneErrands, QObject):
         if puck is None or mascot is None or self._gen is not None or puck.mode != 'rest' or puck.press is not None:
             return
         if mascot.current_move == 'dizzy':
-            self._line(random.choice(('晕晕的……', '星星在转～')))
+            self._line(self._from_pool('land_dizzy'))
             return
-        name, words = random.choice((
-            ('cheer', ('再来一次！', '好玩！再扔一次～', '呀吼～')),
-            ('pout', ('哼，扔我！', '我要报仇！', '你等着～')),
-            ('spin', ('转一圈～落地！', '满分落地！')),
-            ('ear_flap', ('飞起来啦～', '嘿嘿，没事～')),
+        name, pool_key = random.choice((
+            ('cheer', 'land_cheer'),
+            ('pout', 'land_pout'),
+            ('spin', 'land_spin'),
+            ('ear_flap', 'land_flap'),
         ))
         if not mascot.act(name):
             mascot.play(name)
-        self._line(random.choice(words))
+        self._line(self._from_pool(pool_key))
         mascot.keep_lively(1.5)
 
     def _mischief(self):
@@ -555,6 +885,23 @@ class BunnyErrands(SceneErrands, QObject):
             return None
         self.pounce_at = time.monotonic()
         return ('pounce', point)
+
+    def _pick(self, lively: tuple, soft: tuple, *, key: str = '') -> str:
+        from . import bunny_permissions
+        pool = soft if bunny_permissions.current_style() == 'soft' else lively
+        recent = self.__dict__.setdefault('_recent_picks', {}).get(key, ()) if key else ()
+        choices = [item for item in pool if item not in recent]
+        if not choices and recent:
+            choices = [item for item in pool if item != recent[-1]]
+        if not choices:
+            choices = list(pool)
+        picked = random.choice(choices)
+        if key:
+            self._recent_picks[key] = (*recent, picked)[-RECENT_HISTORY:]
+        return picked
+
+    def _from_pool(self, key: str) -> str:
+        return self._pick(*ERRAND_POOLS[key], key=key)
 
     def _line(self, text: str):
         """A few words in the bubble over her head."""
@@ -905,7 +1252,12 @@ class BunnyErrands(SceneErrands, QObject):
             cards = list(getattr(studio, '_hub_card_widgets', []) or []) if studio is not None else []
         elif context == 'workshop':
             from PySide6.QtWidgets import QFrame
-            cards = [w for w in window.findChildren(QFrame) if type(w).__name__ == 'ModelCard']
+            workshop = window.built_page('workshop')
+            # A deferred card can already have geometry while the viewport
+            # still paints placeholders. Wait for the visible page to settle.
+            if workshop is None or not workshop.page_settled():
+                return []
+            cards = [w for w in workshop.findChildren(QFrame) if type(w).__name__ == 'ModelCard']
         elif context == 'home':
             cards = [getattr(window, name, None) for name in ('media_frame', 'studio_recent_hero', 'home_process_card')]
         else:
@@ -1091,7 +1443,7 @@ class BunnyErrands(SceneErrands, QObject):
             return
         spot, mirrored = place
         gear = QPointF(icon_centre(button, self.window))
-        self._line(random.choice(('我来修修看！', '齿轮好像卡住了？', '交给兔白～')))
+        self._line(self._from_pool('fix_gear_start'))
         try:
             yield Hop(self, spot)
             side = self._face(mirrored)
@@ -1101,7 +1453,7 @@ class BunnyErrands(SceneErrands, QObject):
             self.fx.hold(button, pivot=(.5, 1.0), angle=-6 * side, y=1)   # ... it rattles and hangs crooked
             self._focus((.9 * side, -.1))
             yield 1.2
-            self._line('齿轮松了！')
+            self._line(self._from_pool('fix_gear_loose'))
             mascot.hop()
             mascot.hold('wrench')                      # out comes her wrench
             yield .45
@@ -1124,8 +1476,9 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.play('wipe_brow')
             mascot.stick('sweat')
             ready = bool(getattr(self.chat, 'ready', True))
-            self._line('修好啦！' if ready or button is not getattr(self.window, 'ai_settings_button', None)
-                       else '要填好 Key 才会转哦')
+            self._line(self._from_pool('fix_gear_done')
+                       if ready or button is not getattr(self.window, 'ai_settings_button', None)
+                       else self._from_pool('fix_gear_need_key'))
             yield 1.3
         finally:
             self._cleanup(button, moves=('strike', 'wipe_brow'))
@@ -1136,13 +1489,13 @@ class BunnyErrands(SceneErrands, QObject):
         from ..design.bunny_moves import KNOCK_PAW
         mascot = self.mascot
         taken = False
-        self._line(random.choice(('借术语库看看～', '让兔白翻翻这本', '今天学几个新词')))
+        self._line(self._from_pool('read_book_start'))
         try:
             side = yield from self._approach(button, self._contact(KNOCK_PAW))
             if not side:
                 return
             yield from self._knocks(button, 2, side)
-            self._line('借一下～')
+            self._line(self._from_pool('read_book_borrow'))
             yield .2
             icon = self.fx.take_icon(button)
             taken = True
@@ -1160,7 +1513,7 @@ class BunnyErrands(SceneErrands, QObject):
             yield .7
             self._focus((0.0, .75))
             yield 1.8
-            self._line(random.choice(('嗯嗯，记住了！', '原来这个词这样写', '又学到了～')))
+            self._line(self._from_pool('read_book_learned'))
             yield .6
             mascot.stop_move('read')
             mascot.put_away('book')
@@ -1171,7 +1524,7 @@ class BunnyErrands(SceneErrands, QObject):
             self.fx.give_icon(button)
             taken = False
             self.fx.kick(button, pivot=(.5, 1.0), angle=-70 * side, y=90, squash=2.8)   # caught it
-            self._line('还给你～')
+            self._line(self._from_pool('read_book_return'))
             mascot.act('yes')
             yield .9
         finally:
@@ -1189,7 +1542,7 @@ class BunnyErrands(SceneErrands, QObject):
             if not side:
                 return
             mascot.play('push')
-            self._line('嘿——咻！')
+            self._line(self._from_pool('push_try'))
             now = self.clock()
             self.fx.hold(widget, pivot=(1.0 if side > 0 else 0.0, 1.0), angle=9 * side, x=7 * side)
             self.fx.shake(widget, 1.7, now, px=.9, degrees=1.2)
@@ -1200,7 +1553,7 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.play('tumble')
             here = self.puck.pos
             yield Hop(self, QPointF(here.x() - 40 * side, here.y()), trot=False, face=False, height=16, hops=1)
-            self._line('哎呦……')
+            self._line(self._from_pool('push_tumble'))
             yield 1.0
         finally:
             self._cleanup(widget, moves=('push', 'tumble'))
@@ -1215,7 +1568,7 @@ class BunnyErrands(SceneErrands, QObject):
             if not side:
                 return
             mascot.play('pull')
-            self._line('拉、拉不动……')
+            self._line(self._from_pool('tug_try'))
             now = self.clock()
             self.fx.hold(widget, pivot=(1.0 if side > 0 else 0.0, .5), angle=-4 * side, x=-12 * side)
             self.fx.shake(widget, 1.5, now, px=1.0, degrees=1.0)
@@ -1226,7 +1579,7 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.play('tumble')
             here = self.puck.pos
             yield Leap(self, QPointF(here.x() - 60 * side, here.y()), height=22, crouch=.02, face=False)
-            self._line('呜哇！')
+            self._line(self._from_pool('tug_tumble'))
             yield 1.0
         finally:
             self._cleanup(widget, moves=('pull', 'tumble'))
@@ -1250,7 +1603,7 @@ class BunnyErrands(SceneErrands, QObject):
             if math.hypot(top.x() - here.x(), top.y() - here.y()) > 260:
                 yield Hop(self, QPointF(top.x() - 90, top.y() + 40))
             yield Leap(self, top, on_land=landed(1.0))
-            self._line('弹弹床～')
+            self._line(self._from_pool('stomp'))
             for power in (.8, 1.0):
                 yield Leap(self, top, height=30, crouch=.1, on_land=landed(power), face=False)
             mascot.stick('sparkle')
@@ -1271,7 +1624,7 @@ class BunnyErrands(SceneErrands, QObject):
             if not side:
                 return
             yield from self._knocks(widget, 3, side)
-            self._line('有人在家吗？')
+            self._line(self._from_pool('knock_ask'))
             mascot.act('wonder')
             yield 1.1
             now = self.clock()
@@ -1280,7 +1633,7 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.act('startled')
             here = self.puck.pos
             yield Hop(self, QPointF(here.x() - 34 * side, here.y()), trot=False, face=False, height=30, hops=1)
-            self._line('哇！它动了！')
+            self._line(self._from_pool('knock_moved'))
             yield 1.0
         finally:
             self._cleanup(widget, moves=('knock',))
@@ -1302,7 +1655,7 @@ class BunnyErrands(SceneErrands, QObject):
                                   direction=0.0 if side > 0 else math.pi)
             yield .5
             mascot.act('smirk')
-            self._line('嘿嘿，转起来了')
+            self._line(self._from_pool('flick'))
             yield 1.3
         finally:
             self._cleanup(button, moves=('flick',))
@@ -1320,7 +1673,7 @@ class BunnyErrands(SceneErrands, QObject):
             self.fx.shake(button, 1.9, now, px=2.6, degrees=7.5, pivot=(.5, .5))
             self._overlay().burst('hearts', QPointF(self._rect(button).center()), now, 1.2)
             yield .6
-            self._line('它在笑耶！')
+            self._line(self._from_pool('tickle'))
             yield 1.3
             mascot.stop_move('tickle')
             mascot.act('excited')
@@ -1340,7 +1693,7 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.hold('cloth')
             yield .3
             mascot.play('polish')
-            self._line('擦一擦～')
+            self._line(self._from_pool('polish_wipe'))
 
             def wipe(index):
                 self.fx.kick(button, pivot=(.5, 1.0), angle=(26 if index % 2 else -26), x=(20 if index % 2 else -20))
@@ -1349,7 +1702,7 @@ class BunnyErrands(SceneErrands, QObject):
             mascot.stop_move('polish')
             mascot.put_away('cloth')
             self._overlay().burst('sparkle', QPointF(self._rect(button).center()), self.clock(), 1.1, size=1.3)
-            self._line('亮晶晶～')
+            self._line(self._from_pool('polish_shine'))
             mascot.act('bloom')
             yield 1.4
         finally:
@@ -1385,7 +1738,7 @@ class BunnyErrands(SceneErrands, QObject):
             yield Beats(len(line), .13, 0.0, fall)
             mascot.stop_move('push')
             mascot.act('cheer')
-            self._line('倒了倒了～')
+            self._line(self._from_pool('domino'))
             yield 1.4
         finally:
             for button in row:
@@ -1411,7 +1764,7 @@ class BunnyErrands(SceneErrands, QObject):
             now = self.clock()
             self.fx.hold(button, pivot=(.5, 1.0), y=-24, angle=3)
             self.fx.shake(button, 1.8, now, px=1.6, degrees=2.4)
-            self._line('嘿……好重……')
+            self._line(self._from_pool('lift'))
             yield 1.9
             mascot.stop_move('lift')
             self.fx.release(button)
@@ -1439,7 +1792,7 @@ class BunnyErrands(SceneErrands, QObject):
             self.fx.shake(button, .5, now, px=1.4, degrees=2.6)
             self.fx.kick(button, pivot=(.5, 1.0), angle=30 * side)
             yield .7
-            self._line('呼～干净了')
+            self._line(self._from_pool('blow'))
             yield 1.0
         finally:
             self._cleanup(button, moves=('blow',), prop=False)
@@ -1461,7 +1814,7 @@ class BunnyErrands(SceneErrands, QObject):
             self.fx.release(widget)
             self.fx.kick(widget, angle=-60 * side)
             mascot.act('startled')
-            self._line('我、我没睡！')
+            self._line(self._from_pool('lean_nap'))
             yield 1.2
         finally:
             self._cleanup(widget, moves=('lean_nap',), prop=False)
@@ -1474,7 +1827,7 @@ class BunnyErrands(SceneErrands, QObject):
         spot = self._seat_spot(widget, x)
         if spot is None:
             return
-        self._line(random.choice(('坐一下下～', '这里视野不错', '借我坐坐')))
+        self._line(self._from_pool('sit_on'))
         side = random.choice((-1, 1))
 
         def sat():
@@ -1530,7 +1883,7 @@ class BunnyErrands(SceneErrands, QObject):
                 self.fx.kick(button, pivot=(.5, 0.0), y=80, squash=-1.6)
                 self.fx.hold(button, pivot=(.5, 0.0), y=4)
             return done
-        self._line(random.choice(('荡秋千咯～', '抓紧啦！', '嘿！')))
+        self._line(self._from_pool('hang_start'))
         try:
             first = ring_spot(order[0])
             yield Hop(self, QPointF(first.x(), first.y() + 90))
@@ -1550,7 +1903,7 @@ class BunnyErrands(SceneErrands, QObject):
                     self._sfx('swing')
                 yield Beats(2, .9, .25, swing)
                 if index == 1:
-                    self._line('好高～')
+                    self._line(self._from_pool('hang_high'))
                 mascot.stop_move('hang')
             last = order[-1]
             for button in list(held):
@@ -1593,7 +1946,7 @@ class BunnyErrands(SceneErrands, QObject):
                 self.fx.hold(card, pivot=(.5, 1.0), y=2, squash=.025)
                 standing.append(card)
             return done
-        self._line(random.choice(('跳过去～', '一、二、三！', '这个工程看看～')))
+        self._line(self._from_pool('card_hop_start'))
         index = 0
         try:
             for index, card in enumerate(chain):
@@ -1609,7 +1962,7 @@ class BunnyErrands(SceneErrands, QObject):
                     mascot.act(random.choice(('wonder', 'hmm', 'yes')))
                 yield random.uniform(.5, 1.0)
             if index >= 2:
-                self._line(random.choice(('好多工程呀', '跳累了～')))
+                self._line(self._from_pool('card_hop_end'))
             yield Leap(self, self.home, height=50)
         finally:
             for card in standing:
@@ -1635,7 +1988,7 @@ class BunnyErrands(SceneErrands, QObject):
             self._focus(None)
             self.fx.kick(card, pivot=(.5, 1.0), angle=20 * side)
             mascot.act(random.choice(('idea', 'excited', 'hmm')))
-            self._line(random.choice(('这个模型看起来很厉害', '嗯……下载要等一下', '兔白记住它了')))
+            self._line(self._from_pool('inspect'))
             yield 1.4
         finally:
             mascot.unstick('magnifier')
@@ -1698,39 +2051,56 @@ class BunnyErrands(SceneErrands, QObject):
             return []
         mascot = self.mascot
         drawn_w = mascot.docked_size().width() - 2 * mascot.pad_x
-        hard = self._editor_blockers()
-        found = []
+        from PySide6.QtGui import QRegion
+        hard = [r.adjusted(2, 2, -2, -2) for r in self._editor_blockers()]
+        limits = self.puck.limits().adjusted(-1, -1, 1, 1)
+        local_body = self._drawn(QPointF()).adjusted(4, 6, -4, -2)
+        panels = []
         for name in ('cue_list_panel', 'context_panel'):
             panel = getattr(studio, name, None)
             if not _visible(panel):
                 continue
             rect = self._rect(panel)
-            soft = self._controls_in(panel)
+            blocked = QRegion()
+            irregular = []
+            # Obstacles and the drawn body stay fixed during this one query.
+            # QRegion checks their union without re-creating every rectangle
+            # for every possible perch. Preserve QRect's narrow-edge behaviour.
+            for obstacle in [*hard, *(r.adjusted(2, 2, -2, -2) for r in self._controls_in(panel))]:
+                if obstacle.isValid():
+                    blocked |= QRegion(obstacle)
+                else:
+                    irregular.append(obstacle)
             # Low along the bottom first (asleep at the bottom of the list), then tucked in at the top.
-            anchors = [(k, FEET, rect.bottom() - 4 - 20 * k) for k in range(7)]
-            anchors += [(10 + k, RING, rect.top() + 34 + 20 * k) for k in range(5)]
             x = rect.left() + drawn_w * .55
             xs = []
             while x <= rect.right() - drawn_w * .55:
                 xs.append(x)
                 x += 22
-            for rank, point, y in anchors:
+            panels.append((rect, blocked, irregular, xs))
+        spread = []
+        # This is the previous stable sort order: rank first, then panel,
+        # then x. Once eight separated seats are found, later rows cannot win.
+        for rank in range(12):
+            for rect, blocked, irregular, xs in panels:
+                if rank < 7:
+                    point, y = FEET, rect.bottom() - 4 - 20 * rank
+                else:
+                    point, y = RING, rect.top() + 34 + 20 * (rank-7)
                 for x in xs:
                     spot = self.puck.spot_for(point, QPointF(x, y))
-                    if not self._fits(spot):
+                    if not limits.contains(spot):
                         continue
-                    body = self._drawn(spot).adjusted(4, 6, -4, -2)
+                    body = local_body.translated(spot.toPoint())
                     if not rect.contains(body.center()):
                         continue
-                    if any(body.intersects(r.adjusted(2, 2, -2, -2)) for r in hard + soft):
+                    if blocked.intersects(body) or any(body.intersects(r) for r in irregular):
                         continue
-                    found.append((rank, spot))
-        found.sort(key=lambda item: item[0])
-        spread = []
-        for _rank, spot in found:
-            if all(math.hypot(spot.x() - other.x(), spot.y() - other.y()) > 70 for other in spread):
-                spread.append(spot)
-        return spread[:8]
+                    if all(math.hypot(spot.x()-other.x(),spot.y()-other.y()) > 70 for other in spread):
+                        spread.append(spot)
+                        if len(spread) == 8:
+                            return spread
+        return spread
 
     def _safe_here(self) -> bool:
         studio = self._studio()
@@ -1893,13 +2263,13 @@ class BunnyErrands(SceneErrands, QObject):
                 self._overlay().burst('tap', QPointF(target), self.clock(), .3, direction=-math.pi / 2)
             if caught and self.window.rect().contains(now_at.toPoint()):
                 self._overlay().burst('sparkle', paws, self.clock(), .7)
-                self._line(random.choice(('抓到了！', '嘿！逮到你了', '喵呜～', '不放手啦～')))
+                self._line(self._from_pool('pounce_caught'))
                 mascot.stop_move('catch')
                 mascot.play('cling')
                 yield Dangle(self, random.uniform(*DANGLE_S))
                 return                         # let go: she drops, the puck lands her (after_landing)
             if random.random() < .6:
-                self._line(random.choice(('欸？跑掉了', '好快！', '下次一定抓到')))
+                self._line(self._from_pool('pounce_missed'))
             yield Leap(self, start, height=6, crouch=.0, face=False)
             mascot.stop_move('catch')
             if random.random() < .5:

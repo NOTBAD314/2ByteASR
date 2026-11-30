@@ -74,7 +74,7 @@ def _source_bound_candidate(function):
     def bound(segments, *args, **kwargs):
         if kwargs.get("_messages_only"):
             return function(segments, *args, **kwargs)
-        from .grouping_contract import capture_grouping_source, validate_grouping_result, runtime_task_binding
+        from .grouping_contract import attach_grouping_spans, capture_grouping_source, validate_grouping_result, runtime_task_binding
         from ..recognition.service import CancelledError
         from .cue_cleanup import prepare_effective_sources
         original = prepare_effective_sources(segments, speech_regions=kwargs.get('speech_regions'))
@@ -94,6 +94,7 @@ def _source_bound_candidate(function):
         validate_grouping_result(source, result, minimum_seconds=MIN_SUBTITLE_SECONDS,
             protect_all_source_boundaries=bool(kwargs.get("protect_all_source_boundaries", False)),
             protected_after_source_ids=kwargs.get("protected_after_segment_ids", ()))
+        attach_grouping_spans(source, result)
         from ..providers.asr_provider_snapshot import GroupedBatchResult
         if not isinstance(result, GroupedBatchResult):
             result = GroupedBatchResult(result, origin="local")
@@ -114,7 +115,7 @@ def _texts_at(text, boundaries):
     return SourceIndex.build(text).pieces(boundaries)
 
 
-def _retain_grouping_range(rows, error, batch_id=None):
+def _retain_grouping_range(rows, error, batch_id=None, *, split=True):
     """A data rejection preserves exactly this range at source boundaries."""
     from .grouping_contract import attach_grouping_spans, GroupingContractError
     from ..providers.asr_provider_snapshot import GroupedBatchResult
@@ -122,11 +123,14 @@ def _retain_grouping_range(rows, error, batch_id=None):
     ids = [row.segment_id for row in rows]
     category = getattr(error, 'category', 'grouping_range_error')
     receipt = dict(batch_id=batch_id, source_segment_ids=ids, category=category,
-                   reason=message, requires_review=True)
+                   reason=message, requires_review=True,
+                   start=min(row.start for row in rows), end=max(row.end for row in rows))
+    if getattr(error, "details", None):
+        receipt["details"] = redact_runtime_secrets(error.details)
     cues = [SubtitleCue(index, row.start, row.end, row.text,
                         row.timing_locked, row.speaker or 'S00')
             for index, row in enumerate(rows, 1)]
-    split = _locally_split_retained_japanese(rows, cues)
+    split = _locally_split_retained_japanese(rows, cues) if split else None
     try:
         if split is None:
             raise GroupingContractError('no local split')
@@ -148,6 +152,49 @@ def _retain_grouping_range(rows, error, batch_id=None):
                     priority=3, severity='warning', batch_id=batch_id,
                     source_segment_ids=ids, failure_category=category)
     return GroupedBatchResult(cues, origin='fallback', data_validated=True, result_status='unresolved')
+
+
+def _reconcile_grouping_playback(results, batches):
+    """Keep a verified range unless its proposed timings invert source order."""
+    from .grouping_contract import GroupingContractError, attach_grouping_spans
+
+    retained = set()
+    while True:
+        previous = {}
+        conflicts = {}
+        for batch_id, rows in batches:
+            value = results[batch_id]
+            try:
+                attach_grouping_spans(rows, value)
+            except GroupingContractError as error:
+                if batch_id in retained:
+                    raise
+                conflicts[batch_id] = error
+                continue
+            for cue in value:
+                prior = previous.get(cue.speaker)
+                if prior:
+                    prior_batch, left = prior
+                    left_span, right_span = left.source_spans[-1], cue.source_spans[0]
+                    reversed_start = cue.start < left.start
+                    split_overlap = (left_span["source_id"] == right_span["source_id"]
+                                     and left.end - cue.start > .050)
+                    if reversed_start or split_overlap:
+                        error = GroupingContractError(
+                            "断句时间与来源顺序冲突，已保留此范围的原句时间。", category="playback_order_conflict",
+                            details=dict(speaker=cue.speaker, previous_batch=prior_batch, batch=batch_id,
+                                previous_source=left_span["source_id"], source=right_span["source_id"],
+                                previous_time=[left.start, left.end], candidate_time=[cue.start, cue.end]))
+                        for affected in (prior_batch, batch_id):
+                            if affected not in retained:
+                                conflicts.setdefault(affected, error)
+                previous[cue.speaker] = batch_id, cue
+        if not conflicts:
+            return
+        for batch_id, rows in batches:
+            if batch_id in conflicts:
+                results[batch_id] = _retain_grouping_range(rows, conflicts[batch_id], batch_id, split=False)
+                retained.add(batch_id)
 
 
 def _locally_split_retained_japanese(rows, cues):
@@ -794,7 +841,7 @@ def call_grouping_api(
     )
     source_text = "".join(segment.text for segment in segment_batch)
     total_length = display_length(source_text)
-    if total_length != len(content_exact(source_text)):
+    if _quality_enabled() and total_length != len(content_only(source_text)):
         from .grouping_contract import GroupingContractError
         if _messages_only:
             raise GroupingContractError("来源字形归一化改变了索引长度。", category="index_unit_mismatch")
@@ -876,6 +923,15 @@ def call_grouping_api(
     # Built-in prompts keep their version; the user's guidance adds its digest.
     prompt_language = task_prompt_language()
     prompt_key = grouping_prompt_key(prompt_language)
+    acoustic_evidence = None
+    if prompt_language == "zh":
+        from .grouping_acoustics import grouping_acoustic_evidence
+        acoustic_evidence = grouping_acoustic_evidence(segment_batch, firered_tokens, speech_regions)
+        _, measured_edges = acoustic_evidence
+        # Coarse segment gaps and measured adjacent-word gaps have separate
+        # meanings. A measured edge takes precedence at the same position.
+        source_gap_hints = [row for row in source_gap_hints if row["offset"] not in measured_edges]
+        pause_hints = list(measured_edges.values()) if any(words for _, words in acoustic_evidence[0]) else pause_hints
     request_body = {
         "prompt_version": prompt_key,
         "content_scene": scene.to_dict(),
@@ -930,7 +986,8 @@ def call_grouping_api(
             request_body['allowed_boundaries'] = inherited_allowed
         else:
             request_quality = quality_for_segments(segment_batch, firered_tokens,
-                protected=set(hard_break_offsets) | set(protected_source_offsets))
+                protected=set(hard_break_offsets) | set(protected_source_offsets),
+                acoustic_evidence=acoustic_evidence)
             from .ai_boundary_policy import select_model_boundary_domain
             select_model_boundary_domain(request_quality)
             request_body["allowed_boundaries"] = request_quality.allowed
@@ -992,6 +1049,21 @@ def call_grouping_api(
             reliable_internal_timing=s.caption_arbitration.get('word_timing',{}).get('basis')
                 in {'provider_words','aligner_words'},
             words=s.caption_arbitration.get('word_timing',{}).get('measured_words',[])) for s in segment_batch]
+        if acoustic_evidence:
+            sources, measured_edges = acoustic_evidence
+            allowed = set(request_body["allowed_boundaries"])
+            for row in request_body["pause_hints"]:
+                if row["offset"] in measured_edges:
+                    row["legal_cut"] = row["offset"] in allowed
+            for payload, (segment, words) in zip(request_body["source_timing"], sources):
+                if words:
+                    observed = sum(w["end"]-w["start"] for w in words)
+                    payload.update(
+                        basis=words[0]["basis"] if all(w["basis"] == words[0]["basis"] for w in words)
+                              else "mixed_measured_source_spans",
+                        reliable_internal_timing=observed == display_length(segment.text),
+                        measured_content_count=observed, content_count=display_length(segment.text),
+                        word_bases=sorted({w["basis"] for w in words}))
     messages = [
         {"role": "system", "content": prompt},
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False, separators=(',', ':'))},
@@ -1192,7 +1264,8 @@ def call_grouping_api(
             boundary_receipts = []
             if _quality_enabled():
                 quality = quality_for_segments(segment_batch, firered_tokens,
-                    protected=set(hard_break_offsets) | set(protected_source_offsets))
+                    protected=set(hard_break_offsets) | set(protected_source_offsets),
+                    acoustic_evidence=acoustic_evidence)
                 from .ai_boundary_policy import (inspect, preserve_rejected_windows, annotate,
                                                  select_model_boundary_domain, snap_offset_errors)
                 select_model_boundary_domain(quality)
@@ -1684,6 +1757,7 @@ def group_subtitles(
     use_ai=True,
     provider_snapshot=None,
     max_workers=None,
+    packing_segments=None,
 ):
     from ..providers.asr_provider_snapshot import task_provider_snapshot, digest, GroupedBatchResult, validate_grouped_text, restore_source_text
     from .cue_cleanup import prepare_effective_sources
@@ -1732,6 +1806,10 @@ def group_subtitles(
         segments,
         key=lambda item: (item.start, item.end, item.segment_id),
     )
+    packing_order = ordered_segments
+    if packing_segments is not None:
+        packing_order = sorted(prepare_effective_sources(packing_segments, speech_regions=speech_regions),
+                               key=lambda item: (item.start, item.end, item.segment_id))
     global_position = {
         segment.segment_id: index for index, segment in enumerate(ordered_segments)
     }
@@ -1774,11 +1852,11 @@ def group_subtitles(
     # couple of minutes of dialogue (1.json batch 1 held 521 characters).
     batch_chars = (min(GROUP_API_BATCH_MAX_CHARS, JAPANESE_BATCH_MAX_CHARS)
                    if task_prompt_language() == 'ja' else GROUP_API_BATCH_MAX_CHARS)
-    max_rows, max_chars, batch_policy = grouping_batch_limits(ordered_segments,
+    max_rows, max_chars, batch_policy = grouping_batch_limits(packing_order,
         max_chars=batch_chars, legacy_max_rows=GROUP_API_BATCH_MAX_CUES)
     batches = []
     turns = []
-    for segment in ordered_segments:
+    for segment in packing_order:
         if (not turns or turns[-1][-1].speaker != segment.speaker
                 or segment.start - turns[-1][-1].end > 2.0):
             turns.append([])
@@ -1787,15 +1865,29 @@ def group_subtitles(
     # A complete-ID batch contains labelled segments and mandatory boundaries.
     # Only explicit finished short turns use the deterministic local path.
     remote_rows = []
+    def queue_turn(turn, *, local):
+        if not local:
+            remote_rows.extend(turn)
+            return
+        if remote_rows:
+            batches.extend(('mixed', part, False) for part in split_items_for_api(remote_rows,
+                max_cues=max_rows, max_chars=max_chars))
+            remote_rows.clear()
+        batches.append((turn[0].speaker or 'S00', turn, True))
+
     for turn in turns:
         if use_ai and _clear_short_utterance(turn, firered_tokens):
-            if remote_rows:
-                batches.extend(('mixed', part, False) for part in split_items_for_api(remote_rows,
-                    max_cues=max_rows,max_chars=max_chars))
-                remote_rows = []
-            batches.append((turn[0].speaker or 'S00', turn, True))
-        else:
-            remote_rows.extend(turn)
+            queue_turn(turn, local=True)
+            continue
+        body = []
+        for row in turn:
+            if profile.code == 'ja' and not display_length(row.text):
+                queue_turn(body, local=False)
+                queue_turn([row], local=True)
+                body = []
+            else:
+                body.append(row)
+        queue_turn(body, local=False)
     if remote_rows:
         batches.extend(('mixed', part, False) for part in split_items_for_api(remote_rows,
             max_cues=max_rows,max_chars=max_chars))
@@ -1806,7 +1898,15 @@ def group_subtitles(
     from ..providers.provider_input_budget import RetryBudget
     retry_budget=RetryBudget(GROUPING_API_RETRIES-1)
     quality_budget=QualityRetryBudget()
+    adopted_by_id = {row.segment_id: row for row in ordered_segments}
     for index, (speaker, batch, local_fast) in enumerate(batches, 1):
+        if packing_segments is not None:
+            # Keep the old batch edges and identifiers where possible. The
+            # provider sees only the adopted rows; a changed batch misses its
+            # cache while unrelated requests still use their prior keys.
+            batch = [adopted_by_id[row.segment_id] for row in batch if row.segment_id in adopted_by_id]
+            if not batch:
+                continue
         # Alignment diagnostics are observations, not semantic cache inputs.
         # The first unaligned run may add one without changing text or timing.
         serialized_batch = _grouping_dependency_segments(batch)
@@ -2019,6 +2119,8 @@ def group_subtitles(
                 journal.publish(range_key(owner, index), dict(cues=serialize_cues(value),
                     reviews=[], origin=value.origin, validated=value.validated,
                     result_status=value.result_status), range_dependency(owner, dependency, snapshot))
+    if use_ai:
+        _reconcile_grouping_playback(results, [(index, batch) for index, _, batch, _, _ in jobs])
     for index in sorted(results):
         cues.extend(results[index])
     final_quality_issues = []
@@ -2076,7 +2178,8 @@ def group_subtitles(
         add_review_item(ordered_segments[0].start, "断句回退",
             "断句后处理未通过检查，已保留原语音段文字与时间。", "",
             priority=3, severity="warning")
-    cues.sort(key=lambda cue: (cue.start, cue.end, cue.speaker))
+    # A stable time sort leaves source order intact on a shared start.
+    cues.sort(key=lambda cue: cue.start)
     if use_ai:
         validate_grouping_result(ordered_segments, cues)
     elif not _validate_grouped_sources(ordered_segments, cues):

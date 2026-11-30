@@ -7,8 +7,9 @@ Fusion's default combo popup is menu-like: it centres the current row on the
 box and ignores the row limit; its container paints a square background and
 gets the system drop shadow.
 
-Every QComboBox (plain or StudioComboBox) is prepared the first time it is
-shown (``prepare_combo``): a list popup (``combobox-popup: 0`` in the window
+Ordinary combos are prepared the first time they are shown. A
+``DeferredPopupComboBox`` prepares on the first request to open its list.
+``prepare_combo`` creates a list popup (``combobox-popup: 0`` in the window
 sheet), rows drawn by a styled delegate, a transparent container without a
 system shadow. Its popup is placed when shown (``place_native_popup``). The
 home page's own popup (``main_ui_popup``) uses the same sheet, row height and
@@ -76,7 +77,7 @@ def style_popup(window: QWidget) -> None:
 
 
 def prepare_combo(combo: QComboBox) -> None:
-    """First show of a box: make its popup window transparent, frameless and
+    """Make the combo's popup window transparent, frameless and
     shadowless and its rows styled. Before the popup ever opens, so the native
     window is created that way (changing a shown window recreates it and
     flashes).
@@ -100,6 +101,14 @@ def prepare_combo(combo: QComboBox) -> None:
     if delegate is None or delegate.metaObject().className() in _DEFAULT_DELEGATES:
         combo.setItemDelegate(QStyledItemDelegate(view))
     style_popup(container)
+
+
+class DeferredPopupComboBox(QComboBox):
+    """Prepare the popup before the first request to show it."""
+
+    def showPopup(self) -> None:
+        prepare_combo(self)
+        super().showPopup()
 
 
 def below_rect(anchor: QWidget, width: int, height: int, min_height: int) -> QRect:

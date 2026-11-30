@@ -1,5 +1,6 @@
 import json
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -232,6 +233,20 @@ def test_ass_compiler_emits_real_style_inspector_fields():
     ) in ass
 
 
+def _assert_ink_position(project, cue, ass):
+    from twobyteasr.caption_style.resolved_caption_style import resolve_caption_style
+
+    resolved = resolve_caption_style(project.styles, project.speakers, cue, project.style_recipes, 1920, 1080)
+    layout, style = resolved.layout, resolved.style
+    left, top, right, bottom = layout["inkBoundsPx"]
+    ax, ay = (style.alignment - 1) % 3 / 2, 1 - (style.alignment - 1) // 3 / 2
+    x = style.position_x + (layout["lineBoxWidthPx"] * ax - left - (right-left)*ax) * style.scale_x/100
+    y = style.position_y + (layout["lineBoxHeightPx"] * ay - top - (bottom-top)*ay) * style.scale_y/100
+    event = next(line for line in ass.splitlines() if line.startswith("Dialogue:") and line.endswith(cue.text))
+    position = re.search(r"\\pos\(([-.\d]+),([-.\d]+)\)", event)
+    assert position and tuple(map(float, position.groups())) == pytest.approx((x, y), abs=.006)
+
+
 def test_style_position_round_trip_emits_ass_override(tmp_path):
     project = _project()
     project.styles[0].position_x = 731
@@ -239,9 +254,7 @@ def test_style_position_round_trip_emits_ass_override(tmp_path):
 
     loaded = load_project(save_project(project, tmp_path / "positioned.2byteproj"))
     assert (loaded.styles[0].position_x, loaded.styles[0].position_y) == (731, 882)
-    from twobyteasr.rendering.ass_font_units import ass_font_style
-    native=ass_font_style(loaded.styles[0],1920,1080)
-    assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in compile_ass(loaded)
+    _assert_ink_position(loaded, loaded.cues[0], compile_ass(loaded))
 
 
 def test_live_preview_payload_contains_editable_style_values():
@@ -260,9 +273,7 @@ def test_live_preview_payload_contains_editable_style_values():
         f"Default,{style.font_family},130,&H000000FF,&H000000FF,&H00000000"
         in ass
     )
-    from twobyteasr.rendering.ass_font_units import ass_font_style
-    native=ass_font_style(style,1920,1080)
-    assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in ass
+    _assert_ink_position(project, next(c for c in project.cues if c.text == "测试字幕"), ass)
     assert "Dialogue: 0,0:00:00.10" in ass
 
 
@@ -301,7 +312,8 @@ def test_create_studio_outputs_keeps_original_asr_files_and_links_evidence(tmp_p
     assert txt.read_text(encoding="utf-8") == "original txt"
     assert srt.read_text(encoding="utf-8") == "original srt"
     project_path = Path(outputs["project"])
-    assert project_path.parent.name.startswith("game__")
+    assert re.fullmatch(r"p-[0-9a-f]{32}", project_path.parent.name)
+    assert project_path.name == "project.2byteproj" and Path(project.media.path) == media
     assert project_path.parent.parent == project_library_root()
     assert all(
         (project_path.parent / name).is_dir()

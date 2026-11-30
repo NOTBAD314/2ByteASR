@@ -200,6 +200,26 @@ def read_subtitles(path: Path) -> ParsedSubtitles:
     except UnicodeDecodeError:
         text = raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "gb18030")
     speaker, language = filename_metadata(path)
+    if path.suffix.lower() == ".json":
+        metadata = json.loads(text)
+        if (not isinstance(metadata, dict) or metadata.get("kind") != "2byteasr-subtitle-export"
+                or metadata.get("schema_version") != 1 or not isinstance(metadata.get("cues"), list)):
+            raise ValueError("请选用 2ByteASR 导出的字幕 JSON。")
+        language = normalize_language(metadata.get("original_language") or language)
+        rows = []
+        for number, entry in enumerate(metadata["cues"], 1):
+            if not isinstance(entry, dict):
+                raise ValueError(f"第 {number} 条 JSON 字幕结构无效。")
+            start, end, body = (entry.get(key) for key in ("start_ms", "end_ms", "text"))
+            if type(start) is not int or type(end) is not int or not 0 <= start < end or not isinstance(body, str):
+                raise ValueError(f"第 {number} 条 JSON 字幕时间或正文无效。")
+            sid = str(entry.get("speaker_id") or "")
+            rows.append(ImportRow(number, start, end, body, normalize_speaker(entry.get("speaker_name") or sid),
+                                  language, sid, str(entry.get("id") or ""), "original"))
+        if not rows:
+            raise ValueError("没有读取到有效字幕")
+        digest = hashlib.sha256(raw).hexdigest()
+        return ParsedSubtitles(path, rows, digest, export_id="legacy-json-" + digest)
     rows = []
     if path.suffix.lower() == ".srt":
         rows = _srt_rows(text)
@@ -215,7 +235,7 @@ def read_subtitles(path: Path) -> ParsedSubtitles:
     elif path.suffix.lower() == ".lrc":
         rows = _lrc_rows(text, path.stem)
     else:
-        raise ValueError("只支持 SRT / ASS 字幕或 LRC 歌词文件")
+        raise ValueError("只支持 SRT、ASS、2ByteASR 字幕 JSON 或 LRC 歌词文件")
     if not rows:
         raise ValueError("没有读取到有效字幕")
     result = ParsedSubtitles(path, rows, hashlib.sha256(raw).hexdigest())

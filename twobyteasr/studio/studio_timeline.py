@@ -16,6 +16,7 @@ from dataclasses import replace
 from functools import wraps
 from math import ceil
 import os
+import math
 from pathlib import Path
 from time import perf_counter
 
@@ -738,71 +739,64 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return self.cache.read_window(0, 1, 1)
         return None, np.concatenate(chunks, axis=0)
 
-    def _rebuild_cue_index(self) -> None:
+    def _adopt_committed_intervals(self, runtime):
+        if runtime is None or self.project is None:
+            return False
+        data=runtime.committed_caption_index(self.project.cues)
+        if data is None:
+            return False
+        order, by_id, self._cue_starts, self._cue_prefix_max_ends, self._cue_interval_index = data
+        self._cues_by_start = [by_id[key] for key in order]
+        self._timeline_cue_by_id = dict(by_id)
+        self._timeline_row_by_id = {key:i for i,key in enumerate(order)}
+        return True
+
+    def _rebuild_cue_index(self, *, published=None) -> None:
         # 2026-09-19 P0：时间轴字幕索引消费当前活动序列的投影视图
         # （identity=源列表直通；剪辑=派生 cue+序列时间）。源全集在
         # project.cues 中永不被剪辑操作改写。
-        if self.project:
+        if not self._adopt_committed_intervals(published):
             from ..timeline.studio_edit_sequence import projected_cues
-
-            view_cues = projected_cues(self.project, domain="timeline")
-        else:
-            view_cues = []
-        cues = sorted(view_cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
-        self._cues_by_start = cues
-        self._timeline_cue_by_id = {cue.id: cue for cue in cues}
-        self._timeline_row_by_id = {
-            cue.id: row for row, cue in enumerate(cues)
-        }
-        self._cue_starts = [cue.start_ms for cue in cues]
-        self._cue_prefix_max_ends = []
-        maximum_end = 0
-        for cue in cues:
-            maximum_end = max(maximum_end, cue.end_ms)
-            self._cue_prefix_max_ends.append(maximum_end)
-        self._cue_interval_index = IntervalEndIndex(cue.end_ms for cue in cues)
+            view_cues = projected_cues(self.project, domain="timeline") if self.project else ()
+            cues = sorted(view_cues, key=lambda cue: (cue.start_ms, cue.end_ms, cue.id))
+            self._cues_by_start = cues
+            self._timeline_cue_by_id = {cue.id: cue for cue in cues}
+            self._timeline_row_by_id = {cue.id:row for row,cue in enumerate(cues)}
+            self._cue_starts = [cue.start_ms for cue in cues]
+            self._cue_prefix_max_ends = []
+            maximum_end = 0
+            for cue in cues:
+                maximum_end = max(maximum_end, cue.end_ms)
+                self._cue_prefix_max_ends.append(maximum_end)
+            self._cue_interval_index = IntervalEndIndex(cue.end_ms for cue in cues)
+        cues=self._cues_by_start
         speaker_ids = list(dict.fromkeys([*(s.id for s in self.project.speakers)] + [cue.speaker_id for cue in cues])) if self.project else []
         if self.project:
             saved_order = self.project.studio_state.get("speaker_track_order", [])
-            metrics = {
-                speaker_id: (
-                    sum(max(0, cue.end_ms - cue.start_ms) for cue in cues if cue.speaker_id == speaker_id),
-                    sum(1 for cue in cues if cue.speaker_id == speaker_id),
-                )
-                for speaker_id in speaker_ids
-            }
             saved_ids = [str(item) for item in saved_order] if isinstance(saved_order, list) else []
-            saved_metrics = [metrics[item] for item in saved_ids if item in metrics]
             if saved_ids:
                 self._speaker_ids = list(dict.fromkeys([key for key in saved_ids if key in speaker_ids]+speaker_ids))
             else:
                 # Keep the primary speaker closest to the waveform. The
                 # busiest track is therefore last; ties remain cue-count
                 # stable through the same duration/count ranking.
-                self._speaker_ids = sorted(speaker_ids, key=lambda item: metrics[item])
+                metrics={key:[0,0] for key in speaker_ids}
+                for cue in cues:
+                    totals=metrics[cue.speaker_id]
+                    totals[0]+=max(0,cue.end_ms-cue.start_ms)
+                    totals[1]+=1
+                self._speaker_ids = sorted(speaker_ids, key=metrics.__getitem__)
                 self.project.studio_state["speaker_track_order"] = list(self._speaker_ids)
         else:
             self._speaker_ids = speaker_ids
         self._rebuild_speaker_group(cues)
-        sequence_duration = timeline_duration_ms(self.project) if self.project else 0
-        media_duration = max(
-            (
-                clip.timeline_out_ms
-                for track in self.project.video_tracks
-                for clip in track.clips
-            ),
-            default=0,
-        ) if self.project else 0
-        # Source-domain subtitles must never extend an authored edit back to
-        # the original recording's duration. Subtitle-only projects retain it.
-        has_media = bool(self.project and (self.project.video_tracks or self.project.audio_tracks))
-        self._project_duration_ms = max(sequence_duration, media_duration) if has_media else maximum_end
+        self._refresh_project_extent()
         self._text_layout_cache.clear()
         self._visible_cue_window_key = None
         self._visible_cue_window = []
         self._dense_cue_span_cache.clear()
         from ..projects.studio_runtime_state import state_for
-        self._indexed_caption_token = ((id(self.project.cues), state_for(self.project).language_source_revision)
+        self._indexed_caption_token = ((id(self.project.cues), (published or state_for(self.project)).language_source_revision)
                                        if self.project else None)
         present = set(self._timeline_cue_by_id)
         self.translation_selected_ids.intersection_update(present)
@@ -1542,11 +1536,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self.horizontal_scrollbar.setValue(min(maximum, self.visible_start_ms))
         self.horizontal_scrollbar.setVisible(maximum > minimum)
         self.horizontal_scrollbar.blockSignals(False)
-        view = (duration, self.visible_start_ms, self.visible_duration_ms,
-                self.width(), self.vertical_scrollbar.width())
-        if view != getattr(self, '_announced_view', None):
-            self._announced_view = view
-            self.view_changed.emit()
+        self._announce_view(duration)
 
         track_height = self._subtitle_content_height()
         track_maximum = max(0, track_height - round(self._track_viewport().height()))
@@ -1576,6 +1566,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         self._sync_scrollbars()
         self._refresh_pointer_feedback()
         self.update()
+
+    def _announce_view(self, duration):
+        view=(duration,self.visible_start_ms,self.visible_duration_ms,self.width(),self.vertical_scrollbar.width())
+        if view!=getattr(self,'_announced_view',None):
+            self._announced_view=view
+            self.view_changed.emit()
 
     def set_visible_window(self, start_ms: int, duration_ms: int) -> None:
         self._locate_follow_center = False
@@ -1710,12 +1706,24 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         """
         duration = self._duration_ms()
         maximum = self._scroll_maximum()
-        start = min(maximum, max(self._scroll_minimum(), int(start_ms)))
+        minimum = self._scroll_minimum()
+        start = min(maximum, max(minimum, int(start_ms)))
         self._follow_active_until = perf_counter() + 0.5
         if start == self.visible_start_ms:
             return False
         self.visible_start_ms = start
-        self._sync_scrollbars()
+        bar=self.horizontal_scrollbar
+        if bar.minimum()!=minimum or bar.maximum()!=maximum:
+            self._sync_scrollbars()
+        else:
+            # Continuous horizontal pan changes no track height, zoom, or
+            # scrollbar geometry. Keep the handle and overview in step.
+            blocked=bar.blockSignals(True)
+            try:
+                bar.setValue(start)
+            finally:
+                bar.blockSignals(blocked)
+            self._announce_view(duration)
         QWidget.update(self)
         return True
 
@@ -1884,11 +1892,21 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 # display data, not a replacement for the saved media clock.
                 # A late cache must not extend an exact recognition result.
                 self.project.media.duration_ms = int(cache.metadata.duration_ms or 0)
-        self._media_refinement_ready(throttle=refinement)
+        publication = getattr(cache, "publication", None)
+        visible = getattr(self, "_display_wave_windows", {}).get(publication) if publication is not None else None
+        if (visible and getattr(previous, "publication", None) is publication
+                and all(cache.tile_source(*request) == source for request, source in visible.items())):
+            return
+        self._media_refinement_ready(throttle=refinement, scope="waveform")
 
-    def _media_refinement_ready(self, *_, throttle=False):
+    def _media_refinement_ready(self, *_, throttle=False, scope=None):
         # Decoded cache data stays current. Its optional quality repaint must
         # not compete with a live canvas gesture for a full timeline layout.
+        scopes = self.__dict__.setdefault('_pending_refinement_scopes', set())
+        if scope:
+            scopes.add(scope)
+        elif not scopes:
+            scopes.add("all")
         if getattr(self,'_caption_transform_active',False):
             self._media_refinement_pending=True
             return
@@ -1899,7 +1917,18 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return
         if throttle and self._throttle_refinement():
             return
-        self.update()
+        waveform_only = scopes == {"waveform"} and getattr(self, '_refinement_repaint', None) != "pinned"
+        scopes.clear()
+        if (getattr(self, '_static_timeline_cache', None) is None or self._static_timeline_dirty
+                or getattr(self, '_partition_repaint', None)):
+            self.update()
+            return
+        self._refinement_repaint = "audio" if waveform_only else "pinned"
+        QWidget.update(self, self.rect() if waveform_only else self._pinned_media_band())
+
+    def _pinned_media_band(self):
+        top = round(self._track_viewport().bottom())
+        return QRect(0, top, self.width(), max(0, self._canvas_bottom() - top))
 
     def _throttle_refinement(self) -> bool:
         """Defer a repeated media refinement; True when it was deferred.
@@ -1927,7 +1956,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         return True
 
     def _thumbnail_refinement_ready(self, *_):
-        self._media_refinement_ready(throttle=True)
+        self._media_refinement_ready(throttle=True, scope="filmstrip")
 
     def set_caption_transform_active(self, active):
         self._caption_transform_active=bool(active)
@@ -1961,7 +1990,16 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return None
         return cache
 
-    def refresh_media_graph(self, *, unchanged_caption_token=None) -> None:
+    def _refresh_project_extent(self):
+        project=self.project
+        if project is not None and (project.video_tracks or project.audio_tracks):
+            video_end=max((clip.timeline_out_ms for track in project.video_tracks for clip in track.clips),default=0)
+            self._project_duration_ms=max(timeline_duration_ms(project),video_end)
+        else:
+            ends=self._cue_prefix_max_ends
+            self._project_duration_ms=ends[-1] if ends else 0
+
+    def refresh_media_graph(self, *, unchanged_caption_token=None, runtime=None, retained_partition=None) -> None:
         self._clear_razor_preview()
         if self.project and not any(
             track.id == self.selected_video_track_id for track in self.project.video_tracks
@@ -1969,14 +2007,30 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self.selected_video_track_id = self.project.video_tracks[0].id if self.project.video_tracks else ""
         from ..projects.studio_runtime_state import state_for
         canonical = bool(self.project and self.project.render_settings.get('_cue_domain') == 'timeline')
-        token = ((id(self.project.cues), state_for(self.project).language_source_revision)
-                 if self.project else None)
+        published=runtime
+        if self.project and runtime is None:
+            runtime=state_for(self.project)
+        token = (id(self.project.cues),runtime.language_source_revision) if self.project else None
         indexed = getattr(self, '_indexed_caption_token', None)
         media_only = (unchanged_caption_token is not None and indexed == unchanged_caption_token
                       and token is not None and token[0] == unchanged_caption_token[0])
-        if canonical and (token == indexed or media_only):
-            self._project_duration_ms=timeline_duration_ms(self.project)
+        if retained_partition and canonical and media_only:
+            # A retained razor only splits V1 and its linked A1. Track
+            # geometry, caption coordinates, zoom and project extent are identical.
             self._indexed_caption_token = token
+            if getattr(self, '_static_timeline_cache', None) and not self._static_timeline_dirty:
+                pending = getattr(self, '_partition_repaint', None)
+                self._partition_repaint = (min(pending[0], retained_partition[0]),
+                                           max(pending[1], retained_partition[1])) if pending else retained_partition
+                QWidget.update(self)
+            else:
+                self.update()
+            return
+        if canonical and (token == indexed or media_only):
+            self._refresh_project_extent()
+            self._indexed_caption_token = token
+        elif published is not None:
+            self._rebuild_cue_index(published=published)
         else:
             self._rebuild_cue_index()
         self._sync_track_minimum_height()
@@ -1987,9 +2041,10 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         previous = (self.waveform_state, self.waveform_message)
         self.waveform_state = state if state in {"EMPTY", "LOADING", "READY", "ERROR"} else "ERROR"
         self.waveform_message = str(message or "")
-        # The same state again (each progressive publication says READY; the
-        # loading text counts up) is a refinement, not a new state.
-        self._media_refinement_ready(throttle=previous[0] == self.waveform_state)
+        # set_cache already covers new waveform pixels when the label agrees.
+        if previous == (self.waveform_state, self.waveform_message):
+            return
+        self._media_refinement_ready(throttle=previous[0] == self.waveform_state, scope="waveform")
 
     @measured('playhead_target')
     def set_playhead(self, milliseconds: int) -> None:
@@ -2142,6 +2197,10 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         the static picture is drawn without it and the dynamic layer outlines
         it; any other selection change, or pausing, redraws normally.
         """
+        if (getattr(self, '_partition_repaint', None) and self.selected_gap is None
+                and self.selection_scope == scope and self.selected_id == str(scope.active_id)):
+            self._clock_selection = scope
+            return
         cached = getattr(self, '_static_timeline_cache', None)
         view = cached[3] if cached is not None and len(cached) > 3 else None
         drawn_without = (view is not None and view[4] and self._clock_selection_is_dynamic()
@@ -2192,6 +2251,12 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         if not enabled and self.active_subtitle_layer == "translation":
             self._cancel_inline_edit()
             self.set_subtitle_layer("original")
+        if self.bilingual == bool(enabled):
+            # Reapplying a mode after a media-only splice changes neither
+            # translation data nor geometry. Other callers may have new text.
+            if not getattr(self, '_partition_repaint', None):
+                self.update()
+            return
         self.bilingual = bool(enabled)
         self._sync_scrollbars()
         self.updateGeometry()
@@ -2773,6 +2838,11 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             from .media_clip_folder import clip_shape,thumbnail_cells,thumbnail_height
             view_left=self.TRACK_HEADER_WIDTH+1;view_right=self._content_right()-1
             view_width=max(1,view_right-view_left)
+            # A small card can request one full-width thumbnail. Include
+            # that cell and the existing prefetch area before culling clips.
+            cell_margin=max((rect.height() for rect in video_rects.values()),default=0)*16/9+4
+            fetch_start=self._x_to_time(view_left-view_width*.15-cell_margin)-1
+            fetch_end=self._x_to_time(view_right+view_width*.15+cell_margin)+1
             views=[]
             def collect(path,tin,tout,sin,sout,track_id,owner,join_left=False,join_right=False):
                 if not path or tout<=tin:return
@@ -2798,6 +2868,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 return (a.source_path or sequence.source_path)==(b.source_path or sequence.source_path) and a.source_out_ms==b.source_in_ms
             seg_by_out={s.timeline_out_ms:s for s in sequence.segments};seg_by_in={s.timeline_in_ms:s for s in sequence.segments}
             for segment in sequence.segments:
+                if segment.timeline_out_ms<fetch_start or segment.timeline_in_ms>fetch_end:
+                    continue
                 if (segment.source_path or sequence.source_path) in offline_sources:
                     continue
                 collect(segment.source_path or sequence.source_path,segment.timeline_in_ms,segment.timeline_out_ms,
@@ -2809,6 +2881,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 if item is primary:continue
                 clip_by_out={c.timeline_out_ms:c for c in item.clips};clip_by_in={c.timeline_in_ms:c for c in item.clips}
                 for clip in item.clips:
+                    if clip.timeline_out_ms<fetch_start or clip.timeline_in_ms>fetch_end:
+                        continue
                     asset=media.get(clip.asset_id)
                     if asset and not asset.offline:
                         collect(asset.canonical_source,clip.timeline_in_ms,clip.timeline_out_ms,clip.source_in_ms,clip.source_out_ms,item.id,clip.id,
@@ -2845,6 +2919,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             role_label=self._video_header_role(primary_id),
             paint_stats=getattr(self, '_paint_item_counts', None),
             offline_sources=offline_sources,
+            damage=getattr(self, '_partition_time_window', None),
         )
         assets = {asset.asset_id: asset for asset in self.project.media_pool} if self.project else {}
         for track in (item for item in tracks if item is not primary):
@@ -3095,7 +3170,19 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             end = min(float(clip_out), (index + 1) * tile_ms)
             if end <= start:
                 continue
-            key = (cache, index, round(start, 3), round(end, 3), ms_per_px)
+            pixels = max(1, round((end - start) / ms_per_px))
+            source = cache.tile_source(start,end,pixels) if isinstance(cache,WaveformCache) else cache
+            publication = getattr(cache, "publication", None)
+            windows = getattr(self, "_display_wave_windows", None)
+            if publication is not None and windows is not None:
+                requests = windows.setdefault(publication, {})
+                if requests is not None:
+                    requests[(start,end,pixels)] = source
+                    if len(requests) > 1024:
+                        # A complex viewport may ask for many disjoint pieces.
+                        # Fall back to ordinary invalidation until the next full paint.
+                        windows[publication] = None
+            key = (source, index, round(start, 3), round(end, 3), ms_per_px)
             shown_key = (identity, index, round(start, 3), round(end, 3), ms_per_px)
             cached = tiles.get(key)
             partials = getattr(self, '_waveform_partial_tiles', {})
@@ -3158,8 +3245,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             if partials is None:self._waveform_partial_tiles = partials = {}
             partials[key] = (cache,path,stats,perf_counter()+.12)
             while len(partials)>96:partials.pop(next(iter(partials)))
-            QTimer.singleShot(140,self._thumbnail_refinement_ready)
-        self._media_refinement_ready(throttle=True)
+            QTimer.singleShot(140, self, lambda:self._media_refinement_ready(throttle=True, scope="waveform"))
+        self._media_refinement_ready(throttle=True, scope="waveform")
 
     def _build_waveform_envelope(self, cache, source_in, source_out, pixels, width, height, *, amplitude=None):
         """Envelope polygon at x=0..width, y around 0 (same drawing as before).
@@ -3383,17 +3470,32 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                         and before.stream_index == after.stream_index
                         and int(before.source_out_ms) == int(after.source_in_ms))
 
+            colors_for_asset = {}
             def clip_colors(item):
-                item_asset = assets.get(item.asset_id)
-                return media_colors(palette, item_asset.canonical_source if item_asset else item.asset_id,
-                                    offline=item_asset is None or bool(item_asset.offline))
+                if item.asset_id not in colors_for_asset:
+                    item_asset = assets.get(item.asset_id)
+                    colors_for_asset[item.asset_id] = media_colors(
+                        palette, item_asset.canonical_source if item_asset else item.asset_id,
+                        offline=item_asset is None or bool(item_asset.offline))
+                return colors_for_asset[item.asset_id]
 
+            source_cuts = []
+            content_right = self._content_right()
+            first_cut = self._x_to_time(self.TRACK_HEADER_WIDTH - 20) - 1
+            last_cut = self._x_to_time(content_right + 20) + 1
+            damage = getattr(self, '_partition_time_window', None)
+            if damage is not None:
+                first_cut, last_cut = max(first_cut,damage[0]), min(last_cut,damage[1])
             for clip in track.clips:
+                if not first_cut <= clip.timeline_in_ms <= last_cut:
+                    continue
                 previous = by_out.get(int(clip.timeline_in_ms))
                 x = self._time_to_x(clip.timeline_in_ms)
-                if previous in (None, clip) or x < self.TRACK_HEADER_WIDTH - 20 or x > self._content_right() + 20:
+                if previous is None or previous is clip or x < self.TRACK_HEADER_WIDTH - 20 or x > content_right + 20:
                     continue
                 if not split(previous, clip):
+                    if self.TRACK_HEADER_WIDTH <= x <= content_right:
+                        source_cuts.append((x,previous,clip))
                     continue
                 before, after = audio_bridge_colors(palette, clip_colors(previous), clip_colors(clip))
                 paint_cut_bridge(painter, x, rect.top() + 4, rect.height() - 8, before, after,
@@ -3401,6 +3503,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             for clip in track.clips:
                 overlap_in = max(visible_start, int(clip.timeline_in_ms))
                 overlap_out = min(visible_end, int(clip.timeline_out_ms))
+                if damage is not None and (overlap_out < damage[0] or overlap_in > damage[1]):
+                    continue
                 if overlap_out <= overlap_in:
                     continue
                 asset = assets.get(clip.asset_id)
@@ -3489,15 +3593,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                     stats.setdefault('waveforms', []).append(dict(self._last_waveform_envelope_stats))
                 painter.setRenderHint(QPainter.RenderHint.Antialiasing, antialias)
                 painter.restore()
-            source_cuts = []
-            for clip in track.clips:
-                previous = by_out.get(int(clip.timeline_in_ms))
-                x = self._time_to_x(clip.timeline_in_ms)
-                if previous in (None, clip) or split(previous, clip):
-                    continue
-                if self.TRACK_HEADER_WIDTH <= x <= self._content_right():
-                    paint_cut_seam(painter, palette, x, rect.top() + 4, rect.height() - 8)
-                    source_cuts.append((x, previous, clip))
+            for x, previous, clip in source_cuts:
+                paint_cut_seam(painter, palette, x, rect.top() + 4, rect.height() - 8)
             painter.restore()
             above = self._video_track_rects().get(video_id) if video_id else None
             if above is not None and abs(above.bottom() - rect.top()) < 1.5:
@@ -3534,6 +3631,8 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         # Keep the backing raster allocated. At 175% DPI discarding it on
         # each followed cue repeatedly destroys/reallocates a multi-MB pixmap.
         self._static_timeline_dirty = True
+        self._partition_repaint = False
+        self._refinement_repaint = None
         super().update(*args)
 
     def closeEvent(self,event):
@@ -3590,8 +3689,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         shift = round(moved * (right - self.TRACK_HEADER_WIDTH) / max(1, duration) * dpr)
         return shift if shift <= extra * dpr else None
 
-    def _render_static(self, backing, palette, extra, without):
+    def _render_static(self, backing, palette, extra, without, *, media_partition=False):
         """Draw the static picture (``extra`` px of follow overscan)."""
+        self._display_wave_windows = {}
         selection = (self.selected_id, self.selected_ids, self.selection_scope)
         duration = self.visible_duration_ms
         if without:
@@ -3603,9 +3703,11 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 backing.fillRect(QRectF(0, 0, self.width() + extra, self.height()), QColor(palette.background))
                 self._render_extra_px = extra
                 self.visible_duration_ms = round(duration * (content + extra) / content)
-                self._paint_timeline_contents(backing, QPaintEvent(QRect(0, 0, self.width() + extra, self.height())), palette)
+                self._paint_timeline_contents(backing, QPaintEvent(QRect(0, 0, self.width() + extra, self.height())),
+                                              palette, media_partition=media_partition)
             else:
-                self._paint_timeline_contents(backing, QPaintEvent(self.rect()), palette)
+                self._paint_timeline_contents(backing, QPaintEvent(self.rect()), palette,
+                                              media_partition=media_partition)
         finally:
             self._render_extra_px = 0
             self.visible_duration_ms = duration
@@ -3667,6 +3769,42 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
         shift = None
         if cached is not None and cached[0] == key and not getattr(self, '_static_timeline_dirty', False):
             shift = self._static_shift(cached[3] if len(cached) > 3 else None, dpr)
+        refinement = getattr(self, '_refinement_repaint', None)
+        if refinement:
+            # A broader result may have arrived while the waveform repaint
+            # was queued. Include it before clearing the refinement timer.
+            scopes = getattr(self, '_pending_refinement_scopes', set())
+            waveform_only = refinement == "audio" and not (scopes - {"waveform"})
+            began = perf_counter()
+            if shift is not None and not getattr(self, '_partition_repaint', None):
+                if waveform_only:
+                    patched = self._patch_waveform_rows(cached, palette, dpr)
+                    statistic = 'waveform_row_repaint'
+                else:
+                    patched = self._patch_media_picture(cached[1], palette, cached[3], dpr)
+                    statistic = 'media_patch'
+                if patched:
+                    counts = {**cached[2], **self._paint_item_counts}
+                    self._static_timeline_cache = (key, cached[1], counts, cached[3])
+                    self._finish_static_refresh(began)
+                    self._last_paint_stats = {**counts, 'static_cache_hit': False,
+                                              'static_shift_px': shift, statistic: True}
+                    return cached[1], shift
+            shift = None
+        if getattr(self, '_partition_repaint', False):
+            span = self._partition_repaint
+            self._partition_repaint = False
+            began = perf_counter()
+            if (shift == 0 and cached[3][0] == self.visible_start_ms and not cached[3][3] and not cached[3][4]
+                    and not self._following() and getattr(self,'_partition_cached_selection',None) == self._media_selection_key()
+                    and self._patch_media_rows(cached[1], palette, dpr, span, cached[2].get('video_dense_lod'))):
+                counts = {**cached[2], **self._paint_item_counts}
+                self._static_timeline_cache = (key, cached[1], counts, cached[3])
+                self._static_rendered_at = perf_counter()
+                self._static_render_seconds = self._static_rendered_at-began
+                self._last_paint_stats = {**counts, 'static_cache_hit':False, 'retained_media_repaint':True}
+                return cached[1], 0
+            shift = None
         if shift is None:
             following = self._following()
             content = self._content_right() - self.TRACK_HEADER_WIDTH
@@ -3686,15 +3824,56 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             self._render_static(backing, palette, extra, without)
             backing.end()
             self._static_timeline_cache = (key, image, dict(self._paint_item_counts), view)
+            self._partition_cached_selection = self._media_selection_key()
             self._static_timeline_dirty = False
-            self._static_rendered_at = perf_counter()
-            self._static_render_seconds = self._static_rendered_at - render_started
+            self._finish_static_refresh(render_started)
             self._last_paint_stats = {**self._paint_item_counts, 'static_cache_hit': False}
             shift = 0
         else:
             image = cached[1]
             self._last_paint_stats = {**cached[2], 'static_cache_hit': True, 'static_shift_px': shift}
         return image, shift
+
+    def _patch_media_picture(self, image, palette, view, dpr):
+        band = self._pinned_media_band()
+        top = round(band.top() * dpr)
+        end = min(image.height(), round((band.top() + band.height()) * dpr))
+        if end <= top:
+            return False
+        patch = QPixmap(image.width(), end - top)
+        if patch.isNull():
+            return False
+        patch.setDevicePixelRatio(dpr)
+        patch.fill(Qt.GlobalColor.transparent)
+        offset = top / dpr
+        backing = QPainter(patch)
+        backing.setFont(self.font())
+        backing.translate(0, -offset)
+        visible_start = self.visible_start_ms
+        # Paint in the cache's coordinates. During playback its overscan
+        # still covers the current view, which is displayed with `shift`.
+        try:
+            self.visible_start_ms = view[0]
+            self._render_static(backing, palette, view[3], view[4], media_partition="pinned")
+        finally:
+            self.visible_start_ms = visible_start
+            backing.end()
+        backing = QPainter(image)
+        backing.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        backing.drawPixmap(QPointF(0, offset), patch)
+        backing.end()
+        return True
+
+    def _finish_static_refresh(self, started):
+        # The picture includes every media refinement delivered before the
+        # paint. A later result can schedule another one.
+        self._refinement_repaint = None
+        self.__dict__.get('_pending_refinement_scopes', set()).clear()
+        refinement_timer = getattr(self, '_refinement_throttle_timer', None)
+        if refinement_timer is not None and refinement_timer.isActive():
+            refinement_timer.stop()
+        self._static_rendered_at = perf_counter()
+        self._static_render_seconds = self._static_rendered_at - started
 
     def _paint_timeline_present(self, event, image, shift, palette, dpr):
         painter = QPainter(self)
@@ -3931,7 +4110,87 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             return True
         return False
 
-    def _paint_timeline_contents(self, painter, event, palette, *, timing_only=False):
+    def _media_selection_key(self):
+        return (self.selected_video_track_id, self.selected_video_clip_id,
+                self.selected_segment_id, frozenset(self.selected_segment_ids))
+
+    def _patch_waveform_rows(self, cached, palette, dpr):
+        image, view = cached[1], cached[3]
+        region = QRegion()
+        width = math.ceil(image.width()/dpr)
+        for rect in self._audio_track_rects().values():
+            row = rect.toAlignedRect()
+            if row.top() < self.RULER_HEIGHT:
+                return False
+            region |= QRegion(QRect(0,row.top(),width,row.height()))
+        if region.isEmpty():
+            return False
+        scratch = QPixmap(image.size())
+        scratch.setDevicePixelRatio(dpr)
+        scratch.fill(Qt.transparent)
+        painter = QPainter(scratch)
+        current = self.visible_start_ms
+        try:
+            self.visible_start_ms = view[0]
+            painter.setFont(self.font())
+            self._render_static(painter, palette, view[3], view[4], media_partition="audio")
+        finally:
+            self.visible_start_ms = current
+            painter.end()
+        painter = QPainter(image)
+        try:
+            painter.setClipRegion(region)
+            painter.drawPixmap(0,0,scratch)
+        finally:
+            painter.end()
+        return True
+
+    def _patch_media_rows(self, image, palette, dpr, span, prior_lod):
+        # Several existing lane painters replace their clip. Render to a
+        # private device, then blit only the video and audio rows into the
+        # previous correct static picture.
+        region = QRegion()
+        for rect in (*self._video_track_rects().values(), *self._audio_track_rects().values()):
+            region |= QRegion(rect.toAlignedRect().intersected(self.rect()))
+        if region.isEmpty():
+            return False
+        # Repaint the whole original clip, its outer joins and the track
+        # header. Time mapping and the neighbours' full shapes stay exact.
+        left = math.floor(self._time_to_x(span[0])) - 32
+        right = math.ceil(self._time_to_x(span[1])) + 32
+        if (right < self.TRACK_HEADER_WIDTH or left > self._content_right()
+                or right - left > (self._content_right() - self.TRACK_HEADER_WIDTH) * .6):
+            return False
+        left, right = max(0,left), min(self.width(),right)
+        columns = QRegion(QRect(0,0,self.TRACK_HEADER_WIDTH,self.height()))
+        columns |= QRegion(QRect(left,0,max(1,right-left+1),self.height()))
+        region &= columns
+        # A narrow clip can still have a rounded cap or join wider than its
+        # true interval. Include neighbours beyond the copied columns.
+        scratch = QPixmap(image.size())
+        scratch.setDevicePixelRatio(dpr)
+        scratch.fill(Qt.transparent)
+        painter = QPainter(scratch)
+        try:
+            self._partition_time_window = (self._x_to_time(left-32)-1, self._x_to_time(right+32)+1)
+            painter.setFont(self.font())
+            # Keep the sample windows of untouched rows as well. Their
+            # progressive updates still have to invalidate the backing.
+            self._paint_timeline_contents(painter, QPaintEvent(self.rect()), palette, media_partition=True)
+        finally:
+            painter.end()
+            self._partition_time_window = None
+        if prior_lod != self._paint_item_counts.get('video_dense_lod'):
+            return False
+        painter = QPainter(image)
+        try:
+            painter.setClipRegion(region)
+            painter.drawPixmap(0, 0, scratch)
+        finally:
+            painter.end()
+        return True
+
+    def _paint_timeline_contents(self, painter, event, palette, *, timing_only=False, media_partition=False):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
         painter.fillRect(self.rect(), QColor(palette.background))
         painter.fillRect(
@@ -3963,7 +4222,7 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
             if sequence_runtime is not None else None
         )
         video_rect = self._video_tracks_rect()
-        if sequence is not None and not timing_only:
+        if sequence is not None and not timing_only and media_partition != "audio":
             self._paint_video_lanes(
                 painter,
                 palette,
@@ -4116,8 +4375,19 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
                 painter.drawLine(0, round(rect.bottom()), self._content_right(), round(rect.bottom()))
         painter.drawLine(self.TRACK_HEADER_WIDTH, 0, self.TRACK_HEADER_WIDTH, self._canvas_bottom())
 
+        if media_partition == "pinned":
+            self._paint_track_overlays(painter, palette, timing_only=False)
+            return
+
         painter.save()
         painter.setClipRect(track_viewport,Qt.ClipOperation.IntersectClip)
+        if media_partition:
+            painter.restore()
+            self._paint_linked_audio_tracks(painter, palette)
+            self._paint_media_boundaries(painter, palette)
+            self._paint_selection_feedback(painter,palette)
+            self._paint_transitions(painter,palette)
+            return
         paint_rects = list(event.region())
         content_rects = [
             rect for rect in paint_rects
@@ -4488,6 +4758,9 @@ class WaveformTimeline(TimelineFeedbackMixin, QWidget):
 
         painter.restore()
 
+        self._paint_track_overlays(painter, palette, timing_only=timing_only)
+
+    def _paint_track_overlays(self, painter, palette, *, timing_only):
         if not timing_only:
             self._paint_linked_audio_tracks(painter, palette)
             self._paint_media_boundaries(painter, palette)

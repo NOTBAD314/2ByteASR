@@ -48,6 +48,86 @@ _DIRECTIONAL_OPENERS = frozenset({'出来', '起来', '进去', '出去', '上�
                                   '回来', '回去', '过来', '过去'})
 
 
+_QUESTION_TAIL = re.compile(r"^(?:对不对|是不是|行不行|好不好|对吧|是吧)")
+_TRAILING_QUESTION = re.compile(r"(?:对不对|行不行|好不好|对吧|是吧)$")
+_COUNT_TOPIC = re.compile(r"([零〇一二两三四五六七八九十百千万\d]+(?:抽|发|次|轮|局|把|场|回))$")
+_NEW_PREDICATE = re.compile(r"^(?:还(?:有|要|得|差|剩|能|可以)|不过|但是|只要|接着|结果|我[们还又要]|你[们还又要])")
+_CONDITIONAL_RESTART = re.compile(r"^(?:只要|只有|除非|要是|如果|即使|哪怕)")
+
+
+def commercial_phrase_split(quality, edge):
+    """Evidence for productive spoken phrases that can be absent from a dictionary."""
+    content = quality.index.content
+    left, right = content[max(0, edge-10):edge], content[edge:edge+12]
+    if left and re.match(r"感(?:十足|拉满|爆棚|很|挺|太|更|强|弱|不足)", right):
+        return "productive_nominal_suffix_split"
+    if left.endswith("感") and right.startswith(("十足", "拉满", "爆棚", "不足")):
+        return "nominal_description_predicate_split"
+    if left.endswith(("不", "未")) and right.startswith(("可能", "应该", "一定", "敢", "能", "会", "想", "必")):
+        return "negation_without_predicate"
+    pos = _token_maps(quality)[1].get(edge, {}).get("pos", "")
+    if (left.endswith(("的这个", "的那个", "的这些", "的那些"))
+            and pos.startswith(("n", "vn"))):
+        return "demonstrative_without_head"
+    if left.endswith("的") and re.match(r"一[个项件种段层类份部]", right):
+        return "attributive_without_head"
+    if re.search(r"(?:很多|太多|更多|不少|许多|好些|若干)$", left):
+        if pos.startswith(("n", "vn", "an")) or re.match(r".{1,4}的[^的]", right):
+            return "quantity_modifier_without_head"
+    return None
+
+
+def _commercial_window_issues(quality, edges):
+    content = quality.index.content
+    for left, edge, right in zip(edges, edges[1:], edges[2:]):
+        if edge in quality.required:
+            continue
+        before, after = content[left:edge], content[edge:right]
+        tag = _QUESTION_TAIL.match(after)
+        if tag and len(after) > tag.end() and not after[tag.end():].startswith(("呀", "啊", "呢", "吗")):
+            # The tag completes the prior utterance and an independent source
+            # phrase begins just after it.
+            tag_end = edge + tag.end()
+            if len(before) >= 4 and tag_end in quality.source_edges:
+                yield dict(kind="incomplete_expression", start=edge, end=edge,
+                           reason="question_tail_attached_to_next_topic", preferred_cut=tag_end)
+        amount = _COUNT_TOPIC.search(before)
+        if amount and re.match(r"(?:不可能|不会|肯定|应该|才会|就能)", after):
+            topic_start = left+amount.start()
+            if topic_start in quality.source_edges and topic_start > left:
+                yield dict(kind="incomplete_expression", start=edge, end=edge,
+                           reason="count_topic_attached_to_previous_line", preferred_cut=topic_start)
+    from bisect import bisect_right
+    for pos in sorted(quality.source_edges):
+        if not 0 < pos < quality.total:
+            continue
+        index = bisect_right(edges, pos)
+        left, right = edges[index-1], edges[index]
+        if not left+2 < pos < right:
+            continue
+        ending, opening = content[left:pos], content[pos:pos+8]
+        tag = _TRAILING_QUESTION.search(ending)
+        if tag and tag.start() >= 3:
+            yield dict(kind="incomplete_expression", start=left, end=right,
+                       reason="question_tail_then_new_topic", preferred_cut=pos)
+        elif ending.endswith(("了", "啊", "呀", "吧", "呢")) and _CONDITIONAL_RESTART.match(opening):
+            yield dict(kind="incomplete_expression", start=left, end=right,
+                       reason="conditional_clause_attached_to_previous_line", preferred_cut=pos)
+    for pos, evidence in getattr(quality, "measured_edges", {}).items():
+        index = bisect_right(edges, pos)
+        left, right = edges[index-1], edges[index]
+        if not left+2 < pos < right-2 or evidence["gap_ms"] < 500:
+            continue
+        if (evidence["speaker_change"] or evidence["speaker_conflict"]
+                or pos in quality.forbidden or commercial_phrase_split(quality, pos)):
+            continue
+        fresh_predicate = _NEW_PREDICATE.match(content[pos:right])
+        vad_support = evidence.get("vad_silence", 0.) >= .5
+        if fresh_predicate and (vad_support or pos in quality.source_edges):
+            yield dict(kind="incomplete_expression", start=left, end=right,
+                       reason="missed_measured_clause_pause", preferred_cut=pos)
+
+
 def _token_maps(quality):
     cached = getattr(quality, '_dangling_token_maps', None)
     if cached is None:
@@ -79,6 +159,8 @@ def dangling_edges(quality, boundaries):
         if left is None or right is None:
             continue
         lw, lp, rw, rp = left['text'], left['pos'], right['text'], right['pos']
+        left_is_noun = lp == "vn" and quality.index.content[max(0, left["start"]-2):left["start"]] in {
+            "这个", "那个", "这些", "那些", "一个", "一名"}
         reason = None
         if (lw in ('的', '地') and lp.startswith('u')
                 and (rp.startswith('n') or rp in ('vn', 'an', 'a', 'b'))):
@@ -99,7 +181,8 @@ def dangling_edges(quality, boundaries):
         # and the AI copied it at 或者是使用｜幸运大转盘, 不管是开｜buff,
         # 阿布现在是｜80 级, 我们一定是｜比他快, 他带了一个｜什么防防御技能,
         # 他打死｜之后, 食尘短绒｜出来.
-        elif (lp.startswith('v') and rp.startswith(('n', 'm', 'eng')) and lw not in _CLAUSE_FINAL_VERBS
+        elif (lp.startswith('v') and not left_is_noun and rp.startswith(('n', 'm', 'eng'))
+              and lw not in _CLAUSE_FINAL_VERBS
               and not lw.endswith(('了', '过', '着'))):
             reason = 'verb_object_split'
         elif lw == '是' and lp.startswith('v') and not rp.startswith(('y', 'c', 'e', 'o', 'w', 'x')):
@@ -164,7 +247,8 @@ def phrase_split(quality, edge):
             return 'modal_at_line_end'               # 红包中了会｜有人
     if lw in _PLURAL_SUBJECTS and rp.startswith(('v', 'd')):
         return 'subject_at_line_end'                 # 这里是梦大家｜讨论的时候
-    if (lw in ('了', '过') or lp.startswith('m')) and rw[:1] in _MEASURE_TAILS and len(rw) > 1:
+    if ((lw in ('了', '过') or lp.startswith('m')) and rw[:1] in _MEASURE_TAILS
+            and len(rw) > 1 and not rp.startswith('c')):
         return 'measure_opener'                      # 过了｜段时间
     return None
 
@@ -323,6 +407,9 @@ def blocked_evidence_edges(quality):
         if (quality.pauses.get(edge, 0) < .55
                 and not before.endswith(('。', '！', '？', '.', '!', '?', '；', ';'))):
             blocked.add(edge)
+    if getattr(quality, "commercial_rules", False):
+        blocked.update(edge for edge in range(1, quality.total)
+                       if edge not in quality.required and commercial_phrase_split(quality, edge))
     quality._blocked_evidence_edges = frozenset(blocked)
     return quality._blocked_evidence_edges
 
@@ -367,6 +454,11 @@ def inspect(quality, boundaries, *, advisory=False):
         left_raw = quality.index.text[:raw_edge].rstrip()
         if left_raw.endswith(('。', '！', '？', '.', '!', '?', '；', ';')):
             continue
+        if getattr(quality, "commercial_rules", False):
+            damage = commercial_phrase_split(quality, edge)
+            if damage:
+                issues.append(dict(kind="semantic_boundary", start=edge, end=edge, reason=damage))
+                continue
         if (rtext.startswith('的') and not rtext.startswith(('的确', '的士', '的卢'))
                 or rtext.startswith('了') and not rtext.startswith(('了解', '了结', '了然', '了得', '了不起', '了断'))):
             issues.append(dict(kind='incomplete_expression', start=edge, end=edge,
@@ -402,6 +494,8 @@ def inspect(quality, boundaries, *, advisory=False):
         if dependent:
             issues.append(dict(kind='incomplete_expression', start=edge, end=edge,
                                reason='dependent_adjacent_text'))
+    if getattr(quality, "commercial_rules", False):
+        issues.extend(_commercial_window_issues(quality, edges))
     for left, right in _fragmented_stretches(quality, boundaries):
         if any(left <= issue['start'] < right and issue['kind'] in {'semantic_boundary', 'incomplete_expression'}
                for issue in issues):
@@ -441,7 +535,9 @@ def break_candidates(quality):
     blocked = set(getattr(quality, 'known_word_interiors', ())) | set(getattr(quality, 'explicit_word_interiors', ()))
     for edge in range(1, total):
         right = content[edge:]
-        if (right.startswith('的') and not right.startswith(_DE_WORDS)
+        if getattr(quality, "commercial_rules", False) and commercial_phrase_split(quality, edge):
+            blocked.add(edge)
+        elif (right.startswith('的') and not right.startswith(_DE_WORDS)
                 or right.startswith('了') and not right.startswith(_LE_WORDS)):
             left_raw = quality.index.text[:quality.index.raw_edges[edge]].rstrip()
             if not left_raw.endswith(('。', '！', '？', '.', '!', '?', '；', ';')):
@@ -514,7 +610,17 @@ def answer_score(quality, boundaries, left=0, right=None):
     hard = [x for x in issues if x['kind'] in HARD_KINDS]
     blocking = blocking_issues(hard)
     overflow = sum(x.get('length', 0) - quality.max_chars for x in blocking if x['kind'] == 'length')
-    return (len(blocking), overflow, len(hard), len(issues))
+    score = (len(blocking), overflow, len(hard), len(issues))
+    if not getattr(quality, "commercial_rules", False):
+        return score
+    starts, ends = quality.acoustic_starts, quality.acoustic_ends
+    reading_excess = 0.
+    for a, b in zip([0, *boundaries], boundaries):
+        if a < right and b > left and a in starts and b in ends:
+            duration = ends[b][0]-starts[a][0]
+            if duration > 0:
+                reading_excess += max(0., length_cost(quality, a, b) - 14.*duration)
+    return (*score, round(reading_excess, 3))
 
 
 EDGE_DAMAGE_KINDS = frozenset({'semantic_boundary', 'incomplete_expression'})

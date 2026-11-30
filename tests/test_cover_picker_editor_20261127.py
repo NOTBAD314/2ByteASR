@@ -46,7 +46,7 @@ def wait(app, editor):
         time.sleep(.005)
 
 
-def test_titles_typed_in_the_picker_open_in_the_editor(app, tmp_path):
+def test_titles_typed_in_the_picker_open_in_the_editor(app, tmp_path, monkeypatch):
     library = LocalCoverLibrary(tmp_path / 'library')
     document, title, subtitle, tag = template_document()
     entry = library.save_native('测试模板', document, png())
@@ -62,12 +62,20 @@ def test_titles_typed_in_the_picker_open_in_the_editor(app, tmp_path):
     assert picker.selected['id'] == entry['id']
     assert picker.selected_texts == {title.id: '新的主标题'}
 
+    master = library.asset(entry, 'cover').read_bytes()
+
+    def unexpected_reload(*_args):
+        raise AssertionError('the picker already loaded this template')
+
+    monkeypatch.setattr(library, 'load_copy', unexpected_reload)
     editor = CoverEditor(CoverDocument(width=640, height=360))
     editor.library = library
-    editor.apply_template(entry, texts=picker.selected_texts)
+    editor.apply_template(entry, texts=picker.selected_texts, loaded_document=picker.selected_document)
     wait(app, editor)
     texts = {layer.id: layer.text for layer in editor.session.document.layers if layer.kind == 'text'}
     assert texts[title.id] == '新的主标题' and texts[subtitle.id] == '原来的副标题' and texts[tag.id] == '固定标记'
+    assert picker.selected_document.layer(title.id).text == '原来的主标题'
+    assert library.asset(entry, 'cover').read_bytes() == master
     editor.session.saved_signature = editor.session.document.signature()
     editor.close()
 

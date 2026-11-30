@@ -2,6 +2,7 @@
 
 from pathlib import Path
 import os
+import hashlib
 import shutil
 import json
 import sys
@@ -259,6 +260,12 @@ if _pin_root:
     def pinned_entry(entry):
         previous = _pin_root / entry[0]
         if not previous.is_file():
+            # The timing journal now uses the pre-existing Windows orjson
+            # 3.11.9 wheel. Check the exact native bytes before COLLECT.
+            if (entry[0].replace('\\','/') == 'orjson/orjson.cp310-win_amd64.pyd'
+                    and hashlib.sha256(Path(entry[1]).read_bytes()).hexdigest()
+                    == 'd73df7bc311f6dfbf613446830dd76ed2cf2da79269296b7ed9a4cabc404e2af'):
+                return entry
             raise RuntimeError('Baseline package lacks build dependency: '+entry[0])
         return (entry[0], str(previous), *entry[2:])
     a.binaries = [pinned_entry(entry) for entry in a.binaries]

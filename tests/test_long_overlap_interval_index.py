@@ -24,6 +24,15 @@ def captions():
     return cues
 
 
+def test_ordered_ends_keep_half_open_boundaries_and_ties():
+    ends=(8,8,11,11,15)
+    index=IntervalEndIndex(ends)
+    assert index.ordered_ends==ends and not index.tree
+    for stop in range(len(ends)+1):
+        for point in range(17):
+            assert index.before_with_end_after(stop,point)==tuple(i for i in range(stop) if ends[i]>point)
+
+
 def test_range_max_index_matches_brute_force_for_overlaps_and_boundaries():
     rng = random.Random(8473)
     starts = sorted(rng.randrange(0, 3000) for _ in range(2000))

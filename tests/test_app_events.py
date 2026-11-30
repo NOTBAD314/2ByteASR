@@ -3,7 +3,7 @@ import os
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 
-from PySide6.QtCore import QCoreApplication, QEvent, QObject
+from PySide6.QtCore import QCoreApplication, QEvent, QObject, SIGNAL
 from PySide6.QtWidgets import QApplication, QWidget
 
 APP = QApplication.instance() or QApplication([])
@@ -67,6 +67,21 @@ def test_destroyed_owner_stops_listening():
     QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
     send(QWidget(), QEvent.Type.Show)
     assert not log
+
+
+def test_repeated_listen_does_not_accumulate_destroyed_connections():
+    owner = Recorder('reused', [])
+    event_types = (QEvent.Type.Show,)
+    destroyed = SIGNAL('destroyed(QObject*)')
+    app_events.listen(owner, event_types)
+    app_events.unlisten(owner)
+    baseline = owner.receivers(destroyed)
+
+    for _ in range(30):
+        app_events.listen(owner, event_types)
+        app_events.unlisten(owner)
+
+    assert owner.receivers(destroyed) == baseline
 
 
 def test_a_listener_may_unregister_while_an_event_is_dispatched():

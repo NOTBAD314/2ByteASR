@@ -56,6 +56,51 @@ def test_home_is_laid_out_for_its_final_size_before_the_launch_picture_is_taken(
         app.processEvents()
 
 
+def test_hidden_home_header_is_measured_once_on_return_from_studio(monkeypatch):
+    import subtitle_core as legacy
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QWidget
+    from twobyteasr.app.ui import MainWindow
+    from twobyteasr.design.ui_motion import atomic_layout
+
+    app = _app()
+    window = MainWindow([], legacy, object(), None)
+    studio = QWidget()
+    studio.recent_project_records = lambda: []
+    try:
+        window.show()
+        app.processEvents()
+        window.resize(960, 760)
+        assert not window.support_button.text()
+        window._studio_page_instance = studio
+        window.pages.addWidget(studio)
+        window.pages.setCurrentWidget(studio)
+        assert window.app_header.isHidden()
+
+        measure = window._refresh_header_density
+        widths = []
+
+        def measure_at_current_width():
+            widths.append(window.width())
+            measure()
+
+        monkeypatch.setattr(window, '_refresh_header_density', measure_at_current_width)
+        window.resize(1400, 880)
+        window.resize(1680, 1000)
+        assert widths == []
+        with atomic_layout(window):
+            window.pages.setCurrentWidget(window.settings_scroll)
+        assert widths == [1680]
+        assert window.support_button.text()
+        assert not _clipped(window)
+    finally:
+        window.__dict__.pop('_studio_page_instance', None)
+        window.close()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete.value)
+        app.processEvents()
+
+
 def _expected_cover(card) -> int:
     """What the queued pass would give the cover for the card's size now (run on a twin card state)."""
     hero = card._recent_layout_parts[1]

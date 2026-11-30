@@ -112,3 +112,16 @@ def test_final_report_failure_retains_final_payload(tmp_path):
     try:
         assert journal.load_artifact('delivery:1',{'input':'a','rules':1})['cues'][0]['text']=='result'
     finally:journal.close()
+def test_empty_failed_queue_keeps_original_preflight_reason(tmp_path):
+    from twobyteasr.recognition.service import RunOptions
+    from twobyteasr.recognition.task_journal import TaskJournal
+
+    error = "计算素材身份时文件已改变"
+    journal = TaskJournal("preflight-failed", root=tmp_path).create([], RunOptions())
+    journal.event("queue_preparation", dict(phase="source_preflight", label="素材预检"))
+    journal.event("queue_failed", dict(error=error, failure_stage="source_preflight", exception_type="RecognitionSourceChanged"))
+    journal.finish()
+    assert journal.record["status"] == "failed"
+    assert journal.record["task"]["current_stage"] == "素材预检"
+    assert journal.record["task"]["last_error"] == error
+    assert journal.record["task"]["failure"]["exception_type"] == "RecognitionSourceChanged"

@@ -77,9 +77,40 @@ def recover_grouping_windows(project, report=None):
 def import_grouping_history(project):
     """Keep the verified source windows with the project after the report moves."""
     state = project.studio_state.get('ai_sentence_refine', {})
-    if state.get('historical_windows') or not project.generation_metadata.get('job_id'):
+    metadata = project.generation_metadata
+    job_id = metadata.get('job_id')
+    if not job_id:
         return
-    windows = recover_grouping_windows(project)
+    windows = list(state.get('historical_windows') or recover_grouping_windows(project))
+    known = {row['range_id'] for row in windows}
+    fingerprint = metadata.get('media_identity', {}).get('fingerprint')
+    spans = metadata.get('segmentation_source_spans', {}).get('cues', {})
+    from ..providers.asr_provider_snapshot import strip_boundary_space
+    for index, pending in enumerate(metadata.get('grouping_pending') or (), 1):
+        if not isinstance(pending, dict):
+            continue
+        batch = pending.get('batch_id')
+        sources = set(pending.get('source_segment_ids') or ())
+        key = f"recognition:{job_id}:{batch}:{index}"
+        if key in known or not sources or not fingerprint:
+            continue
+        matched = []
+        for cue in project.cues:
+            info = spans.get(cue.id, {})
+            parts = info.get('parts', ())
+            if not parts or not {part.get('source_id') for part in parts} <= sources:
+                continue
+            if info.get('origin') in {'ai_accepted', 'ai_targeted_correction'}:
+                continue
+            raw = ''.join(part.get('raw_text', '') for part in parts)
+            if strip_boundary_space(raw) == strip_boundary_space(cue.text):
+                matched.append(cue)
+        windows.append(dict(project_id=project.project_id, media_fingerprint=fingerprint, job_id=job_id,
+            range_id=key, batch_id=batch, source_ids=sorted(sources), source_span=pending.get('content_span'),
+            start_ms=min((cue.start_ms for cue in matched), default=None),
+            end_ms=max((cue.end_ms for cue in matched), default=None), input_text=''.join(cue.text for cue in matched),
+            category=pending.get('reason'), status='matched' if matched else 'unmapped',
+            cue_ids=[cue.id for cue in matched]))
     if windows:
         project.studio_state.setdefault('ai_sentence_refine', {})['historical_windows'] = windows
 

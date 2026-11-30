@@ -53,6 +53,7 @@ SHORT_LINE = 5
 # evidence (eight characters in a 25-second ASR window); its duration is not
 # a reason to cut. Japanese speech runs about 6-9 kana per second.
 MIN_TIMED_DENSITY = 2.5
+MIN_SPLIT_SECONDS = .080
 
 
 def timing_is_evidence(units, seconds) -> bool:
@@ -127,9 +128,15 @@ def build_candidates(source_text: str, mandatory=(), *, segment_offsets=(), hard
     total = len(content)
     if total <= 0 or display_length(source_text) != total:
         return None
+    from .grouping_quality import SourceIndex
+    from .segmentation_profiles import graphemes
+    raw_boundaries = {end for _, end, _ in graphemes(source_text)}
+    index = SourceIndex.build(source_text)
     ends, source, strong, word_edges = _phrase_ends(content)
     joins = {int(x) for x in segment_offsets if 0 < int(x) < total}
-    ends |= joins | {total}
+    safe = {offset for offset, raw in enumerate(index.raw_edges) if raw in raw_boundaries} | joins
+    ends = (ends & safe) | joins | {total}
+    word_edges &= safe
     phrase_sorted = sorted(ends)
     kept, moved = set(), []
     for offset in sorted({int(x) for x in mandatory if 0 < int(x) < total}):
@@ -140,7 +147,10 @@ def build_candidates(source_text: str, mandatory=(), *, segment_offsets=(), hard
             continue
         inner = [e for e in phrase_sorted if 0 < e < total]
         if not inner:
-            kept.add(offset)
+            if offset in safe:
+                kept.add(offset)
+            else:
+                moved.append(dict(given=offset, used=None, reason="mandatory_break_inside_grapheme"))
             continue
         target = min(inner, key=lambda e: (abs(e - offset), -e))
         kept.add(target)
@@ -151,7 +161,7 @@ def build_candidates(source_text: str, mandatory=(), *, segment_offsets=(), hard
     for left, right in zip(edges, edges[1:]):
         if right - left <= hard_max:
             continue
-        extra = _supplement(content, left, right, hard_max)
+        extra = [offset for offset in _supplement(content, left, right, hard_max) if offset in safe]
         supplemental.extend(extra)
         inner = [left, *extra, right]
         if any(b - a > hard_max for a, b in zip(inner, inner[1:])):
@@ -244,25 +254,34 @@ def piece_seconds(timeline, left, right) -> float:
 
 def cues_for(segment_batch, boundaries, firered_tokens=(), speech_regions=()):
     """One cue per boundary piece; text sliced from the source, times from the timeline."""
+    from bisect import bisect_right
     from .grouping_quality import SourceIndex
+    from .grouping_contract import validate_boundary_offsets
     from ..recognition.transcript_data import SubtitleCue
-    source_text = "".join(segment.text for segment in segment_batch)
-    index = SourceIndex.build(source_text)
     timeline = _timeline(segment_batch, firered_tokens)
-    if len(timeline) != len(index.content):
-        raise ValueError("日语断句时间单元与正文长度不一致。")
-    locked, cursor = [], 0
+    indexed, ends, cursor = [], [], 0
     for segment in segment_batch:
-        length = display_length(segment.text)
-        locked.append((cursor, cursor + length, bool(getattr(segment, "timing_locked", False))))
-        cursor += length
+        index = SourceIndex.build(segment.text)
+        end = cursor + len(index.content)
+        if end == cursor:
+            raise ValueError("日语断句来源没有可编号字符，应保留整条。")
+        indexed.append((cursor, segment, index))
+        ends.append(end)
+        cursor = end
+    if len(timeline) != cursor:
+        raise ValueError("日语断句时间单元与正文长度不一致。")
+    validate_boundary_offsets(boundaries, cursor)
     cues, left = [], 0
     for right in boundaries:
-        text = index.slice(left, right)
-        start = float(timeline[left].start)
-        end = max(start + 0.001, float(timeline[right - 1].end))
-        is_locked = any(a <= left and right <= b and flag for a, b, flag in locked)
-        cues.append(SubtitleCue(len(cues) + 1, start, end, text, is_locked))
+        owners = indexed[bisect_right(ends, left):bisect_right(ends, right - 1) + 1]
+        text = "".join(index.slice(max(0, left - offset), min(len(index.content), right - offset))
+                       for offset, _, index in owners)
+        first_offset, first, _ = owners[0]
+        last_offset, last, last_index = owners[-1]
+        start = first.start if left == first_offset else max(first.start, min(first.end, float(timeline[left].start)))
+        end = last.end if right == last_offset + len(last_index.content) else max(last.start, min(last.end, float(timeline[right - 1].end)))
+        cues.append(SubtitleCue(len(cues) + 1, start, max(start + .001, end), text,
+                                len(owners) == 1 and first.timing_locked))
         left = right
     from .grouping import _bind_cue_speakers
     cues = _bind_cue_speakers(cues, segment_batch)
@@ -321,6 +340,34 @@ def line_issues(boundaries, candidates: CandidateSet, timeline, *, hard_max, max
                                     best < seconds - 0.5 and units >= 2 * SHORT_LINE))
         left = right
     return issues
+
+
+def _retain_readable_timing(segments, boundaries, candidates, tokens, speech, hard_max):
+    """Undo unsupported micro-splits while retaining measured source boundaries."""
+    from .segmentation_alignment import source_segment_character_offsets
+    fixed = set(candidates.mandatory) | set(source_segment_character_offsets(segments))
+    local_ends = set()
+    while True:
+        cues = cues_for(segments, boundaries, tokens, speech)
+        for i, cue in enumerate(cues):
+            if cue.end - cue.start >= MIN_SPLIT_SECONDS:
+                continue
+            internal = []
+            for edge in (i - 1, i):
+                if not 0 <= edge < len(boundaries) - 1 or boundaries[edge] in fixed:
+                    continue
+                if cues[edge].speaker != cues[edge + 1].speaker:
+                    continue
+                width = boundaries[edge + 1] - (boundaries[edge - 1] if edge else 0)
+                if width <= hard_max:
+                    internal.append((width, edge))
+            if internal:
+                _, edge = min(internal)
+                local_ends.add(boundaries[edge + 1])
+                del boundaries[edge]
+                break
+        else:
+            return cues, local_ends
 
 
 def _fragment_edge(left_units, right_units, edge, candidates, pauses, preferred, merged_seconds, max_seconds):
@@ -565,21 +612,31 @@ def finalize_batch(segment_batch, model_boundaries, candidates: CandidateSet, *,
         boundaries = _replace_inside(boundaries, issue, cuts)
         for end in [*cuts, issue.end]:
             origins[end] = "local_fallback_split"
+    cues, local_ends = _retain_readable_timing(segment_batch, boundaries, candidates, firered_tokens,
+                                               speech_regions, hard_max)
+    for end in local_ends:
+        origins[end] = "local_fallback_split"
     remaining = line_issues(boundaries, candidates, timeline, hard_max=hard_max, max_seconds=max_seconds)
     for issue in remaining:
         if issue.kind == "length":
             origins[issue.end] = "local_indivisible_retained"
-    cues = cues_for(segment_batch, boundaries, firered_tokens, speech_regions)
     left = 0
     counts = dict(ai_accepted=0, ai_targeted_correction=0, local_fallback_split=0, local_indivisible_retained=0)
     for cue, right in zip(cues, boundaries):
         origin = origins.get(right, "ai_accepted")
+        if cue.end - cue.start < MIN_SPLIT_SECONDS:
+            origin = "unresolved"
+            remaining.append(LineIssue(left, right, "duration_below_readable_range", right - left,
+                                       cue.end - cue.start, False))
         cue.grouping_origin = origin
         cue.grouping_boundary_receipt = dict(origin=origin, content_start=left, content_end=right,
                                              protocol=PROTOCOL,
                                              model_boundaries=[int(x) for x in model_boundaries
                                                                if isinstance(x, (int, float)) and left < x <= right],
                                              final_boundaries=[right])
+        if origin == "unresolved":
+            cue.grouping_boundary_receipt["repairs"] = [dict(origin=origin, content_start=left, content_end=right,
+                reason="duration_below_readable_range", remaining_issues=[remaining[-1].to_dict()])]
         counts[origin] = counts.get(origin, 0) + 1
         left = right
     receipt = dict(candidates.receipt(), batch_index=batch_index, model_boundaries=list(model_boundaries)[:400],

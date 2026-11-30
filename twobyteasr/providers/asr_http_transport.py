@@ -4,7 +4,7 @@
 proofreading and line breaking), not a speech-recognition engine; cloud
 speech engines are in cloud_api_worker.py and its engine modules.
 
-No retries or transport fallback here. Each grouping attempt owns one request.
+No API retries here. The HTTPS trust policy may retry a rejected handshake.
 Requests combines connect/response-header timing, so connect_ms remains unknown.
 """
 from __future__ import annotations
@@ -21,7 +21,6 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
              timeout=(10, 120), provider="custom", base_url="", enable_thinking=False,
              response_format=None, request_diagnostics=None, cancel_check=None,
              _total_deadline=None, protocol="chat", json_schema=None, extra_body=None, thinking_protocol="auto", reasoning_profile="", **ignored):
-    import requests
     from .llm_adapter import LLMRequestError, extract_chat_message_text, llm_provider_capabilities
     from .asr_provider_snapshot import classify_request_error
 
@@ -107,8 +106,9 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
                 return
             observe(diag, 'request_started', {})
             dispatch(diag)
-            response = requests.post(url, headers=headers,
-                                     json=body, timeout=timeout, stream=True, allow_redirects=False)
+            from .network_policy import post
+            response = post(url, headers=headers, json=body, timeout=timeout, stream=True,
+                            allow_redirects=False, retry_allowed=lambda: not stop.is_set())
             state["response"] = response
             diag["http_status"] = response.status_code
             response_headers = response.headers
@@ -171,6 +171,13 @@ def complete(messages, *, model, api_key, url, max_tokens, temperature=0,
     if "error" in state:
         exc=state["error"]
         category=classify_request_error(exc)
+        if category == "tls_error":
+            trust = getattr(exc, "diagnostics", {}) or {}
+            diag.update(tls_reason=getattr(exc, "category", "tls_certificate"),
+                        tls_diagnostic_id=trust.get("request_id"),
+                        tls_action="检查系统时间、代理根证书及 CA 文件配置，修复后仅重试失败批次。")
+            raise LLMRequestError("HTTPS 证书校验失败。"+diag["tls_action"], category=category,
+                                  diagnostics=diag) from exc
         # urllib3 can wrap its socket read timeout in requests.ConnectionError.
         if category=="connection_error" and "read timed out" in str(exc).lower():
             category="read_idle_timeout"

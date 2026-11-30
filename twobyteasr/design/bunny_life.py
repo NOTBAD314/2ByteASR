@@ -16,6 +16,9 @@ from . import bunny_physics as bp
 GLANCE_AFTER_S = 2.5          # the pointer still this long: she looks around by herself
 STARTLE_SPEED = 2300.0        # px/s of a pointer rushing past her
 STARTLE_GAP_S = 5.0
+MAX_FRAME_GAP = 0.1
+MAX_STEPS = 8
+MAX_SIMULATION_DT = bp.STEP * MAX_STEPS
 
 
 class BunnyLife:
@@ -26,6 +29,7 @@ class BunnyLife:
         self.gravity = bp.GRAVITY                 # the puck lowers it while she flies
         self.squash_goal = (0.0, None, (0.0, 0.0))
         self.gaze = [0.0, 0.0, 0.0, 0.0]          # x, y, vx, vy in -1..1
+        self._last_valid_gaze = tuple(self.gaze)
         self.gaze_target = (0.0, 0.0)
         self.next_glance = 0.0
         self.cursor = None
@@ -98,12 +102,58 @@ class BunnyLife:
     def rebase(self):
         """She jumped between frames (on and off the card): parts keep their swing, not a jolt."""
         self.rig.reset()
+        self.last = None
+        self.cursor = None
+
+    def _reset_motion(self):
+        self.rig = bp.Rig()
+        self.squash = bp.Squash()
+        self.squash_goal = (0.0, None, (0.0, 0.0))
+        self.gaze[:] = (0.0, 0.0, 0.0, 0.0)
+        self.gaze_target = (0.0, 0.0)
+        self.focus = None
+        self.lean = self.lean_target = 0.0
+        self.tugging = False
+        self.carried = None
+        self.gravity = bp.GRAVITY
+        self.rebase()
+
+    def valid_pose(self, scale):
+        carried = self.carried
+        if carried is not None and not carried.valid():
+            return False
+        target, axis, pivot = self.squash_goal
+        radius = bp.ROOM_R * scale
+        return (
+            math.isfinite(scale) and 0 < scale <= 8
+            and all(math.isfinite(value) and abs(value) <= 2 for value in (self.lean, self.lean_target))
+            and all(math.isfinite(value) and abs(value) <= 1.05 for value in self.gaze[:2])
+            and all(math.isfinite(value) and abs(value) <= 40 for value in self.gaze[2:])
+            and all(math.isfinite(value) and abs(value) <= 1
+                    for value in (*self.gaze_target, *(self.focus or ())))
+            and math.isfinite(self.squash.e) and -.45 <= self.squash.e <= .6
+            and math.isfinite(self.squash.v) and abs(self.squash.v) <= 60
+            and math.isfinite(self.squash.axis)
+            and math.isfinite(target) and -.45 <= target <= .6
+            and (axis is None or math.isfinite(axis))
+            and all(math.isfinite(value) and abs(value) <= radius * 2 for value in (*pivot, *self.squash.pivot))
+            and self.rig.valid()
+        )
 
     # ------------------------------------------------------------ the frame
     def advance(self, now: float, scale: float, docked_angle: float, face_global=None, cursor=None,
                 body_global=None, reach: float = 0.0, docked: bool = True):
         """``face_global``/``body_global`` are her face and body centre on screen, ``cursor`` the pointer."""
-        dt = 0.0 if self.last is None else min(0.1, max(0.0, now - self.last))
+        raw_dt = 0.0 if self.last is None else now - self.last
+        if not all(map(math.isfinite, (now, docked_angle, raw_dt, self.gravity))) or not self.valid_pose(scale):
+            self._reset_motion()
+            return 'invalid_input', raw_dt, 0.0, 0
+        if raw_dt < 0 or raw_dt >= MAX_FRAME_GAP:
+            self.rebase()
+            raw_dt_for_motion = 0.0
+        else:
+            raw_dt_for_motion = raw_dt
+        dt = min(raw_dt_for_motion, MAX_SIMULATION_DT)
         self.last = now
         self.now = now
         rig = self.rig
@@ -126,12 +176,16 @@ class BunnyLife:
         pose = self.carried if self.carried is not None else bp.Pose(0.0, 0.0, docked_angle, scale)
         rig.advance(dt, pose, self.gravity)
         target, axis, pivot = self.squash_goal
-        steps = max(1, round(dt / bp.STEP))
-        for _ in range(steps if dt else 0):
+        steps = math.ceil(dt / bp.STEP)
+        for _ in range(steps):
             self.squash.step(dt / steps, now, target, axis, pivot)
         m = 1 - math.exp(-dt * 10)
         self.lean += ((self.lean_target if now < self.lean_until else 0.0) - self.lean) * m
-        self._look(now, dt, face_global, cursor, body_global, reach, docked)
+        self._look(now, raw_dt_for_motion, face_global, cursor, body_global, reach, docked)
+        if not self.valid_pose(scale):
+            self._reset_motion()
+            return 'invalid_pose', raw_dt, dt, steps
+        return ('clock_rebased' if raw_dt_for_motion != raw_dt else ''), raw_dt, dt, steps
 
     def _look(self, now, dt, face, cursor, body, reach, docked):
         if cursor is not None:
@@ -160,10 +214,23 @@ class BunnyLife:
                 self.next_glance = now + random.uniform(1.2, 3.2)
                 self.gaze_target = (random.uniform(-.8, .8), random.uniform(-.5, .4))
             w = 20.0
-        g = self.gaze
+        # Advance the critically damped spring exactly for this target. The
+        # previous Euler step diverged at 50–100 ms and sent the parallax
+        # layers in opposite directions because their depth factors differ.
+        previous = self._last_valid_gaze
+        g = self.gaze if all(math.isfinite(value) for value in self.gaze) else previous
+        decay = math.exp(-w * dt)
+        candidate = []
+        velocity = []
         for i in (0, 1):
-            g[2 + i] += (w * w * (self.gaze_target[i] - g[i]) - 2 * w * g[2 + i]) * dt
-            g[i] += g[2 + i] * dt
+            target = self.gaze_target[i]
+            offset = g[i] - target
+            momentum = g[2 + i] + w * offset
+            candidate.append(target + (offset + momentum * dt) * decay)
+            velocity.append((g[2 + i] - w * momentum * dt) * decay)
+        if all(math.isfinite(value) for value in (*candidate, *velocity)) and max(map(abs, candidate)) <= 1.25:
+            self._last_valid_gaze = (*candidate, *velocity)
+        self.gaze[:] = self._last_valid_gaze
 
     def busy(self, now: float) -> bool:
         """Something is still moving: keep painting."""

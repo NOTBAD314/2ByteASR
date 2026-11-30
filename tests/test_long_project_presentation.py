@@ -61,7 +61,9 @@ def test_cancelled_completion_cannot_reveal_successor(tmp_path):
     old=session.begin(str(tmp_path/'old.2byteproj'))
     for stage in TASKS:session.mark(stage)
     assert session.complete(old,lambda:calls.append('old'))
-    QTest.qWait(50)
+    # Handoff is permitted on the first ready paint. Cancel while it is
+    # actually pending, before the event loop delivers that paint.
+    assert session.state=='finishing' and session.deliveries==0
     new=session.begin(str(tmp_path/'new.2byteproj'))
     assert not session.complete(old)
     QTest.qWait(400)

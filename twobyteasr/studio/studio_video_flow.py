@@ -11,6 +11,7 @@ from PySide6.QtCore import QThread
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QColor, QCursor, QPixmap
 from PySide6.QtWidgets import (QInputDialog)
+from ..diagnostics.playback_probe import measured
 from ..playback.audio_playback_graph import solo_track_ids
 from ..timeline.studio_edit_commands import (delete_video_segments_command, razor_video_command, set_video_lock_command)
 from ..timeline.studio_clip_edit import video_track_locked
@@ -78,13 +79,12 @@ class StudioVideoFlowMixin:
     def _commit_playhead_edit(self, action):
         if self.project is None:
             return
-        from ..timeline.studio_clip_edit import playhead_edit_command
+        from ..timeline.studio_clip_edit import push_playhead_edit
         try:
-            command = playhead_edit_command(self.project, action, self.timeline.playhead_ms, page=self)
+            push_playhead_edit(self.undo_stack, self.project, action, self.timeline.playhead_ms, page=self)
         except (ValueError, KeyError) as exc:
             self.save_state.setText(str(exc))
             return
-        self.undo_stack.push(command)
 
     def _ripple_video_to_playhead(self, edge):
         self._commit_playhead_edit('ripple_start' if edge == 'start' else 'ripple_end')
@@ -1639,6 +1639,22 @@ class StudioVideoFlowMixin:
         if project is None:
             self.timeline.reindex_project()
             return
+        rolling = os.name == 'nt' and os.environ.get('TWOBYTEASR_ROLLING_PREVIEW') == '1'
+        if rolling or os.environ.get('TWOBYTEASR_CUT_PREVIEW') == '1':
+            cut = getattr(self, '_cut_preview', None)
+            if cut is None:
+                if rolling:
+                    from .studio_rolling_preview import StudioRollingPreview
+                    cut = self._cut_preview = StudioRollingPreview(self)
+                else:
+                    from .studio_cut_preview import StudioCutPreview
+                    cut = self._cut_preview = StudioCutPreview(self)
+            cut.refresh(project)
+            current = cut.current()
+            if current is not None:
+                self.video._duration_override = self.video._duration = current[1].duration_ms/1000
+                self._playback_mode = 'cut_preview'
+                return
         scene = getattr(self, 'video_compositor', None)
         if callable(getattr(scene, 'retain_clip_ids', None)):
             scene.retain_clip_ids(c.id for t in project.video_tracks for c in t.clips)
@@ -1649,14 +1665,11 @@ class StudioVideoFlowMixin:
         # A reachable media file means the timeline contract is merely broken
         # (zero-duration legacy graph), not intentionally empty; clearing the
         # media here would black out a project the open path just attached.
-        media_reachable = bool(
-            project.media.path and Path(project.media.path).is_file()
-        )
         empty_timeline = bool(
             sequence.empty_timeline
             and not sequence.segments
             and graph_duration <= 0
-            and not media_reachable
+            and not (project.media.path and Path(project.media.path).is_file())
         )
         if empty_timeline:
             self._enter_empty_playback_state()
@@ -2051,7 +2064,7 @@ class StudioVideoFlowMixin:
         if self.project is None:
             return []
         plan = playback_plan(self.project)
-        layers = plan.audio_at(timeline_ms)
+        layers = plan.audio_at(timeline_ms,decoder_spans=True)
         assets = plan.assets
         layers = [layer for layer in layers
                   if (layer.get('asset_id') not in assets
@@ -2081,6 +2094,11 @@ class StudioVideoFlowMixin:
     def _refresh_audio_mix_only(self):
         if self.project is None:
             return
+        cut = getattr(self, '_cut_preview', None)
+        if cut is not None and cut.bound is not None:
+            cut.abandon()
+            self._seek(self.timeline.playhead_ms / 1000)
+            return
         layers = self._multitrack_audio_layers(int(self.timeline.playhead_ms))
         args = dict(paused=self.video._paused, transport_rate=float(getattr(self, '_shuttle_speed', 1.) or 1.),
                     volume=self.volume_slider.value()/100.)
@@ -2089,6 +2107,7 @@ class StudioVideoFlowMixin:
         else:
             self.audio_engine.synchronize(layers[0] if layers else None, audible=bool(layers), **args)
 
+    @measured('sync_video_compositor')
     def _sync_video_compositor(self, timeline_ms: int, *, layers=None, audio_layers=None) -> None:
         if getattr(self, '_closing_project', False):
             return
@@ -2106,6 +2125,17 @@ class StudioVideoFlowMixin:
             audio_layers = self._multitrack_audio_layers(timeline_ms)
         if layers is None:
             layers = self._multitrack_preview_layers(timeline_ms)
+        cut = getattr(self, '_cut_preview', None)
+        prepared = cut.current() if cut is not None else None
+        if prepared is not None:
+            audio_layers = cut.audio_layers(timeline_ms)
+            layers = [dict(layer, source_path=prepared[2], source_ms=timeline_ms) for layer in layers]
+        stream_audio = bool(prepared is not None and hasattr(cut, 'request_play') and audio_layers)
+        # During a non-contiguous cut, resolving the next clip precedes
+        # video.seek's generation change. Submitting it now starts audible
+        # PCM against the old video generation. The normal seek hold and
+        # subsequent playhead update submit the actual paused/new route.
+        sync_pcm = hasattr(self, "audio_engine") and not getattr(self, '_cut_audio_preflight', False)
         if layers and hasattr(self,'media_availability'):
             self.media_availability.clear_gap()
         self._multitrack_composition_active = False
@@ -2115,7 +2145,7 @@ class StudioVideoFlowMixin:
             decision = self._audio_playback_graph.consume_resolved(audio_layers)
             self._audio_playback_decision = decision
             snapshot = self.video.playback_position_snapshot()
-            if hasattr(self, "audio_engine"):
+            if sync_pcm:
                 if decision.mix_mode:
                     self.audio_engine.synchronize_mix(decision.secondary_layers,
                         paused=bool(snapshot.paused),
@@ -2139,6 +2169,9 @@ class StudioVideoFlowMixin:
         # selection and silenced the only surviving input when V2 was selected.
         solos = ()
         decision = self._audio_playback_graph.consume_resolved(audio_layers, base_track_id=base_track_id)
+        if stream_audio:
+            from dataclasses import replace
+            decision = replace(decision, mpv_output_enabled=True)
         master_track_id = decision.master_track_id
         self._audio_playback_decision = decision
         snapshot = self.video.playback_position_snapshot()
@@ -2147,10 +2180,10 @@ class StudioVideoFlowMixin:
         scene.set_selected_clip(self.timeline.selected_video_clip_id)
         controller = getattr(self.video, 'controller', None)
         binding = ('', '', '')
-        if controller is not None and getattr(controller, '_subtitle_media_ready', False):
+        if prepared is not None or (controller is not None and getattr(controller, '_subtitle_media_ready', False)):
             binding = (str(self._active_video_preview_track_id or ''),
                        str(self._active_video_preview_clip_id or ''),
-                       str(self._active_video_preview_source_path or ''))
+                       prepared[2] if prepared else str(self._active_video_preview_source_path or ''))
         scene.set_composition(
             layers,
             paused=paused,
@@ -2175,7 +2208,7 @@ class StudioVideoFlowMixin:
             ),
             None,
         )
-        if hasattr(self, "audio_engine"):
+        if sync_pcm:
             if decision.mix_mode:
                 # One mixed PCM stream and one WASAPI session for every lane.
                 self.audio_engine.synchronize_mix(
@@ -2230,7 +2263,51 @@ class StudioVideoFlowMixin:
         except Exception:  # noqa: BLE001 - keep-mpv 兜底路径绝不向上抛
             pass
 
+    @measured('activate_multitrack_preview')
     def _activate_multitrack_preview(
+        self,
+        timeline_ms: int,
+    ) -> tuple[dict[str, object], bool] | None:
+        if self.project is None or getattr(self,'_closing_project',False):
+            return None
+        result = self._resolve_multitrack_preview(timeline_ms)
+        self._sync_decoder_cut_stop(timeline_ms, result[0] if result else None)
+        return result
+
+    def _sync_decoder_cut_stop(self, timeline_ms, target):
+        controller = getattr(self.video, 'controller', None)
+        set_end = getattr(controller, 'post_source_out', None)
+        if not callable(set_end):
+            return
+        if getattr(self,'_next_decoder_cut_stop',None) and not getattr(self,'_cut_audio_preflight',False):
+            return  # A clock observer can reenter while the seek is being queued.
+        last = getattr(self, '_decoder_cut_stop', None)
+        if (target is None and last and getattr(self,'_playback_mode',None)=='mapped'
+                and timeline_ms==last[3] and last[3]==timeline_duration_ms(self.project)):
+            return  # The EOF hold must retain its last included frame.
+        from bisect import bisect_right
+        import os
+        from ..playback.playback_plan import playback_plan
+        bound = None
+        if (target is not None and self.project is not None and getattr(self,'_playback_mode',None) == 'mapped'
+                and getattr(self.video,'_startup_state',None) == 'READY'):
+            plan = playback_plan(self.project)
+            stops = plan.decoder_cut_stops(self.project)
+            if stops:
+                path, project_stops, source_stops = stops
+                actual = controller.observed_property('path', '') or ''
+                # A proxy, composite or audio-only route has its own clock.
+                if os.path.normcase(str(actual)) == os.path.normcase(path):
+                    index = min(bisect_right(project_stops, timeline_ms), len(project_stops)-1)
+                    bound = (id(self.project), id(controller), source_stops[index], project_stops[index])
+        if getattr(self, '_cut_audio_preflight',False):
+            # Raising the old limit before the cut seek lets mpv play the
+            # excluded frames while the two IPC requests are in transit.
+            self._next_decoder_cut_stop = (controller,bound)
+            return
+        self._decoder_cut_stop = bound if set_end(bound[2] if bound else None) else None
+
+    def _resolve_multitrack_preview(
         self,
         timeline_ms: int,
     ) -> tuple[dict[str, object], bool] | None:
@@ -2241,6 +2318,19 @@ class StudioVideoFlowMixin:
         layers = self._multitrack_preview_layers(timeline_ms)
         audio_layers = self._multitrack_audio_layers(timeline_ms)
         target = self._multitrack_preview_target(timeline_ms, layers=layers, audio_layers=audio_layers)
+        cut = getattr(self, '_cut_preview', None)
+        if cut is not None and cut.bound is not None:
+            if cut.current() is not None:
+                if target is not None:
+                    self._active_video_preview_key = str(target['key'])
+                    self._active_video_preview_track_id = str(target['track_id'])
+                    self._active_video_preview_clip_id = str(target['clip_id'])
+                    self._active_video_preview_source_path = str(target['source_path'])
+                    self._active_video_preview_source_in_ms = int(target['source_in_ms'])
+                    self._active_video_preview_timeline_in_ms = int(target['timeline_in_ms'])
+                self._sync_video_compositor(timeline_ms, layers=layers, audio_layers=audio_layers)
+                return (target, False) if target is not None else None
+            cut.abandon()
         from ..media.animated_gif import is_frame_image
         if target is not None and is_frame_image(target.get('source_path', '')):
             # A GIF has no transport/audio clock. Its base and overlay frames
@@ -2646,7 +2736,10 @@ class StudioVideoFlowMixin:
                     asset.duration_ms = content_ms
             timeline = getattr(self, "timeline", None)
             if timeline is not None:
-                timeline._rebuild_cue_index()
+                if project.render_settings.get('_cue_domain')=='timeline' and getattr(timeline,'project',None) is project:
+                    timeline._refresh_project_extent()
+                else:
+                    timeline._rebuild_cue_index()
                 timeline._sync_scrollbars()
                 timeline.update()
         self._studio_trace(
@@ -2726,7 +2819,19 @@ class StudioVideoFlowMixin:
         )
         self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
 
-    def _sync_multitrack_preview_at(self, timeline_ms: int) -> None:
+    def _sync_retained_video_partition(self, timeline_ms, track_id, clip_ids):
+        previous = None
+        if (getattr(self,'_active_video_preview_track_id','')==track_id
+                and getattr(self,'_active_video_preview_clip_id','') in clip_ids
+                and getattr(self.video,'_media_attached',False)
+                and getattr(self.video,'_startup_state',None)=='READY'
+                and not self.video._playback_clock.exact_seek_pending):
+            source_ms = self._active_video_preview_source_in_ms + timeline_ms - self._active_video_preview_timeline_in_ms
+            previous = (track_id, clip_ids, self._active_video_preview_source_path, source_ms,
+                        self.video._media_path, self.video.controller,self.video._playback_clock.generation)
+        self._sync_multitrack_preview_at(timeline_ms, retained_sample=previous)
+
+    def _sync_multitrack_preview_at(self, timeline_ms: int, *, retained_sample=None) -> None:
         if (getattr(self, '_closing_project', False)
                 or getattr(self.video, '_recovery_request', None) is not None
                 or getattr(self.video, '_recovery_installing', False)):
@@ -2744,6 +2849,13 @@ class StudioVideoFlowMixin:
         target, switched = preview
         if not switched:
             return
+        if retained_sample is not None:
+            track, family, path, source_ms, attached, controller, epoch = retained_sample
+            if (target.get('track_id')==track and target.get('clip_id') in family
+                    and self._active_video_preview_source_path==path and self.video._media_path==attached
+                    and self.video.controller is controller and self.video._playback_clock.generation==epoch
+                    and target.get('source_ms')==source_ms):
+                return  # Only the owning clip ID changed. Its exact sample is already displayed.
         try:
             if not bool(target.get("switch_seek_posted")):
                 self.video.seek(

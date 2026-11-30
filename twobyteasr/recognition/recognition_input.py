@@ -10,10 +10,12 @@ import copy
 import hashlib
 import json
 import os
+import re
 import subprocess
 import time
 import uuid
 import wave
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -24,11 +26,13 @@ def _digest(value):
 
 
 def _graph_sources(graph):
+    from .recognition_result import source_stat
+
     sources = {}
     for layer in graph["segments"]:
         path = Path(layer["source_path"]).resolve()
         stat = path.stat()
-        sources[str(path)] = {"size": stat.st_size, "mtime_ns": stat.st_mtime_ns}
+        sources[str(path)] = source_stat(stat)
     return sources
 
 
@@ -138,54 +142,141 @@ def _clock(seconds):
     return f"{seconds // 60} 分 {seconds % 60:02d} 秒" if seconds >= 60 else f"{seconds} 秒"
 
 
-def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, progress=None):
-    """Render the frozen timeline mix to the task WAV.
+class TimelineInputError(RuntimeError):
+    def __init__(self, message, **diagnostics):
+        super().__init__(message)
+        self.diagnostics = diagnostics
 
-    ``progress(text)`` receives a short line for the screen whenever this
-    step waits or renders for a while (2026-11-27: these waits used to be
-    silent, so the run looked stuck right after the cloud checks).
-    """
-    from ..exports.audio_export import audio_mix_arguments
-    from ..system.processes import popen_hidden_subprocess, stop_process_tree
+
+def identify_timeline_source(source, captured, context, *, report, progress=None):
+    """Rebind a growing FLV to its stable final bytes without changing its clip ranges."""
+    from .recognition_result import RecognitionSourceChanged, media_identity_for_task, source_stat
+
+    path = Path(source)
+    token = context.cancellation_token
+    is_flv = path.suffix.casefold() == ".flv"
+    for attempt in range(4):
+        token.raise_if_cancelled()
+        try:
+            stat = source_stat(path.stat())
+            replaced = any(captured.get(field) not in (None, stat[field]) for field in ("device", "inode"))
+            if replaced or stat["size"] < captured["size"] or (
+                    (stat["size"], stat["mtime_ns"]) != (captured["size"], captured["mtime_ns"])
+                    and not (is_flv and stat["size"] > captured["size"])):
+                raise TimelineInputError(f"识别启动后素材已改变：{source}", source=source,
+                                         captured=captured, current=stat)
+            current = media_identity_for_task(source, context, progress=progress)
+            if (current["size"], current["mtime_ns"]) != (stat["size"], stat["mtime_ns"]):
+                context.media_identities.pop(os.path.normcase(str(path.resolve())), None)
+                raise TimelineInputError(f"识别启动后素材已改变：{source}", source=source,
+                                         captured=stat, current=current)
+            if stat["size"] != captured["size"]:
+                report("timeline_source_grown", source=source, captured=captured, current=stat)
+            return {**stat, "sha256": current["sha256"]}
+        except (RecognitionSourceChanged, PermissionError) as exc:
+            if isinstance(exc, RecognitionSourceChanged):
+                before, after = exc.diagnostics["before"], exc.diagnostics["after"]
+                retryable = (before["device"], before["inode"]) == (after["device"], after["inode"]) and (
+                    after["size"] > before["size"] or after["size"] > captured["size"])
+            else:
+                retryable = getattr(exc, "winerror", None) in (32, 33)
+            if not is_flv or not retryable:
+                raise
+            if attempt == 3:
+                raise TimelineInputError("FLV 素材仍在寫入或被佔用，請等錄製結束、檔案穩定後再試。",
+                    source=source, attempts=attempt+1, cause=type(exc).__name__,
+                    source_state=getattr(exc, "diagnostics", {}), os_error=getattr(exc, "winerror", None)) from exc
+            report("timeline_source_retry", source=source, attempt=attempt + 1,
+                   exception_type=type(exc).__name__, details=getattr(exc, "diagnostics", {}),
+                   error=str(exc))
+            token.wait(0.25 * 2**attempt)
+
+
+@contextmanager
+def _timeline_render_lease(root, token):
+    from .task_journal import FileLease, TaskBusy
+
+    lease = FileLease(root / "render.lock")
+    deadline = time.monotonic() + 120
+    while True:
+        if token is not None:
+            token.raise_if_cancelled()
+        try:
+            lease.acquire()
+            break
+        except TaskBusy as exc:
+            if time.monotonic() >= deadline:
+                raise TimelineInputError("等候另一识别任务准备时间轴音频超时。", cache_path=str(root)) from exc
+            if token is None:
+                time.sleep(0.1)
+            else:
+                token.wait(0.1)
+    try:
+        yield
+    finally:
+        lease.close()
+
+
+def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, report=None, progress=None):
     from ..exports.timeline_media import resolve_audio_layers, TIME_CONTRACT
-    from ..media.indexed_media import GenerationLockTimeout
-    report = progress or (lambda text: None)
+    from .recognition_result import source_stat
+
+    def verify_sources():
+        for source, identity in snapshot["sources"].items():
+            stat = source_stat(Path(source).stat())
+            if any(stat[key] != identity[key] for key in stat.keys() & identity.keys()):
+                raise TimelineInputError(f"识别启动后素材已改变：{source}", source=source,
+                                         captured=identity, current=stat)
+
+    verify_sources()
+    policy = snapshot.get('language_recovery_policy') or {}
+    if policy.get('reuse_candidates') and policy.get('input_pcm'):
+        from .candidate_audio import prepare_candidate_input
+        return prepare_candidate_input(snapshot, cache_root, token=token)
 
     def cancelled():
         if token is not None:
             token.raise_if_cancelled()
         return False
 
-    def waiting(source, seconds):
-        if int(seconds) % int(PROGRESS_EVERY_SECONDS) == 0:
-            report(f"工作台正在为素材「{Path(source).name}」生成辅助文件，识别等它完成后继续（已等 {_clock(seconds)}）")
-
-    # Resolve BEFORE accepting a cached task WAV. v1 cached timestamp-domain
-    # seeks are not compatible even when path, edit list and duration match.
-    try:
-        layers, timebases = resolve_audio_layers(snapshot['audio_graph']['segments'],
-                                                ffmpeg, cancelled=cancelled, waiting=waiting, note=report)
-    except GenerationLockTimeout as exc:
-        raise RuntimeError(
-            f"工作台为这个素材生成辅助文件超过 {_clock(exc.waited)} 仍没有完成，识别已停止，原字幕没有改动。"
-            "请关闭工作台里的这个工程后重新打开，再开始识别。") from exc
-    snapshot.update(version=2, media_time_contract=TIME_CONTRACT, media_timebases=timebases)
-    snapshot['fingerprint'] = _digest({k: snapshot[k] for k in
-        ('version', 'duration_ms', 'audio_graph', 'sequence', 'sources', 'media_time_contract', 'media_timebases')
-        + range_identity_keys(snapshot)})
     range_start, range_end = snapshot.get('range_ms') or (0, snapshot['duration_ms'])
+    active_layers = [layer for layer in snapshot['audio_graph']['segments']
+                     if layer['timeline_in_ms'] < range_end and range_start < layer['timeline_out_ms']]
+    if not active_layers:
+        raise TimelineInputError("所选时间轴范围内没有可识别的音频片段。", range_ms=[range_start, range_end])
+    if report:
+        report("queue_preparation", phase="timeline_source", label="验证片段音频与定位")
+    from ..media.indexed_media import GenerationLockTimeout
+
+    def waiting(source, seconds):
+        if progress is not None and int(seconds) % int(PROGRESS_EVERY_SECONDS) == 0:
+            progress(f"工作台正在生成素材「{Path(source).name}」的辅助文件（已等 {_clock(seconds)}）")
+
+    try:
+        layers, timebases = resolve_audio_layers(active_layers, ffmpeg, cancelled=cancelled,
+                                                 waiting=waiting, note=progress)
+    except GenerationLockTimeout as exc:
+        raise TimelineInputError(f"工作台为这个素材生成辅助文件超过 {_clock(exc.waited)}，识别已停止。",
+                                 waiting_seconds=exc.waited) from exc
+    verify_sources()
+    snapshot.update(version=2, media_time_contract=TIME_CONTRACT, media_timebases=timebases)
+    snapshot['fingerprint'] = _digest({**{k: snapshot[k] for k in
+        ('version', 'duration_ms', 'audio_graph', 'sequence', 'sources', 'media_time_contract', 'media_timebases')
+        + range_identity_keys(snapshot)}, "audio_preparation": "validated-mix-v3"})
     root = Path(cache_root) / "timeline-inputs" / snapshot["fingerprint"]
-    root.mkdir(parents=True, exist_ok=True)
+    with _timeline_render_lease(root, token):
+        verify_sources()
+        return _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress)
+
+
+def _render_timeline_input(snapshot, root, ffmpeg, layers, range_start, range_end, token, report, verify_sources, progress):
+    from ..exports.audio_export import audio_mix_arguments
+    from ..system.processes import popen_hidden_subprocess, stop_process_tree
+    from ..exports.timeline_media import TIME_CONTRACT
+    from ..storage.atomic_files import replace_atomic, write_text_atomic
+
     target, manifest = root / "timeline.wav", root / "input.json"
     expected_frames = round(snapshot["duration_ms"] * 16)
-    for source, identity in snapshot["sources"].items():
-        stat = Path(source).stat()
-        if (stat.st_size, stat.st_mtime_ns) != (identity["size"], identity["mtime_ns"]):
-            raise RuntimeError(f"识别启动后素材已改变：{source}")
-    policy = snapshot.get('language_recovery_policy') or {}
-    if policy.get('reuse_candidates') and policy.get('input_pcm'):
-        from .candidate_audio import prepare_candidate_input
-        return prepare_candidate_input(snapshot, cache_root, token=token)
     if target.is_file() and manifest.is_file():
         try:
             prior = json.loads(manifest.read_text(encoding="utf-8"))
@@ -202,16 +293,21 @@ def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, progr
     # A range run hears only [range_start, range_end) of the timeline mix.
     job = SimpleNamespace(start_seconds=range_start / 1000, duration_seconds=duration,
                           video_graph={"duration_ms": range_end})
-    args = audio_mix_arguments(str(ffmpeg), job, layers)
+    # Every mapped audio stream must decode. The export mixer normally omits
+    # sources without audio; recognition must fail if an active clip is unreadable.
+    args = audio_mix_arguments(str(ffmpeg), job, layers, require_audio=True)
     if args == ["-an"]:
-        args = ["-map", "0:a:0", "-c:a", "pcm_s16le"]
+        raise TimelineInputError("时间轴没有可识别的音频。", range_ms=[range_start, range_end])
     temporary = root / f"timeline-{uuid.uuid4().hex}.wav"
-    command = [str(ffmpeg), "-hide_banner", "-nostdin", "-y", "-f", "lavfi", "-i",
+    command = [str(ffmpeg), "-hide_banner", "-nostdin", "-xerror", "-y", "-f", "lavfi", "-i",
                f"anullsrc=r=16000:cl=mono:d={duration:.6f}", *args,
                "-t", f"{duration:.6f}", "-ac", "1", "-ar", "16000", str(temporary)]
-    (root / "render-command.json").write_text(json.dumps(command, ensure_ascii=False), encoding="utf-8")
-    report(f"正在从时间轴提取识别用的音频（{_clock(duration)}）")
+    write_text_atomic(root / "render-command.json", json.dumps(command, ensure_ascii=False))
+    if report:
+        report("queue_preparation", phase="timeline_mix", label="提取并拼接片段音频")
     expected_bytes = expected_frames * 2
+    if progress is not None:
+        progress(f"正在从时间轴提取识别用的音频（{_clock(duration)}）")
     try:
         # File stderr avoids a full pipe deadlock during long media decoding.
         with (root / "render.log").open("w", encoding="utf-8") as log:
@@ -235,27 +331,55 @@ def prepare_recognition_input(snapshot, cache_root, ffmpeg, *, token=None, progr
                     if size != last_size:
                         last_size, last_growth = size, now
                     if now - last_growth > RENDER_STALL_SECONDS:
-                        raise RuntimeError(
+                        raise TimelineInputError(
                             f"提取识别音频时 {_clock(now - last_growth)} 没有任何进展（素材所在的硬盘可能休眠、断开或很忙），"
-                            f"识别已停止，原字幕没有改动。详情：{root / 'render.log'}")
-                    if now - last_report >= PROGRESS_EVERY_SECONDS:
+                            f"识别已停止。详情：{root / 'render.log'}",
+                            elapsed_seconds=now-started, render_log=str(root / "render.log"))
+                    if progress is not None and now - last_report >= PROGRESS_EVERY_SECONDS:
                         last_report = now
                         share = min(99, int(100 * max(0, size) / expected_bytes)) if expected_bytes else 0
-                        report(f"正在提取识别用的音频 {share}%（已用 {_clock(now - started)}）")
+                        progress(f"正在提取识别用的音频 {share}%（已用 {_clock(now - started)}）")
             finally:
                 if proc.poll() is None:
                     stop_process_tree(proc)
+        def log_tail(size):
+            with (root / "render.log").open("rb") as stream:
+                stream.seek(max(0, os.fstat(stream.fileno()).st_size - size))
+                return stream.read().decode("utf-8", "replace")
+
+        def failure(message, **details):
+            return TimelineInputError(message, returncode=code, stderr=log_tail(12000), **details,
+                                      range_ms=[range_start, range_end], layers=layers)
+
         if code:
-            raise RuntimeError(f"时间轴音频准备失败，请查看 {root / 'render.log'}")
-        with wave.open(str(temporary), "rb") as wav:
-            if wav.getnframes() != expected_frames:
-                raise RuntimeError(f"时间轴音频长度与剪辑快照不一致：{wav.getnframes()} != {expected_frames}，已停止识别。")
-        os.replace(temporary, target)
+            raise failure(f"时间轴音频准备失败，请查看 {root / 'render.log'}")
+        counts = {int(index): int(count) for index, count in
+                  re.findall(r"\[astats@asrclip(\d+) @ [^\]]+\] Number of samples: (\d+)",
+                             log_tail(12000 + 256 * len(layers)))}
+        for index, layer in enumerate(layers):
+            wanted_ms = min(range_end, layer["timeline_out_ms"]) - max(range_start, layer["timeline_in_ms"])
+            # At 48 kHz, allow normal codec trim rounding up to 2 ms.
+            if counts.get(index, 0) < max(1, (wanted_ms - 2) * 48):
+                raise failure("有时间轴片段音频未完整解码，已停止识别。",
+                              layer_index=index, wanted_ms=wanted_ms, decoded_samples=counts.get(index, 0))
+        try:
+            with wave.open(str(temporary), "rb") as wav:
+                valid = (wav.getnframes() == expected_frames and wav.getframerate() == 16000
+                         and wav.getnchannels() == 1 and wav.getsampwidth() == 2
+                         and temporary.stat().st_size >= expected_frames * 2 + 44)
+            if not valid:
+                raise failure("时间轴音频格式或样本数与剪辑快照不一致，已停止识别。")
+        except (OSError, EOFError, wave.Error) as exc:
+            raise failure("时间轴音频无法读取，已停止识别。") from exc
+        verify_sources()
+        if token is not None:
+            token.raise_if_cancelled()
         public = {k: v for k, v in snapshot.items() if k != "project"}
         public.update(input_path=str(target), sample_rate=16000, channels=1,
-                      frames=expected_frames, time_domain="timeline", audio_sha256=_file_sha256(target),
+                      frames=expected_frames, time_domain="timeline", audio_sha256=_file_sha256(temporary),
                       rendered_audio_segments=layers, project_range_ms=[range_start, range_end])
-        manifest.write_text(json.dumps(public, ensure_ascii=False, indent=2), encoding="utf-8")
+        replace_atomic(temporary, target)
+        write_text_atomic(manifest, json.dumps(public, ensure_ascii=False, indent=2))
         return str(target)
     finally:
         temporary.unlink(missing_ok=True)

@@ -212,6 +212,40 @@ def test_remote_failure_is_explained_and_local_cancel_does_not_claim_remote_canc
     assert not any(url.endswith('/cancel') for _m, url, _kw in running.calls)  # RUNNING cannot be cancelled
 
 
+def test_pending_cancel_persists_dedicated_api_receipt(tmp_path):
+    from twobyteasr.providers.cloud_asr_jobs import filetrans
+    from twobyteasr.providers.dashscope_service import DashScopeTemporaryStorage
+
+    class CancelReply(Response):
+        def json(self):
+            return 'cancel-request-id'
+
+    class PendingClient(CloudClient):
+        def post(self, url, **kw):
+            if url.endswith('/cancel'):
+                self.calls.append(('POST', url, kw))
+                return CancelReply({})
+            return super().post(url, **kw)
+
+    endpoint = cloud_endpoint()
+    client = PendingClient(statuses=('PENDING',))
+    storage = DashScopeTemporaryStorage(api_url=endpoint['url'], api_key=endpoint['api_key'],
+                                        model=FILETRANS, client=client)
+    progress = []
+
+    def check():
+        if 'PENDING' in progress:
+            raise RuntimeError('用户取消')
+
+    with pytest.raises(RuntimeError, match='用户取消'):
+        filetrans(np.zeros(32000), endpoint, tmp_path, storage, client=client, check=check,
+                  progress=lambda state, *_: progress.append(state), sleep=lambda *_: None)
+    state = json.loads(next(tmp_path.rglob('task.json')).read_text('utf8'))
+    assert state['status'] == 'CANCELED' and state['remote_cancel_confirmed']
+    assert progress[-1] == 'remote_cancel_confirmed'
+    assert sum(url.endswith('/cancel') for _, url, _ in client.calls) == 1
+
+
 @pytest.mark.parametrize('status,body,category', [
     (401, {'code': 'InvalidApiKey', 'message': 'Invalid API-key provided.'}, 'key'),
     (400, {'code': 'Arrearage', 'message': 'Access denied, make sure your account is in good standing.'}, 'balance'),

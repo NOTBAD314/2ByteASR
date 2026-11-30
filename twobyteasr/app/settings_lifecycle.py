@@ -30,6 +30,47 @@ def activate(dialog):
     return True
 
 
+def show_settings_child(settings, dialog):
+    """Keep the settings draft and pass input to its transient child window."""
+    from PySide6.QtCore import Qt, QTimer
+    from shiboken6 import isValid
+
+    if getattr(settings, '_settings_child_dialog', None) is not dialog:
+        focus = settings.focusWidget()
+        if dialog.parentWidget() is not settings:
+            position = dialog.pos()
+            dialog.setParent(settings, dialog.windowFlags())
+            dialog.move(position)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        settings._settings_child_dialog = dialog
+
+        def close_child(*_):
+            if isValid(dialog) and dialog.isVisible():
+                dialog.close()
+
+        def release(*_):
+            if not isValid(settings) or getattr(settings, '_settings_child_dialog', None) is not dialog:
+                return
+            settings._settings_child_dialog = None
+            settings.finished.disconnect(close_child)
+
+            def restore():
+                if settings.isVisible() and settings._settings_child_dialog is None:
+                    settings.activateWindow()
+                    if focus is not None and isValid(focus) and focus.isVisible():
+                        focus.setFocus(Qt.FocusReason.OtherFocusReason)
+
+            QTimer.singleShot(0, settings, restore)
+
+        dialog.finished.connect(release)
+        dialog.destroyed.connect(release)
+        settings.finished.connect(close_child)
+    dialog.show()
+    dialog.raise_()
+    dialog.activateWindow()
+    return dialog
+
+
 def owned_settings(kind):
     """Guard construction too: showing a nested window may process queued clicks."""
     def decorate(function):

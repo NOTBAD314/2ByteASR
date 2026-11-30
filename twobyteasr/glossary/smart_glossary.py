@@ -388,21 +388,38 @@ def is_ai_glossary_tsv(text: str) -> bool:
 
 
 def build_ai_glossary_prompt(game_name: str) -> str:
-    """Return a provider-neutral prompt whose TSV can be reviewed before import."""
-    name = str(game_name or "当前游戏").strip() or "当前游戏"
-    categories = "角色、技能、物品、武器/装备、地点、怪物/Boss、阵营、机制、任务、常用词、其它"
-    return (
-        f"请为《{name}》整理字幕识别术语。只输出 TSV 纯文本，不要 Markdown 代码块，"
-        "不要解释，也不要虚构不确定名称。\n"
-        "第一行固定为：标准词\t分类\t别名或常见错写\n"
-        f"分类只能使用：{categories}。\n"
-        "每行一个标准词；多个别名或常见错写用 | 分隔；没有别名时第三列留空。\n"
-        "优先收录角色、Boss、技能、地点、物品和容易被 ASR 听错的专名。"
-    )
+    """Return a provider-neutral prompt whose answer can be reviewed before import.
+
+    2026-11-30: one prompt for web ChatGPT / Gemini (search first, fixed eleven categories, the
+    Chinese ASR mishearings column); shared with the term library's 「用 AI 网页建词」."""
+    from .ai_term_text import build_web_ai_prompt
+    return build_web_ai_prompt(str(game_name or "").strip() or "当前游戏")
 
 
 def parse_ai_glossary_tsv(text: str, *, limit: int = 1000) -> list[GlossaryCandidate]:
     """Parse external-AI TSV into preview-only candidates; this never writes storage."""
+    from .ai_term_text import looks_like_ai_answer, map_category, parse_ai_term_text
+    if looks_like_ai_answer(text):
+        # 2026-11-30: headings / bullets / Markdown tables from web AI answers.
+        label_to_key = {label: key for key, label in CATEGORY_LABELS.items()}
+        label_to_key["其他"] = "other"
+        grouped: dict[str, list] = {}
+        for row in parse_ai_term_text(text):
+            entry = grouped.setdefault(row["to"], [row.get("category") or "其他", []])
+            if row["from"] != row["to"]:
+                entry[1].append(row["from"])
+        found = [
+            GlossaryCandidate(
+                term=term,
+                category=label_to_key.get(map_category(label) or "其他", "other"),
+                aliases=tuple(dict.fromkeys(aliases)),
+                source="ai",
+                confidence=0.65,
+                status=STATUS_AI_SUGGESTED,
+            )
+            for term, (label, aliases) in list(grouped.items())[: max(1, int(limit))]
+        ]
+        return dedupe_candidates(found)
     candidates: list[GlossaryCandidate] = []
     first_content_line = True
     for raw_line in str(text or "").splitlines():

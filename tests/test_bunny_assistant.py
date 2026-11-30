@@ -494,7 +494,7 @@ def test_she_is_playful_tsundere_and_has_a_hopeless_plan():
         assert words in prompt, words
     for word, _use in bunny_persona.MEMES:
         assert word in prompt
-    assert '你知道的梗都可以用' in prompt and '不是限制' in prompt and '"meme": true' in prompt
+    assert '绝不为了玩梗' in prompt and '"meme": true' in prompt
     assert 'scared' in bunny_persona.MOODS
     # her own state rides with the question, so the cached system prompt never changes
     calm = bunny_persona.build_messages('你好', features=bunny_lore.feature_index(), core=bunny_lore.CORE,
@@ -505,7 +505,9 @@ def test_she_is_playful_tsundere_and_has_a_hopeless_plan():
     assert '还有点怕' in uneasy[-1]['content'] and '还有点怕' not in calm[-1]['content']
     assert '这次不要用梗' not in calm[-1]['content'] and '别主动提秘密计划' in calm[-1]['content']
     assert '别主动提秘密计划' in uneasy[-1]['content']       # never while she is still scared
-    assert bunny_persona.inner_block({'meme_ok': False, 'plot_ok': False}).count('\n') == 1
+    quiet = bunny_persona.inner_block({'meme_ok': False, 'plot_ok': False})
+    assert '这次不要用梗' in quiet and '别主动提秘密计划' in quiet and quiet.count('\n') == 2
+    assert '{USER_CALL}' not in bunny_persona.inner_block({'meme_ok': True, 'plot_ok': False})
 
 
 def test_fright_and_making_up_come_back_from_her_reply():

@@ -25,13 +25,18 @@ from ..projects.studio_project import (StudioCue, SubtitleProject, library_proje
 from .studio_reasr import (LocalReASRResult, run_local_reasr)
 from ..design.presentation import field_width
 from ..design.studio_theme import studio_message_box
-from ..playback.waveform_cache import (WaveformCache, generate_progressive_waveform_cache)
+from ..playback.waveform_cache import WaveformCache, WaveformPublication, generate_progressive_waveform_cache
 from ..timeline.audio_stream_lanes import (split_waveform_job, stream_time_mapping, waveform_job, waveform_streams_for)
 
 from ..i18n import bind_text
 
 from ..i18n import tr, user_text
 from ..design.typography import emphasis_qss
+
+def _waveform_complete(cache):
+    return (cache is not None and getattr(cache, "published_stage", "full") == "full"
+            and not getattr(getattr(cache, "metadata", None), "incomplete", False))
+
 
 class StudioMediaFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -747,12 +752,20 @@ class StudioMediaFlowMixin:
         title = tr('导入字幕并替换此轨道…') if replace_track_id else tr('导入字幕')
         directory = str(self.project_path.parent if self.project_path else Path.home())
         if replace_track_id:
-            path, _selected = QFileDialog.getOpenFileName(self, title, directory, "字幕与歌词 (*.srt *.ass *.lrc)")
+            path, _selected = QFileDialog.getOpenFileName(self, title, directory, "字幕与歌词 (*.srt *.ass *.json *.lrc)")
             paths = [path] if path else []
         else:
-            paths, _selected = QFileDialog.getOpenFileNames(self, title, directory, "字幕与歌词 (*.srt *.ass *.lrc)")
+            paths, _selected = QFileDialog.getOpenFileNames(self, title, directory, "字幕与歌词 (*.srt *.ass *.json *.lrc)")
         if paths:
             self._import_subtitle_files([Path(path) for path in paths], replace_track_id=replace_track_id)
+
+    def _open_supplement_import_dialog(self) -> None:
+        if not self.project:
+            return
+        directory = str(self.project_path.parent if self.project_path else Path.home())
+        path, _ = QFileDialog.getOpenFileName(self, tr('导入已听审的补录字幕'), directory, "SRT (*.srt)")
+        if path:
+            self._import_subtitle_files([Path(path)], confirm_supplement=True)
 
     def _open_recognition_sheet(self, range_ms=None, language_recovery=None) -> None:
         """The 识别字幕 sheet; ``range_ms`` = (in, out) opens it for that stretch only
@@ -2142,7 +2155,7 @@ class StudioMediaFlowMixin:
             if not issues and row.get('issues'):
                 changes['error'] = ''
             task.update(changes)
-        if kind == 'stage_started':
+        if kind in {'stage_started', 'queue_preparation'}:
             self._recognition_show_status(str(payload.get('label') or '处理当前阶段'))
         if kind == 'pipeline_work_progress':
             self._recognition_show_status(str(payload.get('label') or '检查处理结果'))
@@ -2159,7 +2172,7 @@ class StudioMediaFlowMixin:
     def _import_subtitle_file(self, path: Path) -> None:
         return self._import_subtitle_files([path])
 
-    def _import_subtitle_files(self, paths, *, replace_track_id: str = ""):
+    def _import_subtitle_files(self, paths, *, replace_track_id: str = "", confirm_supplement=False):
         if not self.project:
             studio_message_box(self, QMessageBox.Icon.Information, tr('先加载媒体'),
                                tr('请先拖入媒体或 .2byteproj，再导入字幕。'))
@@ -2169,11 +2182,16 @@ class StudioMediaFlowMixin:
         try:
             if replace_track_id in self.timeline.locked_speakers:
                 raise ValueError("指定字幕轨道已锁定，请先解锁")
-            plan = prepare_import(self.project, paths, replace_track_id=replace_track_id)
-            self._last_subtitle_import = plan
+            project = self.project
+            plan = prepare_import(project, paths, replace_track_id=replace_track_id)
             if not plan.cues:
                 raise ValueError("\n".join(plan.failures) or "没有读取到有效字幕")
-            self.undo_stack.push(ImportSubtitlesCommand(self.project, plan, self._changed, self._populate_speakers))
+            if confirm_supplement:
+                from .supplement_import_ui import confirm_import
+                if not confirm_import(self, project, plan) or self.project is not project:
+                    return
+            self._last_subtitle_import = plan
+            self.undo_stack.push(ImportSubtitlesCommand(project, plan, self._changed, self._populate_speakers))
             self.select_cue(plan.cues[0].id)
             message = tr('已导入 {count} 条字幕', count=len(plan.cues))
             details = "\n".join(dict.fromkeys(plan.failures + plan.warnings))
@@ -2189,15 +2207,13 @@ class StudioMediaFlowMixin:
         # ``media_path`` is a waveform job: a path, or ``path|aN`` for audio
         # stream N of a multi-track source (2026-10-24).
         media_path, audio_stream = split_waveform_job(media_path)
-        media_key = waveform_job(str(Path(media_path).resolve()), audio_stream)
         source_key = str(Path(media_path).resolve())
+        media_key = waveform_job(source_key, audio_stream)
         self._studio_mark_startup_milestone("WAVEFORM_REQUESTED", media_path=media_key)
         self._studio_mark_startup_milestone("WAVEFORM_CACHE_LOOKUP", media_path=media_key)
         cache = self.timeline.waveform_cache_for_source(source_key, audio_stream)
-        if (
-            cache is not None
-            and str(Path(cache.metadata.source_path).resolve()) == source_key
-        ):
+        current_cache = cache is not None and str(Path(cache.metadata.source_path).resolve()) == source_key
+        if current_cache and _waveform_complete(cache):
             self._waveform_last_ready_media = media_key
             self.timeline.set_waveform_state("READY")
             self._studio_mark_startup_milestone("WAVEFORM_CACHE_REUSE", media_path=media_key)
@@ -2207,7 +2223,8 @@ class StudioMediaFlowMixin:
             return
         with self._waveform_inflight_lock:
             if media_key in self._waveform_inflight:
-                self.timeline.set_waveform_state("LOADING", "分析音频…")
+                if not current_cache:
+                    self.timeline.set_waveform_state("LOADING", "分析音频…")
                 self._studio_trace("WAVEFORM_JOB_REUSE", media_path=media_key)
                 return
             self._waveform_inflight.add(media_key)
@@ -2218,7 +2235,8 @@ class StudioMediaFlowMixin:
         ffmpeg = root / "tools" / "ffmpeg" / "bin" / "ffmpeg.exe"
         self._waveform_generation += 1
         generation = self._waveform_generation
-        self.timeline.set_waveform_state("LOADING", "正在生成音频波形…")
+        if not current_cache:
+            self.timeline.set_waveform_state("LOADING", "正在生成音频波形…")
 
         from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
 
@@ -2240,6 +2258,7 @@ class StudioMediaFlowMixin:
             return duration
 
         waveform_duration_ms = resolve_duration_ms()
+        self._waveform_duration_ms = waveform_duration_ms
         waveform_mapping = stream_time_mapping(waveform_project, source_key, audio_stream)
 
         def decode_source_resolver():
@@ -2251,6 +2270,7 @@ class StudioMediaFlowMixin:
         def work():
             try:
                 self._queue_startup_milestone("WAVEFORM_DECODE_START", media_path=media_key)
+                publication = WaveformPublication()
                 def publish(stage: str, cache_dir: Path) -> None:
                     if cancel_event.is_set():
                         return
@@ -2261,12 +2281,9 @@ class StudioMediaFlowMixin:
                     )
                     if stage == "coarse":
                         self._queue_startup_milestone("WAVEFORM_FIRST_TILE_READY", media_path=media_key, stage=stage)
-                    self.waveform_ready_signal.emit(
-                        generation,
-                        media_key,
-                        stage,
-                        WaveformCache(cache_dir),
-                    )
+                    ready_cache = WaveformCache(cache_dir, publication=publication if stage in ("partial","full") else None)
+                    ready_cache.published_stage = stage
+                    self.waveform_ready_signal.emit(generation, media_key, stage, ready_cache)
 
                 generate_progressive_waveform_cache(
                     media_path,
@@ -2280,7 +2297,7 @@ class StudioMediaFlowMixin:
                         cancelled=cancel_event.is_set,
                     ),
                     decode_source_resolver=decode_source_resolver,
-                    duration_ms=resolve_duration_ms(),
+                    duration_ms=waveform_duration_ms,
                     log=trace_log,
                 )
             except InterruptedError:
@@ -2327,14 +2344,9 @@ class StudioMediaFlowMixin:
             self._waveform_last_ready_media = media_key
             self._studio_mark_startup_milestone("WAVEFORM_VISIBLE", media_path=media_key, stage=stage)
             if stage == "partial":
-                duration = 0
-                source_key = split_waveform_job(media_key)[0]
-                if self.project is not None:
-                    if str(Path(self.project.media.path).resolve()) == source_key:
-                        duration = int(self.project.media.duration_ms or 0)
-                    for asset in self.project.media_pool:
-                        if str(Path(asset.canonical_source).resolve()) == source_key:
-                            duration = max(duration, int(asset.duration_ms or 0))
+                # The generation check above owns the same captured source
+                # duration as the decoder. No filesystem I/O on each progress tick.
+                duration = self._waveform_duration_ms
                 coverage = int(cache.metadata.coverage_end_ms or 0)
                 if duration > 0 and coverage < duration:
                     self._waveform_progress(
@@ -2366,7 +2378,7 @@ class StudioMediaFlowMixin:
             ]
         while self._waveform_pending_media:
             media_path = self._waveform_pending_media[0]
-            if self.timeline.waveform_cache_for_source(*split_waveform_job(media_path)) is not None:
+            if _waveform_complete(self.timeline.waveform_cache_for_source(*split_waveform_job(media_path))):
                 self._waveform_pending_media.pop(0)
                 continue
             self._generate_waveform(media_path)

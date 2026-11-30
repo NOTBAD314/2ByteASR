@@ -185,12 +185,16 @@ class StudioAssFlowMixin:
         for cue_id in sorted(self._advanced_ass_hidden - hidden):
             self._studio_trace("ASS_NATIVE_RESTORE", cue_id=cue_id, reason="speaker_restored")
         self._advanced_ass_hidden = set(hidden)
-        return preview_render_revision(
+        preview = preview_render_revision(
             revision,
             text_overrides=self._live_edit_text_overrides,
             transform_overrides=self._live_transform_overrides,
             hidden_cue_ids=hidden,
         )
+        if getattr(self, '_playback_mode', 'source') == 'cut_preview' and preview.timeline_cues is not None:
+            from dataclasses import replace
+            return replace(preview, cues=preview.timeline_cues, preview_key='cut-preview:'+preview.preview_key)
+        return preview
 
     def _start_ass_worker(self, generation: int) -> None:
         if self._close_requested or not self.project:

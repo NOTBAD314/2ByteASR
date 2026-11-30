@@ -8,7 +8,7 @@ import sys
 import time
 import uuid
 
-from .browser_link_protocol import serve
+from .browser_link_protocol import MODES, PROTOCOL_VERSION, serve
 
 FIREFOX_MANIFEST = "browser-helper-host-firefox.json"
 
@@ -60,7 +60,8 @@ def run(root, argv):
         if message["action"] == "ping":
             from .browser_helper_setup import record_contact
             record_contact(message.get("browser") or ("Firefox" if launcher == "firefox" else "Chromium"))
-            return {"ok": True, "code": "connected"}
+            return {"ok": True, "code": "connected",
+                    "protocol": PROTOCOL_VERSION, "modes": sorted(MODES)}
         from PySide6.QtCore import QCoreApplication
         from .single_instance import SingleInstanceGuard
         from ..system.processes import sanitized_child_environment
@@ -68,7 +69,7 @@ def run(root, argv):
 
         app = QCoreApplication.instance() or QCoreApplication([sys.argv[0]])
         guard = SingleInstanceGuard(SingleInstanceGuard.application_name(directory), parent=app)
-        request_id = uuid.uuid4().hex
+        request_id = message.get("request_id") or uuid.uuid4().hex
         if guard.forward_browser(message, timeout_ms=900, request_id=request_id):
             return {"ok": True, "code": "queued"}
         if guard._live_owner_responds(250):

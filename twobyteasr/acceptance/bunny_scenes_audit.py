@@ -95,24 +95,40 @@ def audit(window, output, checks):
         ui_zoom.set_zoom_percent(original_zoom)
 
         voice = chat.voice
-        old_enabled, original_pcm = voice.enabled, voice.play_pcm
+        from ..app.bunny_sfx import sound_pcm
+        old_enabled, original_effect = voice.enabled, voice.play_effect
         received = []
 
-        def observe_pcm(pcm):
-            queued = original_pcm(pcm)
-            received.append((pcm, queued))
+        def observe_effect(name, variant, pitch, volume):
+            queued = original_effect(name, variant, pitch, volume)
+            received.append((name, variant, pitch, queued))
             return queued
 
-        voice.play_pcm = observe_pcm
+        voice.play_effect = observe_effect
         try:
             voice.set_enabled(True)
+            voice.warm_up()
+            wait('the separate audio endpoint reports device state',
+                 lambda: voice._audio.device_status is not None or voice._audio._failed, 12)
             chat.sfx._last.pop('cheer', None)
             chat.mascot.stop_move()
+            voice._audio.last_pcm = None
             check('the visible rabbit starts cheering', chat.mascot.play('cheer'))
-            issued = [item for item in received if item[0]]
+            issued = [item for item in received if item[0] == 'cheer']
+            pcm = sound_pcm(*issued[-1][:3]) if issued else b''
             check('the visible rabbit cheer submits stereo PCM through MascotVoice',
-                  bool(issued and len(issued[-1][0]) % 4 == 0 and len(set(issued[-1][0])) > 8))
-            endpoint = dict(native_sink_accepted=bool(issued[-1][1]), pcm_bytes=len(issued[-1][0]))
+                  bool(pcm and len(pcm) % 4 == 0 and len(set(pcm)) > 8))
+            ready = (voice._audio.device_status or {}).get('state') == 'ActiveState'
+            if ready:
+                wait('the device process receives the actual cheer samples',
+                     lambda: (voice._audio.last_pcm or {}).get('effect') == 'cheer', 5)
+                receipt = voice._audio.last_pcm
+                require = receipt['pcm_bytes'] == len(pcm) and receipt['channels'] == 2
+                require = require and receipt['sample_rate'] == 48_000
+                if not require:
+                    raise AssertionError('the device process changed the cheer PCM format')
+            endpoint = dict(native_sink_accepted=bool(ready and issued[-1][3]), pcm_bytes=len(pcm),
+                            device=voice._audio.device_status, received=voice._audio.last_pcm)
             (output / 'entry-audio-endpoint.json').write_text(json.dumps(endpoint, indent=2), 'utf8')
             chat.voice_button.click()
             check('the chat voice control switches off', not voice.enabled)
@@ -122,7 +138,7 @@ def audit(window, output, checks):
             check('the visible rabbit starts cheering', chat.mascot.play('cheer'))
             check('turning off the rabbit voice prevents new action audio', not received)
         finally:
-            voice.play_pcm = original_pcm
+            voice.play_effect = original_effect
             voice.set_enabled(old_enabled)
 
     window._switch_page(window.pages.widget(1))

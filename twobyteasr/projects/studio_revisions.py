@@ -9,7 +9,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import asdict, dataclass, replace
+import marshal
+from zlib import crc32
+from dataclasses import dataclass, replace
 from collections.abc import Mapping
 from typing import Any
 
@@ -21,7 +23,7 @@ from .studio_project import (
     StudioSpeaker,
     SubtitleProject,
     SubtitleStyle,
-    audio_track_payload,
+    borrowed_media_records,
 )
 from .studio_runtime_state import DirtyDomain, StateDelta
 
@@ -54,6 +56,62 @@ class FrozenBlob:
         return cls(marshal.dumps(value, 2) if data is None else data)
 
 
+@dataclass(frozen=True, slots=True)
+class FrozenReceiptRows:
+    """Large cue receipt maps in independently replaceable immutable blocks."""
+    blocks: tuple[bytes, ...]
+    BLOCKS = 64
+
+    @classmethod
+    def _index(cls, key):
+        return crc32(key.encode("utf-8", errors="surrogatepass")) % cls.BLOCKS
+
+    @classmethod
+    def capture(cls, rows, previous=None):
+        groups = [{} for _ in range(cls.BLOCKS)]
+        for key in sorted(rows):
+            groups[cls._index(key)][key] = rows[key]
+        blocks = []
+        for index, group in enumerate(groups):
+            data = marshal.dumps(group, 2)
+            old = previous.blocks[index] if previous is not None else None
+            blocks.append(old if data == old else data)
+        result = tuple(blocks)
+        return previous if previous is not None and result == previous.blocks else cls(result)
+
+    def patch(self, rows, changed_ids):
+        touched = {}
+        for key in changed_ids:
+            touched.setdefault(self._index(key), []).append(key)
+        blocks = list(self.blocks)
+        for index, keys in touched.items():
+            group = marshal.loads(blocks[index])
+            for key in keys:
+                if key in rows:
+                    group[key] = rows[key]
+                else:
+                    group.pop(key, None)
+            data = marshal.dumps(dict(sorted(group.items())), 2)
+            if data != blocks[index]:
+                blocks[index] = data
+        result = tuple(blocks)
+        return self if result == self.blocks else FrozenReceiptRows(result)
+
+    def thaw(self, previous=None, plain=None):
+        incremental = isinstance(previous, FrozenReceiptRows) and isinstance(plain, dict)
+        rows = dict(plain) if incremental else {}
+        for i, data in enumerate(self.blocks):
+            if incremental and (data is previous.blocks[i] or data == previous.blocks[i]):
+                continue
+            group = marshal.loads(data)
+            if incremental:
+                for removed in marshal.loads(previous.blocks[i]).keys() - group.keys():
+                    rows.pop(removed, None)
+            for key, row in group.items():
+                rows[key] = row if _plain_json(row) else thaw_json(freeze_json(row))
+        return dict(sorted(rows.items()))
+
+
 def _plain_json(value) -> bool:
     if isinstance(value, dict):
         return all(type(key) is str and _plain_json(item) for key, item in value.items())
@@ -62,7 +120,7 @@ def _plain_json(value) -> bool:
     return value is None or isinstance(value, (str, int, float))
 
 
-FrozenJSON = None | bool | int | float | str | tuple["FrozenJSON", ...] | FrozenMap | FrozenBlob
+FrozenJSON = None | bool | int | float | str | tuple["FrozenJSON", ...] | FrozenMap | FrozenBlob | FrozenReceiptRows
 _EMPTY_FROZEN_MAP = FrozenMap()
 
 
@@ -82,6 +140,8 @@ def freeze_json(value: Any) -> FrozenJSON:
 
 
 def thaw_json(value: FrozenJSON) -> Any:
+    if isinstance(value, FrozenReceiptRows):
+        return value.thaw()
     if isinstance(value, FrozenMap):
         return {key: thaw_json(item) for key, item in value.items}
     if isinstance(value, tuple):
@@ -111,6 +171,12 @@ class RenderCueDTO:
     transform: FrozenJSON
     base_preset_id: str = ""
     appearance_generation: int = 0
+
+    def with_interval(self, start_ms: int, end_ms: int) -> "RenderCueDTO":
+        return RenderCueDTO(self.id, start_ms, end_ms, self.text, self.speaker_id,
+                            self.style_id, self.effect_id, self.original_text,
+                            self.evidence_refs, self.raw_ass_override, self.appearance_override,
+                            self.transform, self.base_preset_id, self.appearance_generation)
 
     @classmethod
     def capture(cls, cue: StudioCue, *, freeze=freeze_json) -> "RenderCueDTO":
@@ -406,6 +472,7 @@ class StudioRevisionStore:
         self._effects = freeze_json(project.effects)
         self._recipes = freeze_json(project.style_recipes)
         self._persistence = self._capture_persistence(revision)
+        self._qc_base = self._persistence
         self._qc_base_current = True
         self._persistence_pending = None
         self.render = self._capture_render(revision)
@@ -528,21 +595,33 @@ class StudioRevisionStore:
             self._word_override_freeze_memo = current
             return FrozenMap(tuple((name, current[name][1]) for name in sorted(current)))
         if not isinstance(instances, Mapping):
+            self._receipt_blocks = None
+            self._receipt_freeze_memo = {}
             return FrozenMap(tuple((str(key), frozen_state_item(key, item))
                                    for key, item in sorted(state.items(), key=lambda pair: str(pair[0]))))
-        previous = getattr(self, "_receipt_freeze_memo", {})
-        current = {}
-        frozen_instances = []
-        for name, receipt in sorted(instances.items(), key=lambda pair: str(pair[0])):
+        if len(instances) >= 512 and all(type(k) is str for k in instances):
             try:
-                data = marshal.dumps(receipt, 2)
-            except ValueError:
+                frozen_instances = FrozenReceiptRows.capture(instances, getattr(self, "_receipt_blocks", None))
+            except (ValueError, TypeError):
                 return freeze_json(state)
-            hit = previous.get(str(name))
-            frozen = hit[1] if hit is not None and hit[0] == data else FrozenBlob.capture(receipt, data)
-            current[str(name)] = (data, frozen)
-            frozen_instances.append((str(name), frozen))
-        self._receipt_freeze_memo = current
+            self._receipt_blocks = frozen_instances
+            self._receipt_freeze_memo = {}
+        else:
+            self._receipt_blocks = None
+            previous = getattr(self, "_receipt_freeze_memo", {})
+            current = {}
+            entries = []
+            for name, receipt in sorted(instances.items(), key=lambda pair: str(pair[0])):
+                try:
+                    data = marshal.dumps(receipt, 2)
+                except ValueError:
+                    return freeze_json(state)
+                hit = previous.get(str(name))
+                frozen = hit[1] if hit is not None and hit[0] == data else FrozenBlob.capture(receipt, data)
+                current[str(name)] = (data, frozen)
+                entries.append((str(name), frozen))
+            self._receipt_freeze_memo = current
+            frozen_instances = FrozenMap(tuple(entries))
 
         # The original caption archive is large and normally unchanged. It
         # was still recursively frozen for every character despite receipt
@@ -567,7 +646,7 @@ class StudioRevisionStore:
 
         def frozen_timeline():
             return FrozenMap(tuple(
-                (str(key), FrozenMap(tuple(frozen_instances)) if key == "instances" else frozen_aux(key, item))
+                (str(key), frozen_instances if key == "instances" else frozen_aux(key, item))
                 for key, item in sorted(timeline.items(), key=lambda pair: str(pair[0]))))
         return FrozenMap(tuple(
             (str(key), frozen_timeline() if key == KEY else frozen_state_item(key, item))
@@ -588,6 +667,8 @@ class StudioRevisionStore:
         old_state = dict(previous.items)
 
         def rows(value, before):
+            if isinstance(before, FrozenReceiptRows) and isinstance(value, Mapping):
+                return before.patch(value, affected)
             if not isinstance(value, Mapping) or not isinstance(before, FrozenMap):
                 return freeze_json(value)
             frozen = dict(before.items)
@@ -668,10 +749,8 @@ class StudioRevisionStore:
             # ASS/CaptionScene consume only translations from generation
             # metadata. Recognition histories and terminology/source receipts
             # belong to persistence, not every live visual revision.
-            generation_metadata=(self.render.generation_metadata if content_ids and not refresh_metadata else freeze_json({
-                'translations': (self.project.generation_metadata or {}).get('translations', {}),
-                'speaker_names': (self.project.generation_metadata or {}).get('speaker_names', {}),
-            })),
+            generation_metadata=(self.render.generation_metadata if content_ids and not refresh_metadata
+                                 else self._render_metadata()),
             studio_state=(self.render.studio_state if style_only else
                           self._cue_edit_studio_state(content_ids) if content_ids else
                           self._frozen_studio_state()),
@@ -680,6 +759,25 @@ class StudioRevisionStore:
             word_animations=freeze_json(word_plans),
             glossary_ids=applied_library_ids(self.project)[0],
         )
+
+    def _render_metadata(self):
+        """Keep the immutable translation view across edits to unrelated rows."""
+        import marshal
+        metadata = self.project.generation_metadata or {}
+        view = metadata.get('translations', {})
+        memo = getattr(self, '_render_translation_view', None)
+        try:
+            content = marshal.dumps(view, 2)
+        except (ValueError, TypeError):
+            content = None
+        if content is not None and memo is not None and content == memo[0]:
+            frozen = memo[1]
+        elif type(view) is dict and all(type(k) is str and type(v) is str for k,v in view.items()):
+            frozen = FrozenMap(tuple(sorted(view.items())))
+        else:
+            frozen = freeze_json(view)
+        self._render_translation_view = (content,frozen) if content is not None else None
+        return FrozenMap((('speaker_names',freeze_json(metadata.get('speaker_names', {}))),('translations',frozen)))
 
     def _frozen_evidence(self, *, deep: bool = False) -> FrozenJSON:
         """``freeze_json(project.asr_evidence)`` without re-reading unchanged rows.
@@ -766,23 +864,21 @@ class StudioRevisionStore:
         memo[name] = (signature, frozen)
         return frozen
 
-    def _capture_persistence(self, generation: int, *, deep: bool = False) -> PersistenceRevision:
+    def _capture_persistence(self, generation: int, *, deep: bool = False, for_qc: bool = False) -> PersistenceRevision:
         project = self.project
         state = getattr(project, '_studio_state_runtime', None)
         if state is not None and state._active is not None:
             raise RuntimeError("不能在媒体编辑事务提交前捕获保存快照")
-        from ..timeline.studio_media_pool import validate_media_graph
-        validate_media_graph(project)
+        if not for_qc:
+            from ..timeline.studio_media_pool import validate_media_graph
+            validate_media_graph(project)
         return PersistenceRevision(
             generation=int(generation),
             project_id=str(project.project_id),
             schema_version=int(project.schema_version or PROJECT_SCHEMA_VERSION),
             created_at=str(project.created_at), updated_at=str(project.updated_at),
             media=MediaDTO.capture(project.media),
-            media_pool=freeze_json([asdict(asset) for asset in project.media_pool]),
-            video_tracks=freeze_json([asdict(track) for track in project.video_tracks]),
-            audio_tracks=freeze_json([audio_track_payload(track) for track in project.audio_tracks]),
-            av_track_groups=freeze_json([asdict(group) for group in project.av_track_groups]),
+            **{name: FrozenBlob.capture(rows) for name, rows in borrowed_media_records(project).items()},
             cues=self._cues, speakers=self._speakers, styles=self._styles,
             effects=self._effects, style_recipes=self._recipes,
             # Marshal bytes decide reuse: ~10x cheaper than freezing again
@@ -796,7 +892,7 @@ class StudioRevisionStore:
             original_outputs=self._frozen_metadata("original_outputs"),
             # Same content as the render revision's copy; usually a memo hit.
             studio_state=(self._autosave_studio_state() if not deep else self._frozen_studio_state()),
-            edit_sequence=freeze_json(sequence_of(project).to_dict()),
+            edit_sequence=FrozenBlob.capture(sequence_of(project).to_dict()),
         )
 
     def _autosave_studio_state(self):
@@ -834,9 +930,14 @@ class StudioRevisionStore:
         """
         if not self._qc_base_current:
             runtime = getattr(self.project, '_studio_state_runtime', None)
-            self.refresh_persistence(getattr(runtime, 'revision', self._persistence.generation))
+            generation=getattr(runtime, 'revision', self._persistence.generation)
+            # The QC child hydrates and validates its private graph before
+            # running rules. A QC scan must not normalize the live editor
+            # or acknowledge the still-pending save.
+            self._qc_base=self._capture_persistence(generation, for_qc=True)
+            self._qc_base_current=True
         render = self.materialize_render()
-        return replace(self._persistence, generation=render.revision_id,
+        return replace(self._qc_base, generation=render.revision_id,
                        cues=self._cues, speakers=self._speakers, styles=self._styles,
                        effects=self._effects, style_recipes=self._recipes,
                        studio_state=render.studio_state,
@@ -845,6 +946,12 @@ class StudioRevisionStore:
     def consume(self, delta: StateDelta, *, prepare_render: bool = True) -> None:
         project = self.project
         dirty = delta.dirty
+        if delta.retained_razor:
+            # The splice preserves every source sample and caption. The save
+            # snapshot still captures the new clip IDs and lineage.
+            self.render = replace(self.render, revision_id=delta.revision)
+            self._persistence_pending = delta.revision
+            return
         from ..subtitle_rules.current_issues import LEGACY_INPUTS
         scoped_metadata = bool(dirty & DirtyDomain.PROJECT_METADATA
             and delta.studio_state_fields is not None
@@ -884,7 +991,20 @@ class StudioRevisionStore:
             # accompanying display timing change adds its ID to the delta.
             stable_speaker_edit = (delta.action_id == 'speaker_edit' and len(current) == len(self._cues)
                                    and all(item.id in current for item in self._cues))
-            if (dirty & DirtyDomain.CUE_MODEL and not stable_speaker_edit) or not delta.affected_cue_ids:
+            if delta.cue_replacement_complete:
+                previous = {item.id: item for item in self._cues}
+                affected = delta.affected_cue_ids
+                retimed = delta.timing_only_cue_ids
+                rows = []
+                for cue in project.cues:
+                    prior = previous.get(cue.id)
+                    if prior is None or (cue.id in affected and cue.id not in retimed):
+                        prior = RenderCueDTO.capture(cue, freeze=freeze_presentation)
+                    elif cue.id in retimed:
+                        prior = prior.with_interval(cue.start_ms, cue.end_ms)
+                    rows.append(prior)
+                self._cues = tuple(rows)
+            elif (dirty & DirtyDomain.CUE_MODEL and not stable_speaker_edit) or not delta.affected_cue_ids:
                 # A split or delete keeps every unchanged cue's DTO object.
                 self._cues = _reuse_equal((RenderCueDTO.capture(cue) for cue in project.cues), self._cues)
             else:
@@ -950,6 +1070,7 @@ class StudioRevisionStore:
         self._persistence = (self._capture_persistence(generation, deep=True) if deep
                              else self._capture_persistence(generation))
         self._persistence_pending = None
+        self._qc_base = self._persistence
         self._qc_base_current = True
         return self._persistence
 

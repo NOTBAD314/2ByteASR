@@ -44,8 +44,12 @@ STRENGTHS = [('low', '轻'), ('medium', '标准'), ('high', '强')]
 ARROWS = [('left', '←'), ('right', '→'), ('up', '↑'), ('down', '↓')]
 # 2026-11-15 (user's pick A, timeline): three tiles per row with larger names
 # instead of 2026-11-09's four small ones, so each preset is told apart.
-TILE_HEIGHT, PREVIEW_HEIGHT = 70, 44
-TILE_MIN_WIDTH = 62
+# 2026-11-30 (user: tiles too small to tell apart): bigger stages and text, two per row
+# in a normal-width panel, and tiles in view take turns playing without hovering.
+TILE_HEIGHT, PREVIEW_HEIGHT = 100, 72
+TILE_MIN_WIDTH = 120
+TILE_FONT_PX = 24
+SHOWCASE_MS = 2600   # each row of tiles in view plays once, then the next row
 TILE_CHUNK = 12   # the first four rows of tiles, created with the page
 TILE_LATER_CHUNK = 6   # then two rows per event-loop turn
 TILE_GAP_MS = 10  # after the page has painted
@@ -217,7 +221,7 @@ class MotionEffectTile(QPushButton):
         self.preview.setFixedHeight(PREVIEW_HEIGHT)
         self.preview.set_corner_radius(7)
         self.preview.auto_play = False
-        self.preview.font_pixel_size = 15
+        self.preview.font_pixel_size = TILE_FONT_PX
         self.preview.setAttribute(Qt.WA_TransparentForMouseEvents)
         box.addWidget(self.preview)
         self.caption = caption = QLabel(tr(label)); caption.setObjectName('motionTileLabel'); caption.setAlignment(Qt.AlignCenter)
@@ -288,7 +292,16 @@ class MotionEffectTile(QPushButton):
         if selected and self.isVisible():
             self.build()
             self.preview.clock.start(); self.preview.timer.start()
-        elif not self.underMouse():
+        elif not self.underMouse() and not getattr(self, 'showcasing', False):
+            self.preview.timer.stop(); self.preview.draw_frame()
+
+    def play(self, on):
+        """Showcase turn: play from the start, or settle back on the poster frame."""
+        self.showcasing = bool(on)
+        if on:
+            self.build()
+            self.preview.clock.start(); self.preview.timer.start()
+        elif not self.isChecked() and not self.underMouse():
             self.preview.timer.stop(); self.preview.draw_frame()
 
     def enterEvent(self, event):
@@ -297,7 +310,7 @@ class MotionEffectTile(QPushButton):
         super().enterEvent(event)
 
     def leaveEvent(self, event):
-        if not self.isChecked():
+        if not self.isChecked() and not getattr(self, 'showcasing', False):
             self.preview.timer.stop(); self.preview.draw_frame()
         super().leaveEvent(event)
 
@@ -326,6 +339,11 @@ class MotionInspector(QWidget):
         self.category = dict.fromkeys(STAGES, 'all')
         self.directions = {'entry': None, 'exit': None}
         self.columns = 0
+        self._showcase_row = 0
+        self._showcase_tiles = []
+        self._showcase = QTimer(self)
+        self._showcase.setInterval(SHOWCASE_MS)
+        self._showcase.timeout.connect(self._showcase_next)
         self._register_choices()
         layout = QVBoxLayout(self); layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(7)
         # 2026-11-15 (user's pick A): the stage tabs are a timeline in playback
@@ -512,8 +530,43 @@ class MotionInspector(QWidget):
             self.fit_stack()
             self.sync()
 
+    # --------------------------------------------------------- showcase --
+    def _tiles_in_view(self):
+        stage = self.stages[self.tabs.currentIndex()]
+        tiles = [tile for (tile_stage, _key), tile in self._cards.items()
+                 if tile_stage == stage and tile.isVisible() and not tile.visibleRegion().isEmpty()]
+        return sorted(tiles, key=lambda tile: (tile.mapTo(self, QPoint(0, 0)).y(), tile.mapTo(self, QPoint(0, 0)).x()))
+
+    def _showcase_next(self):
+        from shiboken6 import isValid
+        for tile in self._showcase_tiles:
+            if isValid(tile):
+                tile.play(False)
+        tiles = self._tiles_in_view()
+        if not tiles or not self.isVisible():
+            self._showcase_tiles = []
+            return
+        columns = max(1, self.columns or 2)
+        rows = max(1, (len(tiles) + columns - 1) // columns)
+        row = self._showcase_row % rows
+        self._showcase_row = row + 1
+        self._showcase_tiles = tiles[row*columns:(row+1)*columns]
+        for tile in self._showcase_tiles:
+            tile.play(True)
+
+    def hideEvent(self, event):
+        self._showcase.stop()
+        for tile in self._showcase_tiles:
+            tile.play(False)
+        self._showcase_tiles = []
+        super().hideEvent(event)
+
     def showEvent(self, event):
         super().showEvent(event)
+        if not self._showcase.isActive():
+            self._showcase_row = 0
+            self._showcase.start()
+            QTimer.singleShot(400, self, self._showcase_next)
         if not self._tiles_allowed:
             self._tiles_allowed = True
             # 2026-11-18: the page (timeline, parameters, chips) paints first;
@@ -558,7 +611,7 @@ class MotionInspector(QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self.reflow(3 if self.width() >= 214 else 2)
+        self.reflow(max(2, min(3, self.width() // 170)))
         QTimer.singleShot(0, self.fit_stack)
 
     def filter(self, stage, category):

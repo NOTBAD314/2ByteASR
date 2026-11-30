@@ -47,7 +47,7 @@ def main():
     parser.add_argument('--verify-restore',action='store_true',help='Opt-in ordinary restore-to-plain button, then undo back to the exact theme')
     parser.add_argument('--wait-web-proxy',action='store_true',help='Verify adopted transparent proxy is complete before playback')
     parser.add_argument('--verify-usability',action='store_true',help='Audit automatic adoption, status and real corner scale/move gestures')
-    parser.add_argument('--timeout', type=int, default=2400)
+    parser.add_argument('--timeout', type=int, default=300)
     parser.add_argument('--prepare-only',action='store_true',help='Build inspectable synthetic inputs without starting the app or a provider')
     parser.add_argument('--local-fixture',action='store_true',help='Loopback-only fixture credentials in the isolated audit store; never read the user credential store')
     parser.add_argument('--generation-timeout',type=int,help='Override the provider wait only in this isolated audit configuration (1..3600 s)')

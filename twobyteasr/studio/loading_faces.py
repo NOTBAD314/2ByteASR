@@ -445,6 +445,12 @@ class CoverScrubber(QProgressBar):
         self.failed = self.finished = False
         self.update()
 
+    def show_terminal_value(self):
+        """The ready frame shows the actual completed value before the cover retires."""
+        self._timer.stop()
+        self._shown = self._target()
+        self.update()
+
     def paintEvent(self, _event):
         from ..design.bunny_mascot import bunny_face_pixmap
         painter = QPainter(self)

@@ -86,11 +86,24 @@ def _probe_worker(connection, idle_seconds=None):
                     result['ffprobe_count']=0
                 elif decode:
                     from ..studio.studio_helpers import probe_media_identity
-                    identity = dict(probe_media_identity(source))
-                    if not identity.get('has_video') and not identity.get('has_audio'):
-                        raise ValueError('没有可解码的音频或视频流')
-                    result['identity'] = identity
-                    result['ffprobe_count']=1
+                    try:
+                        identity = dict(probe_media_identity(source))
+                    except FileNotFoundError:
+                        # ffprobe and the media can both raise FileNotFoundError.
+                        # Recheck the file before marking it as unavailable.
+                        current = os.stat(source)
+                        with open(source, 'rb') as stream:
+                            stream.read(1)
+                        result['signature'] = [current.st_size, current.st_mtime_ns]
+                        result.update(status='probe_unavailable', reason='素材可读，媒体探测工具不可用',
+                                      verified_available=True)
+                        if previous.get('signature') == result['signature']:
+                            result['identity'] = previous.get('identity')
+                    else:
+                        if not identity.get('has_video') and not identity.get('has_audio'):
+                            raise ValueError('没有可解码的音频或视频流')
+                        result['identity'] = identity
+                        result['ffprobe_count'] = 1
                     result['decode_probe_ms']=round((time.monotonic()-started)*1000-result['path_probe_ms'],2)
             except FileNotFoundError:
                 drive=os.path.splitdrive(source)[0]
@@ -278,13 +291,14 @@ def probe_sources(sources, *, timeout=3.0, cancel_check=None, decode=False, prev
 
 
 def apply_availability(project, results):
-    """Apply only results for the exact currently referenced paths."""
+    """Store current probe results and report changes visible in the editor."""
     previous = getattr(project, '_media_availability', {})
     changed = False
     current = {}
     for asset in project.media_pool:
         source = asset.canonical_source
-        result = results.get(source, previous.get(source))
+        old = previous.get(source)
+        result = results.get(source, old)
         if result is None:
             continue
         current[source] = result
@@ -292,8 +306,10 @@ def apply_availability(project, results):
         # A sleeping/slow device is not evidence that its file disappeared.
         # Keep the last offline flag until an authoritative result arrives.
         offline = (asset.offline if status in {'slow','timeout','probing','cancelled'}
-                   else status != 'available')
-        changed |= asset.offline != offline or previous.get(source) != result
+                   else not availability_identity(result)[0])
+        changed |= (asset.offline != offline or old is None
+                    or old.get('status') != status or old.get('reason') != result.get('reason')
+                    or playback_identity_changed(old, result))
         asset.offline = offline
         if offline:
             asset.relink_state = 'offline'

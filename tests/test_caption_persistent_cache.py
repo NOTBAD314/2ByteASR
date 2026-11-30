@@ -35,6 +35,28 @@ def test_bad_cache_and_too_large_entry_are_misses_without_disrupting_render(tmp_
     assert cache.get(key) is None and cache.stats()['errors']==1
 
 
+def test_cropped_caption_cache_restores_alpha_at_original_position(tmp_path):
+    from PySide6.QtCore import QRect, Qt
+    from PySide6.QtGui import QPainter
+
+    key = CaptionDiskCache.key('transparent stage')
+    image = QImage(160, 90, QImage.Format_ARGB32_Premultiplied)
+    image.fill(Qt.GlobalColor.transparent)
+    bounds = QRect(27, 51, 43, 23)
+    painter = QPainter(image)
+    painter.fillRect(bounds, QColor(51, 123, 172, 103))
+    painter.end()
+    rows = [{'status': 'rendered', 'bounds': list(bounds.getRect())}]
+    CaptionDiskCache(tmp_path).put(key, image, rows, bounds=bounds.getRect())
+
+    reopened = CaptionDiskCache(tmp_path)
+    assert QImage(str(tmp_path/(key+'.png'))).size() == bounds.size()
+    assert reopened.get(key, expected_size=(160, 91)) is None
+    restored, restored_rows = reopened.get(key, expected_size=(160, 90))
+    assert bytes(restored.constBits()) == bytes(image.constBits())
+    assert restored_rows == rows
+
+
 def token(revision=1,generation=1,content='text-font-style-a',size=(640,360,False,None)):
     return ('project',1,revision,generation,('cue-a',),('content-v1',(('cue-a',content,('font.ttf',0,10,20),'None'),)),size,0,0,640,360)
 

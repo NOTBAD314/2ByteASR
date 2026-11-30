@@ -8,7 +8,34 @@ from pathlib import Path
 import time
 import uuid
 
-from PySide6.QtGui import QImage
+from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtGui import QImage, QPainter
+
+
+def _restore_frame(image, metadata, expected_size):
+    if image.isNull():
+        return None
+    size = metadata.get('size')
+    if expected_size is not None and size != list(expected_size):
+        return None
+    crop = metadata.get('crop')
+    if crop is None:
+        return image if size == [image.width(), image.height()] else None
+    # The scene's dimensions are trusted, not the values in the cache file.
+    if expected_size is None:
+        return None
+    bounds = QRect(*crop)
+    if bounds.size() != image.size() or not QRect(0, 0, *expected_size).contains(bounds):
+        return None
+    canvas = QImage(QSize(*expected_size), QImage.Format_ARGB32_Premultiplied)
+    if canvas.isNull():
+        return None
+    canvas.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(canvas)
+    painter.setCompositionMode(QPainter.CompositionMode_Source)
+    painter.drawImage(bounds.topLeft(), image)
+    painter.end()
+    return canvas
 
 
 class CaptionDiskCache:
@@ -67,32 +94,38 @@ class CaptionDiskCache:
             self.entries.pop(key, None)
             self.evictions += 1
 
-    def get(self, key):
+    def get(self, key, *, expected_size=None):
         try:
             self._scan()
             if key in self.entries:
                 meta = json.loads((self.root / (key+'.json')).read_text('utf-8'))
-                image = QImage(str(self.root / (key+'.png')))
-                if (meta.get('schema') == self.SCHEMA and not image.isNull()
-                        and [image.width(), image.height()] == meta.get('size')):
+                image = (_restore_frame(QImage(str(self.root / (key+'.png'))), meta, expected_size)
+                         if meta.get('schema') == self.SCHEMA else None)
+                if image is not None:
                     self.hits += 1
                     now = time.time()
                     self.entries[key] = (now, self.entries[key][1])
                     os.utime(self.root / (key+'.png'), (now, now))
                     return image.convertToFormat(QImage.Format_ARGB32_Premultiplied), meta['rows']
-        except (OSError, ValueError, KeyError, TypeError):
+        except (OSError, ValueError, KeyError, TypeError, OverflowError):
             self.errors += 1
         self.misses += 1
         return None
 
-    def put(self, key, image, rows):
+    def put(self, key, image, rows, *, bounds=None):
         temporary = self.root / (key+'.'+uuid.uuid4().hex+'.tmp')
         metadata = temporary.with_suffix('.json.tmp')
         try:
             self._scan()
-            if not image.save(str(temporary), 'PNG'):
-                return
             payload = dict(schema=self.SCHEMA, size=[image.width(), image.height()], rows=rows)
+            disk_image = image
+            if bounds is not None:
+                crop = QRect(*bounds)
+                if not crop.isEmpty() and crop != image.rect() and image.rect().contains(crop):
+                    disk_image = image.copy(crop)
+                    payload['crop'] = list(bounds)
+            if not disk_image.save(str(temporary), 'PNG'):
+                return
             metadata.write_text(json.dumps(payload, ensure_ascii=False, separators=(',', ':')), 'utf-8')
             weight = temporary.stat().st_size + metadata.stat().st_size
             if weight > self.max_bytes:
@@ -102,7 +135,7 @@ class CaptionDiskCache:
             self.entries[key] = (time.time(), weight)
             self.writes += 1
             self._trim()
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, OverflowError):
             self.errors += 1  # Cache failure never fails the current frame.
         finally:
             for path in (temporary, metadata):

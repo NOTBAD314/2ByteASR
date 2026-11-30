@@ -342,6 +342,9 @@ class SubtitleStudioPage(
             if task.ended is None and task.project is not value:
                 self._cancel_subtitle_task(task.task_id)
                 task.finish(cancelled=True)
+        find_dialog = getattr(self, '_find_dialog', None)
+        if find_dialog is not None and value is not self.session.project:
+            find_dialog.retire_project()
         self.session.project = value
         # These QObjects are children of this page. close() alone kept one of
         # each alive per project switch, still holding the previous project.
@@ -421,9 +424,28 @@ class SubtitleStudioPage(
     @observed('view.refresh', view=True)
     def _consume_state_delta(self, delta, *, _from_hidden=False) -> None:
         from ..diagnostics.editor_diagnostics import measure
-        from ..projects.studio_runtime_state import DirtyDomain
+        from ..projects.studio_runtime_state import CUE_DOMAINS, MEDIA_DOMAINS, DirtyDomain, state_for
+        media_changed = delta.touches(MEDIA_DOMAINS)
+        if delta.retained_razor:
+            if self._revision_store is not None:
+                self._revision_store.consume(delta)
+            # This callback is executing on the runtime that just committed
+            # the splice. The command has already checked its canonical cues.
+            runtime = self.project._studio_state_runtime
+            token = (id(self.project.cues), runtime.language_source_revision - 1)
+            changed = [seg for seg in delta.sequence_after.segments if seg.id in delta.affected_sequence_ids]
+            span = (min(seg.timeline_in_ms for seg in changed), max(seg.timeline_out_ms for seg in changed)) if changed else None
+            self.timeline.refresh_media_graph(unchanged_caption_token=token, runtime=runtime, retained_partition=span)
+            self._refresh_edit_playback_state()
+            self._refresh_video_transform_panel()
+            bind_text(self.save_state, '未保存')
+            self._schedule_autosave()
+            return
+        cut = getattr(self, '_cut_preview', None)
         hidden_text = (not _from_hidden and getattr(self, '_presentation_hidden', False)
                        and delta.touches(DirtyDomain.CUE_CONTENT))
+        resume_rolling = (not hidden_text and media_changed and hasattr(cut, 'fence_edited_graph')
+                          and cut.fence_edited_graph(self.project))
         with measure("REVISION_CAPTURE"):
             if self._revision_store is not None:
                 if _from_hidden:
@@ -439,6 +461,7 @@ class SubtitleStudioPage(
                     affected_cue_ids=previous.affected_cue_ids | delta.affected_cue_ids,
                     affected_sequence_ids=previous.affected_sequence_ids | delta.affected_sequence_ids,
                     affected_ranges=tuple(dict.fromkeys((*previous.affected_ranges,*delta.affected_ranges))),
+                    cue_replacement_complete=previous.cue_replacement_complete and delta.cue_replacement_complete,
                     selection_before=previous.selection_before)
             self._hidden_state_delta, self._hidden_state_identity = delta, identity
             if delta.touches(DirtyDomain.AUTOSAVE):
@@ -450,34 +473,41 @@ class SubtitleStudioPage(
             return
         with measure("MODEL_TIMELINE_PREVIEW"):
             self.cue_controller.consume_state_delta(delta)
-        from ..projects.studio_runtime_state import DirtyDomain
-
         if delta.touches(DirtyDomain.AUDIO_GAIN):
             self._refresh_audio_mix_only()
             self.timeline.update()
 
-        media_domains = (
-            DirtyDomain.MEDIA_POOL
-            | DirtyDomain.VIDEO_TRACKS
-            | DirtyDomain.AUDIO_TRACKS
-            | DirtyDomain.MEDIA_TIMING
-            | DirtyDomain.VIDEO_COMPOSITION
-        )
-        if delta.touches(media_domains):
+        if media_changed:
             if delta.touches(
                 DirtyDomain.MEDIA_TIMING | DirtyDomain.VIDEO_COMPOSITION
             ):
                 self._invalidate_video_composition_state(delta)
             if hasattr(self, "timeline"):
-                self.timeline.refresh_media_graph()
+                runtime=self.project._studio_state_runtime
+                caption_token = None
+                if (delta.touches(DirtyDomain.SEQUENCE_STRUCTURE)
+                        and not delta.touches(CUE_DOMAINS | DirtyDomain.PROJECT_METADATA)
+                        and self.project.render_settings.get('_cue_domain') == 'timeline'):
+                    caption_token = (id(self.project.cues), runtime.language_source_revision - 1)
+                self.timeline.refresh_media_graph(unchanged_caption_token=caption_token,runtime=runtime)
+                self._media_graph_refreshed = (id(self.project), delta.revision)
             if hasattr(self, "media_pool_panel"):
                 self.media_pool_panel.refresh(self.project)
             if delta.touches(DirtyDomain.MEDIA_POOL):
                 self._generate_project_waveforms()
             if hasattr(self, "video") and hasattr(self, "timeline"):
                 self._refresh_edit_playback_state()
-                self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
+                # Clip commands publish their resulting playhead after the
+                # transaction. Resolving a preview here would bind the new
+                # graph at the old position before that final update.
+                if not getattr(self, '_defer_clip_edit_seek', False):
+                    self._sync_multitrack_preview_at(int(self.timeline.playhead_ms))
             self._refresh_video_transform_panel()
+        if resume_rolling:
+            if getattr(self, '_defer_clip_edit_seek', False):
+                self._resume_after_rolling_edit = True
+            else:
+                self.video.set_paused(False)
 
     def _invalidate_video_composition_state(self, delta=None) -> None:
         """Force the next project-time sample to resolve and bind its base anew."""
@@ -570,13 +600,17 @@ class SubtitleStudioPage(
         from ..playback.playback_gc_budget import PlaybackGcBudget, ProjectHeapPolicy
         self._playback_gc_budget = PlaybackGcBudget(self, busy=lambda: (
             getattr(self, '_canvas_editor', None) is not None
+            or self._native_keys_blocked()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton))
         self.destroyed.connect(self._playback_gc_budget.close)
         # Full collections wait while a project loads; the deferred one runs
         # when the page is idle (never while the pointer is down or media plays).
         self._project_heap = ProjectHeapPolicy(self, busy=lambda: (
             getattr(self, '_canvas_editor', None) is not None
+            or self._native_keys_blocked()
             or QApplication.mouseButtons() != Qt.MouseButton.NoButton
+            or bool(getattr(getattr(self, 'video', None), '_buffered_play_pending', False))
+            or bool(getattr(getattr(self, 'video', None), '_startup_play_requested', False))
             or not bool(getattr(getattr(self, 'video', None), '_paused', True))))
         self.destroyed.connect(self._project_heap.close)
         self.setObjectName("subtitleStudio")
@@ -843,6 +877,8 @@ class SubtitleStudioPage(
             self._workspace_steps.close()
             self._workspace_steps = None
         self._close_requested = True
+        self._decoder_cut_stop = None
+        self._next_decoder_cut_stop = None
         from .project_loudness_panel import retire_gain_controls
         retire_gain_controls(self)
         self._retire_library_work()
@@ -1061,6 +1097,8 @@ class SubtitleStudioPage(
 
         self._workspace_ready = True
         self._workspace_steps = None
+        QTimer.singleShot(0, self, self._prewarm_find_dialog)
+        QTimer.singleShot(0, self, self.cover_controller.prewarm_editor)
 
     def _maybe_schedule_web_renderer_warm(self, attempts: int = 6) -> None:
         if getattr(self, "_close_requested", False):
@@ -1217,6 +1255,9 @@ class SubtitleStudioPage(
 
     def _native_keys_blocked(self) -> bool:
         """A modal card over the main window owns the keyboard."""
+        cover = getattr(self, 'cover_controller', None)
+        if cover is not None and cover.blocks_workspace_input():
+            return True
         owner=self.window()
         loading=getattr(owner, '_studio_loading_session', None)
         if loading is not None and getattr(getattr(loading, '_input_lease', None), 'held', False):
@@ -1426,9 +1467,25 @@ class SubtitleStudioPage(
     _APP_EVENT_TYPES = _FILTERED_EVENT_TYPES | frozenset({
         QEvent.Type.FocusIn, QEvent.Type.FocusOut, QEvent.Type.KeyRelease, QEvent.Type.MouseMove,
     })
+    _FIND_INPUT_EVENTS = frozenset({
+        QEvent.Type.KeyPress, QEvent.Type.KeyRelease, QEvent.Type.ShortcutOverride,
+        QEvent.Type.InputMethod, QEvent.Type.InputMethodQuery, QEvent.Type.FocusIn, QEvent.Type.FocusOut,
+    })
 
     def eventFilter(self, watched, event) -> bool:
         event_type = event.type()
+        if event_type in self._FIND_INPUT_EVENTS and isinstance(watched, QWidget):
+            find = getattr(self, '_find_dialog', None)
+            if find is not None and find.isVisible() and (watched is find or find.isAncestorOf(watched)):
+                if event_type in (QEvent.Type.KeyPress, QEvent.Type.InputMethod):
+                    from ..playback.playback_gc_budget import note_gui_interaction
+                    note_gui_interaction()
+                return False
+        # QWidget broadcasts activation to the whole child tree. Transport
+        # and frame stepping belong to the workbench window, once per change.
+        if event_type in (QEvent.Type.WindowActivate, QEvent.Type.WindowDeactivate):
+            if watched is not self and watched is not self.window():
+                return False
         if event_type in (QEvent.Type.ApplicationActivate, QEvent.Type.WindowActivate,
                           QEvent.Type.DevicePixelRatioChange) and watched in (self, self.window(), QApplication.instance()):
             self._queue_foreground_transport_restore()
@@ -1961,15 +2018,10 @@ class SubtitleStudioPage(
         rows = self.cue_model.rowCount()
         if rows <= 0:
             return
-        session = getattr(self, '_review_session', None)
-        if self._review_mode and session is not None and self.selected_cue_id in session.scope.visible_cue_ids:
-            order = session.scope.visible_cue_ids
-            current = order.index(self.selected_cue_id)
-            eligible = {self.cue_model.cue_at(row).id for row in range(rows)}
-            indices = range(current+1, len(order)) if delta > 0 else range(current-1, -1, -1)
-            target = next((order[i] for i in indices if order[i] in eligible), None)
+        if self._review_mode and (cue := self._cue_lookup.get(self.selected_cue_id)) is not None:
+            target = self.cue_model.review_neighbor(cue, delta)
             if target is not None:
-                self._select_review_cue_immediately(target)
+                self._select_review_cue_immediately(target.id)
             return
         current = self.cue_model.row_for_cue_id(self.selected_cue_id)
         if current < 0:
@@ -2331,15 +2383,16 @@ class SubtitleStudioPage(
             self.position_overlay.sync_to_video(self.video)
             self._sync_transform_visual_overlay()
         if getattr(self, "_review_mode", False):
-            QTimer.singleShot(0, self._refresh_review_summary_strip)
+            QTimer.singleShot(0, self, self._refresh_review_summary_strip)
         if hasattr(self, "studio_empty"):
             # workspace_host's StackAll layout owns both page rectangles.
             if self.project is None and not getattr(self, "_hub_refresh_pending", False):
                 self._hub_refresh_pending = True
                 def refresh_hub() -> None:
                     self._hub_refresh_pending = False
-                    self._refresh_studio_empty_state(rescan=False)
-                QTimer.singleShot(0, refresh_hub)
+                    if self.project is None:
+                        self._refresh_studio_empty_state(rescan=False)
+                QTimer.singleShot(0, self, refresh_hub)
 
     def _show_teach_hint(self, key: str) -> None:
         if self.project is None:
@@ -2439,16 +2492,58 @@ class SubtitleStudioPage(
     def _open_find_replace(self) -> None:
         self._open_find_replace_with('')
 
+    def _prepare_find_dialog(self):
+        dialog = getattr(self, '_find_dialog', None)
+        if dialog is None:
+            from .studio_find_replace import FindReplaceDialog
+
+            dialog = getattr(self, '_preparing_find_dialog', None)
+            if dialog is None:
+                dialog = FindReplaceDialog(self, self, defer_project=True)
+            else:
+                self._preparing_find_dialog = None
+                dialog.finish_preparation()
+            self._install_find_dialog(dialog)
+        return dialog
+
+    def _prewarm_find_dialog(self):
+        if (self._close_requested or getattr(self, '_find_dialog', None) is not None
+                or getattr(self, '_preparing_find_dialog', None) is not None):
+            return
+        from .studio_find_replace import FindReplaceDialog
+
+        self._preparing_find_dialog = FindReplaceDialog(
+            self, self, defer_project=True, prepare_in_slices=True)
+        self._advance_find_preparation()
+
+    def _advance_find_preparation(self):
+        dialog = getattr(self, '_preparing_find_dialog', None)
+        if dialog is None:
+            return
+        if self._close_requested:
+            self._preparing_find_dialog = None
+            dialog.deleteLater()
+        elif dialog.advance_preparation():
+            self._preparing_find_dialog = None
+            self._install_find_dialog(dialog)
+        else:
+            QTimer.singleShot(1, self, self._advance_find_preparation)
+
+    def _install_find_dialog(self, dialog):
+        dialog.ensurePolished()
+        dialog._fit_height(preparing=True)
+        dialog._place_search_panel()
+        dialog.winId()
+        self._find_dialog = dialog
+
     def _open_find_replace_with(self, find_text: str = '') -> None:
         if not self.project:
             studio_message_box(self, QMessageBox.Icon.Information, tr('批量替换'), tr('请先打开字幕工程。'))
             return
-        from .studio_find_replace import FindReplaceDialog
-
-        dialog = FindReplaceDialog(self, self)
-        if find_text:
-            dialog.prefill_find(find_text)
-        dialog.exec()
+        from ..playback.playback_gc_budget import note_gui_interaction
+        note_gui_interaction()
+        self._cancel_frame_step(all_pending=True)
+        self._prepare_find_dialog().present(find_text)
 
     def _open_ai_cleanup(self) -> None:
         if not self.project:
@@ -2697,13 +2792,14 @@ class SubtitleStudioPage(
             return
         summary_pending = bool(getattr(self, '_cue_summary_pending', False)
                               or self._qc_full_scan_pending or self._pending_qc_cue_ids)
+        splice_summary = self.__dict__.pop('_review_splice_summary_pending', False)
         if self._qc_full_scan_pending:
             self._refresh_review_risks()
         elif self._pending_qc_cue_ids:
             self._refresh_review_risks(cue_ids=set(self._pending_qc_cue_ids))
         if summary_pending and self.cue_model.filter_status in {"priority", "critical"}:
             self.cue_model.refresh()
-        if summary_pending:
+        if summary_pending or splice_summary:
             self._cue_summary_pending = False
             self._refresh_cue_list_summary()
 
@@ -3307,13 +3403,13 @@ class SubtitleStudioPage(
         target = min(target, max(210, total - 240), max(210, round(total * 0.45)))
         self.workspace_splitter.setSizes([max(240, total - target), target])
 
-    def _apply_default_workspace_layout(self) -> None:
+    def _apply_default_workspace_layout(self, *, upper: bool = True, timeline: bool = True) -> None:
         """Give common 16:9 media the largest practical central viewport."""
         if not self.project:
             return
         width = max(1, int(self.project.media.width or 1920))
         height = max(1, int(self.project.media.height or 1080))
-        if width / height >= 1.55:
+        if upper and width / height >= 1.55:
             total = max(900, self.upper_splitter.width())
             context = min(480, max(420, round(total * 0.24)))
             left = min(420, max(self.source_tabs.minimumWidth(), round(total * 0.22)))
@@ -3321,7 +3417,8 @@ class SubtitleStudioPage(
             if left + center + context > total:
                 left = max(self.source_tabs.minimumWidth(), total - center - context)
             self.upper_splitter.setSizes([left, max(360, total - left - context), context])
-        self._apply_default_timeline_height()
+        if timeline:
+            self._apply_default_timeline_height()
 
     def _toggle_cue_list(self) -> None:
         self._set_major_panel_visible("cue_list", not self.source_tabs.isVisible(), animate=True)
@@ -3406,25 +3503,36 @@ class SubtitleStudioPage(
                     bind_text(self.cue_filter_buttons[key], '{label} {count}', label=tr(label), count='0' if key == 'all' else '--')
             return
         scope = set(self.cue_model.scope_ids) if self.cue_model.scope_ids is not None else None
-        counted_cues = [cue for cue in view_cues if (scope is None or cue.id in scope)
-                        and self.cue_model.matches_query(cue)]
+        counted_cues = view_cues
+        if scope is not None or self.cue_model.query.strip():
+            counted_cues = [cue for cue in view_cues if (scope is None or cue.id in scope)
+                            and self.cue_model.matches_query(cue)]
+        counted_ids = {cue.id for cue in counted_cues}
         counts = {"all": len(counted_cues), "priority": 0, "critical": 0, "pending": 0, "issue": 0, "done": 0}
         # One risk table and QC result for the whole pass (per-cue lookups
         # rebuilt the table each time: O(n^2), ~0.5 s per edit at 3000 cues).
         from ..subtitle_rules.studio_review import cached_review_risks
         risks = cached_review_risks(self.project, refresh=False)
-        qc_result = cached_qc_result(self.project)
-        for cue in counted_cues:
-            status = _cue_status(self.project, cue, risks)
-            counts[status] += 1
-            if _cue_review_level(self.project, cue, risks) == "suggested":
+        if {"pending", "issue", "done"}.intersection(self.cue_filter_buttons):
+            for cue in counted_cues:
+                counts[_cue_status(self.project, cue, risks)] += 1
+        if self.project.render_settings.get('_cue_domain') == 'timeline':
+            # Independent cues have unique persistent IDs. The published
+            # risk table is sparse. Most long projects have far fewer risks
+            # than captions and the normal toolbar only displays risk counts.
+            levels = (row.get("level") for key, row in risks.items()
+                      if key in counted_ids and isinstance(row, dict))
+        else:
+            # A source cue can have several visible projections. Count each.
+            levels = (_cue_review_level(self.project, cue, risks) for cue in counted_cues)
+        for level in levels:
+            if level == "suggested":
                 counts["priority"] += 1
-            if _cue_review_level(self.project, cue, risks) == "high":
+            elif level == "high":
                 counts["critical"] += 1
         captions = {"all": "全部", "priority": "建议确认", "critical": "需要检查", "pending": "未审核", "issue": "有问题", "done": "已处理"}
         from ..subtitle_rules.current_issues import published_issue_view
         issue_view=published_issue_view(self.project)
-        counted_ids={c.id for c in counted_cues}
         current_rows=[r for r in issue_view.records if r.disposition=='actionable'
                       and counted_ids.intersection(r.cue_ids or (r.cue_id,))]
         review_ids = {key for row in current_rows for key in row.cue_ids or (row.cue_id,)} & counted_ids
@@ -3964,6 +4072,9 @@ class SubtitleStudioPage(
         if getattr(self, '_caption_split_session', None) is not None:
             self._cancel_bound_caption_editor(trigger='page_close')
         self._close_requested = True
+        cut_preview = getattr(self, '_cut_preview', None)
+        if cut_preview is not None:
+            cut_preview.close()
         self._retire_library_work()
         export = getattr(self, 'export_workspace', None)
         if export is not None:

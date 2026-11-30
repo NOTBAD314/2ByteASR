@@ -29,3 +29,21 @@ def write_text_atomic(path,text):
         handle.write(text);handle.flush();os.fsync(handle.fileno())
     replace_atomic(temporary, path)
     return path
+
+
+def write_bytes_atomic(path, content: bytes) -> Path:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(f"{path.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        with temporary.open("xb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        replace_atomic(temporary, path)
+        return path
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass

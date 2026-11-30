@@ -28,10 +28,11 @@ class SplitStep:
 
 
 class CaptionSplitSession(QUndoCommand):
-    def __init__(self, project, target):
+    def __init__(self, project, target, review_anchor_id=''):
         super().__init__('编辑并按文字光标切割字幕')
         self.project = project
         self.root = target
+        self.review_anchor_id = review_anchor_id
         self.steps = []
         self.future = []
         self.ids = {target.cue_id}
@@ -151,7 +152,8 @@ class CaptionSplitEditorMixin:
         self._lock_caption_editor()
         session = getattr(self, '_caption_split_session', None)
         if session is None:
-            session = self._caption_split_session = CaptionSplitSession(self.project, draft.target)
+            session = self._caption_split_session = CaptionSplitSession(
+                self.project, draft.target, self.cue_model.review_anchor_id)
         decisions = self._draft_patch_decisions(draft, text)
         if decisions:
             from .caption_editor import IssueDecisionsCommand
@@ -159,8 +161,10 @@ class CaptionSplitEditorMixin:
                                    draft.target, text, cursor.position()))
         step = SplitStep(command, draft.target, text, cursor.position(), True)
         self._live_edit_text_overrides.pop(draft.target.render_id, None)
-        session.stage(step)
         target = replace(draft.target, cue_id=command._after_cues[-1].id)
+        if self._review_mode:
+            self.cue_model.include_review_split(draft.target.cue_id, target.cue_id)
+        session.stage(step)
         self._bind_split_part(target)
         from .studio_helpers import _format_ms
         label = '字词对齐切点' if cut.measured else '播放头校准' if playhead is not None else '估算切点 · 可勾选播放头校准后切割'
@@ -169,6 +173,7 @@ class CaptionSplitEditorMixin:
         return True
 
     def _bind_split_part(self, target, text=None, cursor=0):
+        self._review_selection_generation = getattr(self, '_review_selection_generation', 0) + 1
         previous = getattr(self, '_caption_draft', None)
         if previous is not None:
             self._live_edit_text_overrides.pop(previous.target.render_id, None)
@@ -183,7 +188,7 @@ class CaptionSplitEditorMixin:
         insertion = self.subtitle_edit_input.textCursor()
         insertion.setPosition(min(cursor, self.subtitle_edit_input.document().characterCount() - 1))
         self.subtitle_edit_input.setTextCursor(insertion)
-        self.select_cue(target.cue_id)
+        self.cue_controller.select_cue(target.cue_id)
         QApplication.setActiveWindow(self.subtitle_edit_dock)
         self.subtitle_edit_input.setFocus(Qt.FocusReason.OtherFocusReason)
         self._update_split_controls()
@@ -265,6 +270,8 @@ class CaptionSplitEditorMixin:
         if session.steps:
             self.undo_stack.push(session)
         self._finish_caption_draft()
+        if self._review_mode:
+            self._restore_visible_review_selection()
         self._refresh_ass_preview()
         return True
 
@@ -273,5 +280,8 @@ class CaptionSplitEditorMixin:
         if session is not None:
             self._caption_split_session = None
             if self.project is session.project:
+                if self._review_mode:
+                    self.cue_model.review_anchor_id = session.review_anchor_id
                 session.cancel()
-                self.select_cue(session.root.cue_id)
+                self.cue_model.forget_review_split(session.ids - {session.root.cue_id})
+                self.cue_controller.select_cue(session.root.cue_id)

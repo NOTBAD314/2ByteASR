@@ -1086,6 +1086,8 @@ class StudioLoadingSession(QObject):
         self._stage_text = ('准备好了', '')
         self._refresh_elapsed()
         self.view.show_progress(self.completed, '', self._detail)
+        if not self.view.library_mode:
+            self.view.bar.show_terminal_value()
         self._record('resources_ready')
         steps = self.view.library_steps if self.view.library_mode else self.view.steps_view
         steps.finish_after_paint()

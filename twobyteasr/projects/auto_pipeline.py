@@ -700,8 +700,8 @@ def maybe_run_auto_pipeline(
 
     rec = active_store.get(bound_id) if bound_id else None
     if rec is None and recognized:
-        last_id = active_store.last_selected_id()
-        rec = active_store.get(last_id) if last_id else None
+        from .series_store import last_useful_series
+        rec = last_useful_series(active_store)
     if rec is None:
         return None
     if not recognized and not bound_id:

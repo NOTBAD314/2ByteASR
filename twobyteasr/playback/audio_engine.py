@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections import deque
-from array import array
 from dataclasses import dataclass
 from pathlib import Path
 import math
@@ -19,6 +18,7 @@ from PySide6.QtMultimedia import QAudioFormat, QAudioSink, QMediaDevices
 
 from ..runtime_paths import get_runtime_paths
 from ..diagnostics.runtime_trace import GLOBAL_STUDIO_TRACE
+from ..diagnostics.playback_probe import measured
 
 
 SAMPLE_RATE = 48_000
@@ -104,40 +104,34 @@ def _audio_output_spec(audio_format: QAudioFormat) -> AudioOutputSpec | None:
     )
 
 
+_RMS_FORMATS = {
+    QAudioFormat.SampleFormat.UInt8: (np.dtype("u1"), 128.),
+    QAudioFormat.SampleFormat.Int16: (np.dtype("<i2"), 32768.),
+    QAudioFormat.SampleFormat.Int32: (np.dtype("<i4"), 2147483648.),
+    QAudioFormat.SampleFormat.Float: (np.dtype("<f4"), 1.),
+}
+
+
 def _pcm_rms(payload: bytes, sample_format: QAudioFormat.SampleFormat) -> float:
     """Normalized RMS for the exact PCM representation written to the sink."""
 
-    if not payload:
+    spec = _RMS_FORMATS.get(sample_format)
+    if not payload or spec is None:
         return 0.0
-    try:
-        if sample_format == QAudioFormat.SampleFormat.UInt8:
-            values = ((value - 128) / 128.0 for value in payload)
-            count = len(payload)
-        elif sample_format == QAudioFormat.SampleFormat.Int16:
-            usable = len(payload) - len(payload) % 2
-            samples = array("h")
-            samples.frombytes(payload[:usable])
-            values = (value / 32768.0 for value in samples)
-            count = len(samples)
-        elif sample_format == QAudioFormat.SampleFormat.Int32:
-            usable = len(payload) - len(payload) % 4
-            samples = array("i")
-            samples.frombytes(payload[:usable])
-            values = (value / 2147483648.0 for value in samples)
-            count = len(samples)
-        elif sample_format == QAudioFormat.SampleFormat.Float:
-            usable = len(payload) - len(payload) % 4
-            samples = array("f")
-            samples.frombytes(payload[:usable])
-            values = (max(-1.0, min(1.0, float(value))) for value in samples)
-            count = len(samples)
-        else:
-            return 0.0
-        if not count:
-            return 0.0
-        return math.sqrt(sum(value * value for value in values) / count)
-    except (OverflowError, ValueError):
+    dtype, scale = spec
+    count = len(payload) // dtype.itemsize
+    if not count:
         return 0.0
+    # Both producer and sink sample the complete callback. One private
+    # float64 array prevents integer overflow and preserves decoder bytes.
+    values = np.frombuffer(payload, dtype=dtype, count=count).astype(np.float64)
+    if sample_format == QAudioFormat.SampleFormat.UInt8:
+        values -= 128.
+    elif sample_format == QAudioFormat.SampleFormat.Float:
+        np.fmin(values, 1., out=values)
+        np.fmax(values, -1., out=values)
+    np.square(values, out=values)
+    return math.sqrt(float(values.sum()) / count) / scale
 
 
 def studio_ffmpeg_path() -> Path:
@@ -196,6 +190,12 @@ def stream_lead_filter(stream_start_ms, source_ms) -> str:
 
 def _with_decode_source(layer: dict) -> dict:
     """Attach a ready audio seek copy (FLV only); the source stays the identity."""
+    span=layer.get('decoder_span')
+    if span:
+        # The editor still exposes each child's own bounds and IDs. The
+        # decoder reads through a split only if the plan proved continuity.
+        layer.setdefault('editor_source_out_ms',layer.get('source_out_ms'))
+        layer['source_out_ms']=span[3]
     source = str(layer.get("source_path") or "")
     if source.lower().endswith(".flv"):
         try:
@@ -206,6 +206,11 @@ def _with_decode_source(layer: dict) -> dict:
         if decode:
             layer["decode_source"] = dict(decode)
     return layer
+
+
+def _decoder_owner(layer):
+    span=layer.get('decoder_span')
+    return tuple(span) if span else (layer.get('clip_id'),layer.get('audio_clip_id'))
 
 
 def build_audio_decode_command(
@@ -1207,8 +1212,7 @@ class _AudioEngineWorker(QObject):
             discontinuity = transport_generation is not None and transport_generation != self._transport_generation
             self._transport_generation = transport_generation
             mix_layers = tuple(request.get("mix_layers") or ())
-            mix_identity = tuple((item.get("track_id"), item.get("audio_track_id"), item.get("clip_id"),
-                                  item.get("audio_clip_id"), item.get("source_path"),
+            mix_identity = tuple((item.get("track_id"), item.get("audio_track_id"), _decoder_owner(item), item.get("source_path"),
                                   item.get("playback_rate", 1.0), item.get("source_out_ms"), repr(item.get("audio_envelopes",())))
                                  for item in mix_layers)
             discontinuity = discontinuity or mix_identity != self._mix_identity
@@ -1612,11 +1616,10 @@ class StudioAudioEngine(QObject):
         now = time.monotonic()
         target = int(payload.get('source_ms') or 0)
         identity = (str(payload.get('source_path') or ''), str(payload.get('track_id') or ''),
-                    str(payload.get('audio_track_id') or ''), str(payload.get('clip_id') or ''),
-                    str(payload.get('audio_clip_id') or ''),
+                    str(payload.get('audio_track_id') or ''), _decoder_owner(payload),
                     payload.get('source_out_ms'), repr(payload.get('audio_envelopes',())),
-                    tuple((item.get('track_id'), item.get('audio_track_id'), item.get('clip_id'),
-                           item.get('audio_clip_id'), item.get('source_out_ms'), repr(item.get('audio_envelopes',())))
+                    tuple((item.get('track_id'), item.get('audio_track_id'), _decoder_owner(item),
+                           item.get('source_out_ms'), repr(item.get('audio_envelopes',())))
                           for item in payload.get('mix_layers', ())))
         effective_rate = float(payload.get('playback_rate') or 1.) * float(transport_rate)
         previous = self._last_source_request
@@ -1702,6 +1705,7 @@ class StudioAudioEngine(QObject):
         cancel=getattr(self._worker, 'cancel_pending_io', None)
         if callable(cancel):cancel()
 
+    @measured('audio_endpoint_dispatch')
     def _flush_sync(self) -> None:
         if self._sync_inflight or self._pending_sync is None or self._shutdown_requested:
             return

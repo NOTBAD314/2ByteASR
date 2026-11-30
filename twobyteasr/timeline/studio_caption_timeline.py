@@ -17,6 +17,44 @@ DISABLED_KEY = 'caption_ripple_disabled_speakers'
 CLOCK = 'evidence_clock_offset_ms'
 
 
+class CaptionReceiptSplice:
+    """Undo only changed instance records in an already independent caption timeline."""
+    @classmethod
+    def capture(cls, before, after):
+        if not isinstance(before,dict) or not isinstance(after,dict):
+            return None
+        old, new = before.get('instances'), after.get('instances')
+        if not isinstance(old,dict) or not isinstance(new,dict) or before.keys()!=after.keys():
+            return None
+        if any(before[key] is not after[key] and before[key] != after[key] for key in before if key!='instances'):
+            return None
+        changed = old.keys() ^ new.keys()
+        changed.update(key for key in old.keys() & new.keys() if old[key] is not new[key] and old[key]!=new[key])
+        return cls(old,new,changed)
+
+    def __init__(self, before, after, changed):
+        from ..projects.studio_runtime_state import encode_snapshot
+        self.before=encode_snapshot({key:before[key] for key in changed if key in before})
+        self.after=encode_snapshot({key:after[key] for key in changed if key in after})
+        self.added=after.keys()-before.keys()
+        self.removed=before.keys()-after.keys()
+        self.orders=(tuple(before),tuple(after)) if self.added or self.removed else None
+
+    def apply(self, project, forward):
+        import marshal
+        timeline=project.studio_state[KEY]
+        instances=dict(timeline['instances'])
+        for key in self.removed if forward else self.added:
+            instances.pop(key,None)
+        instances.update(marshal.loads(self.after if forward else self.before))
+        if self.orders:
+            order=self.orders[int(forward)]
+            ordered={key:instances[key] for key in order if key in instances}
+            ordered.update((key,row) for key,row in instances.items() if key not in ordered)
+            instances=ordered
+        project.studio_state[KEY]=dict(timeline,instances=instances)
+
+
 def independent_captions(project):
     return project.render_settings.get('_cue_domain') == 'timeline'
 
@@ -174,9 +212,17 @@ def _remember(project, cue, parent, words, reason, review=None, clock_delta=0):
     from ..projects.studio_runtime_state import _json_snapshot
     state = project.studio_state.setdefault(KEY, {'version': 1, 'instances': {}})
     receipts = state.setdefault('instances', {})
-    receipt = _json_snapshot(receipts.get(parent.id, {}))
-    receipt.update(text=cue.text, words=_json_snapshot(words), word_alignment=reason,
-                   word_base_interval=[cue.start_ms, cue.end_ms], word_base_words=_json_snapshot(words),
+    original = receipts.get(parent.id)
+    # The next assignments replace both word streams and their clocks.
+    # Copy only surviving metadata, preserving ownership of arbitrary
+    # historical annotations without cloning two discarded word lists.
+    replaced = {"text", "words", "word_alignment", "word_base_interval",
+                "word_base_words", "word_base_alignment", "word_clock_offset_ms"}
+    receipt = dict(original) if original else {}
+    if original:
+        receipt.update(_json_snapshot({k: v for k, v in original.items() if k not in replaced}))
+    receipt.update(text=cue.text, words=_json_snapshot(words) if words else [], word_alignment=reason,
+                   word_base_interval=[cue.start_ms, cue.end_ms], word_base_words=_json_snapshot(words) if words else [],
                    word_base_alignment=reason, word_clock_offset_ms=0)
     if CLOCK in receipt:
         receipt[CLOCK] = int(receipt[CLOCK]) + int(clock_delta)
@@ -204,6 +250,20 @@ def _shift_term_override(project, cue_id, delta):
 
 
 def shift_caption(project, cue, delta):
+    timeline = project.studio_state.get(KEY)
+    if (independent_captions(project) and isinstance(timeline, dict)
+            and cue.id not in timeline.get('instances', {}) and not cue.evidence_refs
+            and cue.id not in project.studio_state.get('term_word_overrides', {})
+            and not cue.appearance_override.get('_translation_display')):
+        # There is no caption-owned observation or recovery clock to move.
+        # Preserve the same explicit unresolved receipt as cue_words.
+        cue.start_ms += delta
+        cue.end_ms += delta
+        reason = 'independent_caption_requires_acoustic_alignment'
+        timeline.setdefault('instances', {})[cue.id] = dict(
+            text=cue.text, words=[], word_alignment=reason, word_base_interval=[cue.start_ms,cue.end_ms],
+            word_base_words=[], word_base_alignment=reason, word_clock_offset_ms=0)
+        return
     words, reason = _words(project, cue)
     for word in words:
         word['start_ms'] += delta; word['end_ms'] += delta
@@ -220,7 +280,9 @@ def sync_caption_interval_words(project, cue, previous):
     if not receipt:
         return
     base_start, base_end = receipt.setdefault('word_base_interval', list(previous))
-    base_words = receipt.setdefault('word_base_words', copy.deepcopy(receipt.get('words', ())))
+    if 'word_base_words' not in receipt:
+        receipt['word_base_words'] = copy.deepcopy(receipt.get('words', ()))
+    base_words = receipt['word_base_words']
     base_alignment = receipt.setdefault('word_base_alignment', receipt.get('word_alignment', 'missing_word_timestamps'))
     offset = int(receipt.get('word_clock_offset_ms', 0))
     if cue.end_ms-cue.start_ms == previous[1]-previous[0]:
@@ -324,7 +386,7 @@ def caption_replacement_receipts(project, removed, inserted):
     inherit_start_anchors(project, removed, inserted, after)
     return before,after
 
-def ripple_caption_range(project, start, end, *, locked=()):
+def ripple_caption_range(project, start, end, *, locked=(), shared_cues=False, rigid_shifts=None):
     """Apply one deletion once to all eligible caption tracks.
 
     Exact tokens remain indivisible. Without an exact token stream, retain text
@@ -333,6 +395,7 @@ def ripple_caption_range(project, start, end, *, locked=()):
     """
     ensure_independent_captions(project)
     delta = end-start
+    from ..projects.studio_project import StudioCue
     skipped = caption_ripple_skipped(project, locked)
     output = []
     for cue in project.cues:
@@ -340,6 +403,10 @@ def ripple_caption_range(project, start, end, *, locked=()):
         if cue.speaker_id in skipped or b <= start:
             output.append(cue); continue
         if a >= end:
+            if shared_cues:
+                cue = cue.with_interval(a,b)
+                if rigid_shifts is not None and type(cue) is StudioCue:
+                    rigid_shifts[cue.id] = (a, b, -delta)
             shift_caption(project, cue, -delta); output.append(cue); continue
         if start <= a and b <= end:
             continue

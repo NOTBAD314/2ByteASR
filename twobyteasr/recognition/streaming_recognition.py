@@ -573,7 +573,7 @@ class LongMediaPipeline:
                                  speech_regions=speech,evidence_dir=evidence)
                 from .cue_boundary_refine import apply_to_runtime_cues
                 apply_to_runtime_cues(cues,self.audio,self.legacy,fps=self.fps)
-                self.legacy.relock_display_timing(cues,shard_end,self.fps,stage='ready_shard_word_refinements')
+                self.legacy.relock_display_timing(cues,shard_end,self.fps,stage='ready_shard_word_refinements',bridge=False)
             self._step(index,'final-alignment','最终字级对齐及切点复核',final_alignment)
             meta=self._step(index,'translation','等待本片翻译',lambda:translation.result(cues) if translation else {})
             if meta is None:raise ValueError('稳定原文版本已变化，拒绝旧译文。')

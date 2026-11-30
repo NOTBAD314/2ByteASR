@@ -113,9 +113,13 @@ def test_caption_deadline_uses_source_clock_and_repeated_instance(app):
             milliseconds_until_media_frame=lambda ms,fps:deadlines.append(ms) or ms-125000))
     page.session = SimpleNamespace(runtime=SimpleNamespace(_cue_starts=[36000],cues_at=lambda ms:[]))
     assert page._caption_sample_ms() == 35000
+    meta = page.metaObject()
+    assert meta.indexOfSlot('_caption_boundary_due()') >= 0
+    method_count = meta.methodCount()
     page._arm_caption_boundary(35000)
     assert deadlines == [126000]
     assert page._caption_boundary_timer.interval() == 1000
+    assert page.metaObject().methodCount() == method_count
     page._caption_boundary_timer.stop()
 
 

@@ -2016,14 +2016,18 @@ class BridgeShortGapsCommand(EditCueIntervalsCommand):
         values={c.id:CueInterval(c.start_ms,ends[c.id],c.speaker_id) for c in project.cues if c.id in ends}
         super().__init__(project,values,changed)
         self.setText("衔接短间隙")
-        from ..subtitle_rules.display_continuity import VERSION
+        from ..subtitle_rules.display_continuity import FINAL_HANDOFF_VERSION, VERSION
         self.transforms_before = {c.id:copy.deepcopy(c.transform) for c in project.cues if c.id in self.after}
         self.transforms_after = copy.deepcopy(self.transforms_before)
         self.audit_before=copy.deepcopy(project.generation_metadata.get('display_handoff_audit'))
         self.audit_after=copy.deepcopy(audit)
+        decisions = {row["cue_id"]:row for row in audit or () if row.get("bridged")}
+        speakers = {cue.id:cue.speaker_id for cue in project.cues}
         for key,(start,end,_) in self.after.items():
-            self.transforms_after[key]['display_handoff'] = dict(version=VERSION,
+            successor = decisions.get(key, {}).get("successor_id")
+            self.transforms_after[key]['display_handoff'] = dict(version=FINAL_HANDOFF_VERSION if key in decisions else VERSION,
                 base_display_interval_ms=list(self.before[key][:2]),display_interval_ms=[start,end],
+                successor_id=successor, successor_speaker=speakers.get(successor),
                 reason='bounded_display_continuation',stage='studio_bridge_short_gaps',speech_evidence_changed=False)
 
     def _apply(self, values):

@@ -34,3 +34,15 @@ def test_describe_secret_source_reports_source_without_leaking_key(monkeypatch, 
     masked = subtitle_core.mask_api_key(subtitle_core._load_secret_value("DASHSCOPE_API_KEY"))
     assert "ABCD" in masked or "sk-ws-" in masked
     assert "YYYY" in masked
+def test_provider_fallback_search_reads_one_store_snapshot_per_call(monkeypatch):
+    from twobyteasr.providers import llm_config
+    calls=[]
+    def fixture_store():
+        calls.append(1)
+        return {'GROUP_LLM_API_KEY':'fixture-'+str(len(calls))}
+    monkeypatch.setattr(llm_config,'_read_secrets',fixture_store)
+    for name in ('QWEN_ASR_API_KEY','DASHSCOPE_API_KEY','2BYTEASR_DASHSCOPE_API_KEY','POLISH_LLM_API_KEY'):
+        monkeypatch.delenv(name,raising=False)
+    assert llm_config.read_api_key('dashscope','https://example.invalid')[0]=='fixture-1'
+    assert llm_config.read_api_key('dashscope','https://example.invalid')[0]=='fixture-2'
+    assert len(calls)==2

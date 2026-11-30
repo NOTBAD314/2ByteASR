@@ -60,6 +60,7 @@ def reference_composite(renderer,prepared,time_ms,width,height):
         ys=np.flatnonzero(np.any(alpha,axis=1));xs=np.flatnonzero(np.any(alpha,axis=0))
         rows.append(dict(cue_id=cue_id,status='rendered',snapshot_hash=item.snapshot_hash,route='native',
             position=[snapshot.position_x,snapshot.position_y],local_ms=float(relative),alpha_nonzero=int(np.count_nonzero(alpha)),
+            base_position=[snapshot.position_x,snapshot.position_y],collision_offset_y=0.,layout_warnings=[],
             bounds=[int(xs[0]),int(ys[0]),int(xs[-1]-xs[0]+1),int(ys[-1]-ys[0]+1)] if len(xs) and len(ys) else None,
             viewport=[width,height]))
     painter.end();return output,rows

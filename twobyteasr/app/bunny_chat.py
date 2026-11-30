@@ -51,7 +51,7 @@ MOOD_EXPRESSION = {'sorry': {'eyes': 'cry', 'blink': 'cry'}, 'excited': {'eyes':
 IDLE_DOZE_S = 75.0           # no talk, typing or pointer nearby for this long: she dozes off
 BUBBLE_MIN_HEIGHT = 34       # a chat bubble's two 16 px corners on one side need this much height
 POKES_FOR_HMPH = 4           # this many pokes within POKE_WINDOW_S and she turns away
-POKE_TIP_SHARE = 0.7         # 2026-11-16 (user): a click mostly brings a tip (bunny_tips), sometimes a joke
+POKE_TIP_SHARE = 0.45        # 2026-11-28: balanced mix of useful tips and rich poke lines
 IDLE_TIP_AFTER_S = (50.0, 70.0)    # quiet this long (just before she dozes) and she may say a tip
 IDLE_TIP_GAP_S = (180.0, 360.0)    # ... but not more often than this
 # 2026-11-19 (user): a tip came while her answer was still being read and pushed it out. An answer
@@ -488,8 +488,8 @@ class Spotlight(QWidget):
 CHAT_MODES = ('dialog', 'thread')
 # 2026-11-14 (user: a click gave the same short blip every time): what she says when poked, with
 # the mood her voice takes. 2026-11-16 (user): a click now mostly brings a tip (bunny_tips,
-# POKE_TIP_SHARE); these jokes are the rest.
-POKE_LINES = (
+# POKE_TIP_SHARE); these jokes are the rest. 2026-11-28: split into soft/lively pools and expanded.
+SOFT_POKE_LINES = (
     ('嘿嘿，被你发现我啦～', 'happy'),
     ('别戳啦，耳朵会痒的！', 'teasing'),
     ('%%呜哇%%，吓我一跳……', 'surprised'),
@@ -502,7 +502,29 @@ POKE_LINES = (
     ('^^哇^^！我在这儿～', 'excited'),
     ('偷偷啃了一口 Token，__嘘__～', 'teasing'),
     ('__地球占领计划进度 0.01%__……啊，你什么都没看到！', 'teasing'),
+    ('今天也要顺顺利利出片呀～', 'happy'),
+    ('兔白就在旁边守着呢，有事直接叫我。', 'comfort'),
+    ('耳朵稍微垂下来一点点，说明现在很放松。', 'happy'),
 )
+LIVELY_POKE_LINES = (
+    ('哎呀，干嘛突然戳我呀！', 'teasing'),
+    ('再拿光标点我，我就抱住你的鼠标不还咯！', 'teasing'),
+    ('哇啊！吓我一跳……戳人前先打个招呼嘛！', 'surprised'),
+    ('怎么光戳着看呀，想找兔白一起玩吗？', 'happy'),
+    ('好痒呀，别拿小箭头一直点来点去的～', 'teasing'),
+    ('哎哟！差点把刚找到的好位置踩空啦！', 'surprised'),
+    ('哼，再点两下我就躲到窗口最角落去咯！', 'teasing'),
+    ('你是不是也无聊了，拿小兔子当玩具戳呀？', 'teasing'),
+    ('嘿嘿，怎么了嘛，找兔白有什么好玩的？', 'happy'),
+    ('别戳眼镜框啦，歪掉就看不清哪儿有错字了！', 'happy'),
+    ('刚在发呆想事情就被你戳醒了！', 'surprised'),
+    ('摸摸头还差不多，光用指头戳算怎么回事嘛！', 'happy'),
+    ('一直在点点点，是不是想让兔白陪你聊天啦？', 'teasing'),
+    ('有正事叫我就行，我在旁边蹦跶归蹦跶，肯定听得到！', 'comfort'),
+    ('只准戳一下下，再戳我可要反击去抓你光标咯～', 'teasing'),
+)
+POKE_LINES = (*SOFT_POKE_LINES, *LIVELY_POKE_LINES)
+_ORIG_POKE_LINES = POKE_LINES
 # 2026-11-17 (user): still uneasy after frightening words — a poke gets a wary answer until they make up.
 UNEASY_POKE_LINES = (
     ('%%呜%%……别、别突然戳兔白……', 'scared'),
@@ -1143,7 +1165,7 @@ class BunnyChat(QWidget):
     closed = Signal()
     _report_attachment_loaded = Signal(object, str, str, str)
 
-    def __init__(self, window):
+    def __init__(self, window, *, defer_panel=False):
         floating = _floating()
         flags = (Qt.WindowType.Tool | Qt.WindowType.FramelessWindowHint | Qt.WindowType.NoDropShadowWindowHint
                  ) if floating else Qt.WindowType.Widget
@@ -1167,6 +1189,12 @@ class BunnyChat(QWidget):
         from .floating_anchor import Coalesced
         self._follower = Coalesced(self, self._follow_window)   # drags and window moves: one place per frame
         self._window_moved = False
+        self._owner_suspended = False
+        self._card_visible_before_suspend = False
+        self._defer_panel = defer_panel
+        self._initial_mode_steps = None
+        self._expand_after_layout = None
+        self._resident_still = None
         self._worker = None
         self._report_attachment = None
         self._report_attachment_loaded.connect(self._finish_report_attachment)
@@ -1270,11 +1298,18 @@ class BunnyChat(QWidget):
         self._think.setInterval(320)
         self._think.timeout.connect(self._think_tick)
         self._think_step = 0
-        self._build()
-        window.installEventFilter(self)
         self._beat = QTimer(self)
         self._beat.setInterval(120)
         self._beat.timeout.connect(self._heartbeat)
+        self._startup_steps = None
+        if defer_panel:
+            self._startup_steps = self._resident_start_steps()
+        else:
+            self._build()
+            self._start_chat_events()
+
+    def _start_chat_events(self):
+        self.window_.installEventFilter(self)
         self._beat.start()
         self.input.textEdited.connect(self._typing)
 
@@ -1322,21 +1357,32 @@ class BunnyChat(QWidget):
 
     # ------------------------------------------------------------ building
     def _build(self):
+        from ..design.gui_slices import finish
+        finish(self._build_steps())
+
+    def _build_steps(self):
         from . import ui_zoom
         from ..design.themed_icons import themed_icon
+        from ..design.gui_slices import GuiSlice
+        budget = GuiSlice()
         t = self.theme
         self.family = chat_font_family()
         self.sheet = chat_sheet(t, self.family)
         self.box = DialogBox(t, self.family, self)
+        yield from budget.checkpoint()
         self.thread = ThreadView(self)
+        yield from budget.checkpoint()
         self.thread.sheet = self.sheet
-        self.bar = QFrame(self)
+        dialog = self.mode == 'dialog'
+        host = self.box if dialog else self.thread
+        self.bar = QFrame(self if dialog else self.thread)
         self.bar.setObjectName('bunnyChatBar')
+        self.bar.setProperty('framed', dialog)
         # 2026-11-17 (user): the input on its own full-width row (many lines, long pastes), the buttons below.
         rows = QVBoxLayout(self.bar)
         rows.setContentsMargins(8, 6, 8, 6)
         rows.setSpacing(4)
-        self.input = ChatInput()
+        self.input = ChatInput(self.bar)
         self.input.setObjectName('bunnyChatInput')
         self.input.setPlaceholderText(str(tr('问兔白点什么吧～（Enter 发送，Shift+Enter 换行）')))
         self.input.setMaxLength(INPUT_LIMIT)
@@ -1347,6 +1393,7 @@ class BunnyChat(QWidget):
         self.input.installEventFilter(self)   # 2026-11-17: pasted / dropped pictures (eventFilter)
         self.input.on_long_paste = self.attach_text          # a long paste becomes a .txt / .json attachment
         self.input.on_image_paste = self.attach_picture
+        yield from budget.checkpoint()
         self._attachments = []
         self.attach_row = QWidget()
         self.attach_row.setObjectName('bunnyAttachRow')
@@ -1364,9 +1411,10 @@ class BunnyChat(QWidget):
         rows.addLayout(bar)
         self.mode_button = self._icon_button(self.toggle_mode)
         bar.addWidget(self.mode_button)
+        yield from budget.checkpoint()
         # 2026-11-16: a paper plane instead of the word, so the input keeps its width next to 「新对话」.
         import qtawesome as qta
-        self.send_button = QPushButton()
+        self.send_button = QPushButton(self.bar)
         self.send_button.setIcon(qta.icon('fa5s.paper-plane', color=t.text_on_accent or '#ffffff'))
         self.send_button.setIconSize(QSize(15, 15))
         self.send_button.setAccessibleName(str(tr('发送')))
@@ -1375,7 +1423,8 @@ class BunnyChat(QWidget):
         self.send_button.clicked.connect(self.send)
         self.voice_button = self._icon_button(self._toggle_voice)
         bar.addWidget(self.voice_button)
-        self.reasoning_button = QPushButton()
+        yield from budget.checkpoint()
+        self.reasoning_button = QPushButton(self.bar)
         self.reasoning_button.setObjectName('bunnyChatChip')
         self.reasoning_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.reasoning_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1387,6 +1436,7 @@ class BunnyChat(QWidget):
         self.new_button.setToolTip(str(tr('新对话：清掉这个工程和兔白的聊天，重新开始（记住的习惯、知识库和配方都留着）')))
         self.new_button.setAccessibleName(str(tr('新对话')))
         bar.addWidget(self.new_button)
+        yield from budget.checkpoint()
         self.log_button = self._icon_button(self.show_log)
         self.log_button.setIcon(themed_icon('fa5s.history', 'muted'))
         self.log_button.setToolTip(str(tr('兔白做过什么（能逐项撤销）')))
@@ -1395,6 +1445,7 @@ class BunnyChat(QWidget):
         self.copy_reply_button.setIcon(themed_icon('fa5s.copy', 'muted'))
         self.copy_reply_button.setToolTip(str(tr('复制完整回复')))
         bar.addWidget(self.copy_reply_button)
+        yield from budget.checkpoint()
         self.maximize_button = self._icon_button(self._toggle_chat_size)
         self.maximize_button.setIcon(themed_icon('fa5s.expand', 'muted'))
         self.maximize_button.setToolTip(str(tr('最大化或恢复聊天窗口')))
@@ -1405,6 +1456,7 @@ class BunnyChat(QWidget):
         self.resize_handle.setToolTip(str(tr('拖曳调整聊天窗口大小')))
         self.resize_handle.installEventFilter(self)
         bar.addWidget(self.resize_handle)
+        yield from budget.checkpoint()
         self.cancel_button = self._icon_button(self._cancel_reply)
         self.cancel_button.setIcon(themed_icon('fa5s.stop', 'muted'))
         self.cancel_button.setToolTip(str(tr('取消本轮任务')))
@@ -1422,31 +1474,33 @@ class BunnyChat(QWidget):
         bar.addWidget(self.fold_button)
         bar.addWidget(self.close_button)
         bar.addWidget(self.send_button)          # the paper plane at the far right, under the end of the text
-        self.go_button = QPushButton()
+        yield from budget.checkpoint()
+        self.go_button = QPushButton(host)
         self.go_button.setObjectName('bunnyChatGo')
         self.go_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.go_button.clicked.connect(self._take_me_there)
         self.go_button.hide()
-        self.do_button = QPushButton()
+        self.do_button = QPushButton(host)
         self.do_button.setObjectName('bunnyChatGo')
         self.do_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.do_button.clicked.connect(self._do_it)
         self.do_button.hide()
-        self.undo_button = QPushButton(str(tr('撤销兔白刚才做的')))
+        self.undo_button = QPushButton(str(tr('撤销兔白刚才做的')), host)
         self.undo_button.setObjectName('bunnyChatGo')
         self.undo_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.undo_button.clicked.connect(self._undo_her)
         self.undo_button.hide()
-        self.steps_label = QLabel()
+        yield from budget.checkpoint()
+        self.steps_label = QLabel(host)
         self.steps_label.setObjectName('bunnySteps')
         self.steps_label.setTextFormat(Qt.TextFormat.RichText)
         self.steps_label.setWordWrap(True)
         self.steps_label.hide()
-        self.shot_label = QLabel()            # 2026-11-16: the picture she sent, in the dialog box
+        self.shot_label = QLabel(self.box)    # the picture she sent, in the dialog box
         self.shot_label.setObjectName('bunnyShot')
         self.shot_label.setToolTip(str(tr('兔白看了这张画面；只发给你设置的 AI，没有存到电脑上')))
         self.shot_label.hide()
-        self.suggest_row = QWidget()
+        self.suggest_row = QWidget(host)
         self.suggest_row.setObjectName('bunnySuggestRow')
         suggest = QVBoxLayout(self.suggest_row)        # 2026-11-17 (user): stacked choices, like a galgame
         suggest.setContentsMargins(0, 0, 0, 0)
@@ -1461,6 +1515,7 @@ class BunnyChat(QWidget):
                        self.do_button, self.undo_button, self.log_button, self.new_button, self.steps_label,
                        self.suggest_row):
             widget.setStyleSheet(self.sheet)
+            yield from budget.checkpoint()
         self._sync_voice_button()
         self._sync_reasoning_button()
         self._sync_hint()
@@ -1475,25 +1530,33 @@ class BunnyChat(QWidget):
             mascot.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, False)
             mascot.setCursor(Qt.CursorShape.PointingHandCursor)
             mascot.idle_frame_ms = 33      # resting breath; anything lively is drawn on every beat
+            mascot.host_busy = self._studio_transport_busy
             mascot.installEventFilter(self)
             # 2026-11-26 (user picked draft B, softened toward C): parts that swing, gaze, touches.
             mascot.enable_physics()
             mascot.setMouseTracking(True)     # rubs and tickles need the pointer without a button
             mascot.sfx = self.sfx             # her moves start with their sound (bunny_sfx)
             self.mascot = mascot
+            yield from budget.checkpoint()
             from .bunny_puck import BunnyPuck
             from .bunny_touch import BunnyTouch
             self.puck = BunnyPuck(self)       # held, thrown, landing, drifting to places
+            yield from budget.checkpoint()
             self.touch = BunnyTouch(self)
-            mascot.life.on_startle = self.touch.startle
+            # The rig may notice the pointer during a paint. Deliver the
+            # reaction after the paint, where it can update layout and sound.
+            mascot.life.on_startle = lambda: QTimer.singleShot(0, self, self.touch.startle)
             from .bunny_errands import BunnyErrands
             self.errands = BunnyErrands(self)  # folded away, she gets busy with the page's parts
         elif mascot is not None:
             mascot.deleteLater()
-        self._apply_mode()
+        if self._defer_panel:
+            self._initial_mode_steps = self._apply_mode_steps()
+        else:
+            self._apply_mode()
 
     def _icon_button(self, slot):
-        button = QPushButton()
+        button = QPushButton(self.bar)
         button.setObjectName('bunnyChatIcon')
         button.setCursor(Qt.CursorShape.PointingHandCursor)
         button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
@@ -1585,40 +1648,59 @@ class BunnyChat(QWidget):
         layout.insertWidget(index + 1 if index >= 0 else layout.count(), self.suggest_row)
 
     def _apply_mode(self):
+        for _ in self._apply_mode_steps():
+            pass
+
+    def _advance_initial_mode(self):
+        steps = self._initial_mode_steps
+        if steps is None:
+            return
+        if next(steps, None) is not None:
+            QTimer.singleShot(0, self, self._advance_initial_mode)
+            return
+        self._initial_mode_steps = None
+        dock, self._expand_after_layout = self._expand_after_layout, None
+        if dock is not None:
+            self.expand(dock=dock)
+
+    def _apply_mode_steps(self):
         from .tour_mascot import marked_html
         from ..design.themed_icons import themed_icon
         dialog = self.mode == 'dialog'
         self.mode_button.setIcon(themed_icon('fa5s.comments' if dialog else 'fa5s.comment-dots', 'accent'))
         self.mode_button.setToolTip(str(tr('换成聊天串（能往回看）' if dialog else '换成对话框（一句一句说）')))
-        self.bar.setProperty('framed', dialog)
-        self.bar.style().unpolish(self.bar)
-        self.bar.style().polish(self.bar)
+        if self.bar.property('framed') != dialog:
+            self.bar.setProperty('framed', dialog)
+            self.bar.style().unpolish(self.bar)
+            self.bar.style().polish(self.bar)
         self.box.setVisible(dialog)
         self.thread.setVisible(not dialog)
+        yield True
         self._drop_detail()
         self._said_now = []
         self._reserve_h = 0
         if dialog:
-            self.bar.setParent(self)
+            if self.bar.parentWidget() is not self:
+                self.bar.setParent(self)
             self.bar.show()
-            self.box.go_row.insertWidget(0, self.undo_button)
-            self.box.go_row.insertWidget(0, self.do_button)
-            self.box.go_row.insertWidget(0, self.go_button)
-            self._place_choices(self.box)
-            self.box.layout().insertWidget(0, self.steps_label)
-            self.box.layout().insertWidget(0, self.shot_label)
+        else:
+            self.thread.bar_slot.addWidget(self.bar)
+        yield True
+        host = self.box if dialog else self.thread
+        for button in (self.undo_button, self.do_button, self.go_button):
+            host.go_row.insertWidget(0, button)
+            yield True
+        self._place_choices(host)
+        yield True
+        host.layout().insertWidget(0 if dialog else 1, self.steps_label)
+        yield True
+        if dialog:
+            host.layout().insertWidget(0, self.shot_label)
             said = [text for who, text in self.transcript if who == 'bunny']
             self._dialog_line(marked_html(said[-1], self._colors, keep_words=True) if said else '')
             self.box.set_count(0, 0)
             self.box.set_more(False)
         else:
-            self.thread.bar_slot.addWidget(self.bar)
-            self.thread.go_row.insertWidget(0, self.undo_button)
-            self.thread.go_row.insertWidget(0, self.do_button)
-            self.thread.go_row.insertWidget(0, self.go_button)
-            self._place_choices(self.thread)
-            self.thread.layout().insertWidget(1, self.steps_label)
-            self.shot_label.setParent(None)       # the thread shows its pictures as rows
             self.shot_label.hide()
             self.thread.clear()
             self.relayout()
@@ -1630,6 +1712,7 @@ class BunnyChat(QWidget):
                                        else marked_html(text, self._colors, keep_words=True))
         # Moving to the other view reparents these, and Qt hides a reparented widget: show them again.
         self.steps_label.setVisible(bool(self.steps))
+        yield True
         self.refresh_suggestions()
         self.relayout()
 
@@ -1748,6 +1831,8 @@ class BunnyChat(QWidget):
 
     def _follow_window(self):
         """The card (and 兔白 out on her own) after the window moved or the card was dragged."""
+        if self._owner_suspended:
+            return
         self.place()
         window_moved, self._window_moved = self._window_moved, False
         if window_moved and self.puck is not None and not self.puck.docked:
@@ -1806,6 +1891,9 @@ class BunnyChat(QWidget):
         """The card back, beside her where she is now; she floats onto it once she is not flying."""
         if not self.collapsed:
             return
+        if self._initial_mode_steps is not None:
+            self._expand_after_layout = dock
+            return
         self.collapsed = False
         self.fold_reason = ''
         if self.errands is not None:
@@ -1833,21 +1921,54 @@ class BunnyChat(QWidget):
                 puck.go_home()
 
     def start_folded(self) -> bool:
+        from ..design.gui_slices import finish
+        return finish(self._folded_start_steps())
+
+    def _resident_start_steps(self):
+        yield from self._build_steps()
+        self._start_chat_events()
+        yield
+        return (yield from self._folded_start_steps())
+
+    def _folded_start_steps(self):
         """2026-11-26 (user): the software opens with only the big 兔白 — no dialog box until she is
         clicked. She appears where she would stand beside the card, waves, and the card stays folded."""
         if self.puck is None or self.mascot is None:
             return False
+        QTimer.singleShot(0, self, self.voice.warm_up)
         self.relayout()                        # the card's size and place, so hers beside it is known
+        yield
         # 2026-11-27 (user: she popped in two or three seconds after the window): she fades in
         # rising a little into place, then waves; calm, no hop (motion_tokens, 「A 沉穩」).
         from . import ui_zoom
         from ..design import motion_tokens
         mascot = self.mascot
+        mascot._resident_requested_at = getattr(self, '_resident_requested_at', None)
+        still = self._resident_still
+        start = None
+        from shiboken6 import isValid
+        if still is not None and isValid(still) and still.isVisible():
+            from PySide6.QtCore import QPointF
+            start = QPointF(self.window_.mapFromGlobal(still.mapToGlobal(QPoint())))
+        if still is not None:
+            mascot._on_resident_frame = self._remove_resident_still
         mascot.enter(motion_tokens.BUNNY_ENTER, ui_zoom.px(motion_tokens.BUNNY_ENTER_RISE_PX),
-                     cue_ms=motion_tokens.BUNNY_ENTER_WAVE_DELAY_MS, cue=lambda: mascot.act('hello'))
+                     cue_ms=motion_tokens.BUNNY_ENTER_WAVE_DELAY_MS, cue=lambda: mascot.act('hello'),
+                     still_visible=start is not None)
+        yield from self.puck.undock_steps(start)
+        self.puck.mode = 'rest'
+        self.puck.carrier.rest()
         self.collapse('start')
         self.puck.carrier.raise_()
         return True
+
+    def _remove_resident_still(self):
+        picture, self._resident_still = self._resident_still, None
+        if picture is not None:
+            from shiboken6 import isValid
+            if isValid(picture):
+                picture.hide()
+                picture.deleteLater()
 
     def open_now(self) -> bool:
         """Open, whether the card shows or is folded away while she is played with."""
@@ -1878,6 +1999,28 @@ class BunnyChat(QWidget):
         return QPoint(window.width() - size.width() - margin, bottom - size.height())
 
     # ------------------------------------------------------------ events
+    def _sync_owner_visibility(self):
+        """The chat and its separate native carrier follow the main window."""
+        owner = self.window_
+        suspended = not owner.isVisible() or owner.isMinimized()
+        if suspended == self._owner_suspended:
+            return
+        self._owner_suspended = suspended
+        if suspended:
+            self._card_visible_before_suspend = not self.isHidden()
+            if self.errands is not None:
+                self.errands.interrupt()
+            if self.puck is not None:
+                self.puck.suspend()
+            self.spotlight.hide()
+            self.hide()
+            return
+        if self._card_visible_before_suspend and not self.collapsed:
+            self.place()
+            self.show()
+        if self.puck is not None:
+            self.puck.resume()
+
     def eventFilter(self, watched, event):  # noqa: N802 - Qt override
         kind = event.type()
         if watched is getattr(self, 'resize_handle', None):
@@ -1914,8 +2057,8 @@ class BunnyChat(QWidget):
                 self._follower.request()           # 2026-11-19: not a native move per event
                 if kind == QEvent.Type.Resize and self.errands is not None:
                     self.errands.interrupt()       # the parts she was busy with moved
-            elif kind == QEvent.Type.WindowStateChange and self.floating:
-                self.setVisible(not self.window_.isMinimized() and not self.collapsed)
+            elif kind in (QEvent.Type.WindowStateChange, QEvent.Type.Show, QEvent.Type.Hide):
+                QTimer.singleShot(0, self, self._sync_owner_visibility)
             elif kind == QEvent.Type.WindowActivate:
                 self._keep_bunny_on_top()
             elif kind == QEvent.Type.Close:
@@ -2220,7 +2363,7 @@ class BunnyChat(QWidget):
         """Her hello (and this project's saved chat), once, when the card is first shown."""
         self._greeted = True
         restored = self._restore_chat(self._project_key())
-        self.say(self._greeting(restored))
+        self.say(self._greeting(restored), persist=not restored)
         if self._first_notice:
             # The disclosure must be readable before Send. Do not hide it behind a later greeting.
             self.typer.finish() if self._click_lines else self.reveal_all()
@@ -2234,9 +2377,7 @@ class BunnyChat(QWidget):
                 offer_open='text_ai' if 'text_ai' in self.keys else '', mood='happy')
         state = load_state()
         from . import bunny_bond
-        lines = list(bunny_bond.greeting())          # 2026-11-18: more familiar the more they did together
-        if restored:
-            lines = ['欢迎回来～', '上次聊的兔白都还记得，接着说吧。']
+        lines = list(bunny_bond.greeting())          # 2026-11-28: always varied by style & bond; never spam "上次聊的"
         act = 'hello'
         night = self._late_night()
         if night and state.get(LATE_NIGHT_KEY) != night:
@@ -2261,9 +2402,10 @@ class BunnyChat(QWidget):
         now = datetime.now()
         return now.strftime('%Y-%m-%d') if now.hour < 5 else ''
 
-    def say(self, reply: bunny_persona.BunnyReply):
+    def say(self, reply: bunny_persona.BunnyReply, *, persist: bool = True):
         """Queue her lines: the dialog box shows one at a time (▼, a click goes on); the thread adds them as bubbles."""
         self.reveal_all()
+        self._persist_current = persist
         if self.mode == 'dialog' and (sum(map(len, reply.lines)) > 1000
                                       or any(len(line) > 400 or '\n' in line for line in reply.lines)):
             self.set_mode('thread', persist=False)
@@ -2435,6 +2577,8 @@ class BunnyChat(QWidget):
         from .tour_mascot import marked_html
         line = self._pending.pop(0)
         self.transcript.append(('bunny', line))
+        if not getattr(self, '_persist_current', True):
+            self.__dict__.setdefault('_transient_rows', set()).add(len(self.transcript) - 1)
         rich = marked_html(line, self._colors, keep_words=True)
         before = ''
         if self.mode == 'dialog':
@@ -2779,9 +2923,19 @@ class BunnyChat(QWidget):
         self.mascot.ear_bias = 28.0 if target.x() > mine.x() else -28.0
         self._ear_hold_until = time.monotonic() + seconds
 
+    def _studio_transport_busy(self):
+        stack = getattr(self.window_, 'pages', None)
+        page = stack.currentWidget() if stack is not None else None
+        if page is None or page.objectName() != 'subtitleStudio':
+            return False
+        return (getattr(page, '_canvas_editor', None) is not None
+                or not getattr(getattr(page, 'video', None), '_paused', True))
+
     def _heartbeat(self):
         """Every 120 ms: the pointer nearby turns her ears and wakes her (C9), the lean eases back (C6),
         and after a long quiet she dozes off (A16)."""
+        if self._owner_suspended:
+            return
         self._ticks += 1
         if self._ticks % 8 == 0 and self.open_now():
             self.watch_tick()
@@ -2929,8 +3083,11 @@ class BunnyChat(QWidget):
         if not uneasy and random.random() < POKE_TIP_SHARE:
             self._say_tip()
             return
-        pool = UNEASY_POKE_LINES if uneasy else POKE_LINES
-        line, mood = random.choice([item for item in pool if item[0] != getattr(self, '_last_poke', '')])
+        from . import bunny_permissions
+        style_pool = SOFT_POKE_LINES if bunny_permissions.current_style() == 'soft' else LIVELY_POKE_LINES
+        pool = UNEASY_POKE_LINES if uneasy else (POKE_LINES if POKE_LINES is not _ORIG_POKE_LINES else style_pool)
+        choices = [item for item in pool if item[0] != getattr(self, '_last_poke', '')] or list(pool)
+        line, mood = random.choice(choices)
         self._last_poke = line
         self.say(bunny_persona.BunnyReply(lines=[line], mood=mood))
 
@@ -3011,6 +3168,12 @@ class BunnyChat(QWidget):
             return
         from .newbie_tasks import mark
         mark('ask_bunny')
+        if not attachments:
+            from .bunny_actions import open_recognition, recognition_intent
+            intent = recognition_intent(question)
+            if intent:
+                self.say(bunny_persona.BunnyReply(lines=[open_recognition(self.window_, intent)], mood='happy'))
+                return
         if not self.ready:
             reply = bunny_persona.offline_reply(question, self.feature_entries)
             if not reply.offer_open and 'text_ai' in self.keys:
@@ -3035,13 +3198,24 @@ class BunnyChat(QWidget):
             history=history, hidden_tools=() if sees else ('look_screen',), inner=self.inner_state(question))
 
     def inner_state(self, question: str = '') -> dict:
-        """How 兔白 is for this question (2026-11-17): uneasy, a meme or a word of her plan allowed."""
+        """How 兔白 is for this question (2026-11-28): style, uneasy, meme, plan, bond."""
         import random
+        from . import bunny_permissions
+        style = bunny_permissions.current_style()
         uneasy = getattr(self, '_uneasy', 0)
         calm = uneasy <= 0
-        return {'uneasy': uneasy,
-                'meme_ok': calm and getattr(self, '_since_meme', 0) >= bunny_persona.MEME_GAP
-                and random.random() < bunny_persona.MEME_CHANCE,
+        gap = bunny_persona.SOFT_MEME_GAP if style == 'soft' else bunny_persona.MEME_GAP
+        chance = bunny_persona.SOFT_MEME_CHANCE if style == 'soft' else bunny_persona.MEME_CHANCE
+        if style == 'lively':
+            try:
+                from . import bunny_bond
+                if bunny_bond.level() >= 2:
+                    chance = 0.8
+            except Exception:  # noqa: BLE001
+                pass
+        return {'style': style,
+                'uneasy': uneasy,
+                'meme_ok': calm and getattr(self, '_since_meme', 0) >= gap and random.random() < chance,
                 'plot_ok': calm and random.random() < bunny_persona.PLOT_CHANCE,
                 'tricked': getattr(self, '_tricked', False) and bunny_persona.roleplay_asked(question),
                 'bond': self._bond_line()}
@@ -3937,7 +4111,15 @@ class BunnyChat(QWidget):
         self._last_undo = []
         self._set_do(())
         self.undo_button.hide()
+        if hasattr(self, 'typer'):
+            self.typer.stop()
+        self._pending = []
+        self._said_now = []
+        self._detail_after = ()
+        self._memo_rows = []
         self.transcript = list(items)
+        self._transient_rows = set()
+        self._persist_current = True
         self._history = history_from(items)
         self._tricked = False                        # a new chat: the cat-girl act works once more
         self._uneasy = 0
@@ -3959,14 +4141,16 @@ class BunnyChat(QWidget):
         token = (values['keep_chat'], values['remember'], bunny_memory.CHAT_EPOCH)
         if self._chat_key is None or not all(token[:2]) or token != getattr(self, '_chat_token', None):
             return
-        if not any(who == 'user' for who, _text in self.transcript):
+        transient = getattr(self, '_transient_rows', set())
+        persisted = [item for idx, item in enumerate(self.transcript) if idx not in transient]
+        if not any(who == 'user' for who, _text in persisted):
             return                                   # only her greeting: nothing worth keeping
         try:
             page = self.window_.built_page('studio') if hasattr(self.window_, 'built_page') else None
             task = getattr(page, '_refine_task', None)
             verified = ((task.task_id,) if task is not None and task.project is getattr(page, 'project', None)
                         else ())
-            bunny_memory.save_chat(self._chat_key, self.transcript, verified_ids=verified)
+            bunny_memory.save_chat(self._chat_key, persisted, verified_ids=verified)
         except OSError:
             pass
 
@@ -4006,6 +4190,7 @@ class BunnyChat(QWidget):
         self.input.end(False)
 
     def close_chat(self):
+        self._remove_resident_still()
         if self._report_attachment is not None:
             self._report_attachment.set()
             self._report_attachment = None
@@ -4034,6 +4219,8 @@ class BunnyChat(QWidget):
             pass
         if getattr(self.window_, '_bunny_chat', None) is self:
             self.window_._bunny_chat = None
+        if self.window_.__dict__.get('_bunny_chat_pending') is self:
+            del self.window_._bunny_chat_pending
         self.hide()
         self.closed.emit()
         self.spotlight.deleteLater()
@@ -4143,30 +4330,101 @@ def random_first_errand() -> float:
 ENTRANCE_HOLD_S = 3.0
 
 
-def show_bunny(window) -> BunnyChat | None:
+def _publish_resident(window, chat, started, on_ready=None):
+    if window.__dict__.get('_bunny_chat_pending') is chat:
+        del window._bunny_chat_pending
+    chat._startup_steps = None
+    if started:
+        window._bunny_chat = chat
+        if chat._initial_mode_steps is not None:
+            QTimer.singleShot(0, chat, chat._advance_initial_mode)
+        from ..design import frame_clock
+        frame_clock.hold_motion(ENTRANCE_HOLD_S)
+    else:
+        chat.close_chat()
+    if on_ready is not None:
+        QTimer.singleShot(0, window, on_ready)
+    return chat if started else None
+
+
+def _advance_resident(window, chat, on_ready):
+    if window.__dict__.get('_bunny_chat_pending') is not chat:
+        return
+    if not window.isVisible() or window.isMinimized():
+        QTimer.singleShot(250, chat, lambda: _advance_resident(window, chat, on_ready))
+        return
+    began = time.perf_counter()
+    try:
+        next(chat._startup_steps)
+    except StopIteration as ready:
+        _publish_resident(window, chat, ready.value, on_ready)
+        return
+    except Exception as error:
+        from ..diagnostics.editor_diagnostics import record
+        record('bunny.resident.prepare', result='failed', exception_type=type(error).__name__)
+        _publish_resident(window, chat, False, on_ready)
+        return
+    elapsed_ms = (time.perf_counter() - began) * 1000
+    if elapsed_ms >= 50:
+        from ..diagnostics.editor_diagnostics import record
+        step = chat._startup_steps
+        while (getattr(step, 'gi_yieldfrom', None) is not None
+               and getattr(getattr(step.gi_yieldfrom, 'gi_code', None), 'co_name', None) != 'checkpoint'):
+            step = step.gi_yieldfrom
+        frame = getattr(step, 'gi_frame', None)
+        record('bunny.resident.prepare_slice', duration_ms=round(elapsed_ms, 3),
+               phase=frame.f_code.co_name if frame is not None else '',
+               line=frame.f_lineno if frame is not None else None)
+    QTimer.singleShot(0, chat, lambda: _advance_resident(window, chat, on_ready))
+
+
+def show_bunny(window, *, defer_panel=False, on_ready=None) -> BunnyChat | None:
     """2026-11-26 (user): at start, only the big 兔白 with her dialog box folded away; a click on her
     opens it. None when she cannot be shown (no pictures): the small one in the corner stays."""
     chat = getattr(window, '_bunny_chat', None)
     if chat is not None:
+        if on_ready is not None:
+            QTimer.singleShot(0, window, on_ready)
         return chat
-    chat = BunnyChat(window)
-    if not chat.start_folded():
-        chat.close_chat()
-        return None
-    window._bunny_chat = chat
-    # 2026-11-27: her entrance plays undisturbed (idle_prepare waits; frame_clock.motion_active).
-    from ..design import frame_clock
-    frame_clock.hold_motion(ENTRANCE_HOLD_S)
-    return chat
+    pending = window.__dict__.get('_bunny_chat_pending')
+    if pending is not None:
+        if defer_panel:
+            return pending
+        from ..design.gui_slices import finish
+        del window._bunny_chat_pending
+        return _publish_resident(window, pending, finish(pending._startup_steps),
+                                 pending._resident_ready_callback)
+    requested = time.perf_counter()
+    chat = BunnyChat(window, defer_panel=defer_panel)
+    chat._resident_requested_at = requested
+    if defer_panel:
+        page = window.pages.currentWidget() if hasattr(window, 'pages') else None
+        if page is not None and page.isVisible():
+            from . import ui_zoom
+            from ..design.bunny_mascot import ResidentStill
+            picture = chat._resident_still = ResidentStill(window, page, ui_zoom.px(chat.MASCOT_HEIGHT),
+                                                          ui_zoom.px(chat.MARGIN), requested)
+            if not picture.art.isNull():
+                picture.show()
+                picture.raise_()
+        chat._resident_ready_callback = on_ready
+        window._bunny_chat_pending = chat
+        QTimer.singleShot(0, chat, lambda: _advance_resident(window, chat, on_ready))
+        return chat
+    return _publish_resident(window, chat, chat.start_folded(), on_ready)
 
 
 def open_bunny_chat(window) -> BunnyChat:
     """Bring 兔白's chat up over ``window`` (the one already open, if any)."""
     chat = getattr(window, '_bunny_chat', None)
+    if chat is None and window.__dict__.get('_bunny_chat_pending') is not None:
+        chat = show_bunny(window)
     if chat is not None:
         try:
             if chat.collapsed:          # folded away while she was played with: back beside her
                 chat.expand()
+                if chat.collapsed:
+                    return chat
                 return chat
             chat.show()
             chat.raise_()

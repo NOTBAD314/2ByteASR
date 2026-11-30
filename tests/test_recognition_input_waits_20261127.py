@@ -133,10 +133,11 @@ def test_waiting_for_studio_lock_is_reported_and_bounded(tmp_path, monkeypatch):
     assert seen and seen[-1] >= 1
 
 
-def _empty_snapshot():
+def _single_layer_snapshot():
     from twobyteasr.exports import timeline_media
     from twobyteasr.recognition import recognition_input
-    snapshot = dict(version=2, duration_ms=1000, audio_graph={'segments': []}, sequence={}, sources={},
+    layers = [{"timeline_in_ms": 0, "timeline_out_ms": 1000}]
+    snapshot = dict(version=2, duration_ms=1000, audio_graph={'segments': layers}, sequence={}, sources={},
                     media_time_contract=timeline_media.TIME_CONTRACT, media_timebases={})
     snapshot['fingerprint'] = recognition_input._digest(snapshot)
     return snapshot
@@ -150,14 +151,16 @@ def test_studio_lock_timeout_becomes_a_plain_message(tmp_path, monkeypatch):
         raise GenerationLockTimeout(tmp_path, 900)
     monkeypatch.setattr(timeline_media, 'resolve_audio_layers', stuck)
     with pytest.raises(RuntimeError, match='工作台为这个素材生成辅助文件超过 15 分 00 秒'):
-        recognition_input.prepare_recognition_input(_empty_snapshot(), tmp_path, 'ffmpeg')
+        recognition_input.prepare_recognition_input(_single_layer_snapshot(), tmp_path, 'ffmpeg')
 
 
 def test_timeline_audio_render_reports_progress_and_stops_when_stalled(tmp_path, monkeypatch):
     from twobyteasr.exports import timeline_media
+    from twobyteasr.exports import audio_export
     from twobyteasr.recognition import recognition_input
     from twobyteasr.system import processes
     monkeypatch.setattr(timeline_media, 'resolve_audio_layers', lambda *a, **k: ([], {}))
+    monkeypatch.setattr(audio_export, 'audio_mix_arguments', lambda *a, **k: ['-map', '0:a:0'])
     monkeypatch.setattr(processes, 'popen_hidden_subprocess',
                         lambda command, *, purpose='', **kwargs: subprocess.Popen(
                             [sys.executable, '-c', 'import time; time.sleep(600)'], **kwargs))
@@ -165,7 +168,7 @@ def test_timeline_audio_render_reports_progress_and_stops_when_stalled(tmp_path,
     lines = []
     with pytest.raises(RuntimeError, match='提取识别音频时 .* 没有任何进展'):
         _run_bounded(lambda: recognition_input.prepare_recognition_input(
-            _empty_snapshot(), tmp_path, 'ffmpeg', progress=lines.append), 60)
+            _single_layer_snapshot(), tmp_path, 'ffmpeg', progress=lines.append), 60)
     assert lines and lines[0].startswith('正在从时间轴提取识别用的音频')
 
 

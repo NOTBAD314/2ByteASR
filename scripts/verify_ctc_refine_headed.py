@@ -21,7 +21,7 @@ def main():
     parser.add_argument('--project', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--exe', type=Path)
-    parser.add_argument('--timeout', type=int, default=1200)
+    parser.add_argument('--timeout', type=int, default=300)
     parser.add_argument('--model-root', type=Path, help='Existing read-only model folder (default: <repo>/models)')
     args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]

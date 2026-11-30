@@ -2,6 +2,8 @@ import io
 import json
 from pathlib import Path
 import struct
+import time
+import zipfile
 
 import pytest
 
@@ -20,6 +22,14 @@ def frame(payload):
     return io.BytesIO(struct.pack("<I", len(data)) + data)
 
 
+@pytest.mark.parametrize("version", [1, 2])
+def test_browser_contact_keeps_the_browser_name_when_negotiating_protocol(version):
+    ping = dict(version=version, action="ping", browser="Brave")
+    assert validate(ping, allow_ping=True) == ping
+    with pytest.raises(ValueError):
+        validate({**ping, "browser": "unknown"}, allow_ping=True)
+
+
 def test_manifest_pins_the_packaged_extension_public_key():
     import base64
     import hashlib
@@ -31,6 +41,40 @@ def test_manifest_pins_the_packaged_extension_public_key():
     assert set(extension["optional_host_permissions"]) == {
         "https://www.youtube.com/*", "https://www.bilibili.com/*"}
     assert "cookies" not in extension["permissions"]
+
+
+def test_chromium_archive_is_reproducible_and_loadable_from_its_root():
+    import hashlib
+    from twobyteasr.app.browser_helper_release import chromium_archive
+
+    name, payload, release = chromium_archive(ROOT / "assets")
+    assert (name, payload, release) == chromium_archive(ROOT / "assets")
+    with zipfile.ZipFile(io.BytesIO(payload)) as archive:
+        assert set(archive.namelist()) == set(release["files"]) | {"RELEASE.json"}
+        manifest = json.loads(archive.read("manifest.json"))
+        assert manifest["manifest_version"] == 3
+        assert "browser_specific_settings" not in manifest
+        assert manifest["background"] == {"service_worker": "worker.js", "type": "module"}
+        assert name.endswith(f'-v{manifest["version"]}.zip')
+        for path, entry in release["files"].items():
+            assert hashlib.sha256(archive.read(path)).hexdigest() == entry["sha256"]
+    assert b"PRIVATE KEY" not in payload
+
+
+def test_protocol_two_rejects_expired_requests_and_keeps_legacy_modes_separate():
+    now = int(time.time())
+    request = dict(version=2, action="download", url=URL, mode="audio",
+                   request_id="a" * 32, issued_at=now)
+    assert validate(request) == request
+    for change in ({"issued_at": now - 61}, {"issued_at": now + 7}, {"request_id": "missing"}):
+        with pytest.raises(ValueError):
+            validate({**request, **change})
+    with pytest.raises(ValueError):
+        validate(dict(version=1, action="download", url=URL, mode="audio"))
+    sink = io.BytesIO()
+    serve(frame(dict(version=99, action="ping")), sink,
+          lambda value: pytest.fail("Unsupported protocol must not deliver messages"))
+    assert json.loads(sink.getvalue()[4:]) == {"ok": False, "code": "incompatible", "protocol": 2}
 
 
 def test_bilibili_parts_and_generic_public_links_use_the_existing_wire_format():

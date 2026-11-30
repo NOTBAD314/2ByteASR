@@ -16,6 +16,15 @@ import sys
 import threading
 from pathlib import Path
 
+REMOTE_CANCEL_STATES = frozenset({
+    'remote_cancel_confirmed', 'local_cancel_remote_unconfirmed', 'local_cancel_remote_continues',
+})
+
+
+def remote_cancel_receipt(event):
+    return (isinstance(event, dict) and event.get('kind') == 'asr_progress'
+            and (event.get('payload') or {}).get('state') in REMOTE_CANCEL_STATES)
+
 
 def cloud_worker_command(install_root=None) -> list[str]:
     """Command that starts this worker without the local model runtime."""

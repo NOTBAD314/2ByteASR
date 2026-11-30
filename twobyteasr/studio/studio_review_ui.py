@@ -470,6 +470,22 @@ class StudioReviewMixin:
         target = min(self.cue_model.rowCount() - 1, max(0, index + int(delta)))
         self._go_to_listed_cue(self.cue_model.cue_at(target))
 
+    def _restore_visible_review_selection(self):
+        if self.cue_model.row_for_cue_id(self.selected_cue_id) >= 0:
+            return
+        cue = self._cue_lookup.get(self.selected_cue_id)
+        target = self.cue_model.review_neighbor(cue, 1) or self.cue_model.review_neighbor(cue, -1)
+        if target is not None:
+            self._select_review_cue_immediately(target.id)
+
+    def _sync_review_split_scope(self):
+        session = self._review_session
+        ids = self.cue_model.scope_ids
+        if session is not None and ids is not None:
+            from dataclasses import replace
+            session.scope = replace(session.scope,
+                                    visible_cue_ids=tuple(key for key in ids if key in self._cue_lookup))
+
 
     def _focus_review_editor(self) -> None:
         if self.selected_cue_id:
@@ -874,11 +890,13 @@ class StudioReviewMixin:
         self.timeline.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self._refresh_review_summary_strip()
 
-    def _refresh_review_risks(self, cue_ids: set[str] | None = None, *, sync: bool = False) -> None:
+    def _refresh_review_risks(self, cue_ids: set[str] | None = None, *, sync: bool = False,
+                              update_selection: bool = True) -> set[str]:
         if not self.project:
-            return
+            return set()
         if cue_ids and hasattr(self.project, "_qc_result"):
             result = cached_qc_result(self.project)
+            previous_issues = result.issues_by_cue
             # analyze_incremental() falls back to a full analyze when given a
             # cue that no longer exists (undo of split, delete). Filter those
             # out and drop their stale issues instead, then rescan survivors.
@@ -920,6 +938,8 @@ class StudioReviewMixin:
             # exactly the edited window instead of rebuilding the cached
             # dict for every cue in the project (measured ~150ms at 1k cues).
             changed_ids = set(cue_ids)
+            changed_ids.update(key for key in previous_issues.keys() | result.issues_by_cue.keys()
+                               if previous_issues.get(key) != result.issues_by_cue.get(key))
             delta_risks = review_risks_from_qc(
                 QCResult(
                     {
@@ -943,13 +963,14 @@ class StudioReviewMixin:
                 self._queue_review_publication()
         else:
             self._start_chunked_qc_scan(sync=bool(sync))
-            return
+            return set()
         self._qc_full_scan_pending = False
         self._pending_qc_cue_ids.difference_update(cue_ids or set())
-        if self.selected_cue_id:
+        if update_selection and self.selected_cue_id:
             cue = self._cue_lookup.get(self.selected_cue_id)
             if cue is not None:
                 self._refresh_current_review_context(cue)
+        return changed_ids
 
     def _queue_review_publication(self):
         """Coalesce edits before asking the existing QC process for a new view."""
@@ -1085,7 +1106,14 @@ class StudioReviewMixin:
         if (identity[2] != state_for(self.project).qc_revision
                 or len(identity) > 4 and (identity[4] != self._qc_engine.config
                     or identity[5] != issue_policy_version(self.project))):
-            self._start_chunked_qc_scan()
+            reviewing = getattr(self, '_review_mode', False) or (
+                getattr(self, '_pending_review_start', None) == (id(self.project), self.session.generation))
+            if reviewing or getattr(getattr(self, 'video', None), '_paused', True):
+                self._start_chunked_qc_scan()
+            else:
+                # Capturing the replacement snapshot can serialize the whole
+                # project's metadata. Use the same idle boundary as edits.
+                self._queue_review_publication()
             return
         began = perf_counter()
         issue_cache_adopted = False
@@ -1371,8 +1399,9 @@ class StudioReviewMixin:
     def _select_review_cue_immediately(self,cue_id,*,play=False):
         """Commit selection now. Latest selection alone may seek/hydrate later."""
         project=self.project
+        self.cue_model.release_review_anchor(cue_id)
         self._review_fast_select=True
-        try:self.select_cue(cue_id,hydrate=False)
+        try:self.cue_controller.select_cue(cue_id,hydrate=False)
         finally:self._review_fast_select=False
         generation=getattr(self,'_review_selection_generation',0)+1
         self._review_selection_generation=generation
@@ -1388,8 +1417,8 @@ class StudioReviewMixin:
             self._refresh_cue_list_summary()
             self._warm_review_neighbors(self.cue_model.row_for_cue_id(cue_id))
             if play or self.continuous_review_toggle.isChecked():self._play_review_context()
-        QTimer.singleShot(0,locate)
-        QTimer.singleShot(80,hydrate)
+        QTimer.singleShot(0,self,locate)
+        QTimer.singleShot(80,self,hydrate)
 
     def _mark_review_resolved(self, cue_id: str) -> None:
         if not self.project:

@@ -32,9 +32,15 @@ LEVEL_LABELS = {'guide': '只指路（只看、只讲，不动手）',
                 'ask': '小操作直接做，修改要我按「帮我做」',
                 'auto': '能撤销的修改也直接做'}
 CHIP_LABELS = {'guide': '只指路', 'ask': '修改先问我', 'auto': '能撤销的直接做'}     # short, for the settings chips
+STYLE_KEY = 'style'
+STYLES = ('lively', 'soft')
+STYLE_LABELS = {
+    'lively': '活泼调皮（默认：单纯可爱、爱捣蛋又热心）',
+    'soft': '软萌乖巧（经典：温柔安静、软糯陪伴）',
+}
 SWITCHES = ('read_subtitles', 'read_diagnostics', 'remember', 'allow_paid', 'keep_chat', 'see_screen', 'files_anywhere')
-DEFAULTS = {'level': 'ask', 'read_subtitles': True, 'read_diagnostics': True, 'remember': True, 'allow_paid': False,
-            'keep_chat': True, 'see_screen': False, 'files_anywhere': False}
+DEFAULTS = {'level': 'ask', 'style': 'lively', 'read_subtitles': True, 'read_diagnostics': True, 'remember': True,
+            'allow_paid': False, 'keep_chat': True, 'see_screen': False, 'files_anywhere': False}
 FOLDERS_KEY = 'folders'      # 2026-11-16: folders she may list, read and write new files in (default none)
 MAX_FOLDERS = 12
 FILE_TOOLS = {'list_folder', 'search_files', 'read_file', 'write_file', 'edit_file', 'export_subtitles', 'import_terms_file'}
@@ -56,6 +62,8 @@ def load() -> dict:
     if isinstance(stored, dict):
         if stored.get('level') in LEVELS:
             merged['level'] = stored['level']
+        if stored.get(STYLE_KEY) in STYLES:
+            merged[STYLE_KEY] = stored[STYLE_KEY]
         for name in SWITCHES:
             if isinstance(stored.get(name), bool):
                 merged[name] = stored[name]
@@ -85,6 +93,8 @@ def save(values: dict) -> dict:
     merged = dict(load())
     if values.get('level') in LEVELS:
         merged['level'] = values['level']
+    if values.get(STYLE_KEY) in STYLES:
+        merged[STYLE_KEY] = values[STYLE_KEY]
     for name in SWITCHES:
         if isinstance(values.get(name), bool):
             merged[name] = values[name]
@@ -92,6 +102,15 @@ def save(values: dict) -> dict:
         merged['folders'] = clean_folders(values[FOLDERS_KEY])
     save_state(dict(load_state(), **{KEY: merged}))
     return merged
+
+
+def current_style() -> str:
+    """Active 兔白 personality style ('lively' or 'soft')."""
+    try:
+        style = load().get(STYLE_KEY, 'lively')
+        return style if style in STYLES else 'lively'
+    except Exception:  # noqa: BLE001
+        return 'lively'
 
 
 def describe(values: dict | None = None) -> str:
@@ -154,5 +173,5 @@ def mark_screen_explained() -> None:
 
 
 __all__ = ['CHIP_LABELS', 'DEFAULTS', 'FILE_TOOLS', 'FOLDERS_KEY', 'KEY', 'LEVELS', 'LEVEL_LABELS', 'SCREEN_TOOLS',
-           'SWITCHES', 'clean_folders', 'describe', 'load',
+           'STYLES', 'STYLE_KEY', 'STYLE_LABELS', 'SWITCHES', 'clean_folders', 'current_style', 'describe', 'load',
            'mark_screen_explained', 'needs_confirmation', 'refusal', 'save', 'screen_explained']

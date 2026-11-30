@@ -1684,6 +1684,7 @@ class MpvController:
         *,
         accurate: bool = True,
         generation: int = 0,
+        source_out_ms: int | None = None,
     ) -> bool:
         mode = "absolute+exact" if accurate else "absolute+keyframes"
         target = max(0.0, float(seconds))
@@ -1691,6 +1692,14 @@ class MpvController:
         epoch = self._subtitle_binding_epoch
         generation = max(int(generation), self.source_epoch)
         self._advance_source_epoch(generation)
+        limited = source_out_ms is not None and self._subtitle_media_ready
+        limit_key = (epoch,source_out_ms)
+        if limited:
+            self._source_out_request = limit_key
+            self._source_out_epoch = epoch
+        def discard_limit():
+            if limited and getattr(self,'_source_out_request',None)==limit_key:
+                self._source_out_request=None
 
         def perform_seek() -> dict[str, Any]:
             if epoch != self._subtitle_binding_epoch or generation < self.source_epoch:
@@ -1711,13 +1720,23 @@ class MpvController:
                 eof = bool(actor.properties().get("eof-reached")) if actor is not None else False
             except Exception:
                 eof = False
-            if eof:
+            if limited:
+                # Pause, move the file-local out-point and seek as a single
+                # actor request. Otherwise mpv can either display deleted
+                # frames or park at the previous file-local EOF.
+                try:
+                    self._send(["set_property","pause",True])
+                    self._send(self._source_out_command(source_out_ms))
+                except (OSError,RuntimeError,ValueError):
+                    discard_limit()
+                    raise
+            elif eof:
                 try:
                     self._send(["set_property", "pause", True])
                 except Exception:
                     pass
             result = self._send(command)
-            if eof:
+            if eof and not limited:
                 try:
                     self._send(["frame-step"])
                 except Exception:
@@ -1733,6 +1752,7 @@ class MpvController:
         return self._post(
             perform_seek,
             coalesce_key="seek",
+            on_discard=discard_limit,
         )
 
     def _load_output_options(self, options=None, source_audio_stream=None):
@@ -1770,6 +1790,9 @@ class MpvController:
         generation: int,
         paused: bool | None = None,
         source_audio_stream: int | None = None,
+        streaming: bool = False,
+        stream_audio: bool = False,
+        subtitle_delay: float = 0.,
     ) -> bool:
         """Load a new source at its mapped time in one mpv command.
 
@@ -1778,7 +1801,13 @@ class MpvController:
         and leave PlaybackClock waiting forever for an acknowledgement.
         """
 
-        source = os.path.abspath(os.fspath(media_path))
+        if streaming:
+            import re
+            source = os.fspath(media_path)
+            if not re.fullmatch(r'http://127\.0\.0\.1:[0-9]{1,5}/[a-f0-9]{48}', source):
+                raise ValueError('invalid local preview stream')
+        else:
+            source = os.path.abspath(os.fspath(media_path))
         self._begin_subtitle_media(source)
         epoch = self._subtitle_binding_epoch
         target = max(0.0, float(seconds))
@@ -1789,7 +1818,9 @@ class MpvController:
             source,
             "replace",
             -1,
-            {"start": f"{target:.6f}"},
+            ({'cache': 'yes', 'cache-secs': '1.2', 'demuxer-readahead-secs': '1.0',
+              'cache-pause': 'no', 'force-seekable': 'no',
+              'sub-delay': f'{subtitle_delay:.6f}'} if streaming else {"start": f"{target:.6f}"}),
         ]
         if paused is not None:
             self._remember_desired('pause', ['set_property', 'pause', bool(paused)])
@@ -1808,6 +1839,10 @@ class MpvController:
             if epoch != self._subtitle_binding_epoch:
                 return {}
             command[-1] = self._load_output_options(command[-1], source_audio_stream)
+            if streaming:
+                # Choose the single PCM lane as part of the new source load.
+                # A preceding aid property change applies to the retiring file.
+                command[-1]['aid'] = '1' if stream_audio else 'no'
             result = self._send(command)
             if epoch != self._subtitle_binding_epoch:
                 return {}
@@ -1884,6 +1919,37 @@ class MpvController:
             perform,
             coalesce_key="pause",
         )
+
+    @staticmethod
+    def _source_out_command(milliseconds):
+        end = 'none' if milliseconds is None else f'{max(0, milliseconds * 1000 - 1) / 1_000_000:.6f}'
+        return ['set_property','file-local-options/end',end]
+
+    def post_source_out(self, milliseconds: int | None) -> bool:
+        """Keep the decoder inside a half-open edit interval, even when Qt is busy."""
+        epoch = self._subtitle_binding_epoch
+        key = (epoch, milliseconds)
+        pending = getattr(self, '_source_out_request', None)
+        if pending == key:
+            return True
+        if milliseconds is None and getattr(self, '_source_out_epoch', None) != epoch:
+            return True  # mpv resets file-local options on loadfile.
+        self._source_out_request = key
+        self._source_out_epoch = epoch
+        def discarded():
+            if self._source_out_request == key:
+                self._source_out_request = None
+        def apply():
+            try:
+                return self._send(self._source_out_command(milliseconds))
+            except (OSError, RuntimeError, ValueError):
+                discarded()
+                raise
+        # A queued out-point must never overtake a pause/seek at the same cut.
+        accepted = self._post(apply, coalesce_key='source-out', on_discard=discarded)
+        if not accepted:
+            discarded()
+        return accepted
 
     def post_set_speed(self, value: float) -> bool:
         actual = min(8.0, max(0.1, float(value)))
@@ -2212,8 +2278,11 @@ class MpvController:
         panel opened or closed): a crop of the larger frame, or a small one in the corner. A
         change of video-zoom makes mpv render again; the first step is far below a pixel and
         the second puts it back (the app sets video-zoom nowhere else)."""
-        self._send(["set_property", "video-zoom", 0.0001])
-        self._send(["set_property", "video-zoom", 0.0])
+        def redraw_frame():
+            self._send(["set_property", "video-zoom", 0.0001])
+            self._send(["set_property", "video-zoom", 0.0])
+
+        self._post(redraw_frame, coalesce_key="resize-redraw", deferred=True)
 
     def set_raw_overlay(
         self,

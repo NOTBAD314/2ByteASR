@@ -2166,6 +2166,7 @@ def group_subtitles(
     use_ai=True,
     provider_snapshot=None,
     max_workers=None,
+    packing_segments=None,
 ):
     """兼容旧入口，并把调用方覆盖的断句依赖同步到新实现模块。"""
     import twobyteasr.subtitle_rules.grouping as grouping_module
@@ -2184,6 +2185,7 @@ def group_subtitles(
         use_ai=use_ai,
         provider_snapshot=provider_snapshot,
         max_workers=max_workers,
+        packing_segments=packing_segments,
     )
 
 

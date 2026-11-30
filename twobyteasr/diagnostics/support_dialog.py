@@ -51,7 +51,7 @@ SCOPES = (("最近 15 分钟", "recent"), ("本次运行", "session"),
 PAGE_ROWS = 100
 
 
-def open_support_dialog(owner, page=None):
+def open_support_dialog(owner, page=None, *, settings_parent=None):
     from ..design.typography import weighted_font
     from PySide6.QtCore import QObject, Signal, Qt, QDateTime, QUrl, QTimer, QEvent, QStandardPaths
     from PySide6.QtGui import QDesktopServices, QFontMetrics
@@ -79,6 +79,9 @@ def open_support_dialog(owner, page=None):
     existing=getattr(owner,"_support_dialog",None)
     if existing is not None and isValid(existing) and not existing._closed:
         existing._link_owner(entry_owner)
+        if settings_parent is not None:
+            from ..app.settings_lifecycle import show_settings_child
+            return show_settings_child(settings_parent, existing)
         existing.show();existing.raise_();existing.activateWindow();return existing
     instance=editor_diagnostics.install_early()
     report_id="report-"+uuid.uuid4().hex[:16]
@@ -92,7 +95,7 @@ def open_support_dialog(owner, page=None):
 
     class SupportDialog(QDialog):
         def __init__(self):
-            super().__init__(owner)
+            super().__init__(settings_parent if settings_parent is not None else owner)
             self.setObjectName("diagnosticsDialog")
             self.setWindowTitle("回报问题")
             self.resize(960,880)
@@ -123,7 +126,7 @@ def open_support_dialog(owner, page=None):
             # round frame with its own title bar instead of the Windows one.
             from ..app.candy_chrome import CandyChrome
             from ..app.rounded_window import SHADOW
-            self.chrome=CandyChrome(self,"回报问题","fa5s.bug")
+            self.chrome=CandyChrome(self,"回报问题","fa5s.bug", bounded_title_drag=True)
             self.chrome.layout.setContentsMargins(0,0,0,0);self.chrome.layout.setSpacing(0)
             self.body=views.PlainPage();self.body.setObjectName("supportBody");self.chrome.layout.addWidget(self.body)
             root=QVBoxLayout(self.body);root.setContentsMargins(0,0,0,0);root.setSpacing(0)
@@ -928,6 +931,9 @@ def open_support_dialog(owner, page=None):
 
     dialog=SupportDialog();dialog._link_owner(owner);dialog._link_owner(entry_owner)
     emit("report.dialog",result="completed",phase="shown",report_id=report_id)
+    if settings_parent is not None:
+        from ..app.settings_lifecycle import show_settings_child
+        return show_settings_child(settings_parent, dialog)
     dialog.show();dialog.raise_();return dialog
 
 

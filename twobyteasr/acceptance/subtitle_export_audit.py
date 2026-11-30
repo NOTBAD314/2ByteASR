@@ -20,7 +20,15 @@ def run(output):
     checks=[]
     def check(name,value):
         checks.append({"name":name,"passed":bool(value)})
-        assert value,name
+        if not value:
+            raise AssertionError(name)
+    def wait_for_export():
+        from time import monotonic
+        deadline = monotonic() + 10
+        while dialog._subtitle_task is not None and monotonic() < deadline:
+            QTest.qWait(25)
+        if dialog._subtitle_task is not None:
+            raise TimeoutError('subtitle export did not settle')
     dialog=SubtitleExportDialog(p,export_on_accept=True)
     for name,box in dialog.format_checks.items():box.setChecked(name=="srt")
     dialog.speaker_modes["per_speaker"].click()
@@ -29,8 +37,11 @@ def run(output):
     original=export._atomic_text_write
     def corrupt(path,content):original(path,content.replace("上半句","损坏") if "S02" in path.name else content)
     export._atomic_text_write=corrupt
-    try:QTest.mouseClick(dialog.export_button,Qt.MouseButton.LeftButton)
-    finally:export._atomic_text_write=original
+    try:
+        QTest.mouseClick(dialog.export_button,Qt.MouseButton.LeftButton)
+        wait_for_export()
+    finally:
+        export._atomic_text_write=original
     QTest.qWait(150)  # queued relayout and scroll-to-error must be visible too
     check("failed_at_s02_18", "S02 第 18 条字幕" in dialog.warning.text())
     check("retry_and_details_available", dialog.error_details_button.isVisible() and dialog.export_button.isEnabled()
@@ -45,18 +56,29 @@ def run(output):
         for key,card in dialog.format_checks.items()},indent=2),encoding="utf-8")
     check("format_labels_not_clipped",all(card.title.height() >= card.title.sizeHint().height()
           and card.note.height() >= card.note.fontMetrics().height() for card in dialog.format_checks.values()))
+    detail_checks = []
     def inspect_detail():
         detail=app.activeModalWidget()
-        check("detail_is_real_modal",isinstance(detail,QDialog) and detail is not dialog)
-        text=detail.findChild(QTextEdit).toPlainText()
-        check("detail_has_id_counts_and_comparisons",all(s in text for s in ("S02-18","expected_cue_count","timestamps_valid","unicode_valid","speaker_mapping_valid")))
-        check("copy_is_available",any(b.text()=="复制详情" for b in detail.findChildren(QPushButton)))
-        detail.grab().save(str(output/"studio-details.png"))
-        detail.reject()
+        real_modal = isinstance(detail, QDialog) and detail is not dialog
+        detail_checks.append(('detail_is_real_modal', real_modal))
+        if real_modal:
+            try:
+                editor = detail.findChild(QTextEdit)
+                text = editor.toPlainText() if editor else ''
+                detail_checks.append(('detail_has_id_counts_and_comparisons', all(s in text for s in
+                    ('S02-18', 'expected_cue_count', 'timestamps_valid', 'unicode_valid', 'speaker_mapping_valid'))))
+                detail_checks.append(('copy_is_available', any(b.text() == '复制详情' for b in detail.findChildren(QPushButton))))
+                detail.grab().save(str(output/'studio-details.png'))
+            finally:
+                detail.reject()
     QTimer.singleShot(100,inspect_detail)
     QTest.mouseClick(dialog.error_details_button,Qt.MouseButton.LeftButton)
+    for name, value in detail_checks:
+        check(name, value)
+    if len(detail_checks) != 3:
+        raise AssertionError('subtitle export detail dialog did not open')
     QTest.mouseClick(dialog.export_button,Qt.MouseButton.LeftButton)
-    QTest.qWait(200)
+    wait_for_export()
     check("retry_publishes_all_four",dialog.pages.currentWidget() is dialog.done_page and len(dialog.artifacts)==4)
     check("all_80_cues",sum(a.cue_count for a in dialog.artifacts)==80)
     dialog.grab().save(str(output/"studio-success.png"))

@@ -66,7 +66,7 @@ def start(window, output):
 
         def reap():
             try:
-                psutil.Process(self.pid).wait(timeout=7200)
+                psutil.Process(self.pid).wait(timeout=600)
             except Exception:
                 pass
             row["seconds"] = round(time.monotonic() - t, 2)

@@ -17,6 +17,16 @@ class RecognitionResultMismatch(ValueError):
     """A result reference no longer names the committed recognition result."""
 
 
+class RecognitionSourceChanged(RuntimeError):
+    def __init__(self, path, before, after):
+        super().__init__(f"计算素材身份时文件已改变：{path}")
+        self.diagnostics = {"source": str(path), "before": source_stat(before), "after": source_stat(after)}
+
+
+def source_stat(stat):
+    return dict(size=stat.st_size, mtime_ns=stat.st_mtime_ns, device=stat.st_dev, inode=stat.st_ino)
+
+
 def digest_payload(value):
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True,
                                     separators=(",", ":")).encode("utf-8")).hexdigest()
@@ -61,10 +71,12 @@ def media_identity_for_task(media_path, context=None, *, selection=None, progres
         started = last_report = time.monotonic()
         done = 0
         with path.open("rb") as stream:
-            while True:
+            # Hash the bytes observed at entry. Following a fast recorder's
+            # moving EOF would let a single attempt run indefinitely.
+            while done < stat.st_size:
                 if token is not None:
                     token.raise_if_cancelled()
-                chunk = stream.read(4 * 1024 * 1024)
+                chunk = stream.read(min(4 * 1024 * 1024, stat.st_size - done))
                 if not chunk:
                     break
                 sha.update(chunk)
@@ -76,8 +88,8 @@ def media_identity_for_task(media_path, context=None, *, selection=None, progres
                     progress(f"正在核对素材「{path.name}」{share}%（{done / 2**30:.1f} / {stat.st_size / 2**30:.1f} GB，"
                              f"已用 {int(now - started)} 秒）")
         after = path.stat()
-        if (stat.st_size, stat.st_mtime_ns) != (after.st_size, after.st_mtime_ns):
-            raise RuntimeError(f"计算素材身份时文件已改变：{path}")
+        if done != stat.st_size or source_stat(stat) != source_stat(after):
+            raise RecognitionSourceChanged(path, stat, after)
         identity = {"path": canonical, "size": int(stat.st_size),
                     "mtime_ns": int(stat.st_mtime_ns), "sha256": sha.hexdigest()}
         if cache is not None:

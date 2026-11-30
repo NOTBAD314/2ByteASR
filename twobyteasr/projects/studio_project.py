@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 import threading
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields, is_dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
@@ -413,6 +413,16 @@ class StudioCue:
     appearance_override: dict[str, Any] = field(default_factory=dict)
     appearance_generation: int = 0
     transform: dict[str, Any] = field(default_factory=dict)
+
+    def with_interval(self, start_ms, end_ms):
+        """A new timing row; retain the same read-only text, style and evidence values."""
+        if type(self) is StudioCue:
+            row = object.__new__(StudioCue)
+            row.__dict__ = self.__dict__.copy()
+        else:
+            row = copy.copy(self)
+        row.start_ms, row.end_ms = start_ms, end_ms
+        return row
 
     def __deepcopy__(self, memo):
         # Undo snapshots and edit working copies deep-copy every cue several
@@ -1332,6 +1342,13 @@ class SubtitleProject:
         media_payload = payload.get("media")
         if not isinstance(media_payload, Mapping):
             raise ProjectValidationError("project media must be a JSON object")
+        edit_sequence = _mapping(payload.get("edit_sequence"), owned=owned)
+        if (not edit_sequence and "video_tracks" not in payload
+                and media_payload.get("path") and payload.get("cues")):
+            # A saved caption-only recording from before the track graph
+            # used a protected identity video. New project objects still
+            # start unlocked and a persisted track graph keeps its own lock.
+            edit_sequence["video_track_locked"] = True
         project = cls(
             media=StudioMedia(**dict(media_payload)),
             media_pool=[
@@ -1392,7 +1409,7 @@ class SubtitleProject:
             report_path=str(payload.get("report_path") or ""),
             original_outputs=_mapping(payload.get("original_outputs"), owned=owned),
             studio_state=_mapping(payload.get("studio_state"), owned=owned),
-            edit_sequence=_mapping(payload.get("edit_sequence"), owned=owned),
+            edit_sequence=edit_sequence,
             project_id=str(payload.get("project_id") or ""),
             created_at=str(payload.get("created_at") or ""),
             updated_at=str(payload.get("updated_at") or ""),
@@ -1723,6 +1740,15 @@ def save_project(project: SubtitleProject, path: str | os.PathLike[str], *, comp
     return target
 
 
+def borrowed_record(value):
+    """Read dataclass fields synchronously. Mutable JSON fields still belong to the caller."""
+    if is_dataclass(value):
+        return {item.name: borrowed_record(getattr(value, item.name)) for item in fields(value)}
+    if isinstance(value, list) and any(is_dataclass(entry) for entry in value):
+        return [borrowed_record(entry) for entry in value]
+    return value
+
+
 def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
     """Record view for owned persistence or an immediate GUI-owned read.
 
@@ -1733,24 +1759,9 @@ def _private_project_payload(project: SubtitleProject) -> dict[str, Any]:
     caller owns the project. An immediate synchronous fingerprint may read
     them at the GUI document boundary without cloning the evidence graph.
     """
-    from dataclasses import fields, is_dataclass
-    def record(value):
-        if is_dataclass(value):
-            return {item.name: record(getattr(value, item.name)) for item in fields(value)}
-        if isinstance(value, list) and any(is_dataclass(entry) for entry in value):
-            return [record(entry) for entry in value]
-        return value
-
-    payload: dict[str, Any] = {}
-    for item in fields(project):
-        value = getattr(project, item.name)
-        if is_dataclass(value):
-            payload[item.name] = record(value)
-        elif isinstance(value, list) and any(is_dataclass(entry) for entry in value):
-            payload[item.name] = [record(entry) for entry in value]
-        else:
-            payload[item.name] = value
-    payload["audio_tracks"] = [audio_track_payload(track) for track in project.audio_tracks]
+    payload = borrowed_record(project)
+    for track in payload["audio_tracks"]:
+        _omit_unset_stream_ordinal(track)
     drop_unset_speaker_name_styles(payload)
     return payload
 
@@ -1800,9 +1811,49 @@ def detached_snapshot_payload(project: SubtitleProject) -> dict[str, Any]:
 def audio_track_payload(track: AudioTrack) -> dict[str, Any]:
     """One saved audio lane; ``stream_ordinal`` only on stream-follower lanes."""
     payload = asdict(track)
+    _omit_unset_stream_ordinal(payload)
+    return payload
+
+
+def _omit_unset_stream_ordinal(payload):
     if int(payload.get("stream_ordinal", -1)) < 0:
         payload.pop("stream_ordinal", None)
-    return payload
+
+
+def borrowed_media_records(project):
+    """Encode these views before handing them to another thread."""
+    # The media schema has three nested record edges. Visit those edges
+    # directly instead of probing every scalar in every clip for a dataclass.
+    # Use declared fields: UI/decoder annotations in __dict__ are transient.
+    videos = []
+    for track in project.video_tracks:
+        row = _media_fields(track)
+        clips = []
+        for clip in track.clips:
+            record = _media_fields(clip)
+            record["transform"] = _media_fields(clip.transform)
+            clips.append(record)
+        row["clips"] = clips
+        videos.append(row)
+    audios = []
+    for track in project.audio_tracks:
+        row = _media_fields(track)
+        row["clips"] = [_media_fields(clip) for clip in track.clips]
+        _omit_unset_stream_ordinal(row)
+        audios.append(row)
+    return dict(media_pool=[_media_fields(asset) for asset in project.media_pool], audio_tracks=audios,
+                video_tracks=videos, av_track_groups=[_media_fields(group) for group in project.av_track_groups])
+
+
+_MEDIA_RECORD_FIELDS = {kind: tuple(item.name for item in fields(kind))
+                       for kind in (MediaAsset, VideoTrack, VideoClip, VideoTransform, AudioTrack, AudioClip, AVTrackGroup)}
+
+
+def _media_fields(record):
+    names = _MEDIA_RECORD_FIELDS.get(type(record))
+    if names is None:
+        return borrowed_record(record)
+    return {name: getattr(record, name) for name in names}
 
 
 _FORMAL_TEXT_CACHES: dict[tuple[str, bool], object] = {}

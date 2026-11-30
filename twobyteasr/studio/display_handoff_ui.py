@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHeaderView, QLabel,
-                              QTableWidget, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QHeaderView, QLabel,
+                              QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..subtitle_rules.display_timing import project_display_tail_plan
 
@@ -72,50 +72,162 @@ class DisplayHandoffPreview(QDialog):
         self.accept()
 
 
+def _selected_range(page):
+    selected = getattr(page, "selected_cue_ids", lambda: [])()
+    return tuple(selected) if len(selected) > 1 else ()
+
+
+def _apply_gaps(page, project, decisions):
+    from ..timeline.studio_commands import BridgeShortGapsCommand
+    ends = {row["cue_id"]:row["after"] for row in decisions if row["bridged"]}
+    page._last_display_handoff_audit = decisions
+    if ends:
+        page.undo_stack.push(BridgeShortGapsCommand(project, ends, page._changed, audit=decisions))
+    page._show_studio_hint(f"已衔接 {len(ends)} 处字幕显示空隙，可撤销。")
+    return len(ends)
+
+
+class ShortGapPreview(QDialog):
+    def __init__(self, page):
+        super().__init__(page)
+        self.page = page
+        self.project = page.project
+        self.before = _cue_signature(self.project)
+        self.selected = _selected_range(page)
+        self.overrides = set()
+        self.setWindowTitle("修复字幕闪轴")
+        self.resize(950, 480)
+        layout = QVBoxLayout(self)
+        form = QFormLayout()
+        self.threshold = QSpinBox(self)
+        self.threshold.setRange(1, 60_000)
+        self.threshold.setSuffix(" ms")
+        self.threshold.setValue(500)
+        form.addRow("最大空隙", self.threshold)
+        self.per_speaker = QCheckBox("分别衔接每个说话人", self)
+        form.addRow(self.per_speaker)
+        layout.addLayout(form)
+        self.summary = QLabel(self)
+        layout.addWidget(self.summary)
+        self.table = QTableWidget(0, 6, self)
+        self.table.setHorizontalHeaderLabels(["字幕交接（双击定位）", "空隙 (ms)", "原结束 (ms)",
+                                              "新结束 (ms)", "保护原因 / 结果", "仍要衔接"])
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self.table.horizontalHeader().setSectionResizeMode(4, QHeaderView.ResizeToContents)
+        self.table.verticalHeader().setVisible(False)
+        layout.addWidget(self.table)
+        buttons = QDialogButtonBox(QDialogButtonBox.Cancel, self)
+        self.apply_button = buttons.addButton("应用，可撤销", QDialogButtonBox.AcceptRole)
+        buttons.accepted.connect(self.apply)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.threshold.valueChanged.connect(self.change_scope)
+        self.per_speaker.toggled.connect(self.change_scope)
+        self.table.itemChanged.connect(self.choose_override)
+        self.table.cellDoubleClicked.connect(self.locate)
+        self.refresh()
+
+    def plan(self):
+        from ..subtitle_rules.display_continuity import project_gap_plan
+        return project_gap_plan(self.project, self.selected, threshold_ms=self.threshold.value(),
+                                per_speaker=self.per_speaker.isChecked(), overrides=self.overrides,
+                                inspect_hidden_lyrics=True)
+
+    def change_scope(self, *_):
+        self.overrides.clear()
+        self.refresh()
+
+    def choose_override(self, item):
+        if item.column() != 5:
+            return
+        pair = item.data(Qt.ItemDataRole.UserRole)
+        if not pair:
+            return
+        if item.checkState() == Qt.CheckState.Checked:
+            self.overrides.add(tuple(pair))
+        else:
+            self.overrides.discard(tuple(pair))
+        self.refresh()
+
+    def locate(self, index, column):
+        if column == 5 or self.page.project is not self.project:
+            return
+        from ..playback.cue_audio_preview import PreviewUnavailable, caption_timeline_range
+        row = self.decisions[index]
+        try:
+            _, (_, end), _ = caption_timeline_range(self.project, row["cue_id"])
+        except PreviewUnavailable:
+            self.page._show_studio_hint("工程已改变，请重新预览字幕闪轴。")
+            return
+        self.page._seek(max(0, end - 300) / 1000)
+
+    def refresh(self, *_):
+        self.decisions = self.plan()
+        reasons = {
+            "manual_timing": "人工时间轴", "authored_display_break": "保留空白",
+            "protected_end": "保护结束时间", "protected_start": "保护开始时间",
+            "no_display_extension": "禁止延长", "outside_selection": "选取范围以外",
+            "locked_speaker_track": "说话人轨已锁定", "edited_display_boundary": "人工修改过边界",
+            "protected_clip_boundary": "来源时间轴的剪辑断点", "special_caption_timing": "特效或人工歌词时间",
+            "ordinary_clip_boundary": "普通剪辑断点", "automatic_lyric_boundary": "自动标记的背景歌词",
+            "different_visible_language_layers": "显示语言层不同", "overlapping_display": "保留同时显示",
+        }
+        cue_text = {cue.id: cue.text for cue in self.project.cues}
+        selected = self.table.currentRow()
+        self.table.blockSignals(True)
+        self.table.setUpdatesEnabled(False)
+        self.table.setRowCount(len(self.decisions))
+        for index, row in enumerate(self.decisions):
+            pair = row["cue_id"], row["successor_id"]
+            label = "自动衔接" if row["bridged"] and not row.get("override") else reasons[row["reason"]]
+            if row.get("hidden_lyric"):
+                label += "（歌词轨隐藏）"
+            for col, value in enumerate((f'{row["cue_id"]} → {row["successor_id"]}', row["gap_ms"],
+                                         row["before"], row["after"], label)):
+                item = QTableWidgetItem(str(value))
+                item.setToolTip(str(value))
+                if col == 0:
+                    item_text = f"{cue_text[pair[0]]} → {cue_text[pair[1]]}"
+                    item.setText(f"{value}  {item_text}")
+                    item.setToolTip(item_text)
+                self.table.setItem(index, col, item)
+            check = QTableWidgetItem()
+            if row.get("overridable"):
+                check.setFlags(check.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+                check.setData(Qt.ItemDataRole.UserRole, pair)
+                check.setCheckState(Qt.CheckState.Checked if row.get("override") else Qt.CheckState.Unchecked)
+            self.table.setItem(index, 5, check)
+        if 0 <= selected < len(self.decisions):
+            self.table.setCurrentCell(selected, 0)
+        self.table.setUpdatesEnabled(True)
+        self.table.blockSignals(False)
+        count = sum(row["bridged"] for row in self.decisions)
+        chosen = sum(bool(row.get("override")) for row in self.decisions)
+        self.summary.setText(f"可衔接 {count} 处（手动选择 {chosen} 处），保留 {len(self.decisions)-count} 处。")
+        self.apply_button.setEnabled(bool(count))
+
+    def apply(self):
+        if (self.page.project is not self.project or _cue_signature(self.project) != self.before
+                or self.plan() != self.decisions):
+            self.page._show_studio_hint("工程已改变，请重新预览字幕闪轴。")
+            self.reject()
+            return
+        _apply_gaps(self.page, self.project, self.decisions)
+        self.accept()
+
+
 def bridge_short_gaps(page):
-    """Close every caption gap of 0.5 s or less in one undo step (2026-10-10)."""
-    from ..subtitle_rules.display_continuity import project_handoff_plan
-    from ..i18n import tr
+    from ..subtitle_rules.display_continuity import project_gap_plan
     project = page.project
     if project is None:
         return 0
-    selected = getattr(page,'selected_cue_ids',lambda:[])()
-    # One selected row is the editor focus. An explicit multi-selection owns
-    # a range; ordinary focused playback retains the whole-project action.
-    if len(selected)<2:
-        selected=[]
-    before = _cue_signature(project)
-    audit=[]
-    progress_dialog = None
-    from PySide6.QtWidgets import QWidget, QProgressDialog, QApplication
-    if isinstance(page,QWidget) and len(project.cues)>1000:
-        progress_dialog=QProgressDialog('正在计算字幕显示衔接','取消',0,len(project.cues),page)
-        progress_dialog.setMinimumDuration(200)
-    def progress(done,total):
-        if progress_dialog is not None:
-            progress_dialog.setValue(done)
-            QApplication.processEvents()
-            return not progress_dialog.wasCanceled()
-        return True
-    try:
-        ends = project_handoff_plan(project,selected,progress=progress,audit=audit)
-    finally:
-        if progress_dialog is not None:
-            progress_dialog.close()
-    if ends is None or project is not page.project or _cue_signature(project)!=before:
-        page._show_studio_hint('字幕衔接已取消，或工程在计算期间发生变化')
-        return 0
-    page._last_display_handoff_audit=audit
-    if not ends:
-        protected={row['cue_id'] for row in audit if row['reason']=='manual_or_source_boundary'}
-        limited={row['cue_id'] for row in audit if row['reason']=='maximum_display_duration'}
-        page._show_studio_hint(f'没有可自动衔接的微缝。保留 {len(protected)} 处人工或来源边界，'
-                              f'{len(limited)} 处最长显示时长约束。')
-        return 0
-    from ..timeline.studio_commands import BridgeShortGapsCommand
-    page.undo_stack.push(BridgeShortGapsCommand(project, ends, page._changed,audit=audit))
-    page._show_studio_hint(tr('已衔接 {count} 处字幕显示间隙（Ctrl+Z 可撤销）', count=len(ends)))
-    return len(ends)
+    if not isinstance(page, QWidget):
+        return _apply_gaps(page, project, project_gap_plan(project, _selected_range(page)))
+    dialog = ShortGapPreview(page)
+    page._short_gap_preview = dialog
+    dialog.open()
+    return dialog
 
 
 def open_handoff_preview(page):

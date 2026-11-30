@@ -14,7 +14,21 @@ import threading
 # the fallback list is asked for whatever the default font is.
 SAMPLE = '字 A ก ع ●'
 _STATE = {'thread': None, 'ms': None, 'registered': None}
-_REGISTER = threading.Lock()
+_REGISTER = threading.RLock()
+
+
+def register_font(path) -> int:
+    """Share Qt's ID for a bundled file across startup and artwork callers."""
+    from PySide6.QtGui import QFontDatabase
+    key = os.path.normcase(os.path.abspath(path))
+    with _REGISTER:
+        ids = _STATE.setdefault('ids', {})
+        if key not in ids:
+            font_id = QFontDatabase.addApplicationFont(str(path))
+            if font_id < 0:
+                return font_id
+            ids[key] = font_id
+        return ids[key]
 
 
 def bundled_font_files() -> list:
@@ -33,12 +47,11 @@ def register_bundled_fonts() -> int:
     waits until they are in). Returns how many files were registered."""
     with _REGISTER:
         if _STATE['registered'] is None:
-            from PySide6.QtGui import QFontDatabase
             found = 0
             for path in bundled_font_files():
                 try:
-                    QFontDatabase.addApplicationFont(str(path))
-                    found += 1
+                    if register_font(path) >= 0:
+                        found += 1
                 except Exception:  # noqa: BLE001 - one unreadable file does not stop the others
                     pass
             _STATE['registered'] = found

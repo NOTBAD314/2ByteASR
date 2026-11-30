@@ -16,47 +16,49 @@ SEEN_KEY = 'bunny_tips_seen'
 IDLE_KEY = 'bunny_idle_tips'          # 「兔白不定期说小窍门」 on/off (in 「兔白权限」, on by default)
 HOME, STUDIO, ANY = '首页', '字幕工作台', ''
 
-# (where it helps, the tip). Short: one or two of her bubbles, ~40 characters each.
+# (where it helps, the tip). Short, high-signal, plain Chinese, <= 60 chars each.
 TIPS = (
-    (ANY, '按 **Ctrl+=** 放大界面，Ctrl+- 缩小，Ctrl+0 复原；只缩放界面，不影响字幕和导出哦。'),
-    (ANY, '按 **Ctrl+,** 能直接打开「设置」。'),
-    (ANY, '「说明」里有「打开范例工程」，不用自己的视频也能先玩一玩～'),
-    (ANY, '花了多少 Key 钱？「设置」里的「查看用量与估算费用」能按日期和步骤筛选。'),
-    (ANY, '在「设置」→「兔白权限」可以决定兔白能帮你做多少，还能「教兔白一件事」。'),
-    (ANY, '想让兔白看得到画面？「兔白权限」里打开“让兔白截图看 2ByteASR 的画面”，要能看图的 AI 才行。'),
-    (ANY, '兔白帮你改的界面样式和文字都在「设置」→「我的改动」，更新也不会盖掉，随时能关掉。'),
-    (ANY, '改坏了界面打不开？启动时按住 **Shift**，这次就先不套用「我的改动」。'),
-    (ANY, '按键分地方生效：Ctrl+K 在首页是搜索功能，在工作台是分割视频轨。'),
-    (HOME, '首页按 **Ctrl+K** 打开「搜索功能与设置」，忘了按钮在哪就搜一下～'),
-    (HOME, '剪贴板里是视频链接时，在首页直接 **Ctrl+V** 就能下载。'),
-    (HOME, '「游戏 / 内容名称」填上游戏名，人名和术语更容易写对。'),
-    (HOME, '已经有稿子？用「匹配文稿」，不用从头听写。'),
-    (HOME, '一切就绪按 **Ctrl+Enter** 就是「开始生成字幕」。'),
-    (HOME, '可以一次拖好几个视频进来，做好一个就能先打开校对，其他的在后台继续跑。'),
-    (HOME, '「字幕显示」选「原文 + 翻译（双语）」就能做双语字幕。'),
-    (STUDIO, '字幕挤成一团看不清？按 **=** 放大时间轴，Shift+Z 显示全部。'),
-    (STUDIO, '整片字幕慢半拍：Ctrl+A 全选，再按 **Alt+←** 五次，就提前 0.5 秒。'),
-    (STUDIO, '中间一段没字幕？用 **I / O** 框起来，右键「只重新识别这一段字幕…」，别的不会动。'),
-    (STUDIO, '同一个错字到处都是：**Ctrl+H**「批量替换」，一次撤销也行。'),
-    (STUDIO, '**Ctrl+L** 循环播放当前字幕，反复听一句最方便。'),
-    (STUDIO, '**J / K / L** 是倒放、暂停、正放，再按 L 会加速。'),
-    (STUDIO, '按 **E** 编辑播放头这条，Ctrl+Enter 提交并编辑下一条。'),
-    (STUDIO, '想从字中间切开：编辑时把光标放好按 **Shift+C**。'),
-    (STUDIO, '**Shift+Q / Shift+W** 和上一条 / 下一条合并。'),
-    (STUDIO, '按 **R** 进入审核模式，1–4 选候选，Enter 确认。'),
-    (STUDIO, '**G** 打开「轨道音量（分贝）」调音台，游戏声和麦克风能分开调。'),
-    (STUDIO, '「工程音量 / 响度」先「重新测量」再选目标，整部片一起调大调小，不压缩起伏。'),
-    (STUDIO, '画面上直接按住字幕就能拖位置，双语时按住哪层就拖哪层。'),
-    (STUDIO, '复制样式 **Ctrl+Shift+C**，贴到别的字幕 Ctrl+Shift+V。'),
-    (STUDIO, '只想导出中间一段？设好 I / O，「导出音视频」范围选「入点到出点」。'),
-    (STUDIO, '**Ctrl+Alt+F** 保存当前帧当截图。'),
-    (STUDIO, '在字幕上点右键选「问兔白这条」，兔白就带着那一条来帮你。'),
-    (STUDIO, '字幕列表上面的「AI 工具」里有校对、清理、断句、翻译，一个菜单全找得到。'),
-    (STUDIO, '每句前面想带名字：「说话人管理」改好名字，再勾「字幕前显示名字」。'),
-    (STUDIO, '「AI设计」里用一句话描述想要的字幕样子，兔白的同事会出几个候选。'),
-    (STUDIO, 'Esc 取消、Ctrl+Z 撤销，改坏了别怕～'),
+    (ANY, '界面字太小？按 **Ctrl+=** 放大，只缩界面不影响成片。'),
+    (ANY, '「说明」→「打开范例工程」不用视频就能试全部特效。'),
+    (ANY, '「设置」→「兔白权限」能切「兔白性格风格」：调皮或软萌！'),
+    (ANY, '聊天框喇叭按钮一按静音，连兔白走路叮当声也一起关掉。'),
+    (ANY, '怕「我的改动」改坏打不开？启动按住 **Shift** 跳过改动。'),
+    (ANY, '想知道花了多少 Key 钱？看「设置」→「查看用量与估算费用」。'),
+    (ANY, '在「兔白权限」开截图权限后，兔白能自己看报错画面。'),
+    (ANY, '聊天框按 Ctrl+V 直接贴截图，报错懒得打字就甩图过来。'),
+    (HOME, '忘按钮在哪？首页按 **Ctrl+K** 直接搜「搜索功能与设置」。'),
+    (HOME, '复制好视频链接回首页直接 **Ctrl+V**，立刻弹出下载队列。'),
+    (HOME, '网站要登录下不了？「链接下载」点「使用兔白助手…」。'),
+    (HOME, '开识别前填上「游戏 / 内容名称」，角色名少错一大半。'),
+    (HOME, '已经有稿子？点「匹配文稿」，不用从头再听一遍。'),
+    (HOME, '做日语实况想带词级时间？「模型工坊」下 Haas-ja-v1.0。'),
+    (HOME, '「字幕显示」选「原文 + 翻译（双语）」一键出双语工程。'),
+    (HOME, '一次拖多个视频进来，做好一个就能先开工作台改，不用干等。'),
+    (STUDIO, '轨道太多滚轮老左右滑？放左边轨名上滚，或按住 Shift 滚！'),
+    (STUDIO, '字幕挤成一团是要放大时间轴！按 **=** 拉开，Shift+Z 看全局。'),
+    (STUDIO, '整片字幕慢半拍？Ctrl+A 全选按 **Alt+←** 每次提前 0.1 秒。'),
+    (STUDIO, '中间漏了一段？**I / O** 框住右键「只重新识别这一段字幕…」。'),
+    (STUDIO, '同一错字满屏飞：**Ctrl+H**「批量替换」一次搞定还支持正则。'),
+    (STUDIO, '打轴神键 **F5 / F6 / F7**：播整句、听开头、听结尾，F8 循环。'),
+    (STUDIO, '按 **E** 改播放头这句，Ctrl+Enter 直接提交并跳下一条。'),
+    (STUDIO, '字中间切开：编辑时放好光标按 **Shift+C** 一刀两断。'),
+    (STUDIO, '按 **R** 进审核模式，1–4 挑候选、Enter 确认自动跳下一条。'),
+    (STUDIO, '**G** 开「轨道音量（分贝）」，游戏声降几分贝不盖人声。'),
+    (STUDIO, '音量忽大忽小？「工程音量 / 响度」先「重新测量」再对齐。'),
+    (STUDIO, '双语字幕在画面上按住哪一行就只拖哪一行，不用进菜单。'),
+    (STUDIO, '「剪辑助手」里的「文稿粗剪」能 AI 找废话水话，先试听再剪。'),
+    (STUDIO, '「专名与方案」把重复错词一键全改，开「新片自动」下集省事。'),
+    (STUDIO, '工作台点「制作封面」选「封面模板」，可「换上当前画面」预览。'),
+    (STUDIO, '双语某一句翻得怪？在列表右键「重翻此句」单独改这一条。'),
+    (STUDIO, '「说话人管理」改完名字点「记住名字」，下集「套用常用名」。'),
+    (STUDIO, '只想导出中间精彩片段？设好 I / O，「导出音视频」选「入点到出点」。'),
+    (STUDIO, '显卡压制失败先别慌，窗口里有「改用 CPU 编码…」兜底。'),
+    (STUDIO, '右键某条字幕点「问兔白这条」，兔白直接带着那句来帮你。'),
+    (STUDIO, '样式调好记得「保存为新预设」，以后「应用范围」直接选全片。'),
 )
-OPENERS = ('小窍门时间～', '兔白偷偷告诉你：', '你知道吗？', '嘿嘿，教你一招：', '记一下这个：')
+SOFT_OPENERS = ('小窍门时间～', '兔白偷偷告诉你：', '你知道吗？', '嘿嘿，教你一招：', '记一下这个：')
+LIVELY_OPENERS = ('喂喂，告诉你一个小秘密：', '嘿嘿，我发现个超好用的招：', '快记下来！这个能省好多事：', '刚才翻到的，超顺手：', '别光点我啦，顺便学一招嘛：')
+OPENERS = (*SOFT_OPENERS, *LIVELY_OPENERS)
 
 
 def _seen() -> list:
@@ -87,8 +89,10 @@ def next_tip(page: str = '', *, rng=random) -> tuple[int, str]:
 
 def tip_lines(page: str = '', *, rng=random) -> list[str]:
     """Her bubbles for one tip: a short opener, then the tip."""
+    from . import bunny_permissions
     _index, text = next_tip(page, rng=rng)
-    return [rng.choice(OPENERS), text]
+    pool = SOFT_OPENERS if bunny_permissions.current_style() == 'soft' else LIVELY_OPENERS
+    return [rng.choice(pool), text]
 
 
 def idle_allowed() -> bool:
@@ -101,4 +105,5 @@ def set_idle_allowed(on: bool) -> None:
     save_state(dict(load_state(), **{IDLE_KEY: bool(on)}))
 
 
-__all__ = ['IDLE_KEY', 'OPENERS', 'TIPS', 'idle_allowed', 'next_tip', 'set_idle_allowed', 'tip_lines']
+__all__ = ['IDLE_KEY', 'LIVELY_OPENERS', 'OPENERS', 'SOFT_OPENERS', 'TIPS', 'idle_allowed', 'next_tip',
+           'set_idle_allowed', 'tip_lines']

@@ -19,7 +19,7 @@ import time
 
 from PySide6.QtCore import QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
-from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QPushButton, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QDialog, QFileDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPushButton, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from ..design.elided_label import ElidedLabel
@@ -520,8 +520,23 @@ class HelperWindow(QDialog):
         opener = button(tr("打开文件夹"), "linkLink", "fa5s.folder-open", "accent")
         opener.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.folder))))
         foot.addWidget(opener)
+        archive = button(tr("保存 Chromium ZIP"), "linkLink", "fa5s.file-archive", "accent")
+        archive.clicked.connect(self._save_chromium_zip)
+        foot.addWidget(archive)
         column.addLayout(foot)
         return page
+
+    def _save_chromium_zip(self):
+        from .browser_helper_release import chromium_archive
+        from ..storage.atomic_files import write_bytes_atomic
+
+        try:
+            name, data, _ = chromium_archive(self.folder.parent)
+            destination, _ = QFileDialog.getSaveFileName(self, tr("保存 Chromium ZIP"), name, "ZIP (*.zip)")
+            if destination:
+                write_bytes_atomic(destination, data)
+        except (OSError, ValueError, KeyError):
+            QMessageBox.warning(self, tr("浏览器助手"), tr("无法保存本版插件 ZIP。"))
 
     def _row(self, name, status):
         frame = QFrame()

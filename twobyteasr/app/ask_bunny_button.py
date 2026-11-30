@@ -80,12 +80,14 @@ class AskBunnyButton(QPushButton):
         if not self._breath_clock.isValid():
             self._breath_clock.start()
         self._breath.start()
+
+    def queue_prewarm(self):
         # 兔白's pictures for the chat card and the save question, prepared while nothing happens,
         # so neither opens on a stand-in picture that is swapped a moment later (2026-11-18).
-        QTimer.singleShot(1200, self._prewarm_bunny)
+        QTimer.singleShot(0, self, self._prewarm_bunny)
         # Her word list for line breaks (jieba, ~0.6 s of loading) on a background thread, a little
         # later so it does not compete with the window's own first seconds.
-        QTimer.singleShot(4000, self._prewarm_words)
+        QTimer.singleShot(4000, self, self._prewarm_words)
 
     @staticmethod
     def _prewarm_words() -> None:

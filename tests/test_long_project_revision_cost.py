@@ -27,6 +27,58 @@ def content_edit(p, runtime, cue_id='0'):
         p.studio_state.setdefault('manual_caption_text', {})[cue_id] = p.cues[int(cue_id)].text
 
 
+def test_render_translation_metadata_is_sorted_owned_and_tracks_in_place_changes():
+    p=project()
+    view={"z":"保留","a":"人工校對"}
+    p.generation_metadata.update(translations=view,speaker_names={"S1":"主播"})
+    store=StudioRevisionStore(p)
+    first=store._render_metadata()
+    again=store._render_metadata()
+    assert dict(first.items)["translations"] is dict(again.items)["translations"]
+    assert list(thaw_json(first)["translations"])==["a","z"]
+    view["a"]="新稿"
+    assert thaw_json(store._render_metadata())["translations"]["a"]=="新稿"
+    assert thaw_json(first)["translations"]["a"]=="人工校對"
+    view["a"]={"legacy":["原記錄"]}
+    legacy=store._render_metadata()
+    view["a"]["legacy"].append("新增")
+    assert thaw_json(legacy)["translations"]["a"]=={"legacy":["原記錄"]}
+
+
+def test_large_receipt_blocks_survive_save_reopen_and_only_replace_touched_blocks(tmp_path):
+    from twobyteasr.projects.studio_revisions import FrozenReceiptRows
+    from twobyteasr.projects.studio_project import load_project,save_project_revision
+    from twobyteasr.rendering.caption_playback_cache import _reuse_caption_state
+    p=project()
+    rows=p.studio_state["caption_timeline"]["instances"]
+    for i in range(120,900):
+        rows[str(i)]={"text":str(i),"words":[{"start_ms":i,"end_ms":i+6}]}
+    store=StudioRevisionStore(p)
+    def instances(render):
+        return dict(dict(render.studio_state.items)["caption_timeline"].items)["instances"]
+    before=instances(store.render)
+    assert isinstance(before,FrozenReceiptRows)
+    old_plain=thaw_json(before)
+    state=state_for(p);state.subscribe(store.consume)
+    with state.transaction(p,action_id="edit_words",
+                           dirty=DirtyDomain.CUE_CONTENT|DirtyDomain.AUTOSAVE,affected_cue_ids=("0",)):
+        rows["0"]["words"][0]["text"]="校對"
+        p.cues[0].text="校對"
+    after=instances(store.render)
+    assert sum(a is not b for a,b in zip(before.blocks,after.blocks))==1
+    assert _reuse_caption_state(after,before,old_plain)==rows
+    assert old_plain["0"]["words"][0]["text"]!="校對"
+    revision=store.refresh_persistence(state.revision,deep=True)
+    saved,_=save_project_revision(revision,tmp_path/"large.2byteproj")
+    assert load_project(saved).studio_state["caption_timeline"]["instances"]==rows
+    class PlainRevision:
+        generation=revision.generation
+        def to_payload(self,**kwargs):
+            return revision.to_payload(**kwargs)
+    plain,_=save_project_revision(PlainRevision(),tmp_path/"plain.2byteproj")
+    assert saved.read_bytes()==plain.read_bytes()
+
+
 def test_local_content_edit_does_not_hash_the_archive_or_other_receipts(monkeypatch):
     p = project();store = StudioRevisionStore(p);runtime = state_for(p);runtime.subscribe(store.consume)
     before = store.render

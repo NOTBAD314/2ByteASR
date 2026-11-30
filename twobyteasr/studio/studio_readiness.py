@@ -890,6 +890,15 @@ class StudioReadiness(QObject):
         project = self.page.project
         if project is None:
             return
+        from ..playback.playback_gc_budget import input_collection_deferred
+
+        video = getattr(self.page, 'video', None)
+        if (getattr(video, 'playback_intended', False)
+                or getattr(video, '_startup_play_requested', False) or input_collection_deferred()):
+            # Loading dictionaries on a worker still competes with Qt for the
+            # interpreter while the user plays, navigates or types.
+            QTimer.singleShot(1500, self.page, lambda: self._warm_text_analysis(epoch))
+            return
         from ..subtitle_rules.stutter_cleanup import HANZI, warm_text_analysis
         if any(HANZI.search(cue.text) for cue in project.cues):
             warm_text_analysis()

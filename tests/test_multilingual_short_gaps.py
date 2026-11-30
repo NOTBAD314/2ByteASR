@@ -40,7 +40,7 @@ def test_handoff_respects_continuity_and_duration_in_all_languages(language, mon
 
 
 @pytest.mark.parametrize("language", ("en", "ko", "es", "fr", "de", "pt", "it", "ru"))
-def test_word_language_finalizer_keeps_evidence_protected_pauses(language, monkeypatch):
+def test_word_language_finalizer_defers_display_handoffs_until_delivery(language, monkeypatch):
     from twobyteasr.recognition.pipeline_runtime import finalize_english_cues
     from twobyteasr.subtitle_rules import display_timing
     events = []
@@ -61,10 +61,14 @@ def test_word_language_finalizer_keeps_evidence_protected_pauses(language, monke
     with language_scope(language):
         result = finalize_english_cues(rows, [], [], 10, 24, legacy)
     assert result[0].end == 5.875 and result[1].start == 6.25
+    evidence = copy.deepcopy([c.forced_alignment for c in result])
+    timing.finish_display_handoffs(result, stage="delivery")
+    assert result[0].end == result[1].start == 6.25
     assert result[2].start-result[1].end == 1
     assert [c.text for c in result] == texts
-    assert events[-1][1]["stage"] == "word_final_display"
-    assert events[-1][1]["short_gaps_after"] == 1
+    assert [c.forced_alignment for c in result] == evidence
+    assert events[-1][1]["stage"] == "delivery"
+    assert events[-1][1]["short_gaps_after"] == 0
 
 
 def test_closing_late_tail_keeps_real_overlap_and_media_end(monkeypatch):
@@ -75,13 +79,39 @@ def test_closing_late_tail_keeps_real_overlap_and_media_end(monkeypatch):
     assert rows[1].end == 6     # no extension beyond media end
 
 
-@pytest.mark.parametrize("fps", [24, 25, 30, 60, 24000/1001])
-def test_natural_pause_survives_every_supported_grid(fps, monkeypatch):
+@pytest.mark.parametrize("fps", [24, 25, 30000/1001, 30, 50, 60000/1001, 60, 120, 24000/1001])
+def test_display_continues_across_acoustic_pause_on_every_grid(fps, monkeypatch):
     monkeypatch.setattr(timing, "record_run_event", lambda *args, **kwargs: None)
     rows = [cue(1, 0, 5), cue(2, 5.125, 6.5)]
     rows[0].display_timing_receipt = {"measured_pause_after_ms": 125}
     timing.relock_display_timing(rows, 10, fps)
     boundary = round(rows[1].start*fps)
-    assert rows[0].end < rows[1].start
-    assert all(sum(c.start <= frame/fps < c.end for c in rows) <= 1
+    assert rows[0].end == rows[1].start
+    assert rows[0].display_timing_receipt["measured_pause_after_ms"] == 125
+    assert all(sum(c.start <= frame/fps < c.end for c in rows) == 1
                for frame in range(boundary-2, boundary+3))
+
+
+@pytest.mark.parametrize("gap_ms", [0, 1, 16, 33, 50, 100, 199, 200, 201, 250, 300, 400, 450, 499, 500, 501, 600, 1000])
+def test_final_display_handoff_uses_integer_milliseconds(gap_ms):
+    rows = [cue(1, .2, 1.0013), cue(2, (1001+gap_ms)/1000, 3, speaker="S2")]
+    start = rows[1].start
+    timing.finish_display_handoffs(rows)
+    after = rows[0].end
+    assert after == (start if 0 < gap_ms <= 500 else 1.0013)
+    assert rows[1].start == start
+    for _ in range(100):
+        timing.finish_display_handoffs(rows)
+        assert rows[0].end == after
+
+
+def test_final_display_protects_manual_cuts_and_independent_tracks(monkeypatch):
+    events = []
+    monkeypatch.setattr(timing, "record_run_event", lambda name, **values: events.append((name, values)))
+    rows = [cue(1, 0, 1), cue(2, 1.25, 2), cue(3, 2.25, 3), cue(4, 3.3, 4)]
+    rows[0].timing_locked = True
+    rows[3].continuity_track = "independent"
+    timing.finish_display_handoffs(rows, protected_boundaries=(2200,))
+    assert [row.end for row in rows] == [1, 2, 3, 4]
+    decisions = events[-1][1]["bridge_decisions"]
+    assert [decision["reason"] for decision in decisions] == ["manual_timing", "protected_clip_boundary"]

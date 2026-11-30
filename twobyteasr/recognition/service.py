@@ -10,6 +10,7 @@ import os
 import sys
 import threading
 import time
+import traceback
 import uuid
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
@@ -49,6 +50,10 @@ class CancellationToken:
     def raise_if_cancelled(self) -> None:
         if self.is_cancelled:
             raise CancelledError("任务已取消。")
+
+    def wait(self, timeout: float) -> None:
+        self._event.wait(timeout)
+        self.raise_if_cancelled()
 
 
 @dataclass(frozen=True)
@@ -657,11 +662,7 @@ def _run_media_queue(
     except (TypeError, ValueError):
         process_media_supports_context = False
     normalized_paths = [os.path.abspath(os.fspath(path)) for path in media_paths]
-    # A Studio run replaces normalized_paths with its rendered inputs; a
-    # failure before that point still belongs to the requested media
-    # (2026-11-27: it returned no result at all, so Studio kept 「识别中」 and
-    # the window's clock stopped with the cloud-check lines as the last words).
-    requested_paths = list(normalized_paths)
+    submitted_paths = tuple(normalized_paths)
     # Picked audio tracks of a Studio run (one snapshot each), 2026-10-24.
     lane_runs: list[dict[str, Any]] = []
     # Picked audio tracks of home-page files: one choice per queue entry
@@ -705,8 +706,12 @@ def _run_media_queue(
                 os.environ["HF_TOKEN"] = legacy.HF_TOKEN
                 os.environ["HUGGINGFACE_HUB_TOKEN"] = legacy.HF_TOKEN
 
+            phase = "runtime_preflight"
+            snapshot = runtime_context.recognition_snapshot or {}
             try:
                 token.raise_if_cancelled()
+                if snapshot:
+                    legacy.record_run_event("queue_preparation", phase=phase, label="检查模型与运行环境")
                 runtime_settings = (json.loads(run_options.settings_snapshot_json)
                     if run_options.settings_snapshot_json else getattr(legacy, "RUNTIME_SETTINGS", None))
                 if isinstance(runtime_settings, dict):
@@ -735,10 +740,10 @@ def _run_media_queue(
                     text_plan = bind_text_ai_snapshots(runtime_context, runtime_settings)
                     legacy.record_run_event('text_ai_plan', enabled=list(text_plan.roles),
                         disabled=[r for r in ('polish', 'group') if r not in text_plan.roles])
-                    for role, snapshot in runtime_context.provider_snapshots.items():
+                    for role, provider_snapshot in runtime_context.provider_snapshots.items():
                         legacy.record_run_event("asr_provider_snapshot", job_id=runtime_context.job_id,
                             stage=role,
-                            **snapshot.public_identity())
+                            **provider_snapshot.public_identity())
                     group_identity = (f"{runtime_context.provider_snapshot.provider} / {runtime_context.provider_snapshot.model}"
                         if runtime_context.provider_snapshot is not None else "本地规则（AI 未启用）")
                     source_label='主转写原生结果'
@@ -759,10 +764,9 @@ def _run_media_queue(
                     legacy.record_run_event('queue_startup_timing', phase='runtime_preflight_finished',
                                             elapsed_seconds=time.perf_counter()-queue_started)
                 if runtime_context.recognition_snapshot:
-                    from .recognition_input import lane_snapshots, prepare_recognition_input
+                    from .recognition_input import identify_timeline_source, lane_snapshots, prepare_recognition_input
                     from ..media.media_service import GLOBAL_MEDIA_SERVICE
-                    snapshot = runtime_context.recognition_snapshot
-                    from .recognition_result import media_identity_for_task, digest_payload
+                    from .recognition_result import digest_payload
                     # 2026-10-24: picked audio tracks of a multi-track source
                     # each get their own input; otherwise one timeline mix.
                     lane_runs = lane_snapshots(snapshot) if snapshot.get("audio_lanes") else []
@@ -774,17 +778,28 @@ def _run_media_queue(
                         # wait for Studio looked like a hang.
                         print(f"   [准备识别] {text}", flush=True)
                         legacy.record_run_event("timeline_input_progress", message=text)
+
+                    verified_sources = {}
+
+                    def report_preparation(event, **details):
+                        nonlocal phase
+                        if event == "queue_preparation":
+                            phase = details["phase"]
+                        legacy.record_run_event(event, **details)
+
                     for target in lane_runs or [snapshot]:
                         # Studio must validate the submitted scope even after
                         # the worker adds byte hashes for the execution cache.
                         target.setdefault("request_fingerprint", target["fingerprint"])
                         # Source hashes are computed by this worker once per job;
                         # mapping/range/audio graph stay part of the input identity.
+                        phase = "source_preflight"
+                        legacy.record_run_event("queue_preparation", phase=phase, label="素材预检")
                         for source, source_identity in target["sources"].items():
-                            current = media_identity_for_task(source, runtime_context, progress=preparing)
-                            if (current["size"], current["mtime_ns"]) != (source_identity["size"], source_identity["mtime_ns"]):
-                                raise RuntimeError(f"识别启动后素材已改变：{source}")
-                            source_identity["sha256"] = current["sha256"]
+                            if source not in verified_sources:
+                                verified_sources[source] = identify_timeline_source(
+                                    source, source_identity, runtime_context, report=legacy.record_run_event, progress=preparing)
+                            source_identity.update(verified_sources[source])
                         target["fingerprint"] = digest_payload({k: target[k] for k in
                             ("version", "duration_ms", "audio_graph", "sequence", "sources")
                             + (("audio_source",) if target.get("audio_source") else ())
@@ -795,8 +810,9 @@ def _run_media_queue(
                                                 audio_stream_ordinal=lane.get("ordinal"),
                                                 audio_stream_index=lane.get("stream_index"))
                         try:
+                            phase = "timeline_audio"
                             prepared = prepare_recognition_input(target, legacy.CACHE_ROOT, GLOBAL_MEDIA_SERVICE.ffmpeg_path,
-                                                                 token=token, progress=preparing)
+                                token=token, report=report_preparation, progress=preparing)
                         except CancelledError:
                             raise
                         except Exception as exc:
@@ -821,6 +837,7 @@ def _run_media_queue(
                             str(run.get("prepare_error") or "") for run in lane_runs))
                     state["media_total"] = len(normalized_paths)
                 elif run_options.audio_streams_json:
+                    phase = "audio_stream_preflight"
                     from .audio_stream_choice import expand_queue, parse_request
                     from ..media.media_service import GLOBAL_MEDIA_SERVICE
                     # Each audio track the home page picked of a multi-track
@@ -836,12 +853,16 @@ def _run_media_queue(
                          "audio_stream_index": choice.get("stream_index"), "offset_ms": choice.get("offset_ms")}
                         for path, choice in zip(normalized_paths, entry_streams)])
                 from .recognition_result import media_identity_for_task
+                phase = "input_identity"
                 for path in normalized_paths:
                     media_identity_for_task(path, runtime_context)
                 legacy.cleanup_old_cache()
                 token.raise_if_cancelled()
                 try:
                     if not delivery_only:
+                        if snapshot:
+                            phase = "model_preparation"
+                            legacy.record_run_event("queue_preparation", phase=phase, label="准备启动识别模型")
                         pipeline.precompute_moss_batch_cache(normalized_paths, legacy)
                 except CancelledError:
                     raise
@@ -868,14 +889,21 @@ def _run_media_queue(
                             persistent=persistent_model_session,
                         )
             except CancelledError as exc:
-                for path in normalized_paths or requested_paths:
+                for path in submitted_paths:
                     results.append(MediaResult(path, "cancelled", error=str(exc)))
                 legacy.record_run_event("queue_cancelled", error=str(exc))
                 return QueueResult(tuple(replace(r, job_id=runtime_context.job_id) for r in results), time.perf_counter() - queue_started, log_path, runtime_context.job_id)
             except Exception as exc:
                 error = _exception_message(exc, "运行环境检查失败")
                 print(f"\n[文件失败] {error}", flush=True)
-                for index, path in enumerate(normalized_paths or requested_paths, 1):
+                diagnostics = dict(failure_stage=phase, exception_type=type(exc).__name__,
+                    stack=traceback.format_exc(), details=getattr(exc, "diagnostics", {}),
+                    snapshot={key: snapshot.get(key) for key in
+                              ("project_id", "project_revision", "fingerprint", "range_ms", "duration_ms", "sources") if key in snapshot},
+                    clips=[{key: clip.get(key) for key in ("id", "source_path", "source_in_ms", "source_out_ms",
+                                                          "timeline_in_ms", "timeline_out_ms")}
+                           for clip in snapshot.get("sequence", {}).get("segments", [])])
+                for index, path in enumerate(submitted_paths, 1):
                     report_json = report_text = ''
                     begin_report = getattr(legacy, 'begin_media_report', None)
                     if callable(begin_report):
@@ -883,14 +911,14 @@ def _run_media_queue(
                             runtime_context.media_index = index
                             begin_report(path, {})
                             report_json, report_text = legacy.finish_media_report(
-                                'failed', error=error, failure_stage='queue_preflight',
+                                'failed', error=error, **diagnostics,
                                 media_probe_status='not_completed')
                         except (OSError, ValueError, RuntimeError) as report_error:
                             legacy.record_run_event('preflight_report_write_failed',
                                                     error=str(report_error))
                     results.append(MediaResult(path, "failed", error=error,
                                                report_json_path=report_json, report_text_path=report_text))
-                legacy.record_run_event("queue_failed", error=error)
+                legacy.record_run_event("queue_failed", error=error, **diagnostics)
                 return QueueResult(tuple(replace(r, job_id=runtime_context.job_id) for r in results), time.perf_counter() - queue_started, log_path, runtime_context.job_id)
 
             stream_deliveries = {}

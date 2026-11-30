@@ -1,6 +1,8 @@
 import copy
+import hashlib
 import wave
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -52,6 +54,77 @@ def test_noncontiguous_audio_and_all_branches_identity(project,tmp_path):
         assert np.corrcoef(a,b)[0,1] > .999
         assert abs(np.std(a)/np.std(b)-1) < .002
     assert prepare_recognition_input(snapshot,tmp_path,ffmpeg) == path
+
+
+def test_studio_preflight_adopts_a_finishing_flv_once_without_changing_the_snapshot(tmp_path):
+    from twobyteasr.recognition.recognition_input import identify_timeline_source
+    from twobyteasr.recognition.recognition_result import source_stat
+    from twobyteasr.recognition.service import CancellationToken
+
+    source = tmp_path / "recording.flv"
+    source.write_bytes(b"initial audio")
+    captured = source_stat(source.stat())
+
+    class AppendDuringHash(CancellationToken):
+        checks = 0
+
+        def raise_if_cancelled(self):
+            self.checks += 1
+            if self.checks == 2:
+                with source.open("ab") as stream:
+                    stream.write(b"final packets")
+            super().raise_if_cancelled()
+
+    context = SimpleNamespace(cancellation_token=AppendDuringHash(), media_identities={})
+    events = []
+    result = identify_timeline_source(str(source), captured, context,
+                                     report=lambda event, **fields: events.append(event))
+    assert result["size"] > captured["size"]
+    assert result["sha256"] == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert events == ["timeline_source_retry", "timeline_source_grown"]
+
+
+def test_timeline_input_rejects_truncated_second_clip_even_when_mix_has_full_length(project, tmp_path):
+    from twobyteasr.recognition.recognition_input import TimelineInputError
+
+    snapshot = capture_recognition_snapshot(project)
+    snapshot["audio_graph"]["segments"][1]["source_in_ms"] = 24900
+    ffmpeg = Path(__file__).resolve().parents[1] / "tools/ffmpeg/bin/ffmpeg.exe"
+    with pytest.raises(TimelineInputError, match="片段音频未完整解码") as info:
+        prepare_recognition_input(snapshot, tmp_path, ffmpeg)
+    assert info.value.diagnostics["layer_index"] == 1
+    assert not list(tmp_path.rglob("timeline.wav"))
+    assert not list(tmp_path.rglob("timeline-*.wav"))
+
+
+def test_continuously_growing_file_reaches_fourth_attempt_without_following_eof(tmp_path):
+    from twobyteasr.recognition.recognition_input import TimelineInputError, identify_timeline_source
+    from twobyteasr.recognition.recognition_result import source_stat
+    from twobyteasr.recognition.service import CancellationToken
+
+    path = tmp_path / "recording.flv"
+    path.write_bytes(b"initial")
+    captured = source_stat(path.stat())
+
+    class KeepRecording(CancellationToken):
+        checks = 0
+
+        def raise_if_cancelled(self):
+            self.checks += 1
+            assert self.checks <= 8, "Each short hash attempt should read the original length once."
+            with path.open("ab") as stream:
+                stream.write(b"more packets")
+            super().raise_if_cancelled()
+
+        def wait(self, timeout):
+            pass
+
+    context = SimpleNamespace(cancellation_token=KeepRecording(), media_identities={})
+    events = []
+    with pytest.raises(TimelineInputError, match="FLV 素材仍在寫入") as error:
+        identify_timeline_source(str(path), captured, context, report=lambda event, **data: events.append(event))
+    assert error.value.diagnostics["attempts"] == 4
+    assert events == ["timeline_source_retry"] * 3
 
 
 def test_fingerprint_changes_for_reorder_repeat_rate_mute_gain(project):

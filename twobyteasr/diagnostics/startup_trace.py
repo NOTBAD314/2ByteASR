@@ -77,6 +77,11 @@ def mark(stage: str, **details: object) -> None:
     if not stage or stage in _SEEN:
         return
     _SEEN.add(stage)
+    trace(stage, **details)
+
+
+def trace(stage: str, **details: object) -> None:
+    """Append repeatable lifecycle events under the same startup run ID."""
     now_ms = time.time() * 1000
     payload = {
         "run_id": _RUN_ID,

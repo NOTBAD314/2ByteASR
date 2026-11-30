@@ -97,21 +97,33 @@ class ImportSources:
         self.tidy.setObjectName('workshopSecondary')
         bind_text(self.tidy, '把贴进来的百科、表格或聊天文字交给 AI 挑出术语，整理成下面的表格；保存前仍可逐行检查',
                   property='toolTip')
+        self.prompt = QPushButton(tr('复制 AI 建词提示词'))
+        self.prompt.setObjectName('workshopSecondary')
+        bind_text(self.prompt, '复制给 ChatGPT / Gemini 网页对话的提示词；把它的回答原样贴进下面的框即可，分类会自动对上',
+                  property='toolTip')
         self.games = QComboBox()
         self.games.hide()
         self.info = QLabel()
         self.info.setObjectName('muted')
         self.info.setWordWrap(True)
+        row.addWidget(self.prompt)
         row.addWidget(self.pick)
         row.addWidget(self.tidy)
         row.addWidget(self.games)
         row.addWidget(self.info, 1)
         layout.addLayout(row)
+        self.prompt.clicked.connect(self.copy_prompt)
         self.pick.clicked.connect(self.choose_file)
         self.tidy.clicked.connect(self.start_tidy)
         editor.file_dropped.connect(self.load)
         editor.textChanged.connect(self.refresh_games)
         self.worker = None
+
+    def copy_prompt(self):
+        from PySide6.QtWidgets import QApplication
+        from .ai_term_text import build_web_ai_prompt
+        QApplication.clipboard().setText(build_web_ai_prompt(self.game_name))
+        self.info.setText(tr('提示词已复制。把 ChatGPT / Gemini 的回答原样贴进下面的框，或把存好的 txt 拖进来。'))
 
     # ---------------------------------------------------------------- files
     def choose_file(self):

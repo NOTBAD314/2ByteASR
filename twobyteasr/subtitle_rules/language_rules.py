@@ -23,7 +23,8 @@ import unicodedata
 # Latin and Cyrillic letters (2026-10-19) and ASCII letters/digits.
 CONTENT_CHAR_CLASS = (r"\u3400-\u9fff\u3005\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff"
                       r"\u31f0-\u31ff\uff66-\uff9f\uac00-\ud7a3\u3131-\u318e"
-                      r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0400-\u04ffA-Za-z0-9")
+                      r"\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u0400-\u04ffA-Za-z0-9"
+                      r"\uff10-\uff19\uff21-\uff3a\uff41-\uff5a")
 
 AUTO, ZH, JA, EN, KO = "auto", "zh", "ja", "en", "ko"
 # 2026-10-19: the six other languages Qwen3-ForcedAligner times.
@@ -364,7 +365,8 @@ def _script_class(char: str) -> str:
         return "kata"
     if 0x3400 <= code <= 0x9FFF or char == "々" or 0xF900 <= code <= 0xFAFF:
         return "kanji"
-    if char.isascii() and char.isalnum():
+    if (char.isascii() and char.isalnum()
+            or 0xff10 <= code <= 0xff19 or 0xff21 <= code <= 0xff3a or 0xff41 <= code <= 0xff5a):
         return "latin"
     return "other"
 

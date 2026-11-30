@@ -36,9 +36,11 @@ import time
 from functools import lru_cache
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRect, QRectF, QSize, QSizeF, Qt, QTimer, Slot
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, QSizeF, Qt, QTimer, Slot
 from PySide6.QtGui import QPainter, QPainterPath, QPixmap
 from PySide6.QtWidgets import QWidget
+
+from ..diagnostics import bunny_performance
 
 FRAME_MS = 16
 
@@ -81,7 +83,7 @@ def bunny_face_pixmap(size: int, ratio: float = 1.0) -> QPixmap:
     side = max(1, round(size * ratio))
     out = QPixmap(side, side)
     out.fill(Qt.GlobalColor.transparent)
-    source = QPixmap(str(mascot_root() / 'bunny_face.png'))
+    source = _still_source()
     if source.isNull():
         return out
     # Face centre and span in the trimmed composite (561 x 664).
@@ -103,6 +105,56 @@ def _still_source() -> QPixmap:
     return QPixmap(str(mascot_root() / 'bunny_face.png'))
 
 
+class ResidentStill(QWidget):
+    """The authored first image while the optional chat card is assembled."""
+
+    def __init__(self, window, page, height: int, margin: int, requested_at: float):
+        super().__init__(page)
+        self.setObjectName('bunnyResidentStill')
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.art = _still_source()
+        width = round(height * self.art.width() / max(1, self.art.height()))
+        self.pad_x, self.pad_top = round(width * .12), round(height * .14)
+        self.destination = QRectF(self.pad_x, self.pad_top, width, height)
+        self.resize(width + 2 * self.pad_x, height + self.pad_top + round(height * .06))
+        self.owner = window
+        self.margin = margin
+        self._placement_pending = False
+        self.requested_at = requested_at
+        window.installEventFilter(self)
+        self._place()
+
+    def _place(self):
+        self._placement_pending = False
+        window, margin, page = self.owner, self.margin, self.parentWidget()
+        bottom = window.height() - margin
+        start = getattr(window, 'start_button', None)
+        if start is not None and start.isVisible() and start.window() is window:
+            edge = start.mapTo(window, QPoint()).y()
+            if self.height() + 2 * margin <= edge < window.height():
+                bottom = edge - margin
+        at = QPoint(max(0, window.width() - margin - self.width()), max(0, bottom - self.height()))
+        self.move(page.mapFromGlobal(window.mapToGlobal(at)))
+
+    def eventFilter(self, watched, event):
+        if watched is self.owner and event.type() == QEvent.Type.Resize and not self._placement_pending:
+            self._placement_pending = True
+            QTimer.singleShot(0, self, self._place)
+        return False
+
+    def paintEvent(self, _event):
+        if self.art.isNull():
+            return
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawPixmap(self.destination, self.art, QRectF(self.art.rect()))
+        if self.requested_at is not None:
+            from ..diagnostics.editor_diagnostics import record
+            record('bunny.resident.first_static',
+                   duration_ms=round((time.perf_counter() - self.requested_at) * 1000, 3))
+            self.requested_at = None
+
+
 ENTRANCE_WAIT_S = 4.0              # enter(): this long at most for her layers before showing anyway
 
 
@@ -111,6 +163,8 @@ class BunnyMascot(QWidget):
 
     def __init__(self, parent=None, *, height: int = 150, motion: str = 'bob'):
         super().__init__(parent)
+        bunny_performance.raster_lifetime(created=1)
+        self.destroyed.connect(lambda: bunny_performance.raster_lifetime(destroyed=1))
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAttribute(Qt.WidgetAttribute.WA_NoSystemBackground)
         self.motion = motion
@@ -119,6 +173,10 @@ class BunnyMascot(QWidget):
         self._open_until = 0.0
         self._hop_from = -1.0
         self._entrance = None              # fading in at her first real frame (enter())
+        self._entrance_generation = 0
+        self._entrance_canvas = None
+        self._resident_requested_at = None
+        self._on_resident_frame = None
         self.clock = time.perf_counter     # replaceable: rendering a move frame by frame
         self._move = None                  # (name, started)
         self.sfx = None                    # 2026-11-27: her chat's bunny_sfx.BunnySfx (the resident only)
@@ -143,6 +201,7 @@ class BunnyMascot(QWidget):
         # a hop, being carried, loose parts still swinging, an errand (``keep_lively``) — is drawn
         # on every beat.
         self.idle_frame_ms = FRAME_MS
+        self.host_busy = None
         self._lively_until = 0.0
         # 2026-11-27 (user: while she acts, her left and right are sometimes cut off): a move, a
         # sticker or a prop draws outside her standing body; whoever clips to that body (the puck's
@@ -155,7 +214,7 @@ class BunnyMascot(QWidget):
         self._blink_until = 0.0
         self._scaled = None
         self._scale_key = None
-        self._scaled_height = 0          # the height her current layer set was prepared for
+        self._glare_canvases = {}
         from .mascot_assets import provider
         self._assets = provider()
         self._assets.ready.connect(self._assets_ready)
@@ -304,16 +363,16 @@ class BunnyMascot(QWidget):
             self._timer.setInterval(FRAME_MS)
 
     def _frame_rate_for(self, now: float, pose, lift, carried) -> int:
-        if self.idle_frame_ms <= FRAME_MS:
-            return FRAME_MS
         life = self.life
         lively = (now < self._lively_until or pose is not None or bool(self._stickers) or lift
                   or self.prop is not None or self._prop_leaving is not None or carried
                   or self.mood == 'happy' or abs(self._sway) > .05 or abs(self._sway_v) > .05
                   or (life is not None and (abs(life.squash.e) > 1e-3 or not life.rig.settled())))
+        if self.host_busy is not None and self.host_busy():
+            return 33 if lively else 66
         return FRAME_MS if lively else self.idle_frame_ms
 
-    def enter(self, tween, rise: float, *, cue_ms: int = 0, cue=None) -> None:
+    def enter(self, tween, rise: float, *, cue_ms: int = 0, cue=None, still_visible: bool = False) -> None:
         """Fade in while rising ``rise`` px into place over ``tween`` (motion_tokens), no bounce;
         ``cue`` (e.g. her wave) runs ``cue_ms`` into it.
 
@@ -321,8 +380,11 @@ class BunnyMascot(QWidget):
         her first frame drawn with her real layers, so the still placeholder never flashes first.
         """
         from .motion_tokens import easing_curve
+        self._entrance_generation += 1
         self._entrance = {'tween': tween, 'rise': float(rise), 'started': None, 'asked': self.clock(),
-                          'curve': easing_curve(tween), 'cue_ms': int(cue_ms), 'cue': cue}
+                          'curve': easing_curve(tween), 'cue_ms': int(cue_ms), 'cue': cue,
+                          'still_visible': still_visible}
+        QTimer.singleShot(round(ENTRANCE_WAIT_S * 1000), self, self.update)
         self.update()
 
     def entering(self) -> bool:
@@ -342,11 +404,20 @@ class BunnyMascot(QWidget):
         cue = entrance['cue']
         if cue is not None and (done or elapsed_ms >= entrance['cue_ms']):
             entrance['cue'] = None
-            QTimer.singleShot(0, self, cue)      # not from inside a paint
+            generation = self._entrance_generation
+
+            def deliver():
+                if generation == self._entrance_generation and self.isVisible():
+                    cue()
+
+            QTimer.singleShot(0, self, deliver)
         if done:
             self._entrance = None
+            self._entrance_canvas = None
             return None
         value = entrance['curve'].valueForProgress(max(0.0, k))
+        if entrance['still_visible']:
+            return None  # The static image is already at the final position and opacity.
         return value, entrance['rise'] * (1.0 - value)
 
     def hop(self) -> None:
@@ -519,13 +590,18 @@ class BunnyMascot(QWidget):
         if self._move is None:
             return None
         name, started = self._move
-        move = MOVES[name]
+        move = MOVES.get(name)
         elapsed = now - started
-        if not move.loop and elapsed >= move.seconds:
+        if move is None or not math.isfinite(elapsed) or elapsed < 0 or (not move.loop and elapsed >= move.seconds):
             self._move = None
             return None
         k = (elapsed % move.seconds) / move.seconds if move.loop else elapsed / move.seconds
-        return move.pose(k, elapsed)
+        pose = move.pose(k, elapsed)
+        if not pose.valid():
+            self._move = None
+            bunny_performance.recovery('invalid_action_transform')
+            return None
+        return pose
 
     # Looping stickers that stay until the chat takes them off (she is waiting / dozing). Any other
     # looping sticker is a reaction: it goes by itself. 2026-11-15 (user: "右边一直是晕着的") — the
@@ -606,34 +682,39 @@ class BunnyMascot(QWidget):
         return role
 
     def showEvent(self, event):
-        if self.available and not self.reduced_motion:
+        if self.available and not self.reduced_motion and self._layers() is not None:
             self._timer.start()
         super().showEvent(event)
 
     def hideEvent(self, event):
         self._timer.stop()
+        self._entrance_canvas = None
+        self._sway_at = 0.0
+        self._sway_v = 0.0
+        if self.life is not None:
+            self.life.rebase()
         super().hideEvent(event)
 
     # ------------------------------------------------------------- painting
     def _layers(self):
         """Demand shared, background-prepared layers for this size and DPI.
 
-        Until the set for a new size or screen arrives, the last set stays: pixmaps, offsets and
-        the height they were made for (``_scaled_height``) always come together, and paintEvent
-        draws that set as one picture scaled to her current height."""
+        Until a new size or screen is ready, keep the previous complete set.
+        Its raster size, DPR and offsets travel with the pixmaps."""
         ratio = self.devicePixelRatioF()
         key = self._assets.request(self.mascot_height, ratio)
         cached = self._assets.cache.get(key)
-        if cached is not None and self._scale_key != key:
-            self._scaled, offsets, _size = cached
-            self._scaled_offsets = {name: QPointF(*offset) for name, offset in offsets.items()}
+        if cached is not None and cached is not self._scaled:
+            self._scaled = cached
             self._scale_key = key
-            self._scaled_height = key[0]
+            self._glare_canvases.clear()
         return self._scaled
 
     @Slot(object)
-    def _assets_ready(self, key):
-        if key == (self.mascot_height, self.devicePixelRatioF()):
+    def _assets_ready(self, _key):
+        if self.isVisible():
+            if self._layers() is not None and not self.reduced_motion and not self._timer.isActive():
+                self._timer.start()
             self.update()
 
     def _eyes_closed(self, now):
@@ -653,21 +734,27 @@ class BunnyMascot(QWidget):
         k = (now - self._hop_from) / self.HOP_S
         return math.sin(math.pi * k) if 0.0 <= k < 1.0 and not self.reduced_motion else 0.0
 
-    def _advance_life(self, life, now: float, docked_angle: float) -> None:
+    def _advance_life(self, life, now: float, docked_angle: float):
         from PySide6.QtGui import QCursor
         from .bunny_physics import COLL_R, FACE
+        # Hit testing uses the body angle too. Validate it before even
+        # constructing the screen-space inputs to the simulation.
+        if life.carried is not None and not life.carried.valid():
+            return life.advance(now, self.scale, docked_angle)
         face = self.mapToGlobal(self.rig_to_widget(*FACE).toPoint())
         body = self.mapToGlobal(self.com_point().toPoint())
         cursor = QCursor.pos()
-        life.advance(now, self.scale, docked_angle, face_global=(face.x(), face.y()), cursor=(cursor.x(), cursor.y()),
-                     body_global=(body.x(), body.y()), reach=COLL_R * self.scale, docked=life.carried is None)
+        return life.advance(now, self.scale, docked_angle, face_global=(face.x(), face.y()),
+                            cursor=(cursor.x(), cursor.y()), body_global=(body.x(), body.y()),
+                            reach=COLL_R * self.scale, docked=life.carried is None)
 
     def paintEvent(self, _event):
+        paint_started = time.perf_counter()
         if not self.available:
             return
         rig, _images = self.rig
-        layers = self._layers()
-        if layers is None:
+        raster = self._layers()
+        if raster is None:
             if self._entrance is not None:
                 if self.clock() - self._entrance['asked'] < ENTRANCE_WAIT_S:
                     return                   # entering: she fades in with her real layers, not this
@@ -684,6 +771,16 @@ class BunnyMascot(QWidget):
                 painter.end()
             return
         now = self.clock()
+        if not math.isfinite(now):
+            now = time.perf_counter()
+            if self.life is not None:
+                self.life.rebase()
+        if not abs(self.lean) <= 360 or not abs(self.ear_bias) <= 360 or not -.45 <= self.stretch <= .6:
+            self.lean = self.ear_bias = self.stretch = 0.0
+            bunny_performance.recovery('invalid_widget_transform')
+        if not (abs(self.impact_offset.x()) <= self.width() and abs(self.impact_offset.y()) <= self.height()):
+            self.impact_offset = QPointF()
+            bunny_performance.recovery('invalid_widget_offset')
         t = 0.0 if self.reduced_motion else now - self._started
         s = self.scale
         pose = self._pose(now)
@@ -692,16 +789,26 @@ class BunnyMascot(QWidget):
         carried = life is not None and life.carried is not None
         idle_swing = (6 * math.sin(t * 2 * math.pi / 3.2) if self.motion == 'swing' and self.mood not in ('sad', 'happy')
                       and (pose is None or pose.base) else 0.0)
+        result, simulation_ms = ('', 0.0, 0.0, 0), 0.0
         if life is not None:
-            self._advance_life(life, now, math.radians(sway + self.lean + idle_swing))
+            before_simulation = time.perf_counter()
+            result = self._advance_life(life, now, math.radians(sway + self.lean + idle_swing))
+            simulation_ms = (time.perf_counter() - before_simulation) * 1000
+            carried = life.carried is not None
+            if result[0] in ('invalid_input', 'invalid_pose'):
+                self._move = None
+                pose = None
         entrance = self._entrance_step(now)
         faded = None                         # her whole picture while she fades in
         if entrance is not None:
             # Fading in, she is drawn whole and then laid down at the opacity: layer by layer the
             # face would show through her hair.
             ratio = self.devicePixelRatioF()
-            faded = QPixmap(self.size() * ratio)
-            faded.setDevicePixelRatio(ratio)
+            size = self.size() * ratio
+            faded = self._entrance_canvas
+            if faded is None or faded.size() != size or faded.devicePixelRatio() != ratio:
+                faded = self._entrance_canvas = QPixmap(size)
+                faded.setDevicePixelRatio(ratio)
             faded.fill(Qt.GlobalColor.transparent)
         painter = QPainter(self) if faded is None else QPainter(faded)
         # 2026-11-27 (profiling her frames, 3.5 ms each at 150 px, most of it in drawPixmap): her
@@ -725,13 +832,13 @@ class BunnyMascot(QWidget):
             painter.translate(-q)
         # Canvas origin so the trimmed bunny sits at (pad_x, pad_top).
         painter.translate(self.pad_x - self.trim[0] * s, self.pad_top - self.trim[1] * s)
-        if self._scaled_height and self._scaled_height != self.mascot_height:
+        if raster.key[0] != self.mascot_height:
             # 2026-11-27 (user: switching scenes tore her apart, head, hair, ears and body each
             # somewhere else): resized (Studio makes her smaller) before her layers for the new
             # height were ready, the old height's layers were placed with the new scale. Until
             # the new set arrives everything below is laid out at the old set's scale, and the
             # whole picture is scaled to her new height.
-            s = self._scaled_height / float(self.trim[3])
+            s = raster.key[0] / float(self.trim[3])
             painter.scale(self.scale / s, self.scale / s)
         painter.save()                       # the stickers are drawn from here, not turned with her
         lift = self._hop_lift(now)
@@ -794,7 +901,7 @@ class BunnyMascot(QWidget):
         if life is not None:
             closed = closed or life.eyes_closed(now)
             talking = talking or life.mouth_open(now)
-            from .bunny_physics import DEPTH, GAZE_SHIFT, LAYER_PART
+            from .bunny_physics import GAZE_SHIFT
             gaze_x, gaze_y = life.gaze[0] * GAZE_SHIFT[0] * s, life.gaze[1] * GAZE_SHIFT[1] * s
             extra_blush = life.blush_now(now)
             flash = life.flash(now)
@@ -804,53 +911,45 @@ class BunnyMascot(QWidget):
             forced_glare = None
         shown = {'blink': self._variant('blink'), 'eyes': self._variant('eyes'),
                  'mouthOpen': self._variant('mouthOpen'), 'mouthClosed': self._variant('mouthClosed')}
-        for layer in rig['layers']:
-            role = layer.get('role') or ''
-            base_role = role.split(':', 1)[0]
+        angles = self._layer_angles(t)
+        for layer, name, role, base_role, pixmap, at, pivot, part, joint, depth in raster.layers:
             if base_role in shown and role != shown[base_role]:
                 continue                      # another expression of this part is showing
             if (base_role == 'blink' and not closed) or (base_role == 'eyes' and closed) \
                     or (base_role == 'mouthOpen' and not talking) or (base_role == 'mouthClosed' and talking):
                 continue
-            pixmap = layers.get(layer['img'])
-            if pixmap is None:
-                continue
-            name = layer['name']
-            at = QPointF(layer['shift'][0] * s, layer['shift'][1] * s) + self._scaled_offsets[layer['img']]
             painter.save()
             if life is not None:
-                depth = DEPTH.get(name, 0.0)
                 if depth:
                     painter.translate(depth * gaze_x, depth * gaze_y)
-                part = LAYER_PART.get(name)
                 if part is not None:
                     state = life.rig.parts[part.id]
-                    pivot = QPointF(part.pivot[0] * s, part.pivot[1] * s)
                     if state.lift:
                         painter.translate(0, state.lift * s)
                     if state.angle:
-                        self._rotate(painter, pivot, math.degrees(state.angle))
+                        self._rotate(painter, joint, math.degrees(state.angle))
                     if abs(state.stretch) > .002:     # an ear pulled long, thinner as it stretches
-                        painter.translate(pivot)
+                        painter.translate(joint)
                         painter.rotate(math.degrees(part.angle))
                         painter.scale(1 + state.stretch, 1 / math.sqrt(1 + state.stretch))
                         painter.rotate(-math.degrees(part.angle))
-                        painter.translate(-pivot)
-            angle = self._layer_angle(name, t)
+                        painter.translate(-joint)
+            angle = angles.get(name, 0)
             if name in ('左耳', '右耳'):
                 angle += self.ear_bias
             if pose is not None:
                 angle += pose.layer_turn.get(name, 0.0)
                 shift = pose.layer_shift.get(name)
                 if shift:
-                    at += QPointF(shift[0] * s, shift[1] * s)
+                    at = at + QPointF(shift[0] * s, shift[1] * s)
             if angle:
-                self._rotate(painter, QPointF(layer['pivot'][0] * s, layer['pivot'][1] * s), angle)
+                self._rotate(painter, pivot, angle)
             if name == '双手' and (self.prop is not None or self._prop_leaving is not None):
                 self._draw_prop(painter, pose, s, now, front=False)      # behind her paws: they hold it
             if layer.get('mask'):
-                self._draw_glare(painter, layer, pixmap, layers[layer['mask']], at, t,
-                                 forced_glare if forced_glare is not None else pose.glare if pose is not None else None, s)
+                self._draw_glare(painter, layer, pixmap, raster.images[layer['mask']], at, t,
+                                 forced_glare if forced_glare is not None else pose.glare if pose is not None else None,
+                                 s, raster.offsets[layer['mask']])
             elif name == '双手' and pose is not None and pose.paws:
                 self._draw_paws(painter, pixmap, at, pose.paws, s)
             elif name == '腮红' and pose is not None and pose.blush_scale != 1.0:
@@ -919,6 +1018,19 @@ class BunnyMascot(QWidget):
         want = self._frame_rate_for(now, pose, lift, carried)
         if self._timer.interval() != want:
             self._timer.setInterval(want)
+        if self.life is not None:
+            bunny_performance.frame(elapsed_ms=(time.perf_counter() - paint_started) * 1000,
+                                    simulation_ms=simulation_ms, simulation=result, layers=len(raster.images),
+                                    width=self.width(), height=self.height(), pending=len(self._assets.pending),
+                                    cache_bytes=self._assets.bytes, interval_ms=want)
+        if self._resident_requested_at is not None and (entrance is None or entrance[0] > 0):
+            from ..diagnostics.editor_diagnostics import record
+            record('bunny.resident.first_frame',
+                   duration_ms=round((time.perf_counter() - self._resident_requested_at) * 1000, 3))
+            self._resident_requested_at = None
+            if self._on_resident_frame is not None:
+                callback, self._on_resident_frame = self._on_resident_frame, None
+                QTimer.singleShot(0, self, callback)
 
     @staticmethod
     def _rotate(painter, pivot, degrees):
@@ -927,27 +1039,26 @@ class BunnyMascot(QWidget):
             painter.rotate(degrees)
             painter.translate(-pivot)
 
-    def _layer_angle(self, name, t):
+    def _layer_angles(self, t):
         if self.mood == 'sad':
-            return {'左耳': -24, '右耳': 22}.get(name, 0)
+            return {'左耳': -24, '右耳': 22}
         if self.reduced_motion:
-            return 0
+            return {}
         wave = lambda period, delay=0.0: math.sin((t - delay) * 2 * math.pi / period)  # noqa: E731
         return {'左耳': -4.5 + 4.5 * wave(2.6), '右耳': 5 - 5 * wave(2.6, .3),
-                '头饰': -4 + 4 * wave(3.4)}.get(name, 0)
+                '头饰': -4 + 4 * wave(3.4)}
 
-    def _draw_glare(self, painter, layer, pixmap, mask, at, t, forced=None, s=None):
+    def _draw_glare(self, painter, layer, pixmap, mask, at, t, forced, s, mask_offset):
         """Glare sweeping across its parent, clipped to the parent's pixels (``forced``: a move's sweep).
 
         ``s``: the scale her layer set is laid out at (paintEvent's, which may be an older set's)."""
-        s = self.scale if s is None else s
         period, delay = 3.6, (1.4 if layer['name'] == '反光2' else 0.0)
         phase = ((t - delay) % period) / period
         k = 0.0 if phase < .55 else 1.0 if phase > .85 else (phase - .55) / .30
         if forced is not None and layer['name'] == '反光':
             k = max(0.0, min(1.0, forced))
         offset = QPointF((-260 + 520 * k) * s, (120 - 240 * k) * s)
-        mask_at = QPointF(layer['maskShift'][0] * s, layer['maskShift'][1] * s) + self._scaled_offsets[layer['mask']]
+        mask_at = QPointF(layer['maskShift'][0] * s, layer['maskShift'][1] * s) + mask_offset
         # 2026-11-27 (performance): most of the time the sweep is off its parent (before and after
         # it passes); nothing to draw then. And one canvas per glare, reused, not one per frame.
         glare_ratio = max(1e-6, pixmap.devicePixelRatio())
@@ -956,7 +1067,7 @@ class BunnyMascot(QWidget):
         mask_box = QRectF(mask_at, QSizeF(mask.width() / mask_ratio, mask.height() / mask_ratio))
         if not glare_box.intersects(mask_box):
             return
-        canvases = self.__dict__.setdefault('_glare_canvases', {})
+        canvases = self._glare_canvases
         # The canvas has its mask's pixel ratio (not the widget's): a set prepared for another
         # screen keeps lining up until the set for this one arrives.
         key = (layer['name'], mask.width(), mask.height(), mask_ratio)

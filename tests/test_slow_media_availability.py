@@ -41,6 +41,21 @@ def test_probe_timestamp_does_not_invalidate_decoder_identity():
     assert availability_identity(a)!=availability_identity(dict(a,signature=[2,3]))
 
 
+def test_healthy_probe_renews_cache_without_refreshing_editor():
+    p = project()
+    source = p.media_pool[0].canonical_source
+    stat = dict(status='available', signature=[1, 2])
+    assert apply_availability(p, {source: stat})
+
+    decoded = record_probe(dict(stat, identity={'duration_ms': 3000}), stat, started=1, now=2)
+    assert not apply_availability(p, {source: decoded})
+    assert p._media_availability[source] == decoded
+
+    assert apply_availability(p, {source: dict(status='missing', reason='File removed')})
+    assert apply_availability(p, {source: dict(status='missing', reason='Drive disconnected')})
+    assert p.media_pool[0].offline
+
+
 def test_gui_cached_metadata_never_stats_the_drive(monkeypatch,tmp_path):
     from twobyteasr.media.media_service import MediaService,MediaMetadataSnapshot
     service=MediaService(cache_root=tmp_path)

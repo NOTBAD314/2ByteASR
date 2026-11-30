@@ -2432,6 +2432,10 @@ class DialogMotion(QObject):
 
     def opening(self, dialog) -> bool:
         key = _key(dialog)
+        if getattr(dialog, 'LIVE_OPEN', False):
+            self._drop(key, restore=True)
+            self._origins.pop(key, None)
+            return False
         if getattr(dialog, 'SURFACE_MOTION', False):
             if not self.eligible(dialog) or dialog.graphicsEffect() is not None:
                 return False
@@ -2660,7 +2664,7 @@ class DialogMotion(QObject):
             _restore(flight.dialog)
         _close_ghost(flight.ghost)
 
-    def animate_done(self, dialog, result) -> bool:
+    def animate_done(self, dialog, result, *, on_closed=None) -> bool:
         if not getattr(dialog, 'SURFACE_MOTION', False) or not dialog.isVisible() or not enabled():
             return False
         key = _key(dialog)
@@ -2676,7 +2680,7 @@ class DialogMotion(QObject):
             surface.backdrop = getattr(dialog, '_modal_backdrop', None)
             self._surfaces[key] = surface
             dialog.setGraphicsEffect(surface)
-        surface.close(result)
+        surface.close(result, on_closed=on_closed)
         return True
 
     def flying(self, dialog=None) -> bool:
@@ -2739,10 +2743,10 @@ def _dialog_cover(dialog, area: QRect):
     return cover if inside.contains(area) else None
 
 
-def animate_done(dialog, result) -> bool:
+def animate_done(dialog, result, *, on_closed=None) -> bool:
     app = QApplication.instance()
     motion = getattr(app, '_dialog_motion', None) if app is not None else None
-    return bool(motion is not None and motion.animate_done(dialog, result))
+    return bool(motion is not None and motion.animate_done(dialog, result, on_closed=on_closed))
 
 
 def closing_now(dialog) -> bool:

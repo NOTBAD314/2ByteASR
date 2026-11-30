@@ -96,6 +96,31 @@ def test_a_list_window_made_before_the_box_was_shown_is_still_see_through(app):
     finally:
         window.close()
 
+
+def test_deferred_dropdown_prepares_on_keyboard_open_and_selects_normally(app):
+    window = host(app)
+    combo = combo_popup.DeferredPopupComboBox(window)
+    combo.addItems(['当前字幕', '当前轨道', '全工程'])
+    combo.setGeometry(20, 20, 220, 36)
+    window.show()
+    QTest.qWait(30)
+    try:
+        assert not combo.property(combo_popup.READY)
+        QTest.keyClick(combo, Qt.Key.Key_F4)
+        QTest.qWait(30)
+        popup = combo.view().window()
+        assert combo.property(combo_popup.READY) and popup.isVisible()
+        assert popup.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        assert popup.windowFlags() & Qt.WindowType.FramelessWindowHint
+        assert popup.geometry().top() >= bottom_of(combo)
+        QTest.keyClick(combo.view(), Qt.Key.Key_Down)
+        QTest.keyClick(combo.view(), Qt.Key.Key_Return)
+        assert combo.currentIndex() == 1
+        assert not popup.isVisible()
+    finally:
+        window.close()
+
+
 def test_a_dropdown_near_the_bottom_gets_shorter_then_opens_above(app):
     window = host(app)
     area = window.screen().availableGeometry()

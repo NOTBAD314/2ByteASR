@@ -350,7 +350,7 @@ def install_language_events():
     listen(app._i18n_events, (QEvent.Type.Show,))
 
 
-def refresh_application(language):
+def refresh_application(language, *, applied_root=None):
     from PySide6.QtCore import QEvent, QCoreApplication
     from PySide6.QtWidgets import QApplication, QWidget
     app=QApplication.instance()
@@ -362,7 +362,8 @@ def refresh_application(language):
         callback = getattr(window, 'retranslate_ui', None)
         if callback is not None:
             callback()
-        apply(window,language)
+        if window is not applied_root:
+            apply(window,language)
         # Standard Qt notification also reaches custom-drawn surfaces.
         QCoreApplication.sendEvent(window,QEvent(QEvent.Type.LanguageChange))
         for widget in window.findChildren(__import__('PySide6.QtWidgets',fromlist=['QWidget']).QWidget):
@@ -372,6 +373,12 @@ def refresh_application(language):
             QWidget.update(widget)
         apply(window,language)
         QWidget.update(window)
+
+
+def prepare_desktop_language(app, language):
+    """Install native dialog translations before the first main-window layout."""
+    install_language_events()
+    _qt_language(app, language)
 
 
 def _qt_language(app, language):

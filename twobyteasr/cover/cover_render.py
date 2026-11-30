@@ -6,6 +6,7 @@ from functools import lru_cache
 import json
 import math
 from pathlib import Path
+from time import perf_counter
 
 from PySide6.QtCore import QByteArray, QBuffer, QIODevice, QRectF, Qt, QSaveFile
 from PySide6.QtGui import (QColor, QFont, QImage, QImageReader, QImageWriter, QPainter,
@@ -138,10 +139,11 @@ def render_text(layer):
 
 
 class CoverRenderer:
-    def __init__(self):
+    def __init__(self, *, preview=False):
         self.images = {}
         self.texts = OrderedDict()
         self.warnings = {}
+        self.preview = preview
 
     def release_unused(self, document):
         used = {layer.asset for layer in document.layers}
@@ -152,7 +154,7 @@ class CoverRenderer:
             if layer.asset not in self.images:
                 if layer.asset not in document.assets:
                     raise ValueError('素材缺失，请选择该图层并重新定位素材。')
-                self.images[layer.asset] = read_image_bytes(document.assets[layer.asset])
+                self.remember_image(layer.asset, read_image_bytes(document.assets[layer.asset]))
             return self.images[layer.asset]
         key = json.dumps([layer.text, layer.width, layer.style], ensure_ascii=False, sort_keys=True)
         if key not in self.texts:
@@ -162,19 +164,43 @@ class CoverRenderer:
         self.texts.move_to_end(key)
         return self.texts[key]
 
+    def remember_image(self, asset, image):
+        if self.preview and max(image.width(), image.height()) > 2560:
+            image = image.scaled(2560, 2560, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        self.images[asset] = image
+
+    def prepare(self, document):
+        for layer in document.layers:
+            try:
+                self.layer_image(document, layer)
+            except (ValueError, OSError):
+                # The canvas displays invalid assets in their original slots.
+                pass
+        return self
+
+    def adopt(self, renderer):
+        self.images.update(renderer.images)
+        self.texts.update(renderer.texts)
+        self.warnings.update(renderer.warnings)
+        while len(self.texts) > 24 or (len(self.texts) > 1 and sum(i.sizeInBytes() for i in self.texts.values()) > 96*1024*1024):
+            self.texts.popitem(last=False)
+
     def layer_rect(self, document, layer):
         if layer.kind == 'image':
             return QRectF(0, 0, layer.width, layer.height)
         image = self.layer_image(document, layer)
         return QRectF(0, 0, image.width(), image.height())
 
-    def render(self, document, *, jpeg=False):
+    def render(self, document, *, jpeg=False, max_side=None):
         width, height = valid_size(document.width, document.height)
-        result = QImage(width, height, QImage.Format_ARGB32_Premultiplied)
+        scale = min(1., max_side / max(width, height)) if max_side else 1.
+        out_width, out_height = max(1, round(width * scale)), max(1, round(height * scale))
+        result = QImage(out_width, out_height, QImage.Format_ARGB32_Premultiplied)
         if result.isNull():
             raise MemoryError('无法分配画布内存，请减小画布尺寸。')
         result.fill(QColor(document.jpeg_background if jpeg else document.background))
         painter = QPainter(result)
+        painter.scale(out_width / width, out_height / height)
         painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
         try:
             painter.setClipRect(QRectF(0, 0, width, height))
@@ -195,7 +221,9 @@ def export_image(document, filename, *, quality=95):
     suffix = destination.suffix.lower()
     if suffix not in ('.png', '.jpg', '.jpeg'):
         raise ValueError('请选择 PNG 或 JPEG 文件。')
+    started = perf_counter()
     image = CoverRenderer().render(document, jpeg=suffix != '.png')
+    rendered = perf_counter()
     handle = QSaveFile(str(destination))
     handle.setDirectWriteFallback(False)
     if not handle.open(QIODevice.WriteOnly):
@@ -205,6 +233,10 @@ def export_image(document, filename, *, quality=95):
     if not writer.write(image):
         handle.cancelWriting()
         raise OSError('图片写入失败：'+writer.errorString())
+    encoded = perf_counter()
     if not handle.commit():
         raise OSError('无法完成保存，原文件保持不变：'+handle.errorString())
-    return dict(path=str(destination), width=image.width(), height=image.height(), format=suffix[1:])
+    return dict(path=str(destination), width=image.width(), height=image.height(), format=suffix[1:],
+                stages_ms={'composite': (rendered - started) * 1000,
+                           'encode_and_write': (encoded - rendered) * 1000,
+                           'atomic_commit': (perf_counter() - encoded) * 1000})

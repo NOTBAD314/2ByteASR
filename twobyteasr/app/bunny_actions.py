@@ -12,12 +12,39 @@ No Qt at import time.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 from typing import Callable
 
 LANGUAGES = {'auto': '自动识别语言', 'zh': '简体中文', 'zh-Hant': '繁体中文', 'ja': '日语', 'en': '英语', 'ko': '韩语',
              'es': '西班牙语', 'de': '德语', 'fr': '法语', 'pt': '葡萄牙语', 'it': '意大利语', 'ru': '俄语'}
 OUTPUTS = {'original': '只显示原文', 'bilingual': '原文 + 翻译（双语）', 'translation': '只显示翻译'}
-PAGES = {'home': '首页', 'workshop': '模型工坊', 'terms': '术语库', 'history': '识别记录', 'studio': '字幕工作台'}
+PAGES = {'home': '首页', 'workshop': '模型工坊', 'terms': '术语库', 'history': '识别记录',
+         'studio': '字幕工作台', 'progress': '识别进度'}
+
+
+def recognition_intent(text):
+    command = re.sub(r'[\s。！!？?，,]', '', text)
+    command = re.sub(r'^(?:请|請|帮我|幫我|兔白|我想|能不能)+', '', command)
+    if re.fullmatch(r'(?:查看|打开|打開|返回|回到|看一下)?(?:[识識辨][别別識][进進]度[页頁]?|[进進]度[页頁]|取消[页頁]|'
+                    r'正在生成的字幕|(?:当前|當前)?[识識辨][别別識]任[务務])', command):
+        return 'progress'
+    if re.fullmatch(r'(?:停止生成(?:字幕)?|取消[识識辨][别別識]任[务務]|停止[识識辨][别別識])', command):
+        return 'cancel'
+    return ''
+
+
+def open_recognition(window, intent='progress'):
+    from ..i18n import tr
+
+    job_id = window._active_recognition_job()
+    if job_id:
+        if intent == 'cancel':
+            message = window._confirm_active_recognition_cancel(job_id)
+            if message:
+                return tr(message)
+        elif window._open_active_recognition(job_id):
+            return tr('已打开当前识别任务。')
+    return tr('目前没有正在运行的识别任务。')
 
 
 def _translation_targets() -> dict:
@@ -57,6 +84,8 @@ def _set_combo(window, attribute: str, value: str, label: str, field_name: str) 
 
 
 def _open_page(window, value: str) -> str:
+    if value == 'progress':
+        return open_recognition(window)
     methods = {'home': '_return_to_settings', 'workshop': '_open_model_workshop', 'terms': '_manage_terms',
                'history': '_open_recognition_history', 'studio': '_open_subtitle_studio'}
     method = getattr(window, methods[value], None)

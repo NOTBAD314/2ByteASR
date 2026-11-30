@@ -80,6 +80,35 @@ def test_checked_emphasis_is_mirrored_and_applied_after_toggle():
         root.close()
 
 
+def test_first_polish_registers_checked_emphasis_before_show():
+    from PySide6.QtWidgets import QApplication, QPushButton, QWidget
+    from twobyteasr.design import theme_manager
+
+    app = QApplication.instance() or QApplication([])
+    theme_filter = theme_manager._ThemeRootFilter(app)
+    app.installEventFilter(theme_filter)
+    root = QWidget()
+    root.setStyleSheet(emphasis_qss('QPushButton#initialHeavy { font-weight: 500; }'
+                                   'QPushButton#initialHeavy:checked { font-weight: 700; }'))
+    button = QPushButton(root)
+    button.setObjectName('initialHeavy')
+    button.setCheckable(True)
+    button.setChecked(True)
+    try:
+        root.ensurePolished()
+        assert not root.isVisible()
+        assert button._checked_emphasis_hooked
+        assert button.font().families()[:1] == [TITLE_FONT_FAMILIES[0]]
+        root.show()
+        assert button.font().families()[:1] == [TITLE_FONT_FAMILIES[0]]
+        button.setChecked(False)
+        assert button.font().families()[:1] == [UI_FONT_FAMILIES[0]]
+    finally:
+        app.removeEventFilter(theme_filter)
+        theme_filter.deleteLater()
+        root.close()
+
+
 def test_painted_fonts_follow_the_same_split():
     from PySide6.QtGui import QFont
     font = QFont()

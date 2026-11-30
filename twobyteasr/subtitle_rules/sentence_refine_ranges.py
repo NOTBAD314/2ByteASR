@@ -112,15 +112,17 @@ def _user_transform(cue):
 
 def _spoken_gap(project, left, right):
     from ..recognition.cue_word_alignment import cue_words
+    from .display_continuity import reference_display_end_ms
     left_words, _ = cue_words(project, left)
     right_words, _ = cue_words(project, right)
     if left_words and right_words:
         return right_words[0].start_ms - left_words[-1].end_ms
-    return right.start_ms - left.end_ms
+    return right.start_ms - reference_display_end_ms(left)
 
 
 def make_ranges(cues, project, language, *, combine=False):
     from .segmentation_profiles import profile_for
+    from .display_continuity import reference_display_end_ms
     profile = profile_for(language or 'zh')
     combine = combine and profile.strategy != 'conservative'
     positions = {cue.id: index for index, cue in enumerate(project.cues)} if project else {}
@@ -141,7 +143,7 @@ def make_ranges(cues, project, language, *, combine=False):
         previous = groups[-1][-1] if groups else None
         compatible = bool(combine and project and previous
             and positions.get(cue.id, -2) == positions.get(previous.id, -4) + 1
-            and -50 <= cue.start_ms - previous.end_ms < 1000
+            and -50 <= cue.start_ms - reference_display_end_ms(previous) < 1000
             and cue.speaker_id == previous.speaker_id
             and cue.speaker_id not in locked_speakers
             and previous.id not in protected

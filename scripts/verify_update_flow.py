@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument("--expect", default="")
     parser.add_argument("--label", required=True)
     parser.add_argument("--media", default=str(ROOT / "tmp" / "release-065" / "media" / "chinese-local-qa.mp4"))
-    parser.add_argument("--timeout", type=int, default=1800)
+    parser.add_argument("--timeout", type=int, default=300)
     args = parser.parse_args()
     paths = profile_paths(Path(args.profile))
     install, root = paths["install"], paths["root"]

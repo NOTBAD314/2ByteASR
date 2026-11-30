@@ -70,6 +70,11 @@ def caret_split_command(project, cue, text, cut):
     # TranslationSplice handles only these records. Keep its established metadata
     # template/migration support and replace its estimated text assignment below.
     source = split_cue_command(shadow, cue.id, cut.split_ms, text[:cut.position], text[cut.position:])
+    if text == cue.original_text:
+        # Both pieces still match the unedited recognition text. Preserve
+        # its exact boundary and avoid marking them as manually corrected.
+        source._after_cues[0].original_text = text[:cut.position]
+        source._after_cues[1].original_text = text[cut.position:]
     index = next(i for i, item in enumerate(project.cues) if item.id == cue.id)
     command = SpliceCuesCommand(project, index, 1, source._after_cues, '按文字光标切割字幕',
                                selection_after=source._after_cues[-1].id)

@@ -16,6 +16,9 @@ from PySide6.QtWidgets import (QAbstractButton, QButtonGroup, QFrame, QHBoxLayou
                                QSizePolicy, QSlider, QToolButton, QVBoxLayout, QWidget)
 
 from ..i18n import bind_text
+from .cover_document import valid_size
+from .cover_jobs import CoverJob
+from .cover_render import CoverRenderer
 
 
 def icon_button(icon: str, tip: str, *, role: str = 'secondary', size: int = 32, icon_size: int = 16,
@@ -375,7 +378,10 @@ class FeedPreview(QFrame):
         self._timer.setSingleShot(True)
         self._timer.setInterval(350)
         self._timer.timeout.connect(self.render_now)
-        session.changed.connect(self._timer.start)
+        self._renderer = CoverRenderer(preview=True)
+        self._render_job = None
+        self._layer_revision = 0
+        session.changed.connect(self._schedule_render)
         self.render_now()
 
     def set_line_color(self, value: str) -> None:
@@ -391,8 +397,52 @@ class FeedPreview(QFrame):
         painter.drawRoundedRect(QRectF(26, 3, self.WIDTH - 34, 6), 3, 3)
         painter.drawRoundedRect(QRectF(26, 14, (self.WIDTH - 34) * .6, 6), 3, 3)
 
+    def _schedule_render(self):
+        self._layer_revision += 1
+        self._timer.start()
+
     def render_now(self):
-        from .cover_render import CoverRenderer
+        if self._render_job is not None:
+            return
+        document = self.session.document
+        if not document.layers and QColor(document.background).alpha() == 0:
+            self._renderer.release_unused(document)
+            self._draw_thumbnail(QImage())
+            return
+        if self.picture.pixmap().isNull():
+            self._draw_thumbnail(QImage())
+        snapshot = document.snapshot()
+        generation = self.session.document_generation
+        revision = self._layer_revision
+        ratio = self.devicePixelRatioF() or 1
+        target_width, target_height = self.picture.width() * ratio, self.picture.height() * ratio
+        renderer = self._renderer
+        job = self._render_job = CoverJob(self)
+
+        def render():
+            width, height = valid_size(snapshot.width, snapshot.height)
+            scale = min(1., target_width / width, target_height / height)
+            max_side = max(1, round(max(width, height) * scale))
+            renderer.release_unused(snapshot)
+            renderer.warnings.clear()
+            return renderer.render(snapshot, max_side=max_side)
+
+        def finish(image):
+            if self._render_job is not job:
+                return
+            self._render_job = None
+            job.deleteLater()
+            if (generation, revision, snapshot.id) == (
+                    self.session.document_generation, self._layer_revision, self.session.document.id):
+                self._draw_thumbnail(image)
+            elif not self._timer.isActive():
+                self.render_now()
+
+        job.finished.connect(finish, Qt.QueuedConnection)
+        job.failed.connect(lambda _message: finish(QImage()), Qt.QueuedConnection)
+        job.start(render)
+
+    def _draw_thumbnail(self, image):
         width, height = self.picture.width(), self.picture.height()
         ratio = self.devicePixelRatioF() or 1
         canvas = QPixmap(round(width * ratio), round(height * ratio))
@@ -405,10 +455,6 @@ class FeedPreview(QFrame):
         clip.addRoundedRect(QRectF(0, 0, width, height), 7, 7)
         painter.setClipPath(clip)
         painter.fillRect(QRectF(0, 0, width, height), QColor('#1d1920'))
-        try:
-            image = CoverRenderer().render(self.session.document.snapshot())
-        except Exception:  # noqa: BLE001 - a preview never blocks editing
-            image = QImage()
         if not image.isNull():
             scaled = image.scaled(round(width * ratio), round(height * ratio), Qt.AspectRatioMode.KeepAspectRatio,
                                   Qt.TransformationMode.SmoothTransformation)

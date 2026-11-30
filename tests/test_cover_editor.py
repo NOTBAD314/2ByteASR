@@ -28,6 +28,43 @@ def png(color=(20, 160, 80, 128), size=(180, 100)):
     return output.getvalue()
 
 
+def test_feed_preview_limits_size_and_drops_an_old_document(app, monkeypatch):
+    from twobyteasr.cover.cover_canvas import CoverSession
+    from twobyteasr.cover.cover_jobs import CoverJob
+    from twobyteasr.cover.cover_widgets import FeedPreview
+
+    jobs = []
+    monkeypatch.setattr(CoverJob, 'start', lambda job, fn: jobs.append((job, fn)))
+    document = CoverDocument(width=3840, height=2160)
+    document.add_image(png(), '透明图层.png', (180, 100), background=True)
+    session = CoverSession(document)
+    preview = FeedPreview(session)
+    rendered = []
+    monkeypatch.setattr(preview, '_draw_thumbnail', rendered.append)
+
+    previous, prepare_previous = jobs[0]
+    original = prepare_previous()
+    assert original.size().width() <= round(preview.picture.width() * preview.devicePixelRatioF())
+    assert original.size().height() <= round(preview.picture.height() * preview.devicePixelRatioF())
+    assert session.document.width == 3840
+
+    alternate = CoverDocument(width=1080, height=1920, background='#ff102030')
+    session.reset(alternate)
+    preview._timer.stop()
+    preview.render_now()
+    assert len(jobs) == 1
+    previous.finished.emit(original)
+    app.processEvents()
+    assert rendered == [] and len(jobs) == 2
+
+    current, prepare_current = jobs[1]
+    image = prepare_current()
+    current.finished.emit(image)
+    app.processEvents()
+    assert rendered == [image] and image.height() > image.width()
+    assert image.pixelColor(0, 0).name() == '#102030'
+
+
 def test_portable_save_originals_restore_and_atomic_failure(tmp_path, app, monkeypatch):
     data = png()
     doc = CoverDocument(width=640, height=360)

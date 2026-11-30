@@ -2,9 +2,32 @@
 from copy import deepcopy
 from ..subtitle_rules import subtitle_translation as translation
 from ..caption_style.text_marks import layer_marks
+from ..projects.studio_runtime_state import _json_snapshot
+
+
+class RemovedTranslations:
+    """Reversible deletion from an existing legacy cue-ID translation view."""
+    fields = (translation.RENDER_KEY,)
+
+    def __init__(self, view, removed_ids):
+        self.entries = {key: deepcopy(view[key]) for key in removed_ids if key in view}
+
+    def apply(self, project, forward, *, replace_containers=False):
+        view = project.generation_metadata.get(translation.RENDER_KEY)
+        if view is None or not self.entries:
+            return
+        if replace_containers:
+            view = project.generation_metadata[translation.RENDER_KEY] = dict(view)
+        for key, value in self.entries.items():
+            if forward:
+                view.pop(key, None)
+            else:
+                view[key] = deepcopy(value)
 
 
 class TranslationSplice:
+    fields = (translation.RECORDS_KEY, translation.RENDER_KEY)
+
     def __init__(self, project, before, after):
         self.ids = {cue.id for cue in before+after}
         metadata = project.generation_metadata
@@ -40,7 +63,7 @@ class TranslationSplice:
                              if key != 'records'}
             self.template['records'] = {}
         else:
-            self.template = deepcopy(container or {'version': 1, 'records': {}})
+            self.template = _json_snapshot(container or {'version': 1, 'records': {}})
         for key in self.ids:
             self.after_view[key] = None
         source = [(cue, self.before.get(cue.id)) for cue in before if self.before.get(cue.id)]
@@ -107,11 +130,17 @@ class TranslationSplice:
             if estimated is not None and estimated != actual:
                 layer['text_marks'] = remap_marks(estimated, actual, layer['text_marks'])
 
-    def apply(self, project, forward):
+    def apply(self, project, forward, *, replace_containers=False):
         if not self.active: return
         meta = project.generation_metadata
+        if replace_containers:
+            if 'translation_records' in meta:
+                existing = meta['translation_records']
+                meta['translation_records'] = dict(existing, records=dict(existing.get('records', {})))
+            if 'translations' in meta:
+                meta['translations'] = dict(meta['translations'])
         if 'translation_records' not in meta:
-            meta['translation_records'] = deepcopy(self.template)
+            meta['translation_records'] = _json_snapshot(self.template)
         records = meta['translation_records'].setdefault('records', {})
         view = meta.setdefault('translations', {})
         for key, value in (self.after if forward else self.before).items():

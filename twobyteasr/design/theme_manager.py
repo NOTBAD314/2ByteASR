@@ -29,6 +29,7 @@ _volatile_theme_keys: dict[str, str] = {}
 
 
 _PARENT_CHANGE = QEvent.Type.ParentChange
+_POLISH = QEvent.Type.Polish
 _SHOW = QEvent.Type.Show
 
 
@@ -44,6 +45,11 @@ class _ThemeRootFilter(QObject):
                 and widget.__dict__.get('_theme_component_scope', False)):
             from .theme_scopes import apply_scope
             apply_scope(widget)
+        if event_type == _POLISH:
+            if isinstance(widget, QAbstractButton) and widget.isCheckable():
+                # QWidget's own Polish applies the initial checked font.
+                _follow_checked_emphasis(widget, polish_now=False)
+            return False
         if event_type != _PARENT_CHANGE and event_type != _SHOW:
             return False
         if event_type == _PARENT_CHANGE and isinstance(widget, QWidget):
@@ -92,8 +98,9 @@ class _ThemeRootFilter(QObject):
                     from .combo_popup import place_native_popup
                     place_native_popup(widget)
             elif isinstance(widget, QComboBox):
-                from .combo_popup import prepare_combo
-                prepare_combo(widget)
+                from .combo_popup import DeferredPopupComboBox, prepare_combo
+                if not isinstance(widget, DeferredPopupComboBox):
+                    prepare_combo(widget)
             if widget.metaObject().className() == "QTipLabel":
                 _fit_tooltip(widget)
         return False
@@ -130,7 +137,7 @@ class _ThemeRootFilter(QObject):
                           f'{(time.perf_counter()-started)*1000:.3f}ms', flush=True)
 
 
-def _follow_checked_emphasis(button: QAbstractButton) -> None:
+def _follow_checked_emphasis(button: QAbstractButton, *, polish_now: bool = True) -> None:
     """Re-polish a button whose sheet makes it Heavy when checked (once hooked).
 
     Qt only resolves a widget's font while polishing it; see
@@ -151,7 +158,8 @@ def _follow_checked_emphasis(button: QAbstractButton) -> None:
         target.update()
 
     button.toggled.connect(repolish)
-    repolish()
+    if polish_now:
+        repolish()
 
 
 def _fit_tooltip(label: QWidget) -> None:
@@ -495,7 +503,7 @@ def apply_application_theme(app: QApplication | None = None, key: str | None = N
         if not hasattr(app, "_theme_root_filter"):
             app._theme_root_filter = _ThemeRootFilter(app)
             from .app_events import listen
-            listen(app._theme_root_filter, (QEvent.Type.Paint, _PARENT_CHANGE, _SHOW))
+            listen(app._theme_root_filter, (QEvent.Type.Paint, _PARENT_CHANGE, _POLISH, _SHOW))
             # 2026-11-19 (startup): no application-level sheet any more, not even the comment that
             # stood here. With any text in it Qt gives every widget a style-sheet style at once,
             # and then each time a built part is put into its parent (the app builds its pages

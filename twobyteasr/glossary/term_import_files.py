@@ -52,6 +52,13 @@ def header_role(cell: str) -> str:
         return 'category'
     if key in IGNORE_HEADERS:
         return 'ignore'
+    # 2026-11-30: AI-written headers such as 别名或常见错写 / 常见误听或错写 / 易错写法.
+    if any(word in key for word in ('误听', '错写', '错词', '易错', '误识别', '别名', 'alias', 'mishear')):
+        return 'aliases'
+    if any(word in key for word in ('分类', '类别', 'category')):
+        return 'category'
+    if any(word in key for word in ('标准词', '规范词', '正确写法', '官方名', 'canonical')):
+        return 'term'
     return ''
 
 

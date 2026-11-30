@@ -40,9 +40,18 @@ def test_quick_start_writes_the_fingerprint_after_the_window():
 
 
 class _Window:
+    _studio_idle_allowed = ui.MainWindow._studio_idle_allowed
+
     def __init__(self):
+        from types import SimpleNamespace
         self.studio = object()
         self.modules_ready = True
+        self.settings_scroll = object()
+        self.pages = SimpleNamespace(currentWidget=lambda:self.settings_scroll)
+        self._modal_host = SimpleNamespace(isVisible=lambda:False)
+
+    def findChild(self, kind):
+        return None
 
     def _ensure_studio_modules(self):
         return self.modules_ready

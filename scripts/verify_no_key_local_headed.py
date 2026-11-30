@@ -141,7 +141,7 @@ def main() -> int:
     from isolated_windows_desktop import run_on_desktop
     registry_before = _real_qt_registry()
     started = time.monotonic()
-    code = run_on_desktop(command, cwd=ROOT, env=env, output=output / 'process', timeout=2400)
+    code = run_on_desktop(command, cwd=ROOT, env=env, output=output / 'process', timeout=300)
     result = {}
     try:
         result = json.loads((output / 'result.json').read_text('utf8'))

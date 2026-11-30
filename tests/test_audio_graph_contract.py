@@ -17,6 +17,23 @@ from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia
 from twobyteasr.timeline.studio_media_pool import add_media_asset, create_video_track, add_video_clip, set_audio_master_mode
 from twobyteasr.timeline.studio_track_gain import gain_command
 
+@pytest.mark.parametrize("kind,dtype,values,normalized", [
+    (QAudioFormat.SampleFormat.UInt8, "u1", [0,128,255], [-1.,0.,127/128]),
+    (QAudioFormat.SampleFormat.Int16, "<i2", [-32768,0,32767], [-1.,0.,32767/32768]),
+    (QAudioFormat.SampleFormat.Int32, "<i4", [-2**31,0,2**31-1], [-1.,0.,(2**31-1)/2**31]),
+    (QAudioFormat.SampleFormat.Float, "<f4", [float("nan"),-2.,.25,float("inf")], [1.,-1.,.25,1.]),
+])
+def test_sink_meter_measures_whole_samples_without_changing_bytes(kind, dtype, values, normalized):
+    from math import sqrt
+    from twobyteasr.playback.audio_engine import _pcm_rms
+
+    data = np.asarray(values, dtype=dtype).tobytes()
+    packet = bytearray(data + b"x" * (np.dtype(dtype).itemsize - 1))
+    before = bytes(packet)
+    assert _pcm_rms(packet, kind) == pytest.approx(sqrt(sum(x*x for x in normalized)/len(values)))
+    assert bytes(packet) == before
+    assert _pcm_rms(b"", kind) == 0
+
 @pytest.fixture(scope='module')
 def app():
     return QApplication.instance() or QApplication([])
@@ -82,8 +99,10 @@ def test_preview_reuses_only_current_video_index_without_mutating_export(project
     def must_not_build(*args, **kwargs):
         raise AssertionError('audio preview must not enqueue an index')
     monkeypatch.setattr(GLOBAL_INDEXED_MEDIA, 'resolve', must_not_build)
-    owner = SimpleNamespace(project=project, _preview_path_project=project,
-        _preview_resolved_paths={raw:raw}, _preview_indexed_paths={raw:'ready-index.mkv'})
+    owner = StudioVideoFlowMixin()
+    owner.project = owner._preview_path_project = project
+    owner._preview_resolved_paths = {raw:raw}
+    owner._preview_indexed_paths = {raw:'ready-index.mkv'}
     expected = preview_audio_layers(canonical,500)
     actual = StudioVideoFlowMixin._multitrack_audio_layers(owner,500)
     changed = [{**layer, 'source_path':'ready-index.mkv'} if layer['source_path']==raw else layer for layer in expected]

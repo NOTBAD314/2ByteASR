@@ -600,7 +600,7 @@ def cache_stage_signature(stage, extra=None, provider_snapshot=None):
             {
                 "model": QWEN_ASR_MODEL,
                 "worker_contract": "qwen-worker-shared-float32-v1",
-                "generation_policy": "measured-stop-single-window-retry-v1",
+                "generation_policy": "measured-stop-duration-scaled-with-bounded-window-recovery",
                 "reference_projection": "temporal-ordered-local-span-v1",
                 "max_new_tokens": QWEN_ASR_MAX_NEW_TOKENS,
                 "chunk": QWEN_ASR_CHUNK_SECONDS,
@@ -1002,8 +1002,12 @@ def run_cached_api_batch(
                     return decoded
             if cached_partial is None:
                 record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="signature_or_dependency_mismatch")
-        except (OSError, ValueError, TypeError):
+        except FileNotFoundError:
             record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="missing_artifact")
+        except OSError:
+            record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="artifact_unreadable")
+        except (ValueError, TypeError, KeyError):
+            record_run_event("CACHE_REJECTED", stage=f"{stage}_batch", batch_id=batch_id, path=cache_path, reason="artifact_validation_failed")
 
     with capture_review_items() as batch_review_items:
         value = resume(cached_partial) if cached_partial is not None else runner()

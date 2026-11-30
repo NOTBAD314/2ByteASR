@@ -58,6 +58,22 @@ class TimeoutPolicy:
             raise ValueError("ASR timeout budgets must be in (0, 300] seconds")
 
 
+def output_scaled_timeout(max_output_tokens) -> TimeoutPolicy:
+    """Default budgets widened for long answers (2026-11-30).
+
+    A non-streamed 10000-token answer from a busy DeepSeek easily takes longer than 120 s; users
+    with plenty of balance saw every batch end as a timeout. Allow about 40 tokens per second plus
+    a minute, up to the 300 s ceiling; a request waiting for a free slot gets the same budget.
+    """
+    base = TimeoutPolicy()
+    try:
+        tokens = max(0, int(max_output_tokens or 0))
+    except (TypeError, ValueError):
+        tokens = 0
+    total = min(300.0, max(base.total, 60.0 + tokens / 40.0))
+    return TimeoutPolicy(connect=base.connect, read_idle=base.read_idle, total=total, queue=max(base.queue, total))
+
+
 @dataclass(frozen=True)
 class ProviderSnapshot:
     provider: str
@@ -80,6 +96,9 @@ class ProviderSnapshot:
     thinking_protocol: str = "auto"
     reasoning_profile: str = ""
     timeout_policy: TimeoutPolicy = field(default_factory=TimeoutPolicy)
+    # How long to wait never changes an answer: the cache identity keeps the policy it had before
+    # budgets were scaled to the output size, so cached results stay reusable (2026-11-30).
+    identity_timeout_policy: TimeoutPolicy | None = field(default=None, compare=False)
     prompt_versions: tuple[tuple[str, str], ...] = field(default_factory=lambda: (
         ("polished", POLISH_PROMPT_VERSION), ("grouped", GROUP_PROMPT_VERSION)))
     numeric_rules: str = field(default_factory=_numeric_rule_version)
@@ -96,7 +115,8 @@ class ProviderSnapshot:
                 "profile_revision": self.profile_revision, "model": self.model,
                 "kind": self.kind, "transport": self.transport,
                 "endpoint_identity": self.endpoint_identity, "protocol": self.protocol,
-                "capabilities": self.capabilities, "timeout_policy": asdict(self.timeout_policy),
+                "capabilities": self.capabilities,
+                "timeout_policy": asdict(self.identity_timeout_policy or self.timeout_policy),
                 "prompt_versions": dict(self.prompt_versions), "role": self.role,
                 "configuration_source": self.configuration_source, "speaker_source": self.speaker_source,
                 "numeric_rules": self.numeric_rules, "terminology_retrieval_rules": self.terminology_retrieval_rules,
@@ -178,7 +198,8 @@ def resolve_provider_snapshot(settings, *, timeout_policy=None, stage="group") -
         speaker_source=str(models.get('speaker_source', 'single')),
         prefer_arabic_numbers=bool(frozen.get('switches',{}).get('prefer_arabic_numbers',True)),
         json_mode=json_mode, structured_output=structured_output,
-        timeout_policy=timeout_policy or TimeoutPolicy(),
+        timeout_policy=timeout_policy or output_scaled_timeout(policy.get("max_output_tokens")),
+        identity_timeout_policy=None if timeout_policy else TimeoutPolicy(),
         _endpoint=tuple((str(k), str(v)) for k, v in endpoint.items()))
 
 

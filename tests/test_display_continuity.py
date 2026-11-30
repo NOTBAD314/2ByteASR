@@ -203,6 +203,7 @@ def test_ten_thousand_solo_cues_do_not_replay_the_whole_chain_on_seek(monkeypatc
 def test_single_focused_reply_keeps_whole_project_bridge_action():
     from twobyteasr.studio.display_handoff_ui import bridge_short_gaps
     p=project();p.render_settings['_cue_domain']='timeline'
+    p.cues[1].start_ms = 87233
     page=SimpleNamespace(project=p,selected_cue_ids=lambda:['good'],undo_stack=QUndoStack(),
                          _changed=lambda *a,**k:None,_show_studio_hint=lambda _:None)
     assert bridge_short_gaps(page)==1

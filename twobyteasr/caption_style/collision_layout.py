@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from collections import OrderedDict
 from dataclasses import dataclass, replace
+from time import monotonic
 from threading import RLock
 
 from PySide6.QtCore import QRectF
@@ -290,6 +291,7 @@ class ProjectCollisionLayout:
         self.components={}
         self.layouts={}
         self.pending = None
+        self._retry_index_after = None
 
     def for_cues(self,project,cues,revision,*,work_ms=None):
         from .continuity_layout import ContinuityLayout
@@ -311,9 +313,11 @@ class ProjectCollisionLayout:
                 except Exception as exc:
                     from ..diagnostics.event_log import emit
 
-                    emit("caption.collision_index", level="WARN", result="fallback",
+                    self.pending = None
+                    self._retry_index_after = key, monotonic() + .25
+                    emit("caption.collision_index", level="WARN", result="retry_pending",
                          error_type=type(exc).__name__)
-                    components = prepare_component_index(project, revision)
+                    components = None
                 if components is None:
                     return CollisionLayout({}, (), False)
             else:
@@ -358,6 +362,11 @@ class ProjectCollisionLayout:
         from concurrent.futures import Future
         from threading import Thread
 
+        if self._retry_index_after is not None:
+            retry_key, retry_time = self._retry_index_after
+            if retry_key == key and monotonic() < retry_time:
+                return None
+            self._retry_index_after = None
         if self.pending is not None:
             previous_key, result = self.pending
             if not result.done():

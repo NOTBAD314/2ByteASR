@@ -70,3 +70,35 @@ def test_identical_web_pixels_skip_ipc_but_new_identity_still_binds():
     assert len(bound)==1 and posted==[] and page._web_live_duplicate_pixels==1
     publish(2)
     assert len(bound)==2
+def test_frame_notifications_coalesce_across_threads_and_retire_with_controller():
+    from threading import Thread
+    from types import SimpleNamespace
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QApplication
+    from twobyteasr.studio.studio_playback_flow import _CaptionFrameBridge
+
+    app=QApplication.instance() or QApplication([])
+    page=QObject()
+    controller=SimpleNamespace()
+    page.video=SimpleNamespace(controller=controller)
+    delivered=[]
+    page._caption_observation_ready=delivered.append
+    bridge=_CaptionFrameBridge(page,controller)
+    def send():
+        for generation,sequence in [(1,0),(1,1),(2,1),(1,999),(2,2)]:
+            controller._position_observer(dict(source_generation=generation,actor_sequence=sequence))
+    producer=Thread(target=send)
+    producer.start()
+    producer.join()
+    assert not delivered
+    app.processEvents()
+    assert delivered==[dict(source_generation=2,actor_sequence=2)]
+    producer=Thread(target=send)
+    producer.start()
+    producer.join()
+    page.video.controller=SimpleNamespace()
+    bridge.retire()
+    app.processEvents()
+    assert len(delivered)==1
+
+

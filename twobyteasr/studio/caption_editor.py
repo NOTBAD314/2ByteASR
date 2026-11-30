@@ -1015,7 +1015,7 @@ class CaptionEditorMixin(CaptionSplitEditorMixin):
         chosen = chosen.replace(' ', ' ').split(' ')[0]
         if not self._caption_trigger_commit('find_replace'):
             return False
-        # After this key event returns: the dialog runs its own event loop.
+        # Move focus to the find panel after the caption key event returns.
         QTimer.singleShot(0, lambda: self._open_find_replace_with(chosen))
         return True
 

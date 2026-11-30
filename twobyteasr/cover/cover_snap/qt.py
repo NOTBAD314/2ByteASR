@@ -1,5 +1,5 @@
 """Removable Qt adapter; the host owns document changes and undo history."""
-from PySide6.QtCore import QObject, QPointF, Qt
+from PySide6.QtCore import QObject, QPointF, QRect, Qt
 from PySide6.QtGui import QPen
 from PySide6.QtWidgets import QPushButton
 
@@ -45,8 +45,10 @@ class EdgeSnapController(QObject):
         if (not self.enabled or item.layer.id != self.active_id or
                 view.before_drag is None or view.resize_drag or view.pan_point is not None):
             return proposed
+        previous = self.horizontal, self.vertical
         if self.modifiers & Qt.AltModifier:
             self.horizontal = self.vertical = None
+            self._repaint_guides(previous)
             return proposed
         document = view.session.document
         bounds = item.boundingRect()
@@ -55,6 +57,7 @@ class EdgeSnapController(QObject):
                                     document.width, abs(transform.m11()), self.horizontal)
         self.vertical = snap_axis(proposed.y()+bounds.top(), bounds.height(),
                                   document.height, abs(transform.m22()), self.vertical)
+        self._repaint_guides(previous)
         return QPointF(self.horizontal.position-bounds.left() if self.horizontal else proposed.x(),
                        self.vertical.position-bounds.top() if self.vertical else proposed.y())
 
@@ -73,9 +76,25 @@ class EdgeSnapController(QObject):
         painter.restore()
 
     def clear(self):
+        previous = self.horizontal, self.vertical
         self.active_id = None
         self.horizontal = self.vertical = None
-        self.view.viewport().update()
+        self._repaint_guides(previous)
+
+    def _repaint_guides(self, previous):
+        current = self.horizontal, self.vertical
+        document = self.view.session.document
+        for axis, (old, new) in enumerate(zip(previous, current)):
+            if old == new:
+                continue
+            for guide in (old, new):
+                if guide is None:
+                    continue
+                x, y = (guide.edge, 0) if axis == 0 else (0, guide.edge)
+                end_x, end_y = (x, document.height) if axis == 0 else (document.width, y)
+                first = self.view.mapFromScene(QPointF(x, y))
+                last = self.view.mapFromScene(QPointF(end_x, end_y))
+                self.view.viewport().update(QRect(first, last).normalized().adjusted(-2, -2, 2, 2))
 
     def detach(self):
         """Remove controls and callbacks without touching document coordinates."""

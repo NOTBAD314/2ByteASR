@@ -50,6 +50,40 @@ def _app() -> QApplication:
     return QApplication.instance() or QApplication([])
 
 
+def test_replace_only_metadata_fences_nested_in_place_rollback():
+    project=_project()
+    state=state_for(project)
+    project.studio_state['caption_timeline']={'instances':{'a':{'words':['original']}}}
+    with pytest.raises(ValueError,match='rollback test'):
+        with state.transaction(project,action_id='outer',dirty=DirtyDomain.PROJECT_METADATA,
+                               studio_state_keys=('caption_timeline',),replace_state_keys=('caption_timeline',)):
+            with state.transaction(project,action_id='inner',dirty=DirtyDomain.PROJECT_METADATA,
+                                   studio_state_keys=('caption_timeline',)):
+                project.studio_state['caption_timeline']['instances']['a']['words'].append('inner')
+            raise ValueError('rollback test')
+    assert project.studio_state['caption_timeline']=={'instances':{'a':{'words':['original']}}}
+
+
+def test_legacy_project_projection_reuses_index_until_canonical_row_is_replaced(monkeypatch):
+    from twobyteasr.timeline.studio_edit_sequence import VideoSegment, store_sequence
+    project=_project()
+    store_sequence(project,EditSequence(source_path=project.media.path,source_duration_ms=10000,
+                   segments=[VideoSegment('cut',project.media.path,0,10000,1000,11000)]))
+    state=state_for(project)
+    previous=state.cues_at(1200)[0]
+    rebuilt=[]
+    original=state.reindex_cues
+    def reindex(p):
+        rebuilt.append(True)
+        original(p)
+    monkeypatch.setattr(state,'reindex_cues',reindex)
+    assert state_for(project).cue_by_id[previous.id] is project.cues[0] and not rebuilt
+    project.cues[0]=copy.copy(project.cues[0])
+    project.cues[0].text='新文字'
+    assert state_for(project).cue_by_id[previous.id] is project.cues[0]
+    assert state.cues_at(1200)[0].text=='新文字' and rebuilt==[True]
+
+
 @pytest.mark.parametrize('field,value,dirty', [
     ('style_id', 'updated-style', DirtyDomain.CUE_STYLE),
     ('text', '人工修改保留', DirtyDomain.CUE_CONTENT),
@@ -255,6 +289,7 @@ def test_first_save_materializes_legacy_identity_sequence_with_locked_video(tmp_
     project = SubtitleProject(
         media=StudioMedia(path="D:/first-save.mp4", duration_ms=12_000),
         cues=[StudioCue("a", 0, 1_000, "first")],
+        edit_sequence={"video_track_locked": True},
     )
 
     path = save_project(project, tmp_path / "first-save.2byteproj")
@@ -265,6 +300,25 @@ def test_first_save_materializes_legacy_identity_sequence_with_locked_video(tmp_
     assert len(sequence.segments) == 1
     assert sequence.segments[0].source_in_ms == 0
     assert sequence.segments[0].source_out_ms == 12_000
+
+
+def test_new_identity_sequence_with_no_saved_lock_starts_unlocked(tmp_path):
+    project = SubtitleProject(media=StudioMedia(path="D:/new.mp4", duration_ms=12_000))
+    assert sequence_of(load_project(save_project(project, tmp_path / "new.2byteproj"))).video_track_locked is False
+
+
+def test_caption_only_legacy_file_materializes_protected_identity(tmp_path):
+    original = SubtitleProject(
+        media=StudioMedia(path="D:/legacy.mp4", duration_ms=12_000),
+        cues=[StudioCue("c1", 0, 1_000, "旧字幕")],
+    ).to_dict()
+    for key in ("video_tracks", "audio_tracks", "av_track_groups", "media_pool", "edit_sequence"):
+        original.pop(key)
+    migrated = SubtitleProject.from_dict(original)
+    assert migrated.video_tracks[0].locked is True
+    reopened = load_project(save_project(migrated, tmp_path / "migrated.2byteproj"))
+    assert sequence_of(reopened).video_track_locked is True
+    assert reopened.cues[0].text == "旧字幕"
 
 
 def test_direct_schema_assignment_invalidates_runtime_compatibly():

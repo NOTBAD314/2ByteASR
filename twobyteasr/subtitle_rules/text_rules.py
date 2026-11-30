@@ -631,7 +631,7 @@ OVERLAPPING_DUPLICATE_EDGE_SECONDS = 0.35
 OVERLAPPING_DUPLICATE_FUZZY_EDGE_SIMILARITY = 0.88
 
 
-def remove_overlapping_duplicate_segments(segments):
+def remove_overlapping_duplicate_segments(segments, *, renumber=True):
     """删除 MOSS 同一声学片段产生的整段包含副本，保留正常口语重复。"""
     if len(segments) < 2:
         return segments
@@ -707,8 +707,9 @@ def remove_overlapping_duplicate_segments(segments):
     if not dropped_ids:
         return segments
     result = [segment for segment in segments if segment.segment_id not in dropped_ids]
-    for segment_id, segment in enumerate(result, 1):
-        segment.segment_id = segment_id
+    if renumber:
+        for segment_id, segment in enumerate(result, 1):
+            segment.segment_id = segment_id
     print(
         f"   [MOSS重叠去重] 删除 {len(dropped_ids)} 个高重叠整段副本；"
         "正常的先后口语重复保持不动。"
@@ -720,7 +721,7 @@ def remove_overlapping_duplicate_segments(segments):
     return result
 
 
-def apply_editorial_segment_rules(segments):
+def apply_editorial_segment_rules(segments, *, preserve_source_ids=False):
     """即使读取的是旧 Qwen 缓存，也在分轨前执行成片删除与术语统一。"""
     normalized = []
     suppressed_count = 0
@@ -785,13 +786,11 @@ def apply_editorial_segment_rules(segments):
                 for (source, target), count in canonical_applied.items()
             ],
         )
-    return remove_overlapping_duplicate_segments(normalized)
+    return remove_overlapping_duplicate_segments(normalized, renumber=not preserve_source_ids)
 
 
-# Content characters: CJK ideographs, kana (incl. ー and 々, not the ・
-# separator) and ASCII letters/digits. Kana never occur in Chinese transcripts,
-# so Chinese results are unchanged; without them Japanese text had almost no
-# "content" and was mis-measured, mis-aligned and over-merged.
+# Content characters are indexed in their source form, including full-width
+# alphanumerics. Case-folded comparisons are separate from source offsets.
 from twobyteasr.subtitle_rules.language_rules import CONTENT_CHAR_CLASS  # noqa: E402
 _CONTENT_RE = re.compile(f"[{CONTENT_CHAR_CLASS}]+")
 
@@ -819,7 +818,7 @@ def content_exact(text):
 
 
 def display_length(text):
-    return len(content_only(text))
+    return len(content_exact(text))
 
 
 # 2026-10-12（识别结果多余空白）：只清理排版残渣，不碰有意义的单个空格。

@@ -215,10 +215,15 @@ def start(window, out):
         def session(self):
             return window.__dict__.get('_studio_loading_session')
 
-        def ready(self, path):
+        def ready(self, path, *, fresh_delivery=True):
             page = window.built_page('studio')
+            session = self.session()
+            # Resource readiness precedes the painted completion animation
+            # and the native cover handoff that actually delivers the page.
             return bool(page is not None and getattr(page, '_readiness', None) is not None
-                and page._readiness.ready and str(page.project_path) == str(path.resolve()))
+                and page._readiness.ready and str(page.project_path) == str(path.resolve())
+                and session is not None and session.state == 'ready' and not session.active
+                and (not fresh_delivery or session.deliveries > 0))
 
         def tick(self):
             if self.finished:
@@ -430,13 +435,13 @@ def start(window, out):
             yield .15
             yield from self.forensic_hold('home-after-dirty-decline')
             window.open_studio_project(str(project))
-            yield lambda: self.ready(project)
+            yield lambda: self.ready(project, fresh_delivery=False)
             self.check('hot resume does not re-deliver', self.session().deliveries == before_deliveries)
             window.open_studio_project(str(other))
             old_generation = self.session().generation
             yield from self.forensic_hold('preparing-other-with-old-frame',preparing=True)
             window.open_studio_project(str(project))
-            yield lambda: self.ready(project) and self.session().state == 'ready'
+            yield lambda: self.ready(project)
             self.check('rapid A B rejects old delivery', not self.session().deliver(old_generation))
             self.record_session('rapid-latest')
             yield from self.forensic_hold('rapid-latest-delivered')

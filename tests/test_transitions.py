@@ -39,6 +39,32 @@ def _stack():
     return stack
 
 
+def test_surface_close_releases_dialog_when_no_frame_is_acknowledged(app, monkeypatch):
+    from PySide6.QtGui import QPixmap
+    from PySide6.QtWidgets import QDialog
+    from twobyteasr.design import transitions
+    from twobyteasr.design.dialog_surface_motion import DialogSurfaceMotion
+
+    class SurfaceDialog(QDialog):
+        SURFACE_MOTION = True
+        LIVE_OPEN = True
+
+    monkeypatch.setattr(transitions, 'GHOST_SAFETY_MS', 50)
+    dialog = SurfaceDialog()
+    dialog.resize(320, 200)
+    dialog.show()
+    dialog.setUpdatesEnabled(False)
+    retired = []
+    motion = DialogSurfaceMotion(dialog, None, 16, lambda: retired.append(True))
+    motion.picture = QPixmap(320, 200)
+    motion.amount = 1.0
+    motion.close(QDialog.Rejected)
+    assert dialog.isVisible()
+    _pump(app, .15)
+    assert not dialog.isVisible()
+    assert retired == [True]
+
+
 def test_the_old_page_fades_over_the_live_new_one_and_goes(app):
     from PySide6.QtCore import Qt
     from twobyteasr.design import transitions

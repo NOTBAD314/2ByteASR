@@ -9,6 +9,22 @@ SCALE = 150 / 664
 BOUNDS = (0.0, 0.0, 1100.0, 720.0)
 
 
+def test_gaze_parallax_stays_bounded_after_repeated_long_frames():
+    from twobyteasr.design.bunny_life import BunnyLife
+
+    bunny = BunnyLife()
+    bunny.next_glance = 999.0
+    bunny.gaze_target = (0.65, -0.3)
+    for frame in range(36):
+        bunny.advance(frame * 0.1, SCALE, 0.0)
+        assert max(map(abs, bunny.gaze[:2])) <= 1.25
+    assert math.isclose(bunny.gaze[0], 0.65, abs_tol=1e-6)
+    assert math.isclose(bunny.gaze[1], -0.3, abs_tol=1e-6)
+    bunny.gaze[0] = float("nan")
+    bunny.advance(4.0, SCALE, 0.0)
+    assert all(math.isfinite(value) for value in bunny.gaze)
+
+
 def _held(local, link=False, at=(500.0, 200.0)):
     body = bp.BodyPhysics(SCALE)
     body.pose.x, body.pose.y = at[0], at[1] + 80

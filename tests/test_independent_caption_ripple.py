@@ -127,8 +127,50 @@ def test_missing_words_keeps_text_once_and_visible_review_receipt():
     assert len(cross)==1 and (cross[0].start_ms,cross[0].end_ms)==(9000,11000)
     assert p.studio_state[KEY]['instances']['cross']['needs_review']
     assert p.studio_state['cue_statuses']['cross']=='issue'
-    from twobyteasr.subtitle_rules.studio_review import cached_review_risks
-    assert cached_review_risks(p)['cross']['level']=='high'
+    from twobyteasr.subtitle_rules.current_issues import current_issue_view
+    view=current_issue_view(p)
+    receipt=next(row for row in view.diagnostics['cross'] if row.kind=='boundary_receipt')
+    assert p.studio_state[KEY]['instances']['cross']['needs_review'] in receipt.detail
+    assert all(row.kind!='boundary_receipt' for row in view.for_cue('cross'))
+
+
+def test_rigid_suffix_undo_owns_only_time_and_preserves_caption_identity(tmp_path):
+    project=fixture(words=True)
+    ensure_independent_captions(project)
+    shifted=next(cue for cue in project.cues if cue.id=='after')
+    shifted.appearance_override={'ink': {'color':'#112233'}}
+    old_interval=shifted.start_ms,shifted.end_ms
+    command=ripple_ranges_command(project,[(10000,12000)])
+    assert 'after' in command.cue_shifts and 'after' not in command.before_cue_rows
+    command.redo()
+    moved=next(cue for cue in project.cues if cue.id=='after')
+    assert (moved.start_ms,moved.end_ms)==tuple(v-2000 for v in old_interval)
+    assert shifted.start_ms==old_interval[0]
+    command.undo()
+    restored=next(cue for cue in project.cues if cue.id=='after')
+    assert (restored.start_ms,restored.end_ms)==old_interval
+    command.redo()
+    disk=load_project(save_project(project,tmp_path/'shift.2byteproj'))
+    assert next(cue for cue in disk.cues if cue.id=='after')==moved
+
+
+def test_canonical_ripple_keeps_untouched_word_receipts_and_archive_through_undo():
+    p=fixture(words=True)
+    ensure_independent_captions(p)
+    before=copy.deepcopy(p.studio_state[KEY])
+    archive=p.studio_state[KEY]['source_archive']
+    untouched=p.studio_state[KEY]['instances']['before']
+    c=ripple_ranges_command(p,[(10000,12000)])
+    assert p.studio_state[KEY]==before
+    assert c.receipt_patch is not None and KEY not in c.before_state and KEY not in c.after_state
+    c.redo()
+    changed=copy.deepcopy(p.studio_state[KEY])
+    assert p.studio_state[KEY]['source_archive'] is archive
+    assert p.studio_state[KEY]['instances']['before'] is untouched
+    c.undo()
+    assert p.studio_state[KEY]==before
+    c.redo()
+    assert p.studio_state[KEY]==changed
 
 
 def test_successive_and_merged_ranges_keep_nonnegative_half_open_timing():

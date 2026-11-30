@@ -139,6 +139,7 @@ def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):
     2026-11-16: a header line may name its columns in any order (术语 / 别名 / 分类 / 忽略 and
     common synonyms, ``term_import_files.header_roles``); ``game`` picks one game of a JSON that
     holds several (they used to be poured together into the current library)."""
+    from .ai_term_text import looks_like_ai_answer, map_category, parse_ai_term_text
     from .term_import_files import header_roles, records_from_table
     records = []
     raw = str(text or "").strip(' \r\n')
@@ -160,6 +161,9 @@ def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):
             source = str(item.get("from", target)).strip()
             records.append({"from": source, "to": target, "category": str(item.get("category", "其他"))})
             records.extend({"from": str(alias).strip(), "to": target, "category": str(item.get("category", "其他"))} for alias in item.get("aliases", ()) if str(alias).strip())
+    elif not mapping_mode and looks_like_ai_answer(raw):
+        # 2026-11-30: a web AI's answer (headings, bullets, Markdown tables) keeps its categories.
+        records = parse_ai_term_text(raw)
     else:
         roles = None
         for line_number, line in enumerate(raw.splitlines(), 1):
@@ -180,6 +184,14 @@ def preview_term_import(text, existing=(), *, mapping_mode=False, game=None):
                 parsed = parse_term_line(line, mapping_mode=mapping_mode)
                 parsed['line'] = line_number
                 records.append(parsed)
+    from .glossary_proofread import CATEGORIES as editor_categories
+    from .multilingual_terms_ui import CATEGORIES as multilingual_categories
+    kept_categories = set(editor_categories) | set(multilingual_categories)
+    for record in records:
+        # Table and JSON categories written by an AI (``NPC``, ``区域``) land on the fixed eleven.
+        label = str(record.get('category') or '').strip()
+        if label and not record.get('category_pending') and label not in kept_categories:
+            record['category'] = map_category(label) or label
     return validate_term_records(records, existing)
 
 
@@ -1810,6 +1822,41 @@ class TermLibraryDialog(QWidget):
         self.listing_empty_hub.clicked.connect(lambda: self.show_page("hub"))
         hub_card_layout.addWidget(self.listing_empty_hub, 0, Qt.AlignmentFlag.AlignLeft)
         start_layout.addWidget(hub_card, 1)
+        # 2026-11-30: a new game has no online glossary yet; web ChatGPT / Gemini answers come back here.
+        web_card = QFrame()
+        web_card.setObjectName("termStartCard")
+        web_card_layout = QVBoxLayout(web_card)
+        web_card_layout.setContentsMargins(20, 18, 20, 18)
+        web_card_layout.setSpacing(8)
+        web_card_head = QHBoxLayout()
+        web_card_head.setSpacing(8)
+        web_card_title = QLabel("用 AI 网页建词")
+        web_card_title.setObjectName("termStartTitle")
+        web_card_head.addWidget(web_card_title)
+        web_card_pill = QLabel("新游戏")
+        web_card_pill.setObjectName("termStartPill")
+        web_card_head.addWidget(web_card_pill)
+        web_card_head.addStretch(1)
+        web_card_layout.addLayout(web_card_head)
+        web_card_text = QLabel("① 复制提示词  ② 贴到 ChatGPT / Gemini 网页对话  ③ 把它的回答贴回来或拖入 txt，分类会自动对上，导入前先预览。")
+        web_card_text.setObjectName("termStartText")
+        web_card_text.setWordWrap(True)
+        web_card_layout.addWidget(web_card_text)
+        web_card_layout.addStretch(1)
+        web_actions = QHBoxLayout()
+        web_actions.setSpacing(6)
+        self.listing_empty_web_prompt = AnimatedButton("复制提示词")
+        self.listing_empty_web_prompt.setObjectName("termAccentButton")
+        self.listing_empty_web_prompt.clicked.connect(self.copy_web_ai_prompt)
+        web_actions.addWidget(self.listing_empty_web_prompt)
+        self.listing_empty_web_import = AnimatedButton("贴回结果…")
+        self.listing_empty_web_import.setObjectName("termGhostButton")
+        self.listing_empty_web_import.clicked.connect(self.show_import_dialog)
+        web_actions.addWidget(self.listing_empty_web_import)
+        web_actions.addStretch(1)
+        web_card_layout.addLayout(web_actions)
+        self.listing_empty_web_card = web_card
+        start_layout.addWidget(web_card, 1)
         own_card = QFrame()
         own_card.setObjectName("termStartCard")
         own_card_layout = QVBoxLayout(own_card)
@@ -2856,6 +2903,7 @@ class TermLibraryDialog(QWidget):
             self.start_cards.show()
             self.listing_empty_import.setVisible(bool(game_name))
             self.listing_empty_smart.setVisible(bool(game_name))
+            self.listing_empty_web_card.setVisible(bool(game_name))
         _t_rows1 = _t.perf_counter()
         try:
             if GUI_PROFILE_ENABLED:
@@ -4299,12 +4347,14 @@ class TermLibraryDialog(QWidget):
                   property='placeholderText')
         lay.addWidget(editor, 1)
         table = QTableWidget(0, 4)
-        table.setHorizontalHeaderLabels(['行', '别名 / 常见错词', '规范写法 / 最终输出', '预览与结果'])
+        table.setColumnCount(5)
+        table.setHorizontalHeaderLabels(['行', '别名 / 常见错词', '规范写法 / 最终输出', '分类', '预览与结果'])
         table.verticalHeader().hide()
         table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        for column in (1, 2, 3):
+        for column in (1, 2, 4):
             table.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        table.horizontalHeader().setSectionResizeMode(3, QHeaderView.ResizeMode.ResizeToContents)
         lay.addWidget(table, 2)
         self.import_table = table
         preview = QPlainTextEdit()
@@ -4354,19 +4404,50 @@ class TermLibraryDialog(QWidget):
         self._import_sheet = sheet
         self._import_dim = dim
 
+        def _pick_category(target, category):
+            # 2026-11-30: one choice settles every row of that term (its aliases too).
+            records = [dict(row) for row in self._import_rows]
+            for record in records:
+                if record.get('to') == target and record.get('category_pending'):
+                    record['category'] = category
+                    record.pop('category_pending', None)
+            _render_rows(records)
+
         def _render_rows(rows):
+            from .ai_term_text import FIXED_CATEGORIES
             self._import_rows = rows
             table.blockSignals(True)
             table.setRowCount(len(rows))
             for index, record in enumerate(rows):
-                for column, value in enumerate((record.get('line', index+1), record['from'], record['to'], record['reason'])):
+                table.removeCellWidget(index, 3)
+                pending = bool(record.get('category_pending'))
+                reason = record['reason'] + (
+                    tr('；分类待确认（AI 写的是「{value0}」）', value0=record.get('category_label', ''))
+                    if pending else '')
+                for column, value in enumerate((record.get('line', index+1), record['from'], record['to'],
+                                                record.get('category', '其他'), reason)):
                     item = QTableWidgetItem(str(value))
-                    if column in (0, 3):
+                    if column in (0, 3, 4):
                         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-                    item.setToolTip(record.get('raw', '') + '\n' + record['reason'])
+                    item.setToolTip(record.get('raw', '') + '\n' + reason)
                     table.setItem(index, column, item)
+                if pending and record['status'] == 'ready':
+                    combo = QComboBox()
+                    combo.addItem(tr('选分类…'), '')
+                    for category in FIXED_CATEGORIES:
+                        combo.addItem(tr(category), category)
+                    combo.currentIndexChanged.connect(
+                        lambda _i, box=combo, target=record['to']:
+                            box.currentData() and _pick_category(target, box.currentData()))
+                    table.setCellWidget(index, 3, combo)
             table.blockSignals(False)
-            preview.setPlainText('\n'.join(f"第{row.get('line', index+1)}行：{row['from']} → {row['to']}｜{row['reason']}"
+            fresh = sum(row['status'] == 'ready' for row in rows)
+            known = sum(row['status'] == 'duplicate' for row in rows)
+            waiting = len({row['to'] for row in rows if row.get('category_pending') and row['status'] == 'ready'})
+            summary = tr('可导入 {value0} · 已有 {value1} · 分类待确认 {value2}',
+                         value0=fresh, value1=known, value2=waiting)
+            preview.setPlainText(summary + '\n' + '\n'.join(
+                f"第{row.get('line', index+1)}行：{row['from']} → {row['to']}｜{row.get('category', '其他')}｜{row['reason']}"
                 for index, row in enumerate(rows)))
             do_imp.setEnabled(any(row['status'] == 'ready' for row in rows))
 
@@ -4610,6 +4691,13 @@ class TermLibraryDialog(QWidget):
         self.owner._save_glossary_settings()
         self._notify_library_changed()
         self._refresh_batch_bar()
+
+    def copy_web_ai_prompt(self):
+        """Copy the web ChatGPT / Gemini glossary prompt for the current game (2026-11-30)."""
+        from .ai_term_text import build_web_ai_prompt
+        game_name = self.state.get("game") or ""
+        QApplication.clipboard().setText(build_web_ai_prompt(game_name))
+        self._show_toast("提示词已复制：贴到 ChatGPT / Gemini 网页对话，拿到回答后点「贴回结果…」", 3200)
 
     def open_smart_build(self):
         game_name = self.state["game"]

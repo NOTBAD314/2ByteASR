@@ -9,6 +9,85 @@ from PySide6.QtWidgets import QApplication, QWidget
 from twobyteasr.projects.editor_recovery import DraftRecovery, write_draft
 from twobyteasr.diagnostics.editor_diagnostics import Recorder, export_bundle, latency_stats
 
+
+def test_player_module_inventory_waits_for_idle_except_when_recording(monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr.diagnostics import editor_diagnostics
+
+    entered = []
+    collected = []
+    busy = [False]
+    seen = set()
+    video = SimpleNamespace(playback_intended=True)
+    page = SimpleNamespace(video=video, _readiness=SimpleNamespace(active=False))
+    monkeypatch.setattr(editor_diagnostics.threading, 'Thread',
+                        lambda *, target, **_options: SimpleNamespace(start=target))
+    monkeypatch.setattr(editor_diagnostics, 'module_inventory', lambda pid: entered.append(pid) or ['fingerprint'])
+    monkeypatch.setattr(editor_diagnostics, 'record', lambda kind, **fields: collected.append((kind, fields)))
+    monkeypatch.setattr('twobyteasr.playback.playback_gc_budget.input_collection_deferred', lambda: busy[0])
+
+    queue = editor_diagnostics._queue_player_module_inventory
+    queue(123, page, seen, recording=False)
+    assert not entered and not seen
+    video.playback_intended = False
+    page._readiness.active = True
+    queue(123, page, seen, recording=False)
+    assert not entered and not seen
+    page._readiness.active = False
+    busy[0] = True
+    queue(123, page, seen, recording=False)
+    assert not entered and not seen
+    busy[0] = False
+    queue(123, page, seen, recording=False)
+    queue(123, page, seen, recording=False)
+    assert entered == [123] and seen == {123}
+
+    video.playback_intended = True
+    queue(456, page, seen, recording=True)
+    assert entered == [123, 456]
+    assert collected == [('PLAYER_MODULES', {'modules': ['fingerprint']})] * 2
+
+
+def test_desktop_module_inventory_waits_for_first_frame_and_studio_idle(monkeypatch):
+    from types import SimpleNamespace
+    from twobyteasr.diagnostics import editor_diagnostics
+
+    class Window:
+        pass
+
+    window = Window()
+    window._studio_loading_session = SimpleNamespace(active=True)
+    page = SimpleNamespace(video=SimpleNamespace(playback_intended=True))
+    busy = [False]
+    started = []
+    recorder = SimpleNamespace(_defer_gui_modules=True, _application_modules_started=False,
+                               _finished=False, recording=False, _gui_window=None,
+                               _record_application_modules=lambda: started.append(True))
+    monkeypatch.setattr(editor_diagnostics.threading, 'Thread',
+                        lambda *, target, **_options: SimpleNamespace(start=target))
+    monkeypatch.setattr('twobyteasr.playback.playback_gc_budget.input_collection_deferred', lambda: busy[0])
+
+    queue = Recorder._queue_application_modules
+    queue(recorder, [])
+    Recorder.gui_did_present(recorder, window)
+    queue(recorder, [])
+    window._studio_loading_session.active = False
+    queue(recorder, [page])
+    page.video.playback_intended = False
+    busy[0] = True
+    queue(recorder, [page])
+    assert not started
+    busy[0] = False
+    queue(recorder, [page])
+    queue(recorder, [page])
+    assert started == [True]
+
+    recorder._application_modules_started = False
+    recorder.recording = True
+    window._studio_loading_session.active = True
+    queue(recorder, [page])
+    assert started == [True, True]
+
 @pytest.fixture(scope="module",autouse=True)
 def app():
     yield QApplication.instance() or QApplication([])

@@ -110,7 +110,7 @@ def _runs(project, cue_ids):
     source_parts=project.generation_metadata.get('segmentation_source_spans',{}).get('cues',{})
     rows = []
     for cue in near:
-        _cue, (start, end), domain = caption_timeline_range(project, cue.id)
+        _cue, (start, end), domain = caption_timeline_range(project, cue.id, speech_reference=True)
         # Captions on different clocks (projected vs source) are never joined.
         rows.append(annotate_row({"key": cue.id, "start_ms": start, "end_ms": end, "text": cue.text,
                      "speaker": f"{cue.speaker_id}|{domain}"},source_parts.get(cue.id,{}).get("parts"),material_id=str(project.project_id),track_id=domain))

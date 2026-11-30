@@ -1,8 +1,8 @@
 """Regression tests for work proved by the headed navigation benchmark."""
 from types import SimpleNamespace
+import json
 
 import pytest
-from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication, QMessageBox, QWidget
 
 
@@ -21,8 +21,8 @@ def make_dialog(tmp_path):
 def test_settings_only_builds_selected_category_and_preserves_earlier_edits(app,tmp_path,monkeypatch):
     dialog=make_dialog(tmp_path)
     assert dialog._section_built == {0}
-    assert not hasattr(dialog,'shortcut_panel')
-    assert not hasattr(dialog,'storage_panel')
+    assert not dialog.section_built('快捷键') and 'shortcut_panel' not in vars(dialog)
+    assert not dialog.section_built('存储与缓存') and 'storage_panel' not in vars(dialog)
     original=dialog.root_edit.text()
     dialog.root_edit.setText(original+'-edited')
     dialog.ensure_section('Studio 与维护')
@@ -43,9 +43,11 @@ def test_unvisited_preferences_survive_save_and_active_guard_is_cleared(app,tmp_
     from twobyteasr.app.application_settings_ui import ApplicationSettingsDialog
     from PySide6.QtWidgets import QDialog
     writes=[]
-    monkeypatch.setattr(settings,'read_studio_preferences',lambda:{'auto_cover':False,
-        'restore_layout':False,'recent_project_count':17,'reduce_motion':True})
-    monkeypatch.setattr(settings,'save_hub_preferences',lambda *args:writes.append(args))
+    prefs=tmp_path/'settings.json'
+    prefs.write_text(json.dumps({'studio_preferences':{'auto_cover':False,
+        'restore_layout':False,'recent_project_count':17,'reduce_motion':True}}))
+    monkeypatch.setattr(settings,'studio_settings_path',lambda:prefs)
+    monkeypatch.setattr(settings,'save_hub_preferences',lambda *args,**opts:writes.append(args))
     monkeypatch.setattr(ApplicationSettingsDialog,'exec',lambda self:QDialog.Accepted)
     parent=QWidget()
     assert settings.open_application_settings(parent)
@@ -56,23 +58,29 @@ def test_unvisited_preferences_survive_save_and_active_guard_is_cleared(app,tmp_
 
 def test_reentrant_settings_entry_reuses_active_instance(app,monkeypatch):
     from twobyteasr.app import application_settings as settings
+    from PySide6.QtWidgets import QDialog
     parent=QWidget();calls=[]
-    parent._application_settings_dialog=SimpleNamespace(raise_=lambda:calls.append('raise'),
-        activateWindow=lambda:calls.append('activate'))
+    active=parent._application_settings_dialog=QDialog(parent)
+    monkeypatch.setattr(active,'raise_',lambda:calls.append('raise'))
+    monkeypatch.setattr(active,'activateWindow',lambda:calls.append('activate'))
     assert not settings.open_application_settings(parent)
-    assert calls==['raise','activate']
+    assert calls==['raise','activate'] and active.isVisible()
+    active.close()
 
 
-def test_unchanged_settings_reuse_one_dialog_and_config_changes_invalidate(app,monkeypatch):
+def test_unchanged_settings_reuse_one_dialog_and_config_changes_invalidate(app,tmp_path,monkeypatch):
     from twobyteasr.app import application_settings as settings
     from twobyteasr.app.application_settings_ui import ApplicationSettingsDialog
     from PySide6.QtWidgets import QDialog
     parent=QWidget();opened=[];preferences={'autosave_enabled':True}
-    monkeypatch.setattr(settings,'read_studio_preferences',lambda:dict(preferences))
+    prefs=tmp_path/'settings.json'
+    prefs.write_text(json.dumps({'studio_preferences':preferences}))
+    monkeypatch.setattr(settings,'studio_settings_path',lambda:prefs)
     monkeypatch.setattr(ApplicationSettingsDialog,'exec',lambda dialog:opened.append(dialog) or QDialog.Rejected)
     settings.open_application_settings(parent);settings.open_application_settings(parent)
     assert opened[0] is opened[1]
     preferences['autosave_enabled']=False
+    prefs.write_text(json.dumps({'studio_preferences':preferences}))
     settings.open_application_settings(parent)
     assert opened[2] is not opened[0] and not opened[2].auto_save.isChecked()
     parent.deleteLater()
@@ -94,7 +102,9 @@ def test_home_navigation_keeps_project_session_and_pauses_playback():
 
 def test_navigation_polling_restores_only_previously_running_timers(app):
     from twobyteasr.studio.studio_video_canvas import MpvCanvas
-    canvas=SimpleNamespace(_timer=QTimer(),_sync_timer=QTimer())
+    canvas=MpvCanvas()
+    canvas.enter_timeline_gap(0,10000)
+    canvas._sync_timer.stop()
     canvas._timer.start(17);canvas._sync_timer.setInterval(150)
     MpvCanvas.set_navigation_visible(canvas,False)
     MpvCanvas.set_navigation_visible(canvas,False)
@@ -103,6 +113,8 @@ def test_navigation_polling_restores_only_previously_running_timers(app):
     assert canvas._timer.isActive() and canvas._timer.interval()==17
     assert not canvas._sync_timer.isActive()
     canvas._timer.stop()
+    canvas.close_player()
+    canvas.deleteLater()
 
 
 def test_incremental_shortcuts_preserve_imports_and_defaults_before_rows_exist(app,tmp_path):
@@ -159,3 +171,15 @@ def test_completed_waveform_drops_late_progress_without_claiming_save_success(ap
     label.setText('正在保存…')
     StudioMediaFlowMixin._waveform_ready(page,4,'media','full',object())
     assert label.text()=='正在保存…'
+
+
+def test_queue_resumes_partial_and_coarse_waveforms_without_skipping_to_next_asset():
+    from twobyteasr.studio.studio_media_flow import StudioMediaFlowMixin
+    for stage, incomplete in (("partial",True),("coarse",False),("full",False)):
+        calls=[]
+        cache=SimpleNamespace(published_stage=stage,metadata=SimpleNamespace(incomplete=incomplete))
+        page=SimpleNamespace(_waveform_pending_media=["first.flv","next.flv"],
+            timeline=SimpleNamespace(waveform_cache_for_source=lambda path,stream: cache if path=="first.flv" else None),
+            _generate_waveform=calls.append)
+        StudioMediaFlowMixin._start_next_project_waveform(page)
+        assert calls==(["next.flv"] if stage=="full" else ["first.flv"])

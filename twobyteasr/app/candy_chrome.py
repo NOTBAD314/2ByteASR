@@ -20,7 +20,7 @@ RADIUS = 22
 
 
 class CandyChrome:
-    def __init__(self, dialog, title: str, icon: str, *, maximizable: bool = True):
+    def __init__(self, dialog, title: str, icon: str, *, maximizable: bool = True, bounded_title_drag=False):
         from ..i18n import bind_text
         from .link_download_widgets import icon_label
         from .rounded_window import RoundedWindow, WindowButtons
@@ -62,7 +62,7 @@ class CandyChrome:
         self.layout = QVBoxLayout(self.body)
         column.addWidget(self.body, 1)
         self.window = RoundedWindow(dialog, self.root, title_areas=[self.title_bar], buttons=self.buttons,
-                                    radius=RADIUS, maximizable=maximizable)
+                                    radius=RADIUS, maximizable=maximizable, bounded_title_drag=bounded_title_drag)
 
     @staticmethod
     def outer_size(width: int, height: int) -> tuple[int, int]:

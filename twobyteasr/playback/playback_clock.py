@@ -77,7 +77,7 @@ class PlaybackClock:
         self._pause_target: bool | None = None
         self._last_source_interval_ms = 75.0
         self._source = "reset"
-        self._trace: deque[dict[str, Any]] = deque(maxlen=self.TRACE_LIMIT)
+        self._trace: deque[tuple[PlaybackPositionSnapshot, str, bool, str]] = deque(maxlen=self.TRACE_LIMIT)
         self._write_audit: deque[dict[str, Any]] = deque(maxlen=self.TRACE_LIMIT)
         self._write_audit_enabled = os.environ.get("TWOBYTEASR_PROJECT_CLOCK_AUDIT") == "1"
         self._snapshot = self._make_snapshot(current, 0.0)
@@ -157,12 +157,13 @@ class PlaybackClock:
                    -max(0.,now-self._observed_perf_counter_ts)*1000)
 
     def _record(self, event: str, *, accepted: bool, reason: str) -> None:
-        payload = asdict(self._snapshot)
-        payload.update(event=str(event), accepted=bool(accepted), reason=str(reason))
-        self._trace.append(payload)
+        # The snapshot is frozen. Keep it at observation time and materialize
+        # the independent diagnostic dictionaries when a consumer reads them.
+        self._trace.append((self._snapshot, str(event), bool(accepted), str(reason)))
 
     def trace(self) -> list[dict[str, Any]]:
-        return [dict(item) for item in self._trace]
+        return [dict(asdict(snapshot), event=event, accepted=accepted, reason=reason)
+                for snapshot,event,accepted,reason in self._trace]
 
     def write_audit(self) -> list[dict[str, Any]]:
         return [dict(item) for item in self._write_audit]

@@ -13,6 +13,8 @@ def app():
 
 
 def test_loading_font_registered_once_and_real_glyphs(monkeypatch):
+    from twobyteasr.design import font_warmup
+    monkeypatch.setitem(font_warmup._STATE, 'ids', {})
     application = app()
     from twobyteasr.design.loading_font import loading_font
     if hasattr(application, '_loading_status_font'):
@@ -36,6 +38,8 @@ def test_loading_font_registered_once_and_real_glyphs(monkeypatch):
 
 
 def test_missing_loading_font_keeps_readable_fallback_and_logs_once(monkeypatch, caplog):
+    from twobyteasr.design import font_warmup
+    monkeypatch.setitem(font_warmup._STATE, 'ids', {})
     application = app()
     from twobyteasr.design.loading_font import loading_font
     monkeypatch.setattr(application, '_loading_status_font', None, raising=False)
@@ -118,8 +122,30 @@ def test_scaled_mascot_resources_publish_on_gui_and_are_bounded():
     assert key in assets.cache
     assert threads and all(thread is application.thread() for thread in threads)
     assert assets.bytes <= MAX_BYTES and len(assets.cache) <= 4
-    images, offsets, size = assets.cache[key]
-    assert images and set(images) == set(offsets) and size < 2 * 1024 * 1024
+    atlas = assets.cache[key]
+    assert atlas.key == key and atlas.layers
+    assert atlas.images and set(atlas.images) == set(atlas.offsets) and atlas.size < 2 * 1024 * 1024
+
+
+def test_bundled_atlases_match_runtime_scaler_for_every_layer_and_dpr():
+    import json
+    from PySide6.QtGui import QImage
+    from twobyteasr.design.bunny_mascot import mascot_root
+    from twobyteasr.design.mascot_assets import MAX_BYTES
+    from twobyteasr.design.mascot_atlas_file import HEIGHTS,RATIOS,load_prepared,scale_layer,layer_names
+    root=mascot_root()
+    rig=json.loads((root/'rig.json').read_bytes())
+    bounds=json.loads((root/'alpha-bounds.json').read_bytes())['images']
+    sources={n:QImage(str(root/n)).convertToFormat(QImage.Format.Format_ARGB32_Premultiplied) for n in layer_names(rig)}
+    for height in HEIGHTS:
+        for dpr in RATIOS:
+            images,offsets=load_prepared(root,rig,height,dpr,MAX_BYTES)
+            for name,source in sources.items():
+                image,left,top=scale_layer(source,bounds.get(name,{}).get('box'),height/rig['trim'][3]*dpr)
+                assert images[name].size()==image.size() and images[name].devicePixelRatio()==dpr
+                assert offsets[name]==(left/dpr,top/dpr)
+                assert bytes(images[name].constBits())==bytes(image.constBits())
+    assert load_prepared(root,rig,151,1.5,MAX_BYTES) is None
 
 
 def test_late_library_style_target_is_themed_before_first_paint():
@@ -167,6 +193,28 @@ def test_media_probe_reuses_only_a_current_independent_caption_index(monkeypatch
     state.language_source_revision += 1
     timeline.refresh_media_graph(unchanged_caption_token=(id(project.cues),state.language_source_revision))
     assert calls == [True]
+    timeline.close()
+
+
+def test_committed_waveform_reuses_runtime_interval_tree_but_explicit_reindex_rebuilds():
+    app()
+    from twobyteasr.studio.studio_timeline import WaveformTimeline
+    from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia, StudioCue
+    from twobyteasr.projects.studio_runtime_state import DirtyDomain, state_for
+    p=SubtitleProject(StudioMedia(''),cues=[StudioCue('a',0,1000,'A'),StudioCue('b',1200,2000,'B')])
+    p.render_settings['_cue_domain']='timeline'
+    timeline=WaveformTimeline()
+    timeline.set_project(p)
+    runtime=state_for(p)
+    with runtime.transaction(p,action_id='time',dirty=DirtyDomain.CUE_TIMING,affected_cue_ids=('a',)):
+        p.cues[0].end_ms=700
+    timeline.refresh_media_graph(runtime=runtime)
+    assert timeline._cue_interval_index is runtime._cue_interval_index
+    assert timeline._cue_starts==runtime._cue_starts and timeline._cue_prefix_max_ends[0]==700
+    p.cues[0].end_ms=800
+    timeline.reindex_project()
+    assert timeline._cue_interval_index is not runtime._cue_interval_index
+    assert timeline._cue_prefix_max_ends[0]==800
     timeline.close()
 
 

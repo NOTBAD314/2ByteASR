@@ -99,21 +99,28 @@ def _session_process_alive(row):
 from .event_log import EventStore, exception_info
 
 
+def _build_record():
+    try:
+        from .build_identity import load_build_identity
+        build = load_build_identity()
+        return dict(version=build.app_version, channel=build.build_channel,
+                    built=build.build_time, commit=build.git_sha, dirty=build.git_dirty,
+                    source_sha256=build.source_sha256)
+    except Exception:
+        return "unknown"
+
+
 class Recorder(EventStore):
-    def __init__(self, root):
+    def __init__(self, root, *, prepare_source_identity=False, defer_gui_modules=False):
         super().__init__(root)
+        self._defer_gui_modules = defer_gui_modules
+        self._gui_window = None
+        self._application_modules_started = False
         self.session.update(platform=platform.platform(), python=sys.version.split()[0],
                             architecture=platform.machine(), frozen=bool(getattr(sys, "frozen", False)),
                             entry=Path(sys.argv[0]).name)
         self.recording_id = uuid.uuid4().hex[:12]
-        try:
-            from .build_identity import load_build_identity
-            build = load_build_identity()
-            self.session["build"] = dict(version=build.app_version, channel=build.build_channel,
-                built=build.build_time, commit=build.git_sha, dirty=build.git_dirty,
-                source_sha256=build.source_sha256)
-        except Exception:
-            self.session["build"] = "unknown"
+        self.session["build"] = "collecting_source" if prepare_source_identity else _build_record()
         self._write_session()
         self.record("session.start", dict(result="started", build=self.session["build"], entry=self.session["entry"]))
         self.fault_file = open(self.directory/"native-fault.txt", "wb", buffering=0)
@@ -153,6 +160,44 @@ class Recorder(EventStore):
         self.environment_timer.daemon = True
         self.environment_timer.start()
         threading.Thread(target=self._resources, name="diagnostic-resources", daemon=True).start()
+        if prepare_source_identity:
+            # Only prime the process-wide immutable identity. Session files
+            # are updated on the owner thread, before startup accepts input.
+            try:
+                threading.Thread(target=_build_record, name="startup-source-identity", daemon=True).start()
+            except RuntimeError:
+                self.finish_source_identity()
+
+    def finish_source_identity(self):
+        if self.session.get("build") == "collecting_source":
+            self.session["build"] = _build_record()
+            self._write_session()
+            self.record("session.build", dict(build=self.session["build"]))
+
+    def gui_did_present(self, window):
+        self._gui_window = weakref.ref(window)
+
+    def _queue_application_modules(self, pages):
+        if not self._defer_gui_modules or self._application_modules_started or self._finished:
+            return
+        if not self.recording:
+            from ..playback.playback_gc_budget import input_collection_deferred
+
+            window = self._gui_window() if self._gui_window is not None else None
+            loading = getattr(window, '_studio_loading_session', None)
+            if (window is None or getattr(loading, 'active', False)
+                    or any(_studio_inventory_busy(page) for page in pages)
+                    or input_collection_deferred()):
+                return
+        self._application_modules_started = True
+        threading.Thread(target=self._record_application_modules,
+                         name='application-module-inventory', daemon=True).start()
+
+    def _record_application_modules(self):
+        try:
+            self.record('MODULES', dict(modules=module_inventory(os.getpid())))
+        except Exception as exc:
+            self.record('ENVIRONMENT_UNAVAILABLE', dict(component='application_modules', exception=type(exc).__name__))
 
     @property
     def standard_recording(self):
@@ -201,8 +246,10 @@ class Recorder(EventStore):
                         with child.oneshot():
                             cpu = child.cpu_times()
                             io = child.io_counters() if hasattr(child, 'io_counters') else None
+                            memory = child.memory_info()
                             rows.append(dict(pid=child.pid, role='main' if child.pid == process.pid else 'child',
-                                cpu_s=round(cpu.user+cpu.system, 4), rss_bytes=child.memory_info().rss,
+                                cpu_s=round(cpu.user+cpu.system, 4), rss_bytes=memory.rss,
+                                private_bytes=getattr(memory, 'private', None),
                                 threads=census.get(pid, (None, None))[1], handles=child.num_handles() if os.name == 'nt' else None,
                                 read_bytes=io.read_bytes if io else None, write_bytes=io.write_bytes if io else None))
                     except (psutil.Error, OSError, NotImplementedError):
@@ -238,7 +285,8 @@ class Recorder(EventStore):
             self.record("PREVIOUS_SESSIONS", dict(sessions=previous[-8:]))
             self.record("HOST", dict(cpu=platform.processor(), logical_cpus=os.cpu_count(),
                 ram_gb=round(psutil.virtual_memory().total/1024**3, 1)))
-            self.record("MODULES", dict(modules=module_inventory(os.getpid())))
+            if not self._defer_gui_modules:
+                self._record_application_modules()
             if sys.platform == "win32":
                 from ..system.processes import run_hidden_subprocess
                 result = run_hidden_subprocess(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
@@ -257,6 +305,7 @@ class Recorder(EventStore):
     def finish(self, *, clean=False):
         if self._finished:
             return
+        self.finish_source_identity()
         self._finished = True
         self.environment_timer.cancel()
         import gc
@@ -320,18 +369,20 @@ def media_inventory(path):
     except Exception as exc:record("MEDIA_UNAVAILABLE",exception=type(exc).__name__)
 
 
-def install_early():
+def install_early(*, prepare_source_identity=False, defer_gui_modules=False):
     global _INSTANCE, _INSTALL_ERROR
     if os.environ.get('TWOBYTEASR_EDITOR_DIAGNOSTICS', '1').lower() in {'0', 'false', 'off'}:
         return None
     if _INSTANCE is None:
         try:
-            _INSTANCE=Recorder(root_dir())
+            _INSTANCE=Recorder(root_dir(), prepare_source_identity=prepare_source_identity,
+                               defer_gui_modules=defer_gui_modules)
         except Exception as exc:
             _INSTALL_ERROR=type(exc).__name__
             try:
                 import tempfile
-                _INSTANCE=Recorder(Path(tempfile.gettempdir())/"2ByteASR-diagnostic-fallback")
+                _INSTANCE=Recorder(Path(tempfile.gettempdir())/"2ByteASR-diagnostic-fallback",
+                                   defer_gui_modules=defer_gui_modules)
                 _INSTANCE.session["fallback_location"] = True
                 _INSTANCE.record("diagnostics.fallback",dict(level="WARN",result="partial",error_code=_INSTALL_ERROR))
             except Exception:
@@ -354,8 +405,34 @@ def install_worker():
         _INSTANCE=None
     return _INSTANCE
 
+def _studio_inventory_busy(page):
+    return (getattr(getattr(page, '_readiness', None), 'active', False)
+            or getattr(getattr(page, 'video', None), 'playback_intended', False))
+
+
+def _queue_player_module_inventory(pid, page, seen, *, recording):
+    if not pid or pid in seen:
+        return
+    if not recording:
+        from ..playback.playback_gc_budget import input_collection_deferred
+
+        # Hashing loaded binaries is optional for the regular status sample.
+        # Leave the PID eligible for the next idle sample.
+        if _studio_inventory_busy(page) or input_collection_deferred():
+            return
+    seen.add(pid)
+
+    def modules():
+        try:
+            record('PLAYER_MODULES', modules=module_inventory(pid))
+        except Exception as exc:
+            record('PLAYER_MODULES_UNAVAILABLE', exception=type(exc).__name__)
+
+    threading.Thread(target=modules, name='player-module-inventory', daemon=True).start()
+
+
 def install_gui(app):
-    instance=install_early()
+    instance=install_early(defer_gui_modules=True)
     if instance is None:
         if not getattr(app,'_diagnostics_unavailable_notified',False):
             app._diagnostics_unavailable_notified=True
@@ -404,9 +481,9 @@ def install_gui(app):
         if not instance.recording and stamp < getattr(instance, "_next_state_sample", 0):
             return
         instance._next_state_sample = stamp + (0 if instance.recording else 5)
-        for page in list(_PAGES):
-            if page is None or getattr(page,"_close_requested",False):
-                continue
+        pages = [page for page in list(_PAGES) if not getattr(page, '_close_requested', False)]
+        instance._queue_application_modules(pages)
+        for page in pages:
             project=page.project
             if project is None: continue
             if project.media.path and project.media.path not in media_seen:
@@ -442,13 +519,9 @@ def install_gui(app):
                     "estimated-display-fps","container-fps","video-sync","mpv-version","video-params",
                     "decoder-frame-drop-count","frame-drop-count","vo-delayed-frame-count")})
             pid=getattr(getattr(controller,"_process",None),"pid",None)
-            if pid and pid not in seen:
-                seen.add(pid)
-                def modules(target=pid):
-                    try: record("PLAYER_MODULES", modules=module_inventory(target))
-                    except Exception as exc: record("PLAYER_MODULES_UNAVAILABLE", exception=type(exc).__name__)
-                threading.Thread(target=modules,daemon=True).start()
+            _queue_player_module_inventory(pid, page, seen, recording=instance.recording)
     timer.timeout.connect(sample);timer.start();instance.timer=timer
+    return instance
 
 def export_bundle(target, *, include_dumps=False, root=None, **options):
     """Compatibility entry; the support exporter owns the consistent snapshot."""

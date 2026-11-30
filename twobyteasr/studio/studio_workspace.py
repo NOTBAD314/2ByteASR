@@ -790,7 +790,7 @@ class StudioWorkspaceBuilder:
         video_stack.setContentsMargins(0, 0, 0, 0)
         yield from _gui_slice.checkpoint()
         video_stack.setSpacing(0)
-        page.video = MpvCanvas(overlay_host)
+        page.video = MpvCanvas(overlay_host, studio_owner=page)
         page.video.error.connect(page._show_video_error)
         page.video.position_changed.connect(page._position_changed)
         yield from _gui_slice.checkpoint()
@@ -1365,9 +1365,10 @@ class StudioWorkspaceBuilder:
             selected.setToolTip(tr('没有多选时排当前这条；手动摆放或带关键帧的不动，可撤销'))
             every = menu.addAction('重新排版全部字幕的位置', lambda: rearrange_now(page, scope_ids('all')))
             every.setToolTip(tr('重叠的字幕自动上下错开；手动摆放或带关键帧的不动，可撤销'))
-            bridge = menu.addAction('衔接 0.5 秒以内的字幕间隙（防闪烁）', lambda: bridge_short_gaps(page))
+            bridge = menu.addAction('修复字幕闪轴 / 衔接短空隙', lambda: bridge_short_gaps(page))
             bridge.setToolTip(tr('上一条字幕的结束接到下一条的开始；下一条的开始时间不变，可撤销'))
-            for action in (selected, every, bridge):
+            supplement = menu.addAction('导入已听审的补录字幕…', page._open_supplement_import_dialog)
+            for action in (selected, every, bridge, supplement):
                 action.setEnabled(page.project is not None)
 
         def stacking_menu(point):

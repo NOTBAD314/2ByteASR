@@ -90,12 +90,15 @@ def source_pts_ms(frame, container_start_us=0):
     return round(float(frame.pts * frame.time_base) * 1000 - container_start_us / 1000)
 
 
-def display_bgra(frame, sar, max_size, *, costs=None, copy=True):
+def display_bgra(frame, sar, max_size, *, costs=None, copy=True,
+                 src_colorspace=None, src_color_range=None):
     """``copy=False`` may return a memoryview of the converted plane (in-process use)."""
-    return _display_bgra(frame, sar, max_size, costs=costs, copy=copy)
+    return _display_bgra(frame, sar, max_size, costs=costs, copy=copy,
+                         src_colorspace=src_colorspace, src_color_range=src_color_range)
 
 
-def _display_bgra(frame, sar, max_size, *, costs=None, copy=True):
+def _display_bgra(frame, sar, max_size, *, costs=None, copy=True,
+                  src_colorspace=None, src_color_range=None):
     """Apply container display geometry after bounded conversion, like autorotate.
 
     Ordinary landscape frames keep the zero-array fast path. DISPLAYMATRIX also
@@ -120,7 +123,8 @@ def _display_bgra(frame, sar, max_size, *, costs=None, copy=True):
         from av.video.reformatter import VideoReformatter
         _conversion.reformatter=VideoReformatter()
     reformat_started = time.perf_counter()
-    converted = _conversion.reformatter.reformat(frame,width=width,height=height,format='bgra',threads=2)
+    converted = _conversion.reformatter.reformat(frame, width=width, height=height, format='bgra',
+        src_colorspace=src_colorspace, src_color_range=src_color_range, threads=2)
     reformatted = time.perf_counter()
     plane = converted.planes[0]
     # Arbitrary viewport widths often have a padded libav stride. Calling

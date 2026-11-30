@@ -49,6 +49,14 @@ class TextEntry:
 
 def discover_text_targets(project):
     """Track picker metadata without building text views or statuses."""
+    from ..design.gui_slices import finish
+
+    return finish(discover_text_target_steps(project))
+
+
+def discover_text_target_steps(project):
+    from ..design.gui_slices import GuiSlice
+
     if project is None:return []
     from ..subtitle_rules.language_rules import project_language
     from ..subtitle_rules.subtitle_translation import container_target, records_of
@@ -57,7 +65,8 @@ def discover_text_targets(project):
     records=records_of(project)
     legacy=project.generation_metadata.get('translations') or {}
     found={}
-    for cue in project.cues:
+    budget = GuiSlice()
+    for index, cue in enumerate(project.cues, 1):
         info=tracks.get(cue.speaker_id,{})
         lang=str(info.get('language') or (language if not info else '') or '')
         if cue.text.strip() and (info.get('role') in {'translation','independent'}):
@@ -68,6 +77,8 @@ def discover_text_targets(project):
             target=str(record.get('target') or container_target(project))
             ref=TextTarget(cue.id,'translation',target,'translation-records:'+target,'translation')
             found.setdefault(ref.track_id,ref)
+        if index % 128 == 0:
+            yield from budget.checkpoint()
     return list(found.values())
 
 

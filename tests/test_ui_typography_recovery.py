@@ -93,3 +93,15 @@ def test_chinese_and_sc_heavy_aliases_are_shared():
         face = resolve_source_han_heavy((SystemFontEntry(family, ("Regular",)),))
         assert family in TITLE_FONT_FAMILIES
         assert face.source_han and face.weight >= 800
+
+
+def test_default_bundled_heavy_face_does_not_scan_system_fonts(monkeypatch):
+    from twobyteasr.caption_style import font_metadata, font_system
+
+    def unexpected_scan(*_args):
+        raise AssertionError('The default preset already has a bundled exact font')
+
+    monkeypatch.setattr(font_metadata, 'resolve_local_face', unexpected_scan)
+    face = font_system.resolve_source_han_heavy()
+    assert face.family == 'Source Han Sans SC Heavy'
+    assert face.style == 'Heavy' and face.weight == 900 and face.source_han

@@ -33,6 +33,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
       - name: Unit tests (no GPU)
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           $env:PYTHONUTF8 = "1"
           $env:DASHSCOPE_API_KEY = "sk-ci-dummy"

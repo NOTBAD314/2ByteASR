@@ -473,7 +473,8 @@ def merge_consecutive_short_repeated_cues(cues):
 # next line also joins when the sentence goes on across the seam.
 JAPANESE_SHORT_CUE_MAX_CHARS = 4
 JAPANESE_SHORT_CUE_MIN_SECONDS = 0.6
-JAPANESE_SHORT_CUE_MERGE_MAX_GAP_SECONDS = SHORT_DISPLAY_GAP_BRIDGE_SECONDS
+# A sentence-merge rule on the speech clock. Display handoff is a later pass.
+JAPANESE_SHORT_CUE_MERGE_MAX_GAP_SECONDS = 0.5
 JAPANESE_SHORT_CUE_MERGE_MAX_CHARS = COMPLETE_PHRASE_SOFT_MAX_CHARS
 # Times are on the frame grid here: 12 frames at 23.976 fps are 0.5005 s,
 # which the gap bridge (rounding to whole frames) still closes.

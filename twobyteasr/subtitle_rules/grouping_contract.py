@@ -18,9 +18,10 @@ CONTRACT_VERSION = "grouping-source-contract-v1"
 
 
 class GroupingContractError(ValueError):
-    def __init__(self, message, *, category="grouping_data_inconsistent"):
+    def __init__(self, message, *, category="grouping_data_inconsistent", details=None):
         super().__init__(message)
         self.category = category
+        self.details = details or {}
 
 
 def _hash(value):
@@ -172,8 +173,15 @@ def validate_grouping_result(source, cues, *, minimum_seconds=.35,
                 cursor += 1
             left, right = cursor, cursor + len(core)
             if not text.startswith(core, cursor):
+                mismatch = next((i for i, (expected, actual) in enumerate(zip(text[cursor:], core))
+                                 if expected != actual), max(0, len(text) - cursor))
+                source_index = bisect_right(ends, cursor + mismatch)
                 raise GroupingContractError("断句未保持每个说话人的完整来源正文与顺序。",
-                                            category="text_mutation_rejected")
+                    category="text_mutation_rejected", details=dict(speaker=speaker,
+                        source_id=rows[source_index].source_id if source_index < len(rows) else None,
+                        speaker_char_offset=cursor + mismatch,
+                        expected=text[cursor + mismatch:cursor + mismatch + 12],
+                        actual=core[mismatch:mismatch + 12]))
             cursor = right
             owners = rows[bisect_right(ends, left):bisect_right(ends, right - 1) + 1]
             start, end = _time(_field(cue, "start")), _time(_field(cue, "end"))
@@ -205,16 +213,23 @@ def attach_grouping_spans(source,cues):
     from .segmentation_profiles import task_language_tag,graphemes
     snapshot=source if isinstance(source,GroupingSourceSnapshot) else capture_grouping_source(source)
     validate_grouping_result(snapshot,cues)
-    speakers={row.speaker for row in snapshot.rows}
-    for speaker in speakers:
-        rows=[row for row in snapshot.rows if row.speaker==speaker]
-        output=[cue for cue in cues if _field(cue,'speaker','S00')==speaker]
+    groups, output_by_speaker = {}, {}
+    source_order = {row.source_id: index for index, row in enumerate(snapshot.rows)}
+    for row in snapshot.rows:
+        groups.setdefault(row.speaker, []).append(row)
+    for cue in cues:
+        output_by_speaker.setdefault(_field(cue, 'speaker', 'S00') or 'S00', []).append(cue)
+    for speaker, rows in groups.items():
+        output = output_by_speaker.get(speaker, ())
         text=''.join(row.text for row in rows)
-        offsets=[];position=0
+        offsets, ends, allowed, position = [], [], {0}, 0
         for row in rows:
-            offsets.append((position,position+len(row.text),row));position+=len(row.text)
+            end = position + len(row.text)
+            offsets.append((position, end, row))
+            ends.append(end)
+            allowed.update(position + b for _, b, _ in graphemes(row.text))
+            position = end
         cursor=0
-        allowed={0,*[b for a,b,g in graphemes(text)]}
         for cue in output:
             begin=cursor
             while cursor<len(text) and _boundary_space(text[cursor]):cursor+=1
@@ -225,12 +240,13 @@ def attach_grouping_spans(source,cues):
             if begin not in allowed or end not in allowed:
                 raise GroupingContractError('断句切入字符簇内部。',category='grapheme_boundary')
             parts=[]
-            for a,b,row in offsets:
+            for a,b,row in offsets[bisect_right(ends, begin):bisect_right(ends, end - 1) + 1]:
                 lo,hi=max(begin,a),min(end,b)
                 if lo<hi:
                     raw=row.text[lo-a:hi-a]
                     parts.append(dict(source_id=row.source_id,char_start=lo-a,char_end=hi-a,
                         raw_text=raw,index_unit='python_unicode_codepoint',source_time=[row.start,row.end],
+                        speaker_id=row.speaker,source_order=source_order[row.source_id],
                         audible=bool(row.audible_basis and strip_boundary_space(raw)), audible_basis=row.audible_basis))
             cue.source_spans=parts
             cue.segmentation_language=task_language_tag()

@@ -127,7 +127,13 @@ class VideoSegment:
 
     def to_dict(self) -> dict[str, Any]:
         self.validate()
-        return asdict(self)
+        return self._validated_record()
+
+    def _validated_record(self) -> dict[str, Any]:
+        # Validation normalizes all six fields to immutable strings/integers.
+        return dict(id=self.id, source_path=self.source_path, source_in_ms=self.source_in_ms,
+                    source_out_ms=self.source_out_ms, timeline_in_ms=self.timeline_in_ms,
+                    timeline_out_ms=self.timeline_out_ms)
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "VideoSegment":
@@ -506,7 +512,7 @@ class EditSequence:
             "video_track_locked": self.video_track_locked,
             "source_path": self.source_path,
             "source_duration_ms": self.source_duration_ms,
-            "segments": [item.to_dict() for item in self.segments],
+            "segments": [item._validated_record() for item in self.segments],
             "clip_candidates": [item.to_dict() for item in self.clip_candidates],
             "markers": [item.to_dict() for item in self.markers],
             "in_point_ms": self.in_point_ms,
@@ -727,6 +733,10 @@ def runtime_of(project: SubtitleProject) -> EditSequenceRuntime:
         # Materialize the same full-source identity sequence as the migration
         # boundary instead of treating the empty mapping as an empty timeline.
         sequence = identity_sequence(media)
+        if isinstance(payload, Mapping) and "video_track_locked" in payload:
+            from ..projects.field_flags import flag
+
+            sequence.video_track_locked = flag(payload["video_track_locked"])
         from .studio_media_pool import primary_video_track_id
         primary = next((t for t in project.video_tracks if t.id == primary_video_track_id(project)), None)
         if primary is not None and primary.clips:
@@ -822,9 +832,9 @@ def ensure_edit_sequence(project: SubtitleProject) -> EditSequence:
     payload = getattr(project, "edit_sequence", None)
     if isinstance(payload, Mapping) and (payload.get("segments") or payload.get("empty_timeline")):
         sequence = EditSequence.from_dict(payload, media=project.media)
+        setattr(project, "_edit_sequence_runtime", EditSequenceRuntime(sequence))
     else:
-        sequence = identity_sequence(project.media)
-    setattr(project, "_edit_sequence_runtime", EditSequenceRuntime(sequence))
+        sequence = runtime_of(project).sequence
     # Loading/migration is an explicit persistence boundary.  Ordinary reads
     # after this point never touch ``project.edit_sequence``.
     persist_sequence(project)
@@ -1083,7 +1093,7 @@ def next_edit_ms(sequence: EditSequence, playhead_ms: int) -> int | None:
     return sequence.segments[index + 1].timeline_out_ms
 
 
-def split_at_playhead(sequence: EditSequence, playhead_ms: int) -> EditSequence:
+def split_at_playhead(sequence: EditSequence, playhead_ms: int, *, validate: bool = True) -> EditSequence:
     """Create an edit point. Does not recode or copy media, and does not touch cues."""
     result = copy.deepcopy(sequence)
     time = max(0, min(int(playhead_ms), result.timeline_duration_ms))
@@ -1109,7 +1119,8 @@ def split_at_playhead(sequence: EditSequence, playhead_ms: int) -> EditSequence:
     right.timeline_in_ms = time
     index = result.segments.index(segment)
     result.segments[index:index + 1] = [left, right]
-    result.validate()
+    if validate:
+        result.validate()
     result.selected_segment_id = left.id
     return result
 

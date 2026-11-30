@@ -475,10 +475,14 @@ class BunnyPuck:
 
     # ------------------------------------------------------------ on and off the card
     def undock(self):
+        from ..design.gui_slices import finish
+        finish(self.undock_steps())
+
+    def undock_steps(self, start=None):
         if not self.docked or self.mascot is None:
             return
         self.home_timer.stop()
-        start = self.home_point()
+        start = self.home_point() if start is None else self._clamp(start)
         self.docked = False
         self.chat.mascot_docked = False
         self.mascot.set_roomy(True)
@@ -491,9 +495,12 @@ class BunnyPuck:
         # and its native window exists since the chat opened, so there is no gap where she is on
         # neither the card nor the layer.
         self.carrier.cover()
+        yield
         self.carrier.hold(self.mascot, (start - self.mascot.room).toPoint())
+        yield
         self.carrier.show()
         self.carrier.raise_()
+        yield
         self.mascot.setParent(self.carrier)
         self.mascot.show()
         self._place(start)
@@ -536,6 +543,35 @@ class BunnyPuck:
             return
         self.card_at = None                        # the card waits where it is; she floats to it
         self.glide_to(self.home_point(), then=self.dock, clamp=False)
+
+    def suspend(self):
+        """Retire the native carrier and any transient motion with its owner."""
+        self.timer.stop()
+        self.glide.stop()
+        self.home_timer.stop()
+        self.floor_timer.stop()
+        self.settle_timer.stop()
+        if self.press is not None and self.mascot is not None:
+            self.mascot.releaseMouse()
+        self.press = self.target = self.card_at = None
+        self.history.clear()
+        if not self.docked and self.mascot is not None:
+            self.mode = 'rest'
+            self.phys.hold = None
+            self.phys.vx = self.phys.vy = self.phys.spin = 0.0
+            self._sync_body(self.pos, 0.0)
+            if self.mascot.life is not None:
+                self.mascot.life._reset_motion()
+        self.carrier.hide()
+
+    def resume(self):
+        """Resume from the last resting position on the current display."""
+        if not self.docked and self.mascot is not None:
+            self.carrier.cover()
+            self._place(self._clamp(self.pos))
+            self.carrier.rest()
+            self.carrier.show()
+            self.carrier.raise_()
 
     # ------------------------------------------------------------ the pointer
     def _touch(self):
@@ -679,18 +715,45 @@ class BunnyPuck:
 
     # ------------------------------------------------------------ held and flying
     def _step(self):
-        from ..design.bunny_physics import GRAVITY, GRAVITY_FLY, IMPACT_SQUASH, STEP, squash_target
+        from ..design.bunny_physics import BodyPhysics, GRAVITY, GRAVITY_FLY, IMPACT_SQUASH, STEP, squash_target
+        from ..design.bunny_life import MAX_FRAME_GAP, MAX_SIMULATION_DT
         mascot = self.mascot
         if self.docked or mascot is None or not self.carrier.isVisible() or self.window.isMinimized():
             self.timer.stop()
             return
         now = time.perf_counter()
-        dt = min(0.04, max(0.001, now - self.last))
+        elapsed = now - self.last
         self.last = now
+        if not 0 < elapsed < MAX_FRAME_GAP:
+            self.history.clear()
+            if mascot.life is not None:
+                mascot.life.rebase()
+            return
+        dt = min(MAX_SIMULATION_DT, elapsed)
         steps = max(1, math.ceil(dt / STEP))
         h = dt / steps
         bounds = self._bounds()
         phys = self.phys
+        def valid_body():
+            pose = phys.pose
+            left, top, right, bottom = bounds
+            margin = 2 * mascot.mascot_height
+            return (pose.valid() and left - margin <= pose.x <= right + margin
+                    and top - margin <= pose.y <= bottom + margin
+                    and all(math.isfinite(v) for v in (phys.vx, phys.vy, phys.spin)))
+
+        def recover():
+            from ..diagnostics.bunny_performance import recovery
+            recovery('invalid_body_transform')
+            self.phys = BodyPhysics(mascot.scale)
+            self._sync_body(self.pos, 0.0)
+            if mascot.life is not None:
+                mascot.life._reset_motion()
+            self._rest()
+
+        if not valid_body():
+            recover()
+            return
         hits = []
         if self.mode == 'held' and self.target is not None:
             for _ in range(steps):
@@ -702,6 +765,9 @@ class BunnyPuck:
                     break
         else:
             self.timer.stop()
+            return
+        if not valid_body():
+            recover()
             return
         life = mascot.life
         hand = phys.hold.hand if phys.hold is not None else None

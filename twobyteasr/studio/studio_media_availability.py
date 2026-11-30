@@ -324,16 +324,12 @@ class StudioMediaAvailability(QObject):
         previous = getattr(project, '_media_availability', {})
         playback_changed = any(playback_identity_changed(previous.get(path, {}), row)
                                for path, row in results.items())
-        changed = apply_availability(project, results)
-        if not changed:
-            # The periodic check found nothing new. Repainting the whole
-            # timeline every 3 s rebuilt its static raster for no change;
-            # only the banner's playhead-dependent wording may need a refresh.
-            if self.banner.isVisible():
-                self.refresh(update_timeline=False)
-            return
-        self.refresh()
-        page.media_pool_panel.refresh()
+        if apply_availability(project, results):
+            self.refresh()
+            page.media_pool_panel.refresh()
+        elif self.banner.isVisible():
+            # The warning can still change with the playhead.
+            self.refresh(update_timeline=False)
         if not playback_changed:
             return
         from ..media.media_service import GLOBAL_MEDIA_SERVICE

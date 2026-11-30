@@ -111,7 +111,7 @@ def build_ai_menu(page, menu) -> None:
     # job). Added and removed, not hidden: a hidden QWidgetAction still paints
     # its row at the menu's top-left corner.
     page.ai_refine_retry_action = RichMenuAction(
-        _icon("fa5s.redo"), tr("重试断句失败的范围"), tr("上次 AI 断句有范围失败，只重跑这些"), menu)
+        _icon("fa5s.redo"), tr("重试断句失败的范围"), tr("按来源定位待处理字幕，只重跑定位到的范围"), menu)
     page.ai_refine_retry_action.triggered.connect(
         lambda _checked=False: page.run_sentence_refine(whole_project=False, retry_failed=True))
     page.ai_refine_cancel_action = RichMenuAction(
@@ -159,7 +159,12 @@ def build_ai_menu(page, menu) -> None:
         page.ai_lyrics_alignment_action.setEnabled(bool(points and 0 < points[1] - points[0] <= 30000))
         page.ai_range_reasr_action.setToolTip(tr(problem) if problem else
                                               tr("只对入点到出点这一段重新识别，用新结果替换这一段的字幕"))
-        failed = bool(has_project and (project.studio_state.get("ai_sentence_refine") or {}).get("failed_cue_ids"))
+        failed = False
+        if has_project:
+            from ..subtitle_rules.segmentation_review import history_rows
+            state = project.studio_state.get("ai_sentence_refine") or {}
+            failed = bool(state.get("failed_cue_ids")) or any(
+                status == "actionable" for _, _, status in history_rows(project))
         worker = getattr(page, "_refine_worker", None)
         running = bool(worker is not None and worker.isRunning())
         place(page.ai_refine_retry_action, failed and not running)

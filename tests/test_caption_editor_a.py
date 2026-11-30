@@ -90,12 +90,14 @@ def test_complete_left_hand_candidate_path_then_confirm(page, monkeypatch):
     key(QApplication.focusWidget(),Qt.Key.Key_D)
     assert view.selected==(target,0)
     key(QApplication.focusWidget(),Qt.Key.Key_D)
-    key(QApplication.focusWidget(),Qt.Key.Key_E)
+    # The focused candidate is a button. Space explicitly applies it. Shift+E
+    # now confirms the current draft and closes the editor, just like Enter.
+    QTest.keyClick(QApplication.focusWidget(),Qt.Key.Key_Space)
     assert page._caption_draft is not None and page.subtitle_edit_input.toPlainText()==before.replace('营第','营区')
     assert page.project.cues[0].text==before
     key(QApplication.focusWidget(),Qt.Key.Key_S)
     assert page.subtitle_edit_input.hasFocus() and view.isHidden()
-    key(page.subtitle_edit_input,Qt.Key.Key_R)
+    key(page.subtitle_edit_input,Qt.Key.Key_E)
     assert page._caption_draft is None and page.project.cues[0].text==before.replace('营第','营区')
 
 
@@ -180,6 +182,30 @@ def test_shift_r_during_preedit_does_not_confirm_caption(page):
     assert not page._caption_edit_locked and '你' in page.project.cues[0].text
 
 
+def test_translation_edit_action_binds_live_editor_before_ime(page):
+    from shiboken6 import isValid
+    from twobyteasr.studio.studio_translation_edit import edit_translation
+    from twobyteasr.subtitle_rules.subtitle_translation import records_of
+
+    original = page.project.cues[0].text
+    edit_translation(page, "a")
+    assert page._caption_draft.target.layer == "translation"
+    editor = page.subtitle_edit_input
+    assert editor is not None and isValid(editor)
+    QApplication.sendEvent(editor, QInputMethodEvent("ni", []))
+    key(editor, Qt.Key.Key_R)
+    assert page._caption_draft is not None
+    commit = QInputMethodEvent()
+    commit.setCommitString("你")
+    QApplication.sendEvent(editor, commit)
+    QTest.qWait(5)
+    key(editor, Qt.Key.Key_R)
+    assert records_of(page.project)["a"]["text"] == "你"
+    assert page.project.cues[0].text == original
+    page.undo_stack.undo()
+    assert "a" not in records_of(page.project)
+
+
 @pytest.mark.parametrize('button', ['caption_cancel_button'])
 def test_mouse_exit_works_during_preedit_without_result_page(page, button):
     before = page.project.cues[0].text
@@ -209,13 +235,16 @@ def test_pronoun_target_is_local_and_old_p_is_text(page):
     editor = page.subtitle_edit_input
     editor.setPlainText('她在营地等其他人，吉他在门口。')
     editor.moveCursor(QTextCursor.MoveOperation.End)
-    key(editor, Qt.Key.Key_P)
+    QTest.keyClick(editor, Qt.Key.Key_P)
     assert editor.toPlainText().startswith('她在') and editor.toPlainText().lower().endswith('p')
     cursor = editor.textCursor();cursor.setPosition(qt_position(editor.toPlainText(), 0));editor.setTextCursor(cursor)
     key(editor, Qt.Key.Key_F)
-    key(QApplication.focusWidget(), Qt.Key.Key_D)
-    key(QApplication.focusWidget(), Qt.Key.Key_E)
-    assert editor.toPlainText().startswith('他在')
+    assert editor.toPlainText() == '它在营地等其他人，吉他在门口。p'
+    key(editor, Qt.Key.Key_F)
+    assert editor.toPlainText() == '他在营地等其他人，吉他在门口。p'
+    key(editor, Qt.Key.Key_E)
+    assert page._caption_draft is None
+    assert page.project.cues[0].text == '他在营地等其他人，吉他在门口。p'
 
 
 def test_hidden_panel_supports_no_argument_theme_refresh_callback(page):

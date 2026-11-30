@@ -62,14 +62,16 @@ class _DialogInputGuard(QObject):
                        if isValid(dialog) and dialog.isVisible()), None)
         if not self.dialog.isVisible() or active is not self.dialog:
             return False
+        child = getattr(self.dialog, '_settings_child_dialog', None)
+        owns_input = child if child is not None and isValid(child) and child.isVisible() else self.dialog
         current = obj
         while current is not None:
-            if current is self.dialog:
+            if current is owns_input:
                 return False
             current = current.parentWidget()
         # Popups and child dialogs belong to the dialog's widget ancestry.
         # Only its own backdrop may accept input outside that ancestry.
-        return obj is not self.dialog._modal_backdrop
+        return owns_input is not self.dialog or obj is not self.dialog._modal_backdrop
 
 
 class DialogSurface(QFrame):

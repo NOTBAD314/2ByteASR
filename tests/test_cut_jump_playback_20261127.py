@@ -96,6 +96,39 @@ def _close(page):
     page.deleteLater()
 
 
+def test_decoder_cut_stops_span_razors_but_end_at_removed_source_ranges():
+    from twobyteasr.playback.cut_preview import CutRun, PrimaryCutPreview, single_source_cut_stops
+    runs=(CutRun('one',0,2400,0,0),CutRun('one',2400,3700,0,-3),CutRun('one',5000,6200,0,0))
+    assert single_source_cut_stops(PrimaryCutPreview('V1',runs,4900))==('one',(3700,4900),(3700,6200))
+    assert single_source_cut_stops(PrimaryCutPreview('V1',runs[:2],3700)) is None
+    assert single_source_cut_stops(PrimaryCutPreview('V1',(runs[0],CutRun('two',0,500,0,0)),2900)) is None
+
+
+def test_cut_routing_does_not_publish_pcm_until_video_seek(tmp_path, monkeypatch):
+    page, _ = _playing_page(tmp_path, monkeypatch)
+    calls=[]
+    routing=[]
+    activate=page._activate_multitrack_preview
+    def observed_route(point):
+        routing.append(getattr(page,'_cut_audio_preflight',False))
+        return activate(point)
+    def audio(layer, **parameters):
+        calls.append((getattr(page,'_cut_audio_preflight',False),parameters['paused']))
+    monkeypatch.setattr(page,'_activate_multitrack_preview',observed_route)
+    monkeypatch.setattr(page.audio_engine,'synchronize',audio)
+    monkeypatch.setattr(page.audio_engine,'synchronize_mix',audio)
+    try:
+        page._active_video_preview_clip_id = _segments(page.project)[2].id
+        page._seek(40.0,cut_jump=True)
+        assert page.video.seek.calls
+        assert True in routing and not page._cut_audio_preflight
+        assert not any(preflight for preflight,paused in calls)
+        page._sync_video_compositor(40000)
+        assert calls and not calls[-1][0]
+    finally:
+        _close(page)
+
+
 def test_cut_jump_seeks_mpv_directly_without_the_user_seek_cover(tmp_path, monkeypatch):
     page, cover = _playing_page(tmp_path, monkeypatch)
     page._active_video_preview_clip_id = _segments(page.project)[2].id
@@ -229,4 +262,23 @@ def test_availability_apply_keeps_the_preview_binding_on_first_decode(tmp_path, 
 
     assert page._active_video_preview_key == "primary-key"
     assert rebind.calls == []
+    _close(page)
+
+
+def test_project_collection_waits_for_visible_windows_cover(tmp_path, monkeypatch):
+    import os
+    if os.name != 'nt':
+        return  # Other platforms use an actual Qt modal window.
+
+    page, _cover = _playing_page(tmp_path, monkeypatch)
+    page.video._paused = True
+    assert not page._project_heap.busy()
+
+    editor = page.cover_controller.new_cover()
+    assert page._project_heap.busy()
+    assert page._playback_gc_budget.busy()
+
+    page.cover_controller.begin_frame_update(editor)
+    assert not page._project_heap.busy()
+    editor.close()
     _close(page)

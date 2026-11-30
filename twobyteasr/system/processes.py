@@ -273,7 +273,7 @@ def _hidden_launch(options: dict[str, Any]) -> bool:
     )
 
 
-def _window_snapshot(pid: int | None) -> list[dict[str, object]]:
+def _window_snapshot(pid: int | None, *, visible_only: bool = False) -> list[dict[str, object]]:
     """Best-effort top-level HWND snapshot for diagnostics only."""
     if os.name != "nt":
         return []
@@ -288,21 +288,24 @@ def _window_snapshot(pid: int | None) -> list[dict[str, object]]:
 
         def visit(hwnd, _lparam):
             owner = ctypes.c_ulong()
-            ctypes.windll.user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+            user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
             if pid and owner.value != int(pid):
                 return True
-            length = int(ctypes.windll.user32.GetWindowTextLengthW(hwnd))
+            visible = bool(user32.IsWindowVisible(hwnd))
+            if visible_only and not visible:
+                return True
+            length = int(user32.GetWindowTextLengthW(hwnd))
             buffer = ctypes.create_unicode_buffer(max(1, length + 1))
-            ctypes.windll.user32.GetWindowTextW(hwnd, buffer, len(buffer))
+            user32.GetWindowTextW(hwnd, buffer, len(buffer))
             windows.append({
                 "hwnd": int(hwnd),
                 "title": buffer.value,
-                "visible": bool(ctypes.windll.user32.IsWindowVisible(hwnd)),
+                "visible": visible,
                 "pid": int(owner.value),
             })
             return True
 
-        ctypes.windll.user32.EnumWindows(callback_type(visit), 0)
+        user32.EnumWindows(callback_type(visit), 0)
     except (AttributeError, OSError, ValueError):
         return []
     return windows

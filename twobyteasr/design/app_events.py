@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterable
 
-from PySide6.QtCore import QEvent, QObject
+from PySide6.QtCore import QEvent, QMetaObject, QObject
 from PySide6.QtWidgets import QApplication
 
 Listener = Callable[[QObject, QEvent], bool]
@@ -30,6 +30,7 @@ class AppEventHub(QObject):
     def __init__(self, app):
         super().__init__(app)
         self._owners: dict[int, Registration] = {}
+        self._destroyed_connections: dict[int, QMetaObject.Connection] = {}
         self._order: list[int] = []  # newest first
         self._by_type: dict[QEvent.Type, tuple[tuple[int, Registration], ...]] = {}
 
@@ -41,16 +42,22 @@ class AppEventHub(QObject):
             self._order.remove(key)
         self._order.insert(0, key)
         if fresh:
-            owner.destroyed.connect(lambda *_args, key=key: self._drop(key))
+            self._destroyed_connections[key] = owner.destroyed.connect(
+                lambda *_args, key=key: self._drop(key))
         self._rebuild()
 
     def unlisten(self, owner: QObject) -> None:
-        self._drop(id(owner))
+        key = id(owner)
+        connection = self._destroyed_connections.get(key)
+        if connection is not None:
+            QObject.disconnect(connection)
+        self._drop(key)
 
     def listening(self, owner: QObject) -> bool:
         return id(owner) in self._owners
 
     def _drop(self, key: int) -> None:
+        self._destroyed_connections.pop(key, None)
         if self._owners.pop(key, None) is not None:
             self._order.remove(key)
             self._rebuild()

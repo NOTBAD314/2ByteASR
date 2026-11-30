@@ -18,6 +18,138 @@ def key(widget, value):
     QTest.keyClick(widget, value, Qt.ShiftModifier)
 
 
+@pytest.mark.parametrize('selected', ['a', 'b', 'c'])
+def test_review_caret_split_keeps_the_new_part_in_arrow_order(tmp_path, monkeypatch, selected):
+    cues = [StudioCue(name, 1000 + i * 5000, 5000 + i * 5000, '甲乙丙丁戊己庚辛')
+            for i, name in enumerate('abc')]
+    app, studio = _page(tmp_path, monkeypatch, cues)
+    try:
+        studio._set_cue_filter('all')
+        studio.select_cue(selected)
+        studio._set_review_mode(True)
+        studio.timeline.set_subtitle_layer('original')
+        focus(studio.timeline)
+        QTest.keyClick(studio.timeline, Qt.Key_E)
+        for _ in range(3):
+            editor = studio.subtitle_edit_input
+            cursor = editor.textCursor()
+            cursor.setPosition(2)
+            editor.setTextCursor(cursor)
+            key(editor, Qt.Key_C)
+        parts = [cue for cue in studio.project.cues if cue.id == selected or cue.id.startswith(selected + '-split-')]
+        assert len(parts) == 4
+        assert studio.selected_cue_id == parts[-1].id
+        assert all(studio.cue_model.row_for_cue_id(part.id) >= 0 for part in parts)
+        assert all(part.original_text == part.text for part in parts)
+        QTest.keyClick(studio.subtitle_edit_input, Qt.Key_Return)
+        assert studio._caption_draft is None
+        focus(studio.timeline)
+        QTest.keyClick(studio.timeline, Qt.Key_Up)
+        assert studio.selected_cue_id == parts[-2].id
+        QTest.keyClick(studio.timeline, Qt.Key_Down)
+        assert studio.selected_cue_id == parts[-1].id
+        if app.platformName() == 'windows' and selected == 'b':
+            assert studio.grab().save(str(tmp_path / 'review-split.png'))
+        QTest.keyClick(studio.timeline, Qt.Key_Z, Qt.ControlModifier)
+        assert [cue.id for cue in studio.project.cues] == list('abc')
+        QTest.keyClick(studio.timeline, Qt.Key_Y, Qt.ControlModifier)
+        assert all(studio.cue_model.row_for_cue_id(part.id) >= 0 for part in parts)
+        assert [cue.id for cue in load_project(save_project(studio.project, tmp_path / 'split.2byteproj')).cues] == [
+            cue.id for cue in studio.project.cues]
+    finally:
+        studio.close_page()
+        studio.deleteLater()
+        app.processEvents()
+
+
+def test_review_split_on_3000_rows_keeps_filtered_neighbor_and_indexes(tmp_path, monkeypatch, record_property):
+    from time import perf_counter
+    from PySide6.QtCore import QPersistentModelIndex
+
+    cues = [StudioCue(str(i), i * 5000, i * 5000 + 4000, '这里有甲 乙丙丁')
+            for i in range(3000)]
+    app, studio = _page(tmp_path, monkeypatch, cues)
+    try:
+        studio._set_cue_filter('all')
+        studio.cue_search.setText('甲')
+        studio.select_cue('1500')
+        studio._set_review_mode(True)
+        studio.timeline.set_subtitle_layer('original')
+        stable = QPersistentModelIndex(studio.cue_model.index(1501, 3))
+        resets = []
+        studio.cue_model.modelReset.connect(lambda: resets.append(True))
+        focus(studio.timeline)
+        QTest.keyClick(studio.timeline, Qt.Key_E)
+        cursor = studio.subtitle_edit_input.textCursor()
+        cursor.setPosition(5)
+        studio.subtitle_edit_input.setTextCursor(cursor)
+        started = perf_counter()
+        key(studio.subtitle_edit_input, Qt.Key_C)
+        record_property('split_key_ms', round((perf_counter() - started) * 1000, 2))
+        half = studio._caption_draft.target.cue_id
+        assert half != '1500' and studio.cue_model.row_for_cue_id(half) == -1, (
+            studio.cue_model.query, studio.cue_model.review_anchor_id, [(cue.id, cue.text)
+                for cue in studio.project.cues[1499:1503]])
+        assert studio.timeline.explicit_subtitle_id == half
+        QTest.keyClick(studio.subtitle_edit_input, Qt.Key_Return)
+        assert studio.selected_cue_id == '1501'
+        assert studio.cue_model.rowCount() == 3000
+        assert stable.isValid() and studio.cue_model.cue_at(stable.row()).id == '1501'
+        focus(studio.timeline)
+        QTest.keyClick(studio.timeline, Qt.Key_Up)
+        assert studio.selected_cue_id == '1500'
+        QTest.keyClick(studio.timeline, Qt.Key_E)
+        cursor = studio.subtitle_edit_input.textCursor()
+        cursor.setPosition(2)
+        studio.subtitle_edit_input.setTextCursor(cursor)
+        key(studio.subtitle_edit_input, Qt.Key_C)
+        QTest.keyClick(studio.subtitle_edit_input, Qt.Key_Escape)
+        assert len(studio.project.cues) == 3001 and studio.selected_cue_id == '1500'
+        assert resets == []
+    finally:
+        studio.close_page()
+        studio.deleteLater()
+        app.processEvents()
+
+
+def test_review_split_recomputes_the_terminology_suggestion_for_its_own_part(tmp_path, monkeypatch):
+    from twobyteasr.subtitle_rules.current_issues import current_issue_view
+    from twobyteasr.subtitle_rules.studio_qc import TerminologyEntry
+
+    first = '正常的一句。'
+    second = '精凌在这里等候。'
+    app, studio = _page(tmp_path, monkeypatch, [StudioCue('a', 1000, 7000, first + second)])
+    try:
+        studio._qc_terminology = (TerminologyEntry('精灵', ('精凌',)),)
+        studio._refresh_review_risks(cue_ids={'a'}, sync=True)
+        issues = current_issue_view(studio.project)
+        assert any(issue.kind == 'terminology_mismatch' for issue in issues.for_cue('a'))
+        studio._set_cue_filter('all')
+        studio.select_cue('a')
+        studio._set_review_mode(True)
+        studio.timeline.set_subtitle_layer('original')
+        focus(studio.timeline)
+        QTest.keyClick(studio.timeline, Qt.Key_E)
+        cursor = studio.subtitle_edit_input.textCursor()
+        cursor.setPosition(len(first))
+        studio.subtitle_edit_input.setTextCursor(cursor)
+        key(studio.subtitle_edit_input, Qt.Key_C)
+        right = studio._caption_draft.target.cue_id
+        issues = current_issue_view(studio.project)
+        assert not any(issue.kind == 'terminology_mismatch' for issue in issues.for_cue('a'))
+        issue = next(issue for issue in issues.for_cue(right) if issue.kind == 'terminology_mismatch')
+        assert any(option.text == '精灵' for mark in issue.suggestions for option in mark.options)
+        QTest.keyClick(studio.subtitle_edit_input, Qt.Key_Return)
+        studio.undo_stack.undo()
+        issues = current_issue_view(studio.project)
+        assert not issues.for_cue(right)
+        assert any(issue.kind == 'terminology_mismatch' for issue in issues.for_cue('a'))
+    finally:
+        studio.close_page()
+        studio.deleteLater()
+        app.processEvents()
+
+
 @pytest.mark.parametrize('caret', [0, 9, 7])
 def test_no_selection_direct_cycle_keeps_caret_focus_and_draft(page, caret):
     e = page.subtitle_edit_input

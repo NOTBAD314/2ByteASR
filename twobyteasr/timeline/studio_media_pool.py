@@ -125,23 +125,28 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
     if not track_id:
         return
     track = track_by_id(project, track_id)
+    source_keys: dict[str, str] = {}
+
+    def source_key(source: str) -> str:
+        key = source_keys.get(source)
+        if key is None:
+            try:
+                key = str(Path(source).resolve())
+            except (OSError, ValueError):
+                key = source
+            source_keys[source] = key
+        return key
+
     assets_by_source: dict[str, MediaAsset] = {}
     for asset in project.media_pool:
-        try:
-            key = str(Path(asset.canonical_source).resolve())
-        except (OSError, ValueError):
-            key = str(asset.canonical_source)
-        assets_by_source[key] = asset
+        assets_by_source[source_key(str(asset.canonical_source))] = asset
 
     originals = {clip.id: clip for clip in track.clips}
     projected: list[VideoClip] = []
     for segment in sequence.segments:
         source = str(segment.source_path or project.media.path or "")
-        try:
-            source_key = str(Path(source).resolve())
-        except (OSError, ValueError):
-            source_key = source
-        asset = assets_by_source.get(source_key)
+        key = source_key(source)
+        asset = assets_by_source.get(key)
         if asset is None:
             asset = add_media_asset(
                 project,
@@ -151,7 +156,7 @@ def sync_primary_video_track_from_sequence(project: SubtitleProject, sequence) -
                     int(segment.source_out_ms),
                 ),
             )
-            assets_by_source[source_key] = asset
+            assets_by_source[key] = asset
         import copy
         original = originals.get(segment.id)
         if original is None:
@@ -552,7 +557,8 @@ def reassign_video_clip(
         start=clip.timeline_in_ms if timeline_in_ms is None else timeline_in_ms)
     # This older mutation API retains references held by its caller; it still
     # uses the same validated graph/sequence as the undoable Studio operation.
-    for original, after in ((project.video_tracks, command.after[0]), (project.audio_tracks, command.after[1])):
+    video, audio, _, sequence = command.after
+    for original, after in ((project.video_tracks, video), (project.audio_tracks, audio)):
         clips = {c.id: c for t in original for c in t.clips}
         for track, result in zip(original, after):
             track.clips = []
@@ -561,9 +567,9 @@ def reassign_video_clip(
                 item.__dict__.update(value.__dict__)
                 track.clips.append(item)
     from .studio_edit_sequence import replace_runtime_sequence
-    replace_runtime_sequence(project, command.after[3])
-    if command.after_bindings is not None:
-        project.studio_state['caption_bound_clip_ids'] = command.after_bindings
+    replace_runtime_sequence(project, sequence)
+    if 'caption_bound_clip_ids' in command.after_state:
+        project.studio_state['caption_bound_clip_ids'] = list(command.after_state['caption_bound_clip_ids'])
 
 
 def trim_video_clip_edges(

@@ -137,7 +137,7 @@ def system_trust_bundle():
     return str(target)
 
 
-def request(method, url, **kwargs):
+def request(method, url, *, retry_allowed=None, **kwargs):
     from .provider_diagnostics import redact_diagnostics
     request_id = uuid.uuid4().hex
     path, source = ca_bundle()
@@ -148,13 +148,14 @@ def request(method, url, **kwargs):
     try:
         return getattr(requests, method.lower())(url, **kwargs)
     except requests.exceptions.SSLError as exc:
-        if source == 'certifi' and not explicit_verify and 'certificate' in str(exc).lower():
+        if (source == 'certifi' and not explicit_verify and 'certificate' in str(exc).lower()
+                and (retry_allowed is None or retry_allowed())):
             # Same verification against certifi + this computer's trusted roots.
             try:
                 merged = system_trust_bundle()
             except OSError:
                 merged = None
-            if merged:
+            if merged and (retry_allowed is None or retry_allowed()):
                 kwargs['verify'] = merged
                 try:
                     return getattr(requests, method.lower())(url, **kwargs)

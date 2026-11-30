@@ -172,6 +172,22 @@ def _export_view_cues(project: SubtitleProject, *, styled: bool = True):
     return style_cues(project, view)
 
 
+def _speaker_scope(project, cues, speaker_id):
+    from ..subtitle_rules.display_continuity import reference_display_end_ms
+    rows = []
+    owners = {str(cue.id):cue.speaker_id for cue in project.cues}
+    for cue in cues:
+        if cue.speaker_id != speaker_id:
+            continue
+        receipt = cue.transform.get("display_handoff") or {}
+        successor = owners.get(str(receipt.get("successor_id")), receipt.get("successor_speaker"))
+        if successor not in (None, "", speaker_id):
+            cue = copy.copy(cue)
+            cue.end_ms = reference_display_end_ms(cue)
+        rows.append(cue)
+    return _project_for_cues(project, rows)
+
+
 def _lookup_translation(view: dict, cue_id: str) -> dict | None:
     """A view cue's translation info (projected ids fall back to their source cue)."""
     from ..caption_style.bilingual_layout import translation_for_cue
@@ -200,7 +216,7 @@ def _word_piece(word: dict, enrich: dict | None, basis: str) -> dict:
 
 
 def _json_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict | None = None) -> dict:
-    """Measured Japanese word pieces of an export cue, in the export clock.
+    """Measured word pieces of an export cue, in the export clock.
 
     Sources: an independent caption's receipt words (already project/export
     time) or the cue's own ``cue-align:`` forced-alignment row (audio clock,
@@ -208,7 +224,7 @@ def _json_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict
     the evidence belongs to the cue's current text; nothing is estimated.
     """
     from ..recognition.cue_forced_alignment import CUE_ALIGNMENT_PREFIX, is_cue_alignment_row
-    from ..recognition.cue_word_alignment import MEASURED_ALIGNMENTS
+    from ..recognition.cue_word_alignment import MEASURED_ALIGNMENTS, cue_words
     from ..timeline.studio_edit_sequence import source_cue_id_of
 
     empty = {"source": "", "basis": "", "pieces": []}
@@ -239,16 +255,28 @@ def _json_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict
             for word in receipt["words"] if isinstance(word, dict) and "start_ms" in word and "end_ms" in word
         ]
         return {"source": "caption_receipt", "basis": basis, "pieces": pieces}
-    if not row_pieces:
-        return empty
     if cues_by_id is None:
         cues_by_id = {item.id: item for item in project.cues}
     canonical = cues_by_id.get(source_id)
     if canonical is None:
         return empty
     basis = "cue_forced_alignment"
+    source = "cue_alignment"
+    if not row_pieces:
+        mapped = (canonical.transform.get("display_timing_receipt") or {}).get("acoustic_word_spans") or {}
+        if mapped.get("text") == canonical.text == cue.text:
+            row_pieces = list(mapped.get("pieces") or ())
+            source, basis = "mapped_source", "measured_source_word_spans"
+    if not row_pieces:
+        from ..subtitle_rules.language_rules import project_language
+        if project_language(project) == "zh":
+            words, alignment = cue_words(project, cue, allow_realign=False)
+            if words and alignment in MEASURED_ALIGNMENTS:
+                return {"source": "source_words", "basis": alignment,
+                        "pieces": [_word_piece(asdict(word), None, alignment) for word in words]}
+        return empty
     if cue.id == canonical.id and (cue.start_ms, cue.end_ms) == (canonical.start_ms, canonical.end_ms):
-        return {"source": "cue_alignment", "basis": basis,
+        return {"source": source, "basis": basis,
                 "pieces": [_word_piece(item, item, basis) for item in row_pieces]}
     from ..timeline.studio_edit_sequence import projected_cues
 
@@ -262,7 +290,7 @@ def _json_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict
         if len(mapped) == 1:
             pieces.append(_word_piece({**item, "start_ms": mapped[0].start_ms, "end_ms": mapped[0].end_ms},
                                       item, basis))
-    return {"source": "cue_alignment", "basis": basis, "pieces": pieces}
+    return {"source": source, "basis": basis, "pieces": pieces}
 
 
 def _safe_word_timing(project: SubtitleProject, cue: StudioCue, cues_by_id: dict | None = None) -> dict:
@@ -432,8 +460,7 @@ def export_subtitle_artifacts(
                 label = f"{original_label}_{suffix}"
                 suffix += 1
             used_names.add(label.casefold())
-            cues = [cue for cue in project.cues if cue.speaker_id == speaker_id]
-            scopes.append((speaker_id, _project_for_cues(project, cues), f"{stem}_{label}"))
+            scopes.append((speaker_id, _speaker_scope(project, visible_cues, speaker_id), f"{stem}_{label}"))
     target_dir.mkdir(parents=True, exist_ok=True)
     # All candidates use the destination filesystem and pass read-back before
     # any existing user file is replaced. Multi-file rename is not atomic:
@@ -809,8 +836,7 @@ def export_language_layers(
                 label = f"{original_label}_{suffix}"
                 suffix += 1
             used_names.add(label.casefold())
-            cues = [cue for cue in visible_cues if cue.speaker_id == speaker_id]
-            scopes.append((speaker_id, _project_for_cues(project, cues), f"{base}_{label}"))
+            scopes.append((speaker_id, _speaker_scope(project, visible_cues, speaker_id), f"{base}_{label}"))
     def source_suffix(sid):
         return track_language(project, sid, original_suffix) or "und" if sid else original_suffix
     counter = 1

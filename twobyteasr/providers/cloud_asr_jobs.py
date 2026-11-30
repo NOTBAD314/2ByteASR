@@ -478,10 +478,13 @@ def filetrans(audio, endpoint, cache_root, storage, *, check=lambda:None, progre
                 if state.get('status')=='PENDING':
                     try:
                         result=client.post(_filetrans_task_url(endpoint,state['task_id'])+'/cancel',
-                                           headers=headers,timeout=(5,15),allow_redirects=False)
+                                           headers=headers,timeout=(1,2),allow_redirects=False)
                         state['cancel_requested']=result.status_code==200
-                        cancelled_output = result.json().get('output', {}) if result.status_code==200 else {}
-                        state['remote_cancel_confirmed'] = cancelled_output.get('task_status') == 'CANCELED'
+                        receipt = result.json() if state['cancel_requested'] else None
+                        state['remote_cancel_confirmed'] = (
+                            bool(receipt.strip()) if isinstance(receipt, str) else
+                            isinstance(receipt, dict) and (receipt.get('output') or {}).get('task_status') == 'CANCELED'
+                        )
                         if state['remote_cancel_confirmed']: state['status']='CANCELED'
                         save(state_path,state)
                     except Exception:pass

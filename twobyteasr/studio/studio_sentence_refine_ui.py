@@ -187,7 +187,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
         if getattr(self, "_refine_worker", None) is not None and self._refine_worker.isRunning():
             bind_text(self.save_state, tr('AI 断句进行中…'))
             return
-        if getattr(self.timeline, 'active_subtitle_layer', 'original') == 'translation':
+        if getattr(self.timeline, 'active_subtitle_layer', 'original') == 'translation' and not retry_failed:
             from .translation_sentence_refine import start
             return start(self, whole_project=whole_project, retry_ids=retry_ids)
         cues = self._collect_refine_scope(whole_project)
@@ -216,7 +216,7 @@ class StudioSentenceRefineMixin(StudioSubtitleTaskMixin):
             from ..app.api_key_explainer import offer_api_key_help
             offer_api_key_help(self)
             return
-        if not whole_project or retry_failed or retry_ids is not None:
+        if not retry_failed and (not whole_project or retry_ids is not None):
             from ..subtitle_rules.sentence_refine_ranges import include_adjacent_context
             from ..subtitle_rules.segmentation_profiles import project_language_tag
             cues = include_adjacent_context(cues, self.project, project_language_tag(self.project))

@@ -7,7 +7,9 @@ from ..diagnostics.studio_events import observed
 from ..diagnostics.playback_probe import measured
 
 from collections.abc import Mapping
-from PySide6.QtCore import QTimer, Qt, QObject, Signal
+from threading import Lock
+from weakref import ref
+from PySide6.QtCore import QTimer, Qt, QObject, Signal, Slot
 from ..timeline.studio_edit_sequence import (sequence_of, timeline_duration_ms)
 from .studio_helpers import _format_ms, format_timeline_timecode
 from ..timeline.studio_sequence_mapper import (source_to_timeline, timeline_to_source)
@@ -17,7 +19,51 @@ from ..rendering.visual_runtime import VisualOwner
 
 
 class _CaptionFrameBridge(QObject):
-    observed=Signal(object)
+    """At most one GUI notification for the actor's latest observed frame."""
+    wake=Signal()
+
+    def __init__(self, page, controller):
+        super().__init__(page)
+        self.controller=controller
+        self._lock=Lock()
+        self._latest=None
+        self._retired=False
+        self.wake.connect(self._deliver)
+        weak_bridge=ref(self)
+        def notify(observation):
+            bridge=weak_bridge()
+            if bridge is not None:
+                bridge.offer(observation)
+        controller._position_observer=notify
+
+    def offer(self, observation):
+        with self._lock:
+            if self._retired:
+                return
+            pending=self._latest
+            if pending is not None:
+                stamp=(observation.get('source_generation',0),observation.get('actor_sequence',0))
+                last=(pending.get('source_generation',0),pending.get('actor_sequence',0))
+                if stamp >= last:
+                    self._latest=observation
+                return
+            self._latest=observation
+        self.wake.emit()
+
+    @Slot()
+    def _deliver(self):
+        with self._lock:
+            observation,self._latest=self._latest,None
+        page=self.parent()
+        if observation is not None and page is not None and page.video.controller is self.controller:
+            page._caption_observation_ready(observation)
+
+    def retire(self):
+        with self._lock:
+            self._latest=None
+            self._retired=True
+        self.controller=None
+        self.deleteLater()
 
 class StudioPlaybackFlowMixin:
     """Feature-domain mixin; host class provides widgets and state."""
@@ -106,6 +152,8 @@ class StudioPlaybackFlowMixin:
                 generation=self.video._playback_clock.generation, payload=payload):
             receipt = None
         self._invalidate_audio_tail()
+        if getattr(self, '_playback_mode', 'source') == 'cut_preview':
+            return
         if self.project is None or not getattr(self.video, '_media_has_video', True):
             return
         from ..media.media_service import GLOBAL_MEDIA_SERVICE
@@ -198,7 +246,10 @@ class StudioPlaybackFlowMixin:
     def _finish_project_playback(self):
         if self.video._eof_reached:
             return
-        self.video.set_paused(True)
+        if getattr(self,'_decoder_cut_stop',None):
+            self.video.set_paused(True,align_position=False)
+        else:
+            self.video.set_paused(True)
         # Source duration can differ from the project end. Do not use the
         # canvas' legacy _set_eof(), which reanchors to that source duration.
         self.video._eof_reached = True
@@ -238,6 +289,20 @@ class StudioPlaybackFlowMixin:
             return True  # ignore the previous load/seek's late EOF
         if self.video._paused:
             return True  # EOF must never override an explicit user pause
+        if getattr(self, '_playback_mode', 'source') == 'cut_preview':
+            self._advance_project_boundary(timeline_duration_ms(self.project))
+            return True
+        bound = getattr(self, '_decoder_cut_stop', None)
+        if (bound and bound[:2] == (id(self.project), id(self.video.controller))
+                and observation.get('position') is not None):
+            from ..timeline.caption_frame_time import project_frame_rate
+            fps = project_frame_rate(self.project)
+            remaining = bound[2] - 1000 * float(observation['position'])
+            if fps and -1 <= remaining <= 1000 / float(fps) + 1:
+                # The stop can cover several contiguous razor pieces. A
+                # genuine early source EOF still takes the audio-tail path.
+                self._advance_project_boundary(bound[3])
+                return True
         if self._audio_tail_waiting():
             return True  # a resumed tail waits for this epoch's unpaused PCM
         if self._refresh_audio_tail_clock() or self._begin_audio_tail():
@@ -296,15 +361,14 @@ class StudioPlaybackFlowMixin:
         clock = self.video._playback_clock
         if (segment is None or clock.exact_seek_pending or not self.video.controller
                 or getattr(clock.snapshot(), 'source', '') == 'frame_step'
-                or segment.timeline_out_ms >= sequence.timeline_duration_ms
-                or contiguous_successor(sequence, segment) is not None):
+                or segment.timeline_out_ms >= sequence.timeline_duration_ms):
             return
         rate = max(.01, float(self.video._playback_rate) * float(getattr(self.video, '_source_rate_multiplier', 1.)))
         remaining = (int(segment.source_out_ms) - int(source_ms)) / rate  # wall-clock ms
         if remaining <= 0 or remaining > self.PREDICTED_CUT_WINDOW_MS:
             return
         token = (id(self.project), clock.generation, segment.id)
-        if getattr(self, '_predicted_cut_jump', None) == token:
+        if getattr(self, '_predicted_cut_jump', None) == token or contiguous_successor(sequence, segment) is not None:
             return
         self._predicted_cut_jump = token
         delay = max(0, round(remaining) - self.PREDICTED_CUT_LEAD_MS)
@@ -605,10 +669,10 @@ class StudioPlaybackFlowMixin:
         controller=getattr(self.video,'controller',None)
         if controller is not None and hasattr(controller,'observed_position'):
             bridge=getattr(self,'_caption_frame_bridge',None)
-            if bridge is None:
-                bridge=self._caption_frame_bridge=_CaptionFrameBridge(self)
-                bridge.observed.connect(self._caption_observation_ready)
-            controller._position_observer=bridge.observed.emit
+            if bridge is None or bridge.controller is not controller:
+                if bridge is not None:
+                    bridge.retire()
+                self._caption_frame_bridge=_CaptionFrameBridge(self,controller)
         from bisect import bisect_right
         sample=self._caption_sample_ms(milliseconds)
         next_index=bisect_right(runtime._cue_starts,sample)
@@ -656,11 +720,24 @@ class StudioPlaybackFlowMixin:
         clock=getattr(self.video,'_playback_clock',None)
         if (key is None or clock is None or self.video._paused or getattr(self,'_close_requested',False)
                 or observation.get('source_generation')!=clock.generation):return
+        # Queued notifications can refer to a sample already consumed from
+        # the actor's latest-value store. A new deadline or sample must
+        # always be checked, including a short real gap between two cues.
+        sequence=observation.get('actor_sequence')
+        previous=getattr(self,'_checked_caption_observation',None)
+        if sequence is not None and previous is not None and previous[0]==key:
+            current=clock.snapshot()
+            if (not current.exact_seek_pending and current.actor_sequence==previous[1]
+                    and sequence<=previous[1]):
+                return
         self.video._observe_cached_video_clock()
         from ..timeline.caption_frame_time import project_frame_rate
         if clock.media_frame_ms(project_frame_rate(self.project))>=key[2]:
             self._caption_boundary_due()
+        elif sequence is not None:
+            self._checked_caption_observation=(key,clock.snapshot().actor_sequence)
 
+    @Slot()
     def _caption_boundary_due(self):
         key=getattr(self,'_caption_boundary_deadline',None)
         self._caption_boundary_deadline=None
@@ -781,6 +858,9 @@ class StudioPlaybackFlowMixin:
         mpv even starts seeking) is skipped. The seek hold that keeps audio
         and picture on one anchor still applies.
         """
+        cut_preview = getattr(self, '_cut_preview', None)
+        if hasattr(cut_preview, 'request_play') and cut_preview.session is not None:
+            cut_preview.abandon()
         self._predicted_cut_jump = None
         seconds = self.timeline._bounded_time_ms(round(seconds * 1000)) / 1000.0
         if getattr(self, '_review_playback', None) is not None and not getattr(self, '_review_seeking', False):
@@ -796,13 +876,13 @@ class StudioPlaybackFlowMixin:
         preparing = getattr(getattr(self, '_caption_seek_preparation', None), 'pending', None)
         if cut_jump and preparing is None and not self.video._paused:
             self._studio_trace('PLAYBACK_CUT_JUMP', target_ms=round(seconds * 1000))
-            StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate)
+            StudioPlaybackFlowMixin._seek_immediate(self, seconds, accurate=accurate, cut_jump=True)
             return
         from .caption_seek_preparation import coordinate_caption_seek
         if coordinate_caption_seek(self,seconds,accurate):return
         StudioPlaybackFlowMixin._seek_immediate(self,seconds,accurate=accurate)
 
-    def _seek_immediate(self, seconds: float, *, accurate: bool = True) -> None:
+    def _seek_immediate(self, seconds: float, *, accurate: bool = True, cut_jump: bool = False) -> None:
         if getattr(self, "_empty_playback_state", False) or not self.video.controller:
             return
         timeline_ms = round(seconds * 1000)
@@ -821,10 +901,14 @@ class StudioPlaybackFlowMixin:
             from ..timeline.clip_time_mapper import ClipTimeTrace, record_clip_time_trace
 
             self._explicit_project_seek = True
+            self._next_decoder_cut_stop = None
+            previous_audio_preflight = getattr(self,'_cut_audio_preflight',False)
+            self._cut_audio_preflight = previous_audio_preflight or cut_jump
             try:
                 preview = self._activate_multitrack_preview(timeline_ms)
             finally:
                 self._explicit_project_seek = False
+                self._cut_audio_preflight = previous_audio_preflight
             source_seconds = seconds
             if preview is not None:
                 target, _switched = preview
@@ -838,7 +922,8 @@ class StudioPlaybackFlowMixin:
                         source_in_ms=int(target.get("source_in_ms") or 0),
                         playback_rate=float(target.get("playback_rate") or 1.0),
                         computed_source_ms=int(target["source_ms"]),
-                        decoder_requested_ms=int(target["source_ms"]),
+                        decoder_requested_ms=(timeline_ms if getattr(self, '_playback_mode', 'source') == 'cut_preview'
+                                              else int(target["source_ms"])),
                         decoder_reported_ms=None,
                         frame_pts_ms=None,
                         presentation_ms=int(timeline_ms),
@@ -852,10 +937,17 @@ class StudioPlaybackFlowMixin:
                 mapped = timeline_to_source(sequence_of(self.project), timeline_ms)
                 if mapped is not None:
                     source_seconds = mapped.source_ms / 1000.0
+            if getattr(self, '_playback_mode', 'source') == 'cut_preview':
+                source_seconds = seconds
             self._defer_next_video_position_follow = True
             from time import perf_counter
             seek_begun = perf_counter()
             self.video.seek(source_seconds, accurate=accurate, project_ms=timeline_ms)
+            pending_end = getattr(self,'_next_decoder_cut_stop',None)
+            self._next_decoder_cut_stop = None
+            if pending_end and pending_end[0] is self.video.controller:
+                owner,bound = pending_end
+                self._decoder_cut_stop = bound if owner.post_source_out(bound[2] if bound else None) else None
             self.video.set_seek_visual_expectation(visual_expectation)
             if accurate:
                 self._watch_slow_flv_seek(timeline_ms, seek_begun)
@@ -865,6 +957,7 @@ class StudioPlaybackFlowMixin:
                 self._apply_project_playhead(timeline_ms, defer_follow=True)
         except RuntimeError as exc:
             self._defer_next_video_position_follow = False
+            self._next_decoder_cut_stop = None
             self._show_video_error(str(exc))
 
     def _watch_slow_flv_seek(self, timeline_ms, seek_begun):
@@ -1116,6 +1209,14 @@ class StudioPlaybackFlowMixin:
             if self.video.at_eof:
                 self._seek(self.timeline.playhead_ms / 1000.0)
             paused = bool(self.video.playback_position_snapshot().paused)
+            cut = getattr(self, '_cut_preview', None)
+            if paused and cut is not None:
+                point = int(self.timeline.playhead_ms)
+                if hasattr(cut, 'request_play'):
+                    if cut.request_play(point):
+                        return
+                elif cut.bind(point):
+                    self._sync_video_compositor(point)
             self.video.set_paused(not paused)
             self._sync_play_button(not paused)
         except RuntimeError as exc:

@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import threading
+from functools import wraps
 import time
 from ctypes import wintypes
 from ipaddress import ip_address
@@ -416,11 +417,34 @@ def _read_secret_file(path: Path) -> dict:
     return payload if isinstance(payload, dict) else {"schema": 2}
 
 
+_KEY_LOOKUP = threading.local()
+
+
+def _single_key_lookup(lookup):
+    """Read one store snapshot while resolving one provider and its fallbacks."""
+    @wraps(lookup)
+    def resolve(*args, **kwargs):
+        if getattr(_KEY_LOOKUP, 'current', None) is not None:
+            return lookup(*args, **kwargs)
+        _KEY_LOOKUP.current = {}
+        try:
+            return lookup(*args, **kwargs)
+        finally:
+            del _KEY_LOOKUP.current
+    return resolve
+
+
 def read_secret_value(*names: str) -> tuple[str, str]:
     # The per-user encrypted store is authoritative.  Environment variables
     # are an explicit deployment fallback, never an override for a credential
     # the user saved in 2ByteASR.
-    payload = _read_secrets()
+    scope = getattr(_KEY_LOOKUP, 'current', None)
+    if scope is None:
+        payload = _read_secrets()
+    else:
+        if 'payload' not in scope:
+            scope['payload'] = _read_secrets()
+        payload = scope['payload']
     for name in names:
         value = str(payload.get(name, "") or "").strip()
         if value:
@@ -1249,6 +1273,7 @@ def _canonical_provider_host(provider: str) -> str:
         return ""
 
 
+@_single_key_lookup
 def read_scoped_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     """Return only an exact provider/endpoint or same-host credential.
 
@@ -1287,6 +1312,7 @@ def read_scoped_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     return "", "未配置"
 
 
+@_single_key_lookup
 def read_api_key(provider: str, base_url: str = "") -> tuple[str, str]:
     """Return (key, source) preferring a provider/endpoint-specific secret.
 

@@ -50,12 +50,17 @@ def test_native_offset_is_derived_in_glyph_space_then_scaled_and_rotated(rotatio
     assert (style.position_x, style.position_y) == (900, 800)
 
 
-def test_custom_anchor_and_rotation_keep_the_authored_ink_point():
+@pytest.mark.parametrize('mode,display_text', [('original','第一行。\n第二行'), ('add','第一行。\n第二行！')])
+def test_custom_anchor_and_rotation_keep_the_authored_ink_point(mode, display_text):
     p = project('第一行。\n第二行！')
+    from twobyteasr.subtitle_rules.punctuation_style import state_value
+    p.studio_state['punctuation'] = state_value(mode)
     p.cues[0].transform = {'_canvas_transform': True, 'position_x': 780., 'position_y': 680.,
                           'anchor_x': .25, 'anchor_y': .5, 'rotation': 18., 'scale_x': 120., 'scale_y': 90.}
     before = deepcopy(p.to_dict())
-    caption = resolve_caption_style(p.styles, p.speakers, p.cues[0], {}, 1920, 1080)
+    shown = deepcopy(p.cues[0])
+    shown.text = display_text
+    caption = resolve_caption_style(p.styles, p.speakers, shown, {}, 1920, 1080)
     layout = caption.layout; l,t,r,b = layout['inkBoundsPx']
     # The native box's default bottom-center anchor is first moved to the
     # requested ink pivot; its own blank side bearing is then compensated.
@@ -64,6 +69,7 @@ def test_custom_anchor_and_rotation_keep_the_authored_ink_point():
     angle = math.radians(18)
     expected = (780+math.cos(angle)*dx-math.sin(angle)*dy, 680+math.sin(angle)*dx+math.cos(angle)*dy)
     event = next(line for line in compile_ass(p).splitlines() if line.startswith('Dialogue:'))
+    assert event.endswith(escape_ass_text(display_text))
     actual = re.search(r'\\pos\(([-.\d]+),([-.\d]+)\)', event)
     assert tuple(map(float, actual.groups())) == pytest.approx(expected, abs=.011)
     assert r'\frz-18' in event

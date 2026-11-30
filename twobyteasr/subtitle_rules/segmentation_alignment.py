@@ -104,7 +104,7 @@ def segment_content_timeline(segment, firered_tokens=()):
     mapped = mapped_content_timeline(segment)
     if mapped is not None:
         return mapped
-    target = list(content_only(segment.text))
+    target = list(content_exact(segment.text))
     if not target:
         return []
 
@@ -120,7 +120,7 @@ def segment_content_timeline(segment, firered_tokens=()):
                 > segment.end + FIRERED_TEXT_ALIGNMENT_PAD_SECONDS
             ):
                 continue
-            chars = list(content_only(token.get("text", "")))
+            chars = list(content_exact(token.get("text", "")))
             if not chars:
                 continue
             start = firered_token_start(token)
@@ -182,7 +182,7 @@ def segment_content_timeline(segment, firered_tokens=()):
 
     if not raw_timeline:
         for word in segment.words:
-            chars = list(content_only(word.text))
+            chars = list(content_exact(word.text))
             if not chars:
                 continue
             duration = max(0.001, word.end - word.start)

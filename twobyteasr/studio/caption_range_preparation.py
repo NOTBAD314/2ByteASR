@@ -97,7 +97,8 @@ class CaptionRangePreparation(QObject):
         cache.prepare(page._revision_store.render,ids,width,height,merge=True)
         prepared=scene.scene_items(cues)
         if any(p is None for _,p in prepared):return
-        token=scene.scene_token(cues,rect,generation);key=scene.frame_key(token)
+        token=scene.scene_token(cues, rect, generation, items=prepared)
+        key=scene.frame_key(token)
         with scene.lock:
             done=key in scene.frames or key in scene.warm_completed
         if done:

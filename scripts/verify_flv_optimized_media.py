@@ -87,7 +87,7 @@ def main() -> int:
 
     remux_started = time.perf_counter()
     cache.resolve(str(flv))
-    target = Path(cache.wait_optimized(str(flv), timeout=1800))
+    target = Path(cache.wait_optimized(str(flv), timeout=300))
     remux_s = time.perf_counter() - remux_started
     report["remux_s"] = round(remux_s, 2)
     check("A1_remux_produced_optimized_copy",

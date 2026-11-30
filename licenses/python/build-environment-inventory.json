@@ -1227,23 +1227,6 @@
     ]
   },
   {
-    "name": "torch",
-    "version": "2.11.0+cu128",
-    "license": "BSD-3-Clause",
-    "license_files": [
-      "licenses/python/torch-2.11.0+cu128/LICENSE",
-      "licenses/python/torch-2.11.0+cu128/NOTICE"
-    ]
-  },
-  {
-    "name": "torchaudio",
-    "version": "2.11.0+cu128",
-    "license": null,
-    "license_files": [
-      "licenses/python/torchaudio-2.11.0+cu128/licenses/LICENSE"
-    ]
-  },
-  {
     "name": "torch-complex",
     "version": "0.4.4",
     "license": "UNKNOWN",

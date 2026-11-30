@@ -9,14 +9,11 @@ trace. A stall that lasts longer than ``ONGOING_MS`` is also written while it
 is still happening, so a freeze that ends with the process being killed still
 leaves evidence. Steady state writes nothing: no per-frame logging.
 
-The sampler is a Python thread, so it cannot sample while another thread
-holds the GIL inside a long C call. Two additions cover that case: the GUI
-heartbeat itself reports a stall the sampler never saw (``samples: 0``), and
-``faulthandler.dump_traceback_later`` (a C thread that needs no GIL) is
-re-armed from the heartbeat; when the GUI thread misses it for
-``HANG_DUMP_S`` the stacks of every thread go to
-``logs/gui-hang-<pid>.txt``, which becomes a ``GUI_HANG_DUMP`` record once
-the GUI thread runs again (the file stays if the process is killed first).
+The sampler writes a full synchronous traceback once per long stall. This
+keeps traversal of live Python frames on a thread holding the GIL and keeps
+the file owned until the write completes. If no Python thread can run, the
+recovering GUI heartbeat reports the elapsed gap with ``samples: 0``.
+Fatal exception capture is installed separately by the app.
 
 Set ``TWOBYTEASR_STALL_WATCHDOG=0`` to disable it, ``TWOBYTEASR_HANG_DUMP=0``
 to keep only the Python sampler.
@@ -44,7 +41,6 @@ ONGOING_MS = 2000.0
 STACK_DEPTH = 18
 MAX_RECORDS = 400
 HANG_DUMP_S = 2.0
-HANG_REARM_S = 0.5
 HANG_DUMP_CHARS = 24000
 
 
@@ -106,6 +102,7 @@ class GuiStallWatchdog(QObject):
         self._previous_awake = _awake_seconds()
         self._lags: deque[tuple[float, float]] = deque(maxlen=4096)
         self._stall_started = 0.0
+        self._last_sampled_beat = None
         self._stall_samples: Counter[tuple[str, ...]] = Counter()
         self._stall_ongoing_written = False
         self._pending: list[dict] = []
@@ -125,8 +122,8 @@ class GuiStallWatchdog(QObject):
         self._thread = threading.Thread(target=self._watch, name="gui-stall-watchdog", daemon=True)
         self._dump_file = None
         self._dump_path: Path | None = None
-        self._dump_armed_at = 0.0
-        self._dump_paused = False
+        self._dump_lock = threading.Lock()
+        self._stall_dump_written = False
         self._lag_totals = Counter()
 
     def start(self, *, hang_dump_path: Path | None = None) -> None:
@@ -137,7 +134,6 @@ class GuiStallWatchdog(QObject):
                 hang_dump_path.parent.mkdir(parents=True, exist_ok=True)
                 self._dump_file = open(hang_dump_path, "w+b", buffering=0)
                 self._dump_path = hang_dump_path
-                self._arm_hang_dump(self._last_beat)
             except (OSError, ValueError, RuntimeError):
                 self._close_dump(remove=True)
         self._timer.start()
@@ -148,50 +144,49 @@ class GuiStallWatchdog(QObject):
         self._timer.stop()
         self._close_dump(remove=True)
 
-    # ------------------------------------------------- native hang dump
-    def _arm_hang_dump(self, now: float) -> None:
-        if self._dump_file is None:
-            return
-        self._dump_armed_at = now
-        try:
-            faulthandler.dump_traceback_later(HANG_DUMP_S, repeat=False, file=self._dump_file)
-        except (OSError, ValueError, RuntimeError):
-            self._close_dump(remove=True)
+    # ------------------------------------------------- synchronous full hang traceback
+    def _write_hang_dump(self) -> None:
+        with self._dump_lock:
+            handle = self._dump_file
+            if handle is None or self._stop.is_set() or not _recording_allowed():
+                return
+            try:
+                faulthandler.dump_traceback(file=handle, all_threads=True)
+            except (OSError, ValueError, RuntimeError):
+                return
 
     def _collect_hang_dump(self) -> None:
-        handle = self._dump_file
-        if handle is None:
-            return
-        try:
-            fd = handle.fileno()
-            size = os.fstat(fd).st_size
-            if size <= 0:
+        with self._dump_lock:
+            handle = self._dump_file
+            if handle is None:
                 return
-            os.lseek(fd, 0, os.SEEK_SET)
-            text = os.read(fd, min(size, HANG_DUMP_CHARS * 4)).decode("utf-8", "replace")
-            os.ftruncate(fd, 0)
-            os.lseek(fd, 0, os.SEEK_SET)
-        except OSError:
-            return
+            try:
+                fd = handle.fileno()
+                size = os.fstat(fd).st_size
+                if size <= 0:
+                    return
+                os.lseek(fd, 0, os.SEEK_SET)
+                text = os.read(fd, min(size, HANG_DUMP_CHARS * 4)).decode("utf-8", "replace")
+                os.ftruncate(fd, 0)
+                os.lseek(fd, 0, os.SEEK_SET)
+            except OSError:
+                return
         self._emit({"kind": "GUI_HANG_DUMP", "after_s": HANG_DUMP_S,
                     "text": text[:HANG_DUMP_CHARS], "truncated": len(text) > HANG_DUMP_CHARS})
 
     def _close_dump(self, *, remove: bool) -> None:
-        handle, path = self._dump_file, self._dump_path
-        self._dump_file = None
-        if handle is None:
-            return
-        try:
-            faulthandler.cancel_dump_traceback_later()
-        except Exception:
-            pass
-        try:
-            empty = os.fstat(handle.fileno()).st_size == 0
-            handle.close()
-            if remove and empty and path is not None:
-                path.unlink()
-        except OSError:
-            pass
+        with self._dump_lock:
+            handle, path = self._dump_file, self._dump_path
+            self._dump_file = None
+            if handle is None:
+                return
+            try:
+                empty = os.fstat(handle.fileno()).st_size == 0
+                handle.close()
+                if remove and empty and path is not None:
+                    path.unlink()
+            except OSError:
+                pass
 
     def add_context(self, name: str, provider: Callable[[], dict]) -> None:
         """Provider runs on the GUI thread right after a stall ends."""
@@ -230,11 +225,7 @@ class GuiStallWatchdog(QObject):
         self._last_beat = now
         if not _recording_allowed():
             self._stall_started = 0.0
-            if self._dump_file is not None and not self._dump_paused:
-                faulthandler.cancel_dump_traceback_later()
-                self._dump_paused = True
             return
-        self._dump_paused = False
         if reason and lag >= STALL_MS:
             self._stall_started = 0.0
             with self._lock:
@@ -243,24 +234,21 @@ class GuiStallWatchdog(QObject):
                             excluded_from_stall_stats=True))
             if self._dump_file is not None:
                 self._collect_hang_dump()
-                self._arm_hang_dump(now)
             return
         self._lags.append((now, lag))
         for threshold in (100, 250, 500):
             if lag > threshold: self._lag_totals[threshold] += 1
-        if lag >= STALL_MS and self._stall_started != previous:
+        if lag >= STALL_MS:
             # The sampler thread never ran during this gap (GIL held by a C
             # call elsewhere, or the whole process was descheduled).
-            self.stall_count += 1
-            self.longest_stall_ms = max(self.longest_stall_ms, lag + BEAT_MS)
             with self._lock:
-                self._pending.append({"kind": "GUI_STALL", "duration_ms": round(lag + BEAT_MS, 1),
-                                      "samples": 0, "stacks": [], "unsampled": True})
-        if self._dump_file is not None:
-            if lag >= 1000.0:
-                self._collect_hang_dump()
-            if now - self._dump_armed_at >= HANG_REARM_S:
-                self._arm_hang_dump(now)
+                if self._last_sampled_beat != previous:
+                    self.stall_count += 1
+                    self.longest_stall_ms = max(self.longest_stall_ms, lag + BEAT_MS)
+                    self._pending.append({"kind": "GUI_STALL", "duration_ms": round(lag + BEAT_MS, 1),
+                                          "samples": 0, "stacks": [], "unsampled": True})
+        if self._dump_file is not None and lag >= min(1000.0, HANG_DUMP_S * 1000.0):
+            self._collect_hang_dump()
         with self._lock:
             pending, self._pending = self._pending, []
         for record in pending:
@@ -275,12 +263,14 @@ class GuiStallWatchdog(QObject):
 
     def lag_stats(self, window_s: float = 1.0) -> dict:
         """Event-loop lag over the last ``window_s`` seconds (GUI thread)."""
+        from .editor_diagnostics import latency_stats
         cutoff = time.perf_counter() - float(window_s)
         values = [lag for at, lag in self._lags if at >= cutoff]
         return {
             "window_s": float(window_s),
             "beats": len(values),
             "max_lag_ms": round(max(values), 1) if values else None,
+            "percentiles": latency_stats(values),
             "over_50ms": sum(1 for v in values if v >= 50),
             "over_100ms": sum(1 for v in values if v >= 100),
             "over_250ms": sum(1 for v in values if v >= 250),
@@ -305,17 +295,24 @@ class GuiStallWatchdog(QObject):
             if pause_reason(now-last, awake_elapsed, _debugger_attached()):
                 continue
             if age >= STALL_MS:
-                if not self._stall_started or self._stall_started != last:
-                    self._stall_started = last
-                    self._stall_samples = Counter()
-                    self._stall_ongoing_written = False
-                    self._stall_native = None
+                with self._lock:
+                    if self._last_beat != last:
+                        continue
+                    if self._stall_started != last:
+                        self._stall_started = self._last_sampled_beat = last
+                        self._stall_samples = Counter()
+                        self._stall_ongoing_written = False
+                        self._stall_dump_written = False
+                        self._stall_native = None
                 frame = sys._current_frames().get(self._main_ident)
                 if frame is not None:
                     self._stall_samples[_frame_chain(frame)] += 1
                 del frame
                 if age >= 500.0 and self._stall_native is None and self._native_probes:
                     self._stall_native = self._run_native_probes()
+                if age >= HANG_DUMP_S * 1000.0 and not self._stall_dump_written:
+                    self._stall_dump_written = True
+                    self._write_hang_dump()
                 if age >= ONGOING_MS and not self._stall_ongoing_written:
                     self._stall_ongoing_written = True
                     self._emit(self._record("GUI_STALL_ONGOING", age))

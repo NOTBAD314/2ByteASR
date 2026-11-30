@@ -32,8 +32,25 @@ def page_at(position=10500):
     return page, calls
 
 
-def test_continuous_a_gap_b_gap_overrides_stale_manual_selection():
-    page, calls = page_at()
+@pytest.fixture
+def editor_page(tmp_path, monkeypatch):
+    from tests.test_review_replay_and_window_bounds import _page
+    initial, _ = page_at()
+    app, page = _page(tmp_path, monkeypatch, initial.project.cues)
+    page.cue_controller.cancel_selection()
+    yield page
+    page.close_page()
+    page.deleteLater()
+    app.processEvents()
+
+
+def bound_id(page):
+    draft = page._caption_draft
+    return draft.target.cue_id if draft else ''
+
+
+def test_continuous_a_gap_b_gap_overrides_stale_manual_selection(editor_page):
+    page = editor_page
     for position, expected in [(10500,'a'),(12400,'a'),(15100,'b'),(17300,'b')]:
         page.timeline.playhead_ms = position
         if expected == 'b':
@@ -41,30 +58,37 @@ def test_continuous_a_gap_b_gap_overrides_stale_manual_selection():
             page._manual_selection_hold = True
         page.cue_controller.sync_playhead_target(position)
         StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-        assert calls[-1] == ('edit', expected)
+        assert bound_id(page) == expected
         assert page.session.playhead_target_id == expected
+        page._cancel_canvas_inline_edit()
 
 
 @pytest.mark.parametrize('position,expected', [(0,''),(9999,''),(10000,'a'),(12000,'a'),
     (14999,'a'),(15000,'b'),(17000,'b'),(29000,'b')])
-def test_paused_seek_resolves_destination_not_history(position, expected):
-    page, calls = page_at(29000)
+def test_paused_seek_resolves_destination_not_history(editor_page, position, expected):
+    page = editor_page
     page.cue_controller.sync_playhead_target(29000)
     page.timeline.playhead_ms = position
+    # A real seek also publishes its new project-clock selection.
+    page.cue_controller.sync_playhead_target(position, force=True)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
     assert page.session.playhead_target_id == expected
-    assert calls[-1][0] == ('edit' if expected else 'status')
+    assert bound_id(page) == expected
+    assert page.subtitle_edit_input.isEnabled() == bool(bound_id(page))
 
 
-def test_cancel_suppresses_same_target_but_e_or_next_target_restores():
-    page, calls = page_at(); c = page.cue_controller
+def test_cancel_suppresses_same_target_but_e_or_next_target_restores(editor_page):
+    page = editor_page
+    c = page.cue_controller
+    page.timeline.playhead_ms=10500
     c.sync_playhead_target(10500); c.cancel_selection()
     for position in (10501,11000,12400,14999):
         c.sync_playhead_target(position)
         assert page.selected_cue_id == page.session.playhead_target_id == ''
     page.timeline.playhead_ms=12400
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-    assert calls[-1] == ('edit','a')
+    assert page.session.playhead_target_id == 'a' and not bound_id(page)
+    page._cancel_canvas_inline_edit()
     c.cancel_selection(); c.sync_playhead_target(15100)
     assert page.selected_cue_id == 'b'
 
@@ -98,29 +122,36 @@ def test_delete_and_project_close_invalidate_target():
     assert page.session.playhead_target_id==page.session.preferred_subtitle_speaker==''
 
 
-def test_open_editor_keeps_original_identity_even_when_clock_changes():
-    page,calls=page_at(15100)
-    page._canvas_editor=SimpleNamespace(setFocus=lambda *_:calls.append(('focus','a')))
-    page._review_edit_lock={'cue_id':'a'}
+def test_open_editor_keeps_original_identity_even_when_clock_changes(editor_page):
+    page = editor_page
+    page.select_cue('a')
+    page._open_caption_editor('a','original')
+    page.subtitle_edit_input.insertPlainText('修改')
+    page.timeline.playhead_ms=15100
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-    assert calls==[('focus','a')] and page._review_edit_lock['cue_id']=='a'
+    assert bound_id(page)=='a' and '修改' in page.subtitle_edit_input.toPlainText()
 
 
-def test_cut_sequence_resolves_project_time_to_stable_source_id():
+def test_cut_sequence_resolves_project_time_to_stable_source_id(editor_page):
     from twobyteasr.timeline.studio_edit_sequence import delete_timeline_range, ensure_edit_sequence, replace_runtime_sequence, source_cue_id_of
-    page,calls=page_at(500); sequence=ensure_edit_sequence(page.project)
+    page=editor_page
+    page.timeline.playhead_ms=500
+    page.project.render_settings.pop('_cue_domain',None)
+    sequence=ensure_edit_sequence(page.project)
     replace_runtime_sequence(page.project,delete_timeline_range(sequence,0,10000))
     state_for(page.project).reindex_cues(page.project)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-    assert source_cue_id_of(calls[-1][1])=='a'
+    assert source_cue_id_of(bound_id(page))=='a'
 
 
 @pytest.mark.parametrize('timeline_ms,source_ms,expected', [
     (10500, 641657, 'a'), (15100, 646257, 'b'),
 ])
-def test_e_maps_deep_source_clock_into_cut_timeline(timeline_ms, source_ms, expected):
+def test_e_maps_deep_source_clock_into_cut_timeline(editor_page, timeline_ms, source_ms, expected):
     from twobyteasr.timeline.studio_edit_sequence import ensure_edit_sequence, replace_runtime_sequence
-    page, calls = page_at(timeline_ms)
+    page=editor_page
+    page.timeline.playhead_ms=timeline_ms
+    page.project.render_settings.pop('_cue_domain',None)
     for cue in page.project.cues:
         cue.start_ms += 631157
         cue.end_ms += 631157
@@ -136,12 +167,14 @@ def test_e_maps_deep_source_clock_into_cut_timeline(timeline_ms, source_ms, expe
     page.video.playback_position_snapshot = lambda: SimpleNamespace(presentation_media_ms=source_ms)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
     from twobyteasr.timeline.studio_edit_sequence import source_cue_id_of
-    assert source_cue_id_of(calls[-1][1]) == expected
+    assert source_cue_id_of(bound_id(page)) == expected
 
 
-def test_e_maps_rate_and_repeated_source_using_active_segment():
+def test_e_maps_rate_and_repeated_source_using_active_segment(editor_page):
     from twobyteasr.timeline.studio_edit_sequence import ensure_edit_sequence, replace_runtime_sequence, VideoSegment
-    page, calls = page_at(15500)
+    page=editor_page
+    page.timeline.playhead_ms=15500
+    page.project.render_settings.pop('_cue_domain',None)
     sequence = ensure_edit_sequence(page.project)
     sequence.segments = [VideoSegment('first', sequence.source_path, 10000, 12000, 0, 1000),
                          VideoSegment('repeat', sequence.source_path, 10000, 12000, 15000, 16000)]
@@ -151,15 +184,23 @@ def test_e_maps_rate_and_repeated_source_using_active_segment():
     page._mapped_sequence_segment = lambda: sequence.segments[1]
     page.video.playback_position_snapshot = lambda: SimpleNamespace(presentation_media_ms=11000)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-    assert 'repeat' in calls[-1][1]
+    assert 'repeat' in page.session.playhead_target_id
+    assert page._caption_draft.target.resolve(page.project).text == '字幕A'
 
 
-def test_e_outside_mapped_segment_does_not_edit_unrelated_tail():
-    page, calls = page_at(15100)
+def test_e_outside_mapped_segment_does_not_edit_unrelated_tail(editor_page):
+    page = editor_page
+    page.timeline.playhead_ms=19000
     from twobyteasr.timeline.studio_edit_sequence import ensure_edit_sequence
     sequence = ensure_edit_sequence(page.project)
     page._playback_mode = 'mapped'
     page._mapped_sequence_segment = lambda: sequence.segments[0]
-    page.video.playback_position_snapshot = lambda: SimpleNamespace(presentation_media_ms=1000000)
+    from dataclasses import replace
+    previous = page.video.playback_position_snapshot()
+    page.video.playback_position_snapshot = lambda: replace(previous, presentation_media_ms=1000000)
     StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
-    assert calls[-1][0] == 'status'
+    assert not bound_id(page) and not page.subtitle_edit_input.isEnabled()
+    page._cancel_canvas_inline_edit()
+    page.timeline.playhead_ms=15100
+    StudioCanvasEditMixin._edit_subtitle_at_playhead(page)
+    assert bound_id(page) == 'b'

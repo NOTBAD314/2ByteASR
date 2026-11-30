@@ -1178,6 +1178,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # _release_run_state 统一释放。不能用 worker.isRunning() 代替——
         # worker 创建前（CUDA 探测等准备阶段）isRunning 为 False。
         self._run_in_progress = False
+        self._background_running = False
         # 四十二轮：_start_run 早退原因（Studio 后台识别把它显示到字幕列表芯片）。
         self._run_block_reason = ""
         self._glossary_binding = None
@@ -1300,7 +1301,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._refresh_media_summary()
             self._apply_saved_ai_configuration(source='startup')
         self._create_resize_handles()
-        self._apply_ui_language()
+        # Native Qt translations have already been installed at desktop
+        # entry. The first widget tree needs one pass; application-wide
+        # language-change dispatch belongs to an actual language switch.
+        self._apply_ui_language(refresh_all=False)
         self._encoder_capability_cancel = threading.Event()
         self._encoder_capability_worker = None
         self._startup_background_ready_thread = None
@@ -1434,6 +1438,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             page.resume_requested.connect(self._resume_recognition_task)
             page.partial_requested.connect(lambda record:self._resume_recognition_task(record,preview_only=True))
             page.online_requested.connect(lambda: self._open_online_history(page))
+            page.active_recognition_entry.requested.connect(self._open_active_recognition)
+            self._sync_active_recognition_entries()
         elif name == "studio":
             # Imported on first use (or by the idle warm-up after startup):
             # the Studio module tree is ~0.5 s of the home page's start.
@@ -1470,6 +1476,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if previous is not None:
             previous.deleteLater()
         self._refresh_media_summary()
+        self._sync_active_recognition_entries()
         self._apply_saved_ai_configuration(source='home_created')
         self._apply_ui_language()
         self._restore_last_project_profile()
@@ -1554,7 +1561,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if refresh_all:
             self._applying_ui_language = True
             try:
-                refresh_application(code)
+                refresh_application(code, applied_root=self)
             finally:
                 self._applying_ui_language = False
         if hasattr(self, "language_combo"):
@@ -1926,6 +1933,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         # One slot (see the header): the pair on Home, 返回字幕识别 on the sidebar pages.
         self.header_nav_slot.setVisible(current is self.settings_scroll or workspace)
         self.header_nav_stack.setCurrentWidget(self.return_recognition_button if workspace else self.header_nav_pair)
+        if not in_studio and self.__dict__.pop('_header_density_pending', False):
+            self.layout().activate()
+            self._refresh_header_density()
+            # The stacked slot caches the widths of both navigation pages.
+            self.header_nav_slot.updateGeometry()
         # 四十三轮：主页进度页的"返回 Studio"只在 Studio 后台识别进行中显示。
         progress_page = self.pages.widget(1) if self.pages.count() > 1 else None
         if getattr(self, "back_to_studio_button", None) is not None:
@@ -2343,7 +2355,25 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         Avoids tiny or off-screen windows on start.
         """
         try:
-            screen = self.screen()
+            settings = QSettings("2ByteASR", "2ByteASR")
+            saved = settings.value("mainWindow/geometry")
+            saved_rect = QRect()
+            if isinstance(saved, (list, tuple)) and len(saved) >= 4:
+                try:
+                    saved_rect = QRect(*(int(value) for value in saved[:4]))
+                except (TypeError, ValueError):
+                    pass
+            screen = QApplication.screenAt(saved_rect.center()) if saved_rect.isValid() else None
+            if screen is None and saved_rect.isValid():
+                # A DPI/layout change can move the centre into a gap while
+                # part of the saved window still belongs to a real screen.
+                overlaps = [(item.geometry().intersected(saved_rect), item) for item in QApplication.screens()]
+                overlap, candidate = max(overlaps, key=lambda pair: pair[0].width()*pair[0].height(),
+                                         default=(QRect(), None))
+                if not overlap.isEmpty():
+                    screen = candidate
+            restore = screen is not None
+            screen = screen or self.screen()
             avail = screen.availableGeometry() if screen else QApplication.primaryScreen().availableGeometry()
             # Reasonable defaults for supported resolutions
             min_w, min_h = min(640, avail.width()-16), min(360, avail.height()-16)
@@ -2351,31 +2381,14 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             def_w, def_h = 1320, 880
             w = max(min_w, min(def_w, avail.width() - 16))
             h = max(min_h, min(def_h, avail.height() - 16))
-            # Try to restore previous if sane
-            settings = QSettings("2ByteASR", "2ByteASR")
-            geo_b = settings.value("mainWindow/geometry")
             restored = False
-            if geo_b:
-                try:
-                    g = QRect()
-                    ok = g != g  # force, we'll overwrite below
-                    # QSettings may store QByteArray or list; try common paths
-                    if isinstance(geo_b, (bytes, bytearray)):
-                        ba = QByteArray(geo_b)
-                        g = QRect()
-                        # best-effort parse not reliable; fall through to default if weird
-                    elif isinstance(geo_b, (list, tuple)) and len(geo_b) >= 4:
-                        g = QRect(int(geo_b[0]), int(geo_b[1]), int(geo_b[2]), int(geo_b[3]))
-                    # Validate
-                    if g.width() >= min_w and g.height() >= min_h and g.width() <= avail.width() and g.height() <= avail.height():
-                        # keep within current screen roughly
-                        gx = max(avail.left() + 10, min(g.left(), avail.right() - g.width() - 10))
-                        gy = max(avail.top() + 10, min(g.top(), avail.bottom() - g.height() - 10))
-                        g.moveLeft(gx); g.moveTop(gy)
-                        self.setGeometry(g)
-                        restored = True
-                except Exception:
-                    restored = False
+            g = saved_rect
+            if (restore and min_w <= g.width() <= avail.width()
+                    and min_h <= g.height() <= avail.height()):
+                g.moveLeft(max(avail.left(), min(g.left(), avail.right() - g.width() + 1)))
+                g.moveTop(max(avail.top(), min(g.top(), avail.bottom() - g.height() + 1)))
+                self.setGeometry(g)
+                restored = True
             if not restored:
                 # Center a good default
                 g = QRect(0, 0, w, h)
@@ -2391,12 +2404,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 g = QRect(0, 0, w, h)
                 g.moveCenter(avail.center())
                 self.setGeometry(g)
-            from .window_constraints import install_window_bounds
+            from .window_constraints import install_window_bounds, remember_normal_geometry
             install_window_bounds(self, native_events=True)
             if maximize:
-                from .launch_picture import adopt as _adopt_launch_picture
-                _adopt_launch_picture(self)        # the kept picture stays above the unpainted window
-                self.showMaximized()
+                remember_normal_geometry(self)
+                self.setWindowState(self.windowState() | Qt.WindowState.WindowMaximized)
             # Persist on close
             try:
                 self._persist_geometry = True
@@ -2588,7 +2600,16 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._page_changed(self.pages.currentIndex())
         self.layout().activate()
         self.pages.layout().activate()
-        self.repaint()
+        studio = self.built_page('studio')
+        if self.pages.currentWidget() is studio and studio is not None and studio.project is not None:
+            self._commit_studio_first_frame(studio)
+        if self.pages.isVisible() and self.pages.testAttribute(Qt.WidgetAttribute.WA_NativeWindow):
+            page_rect = QRect(self.pages.mapTo(self, QPoint()), self.pages.size())
+            shell = QRegion(self.rect()).subtracted(QRegion(page_rect))
+            if not shell.isEmpty():
+                self.repaint(shell)
+        else:
+            self.repaint()
         # Native pages are the final backing-store writer for their rectangle.
         self.pages.repaint()
 
@@ -2613,6 +2634,27 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         if studio is None:
             raise RuntimeError('cannot reveal an unconstructed Studio')
         self._switch_page(studio)
+        if studio.project is not None:
+            self._commit_studio_first_frame(studio)
+
+    @staticmethod
+    def _commit_studio_first_frame(studio):
+        from ..diagnostics.editor_diagnostics import record
+        # The Studio is sized by the stack. Flush the nested layouts while
+        # the native cover still owns the screen, or before the next paint.
+        from PySide6.QtCore import QCoreApplication
+        for widget in (studio, studio.workspace_host, studio.workspace_splitter,
+                       studio.upper_splitter, studio.center_splitter, studio.source_tabs):
+            layout = widget.layout()
+            if layout is not None:
+                layout.activate()
+            QCoreApplication.sendPostedEvents(widget, QEvent.Type.LayoutRequest)
+            if isinstance(widget, QSplitter):
+                widget.refresh()
+        record('studio.layout.first_frame', reason='loading_handoff',
+               upper=studio.upper_splitter.sizes(), workspace=studio.workspace_splitter.sizes(),
+               center=studio.center_splitter.sizes(), source_width=studio.source_tabs.width(),
+               screen=studio.screen().name(), dpr=studio.devicePixelRatioF())
 
     def _prepare_hidden_studio_geometry(self, page, *, force_settle=False):
         """Resolve the loading owner's final rectangle before restoring splits.
@@ -3811,6 +3853,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     def _after_startup_interactive(self):
         """Startup has painted: confirm a just-applied update, then idle work."""
+        from ..diagnostics.bunny_performance import observe
+        observe(QApplication.instance())
+        self.ask_bunny_button.queue_prewarm()
         try:
             confirm_started(current_version())
         except Exception as exc:  # noqa: BLE001 - never block startup
@@ -3824,13 +3869,36 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         from ..design.transitions import install_stage_cover
         QTimer.singleShot(0, self, lambda: install_stage_cover(self))
         QTimer.singleShot(2500, self, self._warm_studio_module)
-        QTimer.singleShot(1800, self, self._install_bunny_resident)
+        QTimer.singleShot(0, self, self._prepare_bunny_modules)
         # 2026-11-19: the workshop, the term library and the history are built while Home is idle,
         # before Studio's modules, so a visit shows a finished page (idle_prepare.page_steps).
         QTimer.singleShot(700, self, self._prepare_pages_when_idle)
         QTimer.singleShot(3000, self, self._keep_launch_picture)
         # Hardware, models and cloud setup are checked off the GUI thread.
         QTimer.singleShot(0, self, self._refresh_next_step)
+
+    def _prepare_bunny_modules(self):
+        from .studio_module_preload import StudioModulePreloader
+        modules = (
+            'app.bunny_events', 'app.bunny_tips', 'app.bunny_bond', 'app.bunny_resident',
+            'app.bunny_persona', 'app.bunny_lore', 'app.run_diagnosis_dialog', 'app.bunny_sfx',
+            'design.bunny_physics', 'design.bunny_life', 'design.bunny_moves',
+            'app.bunny_puck', 'app.bunny_touch', 'app.bunny_errands', 'app.bunny_chat',
+        )
+        loader = self._bunny_module_preloader = StudioModulePreloader(
+            self, modules=('twobyteasr.' + name for name in modules),
+            allowed=lambda: (self.isVisible() and not self.isMinimized()
+                             and QApplication.mouseButtons() == Qt.MouseButton.NoButton),
+        )
+        loader.ready.connect(self._install_bunny_resident)
+        loader.failed.connect(self._bunny_preload_failed)
+        loader.start()
+
+    def _bunny_preload_failed(self, reason):
+        from ..diagnostics.editor_diagnostics import record
+        record('bunny.preload.failed', result='failed', reason=reason)
+        self._bunny_module_preloader = None
+        QTimer.singleShot(0, self, self._install_bunny_resident)
 
     # ---- 现在先做什么 (2026-10-13) --------------------------------------------
     def _refresh_next_step(self, probe: bool = True):
@@ -3923,6 +3991,11 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     def _install_bunny_resident(self):
         """兔白 in a corner of the window by default (2026-11-18); 「兔白权限」 or a right-click sends her away."""
+        from ..diagnostics.editor_diagnostics import measure
+        with measure('bunny.resident.install'):
+            self._install_bunny_resident_now()
+
+    def _install_bunny_resident_now(self):
         try:
             from . import bunny_events, bunny_resident
             if bunny_resident.auto_start_allowed() and bunny_events.load()['resident']:
@@ -3937,7 +4010,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                 if (bunny_events.resident_wanted() and self.isVisible() and not self.isMinimized()
                         and not bunny_resident.tour_open(self)):
                     from .bunny_chat import show_bunny
-                    show_bunny(self)
+                    show_bunny(self, defer_panel=True, on_ready=lambda: bunny_resident.install(self))
+                    return
                 bunny_resident.install(self)
         except Exception as exc:  # noqa: BLE001 - never in the way of the app starting
             print(f'[bunny] resident not started: {type(exc).__name__}')
@@ -4546,6 +4620,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         page_heading.addWidget(page_subtitle)
         page_heading.addStretch(1)
         layout.addLayout(page_heading)
+        from .progress_widgets import ActiveRecognitionEntry
+        self.active_recognition_entry = ActiveRecognitionEntry(page)
+        self.active_recognition_entry.requested.connect(self._open_active_recognition)
+        layout.addWidget(self.active_recognition_entry)
         # 2026-10-13: "现在先做什么" — one short card from the real state
         # (welcome for a fresh install, or what is missing). Hidden otherwise.
         from .onboarding import build_card
@@ -4625,8 +4703,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.link_download_button.setObjectName("softAction")
         bind_text(self.link_download_button, "链接下载")
         install_themed_icon(self.link_download_button, "fa5s.link")
-        from .link_download_controller import show_link_download
-        self.link_download_button.clicked.connect(lambda: show_link_download(self))
+        def open_link_download():
+            from .link_download_controller import show_link_download
+            show_link_download(self)
+        self.link_download_button.clicked.connect(open_link_download)
         media_row.addWidget(self.link_download_button)
         self.clear_single_media_button = QToolButton()
         self.clear_single_media_button.setAutoRaise(True)
@@ -7588,6 +7668,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
     def _completion_notification_with_cause(self, result, outcomes):
         """The end-of-run note, plus the likely cause of the first failed task (2026-10-23)."""
         title, message, icon, details = _completion_notification_spec(result, outcomes)
+        if getattr(self, '_remote_cancel_unconfirmed', False):
+            note = tr('已停止本机等待，云端任务可能继续运行并计费')
+            details = f'{details}\n{note}' if details else str(note)
         for item, _project in getattr(self, '_completion_tasks', ()):
             if item.status != 'failed':
                 continue
@@ -8406,7 +8489,12 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
-        self._refresh_header_density()
+        if hasattr(self, 'app_header') and self.app_header.isHidden():
+            # Studio's own toolbar is visible during this resize. Measure the
+            # application header once when its layout becomes visible again.
+            self._header_density_pending = True
+        else:
+            self._refresh_header_density()
         if ui_zoom.zoom_percent() != ui_zoom.DEFAULT_PERCENT:
             # Responsive code re-sets constant sizes on resize; one zoom pass
             # after the resize settles scales them again (values the zoom set
@@ -9526,17 +9614,28 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             event.ignore()
             return
         if self.worker and self.worker.isRunning():
-            code = getattr(self, "_ui_language", "zh")
-            QMessageBox.information(
-                self,
-                translate('任务运行中', code),
-                translate('当前任务正在处理，请结束后再拖入新素材。', code),
-            )
             event.ignore()
+            QTimer.singleShot(0, self, self._show_busy_drop_notice)
             return
-        # 追加而非替换：提示文案是“可继续拖入另一批素材”，第二批应与第一批合并
-        self.import_media(paths)
         event.acceptProposedAction()
+        # Return the native drop result before media import can open another
+        # window or enter a modal event loop from the Windows OLE callback.
+        QTimer.singleShot(0, self, lambda: self._import_dropped_media(paths))
+
+    def _show_busy_drop_notice(self):
+        code = getattr(self, "_ui_language", "zh")
+        QMessageBox.information(
+            self,
+            translate('任务运行中', code),
+            translate('当前任务正在处理，请结束后再拖入新素材。', code),
+        )
+
+    def _import_dropped_media(self, paths):
+        if self.worker and self.worker.isRunning():
+            self._show_busy_drop_notice()
+            return
+        # 第二批素材继续追加到第一批。
+        self.import_media(paths)
 
     def _restore_glossary_switch(self):
         settings = self.legacy.RUNTIME_SETTINGS.get("glossary", {})
@@ -11877,6 +11976,52 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._run_in_progress = False
         self.start_button.setEnabled(bool(self.media_paths))
         self.cancel_run_button.setEnabled(False)
+        self._background_running = False
+        self._sync_active_recognition_entries()
+
+    def _active_recognition_job(self):
+        job_id = getattr(self, '_active_job_id', '')
+        if (getattr(self, '_run_in_progress', False) and getattr(self, '_background_running', False) and job_id
+                and getattr(self, '_background_job', None) == job_id
+                and self.worker is not None):
+            return job_id
+        return ''
+
+    def _sync_active_recognition_entries(self):
+        job_id = self._active_recognition_job()
+        details = ()
+        if job_id:
+            paths = self.worker.media_paths
+            media = self._background_current or (Path(paths[0]).name if paths else '')
+            stage = self.progress_stage.text()
+            details = (media, stage, self.progress_percent.text())
+        history = self.__dict__.get('_history_page_instance')
+        for entry in (getattr(self, 'active_recognition_entry', None),
+                      getattr(history, 'active_recognition_entry', None)):
+            if entry is not None:
+                entry.update_task(job_id, *details)
+
+    def _open_active_recognition(self, job_id):
+        if not job_id or job_id != self._active_recognition_job():
+            return False
+        self._switch_page(1)
+        return True
+
+    def _confirm_active_recognition_cancel(self, job_id):
+        worker = self.worker
+        if not self._open_active_recognition(job_id):
+            return ''
+        if self.token.is_cancelled:
+            return '正在取消识别任务。'
+        answer = QMessageBox.question(self, tr('取消识别任务'), tr('要停止当前识别任务吗？'),
+                                      QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+                                      QMessageBox.StandardButton.No)
+        if answer != QMessageBox.StandardButton.Yes:
+            return '继续识别。'
+        if self.worker is not worker or job_id != self._active_recognition_job():
+            return '该识别任务已经结束。'
+        self._cancel_run()
+        return '已发出取消请求，正在等待识别任务结束。'
 
     def _prepare_glossary_for_task(self):
         """Commit an open library editor before a new task freezes its snapshot."""
@@ -12241,7 +12386,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         job_id = options.job_id
         worker=self.worker
         worker.event_received.connect(lambda event: self._dispatch_recognition_attempt(worker,job_id, self._handle_event, event))
-        worker.console_received.connect(lambda line: self._dispatch_recognition_attempt(worker,job_id, self._append_console_line, line))
+        worker.console_received.connect(lambda line, level: self._dispatch_recognition_attempt(
+            worker, job_id, self._append_console_line, line, level))
         worker.result_ready.connect(lambda result: self._dispatch_recognition_attempt(worker,job_id, self._handle_result, result))
         worker.unexpected_error.connect(lambda error: self._dispatch_recognition_attempt(worker,job_id, self._handle_unexpected_error, error))
         worker.finished.connect(lambda: self._dispatch_recognition_attempt(worker,job_id, self._release_run_state))
@@ -12273,6 +12419,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._switch_page(1)
         self._begin_background_queue(job_id)
         self.worker.start()
+        self._sync_active_recognition_entries()
         self._retry_cached_failed = False
 
     def _stage_group(self, stage_index: int) -> int:
@@ -12402,6 +12549,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._preview_batches = (0, 0)
         self._cancel_requested_at = 0.0
         self._cancel_feed_card = None
+        self._remote_cancel_unconfirmed = False
         self._worker_running = {}
         self._cloud_batches = {}
         # 2026-10-15: provider-reported usage (per step and for the whole
@@ -12600,6 +12748,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self.progress_bar.setRange(0, 1000)
         self.progress_bar.setValue(value)
         self.progress_percent.setText(percent_text(fraction))
+        self._sync_active_recognition_entries()
         done = len(ended)
         steps = getattr(self, 'progress_steps', None)
         if steps is not None:
@@ -12810,7 +12959,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             metrics.append((tr('模型子进程'), tr('仍在运行') if any(workers.values()) else tr('已停止')))
         self.stage_metrics.set_metrics(metrics)
         self._render_usage_line()
-        bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
+        if getattr(self, '_remote_cancel_unconfirmed', False):
+            bind_text(self.progress_resource, '已停止本机等待，云端任务可能继续运行并计费')
+        else:
+            bind_text(self.progress_resource, '将在当前可安全停止的阶段边界退出')
         self.progress_resource.show()
         self.active_tasks_label.hide()
         self._set_stage_note(tr('取消会在当前步骤可以安全停止时生效。'), tr('之后的步骤不再执行；正在运行的模型子进程会被停止。'))
@@ -12831,7 +12983,10 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         metrics.append((tr('完成步骤'), f'{len(ended)} / {total}'))
         self.stage_metrics.set_metrics(metrics)
         self._render_usage_line(total_label='API 用量：{usage}')
-        bind_text(self.progress_resource, '字幕文件与工程交付状态见结果页')
+        if terminal == 'cancelled' and getattr(self, '_remote_cancel_unconfirmed', False):
+            bind_text(self.progress_resource, '已停止本机等待，云端任务可能继续运行并计费')
+        else:
+            bind_text(self.progress_resource, '字幕文件与工程交付状态见结果页')
         self.progress_resource.show()
         bind_text(self.active_tasks_label, '识别子任务已退出')
         self.active_tasks_label.hide()
@@ -13023,20 +13178,28 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         active_job = getattr(self, '_active_job_id', '')
         if active_job and str(getattr(event, 'job_id', '') or '') != active_job:
             return
-        self._receive_background_event(event)
         event_job = str(getattr(event, 'job_id', '') or '')
-        if event_job and (event_job in getattr(self, '_committed_job_ids', set())
-                or event_job in getattr(self, '_cancelled_job_ids', set())):
+        if event_job and event_job in getattr(self, '_committed_job_ids', set()):
             return
+        self._receive_background_event(event)
         context = getattr(self, '_studio_recognition_context', None)
         guard = context.get('handoff_guard') if context else None
-        if callable(guard) and not guard():
-            return
-        if getattr(self, '_studio_recognition_context', None):
-            self.studio_page._record_recognition_task_event(event.kind,
+        studio_page = self.built_page('studio') if context and (not callable(guard) or guard()) else None
+        if studio_page is not None:
+            studio_page._record_recognition_task_event(event.kind,
                 {**event.payload, 'label': str(event.label or '')})
+        if event.kind == 'queue_preparation':
+            self._append_feed('识别准备', event.label, BLUE)
+            if isinstance(self.progress_bar, StageProgressBar):
+                self.progress_bar.note_activity()
         degraded = self.__dict__.setdefault('_phase_degraded', {})
         payload=event.payload or {}
+        cancel_state = payload.get('state') if event.kind == 'asr_progress' else None
+        if cancel_state in {'local_cancel_remote_continues', 'local_cancel_remote_unconfirmed'}:
+            self._remote_cancel_unconfirmed = True
+            self._append_feed('取消', '已停止本机等待，云端任务可能继续运行并计费', AMBER)
+        elif cancel_state == 'remote_cancel_confirmed':
+            self._append_feed('取消', '供应商已确认取消排队中的云端任务', GREEN)
         shard=str(payload.get('shard_id') or '')
         version=str(payload.get('input_version') or '')
         versions=self.__dict__.setdefault('_parallel_versions',{})
@@ -13398,10 +13561,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
         self._refresh_progress_cards()
 
     def _cancel_run(self):
-        if not self.token:
+        if not self.token or self.token.is_cancelled or not self._active_recognition_job():
             return
-        job_id = getattr(self, '_active_job_id', '')
-        self._cancelled_job_ids = getattr(self, '_cancelled_job_ids', set()) | {job_id}
+        self._cancelled_job_ids.add(self._active_job_id)
         self.token.cancel()
         self.cancel_run_button.setEnabled(False)
         # 2026-10-08 (M12): the request stays visible until the run really
@@ -13415,6 +13577,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
                                                    meta=tr('已等待 {seconds} 秒', seconds=0))
         if hasattr(self, 'phase_cards'):
             self._refresh_progress_cards()
+        self._sync_active_recognition_entries()
         # 四十三轮：Studio 后台识别的取消此前只写主页进度页控件——留在
         # Studio 的用户完全看不到反馈（"点了取消没反应"）。同步落到
         # 字幕列表芯片与"暂无字幕"状态卡，并禁用取消按钮防重复点击。
@@ -13432,7 +13595,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
 
     def _show_studio_recognition_detail(self):
         """Studio 后台识别 → 主页识别进度页看详细阶段/日志（可返回）。"""
-        self._switch_page(1)
+        self._open_active_recognition(self._active_recognition_job())
 
     def _show_task_notification(self, title, message, icon, details=""):
         """Raise a modal completion alert even when the workbench is minimized."""
@@ -13519,7 +13682,7 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             return
         if (job_id in getattr(self, '_cancelled_job_ids', set()) and result.successes
                 and not getattr(self, '_background_ready', {})):
-            self._committed_job_ids = committed | {job_id}
+            self._recognition_terminal = 'cancelled'
             self._handle_unexpected_error('任务已取消，迟到的识别结果未自动载入；可从识别记录检查已保存输出。')
             return
         if job_id:
@@ -13721,7 +13884,8 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._refresh_progress_cards()
         from .completion_widgets import result_badge
         self.result_icon.setPixmap(result_badge("fa5s.exclamation-circle", _active_theme_definition().danger, "#ffffff", 44))
-        title='识别意外中断' if interrupted else '识别未完成'
+        cancelled = getattr(self, '_recognition_terminal', '') == 'cancelled'
+        title = '字幕任务已取消' if cancelled else '识别意外中断' if interrupted else '识别未完成'
         bind_text(self.result_title, title)
         self.result_title.setProperty("i18nText",title)
         if interrupted:message+=' 可从识别记录继续处理。'
@@ -13759,6 +13923,9 @@ class MainWindow(BackgroundRecognitionMixin, QWidget):
             self._switch_page(2)
         apply_ui_language(self, getattr(self, "_ui_language", "zh"))
         if background:
+            return
+        if cancelled:
+            self._show_task_notification(title, message, QMessageBox.Icon.Information)
             return
         self._show_task_notification(
             "字幕任务异常中止",
@@ -14000,6 +14167,10 @@ def run_desktop_app(
     _configure_windows_app_identity()
     app = QApplication.instance() or QApplication(sys.argv)
     _startup_mark("QAPPLICATION_CREATED")
+    from ..i18n import invalidate_language_cache
+    from ..i18n_widgets import prepare_desktop_language
+    invalidate_language_cache()
+    prepare_desktop_language(app, current_language())
     from .application_settings import read_studio_preferences
     from ..design.ui_motion import system_reduced_motion
 
@@ -14018,7 +14189,7 @@ def run_desktop_app(
         )
     app.setApplicationName("2ByteASR")
     from ..diagnostics.editor_diagnostics import install_gui
-    install_gui(app)
+    editor_diagnostics = install_gui(app)
     from ..playback.playback_gc_budget import install_gui_thread_collector
     install_gui_thread_collector(app)
     app.setApplicationDisplayName("2ByteASR")
@@ -14028,6 +14199,9 @@ def run_desktop_app(
     from ..design.icon_fonts import install as _install_icon_fonts
     _install_icon_fonts()
     apply_application_theme(app)
+    # Qt invalidates its font lookups when a face is registered. Resolve
+    # the two UI faces only after all bundled files are available.
+    _register_bundled_fonts()
     from ..design.loading_font import loading_font
     loading_font()
     # Resolve the two authored UI faces once before the window accepts input.
@@ -14046,7 +14220,6 @@ def run_desktop_app(
     assets = mascot_assets()
     for height in (150, 170):
         assets.request(height, app.primaryScreen().devicePixelRatio())
-    _register_bundled_fonts()
     from twobyteasr.design.typography import install_application_fonts
     install_application_fonts(app)
     instance_guard = instance_guard or _acquire_instance_lock()
@@ -14106,40 +14279,24 @@ def run_desktop_app(
     _prepare_window_theme(window)
     _startup_mark("MAIN_WINDOW_THEME_READY")
 
-    class _FirstPaintProbe(QObject):
-        def eventFilter(self, watched, event):
-            if watched is window and event.type() == QEvent.Type.Paint:
-                _startup_mark("FIRST_PAINT")
-                # After this event the real window has its first frame on screen: the kept picture goes.
-                from .launch_picture import dismiss as _dismiss_launch_picture
-                QTimer.singleShot(0, _dismiss_launch_picture)
-                # Qt has made its own graphics-card check with the first window; the warm-up's
-                # Direct3D object is no longer needed (system.gpu_probe_warmup).
-                from ..system.gpu_probe_warmup import elapsed_ms as _gpu_probe_ms, release as _release_gpu_probe
-                QTimer.singleShot(3000, _release_gpu_probe)
-                if _gpu_probe_ms() is not None:
-                    _startup_mark("GPU_PROBE_WARMED", duration_ms=_gpu_probe_ms())
-                from ..design.font_warmup import elapsed_ms as _font_warm_ms
-                if _font_warm_ms() is not None:
-                    _startup_mark("FONT_DATABASE_WARMED", duration_ms=_font_warm_ms())
-                QTimer.singleShot(0, lambda: _startup_mark("INTERACTIVE"))
-                QTimer.singleShot(0, window._after_startup_interactive)
-                if os.environ.get("TWOBYTEASR_STARTUP_EXIT_AFTER_INTERACTIVE") == "1":
-                    QTimer.singleShot(2500, app.quit)
-                window.removeEventFilter(self)
-            return False
+    def after_first_frame():
+        from ..system.gpu_probe_warmup import elapsed_ms as gpu_probe_ms, release as release_gpu_probe
+        from ..design.font_warmup import elapsed_ms as font_warm_ms
+        QTimer.singleShot(3000, window, release_gpu_probe)
+        if gpu_probe_ms() is not None:
+            _startup_mark("GPU_PROBE_WARMED", duration_ms=gpu_probe_ms())
+        if font_warm_ms() is not None:
+            _startup_mark("FONT_DATABASE_WARMED", duration_ms=font_warm_ms())
+        if editor_diagnostics is not None:
+            editor_diagnostics.gui_did_present(window)
+        window._after_startup_interactive()
+        if os.environ.get("TWOBYTEASR_STARTUP_EXIT_AFTER_INTERACTIVE") == "1":
+            QTimer.singleShot(2500, window, app.quit)
 
-    paint_probe = _FirstPaintProbe(window)
-    window._startup_paint_probe = paint_probe
-    window.installEventFilter(paint_probe)
-    from .launch_picture import adopt as _adopt_launch_picture, dismiss as _dismiss_launch_picture
-    _adopt_launch_picture(window)
-    window._apply_initial_geometry_once()      # place and size (or maximized) before the first layout
-    window.show()
-    # Normally the first paint takes the kept picture away. Should no paint come (a window that
-    # Windows considers fully covered gets none without desktop composition), it goes anyway.
-    QTimer.singleShot(400, _dismiss_launch_picture)
-    _startup_mark("FIRST_SHOW")
+    from .startup_window import StartupWindow
+    startup_window = StartupWindow(window, after_first_frame)
+    app.aboutToQuit.connect(startup_window.shutdown)
+    startup_window.present()
     # 2026-10-14: a fresh install is offered the quick chooser once, after the
     # window shows; upgraded users and double-clicked projects never are.
     if startup_page == "recognition":

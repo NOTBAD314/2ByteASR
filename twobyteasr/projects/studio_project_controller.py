@@ -933,19 +933,8 @@ class StudioProjectController:
                 if kind in ("video", "audio", "subtitle") and value
             })
         layout_state = studio_state.get("layout", {})
-        restored_workspace_sizes = False
         yield from _gui_slice.checkpoint()
         if isinstance(layout_state, dict):
-            upper_sizes = layout_state.get("upper_sizes")
-            workspace_sizes = layout_state.get("workspace_sizes")
-            center_sizes = layout_state.get("center_sizes")
-            if isinstance(upper_sizes, list) and len(upper_sizes) == 3:
-                page.upper_splitter.setSizes([max(0, int(value)) for value in upper_sizes])
-            if isinstance(workspace_sizes, list) and len(workspace_sizes) == 2:
-                page.workspace_splitter.setSizes([max(0, int(value)) for value in workspace_sizes])
-                restored_workspace_sizes = True
-            if isinstance(center_sizes, list) and len(center_sizes) == 2:
-                page.center_splitter.setSizes([max(0, int(value)) for value in center_sizes])
             from ..studio.studio_context_tabs import restored_context_tab
             page._last_context_tab = restored_context_tab(layout_state)
             page.context_drawer.setCurrentIndex(page._last_context_tab)
@@ -954,7 +943,6 @@ class StudioProjectController:
             # context_collapsed / cue_list_visible / context_visible keys are
             # still written (older readers) but no longer hide a panel on open;
             # 字幕列表 / 工具面板 hide them for the session.
-            page._show_context_panel()
             page._set_major_panel_visible("cue_list", True)
             page._set_major_panel_visible("context", True)
             # Compatibility: deprecated editor_visible state is deliberately ignored.
@@ -971,14 +959,22 @@ class StudioProjectController:
         page._show_teach_hint("studio")
         yield from settle_layout_steps(page)
         yield from _gui_slice.checkpoint()
+        restored = set()
         if isinstance(layout_state, dict):
-            for splitter, key, count in ((page.upper_splitter, 'upper_sizes', 3),
-                                         (page.workspace_splitter, 'workspace_sizes', 2),
+            for splitter, key, count in ((page.workspace_splitter, 'workspace_sizes', 2),
+                                         (page.upper_splitter, 'upper_sizes', 3),
                                          (page.center_splitter, 'center_sizes', 2)):
                 sizes = layout_state.get(key)
-                if isinstance(sizes, list) and len(sizes) == count:
-                    splitter.setSizes([max(0, int(value)) for value in sizes])
+                if isinstance(sizes, list) and len(sizes) == count == splitter.count():
+                    try:
+                        sizes = [max(0, int(value)) for value in sizes]
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not any(sizes):
+                        continue
+                    splitter.setSizes(sizes)
                     splitter.refresh()
+                    restored.add(key)
         side_sizes = page.upper_splitter.sizes()
         # A side panel saved dragged down to nothing (or squeezed out by a
         # narrow window) is open but invisible: give both their default widths.
@@ -991,8 +987,15 @@ class StudioProjectController:
             left = min(420, max(page.cue_list_panel.minimumWidth(), round(total * 0.22)))
             page.upper_splitter.setSizes([left, max(360, total - left - context), context])
         yield from _gui_slice.checkpoint()
-        if not restored_workspace_sizes:
-            page._apply_default_workspace_layout()
+        page._apply_default_workspace_layout(
+            upper='upper_sizes' not in restored and not squeezed,
+            timeline='workspace_sizes' not in restored,
+        )
+        from ..diagnostics.editor_diagnostics import record
+        record('studio.layout.restored', reason='project_open', restored=sorted(restored),
+               upper=page.upper_splitter.sizes(), workspace=page.workspace_splitter.sizes(),
+               center=page.center_splitter.sizes(), source_width=page.source_tabs.width(),
+               screen=page.screen().name(), dpr=page.devicePixelRatioF())
         mark_hydration("layout_restore")
         # 2026-09-19 进工程提速轮：布局恢复是单块最大的主线程阶段（实测 ~700ms），
         # 在其后插入 yield 让就绪门有机会重绘进度/阶段，避免"只剩一个不动的转圈"。

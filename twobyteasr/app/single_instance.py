@@ -44,6 +44,7 @@ class SingleInstanceGuard(QObject):
         self._last_owner_responded = False
         self._requests = []
         self._seen_requests = {}
+        self._browser_receipts = {}
         self._buffers = {}
         self._receiver_ready = False
         self.browser_handler = None
@@ -244,11 +245,21 @@ class SingleInstanceGuard(QObject):
                     or not 1 <= len(request_id) <= 64):
                     raise ValueError("invalid request")
                 browser_request = set(payload) == {"version", "id", "browser"}
+                receipts = self._seen_requests
                 if browser_request:
-                    from .browser_link_protocol import NATIVE_LIMIT, validate
+                    from .browser_link_protocol import NATIVE_LIMIT, REQUEST_MAX_AGE, validate
                     if len(line) > NATIVE_LIMIT + 2048:
                         raise ValueError("browser request too large")
                     body, deliver = validate(payload["browser"]), self._deliver_browser
+                    if "request_id" in body:
+                        if request_id != body["request_id"]:
+                            raise ValueError("inconsistent browser request")
+                        receipts = self._browser_receipts
+                        now = time.time()
+                        while receipts and next(iter(receipts.values())) < now:
+                            receipts.pop(next(iter(receipts)))
+                        if request_id not in receipts and len(receipts) >= 1024:
+                            raise ValueError("browser receipt queue full")
                 elif set(payload) == {"version", "id", "paths"}:
                     body, deliver = payload["paths"], self.paths_received.emit
                     if (not isinstance(body, list) or len(body) > 4096
@@ -256,7 +267,7 @@ class SingleInstanceGuard(QObject):
                         raise ValueError("invalid paths")
                 else:
                     raise ValueError("invalid request fields")
-                if request_id not in self._seen_requests:
+                if request_id not in receipts:
                     if self._receiver_ready:
                         if deliver(body) is False:
                             raise ValueError("desktop queue full")
@@ -265,9 +276,14 @@ class SingleInstanceGuard(QObject):
                         if len(self._requests) >= limit:
                             raise ValueError("startup queue full")
                         self._requests.append((deliver, body))
-                    self._seen_requests[request_id] = True
-                    if len(self._seen_requests) > 1024:
-                        self._seen_requests.pop(next(iter(self._seen_requests)))
+                    if receipts is self._browser_receipts:
+                        # Receipt lifetimes follow admission order, even when
+                        # browser clocks or transport delays differ.
+                        receipts[request_id] = now + REQUEST_MAX_AGE + 5
+                    else:
+                        receipts[request_id] = True
+                        if len(receipts) > 1024:
+                            receipts.pop(next(iter(receipts)))
                 response = json.dumps({"id": request_id, "accepted": True}).encode() + b"\n"
             except (ValueError, KeyError, TypeError, RecursionError):
                 response = b'{"accepted":false}\n'

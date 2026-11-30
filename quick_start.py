@@ -27,8 +27,9 @@ _native_browser_launch = len(sys.argv) >= 2 and (
     or sys.argv[1].lower().replace("\\", "/").endswith("/browser-helper-host-firefox.json"))
 
 if len(sys.argv) >= 2 and (_native_browser_launch or sys.argv[1] in {
-        '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker', '--prepare-haas',
-        '--download-repository-artifact'}):
+        '--mcp-stdio', '--playback-diagnostic', '--launch-motion', '--studio-audio-worker',
+        '--studio-rolling-preview-worker', '--prepare-haas',
+        '--download-repository-artifact', '--mascot-audio'}):
     # No ordinary startup log before these isolated/windowless entry points.
     # The diagnostic coordinator installs its temporary profile first; audited
     # GUI children then use normal startup logging inside their own profiles.
@@ -261,6 +262,9 @@ def main() -> int:
         # main process's loading (which holds Python's lock for long stretches) cannot stall it.
         from twobyteasr.app.launch_motion import child_main
         return child_main(sys.argv[2])
+    if len(sys.argv) == 2 and sys.argv[1] == '--mascot-audio':
+        from twobyteasr.app.mascot_audio import child_main
+        return child_main()
     if len(sys.argv) == 2 and sys.argv[1] == '--recognition-queue-worker':
         import multiprocessing
         multiprocessing.freeze_support()
@@ -338,6 +342,9 @@ def main() -> int:
         return download_check_main(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == '--studio-audio-worker':
         return _studio_audio_worker()
+    if len(sys.argv) > 1 and sys.argv[1] == '--studio-rolling-preview-worker':
+        from twobyteasr.playback.rolling_preview_worker import main as rolling_preview_main
+        return rolling_preview_main()
     if len(sys.argv) > 1 and sys.argv[1] == '--studio-qc-worker':
         from twobyteasr.subtitle_rules.qc_process import main as qc_main
         return qc_main()
@@ -368,9 +375,12 @@ def main() -> int:
     configure_gui_settings_profile()
     from twobyteasr.media.media_intake import parse_media_arguments
     media_arguments = parse_media_arguments(sys.argv[1:])
-    _startup_mark("PYTHON_ENTRY")
+    _startup_mark("PYTHON_ENTRY", parent_pid=os.getppid(),
+                  entry="packaged" if getattr(sys, "frozen", False) else "source",
+                  mode="browser-link" if browser_request else "desktop")
     from twobyteasr.diagnostics.editor_diagnostics import install_early
-    diagnostic_session = install_early()
+    diagnostic_session = install_early(prepare_source_identity=not getattr(sys, "frozen", False),
+                                       defer_gui_modules=True)
     _startup_mark("DIAGNOSTICS_READY")
     from PySide6.QtWidgets import QApplication
     from twobyteasr.app.single_instance import SingleInstanceGuard
@@ -389,12 +399,17 @@ def main() -> int:
     if not instance_guard.acquire():
         forwarded = (instance_guard.forward_browser(browser_request, timeout_ms=30000) if browser_request
                      else instance_guard.forward(media_arguments, timeout_ms=30000))
+        _startup_mark("EARLY_INSTANCE_FORWARDED", acknowledged=bool(forwarded), media_count=len(media_arguments))
         if forwarded:
+            if diagnostic_session is not None:
+                diagnostic_session.finish(clean=True)
             return 0
         # A crashed owner releases the OS mutex. A hung live owner is not safe to steal.
         if not instance_guard.acquire():
             _show_error("2ByteASR 暂时无法接收文件",
                         "现有实例未确认接收。请稍后重试；如窗口无响应，请关闭该实例后重开。文件没有被修改。")
+            if diagnostic_session is not None:
+                diagnostic_session.finish(clean=False)
             return 2
     _startup_mark("EARLY_INSTANCE_OWNER")
     # 2026-11-19 (user: opening takes five seconds, it should be under one): Home as it was last
@@ -448,19 +463,29 @@ def main() -> int:
             isolate_acceptance_settings()
 
         runtime_paths = bootstrap_runtime_paths(install_root=application_root(), persist=True)
-        build_identity = load_build_identity()
-        identity_path = write_launch_identity(build_identity)
-        _append_startup_log(f"BUILD_IDENTITY_PATH={identity_path}")
-        for line in startup_identity_lines(
-            build_identity,
-            model_root=runtime_paths.model_root,
-            project_root=runtime_paths.project_root,
-        ):
-            _append_startup_log(line)
-        import moss_firered_pipeline  # type: ignore
-        import subtitle_core  # type: ignore
-        subtitle_core.FIRERED_MODEL_DIR = subtitle_core._resolve_firered_model_dir()
-        from twobyteasr.app.ui import after_startup_idle, run_desktop_app  # type: ignore
+        def record_identity():
+            identity = load_build_identity()
+            if diagnostic_session is not None:
+                diagnostic_session.finish_source_identity()
+            identity_path = write_launch_identity(identity)
+            _append_startup_log(f"BUILD_IDENTITY_PATH={identity_path}")
+            for line in startup_identity_lines(identity, model_root=runtime_paths.model_root,
+                                               project_root=runtime_paths.project_root):
+                _append_startup_log(line)
+            return identity
+
+        if packaged:
+            build_identity = record_identity()
+        try:
+            import moss_firered_pipeline  # type: ignore
+            import subtitle_core  # type: ignore
+            subtitle_core.FIRERED_MODEL_DIR = subtitle_core._resolve_firered_model_dir()
+            from twobyteasr.app.ui import after_startup_idle, run_desktop_app  # type: ignore
+        finally:
+            # On source launches the actual file scan overlaps imports. Its
+            # result is recorded even when an import fails, before showing UI.
+            if not packaged:
+                build_identity = record_identity()
 
         def write_runtime_fingerprint():
             for line in runtime_fingerprint_lines(build_identity):
@@ -503,9 +528,13 @@ def main() -> int:
         # 放行，Py_Finalize→PySide 清理会楔在 ~QMediaPlayer/驱动线程上。
         rc = exit_request.code if isinstance(exit_request.code, int) else 0
         _append_startup_log(f"run_desktop_app raised SystemExit({rc})")
+        if diagnostic_session is not None:
+            diagnostic_session.finish(clean=rc == 0)
     except Exception as exc:
         launch_picture.dismiss(fade=False)   # the error box is not hidden behind the kept picture
         _write_full_traceback(exc)
+        if diagnostic_session is not None:
+            diagnostic_session.finish_source_identity()
         recovery = (
             "请重新运行本版本安装包修复程序文件；模型环境可在模型工坊中重试。\n"
             if getattr(sys, "frozen", False) else

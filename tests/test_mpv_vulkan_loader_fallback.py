@@ -161,6 +161,7 @@ def test_unloadable_mpv_fails_the_player_stage_at_once(tmp_path, monkeypatch):
         assert failures == []                                   # ordinary exit: old recovery path
 
         page.video.controller = SimpleNamespace(exit_code=3221225781, running=False)
+        gate.player_ready = True  # The new controller now owns startup failures.
         gate._tick()
         assert len(failures) == 1
         stage, message = failures[0]

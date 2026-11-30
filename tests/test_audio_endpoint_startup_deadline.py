@@ -30,7 +30,14 @@ def test_slow_first_device_enumeration_keeps_the_same_endpoint(bridge, monkeypat
 
 
 def test_first_sync_still_has_a_finite_deadline(bridge, monkeypatch):
-    monkeypatch.setattr(audio_process.time, 'monotonic', lambda: 110.1)
+    from twobyteasr.playback.audio_recovery import COLD_OUTPUT_TIMEOUT_S
+    # A cold Windows endpoint can take 19 seconds to enumerate. Exercise
+    # both sides of the configured deadline, and retain a finite upper bound.
+    assert 19 < COLD_OUTPUT_TIMEOUT_S <= 24
+    monkeypatch.setattr(audio_process.time, 'monotonic', lambda: 100 + COLD_OUTPUT_TIMEOUT_S - .1)
+    bridge._check_health()
+    assert bridge._ack_pending and not bridge._broken
+    monkeypatch.setattr(audio_process.time, 'monotonic', lambda: 100 + COLD_OUTPUT_TIMEOUT_S + .1)
     observations = []
     bridge.telemetry.connect(observations.append)
     bridge._check_health()

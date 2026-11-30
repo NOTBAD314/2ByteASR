@@ -61,7 +61,7 @@ class TermEntry:
 # Hotword value (2026-10-17). Names are what recognizers miss; a recorded
 # mishearing (alias that is not just a case variant) proves the need.
 _NAME_CATEGORIES = frozenset(x.casefold() for x in (
-    "角色", "人物", "选手 ID", "Boss", "首领", "阵营", "地点", "地名", "生物", "精灵", "模型",
+    "角色", "人物", "选手 ID", "Boss", "怪物/Boss", "首领", "阵营", "地点", "地名", "生物", "精灵", "模型",
     "character", "person", "player_id", "enemy", "boss", "faction", "location", "region", "spirit"))
 _ORDINARY_CATEGORIES = frozenset(x.casefold() for x in (
     "", "其他", "其它", "机制", "玩家用语", "常用词",

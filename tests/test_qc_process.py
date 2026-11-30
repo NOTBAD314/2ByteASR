@@ -66,3 +66,32 @@ def test_late_qc_result_cannot_cross_project_session_or_edit():
     assert restarted and not applied
     StudioReviewMixin._background_qc_ready(page,(id(p),2,runtime.playback_revision,7),'result',{})
     assert applied==[(p,'result')]
+
+
+def test_superseded_background_qc_waits_for_idle_during_ordinary_playback():
+    from types import SimpleNamespace
+    from twobyteasr.studio.studio_review_ui import StudioReviewMixin
+
+    project = fixture()
+    timers = []
+    scans = []
+    page = SimpleNamespace(project=project, session=SimpleNamespace(generation=2), _qc_scan_token=7,
+        video=SimpleNamespace(_paused=False), _review_publish_project=project,
+        _review_publish_timer=SimpleNamespace(start=timers.append),
+        _start_chunked_qc_scan=lambda: scans.append('scan'))
+    page._background_qc_current = lambda token: StudioReviewMixin._background_qc_current(page, token)
+    page._queue_review_publication = lambda: StudioReviewMixin._queue_review_publication(page)
+    stale_identity = (id(project), 2, -1, 7)
+
+    StudioReviewMixin._background_qc_ready(page, stale_identity, object(), {})
+    assert timers == [350] and not scans
+    StudioReviewMixin._publish_review_when_idle(page)
+    assert timers == [350, 350] and not scans
+    page.video._paused = True
+    StudioReviewMixin._publish_review_when_idle(page)
+    assert scans == ['scan']
+
+    page.video._paused = False
+    page._pending_review_start = (id(project), 2)
+    StudioReviewMixin._background_qc_ready(page, stale_identity, object(), {})
+    assert scans == ['scan', 'scan'] and timers == [350, 350]

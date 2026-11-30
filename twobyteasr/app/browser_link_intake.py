@@ -22,7 +22,7 @@ def setup(controller, pending):
 
 def enqueue(controller, result):
     catalog, mode, auth, start_context = result
-    actual_mode = {"both": "both", "recognize": "video", "subtitles": "subtitles"}[mode]
+    actual_mode = "video" if mode == "recognize" else mode
     from .link_download_controller import link_preferences
     prefs = controller.dialog.preferences if controller.dialog else link_preferences()
     languages = prefs.get("languages", [])
@@ -40,6 +40,8 @@ def enqueue(controller, result):
         raise ValueError(tr("这个视频没有可默认选择的原语字幕。请在下载窗口查看全部轨道。"))
     if actual_mode in {"both", "video"} and not selection["video_format"]:
         raise ValueError(tr("视频没有可下载的画质。"))
+    if actual_mode == "audio" and not selection["audio_format"]:
+        raise ValueError(tr("这个视频没有可下载的音频。"))
     return controller.enqueue(catalog, controller.directory(), dict(selection, destination="new",
         auto_import=(actual_mode != "subtitles" and not start_context["project_id"]
                      and start_context == controller.context()), recognize=mode == "recognize"),

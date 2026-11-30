@@ -96,6 +96,30 @@ def test_fixture_is_mapped_with_contiguous_and_jump_cuts(tmp_path):
     _close(page)
 
 
+def test_primary_projection_resolves_each_source_once_per_edit(tmp_path, monkeypatch):
+    project = _project(tmp_path)
+    sequence = sequence_of(project)
+    nested = tmp_path / 'existing'
+    nested.mkdir()
+    alias = str(nested / '..' / 'recording.mp4')
+    sequence.segments[1].source_path = alias
+    sequence.segments[2].source_path = alias
+    resolved = []
+    resolve = Path.resolve
+
+    def record(path, *args, **kwargs):
+        resolved.append(str(path))
+        return resolve(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, 'resolve', record)
+    sync_primary_video_track_from_sequence(project, sequence)
+
+    assert resolved.count(alias) == 1
+    assert resolved.count(project.media.path) == 1
+    assert len({clip.asset_id for clip in project.video_tracks[0].clips}) == 1
+    assert [clip.id for clip in project.video_tracks[0].clips] == [clip.id for clip in sequence.segments]
+
+
 def test_contiguous_successor_only_for_same_file_frame_and_speed(tmp_path):
     project = _project(tmp_path)
     sequence = sequence_of(project)

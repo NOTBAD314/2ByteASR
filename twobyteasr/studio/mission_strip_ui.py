@@ -167,6 +167,7 @@ class FinishChecklistPanel(QFrame):
         self._scheme_counts: dict[str, int] = {}
         self._inline_switches: dict[str, QPushButton] = {}
         self._syncing_switches = False
+        self._scheme_borrowed = False
 
         root = QVBoxLayout(self)
         root.setContentsMargins(12, 10, 12, 10)
@@ -226,8 +227,10 @@ class FinishChecklistPanel(QFrame):
         save_items: Sequence[dict] = (),
         pipeline_config: AutoPipelineConfig | None = None,
         scheme_counts: dict | None = None,
+        scheme_borrowed: bool = False,
     ) -> None:
         self._plan = plan
+        self._scheme_borrowed = bool(scheme_borrowed)
         self._save_items = [dict(x) for x in save_items]
         if pipeline_config is not None:
             self._pipeline_config = pipeline_config
@@ -392,7 +395,31 @@ class FinishChecklistPanel(QFrame):
         lay.addWidget(commit)
         return card
 
+    def _build_no_scheme_card(self) -> QFrame:
+        """2026-11-30: no scheme yet — say what a scheme is instead of showing an empty one."""
+        card = QFrame()
+        card.setObjectName("finishSchemeCard")
+        lay = QVBoxLayout(card)
+        lay.setContentsMargins(14, 12, 12, 12)
+        lay.setSpacing(6)
+        kicker = QLabel(tr("常用方案"))
+        kicker.setObjectName("finishSchemeKicker")
+        lay.addWidget(kicker)
+        name = QLabel(tr("这个工程还没有方案"))
+        name.setObjectName("finishSchemeName")
+        name.setWordWrap(True)
+        lay.addWidget(name)
+        hint = QLabel(tr("在上面把本片改好的词、人名和样式「收进方案卡」，就会存成一份方案；同系列下一集可以一键或自动套用。"))
+        hint.setObjectName("finishSub")
+        hint.setWordWrap(True)
+        lay.addWidget(hint)
+        self._inline_switches = {}
+        self.pipeline_btn.hide()
+        return card
+
     def _build_scheme_card(self, series_name: str) -> QFrame:
+        if not series_name:
+            return self._build_no_scheme_card()
         cfg = self._pipeline_config
         card = QFrame()
         card.setObjectName("finishSchemeCard")
@@ -405,8 +432,10 @@ class FinishChecklistPanel(QFrame):
         names = QVBoxLayout()
         names.setContentsMargins(0, 0, 0, 0)
         names.setSpacing(0)
-        kicker = QLabel(tr("常用方案"))
+        kicker = QLabel(tr("上次用的方案") if self._scheme_borrowed else tr("常用方案"))
         kicker.setObjectName("finishSchemeKicker")
+        if self._scheme_borrowed:
+            kicker.setToolTip(tr("这个工程还没选方案，先显示你上次用的；点「现在套用到本片」或打开自动后就会记住"))
         names.addWidget(kicker)
         name = QLabel(series_name or tr("还没有方案"))
         name.setObjectName("finishSchemeName")

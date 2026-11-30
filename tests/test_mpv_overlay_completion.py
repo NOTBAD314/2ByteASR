@@ -5,6 +5,7 @@ from twobyteasr.playback.studio_mpv import _MpvCommandActor
 
 def test_replaced_stopped_and_rejected_overlay_requests_complete_once():
     actor=object.__new__(_MpvCommandActor)
+    actor._init_request_metrics()
     actor._condition=threading.Condition()
     actor._requests=deque()
     actor._stopping=False

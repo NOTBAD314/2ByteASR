@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
 import re
+import struct
 import sys
 from typing import Iterable, Any
 
@@ -130,7 +132,18 @@ def resolve_source_han_heavy(
 ) -> ResolvedFontFace:
     """Resolve a real Source Han Heavy face, with an explicit readable fallback."""
     if inventory is None:
-        from .font_metadata import resolve_local_face
+        from .font_metadata import read_faces, resolve_local_face
+
+        # The bundled exact face had precedence in the full inventory too.
+        # A built-in preset should not enumerate every installed system font.
+        path = Path(__file__).resolve().parents[2] / 'assets/fonts/SourceHanSansSC-Heavy.otf'
+        try:
+            face = next((face for face in read_faces(str(path))
+                         if face.family == 'Source Han Sans SC' and face.weight == 900), None)
+        except (OSError, KeyError, struct.error, ValueError):
+            face = None
+        if face is not None:
+            return ResolvedFontFace(face.full_name, face.style, face.weight, True)
         face, warning = resolve_local_face('Source Han Sans SC Heavy', 900)
         return ResolvedFontFace(face.full_name, face.style, face.weight,
             face.family == 'Source Han Sans SC', warning)

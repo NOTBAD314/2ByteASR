@@ -108,13 +108,24 @@ def capture_audio_graph(project):
         for clip in track.clips:
             if independent or not clip.linked_video_clip_id:
                 append_layer(track,clip,track,clip,standalone=True)
-    boundaries = sorted({p for x in layers for p in (x['timeline_in_ms'],x['timeline_out_ms'])})
+    entering, leaving = {}, {}
+    for index, layer in enumerate(layers):
+        start, end = layer['timeline_in_ms'], layer['timeline_out_ms']
+        entering.setdefault(start, [])
+        leaving.setdefault(end, [])
+        if end > start:
+            entering[start].append(index)
+            leaving[end].append(index)
+    boundaries = sorted(entering.keys() | leaving.keys())
     graph = AudioPlaybackGraph()
     resolved = []
     solos = solo_track_ids(project)
     solos = frozenset(next((v for v,a in linked.items() if a==key),key) for key in solos)
+    active_indices = set()
     for start,end in zip(boundaries,boundaries[1:]):
-        active = [x for x in layers if x['timeline_in_ms']<=start<x['timeline_out_ms']]
+        active_indices.difference_update(leaving.get(start, ()))
+        active_indices.update(entering.get(start, ()))
+        active = [layers[index] for index in sorted(active_indices)]
         master = effective_audio_master_track_id(project, tuple(x['track_id'] for x in active),
             selected_track_id=str(project.studio_state.get('selected_video_track_id') or ''))
         graph.configure(master_track_id='' if solos else master,solo_track_ids=solos)

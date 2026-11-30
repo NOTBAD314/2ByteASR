@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+from pathlib import Path
 import time
 
 from .delivery_checkpoint import dependency as delivery_dependency
@@ -29,7 +30,7 @@ def _source_dependency(context):
 
 
 def save(context, legacy, segments, tokens, regions, *, seconds, fps, stage,
-         use_ai, cache_context):
+         use_ai, cache_context, delivery=None, grouping_seed=None):
     journal = context.task_journal
     if journal is None or context.recognition_snapshot or context.shard_id:
         return
@@ -44,6 +45,12 @@ def save(context, legacy, segments, tokens, regions, *, seconds, fps, stage,
         "context": {key: copy.deepcopy(getattr(context, key)) for key in CONTEXT_FIELDS},
         "configuration": binding,
     }
+    if delivery is not None:
+        payload["delivery"] = delivery
+    if grouping_seed is not None:
+        adopted_ids = {row.segment_id for row in segments}
+        payload["dropped_source_copies"] = legacy.serialize_segments([
+            row for row in grouping_seed if row.segment_id not in adopted_ids])
     path = journal.publish(_key(context), payload, binding)
     legacy.record_run_event("grouping_checkpoint_saved", path=str(path), source_rows=len(segments),
                             source_sha256=source.fingerprint, status="pre_grouping_draft")
@@ -95,6 +102,11 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
         setattr(context, field, copy.deepcopy(payload["context"][field]))
     sync_legacy_runtime(legacy, context)
     rows = legacy.deserialize_segments(payload["segments"])
+    discarded = legacy.deserialize_segments(payload.get("dropped_source_copies") or [])
+    from .source_duplicates import remove_exact_source_copies
+    draft = rows
+    rows = remove_exact_source_copies(draft, record=legacy.record_run_event, stage="resume_draft")
+    packing_segments = [*draft, *discarded] if discarded or rows is not draft else None
     tokens, regions = payload["tokens"], payload["regions"]
     seconds, fps = payload["seconds"], payload["fps"]
     stage = payload["stage"]
@@ -109,13 +121,25 @@ def resume(payload, *, context, legacy, cache_context, file_index, file_total, s
                             repeated_asr_calls=0, repeated_polish_calls=0)
     legacy.record_run_event("task_audio_ready", seconds=round(seconds, 3))
     cues = legacy.run_timed_stage(stage, stage + 2, "全文断句（由校对恢复稿继续）", "断句",
-        lambda: legacy.group_subtitles(rows, tokens, regions, cache_context=cache_context,
-                                       use_ai=use_ai, provider_snapshot=snapshot))
+        lambda: legacy.group_subtitles(rows, tokens, regions, cache_context=cache_context, use_ai=use_ai,
+            provider_snapshot=snapshot, **({"packing_segments": packing_segments} if packing_segments else {})))
     checkpoint(context.speech_coverage, "segmentation", cues)
     cues = legacy.run_timed_stage(stage + 1, stage + 2, "锁定最终字幕时间轴", "CPU+帧量化",
         lambda: finalize_cues(list(cues), rows, tokens, regions, seconds, fps, legacy))
     protect_runtime_display_tails(cues, rows)
+    options = dict(payload.get("delivery") or {})
+    if options.pop("local_alignment", False):
+        from .cue_boundary_refine import apply_to_runtime_cues
+        from .cue_forced_alignment import align_final_cues
+        from .timing_evidence import FOLDER
+        audio = legacy.load_shared_audio(context.media_path, cache_context)
+        align_final_cues(cues, audio, legacy, language="Japanese", speech_regions=regions,
+                         evidence_dir=Path(cache_context["cache_dir"]) / FOLDER)
+        apply_to_runtime_cues(cues, audio, legacy, fps=fps)
+        legacy.relock_display_timing(cues, seconds, fps, stage="after_word_refinements")
+    txt_path, srt_path = legacy.output_paths_for_media(context.media_path) if options else ("", "")
+    options.setdefault("include_srt", False)
     return complete_media_run(cues=cues, segments=rows, file_index=file_index, file_total=file_total,
         started=started if started is not None else time.perf_counter(), audio_seconds=seconds,
-        txt_path="", srt_path="", stage_index=stage + 2, stage_total=stage + 2,
-        legacy=legacy, runtime_context=context, include_srt=False)
+        txt_path=txt_path, srt_path=srt_path, stage_index=stage + 2, stage_total=stage + 2,
+        legacy=legacy, runtime_context=context, **options)

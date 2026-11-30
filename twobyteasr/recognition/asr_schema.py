@@ -321,7 +321,13 @@ def normalize_firered_worker_result(
                 continue
             starts.append(global_start)
             ends.append(global_end)
-            token_rows.append({"text": str(token), "start": global_start, "end": global_end})
+            token_row = {"text": str(token), "start": global_start, "end": global_end}
+            if (row.get("timestamp_reliability") == "measured"
+                    and row.get("timestamp_geometry") == "validated"
+                    and row.get("timestamp_source") == "ctc_forced_alignment"):
+                token_row.update(timing_basis="firered_ctc_measured",
+                                 source_window_id=row.get("segment_id"))
+            token_rows.append(token_row)
         if invalid_token:
             continue
         if dropped and token_rows:

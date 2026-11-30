@@ -308,7 +308,7 @@ def test_steps_suggestions_and_her_log(app, chat_env, monkeypatch):
 
 
 def test_each_projects_chat_comes_back_unless_turned_off(app, chat_env, monkeypatch):
-    from twobyteasr.app import bunny_memory, bunny_permissions
+    from twobyteasr.app import bunny_bond, bunny_memory, bunny_permissions
     bunny_chat, window = chat_env
     bunny_memory.clear_chats()
     bunny_memory.save_chat('home', [('user', '你好'), ('bunny', '嗨～'), ('bunny', '有事就问'), ('user', '我的 sk-abcdefgh12345678')])
@@ -318,10 +318,13 @@ def test_each_projects_chat_comes_back_unless_turned_off(app, chat_env, monkeypa
     chat = bunny_chat.open_bunny_chat(window)
     chat.reveal_all()
     assert chat.transcript[:3] == [('user', '你好'), ('bunny', '嗨～'), ('bunny', '有事就问')]
-    assert '欢迎回来～' in [text for _who, text in chat.transcript]
+    # 2026-11-28: restored chats greet via bunny_bond without repeating "上次聊的兔白都还记得" or bloating disk chat.
+    all_text = '\n'.join(text for _who, text in chat.transcript)
+    assert '上次聊的兔白都还记得' not in all_text
+    assert any(line in all_text for pair in bunny_bond.GREETINGS[0] for line in pair)
     chat.close_chat()
     app.processEvents()
-    assert ('bunny', '欢迎回来～') in bunny_memory.load_chat('home')
+    assert bunny_memory.load_chat('home') == [('user', '你好'), ('bunny', '嗨～'), ('bunny', '有事就问')]
     bunny_permissions.save({'keep_chat': False})
     chat = bunny_chat.open_bunny_chat(window)
     chat.reveal_all()

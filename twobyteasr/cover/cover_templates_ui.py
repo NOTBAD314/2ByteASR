@@ -114,13 +114,19 @@ class TemplateRowDelegate(QStyledItemDelegate):
 
 
 class TemplatePicker(QDialog):
-    def __init__(self, library, settings, parent=None, *, local=False, has_frame=False, frame=None):
+    def __init__(self, library, settings, parent=None, *, local=False, has_frame=False, frame=None,
+                 defer_preview=False):
         super().__init__(parent)
         self.library, self.settings = library, settings
         self.local = local
         self.has_frame = has_frame
         self.frame = frame
+        self._defer_preview = defer_preview
+        self._preview_job = None
+        self._preview_generation = 0
+        self._pending_preview = None
         self.selected = None
+        self.selected_document = None
         self.selected_texts = {}
         self.texts = {}            # entry id -> {layer id: text typed here}
         self._documents = {}       # entry id -> loaded template copy (or None when it cannot load)
@@ -401,6 +407,8 @@ class TemplatePicker(QDialog):
 
     def show_current(self):
         entry = self.current()
+        self._preview_generation += 1
+        self._pending_preview = None
         self.confirm.hide()
         self._cancel_rename()
         has = entry is not None
@@ -418,11 +426,15 @@ class TemplatePicker(QDialog):
         self.size_label.setText(f'{tr(shape_name(w, h))} · {w} × {h}')
         self.favorite_button.setChecked(bool(entry.get('favorite')))
         document = self._document(entry)
+        if self._defer_preview and entry['id'] not in self._documents:
+            self.use_button.setEnabled(False)
         self._build_fields(entry, document)
         self._build_keeps(document)
         self.render_preview()
 
     def _document(self, entry):
+        if self._defer_preview:
+            return self._documents.get(entry['id'])
         if entry['id'] not in self._documents:
             document = None
             if hasattr(self.library, 'load_copy'):
@@ -517,6 +529,8 @@ class TemplatePicker(QDialog):
         if entry is None:
             return
         self.texts.setdefault(entry['id'], {})[layer_id] = box.toPlainText()
+        self._preview_generation += 1
+        self._pending_preview = None
         self._preview_timer.start()
 
     def _replace_toggled(self, value):
@@ -546,6 +560,11 @@ class TemplatePicker(QDialog):
         entry = self.current()
         if entry is None:
             return
+        if self._defer_preview:
+            self._preview_generation += 1
+            self._pending_preview = (self._preview_generation, dict(entry))
+            self._start_preview_job()
+            return
         image = QImage()
         document = self.preview_document(entry)
         if document is not None:
@@ -556,6 +575,66 @@ class TemplatePicker(QDialog):
                 image = QImage()
         if image.isNull():
             image = QImage(str(self.library.asset(entry, 'thumbnail')))
+        self._show_preview_image(image)
+
+    def _start_preview_job(self):
+        if self._preview_job is not None or self._pending_preview is None:
+            return
+        from .cover_editor import CoverJob
+        from .cover_render import CoverRenderer
+
+        generation, entry = self._pending_preview
+        self._pending_preview = None
+        key = entry['id']
+        loaded = key in self._documents
+        document = self._documents.get(key)
+        texts = self.texts.get(key, {}).copy()
+        use_frame = self.frame if self.replace.isChecked() and self.before_after.value() == 'after' else None
+        library = self.library
+
+        def render():
+            master = document
+            if not loaded and hasattr(library, 'load_copy'):
+                try:
+                    master = library.load_copy(entry)
+                except (OSError, ValueError, RuntimeError):
+                    pass
+            # The unmodified thumbnail can be used directly when titles and
+            # background match the saved template.
+            thumbnail = QImage(str(library.asset(entry, 'thumbnail')))
+            if master is None or (not texts and use_frame is None and not thumbnail.isNull()):
+                return master, thumbnail
+            preview = master.snapshot()
+            for layer in preview.layers:
+                if layer.id in texts:
+                    layer.text = texts[layer.id]
+            try:
+                if use_frame is not None:
+                    library.replace_frame(preview, use_frame)
+                image = CoverRenderer(preview=True).render(preview, max_side=1280)
+            except (ValueError, OSError, RuntimeError):
+                image = thumbnail
+            return master, image
+
+        def finish(result):
+            self._preview_job = None
+            job.deleteLater()
+            master, image = result if result is not None else (None, QImage())
+            if generation == self._preview_generation:
+                if not loaded:
+                    self._documents[key] = master
+                    self.use_button.setEnabled(True)
+                    self._build_fields(entry, master)
+                    self._build_keeps(master)
+                self._show_preview_image(image)
+            self._start_preview_job()
+
+        job = self._preview_job = CoverJob(self)
+        job.finished.connect(finish, Qt.ConnectionType.QueuedConnection)
+        job.failed.connect(lambda _: finish(None), Qt.ConnectionType.QueuedConnection)
+        job.start(render)
+
+    def _show_preview_image(self, image):
         ratio = self.devicePixelRatioF() or 1
         bounds = QSize(min(PREVIEW.width(), self.stage.width() - 24) if self.stage.width() > 100 else PREVIEW.width(), PREVIEW.height())
         if image.isNull():
@@ -626,15 +705,19 @@ class TemplatePicker(QDialog):
 
     def use(self, *_):
         self.selected = self.current()
+        if self.selected and self._defer_preview and self.selected['id'] not in self._documents:
+            return
         if self.selected:
             typed = self.texts.get(self.selected['id'], {})
             document = self._document(self.selected)
             original = {layer.id: layer.text for layer in document.layers} if document is not None else {}
+            self.selected_document = document if self.local else None
             self.selected_texts = {key: value for key, value in typed.items() if original.get(key) != value}
             self.accept()
 
     def blank(self):
         self.selected = {'blank': True}
+        self.selected_document = None
         self.selected_texts = {}
         self.accept()
 

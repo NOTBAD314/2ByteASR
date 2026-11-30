@@ -19,7 +19,8 @@ def strangers():
 
 def test_they_get_to_know_each_other_by_what_they_did_together():
     assert bunny_bond.level() == 0 and bunny_bond.points() == 0
-    assert bunny_bond.greeting() == ('嗨～小兔纸，我是兔白。', '有不懂的随时问我，想聊天也可以哦。')
+    assert bunny_bond.greeting() in bunny_bond.GREETINGS[0]
+    assert bunny_bond.greeting(style='soft') in bunny_bond.SOFT_GREETINGS[0]
     for _ in range(5):
         bunny_bond.note('chat', today='2026-11-18')
     assert bunny_bond.points() == 5 + 3                       # five questions on one day

@@ -49,6 +49,102 @@ SCENE_GAP_S = (4.0, 8.0)         # between her scene errands on these pages (the
 SUGGEST_GAP_S = 45.0             # a suggestion is knocked on at most this often
 HOME_SUGGEST_IDLE_S = 40.0       # on Home, this long without input before she points at the next step
 
+# 2026-11-28: Dual-style scene pools (>= 10 unique lively + >= 10 unique soft each), preserving test_bunny_scenes contracts.
+SCENE_POOLS = {
+    'enter_progress': (
+        ('开始跑字幕咯，我蹲在进度条旁边陪你看着～', '出发！跑完了我第一个跳出来告诉你！', '我先去进度条占个位，做好了马上告诉你～',
+         '坐稳等出炉就行，有动静了我陪你盯着呢。', '全速听写中，出了结果第一时间喊你、告诉你！', '先蹲这儿看着，陪你等整条片子认完。',
+         '进度条动了！我蹲在上面帮你数着，做好立刻告诉你。', '我就在旁边守着陪你等～希望这次别歪太多词。', '刚找好舒服地方趴下，这就陪你盯着进度。',
+         '有动静我会大声告诉你的，先歇口气吧～'),
+        ('开始做字幕咯！兔白陪你守在这里～', '出发！做好了兔白第一个告诉你！', '交给我盯进度，兔白陪你等出炉～',
+         '别着急，兔白坐在这里陪着你等呀～', '已经在努力识别啦，完成就第一时间告诉你～', '陪你一起看着进度条慢慢往前走～',
+         '小兔纸喝口水歇会儿，好消息马上告诉你哦～', '兔白会安安静静陪你等它做完的！', '每听完一小段就会离完成更近一点，陪着你呢～',
+         '乖乖看着进度中，出炉立刻大声告诉你！'),
+    ),
+    'enter_proofread': (
+        ('这里是 AI 词库校对：专门揪人名错字，你点了采用才改原文。', 'AI 词库校对开张！待会儿看能拎出多少写歪的角色名。',
+         '进 AI 词库校对扫一圈，藏起来的错词挺好找的。', '欢迎来到 AI 词库校对，这活比逐条自己翻省力多啦。',
+         '这里是 AI 词库校对，只给建议不动原稿，放心看。', '到 AI 词库校对了，顺便看看它有没有把主角名字听岔。',
+         '进 AI 词库校对瞧瞧，同音写错的名字一般一抓一个准。', '这里是 AI 词库校对：勾完再点采用就行，不怕乱改。',
+         'AI 词库校对上线～专治各种游戏技能名和外号写错。', '打开 AI 词库校对准备抓虫咯，写错的都会列在下面。'),
+        ('这里是 AI 词库校对：专治人名错字，采用后才会写进去～', '来到 AI 词库校对页面啦，一起检查有没有写错的名字吧～',
+         '这里是 AI 词库校对，它会给出修改建议，由你决定要不要采用哦～', 'AI 词库校对准备好了，温柔帮你核对专有名词呀～',
+         '在 AI 词库校对里慢慢挑选，不勾选就不会改动原文字幕呢～', '进 AI 词库校对啦，主角名和技能名都可以仔细查一遍哦！',
+         '这里是 AI 词库校对，帮小兔纸省掉一条条手翻的时间～', '打开 AI 词库校对了呢，挑出真正需要改的再采用就行啦～',
+         'AI 词库校对陪你一起把错别字轻轻修好～', '欢迎进到 AI 词库校对，兔白就在旁边帮你一起看！'),
+    ),
+    'enter_export': (
+        ('要导出视频啦？我先去进度条上面蹲好位置。', '准备导出视频了？我在旁边帮你盯着画质和进度条。',
+         '到导出视频这一步咯，希望一路顺滑别卡壳。', '走起！准备导出视频，坐等看这次成片啥样。',
+         '导出视频页面报到～参数选好就开压吧，我看着呢。', '坐等导出视频大功告成，这期弄完能歇一会儿了。',
+         '进导出视频页面了，看看分辨率和格式没毛病就走起～', '进入导出视频最后一关，我占好座位帮你看着进度。',
+         '要导出视频发片啦？出来记得让我瞧一眼成片。', '最后一站：导出视频！兔白就位盯紧了。'),
+        ('要导出视频啦？兔白坐在进度条上帮你督工！', '准备好导出视频了吗？兔白盯着进度条呢～',
+         '来到导出视频这一步啦，离发片就差最后一点点！', '准备导出视频咯，检查一下格式和画质就好啦～',
+         '导出视频的进度条由兔白乖乖守着哦～', '马上要导出视频了呢，真是令人开心的一刻～',
+         '导出视频前再看一眼设置，剩下的交给兔白陪着你！', '哇，已经走到导出视频啦，小兔纸好厉害！',
+         '坐稳等导出视频啦～希望一路顺顺利利！', '导出视频中兔白也会在旁边加油打气的哦～'),
+    ),
+    'work_export_start': (
+        ('开始导出！显卡风扇转起来了，我抓紧进度条坐稳～', '开始导出咯～进度条快跑，我要搭个顺风车！',
+         '开始导出！我蹲这儿盯着，别卡在半路就行。', '嘟——开始导出发车了！我在上头押运～',
+         '开始导出！这次顺顺利利一遍过吧。', '走起！开始导出成片，趁这会儿可以喝口水歇下。',
+         '开始导出啦，我老老实实趴在渲染条上面看着。', '开始导出！放心，这时候我绝不手欠去拍进度条。',
+         '画面帧数在往上跑了～开始导出大工程咯。', '开始导出！坐等成品出锅。'),
+        ('开始导出！兔白盯着呢～', '开始导出咯，兔白陪着你慢慢等呀～',
+         '开始导出啦！一步一步压成漂漂亮亮的视频～', '已经开始导出，小兔纸先去歇会儿眼睛吧～',
+         '开始导出咯，进程稳稳往前走呢！', '开始导出！兔白乖乖坐在上面帮你看着～',
+         '开始导出啦～期待马上就能见到成品！', '开始导出咯，不着急不着急，加油～',
+         '开始导出！风调雨顺，稳稳压制出炉～', '开始导出！一帧一帧都在认真画出来呢～'),
+    ),
+    'work_proofread_start': (
+        ('AI 开始校对了，兔白凑过来一起帮着找错字～', 'AI 开始校对了！看能抓出几处写歪了的角色名！',
+         'AI 开始校对了，坐等一排修改建议跳出来～', '嗡嗡——AI 开始校对了！我帮小兔纸盯着它认真干活！',
+         'AI 开始校对了～看看这次有多少同音错字要被找出来！', 'AI 开始校对了，一会儿勾勾点点肯定超解压！',
+         'AI 开始校对了！照着词库对一遍，错字别想蒙混过去～', 'AI 开始校对了，我也看着能挑出啥好东西！',
+         'AI 开始校对了！正在一行行比对呢，应该很快就好～', 'AI 开始校对了～先喝口水等结果排出来！'),
+        ('AI 开始校对了，兔白帮你看着～', 'AI 开始校对了哦，先喝口茶等它跑完吧～',
+         'AI 开始校对了！正在一行一行认真对照词库呢～', 'AI 开始校对了，兔白守在这里看着进度～',
+         'AI 开始校对了，马上就能把写错的名字揪出来咯！', 'AI 开始校对了，先不用急，有兔白盯着呀～',
+         'AI 开始校对了，一会儿就能挑挑拣拣改掉错字了～', 'AI 开始校对了～每条建议都会干干净净列出来的～',
+         'AI 开始校对了，认真工作中的小帮手真可靠～', 'AI 开始校对了，很快就能轻松搞定人名检查！'),
+    ),
+    'work_export_done': (
+        ('视频导出好啦！🎉 太棒啦，终于不用再等了！', '视频导出好啦！🎉 顺顺利利，快去文件夹看看成品吧！',
+         '视频导出好啦！🎉 一次就做出来了，真开心！', '视频导出好啦！🎉 兔白从头陪你盯到最后一秒哦～',
+         '视频导出好啦！🎉 赶紧点开瞄一眼怎么样！', '视频导出好啦！🎉 带着字幕整整齐齐出来咯！',
+         '视频导出好啦！🎉 我盯进度也有功劳吧，摸一下头当奖励呗～', '视频导出好啦！🎉 搞定收工，可以去歇一会儿啦！',
+         '视频导出好啦！🎉 咻——圆满完成，厉害厉害！', '视频导出好啦！🎉 叮当叮当～出锅咯！'),
+        ('视频导出好啦！🎉', '视频导出好啦！🎉 辛苦啦，快去欣赏成品吧～',
+         '视频导出好啦！🎉 太棒了，顺顺利利完成咯～', '视频导出好啦！🎉 撒花撒花，成就感满满呢！',
+         '视频导出好啦！🎉 好耶，可以打开文件夹看看成果啦～', '视频导出好啦！🎉 兔白跟着你一起欢呼～',
+         '视频导出好啦！🎉 又完成一部作品啦，小兔纸真厉害！', '视频导出好啦！🎉 喝口热茶休息一下吧～',
+         '视频导出好啦！🎉 整整齐齐带着字幕出来咯！', '视频导出好啦！🎉 恭喜大功告成，太开心啦！'),
+    ),
+    'work_proofread_done': (
+        ('校对好了！抓出几条嫌疑错词，你点了采用才会改进去。', '校对好了！过一遍建议，对味的话直接勾上采用就行。',
+         '校对好了！揪出不少可疑用词，选好点采用立马生效。', '校对好了！建议都摊开摆好啦，改哪条你说了算。',
+         '校对好了！瞅瞅结果吧，不想改的一条也不用勾。', '校对好了！人名和术语都帮忙对过一遍，省心多啦。',
+         '校对好了！挑挑看，省得自己一条条肉眼找了。', '校对好了！我都码齐了等你过目，采用之后才改字幕。',
+         '校对好了！快看看抓准了多少错别字～', '校对好了！核对一下再点采用，稳稳的。'),
+        ('校对好了！先检查建议，采用要改的用词～', '校对好了哦，一条条看看要改的勾上就好啦～',
+         '校对好了！不勾选的原文都乖乖留着，放心挑吧～', '校对好了呢，看看这次帮小兔纸找出了多少错字～',
+         '校对好了！仔细看一眼建议再采用会更稳妥哦～', '校对好了，辛苦等待啦，现在可以轻松改词咯～',
+         '校对好了！选好的条目采用之后就会写进字幕啦～', '校对好了呢，这下人名和术语就能整齐多啦～',
+         '校对好了！有兔白看着是不是省心好多呀～', '校对好了，选好要改的地方直接采用就行咯～'),
+    ),
+    'ride_bar': (
+        ('坐到进度条上看～这高处视野确实不错。', '进度条跑快点～我蹭个顺风车！', '悄悄趴到进度条上歇会儿，顺便帮你看着。',
+         '居高临下当个监工，不乱动不捣蛋～', '呀吼～进度条往右挪了，坐稳抓牢！', '搭便车咯～感觉像蹲在移动的小扫地机上！',
+         '跟着百分比一跳一跳挪动，还怪好玩的。', '小脚丫垂在半空晃悠～陪进度条慢慢往前走。', '踩在上面轻晃两下……就晃一下，不至于把它踩卡吧？',
+         '坐好扶稳，顺风车往前推进中～'),
+        ('坐到进度条上看～', '进度条，冲呀！', '兔白搭个顺风车～',
+         '坐在进度条上陪着你呀～', '晃呀晃，跟着进度往前走一走～', '乖乖蹲在上面当小加油站哦！',
+         '小脚丫跟着进度条一跳一跳的～', '上面风光不错呢，一起等它跑到终点吧～', '轻飘飘坐上来啦，帮进度条加加油！',
+         '一点一点往前推进中，真开心呀～'),
+    ),
+}
+
 
 def percent_of(text) -> int | None:
     match = re.search(r'(\d{1,3})\s*%', str(text or ''))
@@ -341,16 +437,28 @@ class SceneErrands:
         except RuntimeError:
             return False
 
+    def _scene_pick(self, key: str) -> str:
+        from . import bunny_permissions
+        lively, soft = SCENE_POOLS[key]
+        pool = soft if bunny_permissions.current_style() == 'soft' else lively
+        recent = self.__dict__.setdefault('_recent_picks', {}).get(key, ())
+        choices = [item for item in pool if item not in recent]
+        if not choices and recent:
+            choices = [item for item in pool if item != recent[-1]]
+        picked = random.choice(choices or list(pool))
+        self._recent_picks[key] = (*recent, picked)[-4:]
+        return picked
+
     def _scene_entered(self, context) -> None:
         state = self._scene_state
         now = time.monotonic()
         self.next_at = min(self.next_at, now + random.uniform(2.0, 3.5))   # something to watch soon
         if context == 'progress':
-            self._say_scene(state, random.choice(('开始做字幕咯！兔白在这里陪你等～', '出发！做好了兔白第一个告诉你')), now)
+            self._say_scene(state, self._scene_pick('enter_progress'), now)
         elif context == 'result':
             title = _text(getattr(self.window, 'result_title', None)) or '字幕做好了'
             summary = _text(getattr(self.window, 'result_summary', None))
-            words = f'{title}！{summary}' if summary else f'{title}！辛苦啦～'
+            words = f'{title}！{summary}' if summary else f'{title}！辛苦小兔纸啦～'
             self._say_scene(state, words[:60], now)
             mascot = self.mascot
             if mascot is not None and not mascot.current_move:
@@ -358,9 +466,9 @@ class SceneErrands:
                 mascot.stick('confetti')
             self.next_at = min(self.next_at, now + random.uniform(3.0, 4.5))
         elif context == 'proofread':
-            self._say_scene(state, '这里是 AI 词库校对：找出写错的人名和术语，采用后才会改～', now)
+            self._say_scene(state, self._scene_pick('enter_proofread'), now)
         elif context == 'export':
-            self._say_scene(state, '要导出视频啦？兔白帮你盯着进度！', now)
+            self._say_scene(state, self._scene_pick('enter_export'), now)
 
     def _report_progress(self, state, now: float) -> None:
         window = self.window
@@ -406,7 +514,7 @@ class SceneErrands:
         was = state.get('running', False)
         state['running'] = running
         if running and not was:
-            self._say_scene(state, 'AI 开始校对了，兔白帮你看着～' if context == 'proofread' else '开始导出！兔白盯着呢～', now)
+            self._say_scene(state, self._scene_pick('work_proofread_start' if context == 'proofread' else 'work_export_start'), now)
             return
         if was and not running:
             if context == 'export':
@@ -415,7 +523,7 @@ class SceneErrands:
                 cancel = getattr(page, '_cancelled', None)
                 was_cancelled = cancel is not None and cancel.is_set()
                 if finished:
-                    self._say_scene(state, '视频导出好啦！🎉', now)
+                    self._say_scene(state, self._scene_pick('work_export_done'), now)
                 elif was_cancelled:
                     self._say_scene(state, '导出已取消。', now)
                 else:
@@ -425,13 +533,16 @@ class SceneErrands:
                     self.mascot.stick('confetti')
             else:
                 page = self._proofread_page()
-                words = {
-                    'complete': '校对好了！先检查建议，采用要改的用词～',
-                    'partial': '有些字幕还没校对完，可以先看已有的建议。',
-                    'failed': '这次 AI 校对没完成，可以看看页面上的提示。',
-                    'cancelled': 'AI 校对已取消，已有建议会保留。',
-                }
-                self._say_scene(state, words.get(getattr(page, 'ai_review_outcome', ''), ''), now)
+                outcome = getattr(page, 'ai_review_outcome', '')
+                if outcome == 'complete':
+                    self._say_scene(state, self._scene_pick('work_proofread_done'), now)
+                else:
+                    words = {
+                        'partial': '有些字幕还没校对完，可以先看已有的建议。',
+                        'failed': '这次 AI 校对没完成，可以看看页面上的提示。',
+                        'cancelled': 'AI 校对已取消，已有建议会保留。',
+                    }
+                    self._say_scene(state, words.get(outcome, ''), now)
             self.next_at = min(self.next_at, now + random.uniform(2.5, 4.0))
             return
         if running and now - state['said'] >= REPORT_GAP_S:
@@ -467,7 +578,7 @@ class SceneErrands:
         spot = seat_near(seat_x())
         if spot is None:
             return
-        self._line(random.choice(('坐到进度条上看～', '进度条，冲呀！', '兔白搭个顺风车～')))
+        self._line(self._scene_pick('ride_bar'))
         try:
             here = self.puck.pos
             if math.hypot(spot.x() - here.x(), spot.y() - here.y()) > 300:

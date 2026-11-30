@@ -90,6 +90,28 @@ def test_find_mpv_prefers_explicit_override(tmp_path):
     assert found == explicit.resolve()
 
 
+def test_resize_redraw_queues_the_pair_without_waiting_for_mpv(tmp_path, monkeypatch):
+    executable = tmp_path / 'mpv.exe'
+    executable.write_bytes(b'mpv')
+    controller = MpvController(executable)
+    controller._process = _RunningProcess()
+    actor = controller._actor = _RecordingActor()
+    commands = []
+    monkeypatch.setattr(controller, '_send', commands.append)
+
+    controller.redraw()
+    assert not commands
+    (redraw, key), = actor.posts
+    assert key == 'resize-redraw' and actor.deferred == [True]
+    redraw()
+    assert commands == [['set_property', 'video-zoom', .0001], ['set_property', 'video-zoom', 0.0]]
+
+    controller.redraw()
+    controller._subtitle_binding_epoch += 1
+    actor.posts[-1][0]()
+    assert len(commands) == 2
+
+
 def test_find_mpv_uses_bundled_tool(tmp_path):
     bundled = tmp_path / "tools" / "mpv" / "mpv.exe"
     bundled.parent.mkdir(parents=True)

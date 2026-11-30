@@ -115,10 +115,15 @@ def test_failed_restore_releases_every_opened_pipe(transport, monkeypatch):
     controller, actor = transport
     closed = []
     class Pipe:
+        def write(self, data):
+            import json
+            self.lines=[json.dumps({'request_id':json.loads(line)['request_id'],'error':'success'}).encode()
+                        for line in data.splitlines()]
         def close(self):
             closed.append(self)
     monkeypatch.setattr(mpv, 'open_mpv_ipc', lambda *a, **k: Pipe())
     monkeypatch.setattr(actor, '_exchange_on_pipe', lambda *a, **k: {})
+    monkeypatch.setattr(actor, '_readline_with_timeout', lambda *a, **k: actor._pipe.lines.pop(0))
     actor._ever_connected = True
     monkeypatch.setattr(controller, '_restore_desired_state',
                         lambda *a, **k: (_ for _ in ()).throw(MpvIPCTimeoutError('restore stalled')))
@@ -127,6 +132,22 @@ def test_failed_restore_releases_every_opened_pipe(transport, monkeypatch):
             actor.call(lambda: actor.exchange(['get_property', 'mpv-version'], timeout=.1), 1)
     assert len(closed) == 3
     assert actor._pipe is None and actor._read_buffer == b''
+
+
+def test_cut_limited_seek_pauses_before_replacing_end_and_keeps_first_frame(transport, monkeypatch):
+    controller, actor = transport
+    calls=[]
+    controller._subtitle_media_path='clip.mkv'
+    controller._subtitle_media_ready=True
+    monkeypatch.setattr(controller,'_send',lambda command: calls.append(list(command)) or {})
+    monkeypatch.setattr(actor,'properties',lambda: {'eof-reached': True})
+    assert controller.post_seek(5.2,generation=3,source_out_ms=6000)
+    actor.call(lambda:None,1)
+    assert calls==[['set_property','pause',True],['set_property','file-local-options/end','5.999999'],
+                   ['seek',5.2,'absolute+exact']]
+    assert controller.post_source_out(None)
+    actor.call(lambda:None,1)
+    assert calls[-1]==['set_property','file-local-options/end','none']
 
 
 def test_recovery_diagnostics_preserve_categories_without_native_text(transport, tmp_path):

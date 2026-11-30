@@ -15,6 +15,16 @@ class _Voice:
         return True
 
 
+def test_bundled_samples_match_authored_pcm_and_custom_pitch():
+    from zipfile import ZipFile
+    with ZipFile(bunny_sfx._bank_path()) as bank:
+        for key in bank.namelist():
+            name, options = key.split('/')
+            variant, pitch = map(int, options.split('-'))
+            assert bank.read(key) == bunny_sfx._synthesize(name, variant, pitch / 1000)
+    assert sound_pcm('knock', 3, 1.0087) == bunny_sfx._synthesize('knock', 3, 1.0087)
+
+
 def test_every_sound_is_short_stereo_pcm_below_full_scale():
     for name in NAMES:
         for variant in range(bunny_sfx.VARIANTS):

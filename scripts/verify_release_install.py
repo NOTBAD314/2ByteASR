@@ -128,7 +128,7 @@ def cmd_install(args) -> None:
     command = [str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOCANCEL", "/SP-", "/AUDIT=1",
                f"/DIR={paths['install']}", f"/LOG={paths['evidence'] / ('setup-' + args.label + '.log')}",
                f"/AUDITSHORTCUTS={paths['shortcuts']}", "/TASKS=desktopicon"]
-    code = subprocess.run(command, env=env, timeout=1800).returncode
+    code = subprocess.run(command, env=env, timeout=600).returncode
     elapsed = round(time.monotonic() - started, 3)
     after = tree_manifest(paths["install"], hash_limit=64 * 1024 * 1024)
     added = sorted(set(after) - set(before))
@@ -340,7 +340,7 @@ def main() -> None:
     p.add_argument("--b", required=True); p.set_defaults(func=cmd_compare)
     p = sub.add_parser("recognize"); p.add_argument("--profile", required=True); p.add_argument("--media", required=True)
     p.add_argument("--label", required=True); p.add_argument("--backend", choices=["sensevoice", "quality"])
-    p.add_argument("--runs", type=int, default=1); p.add_argument("--timeout", type=int, default=3600)
+    p.add_argument("--runs", type=int, default=1); p.add_argument("--timeout", type=int, default=300)
     p.set_defaults(func=cmd_recognize)
     p = sub.add_parser("startup"); p.add_argument("--profile", required=True); p.add_argument("--label", required=True)
     p.add_argument("--runs", type=int, default=3); p.add_argument("--disable-update-check", action="store_true")
