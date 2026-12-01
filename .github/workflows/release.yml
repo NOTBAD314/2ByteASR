@@ -1,47 +1,68 @@
-name: verify-public-release
-
-# Releases are built, signed and uploaded as drafts on the controlled build
-# machine (scripts/release_pipeline.py); the signing key never reaches CI.
-# This manual workflow only checks, without any credentials, that a published
-# release and every asset its signed update manifest references can be
-# downloaded anonymously. It never creates, edits or deletes a release, and it
-# is not triggered by pushing or creating tags.
+name: bounded-1.2.1-draft-transfer
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Published release tag, for example v0.6.5"
         required: true
-
+        type: string
 permissions: {}
-
 jobs:
-  anonymous-download-check:
+  transfer-verified-assets:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      INPUT_TAG: ${{ inputs.tag }}
+      ASSET_SPEC_B64: 'W3sibmFtZSI6IjJCeXRlQVNSLTEuMi4xLWFwcC04YzhiNmU0ODc3NjguemlwIiwic2l6ZSI6MTI5MTg1NzU4LCJzaGEyNTYiOiJkNjVlOWNkNzBiZDE2YWI5ZTE1NWNhZjVhMTJkN2YyMDljOTU3ZTJjYzE4MTZmNTNjZWJmM2VkYzhmN2NmZGVhIn0seyJuYW1lIjoiMkJ5dGVBU1ItMS4yLjEtbGljZW5zZXMtNjUwYjM5OWI1MDg1LnppcCIsInNpemUiOjI5ODQ2MTU5LCJzaGEyNTYiOiI5MDhkOWQwYmRmMTVjNzJmMTc0YmU2N2VmZDI5NjAyOTUwOWEyYjgwYThmYjdlZmVmMWVjMDNkMDRhZTYxNGE0In0seyJuYW1lIjoiMkJ5dGVBU1ItMS4yLjEtbWFjb3MtYXJtNjQtU2V0dXAuZG1nIiwic2l6ZSI6NTkyOTQzOTk4LCJzaGEyNTYiOiJhYmY5OTIyMjk1NGI1ZTRiYjQwNWY1YWFmN2FlYjA2YjY3MGNhNmQ3MDhmYTMxNTk4MDFkOWNjZjcxYmNmMzE0In0seyJuYW1lIjoiMkJ5dGVBU1ItMS4yLjEtcHl0aG9uLXJ1bnRpbWUtYTQ0ZGYxYTFiZjg3LnppcCIsInNpemUiOjE0NjMwMTU0Miwic2hhMjU2IjoiMDlhZWJmMTcwMGRjNDgwMmJmZjJmOWZlNGE3NDI3ZmZjMmY5ZmU4ZTYxMDRkMDFhZTBlOWIyZWJmYjU4OTk0NiJ9LHsibmFtZSI6IjJCeXRlQVNSLVNldHVwLTEuMi4xLmV4ZSIsInNpemUiOjExODIwMzY1ODYsInNoYTI1NiI6ImY2YTllZWMwYjcwNGUyZmQ1NGYxNjE4YWM4NmFhYjNjYmE4MjgwYTkyZmQwOGFmYWYyMjMyNDM5YzM4ZjA3ZTAifSx7Im5hbWUiOiIyQnl0ZUFTUi1Tb3VyY2UtMS4yLjEtbWFjb3MtYXJtNjQuemlwIiwic2l6ZSI6MjI3MTg5NTcwLCJzaGEyNTYiOiJiYzBhMzE0ZjkyOGY3ZjRjZTAyMGFlZWZlYmVjMDg0M2FmOWYzZjk5ZDVmYmM2ZmRmOWFhMTRkOGQ3MDY2YWZhIn0seyJuYW1lIjoiMkJ5dGVBU1ItU291cmNlLTEuMi4xLnppcCIsInNpemUiOjExMjc4MTIyMzAsInNoYTI1NiI6Ijg3MDY1OGZhZjFlZWRkM2JkNDEzNjNlODE5MzRjOGYxMmRiZTQ0ODdhZjE5ZDVlMGI0ZGRhNzY5NjI0Y2VkNWIifSx7Im5hbWUiOiIyQnl0ZUFTUi1UaGlyZFBhcnR5LU1hdGVyaWFscy0xLjIuMS56aXAiLCJzaXplIjozMDExMjkxMywic2hhMjU2IjoiMzc5MmIyYjYyOWMyNmMyNWU3ZTAzYTNlNzdjMzM3NWE3Zjg5ZDkwMWFmYjNmZmFmOWMxNjNjNTliM2EyNGRiNCJ9LHsibmFtZSI6IjJCeXRlQVNSLXVwZGF0ZS5qc29uIiwic2l6ZSI6OTQwNCwic2hhMjU2IjoiZjM4ZDZiZTU0N2I2ZDk4NDE2YTU0ODA0M2QyNGZkZDQ4MDU5YTQ3OTU4NzJhZmEzM2U3MjQxNDlkNWNiODhiZSJ9LHsibmFtZSI6IjJCeXRlQVNSLXVwZGF0ZS5qc29uLnNpZyIsInNpemUiOjI5MSwic2hhMjU2IjoiYTE2Mjk4YzBkMmE2ZWJjZTcxZjU1ZjIwM2NlMjVmZWEwNTdhYjUwMDE0YWI0Y2EzZDkzZTdlMTU1ODM5MDEzMiJ9LHsibmFtZSI6Im1pbmd3LXc2NC1saWJpY29udi0xLjE5LTEuc3JjLnRhci56c3QiLCJzaXplIjo1MTMxMDI5LCJzaGEyNTYiOiI3NDQyODI4MGMxNzA5NGRhNWI3MDJjMjliMmUxYTBhYmFlNTk1NTZlYTVkZmRkNjU3MDVjYzhjY2MxZTAwMGZiIn0seyJuYW1lIjoibWluZ3ctdzY0LWxpYmljb252LTEuMTktMS5zcmMudGFyLnpzdC5zaWciLCJzaXplIjo1NjYsInNoYTI1NiI6ImQ5OWYyNjViZDRlNTFkN2U4NjI2NzI1OGQzZDAxMDFhNzJkOTAxZDhjMmI4YzRmMmY1OWNmODQ1NjU2ZGJlNjIifSx7Im5hbWUiOiJTSEEyNTZTVU1TLnR4dCIsInNpemUiOjEyMDgsInNoYTI1NiI6ImM4MmJhODI2MmIyNTQ5OTg1MzM3NGI0YTAxMDg2OGU0MDkxMzVhMTI3ZTc1Nzg4MTczMDE2N2QzNjNjNjBiOTgifSx7Im5hbWUiOiJTSEEyNTZTVU1TLnR4dC5zaWciLCJzaXplIjoyOTEsInNoYTI1NiI6IjUyZDc5MzZkZWVmODRkMWIxNTgzNDg5OWIxOWI3ZTAzZWYwNDk0YTIxYTA2ZWU0MmM2MmM5MzEyZDI2NzcwMDcifV0='
     steps:
-      - name: Check assets without authentication
-        env:
-          TAG: ${{ inputs.tag }}
-          REPOSITORY: ${{ github.repository }}
+      - name: Transfer only fixed verified files into the existing draft
         shell: bash
         run: |
-          set -euo pipefail
-          base="https://github.com/${REPOSITORY}/releases/download/${TAG}"
-          curl -fsSL "${base}/SHA256SUMS.txt" -o SHA256SUMS.txt
-          curl -fsSL "${base}/2ByteASR-update.json" -o 2ByteASR-update.json
-          curl -fsSL "${base}/2ByteASR-update.json.sig" -o 2ByteASR-update.json.sig
-          sha256sum --check --ignore-missing SHA256SUMS.txt
-          while read -r digest name; do
-            code=$(curl -s -o /dev/null -w '%{http_code}' -L -r 0-0 "${base}/${name}")
-            echo "${code} ${name}"
-            test "${code}" = "206" -o "${code}" = "200"
-          done < SHA256SUMS.txt
           python3 - <<'PY'
-          import json, urllib.request
-          manifest = json.load(open("2ByteASR-update.json", encoding="utf-8"))
-          urls = [manifest["setup"]["urls"][0]] + [c["archive"]["urls"][0] for c in manifest["components"].values() if c.get("archive")]
-          for url in urls:
-              request = urllib.request.Request(url, method="HEAD")
-              with urllib.request.urlopen(request) as response:
-                  print(response.status, url)
+          import base64,concurrent.futures,hashlib,json,os,pathlib,subprocess,tempfile,time,urllib.parse
+          REPO='NOTBAD314/2ByteASR';TAG='v1.2.1';RID=463340171;TARGET='5c78cfd78535d3f32371a3475b09c25e3ccf4f08'
+          assert os.environ['GITHUB_REPOSITORY'].casefold()==REPO.casefold() and os.environ['INPUT_TAG']==TAG
+          spec=json.loads(base64.b64decode(os.environ['ASSET_SPEC_B64']));expected={x['name']:x for x in spec}
+          def gh(*args):return subprocess.check_output(['gh',*args],text=True)
+          def release():
+           r=json.loads(gh('api',f'repos/{REPO}/releases/{RID}'))
+           assert r['id']==RID and not r['prerelease'] and r['draft'] and r['tag_name']==TAG and r['target_commitish']==TARGET
+           return r
+          remote={x['name']:x for x in release()['assets']};assert not(set(remote)-set(expected))
+          for name,r in remote.items():
+           x=expected[name];assert r['state']=='uploaded' and r['size']==x['size'] and r['digest']=='sha256:'+x['sha256'],name
+          folder=pathlib.Path(tempfile.mkdtemp(prefix='verified-gitcode-121-'))
+          def copy(x):
+           name=x['name']
+           if name in remote:return dict(name=name,reused=True)
+           assert name not in ('2ByteASR-update.json','2ByteASR-update.json.sig'), name
+           p=folder/name;url='https://gitcode.com/Notbad314/2ByteASR/releases/download/'+TAG+'/'+urllib.parse.quote(name)
+           start=time.monotonic();print('DOWNLOAD',name,flush=True)
+           subprocess.run(['curl','--fail','--location','--silent','--show-error','--retry','3','--connect-timeout','20','--max-time','1800','--output',str(p),url],check=True)
+           h=hashlib.sha256()
+           with p.open('rb')as f:
+            for b in iter(lambda:f.read(1024*1024),b''):h.update(b)
+           assert p.stat().st_size==x['size'] and h.hexdigest()==x['sha256'],name
+           downloaded=round(time.monotonic()-start,2);print('VERIFIED',name,downloaded,flush=True)
+           subprocess.run(['gh','release','upload',TAG,str(p),'--repo',REPO],check=True)
+           result=dict(name=name,download_seconds=downloaded,total_seconds=round(time.monotonic()-start,2));print(json.dumps(result),flush=True);return result
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3)as pool:results=list(pool.map(copy,spec))
+          for attempt in range(10):
+           final={x['name']:x for x in release()['assets']}
+           if len(final)==len(expected) and all(name in final and final[name]['state']=='uploaded' and final[name]['size']==x['size'] and final[name].get('digest')=='sha256:'+x['sha256']for name,x in expected.items()):break
+           time.sleep(2)
+          else:raise RuntimeError('Final GitHub digest verification failed')
+          report=dict(passed=True,draft=True,assets=len(expected),results=results,target=TARGET,tag=TAG)
+          (pathlib.Path(os.environ['RUNNER_TEMP'])/'transfer-result.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report),flush=True)
           PY
+      - name: Retain bounded digest transfer result
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: release-121-transfer-result
+          retention-days: 1
+          if-no-files-found: warn
+          path: ${{ runner.temp }}/transfer-result.json
