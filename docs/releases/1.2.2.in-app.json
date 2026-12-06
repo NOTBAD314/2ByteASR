@@ -1,0 +1,4 @@
+{
+  "zh": "· 对象蒙版：框一下选中人或物并追踪，可打码、抠出到新轨道或只调选区的颜色。\n· 关键帧动画：位置、缩放、旋转、不透明度可打关键帧，缓动曲线和回弹弹跳随手调。\n· 调色与效果：色轮、曲线、LUT 即时生效，效果和过渡按类别平铺、指着就试播。\n· MAI-Transcribe 2.5：云端主力转写首推，长录播说话人归并更干净。\n· 工作台更快更整齐：工具面板可自定，长工程编辑和带效果的导出都快了很多。",
+  "en": "Object masks select and track people or objects for pixelation, cut-outs or color limited to the selection. Position, scale, rotation and opacity take keyframes with easing curves, spring and bounce. Color grading and a category-based effects and transitions library apply live. MAI-Transcribe 2.5 is the recommended cloud transcription, and Studio is reorganized with faster editing and effect exports on long projects."
+}
