@@ -11,15 +11,15 @@ from PySide6.QtCore import QSettings
 from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication
 
-import twobyteasr.theme_manager as theme_manager
-from twobyteasr.main_ui_theme import APP_QSS
-from twobyteasr.qss_retheme import retheme_qss
-from twobyteasr.studio_theme import (
+import twobyteasr.design.theme_manager as theme_manager
+from twobyteasr.design.main_ui_theme import APP_QSS
+from twobyteasr.design.qss_retheme import retheme_qss
+from twobyteasr.design.studio_theme import (
     SECONDARY_SURFACE_QSS,
     STUDIO_QSS,
     build_studio_qss,
 )
-from twobyteasr.ui_theme import THEMES, ThemeDefinition, theme_definition
+from twobyteasr.design.ui_theme import THEMES, ThemeDefinition, theme_definition
 
 TOKEN_FIELDS = (
     "key label app_background surface surface_elevated panel input_surface "
@@ -42,7 +42,8 @@ def isolated_settings(tmp_path, monkeypatch):
 
 
 def test_theme_tokens_complete_and_valid():
-    assert set(THEMES) == {"warm", "plum", "lavender", "slate", "grape"}
+    assert set(THEMES) == {"warm", "plum", "lavender", "slate", "grape", "frost", "obsidian", "midnight",
+                           "verdant", "neon", "cinema", "graphite", "sand", "paper", "contrast"}
     for theme in THEMES.values():
         assert isinstance(theme, ThemeDefinition)
         for field in TOKEN_FIELDS:
@@ -57,7 +58,7 @@ def test_retheme_qss_covers_every_theme():
     for key, theme in THEMES.items():
         token_values = {
             value.lower() for value in theme.__dict__.values() if isinstance(value, str)
-        }
+        } | {theme.text_on_accent.lower(), theme.on_vivid.lower()}  # ink on accent / status fills
         for name, qss in (("studio", STUDIO_QSS), ("secondary", SECONDARY_SURFACE_QSS), ("app", APP_QSS)):
             remapped = retheme_qss(qss, theme)
             leftovers = {
@@ -70,17 +71,19 @@ def test_retheme_qss_covers_every_theme():
 
 
 def test_theme_key_roundtrip_and_fallback(isolated_settings):
-    assert theme_manager.theme_key() == "warm"
+    assert theme_manager.theme_key() == "grape"
     assert theme_manager.save_theme_key("plum") == "plum"
     assert theme_manager.theme_key() == "plum"
-    assert theme_manager.save_theme_key("bogus") == "warm"
+    assert theme_manager.save_theme_key("bogus") == "grape"
+    assert theme_manager.theme_key() == "grape"
+    assert theme_definition("nope").key == "grape"
+    assert theme_manager.save_theme_key("warm") == "warm"
     assert theme_manager.theme_key() == "warm"
-    assert theme_definition("nope").key == "warm"
 
 
 def test_apply_theme_switches_palette_and_stylesheet(isolated_settings, tmp_path, monkeypatch):
-    import twobyteasr.studio_ui as studio_ui
-    import twobyteasr.studio_project as studio_project
+    import twobyteasr.studio.studio_ui as studio_ui
+    import twobyteasr.projects.studio_project as studio_project
 
     app = QApplication.instance() or QApplication([])
     settings = tmp_path / "settings.json"

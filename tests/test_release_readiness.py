@@ -32,7 +32,9 @@ def test_dependency_lock_has_pinned_public_components():
         "firered_llm",
         "glm_asr_nano",
         "canary_qwen",
+        "canary_qwen_tokenizer",
         "omni_asr_llm_7b",
+        "ja_ctc_aligner",
     }
     for group in (lock["sources"], lock["models"]):
         for item in group.values():
@@ -101,8 +103,13 @@ def test_windows_installer_and_release_workflow_are_present():
     assert 'Filename: "{cmd}"' not in installer
     assert "astral-sh.uv" in bootstrap
     assert "Gyan.FFmpeg" in bootstrap
-    assert "gh release create" in workflow
-    assert "2ByteASR-Update-${{ steps.version.outputs.value }}.zip" in workflow
+    # Releases are uploaded as drafts by scripts/release_pipeline.py on the build
+    # machine. The workflow is manual, credential-free verification only: pushing
+    # or creating a tag must never build or publish anything.
+    assert "workflow_dispatch" in workflow and "push:" not in workflow and "tags:" not in workflow
+    assert "gh release" not in workflow and "permissions: {}" in workflow
+    pipeline = (ROOT / "scripts" / "release_pipeline.py").read_text(encoding="utf-8")
+    assert "--clobber" not in pipeline and "never replaced" in pipeline
 
 
 def test_versioned_self_update_assets_and_metadata_are_present():
@@ -113,9 +120,9 @@ def test_versioned_self_update_assets_and_metadata_are_present():
     assert metadata["repository"] == "NOTBAD314/2ByteASR"
     assert '"2ByteASR-Update-$Version.zip"' in builder
     assert 'version = $Version' in builder
-    assert '"twobyteasr\\updater.py"' in builder
-    assert '"twobyteasr\\asr.py"' in builder
-    assert '"twobyteasr\\llm_config.py"' in builder
+    assert '"twobyteasr\\app\\updater.py"' in builder
+    assert '"twobyteasr\\recognition\\asr.py"' in builder
+    assert '"twobyteasr\\providers\\llm_config.py"' in builder
     assert '"auto_asr.py"' in builder
     assert '"scripts\\apply_update.ps1"' in builder
     assert '"2byteasr_version.json"' in builder
@@ -128,7 +135,7 @@ def test_versioned_self_update_assets_and_metadata_are_present():
     # Routine in-app updates stay small and reuse the installed runtime.  Large
     # PyTorch wheels belong to the full Setup, not every code/UI hotfix.
     assert '"wheels\\torch-2.11.0+cpu-cp310-cp310-win_amd64.whl"' not in builder
-    assert '"twobyteasr\\output.py"' in builder
+    assert '"twobyteasr\\subtitle_rules\\output.py"' in builder
     assert '"wheels\\torch-2.11.0+cpu-cp312-cp312-win_amd64.whl"' not in builder
     assert '"wheels\\setuptools-83.0.0-py3-none-any.whl"' in builder
     assert '"wheels\\torch-2.13.0+cpu-cp312-cp312-win_amd64.whl"' in builder

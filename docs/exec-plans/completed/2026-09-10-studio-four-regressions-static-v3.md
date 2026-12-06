@@ -65,7 +65,7 @@
 - EXE SHA256：`b3fe309956570d2348f437f94900fe5c4ff1bb61b1760f7d28f7a514ad351bde`
 - SourceSHA256：`eaa7c40211a0762b63ecc9c3b090332736e16e6db3831e60552511c321d2ce2f`
 - Build Truth：509输入、497原文件、259归档模块差异0；新包包含本轮全部生产源码。后续文档收尾提交不改变这个源码指纹。
-- 包内身份和离线自检：[frozen-identity/result.json](../../../tmp/studio-four-regressions/frozen-identity/result.json)，Provider/CLI/cache replay请求均0。
+- 包内身份和离线自检：[frozen-identity/result.json](../../../archive/source-relocation-cleanup-20261116/README.md)，Provider/CLI/cache replay请求均0。
 - 正常入口187项通过，最长单个播放场景0.828秒，全部静音，7.8秒硬停止保护未触发。旧包没有覆盖，没有第二次构建。
 
 ### 2. 四项回归的根因、修改和测试
@@ -77,7 +77,7 @@
 | 放大只拉宽 | video_filmstrip.py采样与key都整秒化，NONKEY粗图细化又后置；studio_timeline.py改离散LOD与有界需求；后台按时间顺序取实际PTS，旧图保留/新图替换 | 14项真实视口门，15个不同细采样PTS，原回归4项；18次滚轮max9.68ms |
 | 34秒伪重叠 | display_timing.py把MOSS短交叉直接当真叠说；增加帧/词/VAD误差窗；studio_commands.py与project_controller.py可撤销自动收口；studio_advanced_flow.py删除+400ms，WebThemeSubtitle.tsx在end卸载节点/context | 指定真实工程25项，五项新边界门，相关换绑/缓存/边界12项及tsc通过；保存、生产自动保存、SRT/ASS通过 |
 
-有效窗口图：[175%](../../../tmp/studio-four-regressions/manager-owned-system/manager-1040.png)、[100%](../../../tmp/studio-four-regressions/manager-primary-100/manager-1040.png)、[150%](../../../tmp/studio-four-regressions/manager-primary-150/manager-1040.png)。多屏DPI不一致导致的校准失败与被前台浏览器遮挡的图均保留为无效证据；最终截图校验HWND归属，未把它们算作通过。
+有效窗口图：[175%](../../../archive/source-relocation-cleanup-20261116/README.md)、[100%](../../../archive/source-relocation-cleanup-20261116/README.md)、[150%](../../../archive/source-relocation-cleanup-20261116/README.md)。多屏DPI不一致导致的校准失败与被前台浏览器遮挡的图均保留为无效证据；最终截图校验HWND归属，未把它们算作通过。
 
 ### 3. 34.017秒附近交接的精确时间
 
@@ -90,7 +90,7 @@
 
 此处是普通原生ASS，不存在HTML DOM节点。真实mpv sub-text：修前34.050含两句；修后34.017（视频PTS34.016667）仅前句；34.033（PTS34.033333）、34.050、34.133仅后句。ASS格式的事件结束为34.030厘秒量化，首次观察到前句清除的呈现帧为34.033333；不虚构亚帧销毁测量。Web路径另由end边界单测与tsc核验，不再容许end之后淡出/迟到帧复活。
 
-[修前数据实屏](../../../tmp/studio-four-regressions/handoff-real-r3/before-data-repair-34.050.png) · [修后34.033实屏](../../../tmp/studio-four-regressions/handoff-real-r3/after-34033.png) · [精确日志](../../../tmp/studio-four-regressions/handoff-real-r3/result.json)
+[修前数据实屏](../../../archive/source-relocation-cleanup-20261116/README.md) · [修后34.033实屏](../../../archive/source-relocation-cleanup-20261116/README.md) · [精确日志](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 ### 4. raw/display轨道统计
 
@@ -99,7 +99,7 @@
 | S02 | S01 | 39段 / 56.120s | 32 cue / 60.602s |
 | S03 | S02 | 17段 / 24.080s | 17 cue / 23.953s |
 
-S03是用户已认定的第二主播；60%只用于自动持续跨度候选，不作声纹阈值、不阻断人工选择。原始标签、文字、样式、证据保持；显示与声学累计是不同口径。已修正且实际保存/重开的显式工程副本：[handoff-current.2byteproj](../../../tmp/studio-four-regressions/handoff-real-r3/handoff-current.2byteproj)。用户原工程和源缓存只读。
+S03是用户已认定的第二主播；60%只用于自动持续跨度候选，不作声纹阈值、不阻断人工选择。原始标签、文字、样式、证据保持；显示与声学累计是不同口径。已修正且实际保存/重开的显式工程副本：[handoff-current.2byteproj](../../../archive/source-relocation-cleanup-20261116/README.md)。用户原工程和源缓存只读。
 
 ### 5. 缩略图LOD、视口任务与缓存
 
@@ -107,7 +107,7 @@ S03是用户已认定的第二主播；60%只用于自动持续跨度候选，�
 
 当前视口加±15%少量预取，21任务范围31.000–36.000秒；新视口generation取消过期工作（短测13次取消）。key含媒体path/mtime/size、精确ms、128×72尺寸、LOD与颜色版本；JPEG和元数据IO、解码/缩放都在后台。旧LOD内存粗图即时保留，细图逐块替换，缩小复用低密度缓存，idle全片爬取为0。
 
-[粗图立即保留](../../../tmp/studio-four-regressions/lod-real-r5/zoom-coarse-retained.png) · [真实细图](../../../tmp/studio-four-regressions/lod-real-r5/zoom-31.8-35.6-exact.png) · [采样/PTS/取消记录](../../../tmp/studio-four-regressions/lod-real-r5/result.json)
+[粗图立即保留](../../../archive/source-relocation-cleanup-20261116/README.md) · [真实细图](../../../archive/source-relocation-cleanup-20261116/README.md) · [采样/PTS/取消记录](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 细化等待394ms是在就绪窗口/已有粗图条件下，不是应用冷启动数字。前四轮失败包含解码排队问题和QTest.qWait持有GIL造成的假长尾；最终使用processEvents+Python短sleep让出解码线程，验收时限未放宽，未等待整片生成。
 
@@ -115,7 +115,7 @@ S03是用户已认定的第二主播；60%只用于自动持续跨度候选，�
 
 已知调用入口为内置工具`image_gen.imagegen`，可见HTTP状态404，原错误`http 404 Not Found: Some("")`。工具未暴露实际HTTP URL和底层provider，**尚未确认具体404原因**。本轮请求0、重试0，不再探测同一路由。
 
-`image_provider_route_not_found`转换为角色omitted：省略熊，完整制作字体/框体/材质/主题元素。不使用emoji或抽象熊占位。[诊断JSON](../../../tmp/studio-four-regressions/static-v3/request-diagnostics.json)
+`image_provider_route_not_found`转换为角色omitted：省略熊，完整制作字体/框体/材质/主题元素。不使用emoji或抽象熊占位。[诊断JSON](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 ### 7. 三份静态概念、评分与风险
 
@@ -127,13 +127,13 @@ S03是用户已认定的第二主播；60%只用于自动持续跨度候选，�
 | 雪脊切面 | 8.4 | 8.6 | 8.5 | 8.2 | 8.5 | 8.8 | 中低；限制动态滤镜，长句另测 | 1 |
 | 霜印票根 | 7.8 | 7.9 | 8.0 | 7.7 | 7.9 | 8.1 | 低；浅底边缘/压缩细节较弱 | 3 |
 
-冰川舱窗：[HTML](../../../tmp/studio-four-regressions/static-v3/glacier-window.html) · [全图](../../../tmp/studio-four-regressions/static-v3/glacier-window-game.png) · [1:1细节](../../../tmp/studio-four-regressions/static-v3/glacier-window-detail-1to1.png)
+冰川舱窗：[HTML](../../../archive/source-relocation-cleanup-20261116/README.md) · [全图](../../../archive/source-relocation-cleanup-20261116/README.md) · [1:1细节](../../../archive/source-relocation-cleanup-20261116/README.md)
 
-雪脊切面：[HTML](../../../tmp/studio-four-regressions/static-v3/snow-ridge.html) · [全图](../../../tmp/studio-four-regressions/static-v3/snow-ridge-game.png) · [1:1细节](../../../tmp/studio-four-regressions/static-v3/snow-ridge-detail-1to1.png)
+雪脊切面：[HTML](../../../archive/source-relocation-cleanup-20261116/README.md) · [全图](../../../archive/source-relocation-cleanup-20261116/README.md) · [1:1细节](../../../archive/source-relocation-cleanup-20261116/README.md)
 
-霜印票根：[HTML](../../../tmp/studio-four-regressions/static-v3/frost-ticket.html) · [全图](../../../tmp/studio-four-regressions/static-v3/frost-ticket-game.png) · [1:1细节](../../../tmp/studio-four-regressions/static-v3/frost-ticket-detail-1to1.png)
+霜印票根：[HTML](../../../archive/source-relocation-cleanup-20261116/README.md) · [全图](../../../archive/source-relocation-cleanup-20261116/README.md) · [1:1细节](../../../archive/source-relocation-cleanup-20261116/README.md)
 
-![三稿1:1细节对照，顺序为舱窗、雪脊、票根](../../../tmp/studio-four-regressions/static-v3/details-contact-sheet.png)
+![三稿1:1细节对照，顺序为舱窗、雪脊、票根](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 ### 8. 未通过项目与下一步
 

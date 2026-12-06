@@ -112,7 +112,7 @@ def purpose(name):
         return '上游资料', True, '第三方项目提供的原文；了解该组件，不据此判断兔白字幕当前状态。'
     if name.startswith(('licenses/materials/', 'licenses/source-materials/')) or Path(name).name in {'LICENSE', 'NOTICE', 'COPYING'}:
         return '许可原文', True, '使用或分发条件的原始文字，摘要不能代替原文。'
-    if name.startswith(('docs/reports/archive/', 'audits/')):
+    if name.startswith(('docs/reports/archive/', 'docs/history/', 'audits/')):
         kind = '原始检查资料' if '/evidence/' in name or Path(name).suffix.lower() == '.txt' else '历史调查'
         return kind, True, '追溯当时的问题、检查或调查；日期较早的结论不代表现在。'
     if name.startswith('docs/exec-plans/completed/'):

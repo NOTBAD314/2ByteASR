@@ -129,3 +129,12 @@ design-previews/
 
 # Finished local release attachments; never commit installers or QA data.
 /releases/
+
+# GPL compliance source tarballs - store as Release assets, not in working tree
+# (public PR #2 by CODE-A-DUCK; local copies stay so the Setup still ships them)
+licenses/source-materials/**/*.tar.xz
+licenses/source-materials/**/*.tar.gz
+licenses/source-materials/**/*.tar.bz2
+
+# Independent local daily-source repositories; see docs/PROJECT_STATE.md.
+/sources/

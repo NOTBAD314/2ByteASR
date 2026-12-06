@@ -33,6 +33,8 @@ def main():
     parser.add_argument('--exe', type=Path)
     parser.add_argument('--live-result', type=Path,
         help='Existing real service receipt under repository tmp; delivered without recreating its project or reference')
+    parser.add_argument('--allow-partial-home-delivery', action='store_true',
+        help='Verify only saved delivery/export of an actual partial Home run; preserve its failed cloud status')
     parser.add_argument('--scale', default='1')
     args = parser.parse_args()
     output, inputs = args.output.resolve(), args.inputs.resolve()
@@ -49,8 +51,10 @@ def main():
         if not live_path.is_relative_to(ROOT/'tmp'):
             raise ValueError('The live service receipt must be a retained tmp artifact')
         source = json.loads(live_path.read_text('utf8'))
-        queue = source['queue']
-        if not source.get('passed') or len(queue['results']) != 1:
+        partial_home = bool(args.allow_partial_home_delivery and source.get('inference_run')
+            and source.get('gui_shutdown') and 'queue_result' in source)
+        queue = source.get('queue_result') if partial_home else source.get('queue')
+        if not isinstance(queue, dict) or len(queue.get('results', [])) != 1 or (not source.get('passed') and not partial_home):
             raise ValueError('A successful single-media live receipt is required')
         item = queue['results'][0]
         reference = json.loads(item['result_ref_json'])
@@ -60,7 +64,9 @@ def main():
         if Path(reference['path']).resolve() != project_path or reference['job_id'] != queue['job_id']:
             raise ValueError('The live receipt must retain its exact committed result reference')
         live = dict(queue=queue, reference=reference, source_receipt=str(live_path),
-            project=str(project_path), media=str(media_path), upstream_inference_run=True)
+            project=str(project_path), media=str(media_path), upstream_inference_run=True,
+            upstream_passed=bool(source.get('passed')), partial_home_delivery_only=partial_home,
+            upstream_outcome=source.get('actual_outcome'), upstream_error=source.get('error'))
         live_hashes = {str(path): sha(path) for path in (live_path, project_path, media_path)}
     original_files = {name: inputs/name for name in ('source-project.2byteproj',
         'source-polished.json', 'current-library-readonly.json', 'input-report.txt')}
@@ -70,7 +76,7 @@ def main():
     os.environ['TWOBYTEASR_STARTUP_TRACE'] = str(output/'startup.jsonl')
     from twobyteasr.test_isolation import install
     install()
-    from twobyteasr.studio_project import load_project, save_project
+    from twobyteasr.projects.studio_project import load_project, save_project
     retained = load_project(original_files['source-project.2byteproj'])
     media_source = Path(retained.media.path)
     media_before = sha(media_source)
@@ -97,7 +103,7 @@ def main():
         live_copy = output/'live-delivery.json'
         live_copy.write_text(json.dumps(live, ensure_ascii=False, indent=2), 'utf8')
         manifest.update(live_result=str(live_copy), live_source_sha256=live_hashes,
-            scope=manifest['scope']+'; exact delivery and export of the separately completed real service result')
+            scope=manifest['scope']+'; exact saved delivery/export only; upstream cloud quality and failures remain in live-delivery.json')
     (output/'input.json').write_text(json.dumps(manifest, ensure_ascii=False, indent=2), 'utf8')
     env = os.environ.copy()
     for key in ('TWOBYTEASR_STARTUP_OPEN_STUDIO', 'TWOBYTEASR_STARTUP_RAISE',

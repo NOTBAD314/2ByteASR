@@ -17,6 +17,57 @@ import traceback
 import wave
 
 
+def moss_has_speech(output):
+    """The full-context worker (2026-10-06) reports segments per chunk; older ones at the top level."""
+    segments=list(output.get('segments') or [])+[s for chunk in output.get('chunks') or []
+                                                 for s in chunk.get('segments') or []]
+    return any(x.get('text') and x.get('speaker') for x in segments)
+
+
+_DEVICE_PROBE = r'''
+import json, os, sys, torch
+cuda = torch.cuda.is_available() and not os.environ.get('2BYTEASR_CPU_ONLY')
+mps = getattr(torch.backends, 'mps', None)
+apple_gpu = sys.platform == 'darwin' and not cuda and mps is not None and mps.is_available()
+print(json.dumps(dict(cuda=bool(cuda), apple_gpu=bool(apple_gpu),
+                      device=torch.cuda.get_device_name(0) if cuda else ('Apple GPU (MPS)' if apple_gpu else 'cpu'))))
+'''
+
+
+def probe_device():
+    """CUDA / Apple GPU / CPU of this interpreter, answered by a short child process (2026-10-15).
+
+    Importing CUDA PyTorch commits about 1.6 GB on Windows. Held here, it sat
+    on top of the worker's own load for the whole check and helped push PCs
+    with a small page file into os error 1455.
+    """
+    completed=subprocess.run([sys.executable,'-I','-c',_DEVICE_PROBE],capture_output=True,text=True,encoding='utf-8',
+                             errors='replace',timeout=300,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
+    lines=completed.stdout.strip().splitlines()
+    if completed.returncode or not lines:
+        raise RuntimeError('PyTorch 设备检测失败：'+(completed.stderr or completed.stdout).strip()[-800:])
+    return json.loads(lines[-1])
+
+
+def failure_category(text):
+    """``(category, message)`` of a failed readiness check for the installer."""
+    from twobyteasr.recognition.asr import windows_commit_limit_error
+    text=str(text)
+    if windows_commit_limit_error(text):
+        # The line naming the error (a worker event: its own text and VRAM reading); the whole output stays in the receipt.
+        line=next(line.strip() for line in text.splitlines() if windows_commit_limit_error(line))
+        try:event=json.loads(line.partition(' ')[2])
+        except ValueError:event=None
+        if not isinstance(event,dict):return 'system_memory',line
+        message=(str(event.get('detail') or '').strip().splitlines() or [line])[0]
+        if event.get('free_vram_mb') is not None:
+            message+=f"（显存当时还剩 {event['free_vram_mb']} / {event.get('total_vram_mb', '?')} MB）"
+        return 'system_memory',message
+    if 'hardware_unsupported' in text or 'out of memory' in text.lower():
+        return 'hardware_unsupported',text
+    return 'model_load_failed',text
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--root',type=Path,required=True)
@@ -27,26 +78,31 @@ def main():
     sys.stdout.reconfigure(encoding='utf8');sys.stderr.reconfigure(encoding='utf8')
     os.environ['HF_HUB_OFFLINE']='1';os.environ['TRANSFORMERS_OFFLINE']='1'
     from twobyteasr.runtime_paths import get_runtime_paths,user_data_root
-    from twobyteasr.runtime_registry import resolve_runtime_python
+    from twobyteasr.system.runtime_registry import resolve_runtime_python
     contract=json.loads((root/'dependencies.lock.json').read_text('utf8'))
     model=args.model
     if model == 'omni_asr_llm_7b':
         print('[2BYTEASR_PHASE] '+json.dumps(dict(phase='weights_ready',model=model)),flush=True)
         print('[仅权重] Windows 推理适配尚不可用，文件准备完成不代表模型可执行。',flush=True)
         return 0
+    # OpenBLAS commits about 24 MB per CPU thread when numpy loads; this process
+    # only converts the sample. The workers started below keep their own setting.
+    blas_threads=os.environ.get('OPENBLAS_NUM_THREADS');os.environ['OPENBLAS_NUM_THREADS']='1'
     import numpy as np
-    import torch
-    from twobyteasr import asr
+    if blas_threads is None:os.environ.pop('OPENBLAS_NUM_THREADS')
+    else:os.environ['OPENBLAS_NUM_THREADS']=blas_threads
+    from twobyteasr.recognition import asr
     sample=root/'assets/diagnostics/speech_en.wav'
     with wave.open(str(sample),'rb') as stream:
         rate=stream.getframerate()
         audio=np.frombuffer(stream.readframes(stream.getnframes()),dtype='<i2').astype(np.float32)/32768
     duration=len(audio)/rate
     role={'moss':'moss','firered_llm':'firered_llm','glm_asr_nano':'glm_asr','canary_qwen':'canary'}.get(model,'main')
-    cuda=torch.cuda.is_available() and not os.environ.get('2BYTEASR_CPU_ONLY')
-    device=torch.cuda.get_device_name(0) if cuda else 'cpu'
+    # 2026-10-14: on an Apple Silicon Mac MOSS and FireRed AED run on the Apple GPU (MPS).
+    hardware=probe_device()
+    cuda=hardware['cuda'];device=hardware['device']
     code_hash=hashlib.sha256()
-    for path in [Path(__file__),root/'twobyteasr/asr.py',sample,*sorted(root.glob('*_worker.py'))]:
+    for path in [Path(__file__),root/'twobyteasr/recognition/asr.py',sample,*sorted(root.glob('*_worker.py'))]:
         code_hash.update(path.read_bytes())
     signature=hashlib.sha256(json.dumps(dict(model=contract['models'][model],runtime=resolve_runtime_python(role),install_root=str(root),
         resources={key:contract['models'][key] for key in contract['models'][model].get('required_models',[])},
@@ -63,7 +119,9 @@ def main():
         sample=str(sample),sample_kind='bundled offline synthetic speech; readiness only, not accuracy benchmark')
     try:
         print('[2BYTEASR_PHASE] '+json.dumps(dict(phase='model_loading',model=model)),flush=True)
-        if model in {'moss','qwen_asr','qwen_aligner','firered_aed','firered_llm'} and not cuda:
+        if model in {'moss','firered_aed'} and not cuda and sys.platform=='darwin':
+            pass  # Apple GPU (MPS), or the CPU when PyTorch cannot use it; the workers pick the device
+        elif model in {'moss','qwen_asr','qwen_aligner','firered_aed','firered_llm'} and not cuda:
             raise RuntimeError('hardware_unsupported: 此模型的当前正式适配需要可用的 NVIDIA CUDA；权重与运行库已保留。')
         chunks=[dict(audio=(audio,rate),start=0.,end=duration)]
         if model in {'sensevoice','paraformer','funasr_nano'}:
@@ -71,14 +129,34 @@ def main():
         elif model=='whisper_turbo':
             output=asr.transcribe_whisper_reference(str(sample),[dict(start=0.,end=duration)],shared_audio=audio)
         elif model=='qwen_asr':
-            output=asr._transcribe_qwen_worker(audio,chunks,asr.resolve_qwen_asr_local_source())
+            # Same keyword contract as the production call (no glossary context for the readiness sample).
+            with tempfile.TemporaryDirectory(prefix='qwen_readiness_') as evidence_root:
+                output=asr._transcribe_qwen_worker(audio,chunks,asr.resolve_qwen_asr_local_source(),
+                                                   context='',evidence_root=evidence_root)
         elif model=='qwen_aligner':
             import subtitle_core
             subtitle_core.FIRERED_ASR_BACKEND='qwen_aligner'
             output=asr.transcribe_qwen_aligner_reference(audio,[dict(start=0.,end=duration,
-                text='Hello this is a local speech recognition test the weather is sunny today')])
+                text='Hello this is a local speech recognition test the weather is sunny today')],raise_errors=True)
             if not output or not all(0<=x['start']<x['end']<=duration+.2 for x in output):
                 raise RuntimeError('对齐 worker 没有返回有效时间戳')
+        elif model=='ja_ctc_aligner':
+            from twobyteasr.recognition import ctc_alignment
+            payload=ctc_alignment.run_worker(audio,[dict(id='readiness',text='こんにちはきょうはいいてんきです',
+                window_start_ms=0,window_end_ms=int(duration*1000))])
+            output=payload['results'][0]
+            chars=output.get('chars') or []
+            if output.get('status')!='aligned' or not chars or not all(0<=c['start_ms']<c['end_ms']<=duration*1000+200 for c in chars):
+                raise RuntimeError('CTC 对齐 worker 没有返回有效字符时间')
+        elif model=='mfa_aligner':
+            # 2026-10-19: experimental MFA (own conda runtime): it loads and aligns a Chinese and a Japanese line.
+            from twobyteasr.recognition import mfa_aligner
+            window=dict(window_start_ms=0,window_end_ms=int(duration*1000))
+            payload=mfa_aligner.run_aligner(audio,[dict(id='readiness-zh',text='你好今天天气很好',language='Chinese',**window),
+                dict(id='readiness-ja',text='こんにちはきょうはいいてんきです',language='Japanese',**window)])
+            output=payload['results']
+            if not any(row.get('status')=='aligned' for row in output):
+                raise RuntimeError('MFA 对齐 worker 没有对上任何一句')
         elif model=='firered_aed':
             output=asr._transcribe_firered_worker(audio,duration,str(get_runtime_paths().model_root/'FireRedASR2-AED'))
         elif model=='firered_llm':
@@ -106,7 +184,7 @@ def main():
                 else:raise RuntimeError('没有正式 readiness adapter: '+model)
                 subprocess.run(command,check=True,timeout=600,creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
                 output=json.loads(output_path.read_text('utf8'))
-                if model=='moss' and not any(x.get('text') and x.get('speaker') for x in output.get('segments',[])):
+                if model=='moss' and not moss_has_speech(output):
                     raise RuntimeError('MOSS 没有返回实际文字与说话人分段')
                 if model=='speaker_embedding' and not all(len(v)>10 and .99<float(np.linalg.norm(v))<1.01 for v in output.values()):
                     raise RuntimeError('说话人向量维度或归一化不正确')
@@ -116,9 +194,9 @@ def main():
         result.update(model_loaded=True,inference_verified=True,output=output,status='PASS')
         print('[2BYTEASR_PHASE] '+json.dumps(dict(phase='ready',model=model)),flush=True)
     except Exception as exc:
-        category='hardware_unsupported' if 'hardware_unsupported' in str(exc) or 'out of memory' in str(exc).lower() else 'model_load_failed'
+        category,message=failure_category(exc)
         result.update(status='BLOCKED' if category=='hardware_unsupported' else 'FAIL',category=category,error=traceback.format_exc())
-        print('[2BYTEASR_INSTALL_ERROR] '+json.dumps(dict(phase='model_loading',category=category,message=str(exc)),ensure_ascii=False),flush=True)
+        print('[2BYTEASR_INSTALL_ERROR] '+json.dumps(dict(phase='model_loading',category=category,message=message),ensure_ascii=False),flush=True)
         traceback.print_exc()
     result['elapsed_s']=time.time()-result['started']
     pending=receipt.with_suffix('.pending');pending.write_text(json.dumps(result,ensure_ascii=False,indent=2),'utf8');os.replace(pending,receipt)

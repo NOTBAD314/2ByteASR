@@ -3,9 +3,9 @@ from time import perf_counter
 
 from PySide6.QtGui import QUndoStack
 
-from twobyteasr.studio_commands import ApplySafeFixesCommand
-from twobyteasr.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
-from twobyteasr.studio_qc import (
+from twobyteasr.timeline.studio_commands import ApplySafeFixesCommand
+from twobyteasr.projects.studio_project import StudioCue, StudioMedia, StudioSpeaker, SubtitleProject
+from twobyteasr.subtitle_rules.studio_qc import (
     QCResult,
     QCCategory,
     QCSeverity,
@@ -129,8 +129,44 @@ def test_model_agreement_normalizes_current_and_suppresses_low_confidence_priori
     assert "suspected_word" not in issue_types
     assert "low_confidence" not in issue_types
     assert len(candidates) == 1
-    assert {"Current", "主识别", "MOSS", "FireRed", "Qwen"} <= set(candidates[0].sources)
+    assert {"Current", "MOSS", "FireRed", "Qwen"} == set(candidates[0].sources)
     assert normalize_candidate_text("Ａ， B") == normalize_candidate_text("A, B")
+
+
+def test_confidence_availability_metadata_and_alignment_scores_are_not_asr_scores():
+    from twobyteasr.subtitle_rules.studio_qc import _confidence_values
+    cue = StudioCue('metadata', 0, 2000, '先撤', evidence_refs=['r'])
+    p = _project([cue], evidence={'r': dict(confidence=.62,
+        qwen_confidence=0., qwen_confidence_available=False,
+        confidence_available=False, confidence_version='0',
+        confidence_explanation='0', firered_alignment_confidence=0.)})
+    assert _confidence_values(p, cue) == [.62]
+    issues = SubtitleQCEngine().analyze(p).for_cue(cue.id)
+    low = [issue for issue in issues if issue.issue_type == 'low_confidence']
+    assert len(low) == 1 and low[0].evidence[0].confidence == .62
+
+
+def test_explicitly_available_qwen_zero_and_low_scores_remain_real_qc_evidence():
+    from twobyteasr.subtitle_rules.studio_qc import _confidence_values
+    for score in (0., .25):
+        cue = StudioCue('qwen', 0, 2000, '先撤', evidence_refs=['r'])
+        p = _project([cue], evidence={'r': dict(start_ms=0, end_ms=2000,
+            qwen_asr_text='先撤', qwen_confidence=score, qwen_confidence_available=True)})
+        assert _confidence_values(p, cue) == [score]
+        low = [issue for issue in SubtitleQCEngine().analyze(p).for_cue(cue.id)
+            if issue.issue_type == 'low_confidence']
+        assert len(low) == 1 and low[0].evidence[0].confidence == score
+
+
+def test_explicit_generic_zero_and_low_scores_are_not_treated_as_qwen_placeholders():
+    from twobyteasr.subtitle_rules.studio_qc import _confidence_values
+    for score in (0., .31):
+        cue = StudioCue('primary', 0, 2000, '先撤', evidence_refs=['r'])
+        p = _project([cue], evidence={'r': dict(start_ms=0, end_ms=2000,
+            moss_text='先撤', confidence=score, confidence_available=True)})
+        assert _confidence_values(p, cue) == [score]
+        assert any(issue.issue_type == 'low_confidence' and issue.evidence[0].confidence == score
+            for issue in SubtitleQCEngine().analyze(p).for_cue(cue.id))
 
 
 def test_review_candidates_group_unique_text_and_keep_current_adoptable():
@@ -311,12 +347,13 @@ def test_sliced_scan_matches_full_analyze_and_chunks_are_bounded():
 
 def test_safe_fix_preserves_interjection_rhythm_spaces():
     """语气字后的单个空格=AI 断句节奏位；一键安全修复不得回滚。"""
-    from twobyteasr.studio_qc import normalize_safe_text
+    from twobyteasr.subtitle_rules.studio_qc import normalize_safe_text
 
     assert normalize_safe_text("对 对 很不错啊 嗯") == "对 对 很不错啊 嗯"
     assert normalize_safe_text("啊 我很喜欢这个角色") == "啊 我很喜欢这个角色"
-    # 非节奏位的中文间空格仍被清洗（豁免不扩大到一切空格）。
-    assert normalize_safe_text("你 好呀") == "你好呀"
+    # 2026-10-12（用户要求）：中文字间的单个半角空格一律是有意的停顿排版，
+    # 安全修复不再删除（旧断言为 "你好呀"）。
+    assert normalize_safe_text("你 好呀") == "你 好呀"
     # 连续空格仍收敛为单个。
     assert normalize_safe_text("对  对") == "对 对"
 

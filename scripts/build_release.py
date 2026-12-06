@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-only
 """Freeze current working files into a new, immutable release staging directory.
 
 Usage: python scripts/build_release.py --output tmp/release-YYYYMMDD/build-r1
@@ -20,7 +21,7 @@ EXCLUDED = {'.git', '__pycache__', '.pytest_cache', '.mimosa', '.cache', 'tmp',
             'logs', 'reports', '.venv', '.venv-main', '.venv-moss'}
 BAD_EXT = {'.pyc', '.pyo', '.log', '.2byteasr', '.2byteproj', '.mp4', '.mp3',
            '.mov', '.flv', '.wav', '.safetensors', '.ckpt', '.pt', '.pth'}
-ROOT_FILES = {'.gitignore', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md', '2byteasr_version.json',
+ROOT_FILES = {'.gitignore', 'LICENSE', 'PROJECT_LICENSE.md', 'SOURCE_DELIVERY.md', 'BUILD_FROM_SOURCE.md', 'SOURCE_ONLY_SCOPE.md', 'CONTRIBUTING.md', 'THIRD_PARTY_NOTICES.md', 'CHANGELOG.md', '2byteasr_version.json',
               'dependencies.lock.json', 'game_profiles.json', 'glossary.txt',
               'requirements-main.txt', 'quick_start.py', 'subtitle_core.py',
               'moss_firered_pipeline.py', 'auto_asr.py', 'extract_target_speaker.py',
@@ -38,6 +39,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--stage-only', action='store_true')
+    parser.add_argument('--channel', default='release-candidate-20260929')
     args = parser.parse_args()
     out = args.output.resolve()
     if not out.is_relative_to(ROOT / 'tmp') or out.exists():
@@ -45,14 +47,18 @@ def main():
     stage = out / 'source'; stage.mkdir(parents=True)
     evidence = out / 'evidence'; evidence.mkdir()
     sys.path.insert(0, str(ROOT))
-    from twobyteasr.build_identity import create_build_metadata, source_snapshot_files, source_snapshot_sha256
-    identity = create_build_metadata(ROOT, channel='release-candidate-20260929')
+    from twobyteasr.diagnostics.build_identity import create_build_metadata, source_snapshot_files, source_snapshot_sha256, is_current_delivery_file
+    identity = create_build_metadata(ROOT, channel=args.channel)
     source_files = source_snapshot_files(ROOT)
     selected = {p.relative_to(ROOT) for p in source_files}
     for name in ROOT_FILES: selected.add(Path(name))
+    selected.update(p.relative_to(ROOT) for p in ROOT.glob('requirements-*.in'))
+    selected.update(p.relative_to(ROOT) for p in ROOT.glob('requirements-*.lock'))
     selected.update(p.relative_to(ROOT) for p in ROOT.glob('*_worker.py'))
-    for folder in ('assets', 'licenses', 'lexicons', 'renderer', 'scripts', 'twobyteasr', 'packaging',
-                   'installer', 'third_party', 'tools/ffmpeg', 'tools/mpv', 'tools/node'):
+    # docs/api-setup: the in-app 「申请与设置 API」 tutorials are read at runtime (2026-10-14).
+    for folder in ('assets', 'licenses', 'lexicons', 'renderer', 'scripts', 'twobyteasr', 'packaging', '.github/workflows',
+                   'installer', 'launcher', 'third_party', 'tools/ffmpeg', 'tools/mpv', 'tools/vulkan-loader',
+                   'tools/node', 'docs/api-setup'):
         for current, dirs, names in os.walk(ROOT / folder):
             dirs[:] = [n for n in dirs if n.lower() not in EXCLUDED and not n.endswith('.egg-info')]
             for name in names:
@@ -66,6 +72,7 @@ def main():
         rel = Path('wheels')/item['file']
         if digest(ROOT/rel) != item['sha256']: raise ValueError(f'Wheel mismatch: {rel}')
         selected.add(rel)
+    selected = {rel for rel in selected if is_current_delivery_file(rel.as_posix())}
     records = []
     for rel in sorted(selected):
         source = ROOT / rel
@@ -104,6 +111,48 @@ def main():
         current_hash, current_count = source_snapshot_sha256(checked_root)
         if (current_hash, current_count) != (identity['source_sha256'], identity['source_file_count']):
             raise RuntimeError(f'Source changed or staging input differs: {checked_root}; preserve evidence and use a fresh output')
+    # The source attachment's documentation/tests are frozen at the same boundary.
+    # Do not read the live worktree again after a long PyInstaller build.
+    attachment_paths = []
+    for name in ('setup_environment.bat', 'setup_2byteasr.bat', 'setup_moss_firered.bat',
+                 'run_tests.bat', 'download_models.bat', 'README.md', 'README_EN.md', 'README_JA.md', 'ARCHITECTURE.md'):
+        if (ROOT / name).is_file(): attachment_paths.append(ROOT / name)
+    for folder in ('tests', 'docs/assets/readme', 'docs/deployment', 'website'):
+        for current, dirs, names in os.walk(ROOT / folder):
+            dirs[:] = [d for d in dirs if d.lower() not in EXCLUDED | {'node_modules', 'product-review', 'dist'}]
+            attachment_paths.extend(Path(current) / n for n in names
+                                    if Path(n).suffix.lower() not in {'.pyc', '.pyo', '.log'})
+    # Freeze the current state, relevant architecture and rights records with
+    # the candidate; never substitute a live document after a lengthy build.
+    for folder in ('docs/architecture', 'docs/adr', 'docs/legal'):
+        attachment_paths.extend(p for p in (ROOT / folder).rglob('*')
+                                if p.is_file() and '__pycache__' not in p.parts)
+    for name in ('docs/PROJECT_STATE.md', 'docs/KNOWN_ISSUES.md', 'docs/VERIFICATION.md',
+                 'docs/exec-plans/active/2026-10-07-unified-candidate-release-blockers.md',
+                 'docs/exec-plans/active/2026-10-07-model-workshop-daily-entry.md'):
+        if (ROOT / name).is_file(): attachment_paths.append(ROOT / name)
+    attachment_paths.extend(ROOT.glob('docs/product-*.md'))
+    attachment_paths.append(ROOT/'docs/windows-qa-preparation.zh-CN.md')
+    extra_records = []
+    for source in attachment_paths:
+        rel = source.relative_to(ROOT); target = stage / rel
+        if rel.as_posix() in {'tests/data/p9a_r2_deepseek_raw_responses.json',
+                              'tests/fixtures/p14_real_task_report.json'}:
+            continue  # Historical private raw tasks are not required build inputs.
+        target.parent.mkdir(parents=True, exist_ok=True); shutil.copyfile(source, target)
+        if digest(source) != digest(target): raise ValueError(f'Attachment input changed: {rel}')
+        extra_records.append(dict(path=rel.as_posix(), bytes=target.stat().st_size, sha256=digest(target)))
+    (evidence / 'attachment-inputs.json').write_text(json.dumps(extra_records, ensure_ascii=False, indent=2), 'utf8')
+    # Generated environment license inventory and attachments are final inputs
+    # too. Record the actual completed snapshot, not hashes from before they
+    # were generated/copied. The build may create only its factory-default tmp.
+    records = [dict(path=p.relative_to(stage).as_posix(), bytes=p.stat().st_size, sha256=digest(p))
+               for p in sorted(stage.rglob('*'))
+               if p.is_file() and '.git' not in p.relative_to(stage).parts]
+    (evidence/'snapshot-manifest.json').write_text(
+        json.dumps(dict(identity=identity,files=records),ensure_ascii=False,indent=2),'utf8')
+    (evidence/'snapshot.json').write_text(json.dumps(dict(root=str(stage),source_files=len(source_files),
+        files=len(records),bytes=sum(x['bytes'] for x in records)),indent=2),'utf8')
     print(json.dumps(dict(stage=str(stage),identity=identity,files=len(records)),ensure_ascii=False),flush=True)
     if args.stage_only:return
     env=os.environ.copy();env['TWOBYTEASR_BUILD_METADATA']=str(metadata)

@@ -11,9 +11,9 @@ pytest_qt = pytest.importorskip("PySide6.QtWidgets", reason="needs PySide6")
 from PySide6.QtCore import QCoreApplication, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-from twobyteasr import glossary_build as gbuild  # noqa: E402
-from twobyteasr import glossary_task_manager as gtm  # noqa: E402
-from twobyteasr.glossary_skill import SearchedTerm, TermDiff  # noqa: E402
+from twobyteasr.glossary import glossary_build as gbuild  # noqa: E402
+from twobyteasr.glossary import glossary_task_manager as gtm  # noqa: E402
+from twobyteasr.glossary.glossary_skill import SearchedTerm, TermDiff  # noqa: E402
 
 
 class _Legacy:
@@ -27,6 +27,43 @@ def test_alias_identity_deduplicates_full_and_incremental(manager,monkeypatch):
     assert created and not duplicate and second==first
     assert manager.get(first).game_id=='洛克王国世界'
     assert manager.pending_for_game('洛克王国:世界').task_id==first
+
+
+def test_target_and_nested_ai_config_are_frozen_at_submit(manager, monkeypatch):
+    monkeypatch.setattr(manager, '_pump', lambda: None)
+    manager.legacy.resolve_glossary_identity = lambda name: 'library:stable'
+    manager.legacy.glossary_display_name = lambda name: '原显示名'
+    settings = {'models': {'polish_ai_service': 'grok_account', 'polish_model': 'grok-test'}}
+    task_id, _ = manager.submit('原显示名', 'full', settings)
+    settings['models']['polish_model'] = 'different-draft'
+    assert manager.get(task_id).library_id == 'library:stable'
+    assert manager._settings_by_task[task_id]['models']['polish_model'] == 'grok-test'
+
+
+def test_upgrade_required_task_is_terminal_once(manager, app, monkeypatch):
+    calls = []
+    def denied(*args, **kwargs):
+        calls.append(1)
+        raise RuntimeError('{"type":"error","message":"Internal error: API error (status 426 Upgrade Required): Your Grok CLI version (1.0.5) is outdated. Please update to version 1.0.13 or later"}')
+    monkeypatch.setattr(gbuild, 'run_full_library_update', denied)
+    task_id, _ = manager.submit('测试', 'full', {})
+    assert _spin(app, lambda: manager.get(task_id).status == 'failed')
+    task = manager.get(task_id)
+    assert task.error_code == 'upgrade_required'
+    assert '1.0.5' in task.error and '1.0.13' in task.error
+    assert task.waiting_note == ''
+    assert calls == [1]
+
+
+def test_resume_shares_choices_only_with_same_task_family(manager,monkeypatch):
+    monkeypatch.setattr(manager,'_pump',lambda:None)
+    first,_=manager.submit('测试','full',{})
+    task=manager.get(first);task.status='partial';task.review_choices.update({'甲':False,'乙':True})
+    second,_=manager.submit('测试','full',{},resume_task_id=first)
+    assert manager.get(second).review_choices is task.review_choices
+    manager.get(second).status='partial'
+    third,_=manager.submit('测试','full',{})
+    assert manager.get(third).review_choices=={} and manager.get(third).review_choices is not task.review_choices
 
 
 @pytest.fixture()
@@ -79,7 +116,7 @@ def _stub_full(monkeypatch, *, slow=0.0, cancel_at=None):
     state = {"calls": 0}
 
     def fake(legacy, game, settings, *, report=None, cancel_check=None, resume=None,
-             checkpoint_writer=None, on_candidates=None):
+             checkpoint_writer=None, on_candidates=None, on_event=None):
         state["calls"] += 1
         if slow:
             time.sleep(slow)
@@ -144,7 +181,7 @@ def test_cancel_running_task_marks_cancelled_and_keeps_checkpoint(manager, app, 
     cancelled_after = {"value": False}
 
     def fake(legacy, game, settings, *, report=None, cancel_check=None, resume=None,
-             checkpoint_writer=None, on_candidates=None):
+             checkpoint_writer=None, on_candidates=None, on_event=None):
         if report is not None:
             report("目录检索", "…", {})
         if checkpoint_writer is not None:

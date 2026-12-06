@@ -1,7 +1,7 @@
 import pytest
-from twobyteasr.provider_input_budget import prepare_input,InputBudgetError
-from twobyteasr.authored_prompt import assemble
-from twobyteasr.caption_creative_pipeline import ThemeLedger, AUTHORED_OUTPUT_SCHEMA
+from twobyteasr.providers.provider_input_budget import prepare_input,InputBudgetError
+from twobyteasr.caption_design.authored_prompt import assemble
+from twobyteasr.caption_design.caption_creative_pipeline import ThemeLedger, AUTHORED_OUTPUT_SCHEMA
 
 
 def test_soft_budget_requires_this_endpoint_evidence_and_hard_limit_wins():
@@ -24,6 +24,7 @@ def test_single_direction_preserves_requirement_without_history(tmp_path):
     assert message.count(ledger.value['raw_user_prompt'])==1
     assert '真实正文' in message and '1500' in message and '压印落定' in message
     assert '无关旧重复说明' not in message
-    assert set(receipt['components']) >= {'user_requirement','design_direction','schema','design_skills'}
+    assert set(receipt['components']) >= {'user_requirement','design_direction','artifact_protocol','design_skills'}
+    assert 'schema' not in receipt['components']
     _,report=prepare_input([{'role':'user','content':message}],schema=schema,operation='generate',max_tokens=32000)
     assert report['passed']

@@ -1,4 +1,457 @@
+<!-- daily-vm2-cover-studio-recognition-20261127:start -->
+2026-11-27。工作台辨識會回報時間戳檢查、等待素材索引鎖、音訊提取及素材雜湊的進度。無進度的音訊提取與等待有時間上限，失敗會結束辨識狀態並保留原字幕。 [驗收](../../releases/daily-vm2-cover-studio-recognition-20261127/README.zh-CN.md)
+<!-- daily-vm2-cover-studio-recognition-20261127:end -->
+
+<!-- daily-vm2-save-grouping-performance-20261127:start -->
+2026-11-27。FireRed 斷句先以批次時間範圍縮小字級證據，再沿用每段的對齊與停頓判斷。 [實測](../../releases/daily-vm2-save-grouping-performance-20261127/README.zh-CN.md)
+<!-- daily-vm2-save-grouping-performance-20261127:end -->
+
+<!-- daily-vm2-grouping-cache-20261127:start -->
+2026-11-27。中文断句边界评分复用 jieba 词性结果，短字符串的原文比较复用清理结果。分词词典若改为运行时更新，更新处须清除词性缓存。 [前后对照](../../releases/daily-vm2-grouping-cache-20261127/README.zh-CN.md)
+<!-- daily-vm2-grouping-cache-20261127:end -->
+
+<!-- daily-vm2-bunny-keychain-20261126:start -->
+2026-11-26。首頁「匹配文稿」使用和工作程序相同的對齊模型解析器判斷就緒，提示與時間來源也採實際配置的版本。 [實測與回退](../../releases/daily-vm2-bunny-keychain-20261126/README.zh-CN.md)
+<!-- daily-vm2-bunny-keychain-20261126:end -->
+
+<!-- daily-vm2-ja-playback-20261126:start -->
+2026-11-26。日語斷句以實際字串對應的來源句約束時間。字級時間漂移時只在句內取值，局部回退拆句校驗失敗時保存原句。日語校對在安全閘門前過濾缺乏獨立證據的改字，診斷仍留回傳內容，提案及拒絕計數只使用通過預檢的改字。 [實測與回退](../../releases/daily-vm2-ja-playback-20261126/README.zh-CN.md)
+<!-- daily-vm2-ja-playback-20261126:end -->
+
+<!-- day1-source-recovery-20261126:start -->
+2026-11-26 源码候选。断句按来源片段重建原文，先核对正文覆盖，再核对同说话人的实际播放顺序。合并冲突时保留受影响范围的原句，并留下可由 Studio 重试的来源跨度。 [复现与云端实测](../reports/archive/2026-11-26-day1-grouping-replay.md)
+<!-- day1-source-recovery-20261126:end -->
+
+<!-- daily-vm2-grouping-lyrics-r3-20261123:start -->
+2026-11-23。中文辨識可將背景歌詞放在預設隱藏的說話人軌，AI 校對可複查部分術語修正，額外斷句複查預設關閉。 歌詞分類結果與交付檢查點一併保存，重試時沿用已分類的結果。 [實測與來源](../../releases/daily-vm2-grouping-lyrics-r3-20261123/README.zh-CN.md)
+<!-- daily-vm2-grouping-lyrics-r3-20261123:end -->
+
+<!-- daily-vm2-ultra-route-20261122:start -->
+2026-11-23。時間軸仍選舊版官方相容模型、電腦只裝 Ultra 時，辨識會直接走 Ultra。啟動預檢和辨識任務共用模型路由，Ultra 自行檢查完整性及推論驗證。 [實測與來源](../../releases/daily-vm2-ultra-route-20261122/README.zh-CN.md)
+<!-- daily-vm2-ultra-route-20261122:end -->
+
+<!-- daily-vm2-pause-gpu-20261122:start -->
+2026-11-22。中文 AI 斷句在分行前標出詞間停頓。回覆須保留原內容，失敗時保留原句。 [實測與來源](../../releases/daily-vm2-pause-gpu-20261122/README.zh-CN.md)
+<!-- daily-vm2-pause-gpu-20261122:end -->
+
+<!-- daily-vm2-bunny-handoff-20261122:start -->
+2026-11-22。完成頁「交給兔白」按可選類別規劃修正，完成後逐類展示已修、未處理與可撤回的項目。 [實測與來源](../../releases/daily-vm2-bunny-handoff-20261122/README.zh-CN.md)
+<!-- daily-vm2-bunny-handoff-20261122:end -->
+
+<!-- daily-vm2-workflow-20261122:start -->
+2026-11-22。獨立 JSON 頁沿用辨識紀錄的讀取程序。小報告可查看結構與文字，大報告以有限預覽和事件分頁呈現，搜尋與脫敏另存讀取完整來源。 [實測](../../releases/daily-vm2-workflow-20261122/README.zh-CN.md)
+<!-- daily-vm2-workflow-20261122:end -->
+
+<!-- daily-vm2-qwen-language-20261122:start -->
+2026-11-22。Qwen Audio 3.1 錄音文件辨識使用服務端語言提示。自動判斷省略提示，明確拒絕提示的端點會重送一次並保留記錄。固定語言也分隔辨識快取。 [實測、來源與回退](../../releases/daily-vm2-qwen-language-20261122/README.zh-CN.md)
+<!-- daily-vm2-qwen-language-20261122:end -->
+
+<!-- daily-vm2-vad-onset-20261122:start -->
+2026-11-22。字幕時間軸使用可信的 FireRedVAD 起音校準新語音區間的首條晚出字幕。同時起點及其他詞句的時間受保護，未驗證區間不觸發提前。 [實測、來源與回退](../../releases/daily-vm2-vad-onset-20261122/README.zh-CN.md)
+<!-- daily-vm2-vad-onset-20261122:end -->
+
+<!-- daily-vm2-grouping-hanging-words-20261122:start -->
+2026-11-22。中文 AI 斷句會把行末依附詞列入複查，必要時提供規則參考切法。重試仍須通過原文、長度及必要邊界的檢查。 [實測、來源與回退](../../releases/daily-vm2-grouping-hanging-words-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-hanging-words-20261122:end -->
+
+<!-- daily-vm2-grouping-retry-bunny-pointing-20261122:start -->
+2026-11-22。中文 AI 斷句提示把可切位置標到原文中。局部重試最多四輪，仍由詞界與語法證據擋下退步的答案。 [實測、來源與回退](../../releases/daily-vm2-grouping-retry-bunny-pointing-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-retry-bunny-pointing-20261122:end -->
+
+<!-- daily-vm2-grouping-offset-20261122:start -->
+2026-11-22。中文 AI 斷句初答與重試會先修正有明確詞界佐證的一至兩字偏移。保護邊界保留，弱詞界和僅供提示的語法問題仍交由原有局部重試處理。 [離線回放、來源與回退](../../releases/daily-vm2-grouping-offset-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-offset-20261122:end -->
+
+<!-- daily-vm2-rejected-repair-20261122:start -->
+2026-11-22。完成頁按校對紀錄與字幕證據找到唯一的字幕，回覆採納需獨立辨識或完整詞庫佐證。處理狀態與工程一同保存，待處理數字按當前報告更新。 [實測與限制](../../releases/daily-vm2-rejected-repair-20261122/README.zh-CN.md)
+<!-- daily-vm2-rejected-repair-20261122:end -->
+
+<!-- daily-vm2-completion-repair-20261121:start -->
+2026-11-21。完成頁的「交給兔白」在已保存工程的獨立副本處理，再比對原檔身分並寫入。先保存可讀回的復原紀錄，再替換工程檔。未對應到各區間的複聽回覆保留待確認，單筆撤回後仍會提醒整次還原可能影響後續人工修改。 [實測和回退](../../releases/daily-vm2-completion-repair-20261121/README.zh-CN.md)
+<!-- daily-vm2-completion-repair-20261121:end -->
+
+<!-- daily-ff1e-firered-journal-20261121:start -->
+2026-11-21。FireRed 模型正文與時間戳經適配器分別校驗。退化窗口保留實音分段複核證據。缺口於採樣層裁切，將服務端詞、句及來源資訊映回同一時鐘。普通快取、分片、分組前草稿及交付檢查點都綁定採納契約。 [本次驗證](../../outputs/ff1e-firered-recovery-20261121/README.md)
+<!-- daily-ff1e-firered-journal-20261121:end -->
+
+<!-- daily-s5-subtitle-repair-20261121:start -->
+2026-11-21。AI 斷句先檢查受保護單元的長度，定向重試使用來源 ID 和已拒絕斷點。未通過的範圍保留原始來源斷點，既有本機斷句仍可在明確關閉 AI 時執行。分句和定稿快取都綁定新版契約。 [實測、來源與回退](../../releases/daily-s5-subtitle-repair-20261121/README.zh-CN.md)
+<!-- daily-s5-subtitle-repair-20261121:end -->
+
+<!-- daily-vm2-cumulative-20261121:start -->
+2026-11-21。MOSS 與 FireRed 的混合辨識使用重疊區的字級證據補充漏字。分句檢查同批次中需修正的邊界，受控樣例已驗。 [實測、完整來源與回退](../../releases/daily-vm2-cumulative-20261121/README.zh-CN.md)
+<!-- daily-vm2-cumulative-20261121:end -->
+
+<!-- daily-vm2-editor-recognition-20261119:start -->
+2026-11-19。已完成的獨立中文辨識可補充主辨識漏段，完成結果保留補字來源及試聽提示。 [實測、完整來源與回退](../../releases/daily-vm2-editor-recognition-20261119/README.zh-CN.md)
+<!-- daily-vm2-editor-recognition-20261119:end -->
+
+<!-- daily-vm2-ultra-ai-20261118:start -->
+2026-11-18。Ultra 顯卡查詢最多 15 秒，裝置與精度探測最多 300 秒。AI 斷句及校對的最後重試提高輸出額度，並為已知模型上下文預留輸入空間。 [實測、完整來源與回退](../../releases/daily-vm2-ultra-ai-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ultra-ai-20261118:end -->
+
+<!-- daily-vm2-ai-transitions-20261118:start -->
+2026-11-18。詞庫新增折疊域名對照和日語假名讀音提示。日語斷句可用帶編號的候選邊界；校對與斷句補救共用輸出預算策略。DeepSeek 官方端點選用嚴格工具回覆時仍驗證格式並按錯誤類型退回 JSON。 [實測、完整來源與回退](../../releases/daily-vm2-ai-transitions-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ai-transitions-20261118:end -->
+
+<!-- vm2-grouping-keyboard-20261118:start -->
+2026-11-18。中文 AI 断句的校正预算按批次稳定分配；同批多个待查窗口合并进有界请求。明确的长度、术语、数值和来源边界受硬约束，推断的词法风险优先交由模型复查；本地回退在边界不可靠时保留原文和待审原因。
+<!-- vm2-grouping-keyboard-20261118:end -->
+
+<!-- vm2-ultra-preflight-20261117:start -->
+2026-11-17。对齐预检、模型目录与 Local Head 都使用 recognition/asr.py 的 selected_qwen_aligner_backend，解析当前运行快照里的 Ultra/官方配置，再选择锁定项；不再只凭原始 firered_asr_backend 判断。
+<!-- vm2-ultra-preflight-20261117:end -->
+
+## 2026-11-25 Haas 日语本机识别
+
+Windows x64 的 Haas 路线使用 CrispASR 0.8.55，可在工坊独立配置 Q4_K、Q8_0、F16 和 CPU、CUDA。工坊用同一日语样本生成对应精度和装置的验证回执，首页按该回执更新选项。权重和必要 DLL 发生变化时需要重新验证。
+
+正式队列把已有语音范围交给 Haas，窗口最长 30 秒，同批窗口共享一次模型装载。CrispASR 的有效 token 时间转换到工程时间轴，日语校对与断句继续走现有流程。需要多字 token 的内部字界时可选日语对齐。独立区分说话人时复用 ECAPA。 [实测与限制](../../releases/daily-haas-workshop-20261125/README.zh-CN.md)
+
+## 2026-11-17 识别顶部任务条已完整移除
+
+app/background_recognition.py只保留后台队列状态与可靠交付引用，不再创建或挂载顶部任务条、下拉框及专用按钮。识别中、切主页/进度页/工作台、所有终态及再次识别均没有该视图或占位。原结果页、工程库、历史与重试入口、逐视频交付及后台编辑保持。正常MainWindow验收沿scripts/verify_editor_background.py，acceptance/editor_background_audit.py检查开始、运行中切页、终态与重试，并保存主页和识别进度页截图。
+
+<!-- glossary-conflicts-position-20261116:start -->
+2026-11-16。术语管理页继续由glossary/main_ui_glossary.py拥有。冲突筛选复用后台本批/当前库摘要，只把实际冲突声明归属映射到当前库卡片，不修改confirmed/reference/hidden状态。glossary_term_cards.py按稳定概念ID、仍存在的可见邻项和相对像素位置恢复列表；显式搜索/筛选/切库与用户滚动优先。multilingual_terms_ui.refresh不再在恢复滚动后调用会再次滚动的视图setCurrentIndex；名称面板改变列数也复用同一恢复。卡片显示与本批/AI/导入/分享共用原header动作流；冲突项仍为termSegmentButton。[本轮验收](../exec-plans/completed/2026-11-16-glossary-conflict-filter.md)。
+<!-- glossary-conflicts-position-20261116:end -->
+
+<!-- vm2-bunny-harness-glossary-20261116:start -->
+2026-11-16。DeepSeek词库更新先由软件搜索和读取资料，再交模型整理，来源绑定实际检索回执并核对词条拼写；缺少资料时不把模型猜测直接作为已核实词条。文件导入与AI整理先回到预览，确认保存才写入原有词库格式。[完整交付](../../releases/daily-vm2-bunny-harness-glossary-20261116/README.zh-CN.md)。
+<!-- vm2-bunny-harness-glossary-20261116:end -->
+
+## 2026-11-15 逐视频可靠交付
+
+2026-11-15。候选改为Shift+F选择、Shift+A/D循环、Shift+E即时采纳、Shift+S回同一正文，旧数字绑定退役。批量视频可靠保存后逐个开放校对，其余继续后台；整批收尾不重存已交付工程，人工文字、时间、切割和删除保留。已接续最新保存/恢复日常并换入原2ByteASR.exe；候选与原入口各44项核心、各44项缩放检查及实际327秒WAV/MP4导出通过，同GUI SHA、自然退出0。源码旧断言与实体IME/多屏、真实ASR/云端和耐久限制分列，公开安装包未更新。完整实现边界见[当前源码架构](../../sources/completed-20261116/editor-background-20261115/source/docs/architecture/recognition.md)及[本次交付](../../releases/daily-editor-background-20261115/README.zh-CN.md)。
+
+<!-- timeline-local-only-20261113:start -->
+2026-11-13。主页与Studio共用的时间戳选择器仅允许本地、具备TIMESTAMP或ALIGNMENT能力且有执行绑定的模型；日语CTC沿用父对齐器依赖。能力声明与独立执行用途分开，最终提交也拒绝云端时间戳请求并保留旧选择。当前实现与完整来源见[日常交付](../../releases/daily-timeline-local-only-20261113/README.zh-CN.md)。
+<!-- timeline-local-only-20261113:end -->
+
+## 2026-11-12 日语独立参考与校对绑定
+
+reference_projection按音频窗与顺序文字跨度取局部参考；窗口覆盖和局部关联分别记录，不把67窗当67条字幕。qwen_generation记录真实输入时长、语言、token数量、EOS/停止原因；只有实际命中预算才对原PCM单窗重试一次，未知停止/仍截断不投票。非中文任务主动省略中文术语提示，并记录准备长度和省略原因，保持独立声学参考。
+
+MOSS Pro的0.78保留为旧流程兼容数值，provider_source明确标不可用的适配器默认值；ASR证据和QC不当作声学概率。japanese_correction区分表记、已确认别名、独立局部证据与待试听语义候选，不用中文长度或拼音代替日语判断。polishing的from只针对主稿指定跨度；source_id/疑点ID/最终cue ID有独立契约和拆并来源，不因词库关闭丢失已有校对。
+
+subtitle_translation继续按工程顺序、跨说话人邻文和稳定ID请求/回填。记录扩展保存语境依赖，原文或邻文变化使相关译文待更新；旧记录只保存明确标记的首次观察基线，人工origin仍阻止自动覆盖。此次本集395条译文无缺失/额外ID和源文SHA不一致；具体错译仍待原音标注。见[决定](../adr/2026-11-12-subtitle-location-group-and-review-lineage.md)与[计划](../exec-plans/active/2026-11-12-japanese-quality-and-studio.md)。
+
+## 2026-11-11 主稿保留与来源追踪
+
+low-share-v2只保留并记录低占比角色，不能删除有效主稿。旧系统忽略可由精确cue缓存恢复；同人、明确segment引用和唯一文本才可修复旧父span。临时ASR到最终cue沿segment/字符来源映射，保存事件使用committed result_ref计数。语音覆盖检查同时记录文本身份，时间收紧不再自动表示丢字；旧记录保留且不冒充已试听。日语合并联合父span，实测词法/时长/字数/硬边界合格的AI断点冻结。group-v68/timing-v21只失效派生缓存。翻译语境身份增加邻句/说话人/地区与迟到写回保护，全方向数字校验仍待完成。
+
+详见[身份与显隐所有权](../adr/2026-11-11-subtitle-identity-and-layer-visibility.md)及[执行计划](../exec-plans/active/2026-11-11-recognition-bilingual-integrity.md)。
+
+
+## 2026-11-11 AI 结果优先与显示交接
+
+grouping.call_grouping_api先用ai_boundary_policy.inspect只读验收；retry_quality_windows只拥有违规段及只读邻文，minimal_fallback只在未解决窗口内构造。cues_from_quality(repair=False)和全批汇总保持AI边界，Studio keep同样不再隐式拼句。每cue的grouping_origin及boundary_receipt保存在现有segmentation_source_spans扩展中。group-v67、quality-v6、grouped-v11和timing-v19失效派生缓存，音频、ASR和校对身份保持。
+
+display_timing区分声学分类和编辑显示决定。200ms内的尾端交接按阅读预算收至下一起点；短答、内含/持续/三条重叠、人工约束保留。protect_runtime_display_tails拥有最终分类及输入签名，refresh_final_cue_reviews复用该计划，不再用粗来源区间把合法尾留重新计成未知重叠。详见[所有权决定](../adr/2026-11-11-ai-boundaries-and-editorial-handoffs.md)。
+
+## 2026-11-11 显示连续性与位置租约
+
+display_continuity统一200ms微缝与500ms候选上限。较大间隙需要同一表达来源证据，锁定轨道、人工边界、素材跳切和最长显示时长参与筛选。Cue起止继续表示现有显示区间，发声与词时间保留在原证据中。自动尾留使用既有可扩展元数据记录基线显示区间、结果、理由和阶段，缓存及工程保存保留该回执。
+
+最终链路先保护原声学收尾，再统一映射帧边界并衔接显示。前结束与后开始使用同一值及半开区间，合法尾留再次经过保护时仍可识别。timing-v18只更新派生显示策略，上一轮group-v66和quality-v5继续生效。
+
+continuity_layout按轨道、说话人和字幕角色识别明确的局部后继。位置短时租约、当前文字可见性分别处理。新进入者围绕固定实例分配，同一时刻续接优先，安全单人入口恢复紧凑。组件由实际重叠与竞争进入构建，单人长链远跳使用局部索引。最多预读64个后继和5秒局部高度包络。
+
+预览、ASS后台及视频使用实际字体文件墨迹统一度量，并计入描边、阴影、背景和动效包络。完整计划在导出分流和裁切之前产生，混合静态/动态分流及片段继承该计划。可见性过滤在显示、布局和导出共用。衔接入口保留单次可撤销事务，多选限定内部范围，单选作为焦点仍处理当前工程，长批次可取消。
+
+源码与逐项验证见[完成计划](../exec-plans/completed/2026-11-11-display-continuity.md)。
+
+## 2026-11-10 分组决策链与失败样本
+
+当前源码候选在tmp/grouping-decision-20261110/source，日常尚未替换。BoundaryQuality先以词法/句法依存约束构造候选，再在受真实硬边界约束的窗口内一次重建。完整表达需要上下文证据，不能把所有短来源块硬锁；主谓POS偏好为软成本，明确新增拆词不能被长度收益抵消。can_join需要正面附着证据，查看右侧开头是否有后续谓语。修整每轮重新判断邻接关系，在同次调用内收敛。
+
+group-v66、quality-v5与中文提示v2仅失效相关派生分组/显示缓存。实际请求和tokens/POS、词典哈希、断点添加/删除理由可回溯。重试读取当前问题，只把required真实硬边界传为必须保留，stable不是远端硬锁；任务预算按稳定批次与批内严重度使用，主请求仍并发。原样且违规与原样合格分开记账。
+
+对齐块负责时间，词法词负责内部保护；没有对应真实观察的内部端点标为估计。来源/换人/重叠边界保持，原source11/13需进一步声学核对。显式不可拆单元超过14字时保留局部冲突，禁止以拆词掩盖。详见[执行计划](../exec-plans/active/2026-11-10-grouping-decision-chain.md)。
+
+## 2026-11-10 显示补偿与真实发声
+
+normalize_cue_times为自动结果增加阅读时间时，以全体字幕中下一次开口限制新增部分，保留输入发声终点。原先同轨碰撞后整句后推的处理已撤出。时间锁定的输入保留自身区间，尾部补偿保存本次输入和输出的运行时记录，重复执行保持幂等。
+
+最终display_timing仍先读取可靠完整词级对齐，再参考未添加编辑填充的来源区间。单声道VAD、说话人标签或轨道差异均不构成独立同时发声证据。已验证独立区间进入真实重叠保护，未知范围保留并带原区间和调整依据。最终帧映射将共同端点映射到同一个首个可用帧，声学尾部保持在完整词之后。
+
+新识别的中文和空白分词语言均保留自然停顿，自动链路取消500ms填空。用户主动衔接短间隙与旧工程交接边界预览继续通过可撤销命令应用。Studio词级重断句已按词边界保留停顿，选区重识别沿ReplaceRangeCuesCommand替换旧ID并校验重复应用。本轮复核了这两个入口。
+
+## 2026-11-10 中文完整表达与14字上限
+
+中文统一走group_subtitles/call_grouping_api、BoundaryQuality与最终输出检查。profile为14/14/14，实际中文指导词明确上限内完整表达优先一条，逗号、连接词和短气口作为可选证据。unnecessary_boundary允许局部重评自动断点，真正硬边界、独立应答和来源归属继续受保护。修整在一次调用内收敛，fallback复用同一质量层。
+
+group-v65、quality-v4与中文独立提示词政策共同区分派生缓存，grouped/grouped_local/final_timing显式依赖质量版本。共享供应商协议版本保持，使音频、ASR及校对缓存可复用。SourceIndex的content_exact源位置、原始标点空白与grapheme完整性分别校验，原生词时间和FireRed字时间分别处理。不可拆单元超过14字时保留局部冲突复核，其余字幕继续交付。详见[决定](../adr/2026-11-10-chinese-complete-expression.md)与[验收](../exec-plans/completed/2026-11-10-chinese-complete-expression.md)。
+
+## 2026-11-10 语音范围与重叠候选
+
+speech_coverage-v2将语音核验、疑似语音和处理失败分别记账。单路VAD高分与成功空结果只保留待试听入口，独立核验或交叉支持才可成为确定恢复依据。成功空恢复停止自动重试，失败保留原始原因。现有metadata中的decisions保存音源版本和确认范围，原始gaps与attempts保持。speech_recovery_project重新投影旧工程，ConfirmNoSpeechCommand通过原事务支持批量确认、保存及撤销。
+
+source_candidate_mapping只派生关联，原始ASR证据不改写。它在原源段时间索引中核对输入通道、局部文字锚点与竞争上下文，保持原候选、来源、时间、可用字时及未知身份。不同模型的说话人标签不互认。一个源句可以投影到多个显示字幕，局部候选重建保留其余全文，不能确定位置时保留归属待确认任务。正常多人重叠的邻人文字不参与当前字幕冲突比较。
+
+最新1413条工程的长句和短应答共享源段引用，旧字时投影将长句FireRed尾部归到短应答。真实来源夹具、原工程及原视频已回归。识别任务的运行标志与语音范围计数分离，提交、取消和工程切换后校验异步任务归属。
+
+## 2026-11-10 洛克长片的上下文断句
+
+group-v64、grouping-quality-v3与grouped-v10共用上下文质量层。句法证据在受保护说话人轮次内构造，补语、使役主语与限定名词短语保留黏合，完整重复单元边缘作为可选点。源与模型一致的边界可覆盖低置信HMM猜词，显式词条、数值、相邻人名组件与句法依存继续优先。DP保留合理原边界，子句边缘仅作为新增候选的有据偏好。
+
+ready分片保存并核对断句逻辑与质量层身份。旧整包需重新走派生阶段，输入身份保持可复用的上游识别、字级时间与校对缓存。完整来源与39批原回答用于确定性回放，保存后的复核保持原有争议及151条语音缺口。新提示词的真实服务效果与全片原音听审仍待验。
+
+## 2026-11-10 模型工坊推荐与模型位置空间检查
+
+model_workshop 的 CANONICAL_MODEL_ORDER 将 mosi_moss_pro 排在首位，_browser_groups 让该卡同时属于 primary 与 api。其余在线卡保持 api 浏览分组，能力选择仍由 _model_roles 决定。recommended 控制卡片与详情推荐说明。model_benchmarks 的四个本地速度参考分使用 tier 依据和体验校准说明，界面继续显示“约”。
+
+download_models.ps1 的 Get-FreeSpaceBytes 对盘符调用 DriveInfo，对 UNC 调用 FileSystemObject。无法读取剩余空间时返回空值并显示跳过提示，已知空间不足仍在下载前报错。下载器、完整性检查及重试缓存沿既有路径。[主机源码接收与验证](../exec-plans/completed/2026-11-10-vm2-models-merge.md)。
+
+## 2026-11-10 字幕学习的确认边界
+
+个人学习候选保存在独立学习账本。字幕修改只采集局部词语证据，正式识别热词、替换、校对检索及导出通过mapping_is_confirmed与snapshot_glossaries取得已确认数据。精确旧自动来源由统一确认门隔离，旧冻结快照也在TermEntry构造时重判。候选或忽略记录不能经快照/检索缓存取得实际使用资格。译名冻结索引遵守显式确认与启用标记。
+
+正式确认通过confirm_learning_candidate按映射原子写入，保留原规范词所有权及启用设置。正式存储各正常写入入口使用同一可重入文件锁，候选状态在正式提交后逐条落盘。来源不明历史条目的资格交由用户主动检查。[确认权限与兼容决定](../adr/2026-11-10-explicit-terminology-learning-review.md)。
+
+
+## 2026-11-09 Studio 重新识别的任务归属
+
+单句重新识别从 GUI 线程捕获工程与模型快照，后台仅发送带运行 ID 的进度和建议。结果在当前字幕输入版本匹配后才展示，采用继续走既有建议流程。当前时间轴的局部音频复用正式音频图，保留剪辑、素材、音轨和增益选择。空文字和超过单句 30 秒处理范围会明确保留原文并报告原因。
+
+既有工程识别的实际 stage_started、ASR、云端批次与保存事件进入同一 SubtitleTask。旧作业 ID 在宿主事件入口被过滤。远端阶段缺少精细进度时只显示阶段与等待时间，固定原始输入范围一直保留到结果交付。写出的独立工程与当前窗口待采用状态分别显示。断句规则主体和具体检查见 [Studio 架构](studio.md)及[本轮计划](../exec-plans/completed/2026-11-09-ai-subtitle-tasks.md)。
+
+## 2026-11-09 区间替换与自动人物整理
+
+本轮源码根为tmp/issue-remediation-20261109/source。range_recognition.splice_range先接纳、裁剪有效字幕，再分配任务域人物。空有效结果保留原区间。结果键、工程身份、区间、来源版本、剪辑和字幕签名共同约束交付，重复和乱序结果受到保护。确认期间外区更新采用最新数据重新规划，迟到译文需要确认，切割草稿保持当前编辑。
+
+ReplaceRangeCuesCommand将字幕、人物、证据、译文、收据及自动轨道作为一次事务和撤销提交。失败回滚并移出失败撤销项。range_auto_speakers沿既有generation_metadata记录自动人物初值，整理检查整个工程引用并保留手动配置、导入轨、主要身份和用户声纹目标。旧自动人物需要历史映射和默认配置作为来源证据。人物管理中的整理命令可撤销，保存重开沿原工程格式。
+
+<!-- translation-vad-joint-daily-20261108:start -->
+## 2026-11-08 译文与有界 VAD 的联合日常
+
+译文规则快照、有界 PCM 与特征提取已合流到包含语音覆盖 R6 和 Qwen 断句的源码。普通和 owned worker 显式传 30 秒分块，worker 自身也有安全默认。阶段缓存和 ready-shard 使用实际后端回执与新算法身份。
+
+本次保留 R6 的实际模型概率帧，按当前负责区间取值，同强度的相接区间按概率帧数加权。父片裁切无法重算分数时记为待确认。能量检测的真实区间与保守处理保留范围分开，覆盖账本只使用真实检测证据。
+
+最终产品10baf0d6、2120运行输入，实际部署与验证见[联合日常](../../releases/daily-translation-vad-joint-20261108/README.zh-CN.md)。
+<!-- translation-vad-joint-daily-20261108:end -->
+
+## 2026-11-08 全片语音覆盖与局部恢复
+
+语言接纳与语音覆盖分别记账。speech_coverage使用区间并集和累计最大结束时间核对独立VAD与有效文字，记录生成、解析、跨窗合并、接纳、筛选/对齐、断句及最终字幕的首次缺失阶段。FireRedVAD保留原始平均模型概率，低置信和能量检测只待确认。
+
+本地MOSS保留原输出后以有界小窗恢复，成功普通窗口使用音频/模型/边界/规则绑定的检查点复用。Moss Pro内部缺口进入共享核验，显式拒绝继续保留服务分类，逐缺口计算已恢复与剩余范围。工程将账本放现有metadata，区间恢复沿现有事务保护外区、身份、译文和撤销重做。[长期约定](../adr/2026-11-08-speech-coverage-ledger.md)。
+
+# 识别环境、有效来源与结果交付
+
+2026-11-06，说明 #12–#15 本轮改变的边界，不改识别结果、工程或 settings schema。
+
+`subtitle_core.check_runtime` 只验证 GUI/队列使用的依赖；Pillow 字体模块在耗时识别前验证。模型包由 `asr.check_selected_worker_dependencies` 调用真实 worker 解释器选择器，复用 `environment_probe.py` 的有界子进程启动与依赖探测；预检不加载模型。真实 worker 保留导入、启动和执行失败检测，错误指出解释器和模型工坊。源码 MOSS 的部分 ECAPA 仍在队列进程，speechbrain 检查保留。
+
+`cue_cleanup.prepare_effective_sources` 只用于识别来源；严格的纯控制标记在校对/分组快照与缓存前排除，原 ASR 响应、审计和保留行的ID不变。旧派生字幕的清理必须先通过完整来源契约并确认source_spans，不能按文字/时间相似猜归属。真正文字恢复按规范化正文偏移回到原文行和标点边界；完整来源、说话人、时间和protected_boundary校验保留。
+
+污染的终态/分片缓存逐项拒绝，不清除原 ASR 或正常缓存。全静默需要无语音证据；unk不是静音。原工程加载/保存/导出不调用识别来源过滤。
+
+布局与工程写盘共同进入保存异常边界；失败保留旧工程、恢复副本和delivery检查点，交付状态为needs_recovery。没有成功提交的工程不得成为成功引用。
+
+[执行与验收](../exec-plans/completed/2026-11-06-github-issues-11-15.md)
+
 # Recognition 管线架构（ASR 三路仲裁）
+
+<!-- qwen31-grouping-quality-20261108:start -->
+## 2026-11-08 长源段与断句质量
+
+本轮已纳入 `tmp/daily-translation-vad-20261108/source` 的最终联合产品10baf0d6，并进入本机原日常入口。它包含语音覆盖R6、译文名称与VAD修订；程序66f0525a及安装包的实际核验见执行计划。
+
+中文断句通过 `grouping_quality.SourceIndex` 编号并从同一正文切片重建，保留标点、大小写、组合附标与 emoji 的原始位置。来源契约继续负责 JSON、覆盖、顺序、说话人与时间；独立质量层负责长度、完整词、词性依赖、专名、数字、英文、转折和真实停顿。已通过验收的模型断点保留，失败窗口由统一 DP 原子调整，记录原位置、新位置、前后文字与接纳理由。
+
+单源段超预算时，`grouping_quality_request` 按最终序列化请求及当前输出预留建立请求子块。源段 ID、局部及全局正文跨度、原文跨度、有效词时间与 source-seconds 归属保留。邻文只读，接缝进入完整来源质量检查。Qwen 原生词优先按句 ID、通道及合法时间归属，API 句段来源和最终字幕边界的声学依据分列。
+
+异常区域可以有限纠错，全任务最多两次，额外输出预留4096 tokens、额外时间预算12秒，每次至多6秒。正常批次单轮。不可兼容的词长、时间或索引约束明确待复核。通过质量验收的正文与断点在后续显示阶段保留，帧量化、尾帧和短间隙衔接属于显示加工。
+
+本轮使用 group-v62 和 grouped cache v8，原始 ASR、音频、独立声学证据及校对签名的回归分列。人工编辑继续沿工程事务保护，不接受 Stage 9 的 ASR 守恒回写。详见[决定](../adr/2026-11-08-grouping-quality-source-windows.md)与[执行计划](../exec-plans/completed/2026-11-08-qwen31-grouping-quality.md)。
+<!-- qwen31-grouping-quality-20261108:end -->
+
+<!-- translation-vad-20261108:start -->
+## 2026-11-08 独立候选的译文快照与实际 VAD 后端
+
+本节对应以已安装 0.9.6 R9 恢复的独立源码 `tmp/translation-vad-20261108/source`。任务启动时冻结方向明确的 `translation_terminology`。自动翻译、声学处理期间的并行翻译和最终工程写入复用同一快照，分片检查点的身份也包含这份配置。原文纠错库继续由自己的解析器使用。
+
+`recognition_translation` 与 Studio 共用 `subtitle_translation`。已确认的补充词对进入同一有效规则，Unicode 归一化、最长名称与别名匹配在请求、结果校验和旧 AI 译文状态中保持一致。请求缓存仍考虑上下文，名称校验和待更新判断只检查当前句。带语境说明的缺名结果需要定向修复或明确复核，不能直接作为成功缓存。
+
+`firered_vad_worker` 先按 PCM 样本索引读取最长 30 秒中心块及两侧 0.5 秒上下文，再提取特征。模型加载一次，内存失败最多两次缩块重试。父进程的 PCM16 写出和轻量 RMS 同样有界。普通与 ready-shard 缓存保存请求后端、实际后端、降级原因、范围、状态和算法版本，旧无来源缓存与降级结果不作为正式 FireRed 命中。
+
+轻量结果的实际检测区间保存在回执中，后续 ASR 处理采用保守保留范围，避免依据能量漏检删除可靠文本。此范围不能作为独立人声尾部证据。FireRedVAD 与 FireRedASR2-AED 分别记录模型状态，取消沿原有任务令牌传播。
+
+[本轮计划与验证范围](../exec-plans/completed/2026-11-08-translation-vad.md)
+<!-- translation-vad-20261108:end -->
+
+2026-11-06独立源码修订：GUI/队列检查本身的依赖，所选引擎经真实 worker 选择器在其解释器做有界预检，实际导入仍归 worker；源码 ECAPA 的 speechbrain 仍属于队列进程。纯 ASR 标记在形成有效主稿及分组快照/缓存前剔除，保留原审计和来源ID；回写与旧派生字幕清理以完整来源契约/字符跨度为依据。布局和写盘失败保留结果检查点、旧工程与恢复副本，交付记needs_recovery。未改用户数据schema，也未替换日常EXE。[来源与验收](../exec-plans/completed/2026-11-06-github-issues-11-15.md)。
+
+<!-- cloud-preview-integrity-20261105:start -->
+## 2026-11-05：文字请求预算、思考与可恢复断句
+
+本轮实现位于 `tmp/cloud-grouping-preview-20261105/current-source`，已合并当前日常0.9.4＋术语/颜色R7；共享根源码与日常EXE没有覆盖。
+
+`providers/subtitle_request_policy` 统一输出预算与一个明确支持的思考协议。既有 settings schema=1 增加每角色 `max_output_tokens`（默认10000）、`enable_thinking`（默认false）与 `thinking_protocol`；缺字段沿用已知字段合并机制，显式4096等值保留。ProviderSnapshot将这三项加入公开无密钥身份和缓存指纹；RunOptions/任务日志的既有配置快照冻结它们，恢复保存的显式选择优先于后来的偏好。输入预估、输出上限和上下文总量分列；已知模型不支持预算时明确拒绝，不静默降低。
+
+Chat Completions只发送一种已知/明确选择的协议；Responses使用自身reasoning对象，未知中转记能力未知。完整响应以finish_reason/content/usage分类；reasoning_content和typed reasoning block不能充当业务JSON，缺reasoning token明细保留未知。兼容性记录可指出服务器拒绝的参数；低思考、不支持关闭和关闭请求被忽略均不冒充已关闭。Cloud grouping子请求、原始响应/结束原因、校验/修复、采用来源及缓存通过batch_id/parent_batch_id关联；成功来源保持cloud_direct/cloud_repaired，回退是独立来源。
+
+12字舒适目标不再强制切完整来源；中文/日文/空格语言保持各自硬限制与索引单位。语义重启与长句DP之后检查受影响相邻窗口，短尾只在原字词边界、来源边界和真实停顿内重选切点，不拉长有效对齐。不能改善时保留真实声学范围并记录原因；正文/顺序/来源/时间守门保持。grouped只收验证通过的云端成果，grouped_local保留本地职责；请求指纹与group-v61规则防止旧失败/回退缓存盖住新请求。
+
+[完成计划](../exec-plans/completed/2026-11-05-cloud-grouping-preview-integrity.md)。
+<!-- cloud-preview-integrity-20261105:end -->
+
+<!-- startup-language-guard-20261104:start -->
+本轮实现位于`tmp/studio-edit-integrity-20261104/source`，以下实现路径及命令相对该独立检出。
+2026-11-04源码修订：启动自检的中文语料显式使用`language_scope('zh')`，退出或失败后恢复调用方语言，不改变真实任务断句配置。日语任务此前会让中文样例走日语规则，返回`[11,14]`而非中文预期`[7,14]`。运行日志在自检前建立，字数/时钟、输出事务与其它硬失败保护保留。
+
+完成卡只把已读取且有字幕的工程计为可用结果；当前工作台有匹配工程或范围事务明确返回成功才显示同步。部分可用结果标示“部分结果”，空结果不声称同步。范围交接回调采用真实提交返回值，失败不报成功。真实队列守门、后续失败保留有效输出和已有工程的证据见[计划](../exec-plans/completed/2026-11-04-studio-edit-integrity.md)；本轮没有新增付费请求或验证外部模型质量。
+<!-- startup-language-guard-20261104:end -->
+
+<!-- directional-translation-20261103:start -->
+## 2026-11-03：原文与翻译术语独立冻结
+
+RunOptions/RuntimeContext保存本次translation_terminology；原文的active glossary snapshot保持原义，另保留停用时的source selection。pipeline_runtime将两套配置随工程写入。recognition_translation从最终已接纳cues构造TranslationSource，与工作台单条/批量/重译使用同一翻译核心；不会把尚未应用的原文建议当作输入。只把方向匹配且命中正文/上下文的规则放入请求，语境/同形歧义保留人工核对；用户指定名漏用会退回重试。规则冲突候选可查看，不覆盖用户约定。原文库和既有schema均不迁为跨语言库。
+<!-- directional-translation-20261103:end -->
+
+<!-- recognition-durable-recovery-20261103:start -->
+## 2026-11-03：识别任务从开始记账，工作进程与页面分离（独立候选）
+
+`recognition/task_journal.py`在耗时工作前创建稳定任务；脱敏配置另存带摘要的不可变文件，最终报告只是产物。`executor.lock`的操作系统锁拥有执行权，进程退出后才可接管；取消不自动恢复。历史页扫描账本并兼容旧报告，同ID的恢复另记执行尝试，单条损坏不影响其余记录。
+
+现有阶段缓存登记为任务依赖，新增FireRed逐窗、翻译成功批次和最终交付检查点。完整产物先flush/fsync与原子替换，再发布完成回执；按输入、配置、模型/规则及内容摘要校验，已发布但尚未登记的产物可核验接纳。终态检查点可单独生成工程/报告，并保留仲裁、时间证据、校对回退和审核列表。未完成任务的缓存依赖不进入普通清理。
+
+`queue_process`把整条识别和工程组装放入受监督的独立进程；MainWindow持有监督线程，页面不拥有任务。Windows Job Object回收自有进程树，进程外诊断记录故障模块/原生栈与本地转储，转储不进入支持包。匿名管道传递运行凭据，任务文件不保存密钥；工作进程先安装冻结配置再加载旧流水线全局变量。回调同时绑定job_id和执行尝试对象，避免同ID续跑受旧回调影响。
+
+中文MOSI原生全对话且无额外全局复核的路径，可在对应FireRed区间齐备后校对/断句，不再等完整小时声学证据。FireRed驻留单进程、按空闲显存/内存取1/2/4批量并逐窗落盘；完整重叠计划保持窗口归属。上传、远端在途、CPU、文字请求与活动分片分别限额，并每两秒更新资源预算。最终说话人统一、边界校验和发布仍汇总处理；需要全片决策的方案保留依赖。来源段ID在收集边界命名为全任务唯一，校对失败统计聚合所有分片。
+
+MOSI在提交前持久化客户端请求意图，取得远端ID立即保存；已知任务优先查询。丢失/损坏回执、超时或部分上传均可能已被服务端接收，标记提交待确认，不自动重提，也不臆造供应商幂等接口。详见[所有权与持久化约定](../adr/2026-11-03-recognition-task-journal-and-process.md)、[候选与实测边界](../../releases/candidate-recognition-recovery-20261103/README.zh-CN.md)。
+<!-- recognition-durable-recovery-20261103:end -->
+
+<!-- daily-manual-language-20261102 -->
+2026-11-02：当前日常已纳入手动源语言优先R3。用户手动选择保留，文字疑似冲突仅汇总观察；只有自动判断可以采用检测结论。有效候选继续处理，真实空结果继续保护旧字幕；保持原语言可复用，改变语言需主动核对。PCM身份/范围、父子任务语言、撤销及译文绑定保持。语言证据与远端请求能力分开记录，本实现不向MOSS臆造language参数。见[决定权约定](../adr/2026-11-02-manual-source-language-authority.md)及[最终日常与验证](../../releases/daily-export-recovery-20261102/README.zh-CN.md)。
+
+<!-- moss-empty-recovery-20261102:start -->
+## 2026-11-02：取得转写与交付字幕分别判定（源码候选）
+
+本轮基于0.9.1固定源码的独立分支，不代表当前日常EXE已经更新。`transcript_delivery`区分候选、接纳、待恢复和最终字幕；零条全片隔离为`needs_recovery`，有可用字幕且局部待恢复为`partial_recovery`，VAD无人声与请求/解析失败分别记录。诊断工程不能作为正常字幕成功凭证。
+
+`language_diagnostics`只审核源文，按请求内有界局部时间窗重算，不直接采用旧回执中的文字猜测；拉丁语言还要求多种不同常见词支持，短句/专名与冲突请求的证据不足尾段保守处理。文字特征和人工确认均不伪装成声学语言验证。`transcript_acceptance`保留完整原候选及来源，审核签名依赖输入、源语言、源文和策略版本；失效决策留历史，原云端响应不覆盖。
+
+`candidate_reprocess`的复用操作须明确核对。`candidate_audio`在后台核对原工程音频图、输入来源SHA、样本范围与PCM摘要，复用原分析缓存精确切片；float32 WAV避免再量化/重采样，仍接回普通对齐、断句、翻译与工程保存。输入或身份不符时保留候选，不自动付费重跑。明确云端重转写则用本次任务的请求代次隔离primary聚合结果与native-asr任务/原结果；不改MOSI请求语言协议，不强塞language参数。
+
+恢复的范围语言来自本次子任务回执，不沿用父任务初始语言；整片一致修正才更新工程语言，语言与范围字幕一起撤销。部分恢复只替换异常范围，普通文件导出读取真正可用字幕。[计划与验收](../exec-plans/completed/2026-11-02-moss-empty-recovery.md)。
+<!-- moss-empty-recovery-20261102:end -->
+
+<!-- long-media-pipeline-architecture-20261101:start -->
+## 2026-11-01：长素材按就绪分片推进（候选）
+
+`streaming_audio`一次解码规范PCM，公布已写样本/原生切点；MOSI worker可先读首片，尾部仍继续生成。每片VAD形成独立依赖，输入未知时长/多音轨仍走现有规范解码。`streaming_input`拥有源及取消，`streaming_recognition.LongMediaPipeline`按完成事件消费MOSI并驱动已有初始对齐、校对、断句和最终整理；稳定后并行翻译与最终声学处理。有界活动分片、落盘等待输入及稳定版本控制保护乱序/重试。显式非中文MOSI+已选强制对齐/关闭复核且无独立复核、词库搜索/恢复的兼容方案启用此路，其它方案保留原路径，不额外开启Qwen-ASR。
+
+`alignment_audio`共享完整只读NPY或校验已提交区间；`alignment_checkpoints`绑定区间PCM/文字/语言/模型参数，`word_evidence_reuse`扩展日语精确且唯一的实测单位复用。改字/歧义局部重算，30秒/8条/600字符限制、邻域及分片padding边界共同约束组；Qwen单队列驻留进程由运行上下文关闭，MFA/CTC仍真实运行且分别计时。编译缓存只写可写应用cache，不探测只读模型/运行环境。
+
+上传与MOSI远端生命周期分开限额；回执任务ID先持久化，恢复先查已知状态。`FairRequestQueue`按endpoint/账号摘要共享本进程总额度，阶段轮转、队列128上限、限流收缩；直连DeepSeek可用较高预算，未知网关/CLI保留明确上限。`task_resources`按当前可用内存/进程树和前台状态分配独立预算；不在GUI枚举进程。收尾只做必要的边界/说话人映射和全片一致保存，不把时间重叠当作同人去重。更多约定与恢复边界见[ADR](../adr/2026-11-01-ready-shards-and-acoustic-receipts.md)和[验证计划](../exec-plans/completed/2026-11-01-long-media-pipeline.md)。
+<!-- long-media-pipeline-architecture-20261101:end -->
+
+<!-- lecture-overlap-fidelity-20261031:start -->
+2026-10-31：同一说话人的长源段包含短源段时，最后一条 end 不代表整段结束。`recover_final_content` 现维护每段累计最大结束时间，用于分段、字幕归属、恢复边界和诊断事件；不会把后半句移到下一连续段。`_spread_on_source` 先完整核对源段到字幕的分配，失败不部分改时间；只有恢复确有需要时，重叠连通分量共享覆盖区间，按保留的源文字顺序估算显示时间，非重叠段仍用自身区间。原始源文/时间/词证据不改，数字/文字校验保持；估算回执不声称声学对齐。既有独立语气词省略继续按实际记录逐项核对。最终时间策略升为 `timing-v13-overlapping-source-turns`，不使上游成功缓存失效。[实际报告和包内验证](../../releases/daily-lecture-fidelity-20261031/README.zh-CN.md)。
+<!-- lecture-overlap-fidelity-20261031:end -->
+
+<!-- studio-range-surface-20261031:start -->
+## 2026-10-31：I/O身份与时间分别归属（本机日常）
+
+`range_payload`继续把窗口内字幕/词时间移动一次，证据保留自身时钟和收据偏移。`_attach_range_result`用job_id（缺失用结果工程id）的摘要命名任务身份，相同输入的重试仍独立；`_speaker_targets`不以重叠、邻近、同名或当前展示轨道推断同人。没有可信跨任务关联时保留每个原生标签的待确认名册。
+
+Studio读取已命名id和名册，通过`ReplaceRangeCuesCommand`一次应用；撤销恢复名称记录、名册、字幕、证据和翻译，区间外保持。既有跨I/O字幕扩展到完整字幕的规则不变；数据schema不变，任务/映射写入现有generation_metadata。真实10段三标签→25条三标签的旧存档在worker写回变一人，修订回放及573条外区/保存/撤销通过；新模型请求0。见[决定](../adr/2026-10-31-range-speaker-task-identity.md)及[开放计划](../exec-plans/active/2026-10-31-studio-range-speakers-window-surface.md)。
+
+相同原响应/缓存又在最终冻结EXE与原根启动器实际GUI中离线回放，真实Studio应用、保存、重开、撤销/重做均保留三个身份和573条外区；新供应商调用仍为0。[最终包与原入口回执](../../releases/daily-studio-surface-20261031/README.zh-CN.md)。
+<!-- studio-range-surface-20261031:end -->
+
+## 2026-10-30：用户选择、云端语言能力与返回文本分别记账
+
+主页按 `currentData()` 保存源语言并冻结到 `RunOptions`/`RuntimeContext`，独立 worker 显式接收该任务的 `requested_language`，不得再从新建上下文的默认 auto 或后来全局设置推断。本次任务报告的非秘密设置摘要也保留源语言、字幕模式和翻译目标。
+
+MOSI 的 `POST /v1/audio/transcriptions` 使用 Requests multipart；2026-10-30 核对的[官方参数](https://platform.mosi.cn/docs/reference/transcriptions/)没有指定语言字段，不能照搬其他厂商的 `language` 参数。主页说明该能力，`cloud_language_policy` 将用户选择与实际 request_language=null、automatic_only 分开。上传旁的 `submission-parameters.json` 仅存实际非秘密字段；原响应继续保留。每请求一条 `asr_language_receipt` 随原始行缓存保存：请求序号/范围、远端任务ID、原响应路径、服务商检测字段（缺失为null）及有界文字特征，绝不把用户选择或文字猜测冒充服务端检测。
+
+主转写完成后、对齐前，`recognition/language_diagnostics.py` 每请求取至多6000字符，旧缓存最多抽样12个区域。仅足够长、语言特征明显且与明确选择冲突时，生成一条任务级 warning；保持原文、选择和有效结果，不自动重试或追加ASR/LLM。文字证据不能判断音频语言。确认音轨后可用支持所需语言的模型重识别受影响范围；校对、翻译或标签修改不能恢复不存在的英语转写。
+
+非中文派生主稿、校对、断句与最终时间缓存区分实际采用的语言；音频/VAD不受源语言或翻译目标影响，MOSI不接受语言输入的原始响应也不添加虚假语言依赖。已有工程和schema保持。[本轮证据与验证](../exec-plans/completed/2026-10-30-english-italian-source-trace.md)。
+
+## 2026-10-30：原句拥有正文，时间 token 只提供跨度
+
+`recognition/transcript_fidelity` 按原始整句的精确字符内容映射时间片，合并同词内的子片时间；拉丁正文标点在语言判定之前也保留。不匹配时退回整句时间，不凭去空格结果任意合词。`correction_risk` 区分词边界、格式、一般拼写及高风险语义；中文严格保护保留，只有独立识别文本才计文字支持。校对缓存保存成功与保留状态，规则版本与实际内容语言进入签名；无变化和重复建议不产生网络重试。
+
+翻译数量校验独立处理本地化千分位、中文单位、半分、时间及混合名称。失败候选仅保存最终译文及来源/规则摘要，可在规则升级后本地重验；定向请求携带具体错误和需保留数值。新工程使用短身份路径，写入失败保留完整双语检查点和真实字幕条数；恢复后的凭证持续传给完成状态刷新。`current_review` 仍按当前工程重算阅读速度/显示时长，历史保护拒绝和词库建议另列。[长期约定](../adr/2026-10-30-transcript-boundaries-and-terminal-recovery.md) · [实际验证](../exec-plans/completed/2026-10-29-multilingual-text-fidelity-and-recovery.md)。
+
+## 2026-10-30：内容语言策略、原文跨度与当前问题身份
+
+`subtitle_rules/segmentation_profiles.py`统一内容语言/地区、计量、长度、时长、速度、提示及策略版本。设置选项、固定约束、校验、本地回退、重新分句、译文显示说明和断句缓存引用同一配置；模型支持仍单独记录。手动选择/可靠任务语言优先，界面语言和翻译目标不能改变源语言。通用或未知语言保守处理，不借中文16字兜底。[决定](../adr/2026-10-30-shared-subtitle-language-policy.md)。
+
+上游`transcript_fidelity`以服务商原句映射子词时间，不在子词间造空格。空格语言AI选合法词后位置，程序按原字符串切片；源跨度是Unicode codepoint，显示计量是字符簇，时间注明可靠词证据或源句内估算。不可分长词保留全文和原时间，局部超限提示；显示换行不生成新时间字幕。可选跨度进入缓存/工程元数据，原schema版本保持。只有真正依赖语言的grouped/grouped_local/final_timing失效，上游成功音频/原响应保留。
+
+`recognition/current_review.py`以当前cue、处理身份、输入版本生成可定位问题；快读/短时从当前文本时间重新计算，词库召回缺口是可选建议，历史回退单列。`processing_recovery`保留稳定阶段身份及终态；找不到原文引用是已保护的无变化结果，结构缺失仍可执行重试。跨语言校对按正文风险，局部有效结果与失败分别持久化；空格语言结构截断最多一级拆分，不把断句策略更新当成校对请求量已经实测下降。原片与实窗证据见[修复记录](../reports/archive/2026-10-30-review-speaker-multilingual-repair.md)。
+
+## 2026-10-29：按失败阶段恢复（已入范围恢复日常）
+
+校对在删除填充词、最终分组和用户拆合后不能沿用裸数字下标。`processing_recovery` 由原任务身份/引用/时间恢复到证据，再捕获当前人工修改后的稳定字幕部分；新校对和断句回退保留处理ID，历史报告不重写。`stage_retry` 仅运行失败的文字校对、断句或翻译，继续使用成功上游；`stage_retry_commit` 在GUI核对输入版本、在副本构造并保存成功后发布结果和有效状态。部分成功单独保留；缺少身份的旧计数显式列为不可执行，进程中断记录可继续重试。完成页、任务列表和失败计数共用恢复结果，人工检查条目另计。任务还绑定工程对象与保存路径；切换或另存为后迟到结果和清理不得覆盖旧/新文件，完成回执始终重读原任务。缺工程的可选阶段失败不退回整段ASR。已入18fdb087日常。
+
+真实四分半工程的已确认失败是原处理69的文字校对引用歧义，当前为segment67及6条字幕；8批断句均有完成记录。一次授权的DeepSeek Flash重试已返回通过，无需改字并保存副本，原件保持。第二项及独立断句失败尚无对应保存证据，不能由此宣称断句质量全片通过。[本轮记录](../exec-plans/active/2026-10-29-scope-transform-and-stage-retry.md) · [任务所有权](../adr/2026-10-29-scope-and-stage-recovery.md)。
+
+## 2026-10-29：词库校对的保守建议与数量保护（源码）
+
+已确认别名的TermResolver字面匹配也检查数量语境，避免把“属性减一”中的数值改成“减益”。校对页的本地近音、AI返回合并/入页以及全片统一写法共享`glossary/proposal_safety.py`，优先保留正确词库名称、正常语气词和缺乏证据的常用词；中文孤立单字不借相邻普通文字扩成词库建议，多字术语错一字的完整候选仍可保留。规则过滤提议，不全局清理原字幕字符。未确认的AI猜测不升级为真实词库条目；显式入库仍按既有用户确认流程。内置覆盖与用户映射沿用已有存储，词库快照的序列化格式未变。[来源、原例和验收限制](../exec-plans/completed/2026-10-29-proofread-audio-lexicon-batch.md)。
+
+## 2026-10-29：独立译文步骤的有界并发（已进入性能日常）
+
+识别后的`translate_runtime_cues`和工作台翻译对话框均将既有performance开关/配置传给`subtitle_translation.translate`，最多4路、40条/2400字符/3邻句；结果继续按稳定cue ID写入既有translation_records和render view。每线程client和每HTTP请求拥有私有回执，成功项不因兄弟失败重做；过期项目/正文/手改保护继续由原应用路径检查。临时限流由调用方有界Retry-After重试，不因一次429永久拒绝后批。未改识别schema或模型。
+
+本段性能修订已在较新日常底适配进入d31019d6。收费测速来自前轮源码，冻结EXE仅验证本地HTTP固定响应经真实客户端；前轮收费测的是复用现成字幕的中文→English译文，不含识别/上传；同10062字符、1599条、40请求、DeepSeek Flash，串行118/121s、四路33/37s，无失败重试。不将结果推广成识别总流水线速度，也不把80条候选的语义疑点算作通过。[配置、成本和限制](../exec-plans/completed/2026-10-28-workbench-translation-performance.md)。
+
+## 2026-10-28：分清总耗时、校对回退和时间锚检查
+
+- 完成页的单个媒体用时来自 `process_media` 到工程交付后的墙钟，包含校对、断句、最终时间轴及保存；云端主力耗时要单独读对应 `stage_completed`。并行的 FireRed/VAD 不能与主力阶段相加。界面首次可编辑、首次绘制不等同于流水线结束，旧报告没有这两个 GUI 时间戳时保留未知。
+- `subtitle_rules/timing.collect_review_items` 对整份声学 token 建一次区间索引，按源段取相交候选并保留原顺序；覆盖算法和检查内容不变。`final_review_timing` 记录这一子步骤的墙钟。无需缓存工程、cue 或可变时间轴。
+- 校对只在引用原文唯一且精确时恢复错坐标，仍经重叠检查和本地更正安全裁决；未知/重复 ID、检查回执缺失和真实无效编辑继续拒绝。单条失败隔离时 `validation_failure` 记录字段或范围原因，不再只有笼统 `cue_validation_failed`；失败计数与请求重试次数分开。
+- MOSI worker 的 `asr_phase_timing` 记录每个请求是否命中缓存、提交数、查询数、上传/提交墙钟、查询 HTTP 及轮询等待。服务商不公开实际计算时长时 `remote_processing_seconds=null`；不把查询间隔称为服务端计算时间。原有上传、并发、复用和重试规则不改。
+- 词库近音建议从候选生成到结果接收均要求完整原词/规范词各有至少两个有效字符；完整别名命中的单字差异扩回真实词语范围。旧单音节候选不恢复；人称判断、口吃删除和手动替换沿用各自规则。已有日常工程的词库快照开关字段照实读取，关闭校正的条目不因旧读取器而重新启用。
+
+测量与未验范围见[本轮计划](../exec-plans/completed/2026-10-28-proofread-performance-and-translation-srt.md)；源码验收不代表日常 EXE 已替换。
+
+<!-- glossary-symbols-20261025:start -->
+## 2026-10-25：术语可以写符号；自带词库可删除（16:28 换入日常）
+
+- **保存**：`add_learned_mapping` / `edit_learned_mapping` 以前用 `clean_subtitle_text` 清理术语，中文模式会删 `《》（）·：:;,—~` 等，`漂泊者·男` 悄悄存成 `漂泊者男`。现在用 `glossary/glossary_input.clean_glossary_term`：只去首尾空白和零宽字符、连续空白与换行合成一个空格。AI / 联网核验写入（`persist_learned_mappings`）没改。
+- **识别时保留**：中文清理规则搬到无依赖的 `subtitle_rules/chinese_punctuation.clean(text, keep=…)`；`clean_subtitle_text` 在中文分支传入本次任务快照（`RuntimeContext.glossary_snapshot`，`enable_domain_terms` 时）里「清理后会变样」的已确认规范词（`terminology.symbol_spellings_pattern`，按快照缓存），这些写法按 `TermResolver` 同样的匹配规则原样保留。英文 / 韩文 / 欧洲语言的清理本来就不删这些符号。没有带符号的术语时行为与以前一样。
+- **读回术语**：`TermResolver` 给「符号在词语中间」的规范词（`symbol_free_spelling`：`漂泊者·男` → `漂泊者男`，`Re:Zero` → `ReZero`）加一个优先级低 1 的推断别名，所以 ASR / 清理后的写法会被改回带符号的术语；两端带符号的（`《鸣潮》`、`S.A.T.`）不推断，只按用户写的别名替换；用户写出的条目（含旧的无符号条目）总是优先，不算冲突。
+- **自带词库删除**：以前 `protected_game_ids`（有词表或参考名的自带词库）不能删。现在都能从「⋯」或列表右键删除：删自有术语 + `hide_runtime_game_profile`，自带文件不动；「新建」→「恢复自带词库」调用 `unhide_runtime_game_profile` 并重跑 `migrate_user_verified_profile_terms`。删除提示只数用户自己加的已确认术语（`verification` 不是 `user_profile_migration` 的）。`glossary_catalog` 跳过已隐藏的自带词库——打开术语库会把自带资料里的用户核验条目迁回词库文件，以前删掉的自带词库（包括原本就能删的鹰角嘉年华）重开后会再出现。
+<!-- glossary-symbols-20261025:end -->
+
+<!-- home-audio-tracks-20261024 -->
+## 2026-10-24：首頁整檔識別按所選音軌分別識別（10-24 14:44 換入日常）
+
+- 首頁 `_start_run`（模型就緒檢查之後）→ `app/home_audio_tracks.begin`：佇列裡有兩條以上音軌的檔案逐個出工作台的 `AudioTrackPicker`（列與試聽來自不存檔的臨時工程），選擇以 `audio_stream_choice.request_json` 放進 `RunOptions.audio_streams_json`。沒有多音軌檔時直接往下走，選項為空字串。
+- `service.run_media_queue` → `audio_stream_choice.expand_queue`：每條選中的音軌一個佇列項目，選擇放在 `RuntimeContext.audio_stream`（串流索引和選的時候不同就拒絕）。`media_identity_for_task` 把它放進 `selection`，所以 `media_cache_context` 的整個快取目錄與結果指紋都是每軌各自的；沒有選擇時 `selection` 照舊是 `{}`。
+- 只有兩處從原檔讀聲音，都按選擇改：`cache.decode_audio_to_array(audio_stream=…)`（`-map 0:a:N`，按與第一條音訊串流的起點差補／裁開頭）與 `IncrementalASRPipeline(audio_stream=…)`（`0:a:N`，從第一條起點 + 塊起點 seek，缺的前段 `adelay` 補靜音，切塊快取鍵含串流）。其他步驟都吃統一音訊或由它寫出的檔案。
+- 每軌報告按佇列序號分開，每軌工程在合併結果資料夾的 `audio-tracks/NN-trackN/`（辨識本來就不在素材旁寫 SRT／TXT）。`service._deliver_audio_streams` → `audio_lane_results.combine_stream_results`：先把每軌的素材時間字幕轉成工程時間（`ensure_independent_captions`），再用工作台的 `combine_lane_results` 合併；來源身份取自結果工程自己的音軌列。失敗／取消的音軌是獨立的 `MediaResult`（`audio_stream` = 序號）；重試只帶失敗的音軌，並以上次合併結果為底（`base_projects`）。
+- 事件：`audio_streams_planned`、`audio_lane_started`、`audio_stream_selected`（含快取目錄與字幕路徑）、`audio_lane_finished`、`audio_streams_combined`／`audio_streams_combine_failed`。
+- 計畫：[首頁整檔識別也能選音軌](../exec-plans/completed/2026-10-24-home-audio-track-choice.md)。
+
+<!-- multi-audio-tracks-20261024 -->
+## 2026-10-24：工作台按所選音軌分別識別，結果按來源合併（源碼，未打包）
+
+- `recognition_input.capture_recognition_snapshot(project, path, lanes=rows)`：每條勾選的音軌一份 `audio_graph`／`sources`／`audio_source`／`fingerprint`（放在 `audio_lanes`），`lane_snapshots` 拆成獨立快照；`lane=row` 給「仅本地识别」用（只讀一條、照舊不替換）。沒有 `lanes` 時照舊是時間軸混音。
+- `service.run_media_queue`：逐條 `prepare_recognition_input`（時間軸 WAV 快取鍵含串流），某條準備失敗不擋其他；同一佇列依序識別（本機模型會話共用、MOSS 批次預算照舊），每條寫自己的結果工程 `recognition-results/<job>/lanes/NN-<lane>/`；事件 `audio_lane_started`／`audio_lane_finished`／`audio_lanes_combined` 給進度與紀錄（Studio 晶片顯示「音轨 i/N · 名稱」）。多音軌時不把即時字幕流進開著的工程。
+- `service._deliver_audio_lanes` → `recognition/audio_lane_results.combine_lane_results`：未選音軌的既有字幕原樣保留（沒有來源的舊字幕算主影片軌 A 軌的）；每條音軌的說話人 id 加 `<lane>-` 前綴、名稱「<音軌標題> · <原名>」，`studio_state["speaker_audio_sources"]` 記素材、序號、絕對索引與音軌；字幕 id、證據鍵、譯文、收據只在撞號時改名並一起改；`generation_metadata["audio_stream_recognition"]` 記每條結果與失敗原因。失敗或取消的音軌不動它原有的字幕，下次預選它重試。合併工程照常 stamp、committed reference、輸入來源身分；各音軌的工作工程不留在最近工程清單。
+- 不改 Recognition 結果 schema；新資料只在 `studio_state`／`generation_metadata`。首頁拖入檔案的整檔識別沒有選音軌（見 Known issues）。
+- 計畫：[多音軌匯入與識別選軌](../exec-plans/completed/2026-10-24-multi-audio-track-recognition.md)。
+
+## 2026-10-23：识别结果「排查原因」（本地检查 + 可选 AI 分析，源码，未打包）
+
+完成页和识别历史能说出一次任务**为什么**失败或结果不好，而不只是“字幕保真检查未通过”。只读任务报告，不改报告格式、不发请求（AI 分析除外，且只在用户点了之后）。
+
+- **已知问题清单** `recognition/diagnosis_catalog.py`：每条 = 阶段、严重程度、标题、用户看到什么、原因、怎么做、软件里的入口（`ACTION_LABELS`）、修正情况；`supersedes` 让具体条目盖住泛泛的条目，`ai_only` 的历史问题只给 AI 当知识。`PIPELINE_OVERVIEW` 是给 AI 的流水线说明（含读报告的坑：失败任务 `review_items` 为空、语言在 `TASK_LANGUAGE` 事件、没填 Key 与关掉 AI 在报告里一样、报告不记版本）。新的用户回报查明后在这里加一条。
+- **本地检查** `recognition/run_diagnosis.py`（`RunFacts` 把报告整理一次；`diagnose_run` 逐条运行、单条出错跳过、去重、排序：导致失败 > 影响结果 > 影响质量 > 建议，再按把握程度）和 `diagnosis_checks.py`（每条清单一个检查，依据写成 `events[名字] · 字段=值`）。纯 Python、无 Qt。失败而对不上任何条目时给「失败原因不在已知问题里」。
+- **发给 AI 的内容** `recognition/diagnosis_prompt.py`：`report_digest` 只留状态、错误、模型与开关、各步、失败 / 回退事件（每种 ≤ 3 条）、待检查项分类与示例、本地检查结果；`digest_text` 用 `diagnostics_report.scrub` 去掉密钥、查询参数、邮箱、用户名，`strip_folders` 只留文件名；`build_request` 把清单里本次找到的问题写全、其余一行，整份请求按服务层的估法（UTF-8 字节 / 3）控制在 24,000 内（服务层对 `operation_kind="general"` 的上限是 32,768）。`plain_report` 生成可复制给开发者的排查报告。
+- **界面** `app/run_diagnosis_dialog.py`：本地检查卡片（依据可展开、按钮走现有入口：AI 设置、在线识别设置、识别方案、三个模型选择、模型工坊、重试、恢复、AI 词库校对、工作台、检查更新、回报问题）；AI 分析用「字幕校对」那组服务（`provider_for_stage(settings, "polish")`，`stage="recognition_diagnosis"`，流式、可停止、按类别给失败提示）；没 Key 时给「设置 API Key…」（关掉 AI 设置后自动回到排查窗口）和「API Key 是什么？」。完成页结果卡上的 `CompletionDiagnosisHint` 写最可能的原因和“还发现”的其他原因，入口另在「更多操作 → 排查原因…」；识别历史详情有「排查原因」。
+- 失败任务的 `MediaResult` 不带报告路径，完成页按 `<名字>__<任务号>_<序号>_字幕任务报告.json` 找回报告（`locate_task_report`，只用于排查）。
+- 真实窗口检查：`scripts/verify_run_diagnosis_headed.py` → `acceptance/run_diagnosis_audit.py`（场景 `run-diagnosis`，本机假 DeepSeek）。计划与记录：[2026-10-23 识别结果排查原因](../exec-plans/completed/2026-10-23-recognition-diagnosis.md)。
 
 ## 2026-10-20：辨識與 AI 證據接入本機診斷包
 
@@ -114,6 +567,20 @@ subtitle_rules/grouping_contract.py 固定本地输入快照与指纹，检查�
 - **改写后的字级时间**：`number_fidelity.mapped_content_timeline` 计字改用 `language_rules.CONTENT_CHAR_CLASS`（含假名），与 `text_rules.content_only` 相同；原来只算汉字和 ASCII，日语句子的假名没有时间，`segmentation.locally_repair_resegmented_cue` 因字数与时间数不同报错。
 - 测试 `tests/test_japanese_number_timing.py`（用户日志里的三句）。见[计划](../exec-plans/completed/2026-10-16-japanese-number-timing.md)。
 
+## 2026-10-23 最后核对认得单字护栏省略的语气词（10-23 15:51 换入日常）
+
+- `cue_cleanup.apply_isolated_single_character_rules_safely(cues, omitted=None)`：护栏成功时，把它省略的条（`resolve_isolated_single_character_cues` 的 `omitted_ids`，取省略前的副本和时间）追加进 `omitted`；回滚时什么都不加。`pipeline_runtime.finalize_cues` 把这个列表传给 `recover_final_content(..., omitted=)`。
+- `subtitle_fidelity.recover_final_content`：一段的正文或数字和原文不同时，先看这一段的已记录省略（按 `turn_of` 归段）。`_restores_recorded_omissions` 要求：每条字幕读出的数字与原文相同；原文去掉这些字（按时间顺序、每条恰好一次）后与字幕逐字相同；每处去掉的位置左边的字幕不晚于省略那条开始、右边的字幕不早于它结束（容差 0.05 秒）。满足就照常通过，记 `final_content_recorded_omissions`；否则照旧依次用断句阶段字幕、本地重建、按字数摊开，仍不合格就整份失败。
+- 以前这里不知道有省略，每次省略都让所在的整段被换掉（语气词回来），重建不合格时整份失败（第二位用户 `S00 0.000s`）。测试 `tests/test_filler_omission_fidelity.py`（用户日志回放用私有 `tests/data/`，公开源码里跳过）。见[计划](../exec-plans/completed/2026-10-23-filler-omission-fidelity.md)。
+
+## 2026-10-23 “字幕保真检查未通过”：每条字幕的数字检查与硬切延长；整段识别的相邻段重叠（源码，未打包）
+
+- **每条字幕的数字**（`segmentation.locally_repair_resegmented_cue` 里的 `line_keeps_numbers`）：一条字幕读出的数字（`numeric_event_values`）必须等于整句里落在这一条范围内的数字事件（`numeric_events` 带原文位置），且没有数字事件跨过这一条的边界。动态规划跳过不满足的条；硬切每一刀还要求剩下部分合成一条也满足（`cut_keeps_numbers`）。上面 10-16 的单刀禁切点照旧保留，它一次只看一刀，`我们｜两｜波` 两刀各自都过。
+- **硬切延长**：凡是放得下（5 秒内）的切点都会拆数字时，往后延到最近一个不拆数字的切点；这一条显示时间仍截在 `start + MAX_SUBTITLE_SECONDS`。
+- **相邻段重叠**：`incremental_asr.split_chunk_overlaps(rows, keys=, margin=)` 把相邻两行的重叠从中间分开（两边各留至少 `margin`），文字不动。增量识别的行（毫秒，默认参数）在转主稿段时用（任务记录 `incremental_chunk_overlap_split`）；增量识别失败、回退整段 SenseVoice / Fun-ASR Nano 时，`process_media` 在拿到主稿行（含缓存命中）之后用秒数版本分开（`primary_chunk_overlap_split`），缓存里仍是原始行。整段路线一块一行，行的起止就是 `build_qwen_asr_chunks` 带 0.2 秒外侧余量的块起止，相隔不到 0.4 秒的两个人声区间分在两块时就会重叠。Whisper Turbo、本地 Qwen3-ASR 的整段行带逐字时间，不经过这一步。
+- **没有字的块**：SenseVoice / Fun-ASR Nano 每一小段都答了、清掉 `<|…|>` 标签后都没有字时，进程内路线（`transcribe_funasr_reference`）和打包程序的子进程路线（`_transcribe_funasr_worker`）都抛 `asr.NoRecognizedTextError`（`RuntimeError` 子类，文字各自不变）；增量识别的 `recognize_incremental` 按类型把它当成空块（返回 `[]`），整段识别照旧失败。`sensevoice_worker.py` 不再因为全部原始文字为空而退出，结果照常写回由宿主判断；子进程交回的结果条数少于送进去的仍是普通失败。
+- 测试 `tests/test_number_safe_cuts.py`、`tests/test_incremental_chunk_overlap.py`（含走真实 `process_media` 的回退路线；用户日志回放用私有 `tests/data/`，公开源码里跳过）。见[计划](../exec-plans/completed/2026-10-23-fidelity-lone-numeral-and-whole-file-overlap.md)。
+
 ## 2026-10-16 不开 AI 断句时“字幕保真检查未通过”：数字安全切点与格式化后的字级时间（源码，未打包）
 
 - **最后核对**（`subtitle_rules/subtitle_fidelity.recover_final_content`，未改）：按连续发言比较成片字幕与源段，正文与“每条字幕读出的数字”（`number_fidelity.numeric_event_values`）都要一致；不一致时依次用断句阶段字幕、`timing.build_local_source_cues` 重建，仍不合格就让整个文件失败。
@@ -160,7 +627,7 @@ subtitle_rules/grouping_contract.py 固定本地输入快照与指纹，检查�
 - 上传方式（`api_setup_catalog.resolve_upload_mode`）：`own_oss` / `provider_temporary`（只来自用户明确选择）/ `missing`（`auto` 且 OSS 不完整）。`missing` 时 `recognition_choices.cloud_asr_readiness` 返回不可开始，云端 worker（`cloud_api_worker.filetrans_storage`）也在上传前抛出带 `upload_route_missing` 的服务商问题；执行前摘要与设置对话框的“音频上传方式”检查同一规则。设置键与取值不变。
 - 实测粒度：`moss_firered_pipeline.build_alternate_primary_segments` 在服务商词或对齐器词与文字一致且有多字单位时，把整词写进 `caption_arbitration.word_timing = {basis: provider_words | aligner_words, measured_words}`；`studio_project.create_studio_outputs` 用它作为证据 `words`（整词，`measured_words` 不重复存，只记 `measured_word_count`），`cue_word_alignment` 按“多字单位不可切”处理。只有行范围的结果（`native_sentence` 或 `spread`）且没有 FireRed 证据时标 `uniform_display_estimate`（`source` = `api_sentence_bounds` / `row_bounds` / `vad_window_bounds`）；`vad_window` 不再算原生句段时间。
 - `asr._api_transcription_rows`：说话人匹配改用 `_normalize_speaker_id(...) is not None`；非原生服务的行写 `timing_precision`（`word` / `segment` / `request`）。
-- MOSS Pro：`mosi_asr.plan_ranges` 在目标切点 ±4 分钟内选平滑后能量最低的一秒（相对值，不靠固定静音阈值），每段 < 60 分钟、首尾相接；`cloud_api_worker` 把 `restart_terminal` 传给 MOSS Pro，“提交是否受理不明”的段在用户确认后归档旧状态再提交。
+- MOSS Pro：`mosi_asr.plan_ranges`（2026-10-24 起）25 分钟以内一段，更长的分成每段不超过 22.5 分钟的等份，切点在目标前后 2 分钟内选平滑后能量最低的一秒（相对值，不靠固定静音阈值），任何一段不超过「一份 + 2 分钟」、首尾相接。`transcribe` 按顺序一次上传一段、最多 `PARALLEL_REQUESTS`（3）段同时在 MOSI，结果在后台线程等；出错后不再交新的段，已交的等完留结果再报第一个错；提交时 429 等 `RATE_LIMIT_RETRY_SECONDS` 再交。旧切法的缓存（`_request_ranges`）：已完成与在途的段照旧、失败段要确认才按新切法再切；请求目录按起止样本找（`_request_dir`）。进度由 `_Board` 汇总成一张图（`active_requests`、已完成数、最久等待、上传中那段）。原因：一位用户 40 分钟的一段 MOSI 每次 864 秒、切成两半 98 / 168 秒；按新切法整集 96 分钟 286 秒（旧 1,139 秒）。以前（10-14 起）按 55 分钟目标 ±4 分钟切、一段一段先后交。`cloud_api_worker` 把 `restart_terminal` 传给 MOSS Pro，“提交是否受理不明”的段在用户确认后归档旧状态再提交。
 - `cloud_asr_jobs.validate_filetrans_result` 接受零长度句/词，倒序与越界仍拒绝。
 
 **检查**：`tests/test_no_cuda_round2.py`（11）、`tests/test_api_setup_guide.py`（14）、`tests/test_qwen_cloud_filetrans.py`（26）、`tests/test_no_cuda_cloud_asr.py`（33）；真实窗口 `scripts/verify_api_setup_headed.py`（23）、`scripts/verify_cloud_only_headed.py`（32，含 `--align` 32）。
@@ -174,6 +641,8 @@ subtitle_rules/grouping_contract.py 固定本地输入快照与指纹，检查�
 - 暂存上传（`dashscope_service.DashScopeTemporaryStorage`）：`GET /api/v1/uploads?action=getPolicy&model=…` 取签名，再按官方表单字段顺序上传 16 kHz 单声道 WAV，得到 `oss://` 地址（48 小时）；提交与查询带 `X-DashScope-OssResourceResolve: enable`。对象超过 40 小时未提交会重新上传。`cloud_api_worker.filetrans_storage` 按 `catalog.resolve_upload_mode` 选择：Qwen Cloud 一律暂存；百炼 `filetrans_upload=auto` 且已有 Bucket 与 AccessKey 时沿用自备 OSS，否则暂存。
 - 错误对照（`dashscope_service.explain`）：把状态码与服务商错误码分成网络、Key、Token Plan Key、余额、付款信息、仅免费额度、权限、模型、服务未开通、限流、文件读取、服务器、未知，每类给原因、处理办法与官方链接。worker 失败时先输出 `[2BYTEASR_API_ERROR] {json}`，`asr.py` 把它放在错误首行，完成页“修正设置”直接打开对应服务商的设置引导。
 - 任务续查：已提交的任务永不自动重提。远端失败、查不到、提交不确定时，只有完成页重试且用户确认“可能再次计费”，才在本次运行设 `cloud_resubmit_confirmed`，worker 收到 `restart_terminal` 后归档旧任务记录（`previous-task-*.json`）再提交一次；确认不带到下一次。
+- MOSS Pro 失败原因与等待（2026-10-23）：`mosi_asr.poll` 把 MOSI 的 `error`（对象或字符串）整理成一句存为 `remote_reason`，异常与 `remote_detail` 写明哪一段（`segment_label`：第 2 / 2 段（起–止））、任务编号和原因（没有就说“没有说明原因”）；已存的 FAILED / UNKNOWN 状态再运行时同样写明。`cloud_api_worker` 把它接在可重交说明后面，所以完成页、重试确认框和排查报告证据都看得到。每次查询经进度回调的第四个参数报 `remote_waited_seconds`（从原始提交算起，续查也接着算）与 `request_audio_seconds`；进度卡显示「当前分段」「本段已等 / 云端已等」，超过 `progress_model.cloud_wait_limit`（10 分钟或本段音频长度的 30%，取大）时提示可以继续等或安全取消。worker 已转交的 `[2BYTEASR_API] ` 行不再进失败文字。
+- MOSS Pro 句段时间（2026-10-25，源码分支 `claude/mosi-timing-20261025`）：`poll` 的 `validate_result` 只查结果形状，MOSI 的原始结果照存 `result.json`。逐句的时间由 `usable_segments(payload, 这一段的秒数)` 在 `transcribe.finish` 里处理：结尾超出这段音频的截到结尾（超出 1 秒以上才算改动），开始就在音频之外、起止颠倒或没有时间的句子去掉，不挪位置；一句能用的都没有时仍报 `invalid_timing`。有改动时写这一段的 `timing-repair.json`（计数与最多 5 个例子）并记事件 `cloud_asr_timing_repaired`（只有计数，没有字幕文字；`cloud_api_worker` 放行），排查条目 `cloud_asr_timing_repaired`；0.8.4 的旧报错归 `cloud_asr_timing_rejected`。百炼 / Qwen Cloud 录音文件识别（`validate_filetrans_result`）仍是一句越界就整段失败。
 - 设置检查分级（`cloud_api_test.LEVELS`）：设置格式（本机）/ 服务可以连线 / 认证成功 / 指定模型可用 / 音频上传方式 / 实际短音频识别 / 时间 / 说话人；Qwen Cloud 没有原生模型列表，用 `/compatible-mode/v1/models`。只有“实际短音频识别”需要用户点击并说明会上传与计费。
 
 **检查**：`tests/test_qwen_cloud_filetrans.py`（26，本机假服务器，含暂存上传表单、`oss://` 解析头、错误分类、重提确认）、`tests/test_api_setup_guide.py`（12）；真实窗口离线检查教程链接、Token Plan Key 提示与“连不上”说明。**未做**：真实 Qwen Cloud 与百炼调用（本机没有账号与 Key）。决定见 [0111](../adr/0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md)。
@@ -417,11 +886,11 @@ ProjectProfile.asr_config为实际三角色快照，角色摘要同步且手动�
 
 完成页清空队列/启动失败同步清除旧SRT目录、目录action和i18n摘要属性，语言重绘不会恢复上次统计；工程载入异常在折叠外显示完整原因入口。audit按实际报告31处理段/35最终cue与AI/联网维度读取，不硬编码历史32/联网失败。当前根入口原生三卡/折叠/宽窄/状态/五SRT通过，终态回放而非新ASR；[交付](../../releases/local-completion-current-20261004/README.zh-CN.md)。
 
-2026-10-04 瓦罗兰特重叠缺失追踪（仍开放）：当前原工程1599b398保全31段/32cue。原MOSS在10秒未建立第二声部独立行，12秒11.36–12.39与12.41–13.65串行；host_filter保留四标签，桌面SRT与工程一致。生产建段沿MOSS骨架逐行建立，FireRed `best_alternate_window`及`attach_qwen_review_evidence`只给既有段附着局部候选；其context中的“对/哇”没有独立speaker/时间行。原MOSS词时间为均分派生；FireRed邻域窗口clip到MOSS边界±80ms，不能仅以其交叠证明独立同时发声。见[原始阶段证据](../../tmp/valorant-overlap-20261004/raw-stage-audit-r1/raw-stage-audit.json)。
+2026-10-04 瓦罗兰特重叠缺失追踪（仍开放）：当前原工程1599b398保全31段/32cue。原MOSS在10秒未建立第二声部独立行，12秒11.36–12.39与12.41–13.65串行；host_filter保留四标签，桌面SRT与工程一致。生产建段沿MOSS骨架逐行建立，FireRed `best_alternate_window`及`attach_qwen_review_evidence`只给既有段附着局部候选；其context中的“对/哇”没有独立speaker/时间行。原MOSS词时间为均分派生；FireRed邻域窗口clip到MOSS边界±80ms，不能仅以其交叠证明独立同时发声。见[原始阶段证据](../../archive/source-relocation-cleanup-20261116/README.md)。
 
-MOSS/FireRed/Qwen/Whisper/SenseVoice分别对3个原混音窗和4个SepFormer流真实推理，共35个ASR输入job；另2个MOSS声学参考拼接（文字/性别/身份提示0），合计37job。原始返回、PCM SHA、连续原音与人工拼接时间域分列。新MOSS12秒窄窗有.93秒重叠，拼接复验仍出现身份合并；5模型词面不一致，ECAPA对原8参考的短流排名不稳定，没有可靠缺失台词。见[35输入对照](../../tmp/valorant-overlap-20261004/local-window-comparison-r1.json)、[37输入及活动结论](../../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.json)。
+MOSS/FireRed/Qwen/Whisper/SenseVoice分别对3个原混音窗和4个SepFormer流真实推理，共35个ASR输入job；另2个MOSS声学参考拼接（文字/性别/身份提示0），合计37job。原始返回、PCM SHA、连续原音与人工拼接时间域分列。新MOSS12秒窄窗有.93秒重叠，拼接复验仍出现身份合并；5模型词面不一致，ECAPA对原8参考的短流排名不稳定，没有可靠缺失台词。见[35输入对照](../../archive/source-relocation-cleanup-20261116/README.md)、[37输入及活动结论](../../archive/source-relocation-cleanup-20261116/README.md)。
 
-Nemotron使用固定权重f667ed73/Transformers4b28d51：已有缓存5.18.0.dev0、hub1.32、tokenizers.23.1复制任务tmp三包overlay，不安装或覆盖venv；初次5.14不兼容失败保留。正确运行消费原实际56.2133125秒音频、无补尾，5620个10ms有效帧，78流式块保持speaker_cache，末213samples未评分，socket封网0尝试。12秒channel0/1≥.5连续11.52–12.53、≥.75连续11.69–12.51，支持重叠活动。两原S03参考共同dominant channel2，但10秒该通道低；channel0又同时覆盖S01/S04参考，匿名通道不能直接绑定原Sxx、性别或文字。短“对/哇”各自只有一高活动通道，未建立可靠独立身份，均未新增cue。见[活动逐帧](../../tmp/valorant-overlap-20261004/nemotron-full-r2/activity-analysis-r1.json)、[固定运行回执](../../tmp/valorant-overlap-20261004/nemotron-full-r2/nemotron-receipt.json)、[最终限制](../../tmp/valorant-overlap-20261004/overlap-final-evidence-r1.md)。
+Nemotron使用固定权重f667ed73/Transformers4b28d51：已有缓存5.18.0.dev0、hub1.32、tokenizers.23.1复制任务tmp三包overlay，不安装或覆盖venv；初次5.14不兼容失败保留。正确运行消费原实际56.2133125秒音频、无补尾，5620个10ms有效帧，78流式块保持speaker_cache，末213samples未评分，socket封网0尝试。12秒channel0/1≥.5连续11.52–12.53、≥.75连续11.69–12.51，支持重叠活动。两原S03参考共同dominant channel2，但10秒该通道低；channel0又同时覆盖S01/S04参考，匿名通道不能直接绑定原Sxx、性别或文字。短“对/哇”各自只有一高活动通道，未建立可靠独立身份，均未新增cue。见[活动逐帧](../../archive/source-relocation-cleanup-20261116/README.md)、[固定运行回执](../../archive/source-relocation-cleanup-20261116/README.md)、[最终限制](../../archive/source-relocation-cleanup-20261116/README.md)。
 
 短ID准入为glossary-context-recall-v5-short-id-evidence / correction-edits-v6-short-id-evidence：模型必须向本次已发送的已确认无歧义规范词提案，同cue有完整有界MOSS名字及两条不同邻段重复ID；So了删除了后须全句精确等于仅规范ID后的MOSS原文。普通so/中文复词负例及跨speaker保护保留，单中文折→Zhe仅review_only/.50弱召回，当前两cue依用户确认进入人工保护副本。原真实DeepSeek提案经生产API解析/最终保护离线重放通过；没有新的线上成功返回声明。版本纳入已有polished键，ASR键不失效，97项回归通过。
 
@@ -564,15 +1033,17 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 
 范围依据同样属于证据：`attach_qwen_review_evidence` 保存实际复核窗口至既有 `caption_arbitration.source_coverage` 扩展，`correction_safety.apply_reference_consensus_corrections` 在裁决后保留该记录。源域 cue 使用 `slice_evidence` 与原 `words` 投影；剪辑后 `_timeline_row_observations` 使用 `studio_state.caption_timeline` 中真实 native word-clock 锚点、`evidence_ref` 和冻结 `source_start_ms` / `source_end_ms` 找回原始时间，再投影至当前 cue。不得按字符比例铺满 cue、补齐真实空档或扩大冻结范围；没有 exact native 词时钟时保留范围 unknown，移动/合法 ripple 仍按已有真实证据映射。不能直接用剪辑后的毫秒去裁原音频证据，也不能把 split 父级/merge 相邻引用的来源取并集当作每个字都有三路覆盖。无可证明字范围的邻段只保留 context，文本对齐不冒称新的声学字戳。
 
+**2026-10-27 空格分词语言**：字幕自带的强制对齐记录（`cue-align:<id>`，有 `cue_alignment` 字段，`text` 就是当时的字幕文字）只给时间，`_observations` 不再把它当主识别模型的一票（以前英文、俄语字幕会被拼成「同一句两遍」而报多模型冲突）。`slice_evidence` 对含词间空格且没有中日文字的转写按原文位置取片段，保留空格；词时间文字与转写一致时一一对应，不受 512 字上限；传入 `caption` 时，字幕的词在转写里恰好出现一次、与时间切片重叠、两端偏移不超过字幕词数，就取这段（只按文字，不产生时间）。同一模型多段用 `join_pieces` 接，非中日文字之间加空格。工作台 timeline 域里，收据的词来自对齐记录时，用它已证明的时钟定位同一任务时钟的识别行；整行上下文回退只留给字幕自己的词来源。中文结果不变。
+
 `coverage_summary` 分别返回累计独立模型数、每个局部跨度的真实模型集合与 `minimum_count` / `maximum_count`。时间 `spans` 与规范化文字范围 `text_spans` 分开：后者只标明原始文字投影实际覆盖的字符区间，不产生声学字戳；全文最小覆盖同时受二者限制。时间窗三路完整不能代表当前整句三路完整，投影遗漏的末字/末词仍保留零支持区间及检查理由。`Current` 是待检查文本，不参与独立模型投票；来源互相分歧、当前文字与来源差异、已知当前文字投影缺口分别统计。
 
 `format_model_evidence_coverage` 与 `studio_review_ui` 区分同文、分歧、局部/分段覆盖、真实单源和“来源信息缺失／待恢复”；唯一候选数量不代表来源数，三路存在也不代表三路同文。`review_evidence_coverage` 只按已知 whole-cue 最小覆盖数计重叠，并独立统计 `PARTIAL_SOURCE_COVERAGE` / `UNKNOWN_SOURCE_COVERAGE`。`cached_review_risks` 不再回退到历史序列化 QC 统计，正常 Studio 启动的分块扫描提供当前运行期统计；原字典、人工审核状态与文字不因只读检查或保存被改写。保存/重开沿现有 `asr_evidence` 和 `caption_arbitration` 字典保留原数据，不增加工程版本或结果 schema 迁移。
 
-真实只读工程最新回放 [evidence-replay-r4/replay.json](../../tmp/five-fixes-20261005/evidence-replay-r4/replay.json) 为当前 GE 工程43 cue / 50条原 ASR 记录，与原任务报告的48最终 cue 不混用。当前逐 cue 覆盖 `(minimum, maximum)` 为 `(3,3)` 5条、`(0,3)` 37条、`(0,2)` 1条；missing=0、partial=38、范围 unknown=11、原始模型文字分歧=26、当前或模型文字差异=29、已知当前文字投影缺口=2，分类可重叠。旧r2的35条名义全文三源覆盖来自字符比例补满空档，保留为历史结果，不作最终统计。cue35 从当前36491–37891ms找回原 segment37 的47350–48790ms，MOSS/Qwen的 `stu` 与 FireRed的 `stw` 分歧保留；cue36的原Qwen文本 `pandaman也收掉了` 没有末尾 `stu`，不能补造支持。保存重开后原证据与投影观察均相同。旧任务 FireRed / Qwen 启动PID为120312 / 119404，MOSS缺PID如实保留；此回放不发起ASR/GPU/API请求。
+真实只读工程最新回放 [evidence-replay-r4/replay.json](../../archive/source-relocation-cleanup-20261116/README.md) 为当前 GE 工程43 cue / 50条原 ASR 记录，与原任务报告的48最终 cue 不混用。当前逐 cue 覆盖 `(minimum, maximum)` 为 `(3,3)` 5条、`(0,3)` 37条、`(0,2)` 1条；missing=0、partial=38、范围 unknown=11、原始模型文字分歧=26、当前或模型文字差异=29、已知当前文字投影缺口=2，分类可重叠。旧r2的35条名义全文三源覆盖来自字符比例补满空档，保留为历史结果，不作最终统计。cue35 从当前36491–37891ms找回原 segment37 的47350–48790ms，MOSS/Qwen的 `stu` 与 FireRed的 `stw` 分歧保留；cue36的原Qwen文本 `pandaman也收掉了` 没有末尾 `stu`，不能补造支持。保存重开后原证据与投影观察均相同。旧任务 FireRed / Qwen 启动PID为120312 / 119404，MOSS缺PID如实保留；此回放不发起ASR/GPU/API请求。
 
-保留的真实识别阶段结果经生产 `create_studio_outputs` 新建独立48 cue 工程，再实际执行正常 `ensure_independent_captions` 并保存timeline；[recognition-to-new-project-r4/result.json](../../tmp/five-fixes-20261005/recognition-to-new-project-r4/result.json) 18项检查通过，范围为零新推理、零网络、离屏字体测量及真实工程构造/保存。hydrate前源域三路观察各48、全文三源4/局部44/unknown0；正常timeline局部观察MOSS48 / FireRed47 / Qwen48、partial44、unknown7、可信全文三源重叠0、已知minimum为0的41条、missing0，原始投影分歧29/当前或模型差异31/已知文字缺口2。7条unknown缺少可证明完整范围的exact native词时钟；cue23的FireRed文字无法投影到当前所选词范围，所以缺一条局部观察，原50条证据中48条三路原文字典仍完整保留，不能解释为模型未执行。
+保留的真实识别阶段结果经生产 `create_studio_outputs` 新建独立48 cue 工程，再实际执行正常 `ensure_independent_captions` 并保存timeline；[recognition-to-new-project-r4/result.json](../../archive/source-relocation-cleanup-20261116/README.md) 18项检查通过，范围为零新推理、零网络、离屏字体测量及真实工程构造/保存。hydrate前源域三路观察各48、全文三源4/局部44/unknown0；正常timeline局部观察MOSS48 / FireRed47 / Qwen48、partial44、unknown7、可信全文三源重叠0、已知minimum为0的41条、missing0，原始投影分歧29/当前或模型差异31/已知文字缺口2。7条unknown缺少可证明完整范围的exact native词时钟；cue23的FireRed文字无法投影到当前所选词范围，所以缺一条局部观察，原50条证据中48条三路原文字典仍完整保留，不能解释为模型未执行。
 
-末句“他会遇到一个什么样的情况”的正常timeline投影仅覆盖前10个规范化字符，Current保留12字、minimum0、temporal minimum3、模型互相分歧false但review=true，末词“情况”不能因时间窗完整获得支持。cue3虽一张同文卡保留三路支持，真实scope2570–3590ms相对当前2567–3683ms仍为partial。正常源码入口 [recognition-new48-source-r2/result.json](../../tmp/five-fixes-20261005/recognition-new48-source-r2/result.json) 61项主门及 `asr_evidence_ui` 3个实际面板通过：同文卡仍显示局部0–3路、真实模型分歧保留候选、cue48当前12字与三路前10字分卡且末词无支持。此窗口零新推理/模型调用；新增QC置信度旁路门及最终r7候选同门仍待验。此前GUI扩窗误标full/noReview以及r3源域15项、旧109项回归保留历史，r5/r6只保留中间构建。
+末句“他会遇到一个什么样的情况”的正常timeline投影仅覆盖前10个规范化字符，Current保留12字、minimum0、temporal minimum3、模型互相分歧false但review=true，末词“情况”不能因时间窗完整获得支持。cue3虽一张同文卡保留三路支持，真实scope2570–3590ms相对当前2567–3683ms仍为partial。正常源码入口 [recognition-new48-source-r2/result.json](../../archive/source-relocation-cleanup-20261116/README.md) 61项主门及 `asr_evidence_ui` 3个实际面板通过：同文卡仍显示局部0–3路、真实模型分歧保留候选、cue48当前12字与三路前10字分卡且末词无支持。此窗口零新推理/模型调用；新增QC置信度旁路门及最终r7候选同门仍待验。此前GUI扩窗误标full/noReview以及r3源域15项、旧109项回归保留历史，r5/r6只保留中间构建。
 
 本项源域/timeline窄修后11组离线定向回归全部重跑，共111 passed，各文件独立进程执行，未运行全库：
 
@@ -590,7 +1061,7 @@ MOSS 与 FireRed/Qwen 不全部重叠运行：四个 GPU 负载同跑虽未超 1
 | `tests/test_cue_evidence_slice.py` | 4 |
 | `tests/test_p8c_r6_closure.py -k 'review or qc'` | 4（其余 4 deselected） |
 
-命令格式为先设置绝对 `TWOBYTEASR_TEST_ROOT` 和绝对 tmp startup trace，再运行 `& .venv-main/Scripts/python.exe scripts/isolated_pytest.py <测试文件> -q`；closure 追加 `-k 'review or qc'`。相对隔离路径会在导入前拒绝。测试包含真实 cue35/36 夹具 `tests/fixtures/ge_edg_20261005_cue_evidence.json`、实际新48条正常timeline末词缺口、真实词钟范围/移动/ripple、当前文字非模型票、旧QC缓存及保存重开；21项来源回归见 [timeline-tail-final.log](../../tmp/five-fixes-20261005/timeline-tail-final.log)，其余10组见 `timeline-final-0/1/2/4/5/6/7/8/9/10.log`。交叉三文件37项也在窄修后全部重跑：`test_independent_caption_ripple.py` 17、`test_cue_word_alignment.py` 10、`test_terminology_studio_preview.py` 10，分别见 `timeline-ripple-reg.log`、`timeline-word-reg.log`、`timeline-final-3.log`。Qt 用 offscreen；这些通过不等于正常 GUI 或冻结候选 EXE 已通过。正常真实工程 UI 审计入口为 `asr_evidence_audit.review_ui_checks`，必须由外层正常启动/媒体就绪验收串行执行。
+命令格式为先设置绝对 `TWOBYTEASR_TEST_ROOT` 和绝对 tmp startup trace，再运行 `& .venv-main/Scripts/python.exe scripts/isolated_pytest.py <测试文件> -q`；closure 追加 `-k 'review or qc'`。相对隔离路径会在导入前拒绝。测试包含真实 cue35/36 夹具 `tests/fixtures/ge_edg_20261005_cue_evidence.json`、实际新48条正常timeline末词缺口、真实词钟范围/移动/ripple、当前文字非模型票、旧QC缓存及保存重开；21项来源回归见 [timeline-tail-final.log](../../archive/source-relocation-cleanup-20261116/README.md)，其余10组见 `timeline-final-0/1/2/4/5/6/7/8/9/10.log`。交叉三文件37项也在窄修后全部重跑：`test_independent_caption_ripple.py` 17、`test_cue_word_alignment.py` 10、`test_terminology_studio_preview.py` 10，分别见 `timeline-ripple-reg.log`、`timeline-word-reg.log`、`timeline-final-3.log`。Qt 用 offscreen；这些通过不等于正常 GUI 或冻结候选 EXE 已通过。正常真实工程 UI 审计入口为 `asr_evidence_audit.review_ui_checks`，必须由外层正常启动/媒体就绪验收串行执行。
 
 初测失败单列：完整 `test_p8c_r6_closure.py` 首轮有4 failed / 4 passed，其中本项跨cue context语义已修正并在上述子集中通过；剩下旧provider自动换模型及两个external audio-clock用例尚未做准确before回跑，不能仅据实现未改就称基线已证实。`test_speaker_task_closure.py` 的3个Nemotron用例因已退役模块import失败，before快照与当前源码均无该模块，但未把该文件整轮before回跑计作通过。主任务另已用before证实grouped-child缓存用例同样失败，证据 `tmp/five-fixes-20261005/baseline-grouped-cache.log`；它不在本项111 passed内。timeline窄修最初两个断言要求字符比例填满27ms真实空档，后改为保留三模型及partial；移动新增回归最初读取hydrate前的旧cue对象，后按id取得当前对象。这些失败和修订保留原日志，不构成全库通过或历史缺失回执已经恢复的声明。
 
@@ -711,9 +1182,9 @@ Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_j
 
 `studio_glossary_service.preview_glossary_correction` 从当前工程文本与 `cue_evidence_slice` 的独立局部来源建立新文字任务，冻结本次选中库和 provider，复用生产 `call_correction_api`；不调用新 ASR、不把原文当作回滚人工编辑的建议。`PreviewBinding` 拒绝工程对象/文本变化后的过期结果，选择差异经 `BatchReplaceTextCommand` 一次事务应用、undo/redo，并保留原 ASR、位置、时间与身份。字映射优先 `cue_words` 已投影至当前 cue 域的 `AlignedWord`，不能用 10000ms+ 原音频词去过滤 1000ms+ 剪辑后字幕；独立 caption 无可靠本地词时保存空 mapping 和 `segment-only-no-word-alignment / requires_acoustic_alignment`。拼写变化的 `term_local_mapping` 即使有界、文本完整仍待声学对齐；仅有可信 exact 词流的 case-only 改写保留原时间与 exact 状态，已有 derived/degraded 流不会因此升级。旧词 overhang 只裁派生外边界并保留裁边回执，不创造内部锚点；原证据不覆写。
 
-当前 GE43 最新安全门生产服务回放 [ge43-service-r9/result.json](../../tmp/five-fixes-20261005/ge43-service-r9/result.json) exit0、63 checks：旧真实提案22/37/38映射到当前cue20/35/36，三处有据修订、manual CHICHOO12保持；派生词完整、当前域/范围有界、derived pending、原ASR/词流/身份/位置/时间及confirmed词库SHA保持，undo/redo、save/reopen和SRT/ASS读回一致。此前r2空word overrides、r4外边界overhang失败及r6/r7中间服务回放保留。r8末项input SHA失败源于用户另一工程实时人工编辑的pending-learning journal增长；[concurrent-learning-audit.json](../../tmp/five-fixes-20261005/concurrent-learning-audit.json) 只读核对6项、external_only=true、原evidence及accepted状态保持。该journal不参与本次confirmed词库输入，r9仅在tmp服务脚本核验保全snapshot并单列live外部变化，不回滚用户编辑、不改生产。保护口径为48项原样+1项外部人工更新，GE/confirmed learned_game_terms/日常保持。
+当前 GE43 最新安全门生产服务回放 [ge43-service-r9/result.json](../../archive/source-relocation-cleanup-20261116/README.md) exit0、63 checks：旧真实提案22/37/38映射到当前cue20/35/36，三处有据修订、manual CHICHOO12保持；派生词完整、当前域/范围有界、derived pending、原ASR/词流/身份/位置/时间及confirmed词库SHA保持，undo/redo、save/reopen和SRT/ASS读回一致。此前r2空word overrides、r4外边界overhang失败及r6/r7中间服务回放保留。r8末项input SHA失败源于用户另一工程实时人工编辑的pending-learning journal增长；[concurrent-learning-audit.json](../../archive/source-relocation-cleanup-20261116/README.md) 只读核对6项、external_only=true、原evidence及accepted状态保持。该journal不参与本次confirmed词库输入，r9仅在tmp服务脚本核验保全snapshot并单列live外部变化，不回滚用户编辑、不改生产。保护口径为48项原样+1项外部人工更新，GE/confirmed learned_game_terms/日常保持。
 
-`tests/test_ge_edg_terminology_replay.py` 16项保留真实三提案与同句/同批PatMen反证、数字破坏、歧义及实体边界回归通过，日志 [ge-term-final-r4.log](../../tmp/five-fixes-20261005/ge-term-final-r4.log)；当前/源时间域、case-only、无可靠词的测试另在 `test_terminology_studio_preview.py`、`test_cue_word_alignment.py` 和 `test_independent_caption_ripple.py`。这些是retained proposal adapter经生产服务/安全门的重放及Qt offscreen核心事务，`successful_cues=43` 表示重放checked IDs覆盖，不能当作43次新回答、新GPU/听音或联网成功。正常源码术语窗口30门已通过；r9保全结果为最近已过服务记录，QC置信度窄修后的service-r10/gui输入6及最终独立r7候选验证待验，不把GUI事务重放当成重复声学/安全裁决。
+`tests/test_ge_edg_terminology_replay.py` 16项保留真实三提案与同句/同批PatMen反证、数字破坏、歧义及实体边界回归通过，日志 [ge-term-final-r4.log](../../archive/source-relocation-cleanup-20261116/README.md)；当前/源时间域、case-only、无可靠词的测试另在 `test_terminology_studio_preview.py`、`test_cue_word_alignment.py` 和 `test_independent_caption_ripple.py`。这些是retained proposal adapter经生产服务/安全门的重放及Qt offscreen核心事务，`successful_cues=43` 表示重放checked IDs覆盖，不能当作43次新回答、新GPU/听音或联网成功。正常源码术语窗口30门已通过；r9保全结果为最近已过服务记录，QC置信度窄修后的service-r10/gui输入6及最终独立r7候选验证待验，不把GUI事务重放当成重复声学/安全裁决。
 
 ## 2026-10-04 云端 Filetrans 与退役说话人能力边界
 
@@ -738,21 +1209,43 @@ Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_j
 
 上层 grouped 缓存固定 v5 共享场景/完整短素材策略，实际提示为 `protected-boundaries-v3-context-compact`。短素材不按每10条机械拆批，完整ID和强制说话人/词边界及实际编码预算仍受校验；调度收敛到本地 broker/资源治理容量，账号容量未探明。`unified_glm_processing` 表示共用服务配置，不代表合并请求。Qwen零分占位记 TEXT_CONFIDENCE_UNKNOWN，实际复核范围为 VAD 人声短窗，并未为提速减少所选复核功能。详见 [ADR0090](../adr/0090-committed-glossary-scene-and-position-adjudication.md)；规划长度、源码回归与实际远端请求分别记录。
 
-授权后的公平对照属于修订前 v12：相同 UI 保存的 revision57 快照和保留的50条处理记录，旧6请求189.111s／新2请求164.851s，总时长减少12.83%，两分支50/50校对无回退、AI断句原文/边界通过。仅执行一对；新校对101.337s反而慢于旧61.661s，AI采纳均为0，不能据此推导准确率提升、稳定提速或当前v13性能。完整数据见 [v12 同条件对照分析](../../tmp/completion-glossary-context-20261006/text-replay-analysis.json)。
+授权后的公平对照属于修订前 v12：相同 UI 保存的 revision57 快照和保留的50条处理记录，旧6请求189.111s／新2请求164.851s，总时长减少12.83%，两分支50/50校对无回退、AI断句原文/边界通过。仅执行一对；新校对101.337s反而慢于旧61.661s，AI采纳均为0，不能据此推导准确率提升、稳定提速或当前v13性能。完整数据见 [v12 同条件对照分析](../../archive/source-relocation-cleanup-20261116/README.md)。
 
-旧正常Home任务 `be35a8be16774f9ab449ac7cfb955b36` 的失败状态保持：三本地模型完成，50条处理记录形成57条保存字幕；首次Grok取得成功终态，checked_ids与50输入ID一致，但完整body不可恢复、后续编辑保护未执行。可选新增疑似词“叶林”给出越界跨度 `[7,9)`，旧接收器错误地整批repair，第二次剩余17.671s超时，校对50条回退；断句请求被本轮两次硬预算挡在提交前，使用本地回退。这不构成完整云端成功。见 [旧Home失败根因](../../tmp/completion-glossary-context-20261006/live-home-cloud-failure-analysis.json)。
+旧正常Home任务 `be35a8be16774f9ab449ac7cfb955b36` 的失败状态保持：三本地模型完成，50条处理记录形成57条保存字幕；首次Grok取得成功终态，checked_ids与50输入ID一致，但完整body不可恢复、后续编辑保护未执行。可选新增疑似词“叶林”给出越界跨度 `[7,9)`，旧接收器错误地整批repair，第二次剩余17.671s超时，校对50条回退；断句请求被本轮两次硬预算挡在提交前，使用本地回退。这不构成完整云端成功。见 [旧Home失败根因](../../archive/source-relocation-cleanup-20261116/README.md)。
 
 当前协议为 `correction-edits-v13-optional-suspect-local-quarantine`。optional `new_suspects` 通过传输schema后在本地逐行验证，坏类型/跨度/未知ID保留 `raw_model_row`、`validation_errors`；可归属cue进入该cue待审，无法归属进入全局review/summary、cache及Studio/重试receipt，并保留实际批次与输入来源。它们不能授权正文编辑或触发整批repair；mandatory checked_ids/cues/edits继续严格。缓存/协议签名随版本更新。真实 `[7,9)` 坏跨度、`[6,8)` 正确跨度、未知ID/坏类型和mandatory坏结构的隔离回归证明局部保全；后述成功云端没有返回坏optional，不能把这次响应当作坏元数据处理的线上验证。正常Home再Start仍会执行FireRed/Qwen，Studio文本预览明确不重跑ASR。
 
-最终 r4 完整包（SourceSHA `36a1a6d72f3b0f96dd2bba94aa0b1230fc2763de0bce82efc44a3882c04138b1`）经正常Studio当前词库文字复核，使用同素材的57条当前字幕、50条原ASR证据及revision57词库。实际Grok4.7仅1次提交/CLI请求，无repair，87.444s取得完整assistant、成功terminal和完成清理；mandatory按输入顺序覆盖57条，57成功/0回退。9个输入疑似位置均有回执，9条字幕仍待审；两项stu→Stew因本地独立精确支持不足被拒绝，AI采纳0。新发现“御城”在cue50的 `[2,4)`与当前原文一致，原row保留且标为pending；坐标合法不代表专名或原音核验通过。实际prompt版本/场景/词库来源与完整响应、阶段校验和SHA见 [r4分阶段签收](../../tmp/completion-glossary-context-20261006/recheck-r4-r2-phase-signoff.json)。本次追加最多2次授权已耗尽：第一次总时限超时并回退57条，第二次文字复核成功；此前r3审计守卫误判为零发送，不能计作模型请求。未新增ASR、断句或联网核验，也未宣称全部质量通过。
+最终 r4 完整包（SourceSHA `36a1a6d72f3b0f96dd2bba94aa0b1230fc2763de0bce82efc44a3882c04138b1`）经正常Studio当前词库文字复核，使用同素材的57条当前字幕、50条原ASR证据及revision57词库。实际Grok4.7仅1次提交/CLI请求，无repair，87.444s取得完整assistant、成功terminal和完成清理；mandatory按输入顺序覆盖57条，57成功/0回退。9个输入疑似位置均有回执，9条字幕仍待审；两项stu→Stew因本地独立精确支持不足被拒绝，AI采纳0。新发现“御城”在cue50的 `[2,4)`与当前原文一致，原row保留且标为pending；坐标合法不代表专名或原音核验通过。实际prompt版本/场景/词库来源与完整响应、阶段校验和SHA见 [r4分阶段签收](../../archive/source-relocation-cleanup-20261116/README.md)。本次追加最多2次授权已耗尽：第一次总时限超时并回退57条，第二次文字复核成功；此前r3审计守卫误判为零发送，不能计作模型请求。未新增ASR、断句或联网核验，也未宣称全部质量通过。
 
-这次真实预览产生0建议，未Apply或注入可保存差异；普通Save保持57条正文、时间、说话人、原文、证据引用及原recognition reference，已有4处CHIOCHOO/2处autumn属于先前本地确认规范化，不是新AI修改。其完整审计随后因点击不可见的导出目录按钮失败，原 `passed=false` 回执保留。独立 r4 离线正常入口完成同一保留工程的四格式57cue导出、13s压制与117项检查，provider0、无新推理，见 [r4交付验收](../../tmp/completion-glossary-context-20261006/partial-home-delivery-frozen-r4/result.json)；该旧冷Home工程与本次Save副本的57条字幕及原ASR证据逐项相同，见 [语义连续性](../../tmp/completion-glossary-context-20261006/real-v13-review-caption-continuity.json)。文字复核、保存连续性和离线交付各有证据，不能合写成原审计全程通过或原Home云端失败已被改写。
+这次真实预览产生0建议，未Apply或注入可保存差异；普通Save保持57条正文、时间、说话人、原文、证据引用及原recognition reference，已有4处CHIOCHOO/2处autumn属于先前本地确认规范化，不是新AI修改。其完整审计随后因点击不可见的导出目录按钮失败，原 `passed=false` 回执保留。独立 r4 离线正常入口完成同一保留工程的四格式57cue导出、13s压制与117项检查，provider0、无新推理，见 [r4交付验收](../../archive/source-relocation-cleanup-20261116/README.md)；该旧冷Home工程与本次Save副本的57条字幕及原ASR证据逐项相同，见 [语义连续性](../../archive/source-relocation-cleanup-20261116/README.md)。文字复核、保存连续性和离线交付各有证据，不能合写成原审计全程通过或原Home云端失败已被改写。
+
+## 2026-10-23 首页 AI 卡与 AI 文字服务设置（方案 B + 设置窗口 D2；分支 `claude/home-ai-card-20261022`，源码，未打包）
+
+白话：首页「AI 智能断句」从一行小字变成识别方案下面的一张卡；没连上 AI 时它和「内容与术语」整块蓝灰、内容盖毛玻璃。AI 设置窗口改成左边引导、右边表单，按“拿 Key → 贴上 → 测试”一步步走，测通后左边是成功卡片。设计画布与用户的选择见 [计划](../exec-plans/completed/2026-10-22-home-ai-card-redesign.md)。
+
+- **首页卡**（`app/home_ai_widgets.py`）：`HomeAiCard` 取代原来的 `SettingTile` 一行（仍提供 `clicked` / `set_summary` / `apply_density`，`setting_tiles['ai']` 照旧）；状态来自 `ai_connection_record.feature_gate`（ready / off / no_key / untested / failed，测试进行中另算 testing），`MainWindow._refresh_home_ai_chips` 组成 `AiCardView` 后 `set_view`。短窗口（高度档 0）用紧凑形：不显示「AI 文字处理」一行和功能标签。
+- **锁定色与锁定面板**：`design/home_qss.py` 的 `ai_lock_palette(theme)` 用固定钢蓝 `#7c9cbd` 与主题表面色混合（不加主题字段）；`[aiLock="true"]` 的 AI 卡与 `homeContentProfile` 变灰。`FrostOverlay` 盖在「内容与术语」的内容区（标题行和「管理术语库」不盖），是用户 10-23 定的设计 G：底图是内容区截图（先铺在色带颜色上，否则透明处变黑）→ 去色 → 缩小约 9 倍再放大，上面画蓝灰横向渐变（0.84–0.90 不透明，字看不出来）和圆角边；左边 `LockTile`（主题色实心方块 + 白锁 + 光环）、标题（`set_gate`：没连上「连上 AI 才能用」/ AI 关闭「打开 AI 才能用」）、一句说明、主按钮；右边三张 `homeFrostTile`（图标、名称、小锁、七个字以内的用途）。点哪里都发 `activated` → 打开 AI 设置。窄的时候先藏说明、再藏用途。不用 `QGraphicsBlurEffect`。
+- **字幕显示锁住**（`MainWindow._sync_translation_lock`）：没就绪时下拉框 `setEnabled(False)` 停在「只显示原文」，`aiLock` 属性给蓝灰虚线样式，「只显示原文」项带锁图标（普通与禁用两种模式同一张图，不被系统变灰），标题改成「字幕显示 · 连上 AI 才能翻译」；保存的 `subtitle_language.output` 不动，就绪后恢复。另外两项仍是禁用状态并写“（需要 API Key）”。
+- **AI 设置窗口**（`MainWindow._open_ai_settings_dialog`，借用 `ai_panel`）：左栏 `app/ai_settings_widgets.py::AiGuidePanel`（三步或成功卡片），右栏是主编辑器（`_place_ai_editors` 决定哪个 `EndpointEditor` 在上：统一时是 `group_editor`），「取消」「保存设置」在右栏底部；`EndpointEditor` 的「申请教程」借给左栏（`host_guide`），模型 / 地址 / 协议借给「更多选项」（`host_advanced`），所以新手教学和测试仍指向同一个控件。`_refresh_ai_dialog_state` 决定状态牌照、哪个按钮是粉色（`set_emphasis`）、左栏内容。
+- **尺寸约定**：服务框、Key 框、测试连接、取消、保存设置同高（编辑器样式表与 `aiDialogAction` 规则里写高度；测试按钮设 `flexibleWidth`，不让语言处理再加宽）。`AiGuidePanel` 按所有状态里最高的那个报高度，「API Key 是什么？」连上后隐藏但保留位置，所以没 Key / 贴好 Key / 已连接三种状态窗口一样大、按钮不动；窗口高度在打开后、缩放与样式套用完再量一次，状态变了也重量。
+
+<!-- ai-dialog-width-20261025:start -->
+## 2026-10-25 AI 文字服务设置的宽度（分支 `claude/ai-dialog-width-20261025`，21:51 换入日常）
+
+白话：表单放在没有横向滚动条的滚动区里，窗口宽度又是写死的数，所以表单比窗口宽时右边直接被切掉（用户 0.8.5 截图：「更多选项」打开后服务框、Key 框、「保存设置」、协议框、「断句提示词」都看不全）。现在窗口至少和表单一样宽，表单本身也少要宽度。计划与检查见 [计划](../exec-plans/completed/2026-10-25-ai-dialog-width.md)。
+
+- **窗口宽度**（`_open_ai_settings_dialog` 里的 `fit()`）：不小于 `body.minimumSizeHint()`（加竖滚动条宽）；主窗口放得下时再加宽到「让 AI 负责」那一行（`_ai_options_row`）拿到它的 `sizeHint`，即说明能一行。「更多选项」还没打开时按「更多选项」那一行（`_ai_advanced_head`）减去框的边距估算，打开时不跳；关着的框先把里面各层布局 `invalidate()`，否则换语言后还用旧文字量。超出主窗口（`window_constraints.available_rect(within_parent=True)`）时开横向滚动条。只加宽不缩窄；加宽后再排一次 `fit()`，因为变高后出现的竖滚动条会吃掉一点宽度。
+- **表单少要宽度**：开关旁的说明、「断句另用一个服务」旁的说明和「更多选项」关着时的那一行是 `ai_settings_widgets.NoteLabel`（`sizeHint` 是一行的宽度，最小宽度是最长的词，放不下就折行）；`EndpointEditor` 的「协议」在网格里单独一行（以前在模型行末尾）；成功卡片的测试时间和「AI 现在能帮你做这 4 件事」可折行（左栏固定宽）；没填 Key 的提示横向 `Ignored`，不撑宽。
+- **「让 AI 负责」与右边的模型组**：两边都不加伸缩系数、都是 `Expanding`——Qt 对有伸缩系数的项只按最小宽度分配（`QLayoutStruct::smartSizeHint`），以前 2:3 的伸缩让说明拿不到一行；右边放在 `YieldingBox` 里（`sizeHint` = 最小宽度），行不够宽时先由右边让出，有余再两边平分。
+- **开关不被挤**：`SwitchControl` 没有最小宽度，这个面板里的开关用 `keep_label_width`（横向 `Minimum`）。没改 `SwitchControl` 本身（全应用都在用）。
+- **检查**：`scripts/verify_ai_dialog_width_headed.py`（场景 `ai-dialog-width`）在每种状态下把每个可见控件的右边映射到可见区，比较宽度、开关与按钮是否被挤；`--languages`、`--zoom`、`--state no_key`。
+<!-- ai-dialog-width-20261025:end -->
 
 ## 2026-10-17 主页版面 C′（右边设置收成一张卡；14:52 已进日常 `daily-20261017-home-c`，深色调淡 16:03 进日常 `daily-20261017-home-c-dark`）
 
 白话：标题行是「本批字幕」和识别方案的下拉框（自然宽度，不再撑满）；空态拖放区一行；左边字幕工作台卡片；右边一张卡片从上到下是三张模型卡（三栏顶边、细线分隔、各自身份色）、AI 智能断句一行、内容与术语（三栏）和字幕语言与输出一行。计划与设计画布见 [计划](../exec-plans/completed/2026-10-17-home-layout-c.md)。
 
-- **版面**（`app/ui.py` 的 `_settings_page`）：`home_settings_card`（`QFrame#homeSettingsCard`）依次放 `homePlanBlock`（只有 `recognition_plan`，无边距）、`home_process_card`（AI 段，`SettingTile` 一行：标题与服务、三个状态标签、`ai_key_help_button`、设置 AI）、`content_profile_card`（内容段：游戏名称与最近 | `batch_glossary_card`（术语库校对）| `term_search_panel`（联网补充核验），下面细线和 `_build_subtitle_language_row` 的一行）。识别方案工具栏 `plan_header_layout` / `plan_controls` 回到 `page_heading`；控件名都没变。
+- **版面**（`app/ui.py` 的 `_settings_page`）：`home_settings_card`（`QFrame#homeSettingsCard`）依次放 `homePlanBlock`（只有 `recognition_plan`，无边距）、`home_process_card`（AI 段，`SettingTile` 一行：标题与服务、三个状态标签、`ai_key_help_button`、设置 AI）、`content_profile_card`（内容段：游戏名称与最近 | `batch_glossary_card`（术语库校对）| `term_search_panel`（联网补充核验），下面细线和 `_build_subtitle_language_row` 的一行）。2026-10-22 起 AI 没连好时锁住要 AI 的功能（用户：没填 API Key、没测试连接就不能用）：`providers/ai_connection_record.feature_gate` 看字幕校对服务有没有 Key、「测试连接」有没有通过（结果按传输方式、服务、地址、模型和 Key 的 SHA-256 记在 `%LOCALAPPDATA%\2ByteASR\ai_connection_checks.json`，不存 Key，重开仍算，换 Key 或模型即失效）；不是 `ready` 时 `MainWindow._apply_ai_feature_gate` 把「术语库校对」「联网补充核验」变灰并写原因（「去设置 AI」可点），「字幕显示」的两项翻译变灰、只显示原文，任务也按此执行；保存的选择不被改写，连上后原样恢复。标点是本机规则，不锁。AI 卡在未测试或失败时多一个「测试连接」。识别方案工具栏 `plan_header_layout` / `plan_controls` 回到 `page_heading`；控件名都没变。
 - **模型卡**（`app/ui_recognition.py`）：图标在角色名与模型名左边；「点击更换 · 详情 ›」与状态标签同一行（有恢复按钮时「点击更换」让位，卡片仍可点）。（2026-10-18 起改为版面 A，见下一节。）主页按窗口高度档位给固定高度 `home_plan_height(tier)`（152 / 170 / 200），四档 profile 门槛与最小高度相应下调；名字槽按实际需要的行数（三张取最高）。
 - **高窗口多出来的高度**（`MainWindow._fit_home_rhythm`，窗口改尺寸后 60 ms 跑一次；载入素材不重算——按拖放区空态的高度算，载入后只是拖放区变矮，卡片不会过一会儿再跳一下，新手导览第 ② 步紧接着指向语言那一行）：按页面自然高度算剩余，先给拖放区与模型卡各最多 40 px、各段内边距最多 10 px，还剩的一半放在拖放区与卡片之间（最多 40 px）。不拉伸卡片、不让模型卡与封面等高（用户 10-17 否决了“与封面齐高”）。
 - **样式**（`design/home_qss.py`）：设置卡底色 = 主题 surface；模型卡用 `theme.role_colors` 的底（浅色 0.15；深色 0.05，10-17 晚上用户说深色下“有點醜和搶目光”后调淡），首尾卡圆角跟卡片；AI 段与内容段整段用区域色（`zone_colors`，浅色 0.10 / 0.09，深色 0.045 / 0.04），段与段之间一条区域色细线；工作台卡片深色也调淡（0.045）。模型卡图标：浅色主题是实心身份色方块配深色图形，深色主题是淡色方块配身份色图形（`theme_manager` 的角色规则与 `RecognitionRoleCard._icon_color`）。葡萄夜幕的字幕时间轴身份色由橙 `#d6957c` 改为暮蓝 `#8fa6d8`（`ui_theme` 的 grape `role_colors`，用户说橙色在深色下特别抢眼；完成对话框也用这组颜色）。模型卡字号在 `design/main_ui_theme.py`（12–14 / 18–26 px，10-18 起模型名 20–28 px），状态标签各档都是 12 px（旧的大卡 15/16 px 规则已删）。
@@ -765,6 +1258,12 @@ Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_j
 - **徽章控件**（`local_models/model_language_badges.py`）：`LanguageBadgeRow` 六个 `QLabel#languageBadge`（`tier` 属性：实心 / 虚线框 / 删除线 / 点线框）加“更多”徽章；`short=True` 是首页的一字标签（按界面语言取：中粤方英日韩、ZH YUE…、중광…），每格提示“语言：档位”。样式由 `language_badge_qss(theme)` 生成、控件自己套用，换主题经 `refresh_theme_palette` 重套；删除线用字体 `strikeOut`（QSS 的 `text-decoration` 画不到 QLabel 文字）。`LanguageLegend` 是选择窗口顶部的四种样式说明。
 - **模型卡**（`model_workshop.ModelCard`）：任务徽章不再塞语言摘要，改为一行“语言”徽章；`sync_configure_button(state)`：未配置的在线卡主按钮已是「配置」时不再显示第二个「配置」。Qwen Cloud、阿里云百炼用 Qwen 标志，MOSS 云端用 OpenMOSS 标志，Spark-ASR 用 `mdi6.creation`（星火）配 `#1f6fe5`（仓库没有讯飞标志文件）。
 - **首页卡**（`app/ui_recognition.RecognitionRoleCard`）：顶行 `role_label` + `kind_badge` / `status_badge` / 恢复按钮 `recovery`（「安装模型」「配置 API」，有它时本地/在线让位）。顶行放不下时依次：先收起本地/在线（文字进状态标签提示），有恢复按钮时再收起状态（文字进按钮提示），最后才把标签换到角色名下；顶行最少一个按钮高，有按钮与没按钮的卡名字同高（紧凑档不留）。`icon_label` 选了模型时画 `model_tile_pixmap`（白底圆角方块里的标志，或模型底色上的图形），没选或关闭时仍是角色色方块；`change_hint` 是名字右边的「›」（原「点击更换」「详情 ›」合并，整卡仍可点，提示“点击更换模型”）；`description_label` 显示 `set_note` 的原因 > 模型那一行 > 角色说明（主力转写的角色说明改成“把语音转成文字，作为字幕初稿”），紧凑档单行加省略号（`_LineLabel`）；卡底 `language_row`，没选模型时隐藏但保留位置。`RecognitionPlanWidget._sync_identity_height` 让三张卡的名字槽、说明槽同高，名字要第三行时（如日文界面的“Qwen3 アライナー + 日本語 CTC”在窄窗口）`_fit_names` 把三张卡的名字一起缩小，最多到 0.6 倍。`MainWindow._refresh_asr_summary` 在 `set_state` 后用 `model_for_backend(role, backend, provider)` 找模型、`model_role_line(model, role)` 组那一行（日语 CTC 生效时加“日语句首再校正”），再 `set_model`；名称映射（`language_timeline`）与改道说明不变。
+
+## 2026-11-08 术语卡片搜索与布局收敛
+
+正常入口为 MainWindow._manage_terms → TermLibraryPage._ensure_library → TermLibraryDialog。当前修订源码在 tmp/glossary-stability-20261108/source，源码与日常交付身份见本轮计划。词条搜索只连接一次 textChanged，沿 apply_filter → refresh_learned → _apply_term_filter 同步筛选。源数据快照与筛选键复用分组和结果，词条变化会失效缓存，结果应用期间收到的新输入会补用。模型跳过同值更新，同身份行的内容变化使用 dataChanged。
+
+TermCardView 保留最多六列与自动滚动条。网格和侧栏预算统一从内容矩形、viewport margins、原生滚动条宽度取得，滚动条隐藏时仍保留同一栏空间。request_layout 与工具栏各有一个单次定时器，几何未变跳过 setGridSize/doItemsLayout。TWOBYTEASR_GLOSSARY_DIAGNOSTICS=1 可启用搜索、结果、布局及触发来源计数，search_diagnostics 返回查询、结果数、实际列数和滚动几何，默认关闭且不逐帧写日志。
 
 ## 2026-10-17 术语库页面改版（方案 A：分页；同日按你的意见做了 v2）
 
@@ -785,3 +1284,68 @@ Studio 经 `capture_recognition_snapshot` → `RunOptions.recognition_snapshot_j
 - **共享检查**（`glossary_lint.py`）：挡下空词、控制字符、超过 40 字、含汉字超过 15 字（百炼录音文件识别会整批失败）、同一来源指向两个结果、来源是另一条的正式写法；提醒两字以内中文来源、3 字以内英文来源、jieba 词频 ≥5 的普通词、扩写（来源在结果里）、截断（结果在来源里）。
 - **投稿**：`build_submission` 只取已确认行，去掉理由、来源、任务编号、日期；`excluded`（行键）是用户在投稿窗里勾掉的行，也不发。投稿窗（`glossary_hub_ui.SubmitSheet`，2026-10-18 起三步）：① 选词库，列出 `submittable_libraries` 给的全部个人库（按左侧列表顺序，没有已确认词的不能选，从线上装的标“线上安装”），默认选当前打开的库；② 检查内容，逐行列出将上传的词（可勾掉），`group_findings` 把同一类检查结果合成一句：所有“必须处理”合成一张卡（这些行默认不勾），所有“提醒”合成一张卡，每类一行带「只看这几条」「都不上传」；是否还能继续只看勾着的行重新检查（两条冲突的规则去掉一条，另一条就能上传）；③ 署名、说明、勾选 CC0，存到下载文件夹、复制标题与说明，打开 GitHub 预填的新 Issue 或 GitCode 的 Issue 列表，或只导出文件。线上词库页的两个投稿按钮从第 ① 步开始；词库标题旁「分享到线上词库」和分享提示直接到第 ② 步。注意维护者 `add` 用投稿文件整个替换线上同编号词库，所以勾掉的词不在新版本里。
 - **维护者**（`scripts/glossary_hub.py`）：`keygen`（DPAPI，仓库外）、`init-repo`（模板在 `scripts/glossary_hub_templates/`，并复制 `glossary_lint.py`、`glossary_hub_repo.py` 到线上仓库的 `tools/` 供 CI 用）、`seed`、`add`、`check`、`build`、`sign`、`publish --yes`。`glossary_hub_repo.normalize_library` 只在内容变化时加版本号，并把旧的英文分类键换成中文。
+
+
+## 2026-10-30：转写接受状态与异常范围替代识别
+
+本轮真实AdvancedColor首片恢复已随c91ecebf日常交付，产品固定源baa6e426。MOSI远端SUCCESS与应用是否采用主稿分开：`transcript_acceptance.gate_primary`在强制对齐/文字处理之前隔离大段稳定的语言冲突；保留原响应和正常分片，保存明确待处理范围。正常任务不新增第二遍识别或逐条检测。所选语言、请求实际参数、文本判断与自动声学样本分别记录，强制English标签不能算自动检测。
+
+`local_language_recovery.recognize_range`复用已安装Qwen3-ASR与原worker，按整数样本连续窗口、有界批次/输出、一次模型加载执行，可取消并显式续用已完成检查点；不自动下载或另传云端。已接受结果有独立尝试身份和正文摘要，存入任务/工程及所属缓存选择；旧MOSS原响应保留作证据，不能优先覆盖当前接受结果。范围恢复还核对素材/音频图身份。音频/VAD与无语言参数的MOSS原缓存仍可复用，失效仅针对变化范围的派生正文。
+
+实际首片50窗口/3591词与5个独立自动语言样本、生产对齐/397条英语、715条范围外保持已验证。另获授权后397条新中文实际10次/18.2秒全部完成。源码实窗入口19项、合流重开/实际mpv/SRT14项、初轮0f冻结187项及最终原启动器98项通过；模拟故障与真实音频证据分列。详细边界见[当前计划](../exec-plans/completed/2026-10-30-local-language-recovery.md)及[接受结果约定](../adr/2026-10-30-local-transcript-acceptance-and-range-recovery.md)。
+
+最终源语言重放守门：每范围requested_language优先，兼容旧任务identity/工程字段及语言别名。工程重开和缓存命中均拒用其他源语言的接受选择，失效选择归档且保留正常范围；真实工程/PCM离线en397/it0/auto0，无新增ASR/网络，相关60项通过。c91最终实包双语16项与原入口98项通过；0f的187项为初轮完整生成证据，生成/对齐/UI代码编译一致，不冒充最终重新跑全片。
+
+## 2026-10-31：证据投影和弱证据审核日常
+
+
+完整字幕receipt只在源字符范围有唯一映射、末字确实落入冻结源区间时复用该范围，避免用FireRed恢复的区间再经API均分显示时钟二次裁字；真实修剪仍用原字时钟，不补邻句全文。数字投影消费已记录、精确位置且数值等价的number_events，保留原始观察。来源计票由真实生产字段确定，API角色不再把FireRed alternate标成通义；重复窗口、强制对齐和LLM派生文字不增加独立来源。
+
+缺少额外证明只保留为info/诊断，current_issues和任务current_review共用弱原因清单，原始人工忽略/确认/改字不被伪造或覆盖。具体文字分歧、非法时间和可操作异常单独保留。任务事项数和工作台去重字幕数分别统计。诊断按事件区分成功校对后的保护拒绝、可选元数据无效、单批断句本地回退和真实请求失败。原数据及验证范围见[计划](../exec-plans/completed/2026-10-31-daily-regressions.md)。
+
+
+
+### 2026-11-14 Ultra第二轮隔离源码试用
+
+2026-11-14。Ultra第二轮已交付隔离源码试用G（Ultra base＋80ms完整数字零块），Head不默认启用，试用配置关闭日语CTC固定串联；CTC实现/模型与原日常保留。7配置、原45日语＋1合成英语开发、另一集120秒及全部21父窗口锁定比较完成，锁定热态G约0.80s/旧组合9.03s。76项定向、正常试用入口34项及生产导出12项通过；17段原音的离线复查页已验证。没有人工边界/试听结论，任意跨parent拼接仍有3120ms分歧，精细词字、真实游戏/目标说话人/跨题材与耐久未确认。评估器父区间修正与旧失败均保留，不宣称无限制门通过。当前日常、共享HEAD/index和用户资料未改，不公开发布。
+
+实现所有权位于独立分支codex/ultra-round2-20261114。recognition/ultra_local_head.py保留原保护并逐槽位记录，word-only选择进入缓存身份；zero_padding.py只剥离完整的精确数字零块，保留原始PCM/hash，以input_pcm_start_ms将样本原点只加一次，不删低声或VAD静音。显式实验设置由storage/settings.py保存，schema_version仍1；工坊使用当前GUI设置校验推理回执，避免默认context错误拒绝G配置。scripts/ultra_trial.py隔离用户数据/QSettings并复制指定工程后打开；现有日常不被替换。声学评价与原始概率在acceptance及脚本中，未把代理告警加入产品。
+
+
+## 2026-11-14 原Qwen入口的Ultra升级协议
+
+qwen_aligner是唯一基础版用户入口，只有Ultra文件完整且实际推理就绪后才迁移qwen_alignment_profile=ultra-v5；无marker的冻结旧任务仍是官方权重，其他已选后端保留。qwen_upgrade记录文件stamp、解释器、模型/revision与真实推理receipt；旧官方文件不能当Ultra就绪。原模型文件不删除。
+
+每个item携带原文span、素材/音轨/说话人（已知时）、parent、绝对PCM样本范围、有效范围、人工padding及局部映射。批量输入仍是独立音频+文字；显示邻接不授权拼prompt。只有原ASR来源和文字连续性均验证才可regroup，Studio分开渲染item保持独立。
+
+Ultra base使用显式unit-peak float64除法再float32、不重采样/限幅，并加自有80ms模型padding。仅剥离调用方明确声明且实际逐样本为零的padding，不根据响度或未知零块裁切。一次局部重试优先已验证原ASR parent加既有300ms上下文，否则有界自然上下文1000ms；接受缺失端点仍要求另一端或两个原词span在80ms格点内相符。原始候选、接受测量、局部重试、显示回退分开保存。整句START/END独立于首末字符局部零宽，细切无证据仍不提供。
+
+相同模型eval状态、音频tensor实际内容/shape/dtype/device与全部mask/kwargs匹配的一对word/char pass允许复用音频encoder结果，两个文字前向仍分别执行；请求结束清空。Head默认关闭，显式选择时沿用严格回退。
+
+候选整句落入另一parent时拒绝，不clamp；已安装官方权重可做显式、逐行计数的内部兼容，保留pure_configured_attempt与实际effective_model_identity。CTC专用实现与固定串联、默认下载/卡片/打包清单退出；历史设置字段只兼容读取，完整旧包与显式离线脚本可回放旧对照。最终替换状态以计划和实际普通入口回执为准。
+
+
+已进入本机原入口，最终证据与未确认细节见[本轮完成计划](../exec-plans/completed/2026-11-14-ultra-inplace-upgrade.md)。
+
+
+### 工坊选项对象与有效快照（2026-11-15）
+
+卡片、摘要、选择弹窗/下拉与提交共用alignment_readiness.effective_snapshot，包含显式Head要求及真实任务；base-only操作仅解除实验要求，不改其他后端。固定Qt下组合框不使用model.item返回包装，仅按QModelIndex更新flags；结构不变时保留行、持久索引和原信号阻塞。详情流程控件和布局项以页面为生命周期，只更新文字/显隐，所有可显示控件创建时有明确父级。输入保护不变。
+
+
+## 2026-11-16 AI失败补救日常
+
+失败补救在普通批次完成后运行一次，按具体协议升级同一快照的思考；预算、缓存和取消按任务归属保留。主机修订半批补救时remaining_fallback_batches仍计入未完全救回的批次，避免提前清除首页回退提示。
+
+
+2026-11-21。數字前綴、量詞、可靠詞內邊界與懸空成分進入 AI 斷句必要校驗。保留歷史來源證據供工作台定點重跑。 [實測](../../releases/daily-sentence-bunny-recovery-20261121/README.zh-CN.md)
+
+
+## 2026-11-21 独立文字识别
+
+FireRed AED／LLM 与时间轴所选 Qwen 对齐分开。独立识别保留实际模型、角色、音频范围、原文和执行状态。工作台按当前字幕范围投影候选，并提供原始上下文。 [诊断及验证](../../releases/daily-subtitle-evidence-20261121/README.zh-CN.md)
+
+
+## 2026-11-21 定向断句重试
+
+短中文字幕的重试回执记录被拒断点、原因和可验证备选。模型审核了本地方案时，记录为本地提出、AI 验证。数字单元超过硬限制且没有合法断点时留原文和待办。 [真实回放](../../releases/daily-combined-recovery-20261121/README.zh-CN.md)

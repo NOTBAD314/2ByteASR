@@ -20,6 +20,29 @@ const entryPoint = path.join(rendererRoot, 'src', 'index.ts');
 const configuredChrome = process.env.TWOBYTEASR_RENDERER_CHROME ||
   'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 
+// Fonts live canonically in assets/fonts/ (public PR #2 by CODE-A-DUCK). Fill public/fonts/
+// only where a font is missing or differs in size: an installed or signed app already ships
+// them and must not be rewritten at every start.
+const assetsRoot = path.resolve(rendererRoot, '..', 'assets', 'fonts');
+const publicFonts = path.join(rendererRoot, 'public', 'fonts');
+const BUNDLED_FONTS = [
+  'Cubic11.ttf', 'SmileySans-Oblique.woff2',
+  'SourceHanSansSC-Heavy.otf', 'SourceHanSansSC-Medium.otf',
+  'SourceHanSansSC-Medium.woff2', 'ZCOOLKuaiLe-Regular.ttf',
+  'ZCOOLQingKeHuangYou-Regular.ttf',
+];
+await fs.mkdir(publicFonts, {recursive: true}).catch(() => {});
+await Promise.all(BUNDLED_FONTS.map(async (name) => {
+  const source = path.join(assetsRoot, name);
+  const target = path.join(publicFonts, name);
+  try {
+    const [wanted, present] = await Promise.all([fs.stat(source), fs.stat(target).catch(() => null)]);
+    if (!present || present.size !== wanted.size) await fs.copyFile(source, target);
+  } catch {
+    // Missing source or a read-only install: the renderer keeps whatever fonts it ships with.
+  }
+}));
+
 let serveUrl = null;
 let browser = null;
 let rendererGeneration = 0;
@@ -768,7 +791,7 @@ const handleMessage = async (message) => {
             return {text:e.textContent,rect:[r.x,r.y,r.width,r.height],opacity,fontFamily:c.fontFamily,fontSize:c.fontSize,
               fontWeight:c.fontWeight,color:c.color,textFillColor:c.webkitTextFillColor,
               textStrokeWidth:c.webkitTextStrokeWidth,textStrokeColor:c.webkitTextStrokeColor,
-              paintOrder:c.paintOrder,whiteSpace:c.whiteSpace,lineHeight:c.lineHeight,composition};
+              paintOrder:c.paintOrder,textShadow:c.textShadow,backgroundImage:c.backgroundImage,backgroundClip:c.backgroundClip,zIndex:c.zIndex,whiteSpace:c.whiteSpace,lineHeight:c.lineHeight,composition};
           });
       })(),
       words: Array.from(document.querySelectorAll('.wt-cue .wt-w')).map(e => {
@@ -799,6 +822,7 @@ const handleMessage = async (message) => {
         const c=getComputedStyle(e);
         return {selector:s,rect:[r.x,r.y,r.width,r.height],background:c.backgroundColor,
           opacity:c.opacity,transform:c.transform,fontSize:c.fontSize,fontFamily:c.fontFamily,clipPath:c.clipPath,
+          textShadow:c.textShadow,backgroundImage:c.backgroundImage,textFillColor:c.webkitTextFillColor,textStrokeWidth:c.webkitTextStrokeWidth,zIndex:c.zIndex,
           gsap:window.gsap?Object.fromEntries(['rotation','xPercent','yPercent','scaleX','scaleY'].map(k=>[k,window.gsap.getProperty(e,k)])):null,
           top:c.top,bottom:c.bottom,left:c.left,right:c.right,
           animation:c.animation,display:c.display,overflow:c.overflow};

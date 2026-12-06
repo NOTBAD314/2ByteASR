@@ -1,4 +1,652 @@
+<!-- daily-vm2-bunny-card-nap-20261127:start -->
+2026-11-27。兔白動作更新以目前日常的完整來源接續，固定前版的工具及原生依賴。構建驗真、整包比對與原入口綁定同一份 GUI。[實測及回退](../../releases/daily-vm2-bunny-card-nap-20261127/README.zh-CN.md)
+<!-- daily-vm2-bunny-card-nap-20261127:end -->
+
+<!-- daily-vm2-bunny-buttons-20261127:start -->
+2026-11-27。兔白動作更新以目前日常的完整來源接續，固定前版的工具及原生依賴。構建驗真、整包比對與原入口綁定同一份 GUI。[實測及回退](../../releases/daily-vm2-bunny-buttons-20261127/README.zh-CN.md)
+<!-- daily-vm2-bunny-buttons-20261127:end -->
+
+<!-- daily-vm2-bunny-resident-20261126:start -->
+2026-11-26。常駐兔白以完整的上一版日常固定工具、第三方資源及原生依賴。候選與原入口對同一 GUI 驗收。 [實測及回退](../../releases/daily-vm2-bunny-resident-20261126/README.zh-CN.md)
+<!-- daily-vm2-bunny-resident-20261126:end -->
+
+<!-- daily-vm2-ticket-booth-20261126:start -->
+2026-11-26。下載首頁的種類票券與解析結果的分段按鈕共用下載模式。窄視窗允許票券與助手文字換行。最近解析的片長與日期可省略，較早存檔仍可讀取。 [實測、來源與回退](../../releases/daily-vm2-ticket-booth-20261126/README.zh-CN.md)
+<!-- daily-vm2-ticket-booth-20261126:end -->
+
+<!-- daily-vm2-bunny-guide-20261126:start -->
+2026-11-26。兔白助手 0.2.1 隨包提供 WOFF2 字型與 OFL。安裝引導讀取 Chromium 的擴充功能狀態，由本機通信回報具名瀏覽器的最近連線時間。舊版訊息仍可連通。 [實測與回退](../../releases/daily-vm2-bunny-guide-20261126/README.zh-CN.md)
+<!-- daily-vm2-bunny-guide-20261126:end -->
+
+<!-- daily-vm2-download-ticket-20261126:start -->
+## 2026-11-26 票根下载窗口及兔白助手
+
+浏览器扩充功能使用原有本机通讯协议。Windows 安装向导按浏览器展示三张步骤票，透过浏览器的扩充功能管理页手动载入。下载窗口沿用同一个控制器、取得影片信息及入列流程。解析结果的下拉框采用可伸缩字段，处理和去向会随窄窗换行。 [验收与回退](../../releases/daily-vm2-download-ticket-20261126/README.zh-CN.md)
+<!-- daily-vm2-download-ticket-20261126:end -->
+
+<!-- daily-vm2-launch-b2-20261123:start -->
+2026-11-23。啟動顯示音波時間軸，載入階段會落下字幕條，字標最後接上首頁標題。已換入本機日常。候選 824 項、原入口 820 項 Windows 檢查通過。 [實測、完整來源與回退](../../releases/daily-vm2-launch-b2-20261123/README.zh-CN.md)
+<!-- daily-vm2-launch-b2-20261123:end -->
+
+<!-- daily-vm2-jetbrains-mono-20261122:start -->
+2026-11-22。「戰術鎖定」的裝飾字型與 OFL 授權在資產、渲染公用資源及預構建匯出中核對相同 SHA-256。 [實測與回退](../../releases/daily-vm2-jetbrains-mono-20261122/README.zh-CN.md)
+<!-- daily-vm2-jetbrains-mono-20261122:end -->
+
+<!-- daily-vm2-launch-tutorial-project-r2-20261119:start -->
+2026-11-19。自動日常沿用原啟動器指紋。應用可用有效的首頁布局繪製靜態骨架，另在隔離副本確認新版啟動器的原生交接。 [實測、完整來源與回退](../../releases/daily-vm2-launch-tutorial-project-r2-20261119/README.zh-CN.md)
+<!-- daily-vm2-launch-tutorial-project-r2-20261119:end -->
+
+<!-- daily-vm2-launch-cover-20261119:start -->
+2026-11-19。原啟動器照常轉交給日常 GUI，由 GUI 使用首頁快取與淡出。新版 C# 啟動器在隔離目錄另行編譯，靠命名事件交接首頁骨架與真實視窗。 [實測、完整來源與回退](../../releases/daily-vm2-launch-cover-20261119/README.zh-CN.md)
+<!-- daily-vm2-launch-cover-20261119:end -->
+
+<!-- daily-vm2-performance-20261119:start -->
+2026-11-19。效能日常使用逐檔核實的原生前驅，候選與原入口按同一 GUI 指紋驗收。 [實測、完整來源與回退](../../releases/daily-vm2-performance-20261119/README.zh-CN.md)。
+<!-- daily-vm2-performance-20261119:end -->
+
+<!-- daily-vm2-polish-20261118:start -->
+2026-11-19。文稿、回報與動效日常以逐檔核驗的直接前驅固定原生依賴，同一個 GUI 在候選與原入口通過檢查。 [實測、完整來源與回退](../../releases/daily-vm2-polish-20261118/README.zh-CN.md)。
+<!-- daily-vm2-polish-20261118:end -->
+
+<!-- daily-vm2-ultra-ai-20261118:start -->
+2026-11-18。Ultra 與 AI 重試日常以逐檔核驗的直接前驅固定原生依賴，同一個 GUI 在候選與原入口通過檢查。 [實測、完整來源與回退](../../releases/daily-vm2-ultra-ai-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ultra-ai-20261118:end -->
+
+<!-- daily-vm2-bunny-report-20261118:start -->
+2026-11-18。辨識判讀與智慧修軸日常以逐檔核驗的直接前驅固定原生依賴，同一個 GUI 在候選與原入口通過檢查。 [實測、完整來源與回退](../../releases/daily-vm2-bunny-report-20261118/README.zh-CN.md)。
+<!-- daily-vm2-bunny-report-20261118:end -->
+
+<!-- daily-vm2-motion-followup-20261118:start -->
+2026-11-18。動效與首開日常以逐檔核驗的直接前驅固定原生依賴，同一個 GUI 在候選與原入口通過檢查。 [實測、完整來源與回退](../../releases/daily-vm2-motion-followup-20261118/README.zh-CN.md)。
+<!-- daily-vm2-motion-followup-20261118:end -->
+
+<!-- daily-vm2-ai-transitions-20261118:start -->
+2026-11-18。沿兔白近期提示日常接續，以完整直接前驅固定 DLL、標準庫和 Tcl/Tk；同一 GUI 通過候選與原入口驗收，保留完整回退。 [實測、完整來源與回退](../../releases/daily-vm2-ai-transitions-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ai-transitions-20261118:end -->
+
+<!-- daily-vm2-bunny-context-20261118:start -->
+2026-11-18。從兔白陪伴與素材日常接續，完整 19,703 檔直接前驅用於固定原生依賴。同一經驗真的 GUI 通過候選與原入口窗口、字幕及影音匯出，保留完整回退。 [實測、完整來源與回退](../../releases/daily-vm2-bunny-context-20261118/README.zh-CN.md)。
+<!-- daily-vm2-bunny-context-20261118:end -->
+
+<!-- daily-vm2-companion-media-20261118:start -->
+2026-11-18。從滑輪與額度提示日常接續 VM2 兔白與素材。使用完整 19,697 檔直接前驅固定 DLL、PYD、標準庫及 Tcl/Tk。候選與原入口使用同一經驗真的 GUI，受控換入保留完整回退。 [實測、完整來源與回退](../../releases/daily-vm2-companion-media-20261118/README.zh-CN.md)。
+<!-- daily-vm2-companion-media-20261118:end -->
+
+<!-- vm2-premium-motion-20261118:start -->
+2026-11-18。從兔白平滑日常合併 VM2 動效、首開和額度提示，以 19,690 檔完整直接前驅固定原生套件及 Tcl/Tk，2,394 個來源輸入通過 Build Truth。候選與原入口以同一 GUI SHA 驗收，回退保留完整直接前驅。 [實測、完整來源與回退](../../releases/daily-vm2-premium-motion-20261118/README.zh-CN.md)。
+<!-- vm2-premium-motion-20261118:end -->
+
+<!-- release-112-20261118:start -->
+2026-11-18。Windows与Apple Silicon Mac 1.1.2已先GitCode、后GitHub正式发布。相对1.1.1加入兔白个性/贴图/通用界面操作、播放头持续居中，改善首页双栏并移除识别顶部任务条，修正字幕快捷编辑、审核红字局部采纳、Ultra预检及教程示例定位。Windows最终候选2206项、真实1.1.1签名升级后1122项窗口/字幕与四份327秒影音全解码通过；新装、覆盖、卸载、HTTP206及资料保护通过，同GUI自然退出0。Mac同一DMG在15.8.2与26.7.2安装、编辑、选定CPU模型及导出通过，原生1011通过/7跳过，3680输入逐SHA匹配。两站16新附件及旧引用共44项匿名全SHA、签章/latest与GitCode中文首页通过。本机日常未替换。Windows无Authenticode、Mac未公证且仍实验版；旧断言、旧GUI等待、真实云端/费用、实体输入/DPI、其他硬件与耐久限制保留。 [下载、完整来源与检查](../../releases/1.1.2/SOURCE-AND-VERIFICATION.zh-CN.md)。
+<!-- release-112-20261118:end -->
+
+<!-- editor-review-interaction-20261117:start -->
+2026-11-18。最新首页日常独立接续编辑/审核修复；完整前驱19,690文件与13,732份构建资源逐SHA固定，正常Windows主机Tcl8.6.12探针后完整生产冻结。Build Truth、原生/标准库/Tcl、资源及未改编译模块核对通过。候选、同字节原启动器镜像及实际原入口同GUI通过后受控换入，完整前驱与源码保留可回退，公开安装包不变。 [使用、完整源码与回退](../../releases/daily-editor-review-interaction-r2-20261118/README.zh-CN.md)。
+<!-- editor-review-interaction-20261117:end -->
+
+## 2026-11-25 Haas Windows 准备流程
+
+Windows Setup 自带固定的 CrispASR CPU 执行件与 app-local DLL。工坊启动的 `download_models.ps1` 通过独立的 `--prepare-haas` 子进程使用共同模型下载器。这个子进程运行在兔白字幕封装的 Python 中。选 CUDA 时按需获取固定的官方封存档，校验后独立安装。下载暂停、失败和续传沿用现有进度及分片目录。所有路径最后都通过同一短音频推论验证。 [Windows 实测与回退](../../releases/daily-haas-workshop-20261125/README.zh-CN.md)
+
+## 2026-11-17 完成交付后生成物退役
+
+新任务在tmp累计约216GiB，主要为打包work、临时候选/入口镜像、固定前驱及源码/输入快照。本轮只移除有PyInstaller标记的work、源码Git已证明的临时程序和过时回退；当前程序、最新直接前驱、源码/Git及用户资产保持。当前完整源码仍由CURRENT指向tmp/vm2-home-layout-20261117/source，不能把整个tmp当缓存清空。后续每次交付完成应及时退役work和不再需要的候选/镜像，保留完整源码与最新直接前驱。[核验与清单](../../archive/emergency-cleanup-20261117/README.md)。
+
+<!-- vm2-home-layout-20261117:start -->
+2026-11-17。本轮沿实际兔白第二阶段审计复验完整来源接续，接纳首页三处运行模块与窗口审计。生产冻结前提交全部运行输入，完整前驱固定原生、标准库与Tcl/Tk；候选、同字节启动器镜像通过后受控换入并复验原入口，完整源码与共享输入封存于本次真实项目内job目录。
+<!-- vm2-home-layout-20261117:end -->
+
+<!-- vm2-bunny-harness-p2-resume-20261117:start -->
+2026-11-17。本轮沿旧兔白候选与当前播放头居中来源三方接续，只新增审计就绪/状态记录，保持兔白业务源码。完整当前日常固定原生依赖，新候选和原启动器镜像通过后才换入并复验实际原入口；共享HEAD/index保持。
+<!-- vm2-bunny-harness-p2-resume-20261117:end -->
+
+<!-- vm2-ultra-preflight-20261117:start -->
+2026-11-17。本批沿最新兔白通用操作日常完整源码接续，仅接纳 Ultra 预检增量；完整前驱固定原生依赖和资源，R2 正常生产构建通过，同 GUI 完成候选、原入口与 Build Truth。共享 HEAD/index 保持，完整前驱与来源由本次交付保存。
+<!-- vm2-ultra-preflight-20261117:end -->
+
+<!-- vm2-universal-control-20261117:start -->
+2026-11-17。从实际识别无顶部任务条日常的完整源码接续，接纳五条VM2增量及主机后续文档；完整前驱pin和资源逐SHA补齐后生产构建。新操作确认/读权限边界补齐，最终候选与原入口同GUI及完整输出验收。共享HEAD/index和根启动器保持，完整来源及回退见[本次交付](../../releases/daily-vm2-bunny-universal-control-20261117/README.zh-CN.md)。
+<!-- vm2-universal-control-20261117:end -->
+
+<!-- release-111-20261117:start -->
+2026-11-17。1.1.1沿用完整依赖固定、独立正式来源、Build Truth、原版签名更新与GitCode优先发布流程。Windows运行输入2374项；Mac补齐既有统计/QC数据worker与窗口化stdio、POSIX大请求续写及取消，完整重建并在两系统复验同一DMG。正式包未覆盖本机日常；[对应来源与检查](../../releases/1.1.1/README.zh-CN.md)。
+<!-- release-111-20261117:end -->
+
+<!-- vm2-bunny-persona-vision-20261117:start -->
+2026-11-17。沿目前術語衝突日常完整Git接收兩條VM2增量，精確共享輸入快照和原索引保留。完整前驅19677檔固定原生/標準庫/Tcl與資源，以正常build_release/spec建立不可變來源與完整日常；候選及原入口同GUI驗收。accepted_source在任務實體目錄內的bare Git固定，文檔提交不改變運行指紋。[完整來源與回退](../../releases/daily-vm2-bunny-persona-vision-20261117/README.zh-CN.md)。
+<!-- vm2-bunny-persona-vision-20261117:end -->
+
+<!-- vm2-bunny-harness-glossary-20261116:start -->
+2026-11-16。从当前AI失败补救完整日常接续，经精确共享输入比较保留主机后续文档，三方接纳四条来宾增量。完整前驱固定原生输入与资源，正常生产构建；同GUI完成候选、原入口与Build Truth，前驱和来源指针受控回退。[完整交付](../../releases/daily-vm2-bunny-harness-glossary-20261116/README.zh-CN.md)。
+<!-- vm2-bunny-harness-glossary-20261116:end -->
+
+<!-- vm2-tutorial-centre-20261116:start -->
+2026-11-16。本批接续完整已验收Git，仅取指定基线至目标11条教程增量，主机13项后续文档变化与此前运行修订保留。共享HEAD、索引和旧运行源码保持，完整源码在独立候选提交固定。正常build_release/spec使用同一完整前驱pin与逐SHA资源；R1构建成功但未发布，后续窗口修订重新冻结构建R2。最终Build Truth、外部编译模块、原生/资源、候选与原入口回执绑定同一生产GUI。[完整来源与回退](../../releases/daily-vm2-tutorial-centre-20261116/README.zh-CN.md)。
+<!-- vm2-tutorial-centre-20261116:end -->
+
+<!-- vm2-bunny-vision-20261116:start -->
+2026-11-16。沿上一完整验收提交接收七条来宾增量，准确shared_input保留主机发布/迁移文档，独立提交固定源码；共享HEAD/index与旧源码保持。完整19,671文件前驱固定原生/标准库/Tcl，13,732份本地生产资源逐SHA补齐，正常build_release/spec不可变快照。首轮受限环境Tcl探针失败导致四个Tkinter模块遗漏，依赖守门阻止发布；同一主机权限探针通过后固定TCL_LIBRARY/TK_LIBRARY完整重建R2，未改运行源码。最终来源、编译、外部模块、原生、资源及组件全清单通过，候选和原入口同GUI验收。[来源、首轮失败与回退](../../releases/daily-vm2-bunny-vision-20261116/README.zh-CN.md)。
+<!-- vm2-bunny-vision-20261116:end -->
+
+## 2026-11-16 公开附件本地副本与共享构建输入
+
+本地附件逐SHA与GitHub已公开资产一致后移除；原文件目录保留PUBLISHED-LOCAL-COPIES-REMOVED.json，记录下载URL/大小/SHA，后续打包若需历史正式材料须先重新下载核验。旧测试程序仅保留源提交、补丁与证据，当前程序及最新直接前驱不动。历史Git内容寻址对象和固定版本.whl使用硬链接去重，可编辑源码不做硬链接；若要改动历史轮子，先复制成独立文件。5份tools全树逐SHA一致后联接根tools，复用既有共享工具模式，不能单独删除共享目标。[完整记录](../../archive/published-artifact-cleanup-20261116/README.md)。
+
+## 2026-11-16 旧回退二进制退役
+
+按用户确认，20份更早previous-daily程序副本已删除，源码/Git、交付证据、控制脚本和正式版本附件保留。旧README新增退役提示，不再把本页旧一键回退描述为可用。当前仅以sources/CURRENT.json指定的最新直接前驱为完整可用回退；当前程序与该前驱及1.1.0附件均完成核验。[具体范围](../../archive/c-drive-other-cleanup-20261116/README.md)。
+
+## 2026-11-16 源码脱离tmp
+
+当前日常源码与验收Git位于sources/current-daily-20261116，历史独立源码位于sources/completed-20261116；来源以sources/CURRENT.json为准。Git绝对路径和日常/回退模板一并迁移，原始发布证据不改写。完成任务的嵌套构建、依赖、测试二进制退役；独有代码/素材归档，原始bundle提交集中到received-bundles.git保存。正式附件、用户模型/配置/工程与当前程序/回退保留。[迁移说明](../../archive/source-relocation-cleanup-20261116/README.md)。
+
+<!-- release-110-20261116:start -->
+## 2026-11-16 Windows与Apple Silicon Mac1.1.0
+
+开工日常冻结在独立Git与完整前驱依赖中，Windows正常B2构建、2351运行输入与公开树逐字节匹配；Mac接续前一正式Mac平台增量，以最终a5f4908f8b10b67aac4eed5989fdaaec95fe119c原生构建和3643文件表绑定同DMG两系统。README/说明提交不改变运行输入。
+
+先GitCode预传并保留旧latest与两个feed，独立匿名全SHA后才把附件传入GitHub空草稿；公开后立即补齐GitCode签名feed/latest，再做两站44件全SHA。GitHub main普通快进，GitCode保留中文历史并同步同一图文及语言入口。正式附件不替换。
+
+失败候选、对照夹具、系统缓存/日志与最终同包证据均保留；不以合成/云端替身证明真实语义、其它硬件与耐久。[交付](../../releases/1.1.0/README.zh-CN.md) · [计划](../exec-plans/completed/2026-11-16-release-110.md)。
+<!-- release-110-20261116:end -->
+
+## 2026-11-16 兔白字幕工具、步骤引导与工程聊天
+
+从记忆日常的完整已验收Git接续，以准确shared_input三方保留主机文档并接纳单条来宾增量。正常build_release/spec固定完整前驱19,669文件及本地资源；生产候选与原入口同GUI验收，原启动器、共享HEAD/index保留，完整前驱受控回退。[完整来源与实测](../../releases/daily-vm2-bunny-round4-20261116/README.zh-CN.md)。
+
+## 2026-11-15 兔白记忆与知识库、AI补救和动效窄面板
+
+接续上一完整accepted_source与当前保存弹窗日常，准确共享输入快照三方保留主机文档。来宾范围三提交，保存弹窗已接纳，仅合后两提交及权限强化。完整19668文件前驱复制核验，逐SHA补齐构建资源、固定DLL/PYD/标准库/Tcl/Tk，正常build_release/spec生产构建。候选和原入口三角色回执同GUI，accepted-source.git封存完整源码及共享输入。
+
+## 2026-11-15 保存弹窗更紧凑，推荐改为贴纸
+
+从兔白工具日常的完整已验收Git接续，主机后续文档三方保留，来宾一个提交仅改两处运行模块与一个测试文件。上一临时构建已清理，构建资源沿上次resource-hydration逐文件SHA补齐；当前完整前驱19668文件复制并核验，固定DLL/PYD/标准库/Tcl/Tk。使用现行build_release/spec完整生产构建，经Build Truth、依赖和窗口守门后换入；完整已验收Git和共享输入快照由本批accepted-source.git固定，原HEAD/index保持。
+
+## 2026-11-15 兔白工具、权限与撤销
+
+从当前动效说明日常的完整已验收Git接续，主机10项文档变化三方保留，接纳来宾4条15文件增量。完整前驱19665文件固定原生/标准库/Tcl；生产build_release/spec与资源逐SHA。同包候选及原入口验收后受控换入，源码及共享输入固定在本批真实项目内accepted-source.git，原HEAD/index保持。
+
+## 2026-11-15 动效与兔白日常
+
+从最新editor-background完整验收Git接续，精确上次shared_input比较保留主机文档，再三方接纳VM2两条增量。生产build_release/spec从独立不可变前驱固定原生/标准库/Tcl并补齐资源；同一GUI候选/原入口验收，完整直接前驱与来源指针一起回退。共享旧代码、HEAD和原索引保留，完整来源固定在本批真实项目内accepted-source.git。
+
+﻿<!-- model-loading-daily-20261115:start -->
+2026-11-15。正常build_release/spec接续最新音量日常与工坊Ultra状态，以完整直接前驱固定原生、标准库与Tcl。最终r10产品676cd001e7f2，完整包经过候选、原入口及编译对应检查；完整旧包与来源指针一起回退。r8真实选择等待失败保留，不作为交付；最终回调通道修订后重新构建r9；随后合流音量日常并构建r10。[本轮实测与回退](../../releases/daily-model-loading-project-stability-20261115/README.zh-CN.md)。
+<!-- model-loading-daily-20261115:end -->
+
+<!-- vm2-volume-icons-package-20261115:start -->
+2026-11-15。音量窗口日常从已验收字幕按住拖拽版接续，准确共享开始快照及实际Git共同祖先三方合并，保留先前隐私/手势修订。正常生产build_release/spec，完整不可变前驱固定DLL/PYD、标准库/Tcl及生产资源；同GUI候选与原入口复验，完整前驱受控回退。共享HEAD/index保持，完整来源封存于本次真实项目内Git仓库。[来源及回退](../../releases/daily-vm2-volume-icons-20261115/README.zh-CN.md)。
+<!-- vm2-volume-icons-package-20261115:end -->
+
+<!-- vm2-caption-press-package-20261114:start -->
+2026-11-14。字幕按住拖拽日常沿完整兔白动作来源、准确共享开始快照与单条来宾增量接续。正常生产build_release/spec，以完整不可变前驱固定原生、标准库/Tcl和资源；候选和原入口同GUI复验，完整直接前驱可回退。保留共享HEAD/index及旧源码，完整验收源另行固定。[来源及回退](../../releases/daily-vm2-caption-press-20261114/README.zh-CN.md)。
+<!-- vm2-caption-press-package-20261114:end -->
+
+<!-- vm2-bunny-moves-package-20261114:start -->
+2026-11-14。兔白动作日常接续最新费用累计日常，保留上次完整验收源码与主机后续文档，五条来宾提交三方接入。正常生产build_release/spec、不可变完整前驱固定DLL/PYD、标准库与Tcl；同一GUI的候选和原入口验收，完整前驱可回退。共享旧脚本仅保留，未取代较新的验收来源。[来源及回退](../../releases/daily-vm2-bunny-moves-20261114/README.zh-CN.md)。
+<!-- vm2-bunny-moves-package-20261114:end -->
+
+<!-- vm2-usage-package-20261114:start -->
+2026-11-14。用量日历日常从最新编辑/下载完整来源接续，上次已验收源码、准确共享输入和来宾增量三方接纳。正常build_release/spec、完整不可变前驱固定原生/标准库/Tcl；候选与原入口同GUI验收通过。原启动器及共享HEAD/index保持。[本轮来源与回退](../../releases/daily-vm2-usage-20261114/README.zh-CN.md)。
+<!-- vm2-usage-package-20261114:end -->
+
+<!-- vm2-candy-package-20261114:start -->
+2026-11-14。任务进度日常从实际Ultra升级完整来源接续，上次accepted_source、准确共享输入与来宾范围均固定，保留主机文档和既有安全强化。正常build_release/spec以完整不可变前驱固定原生/标准库/Tcl，候选和原入口同GUI三角色验收通过；原启动器和共享HEAD/index保持。[本轮来源与回退](../../releases/daily-vm2-candy-20261114/README.zh-CN.md)。
+<!-- vm2-candy-package-20261114:end -->
+
+## 2026-11-14 兔白聊天接续与完整日常
+
+本轮先接续上次已验来源和准确共享输入，再合流更新的英语/响度日常；起始daily-base保留，实际换入直接前驱另存。正常build_release/spec以完整19588文件前驱固定原生、标准库与Tcl；R1主机/沙箱Git拥有者差异失败保留，R2仅以进程级safe.directory信任本轮目录后重建。三个验收角色与原入口Build Truth绑定实际活动GUI，原启动器和共享HEAD/index保持，完整包可受控回退。[本轮来源](../../releases/daily-vm2-bunny-20261114/README.zh-CN.md)。
+
+## 2026-11-14 首次显示与卡片尺寸更新
+主窗口在首次 show 前应用完整窗口主题，Show 事件只检查已应用的主题身份，避免显示途中重新铺设整棵布局。模型卡片的 resize 回调只安排带自身上下文的合并更新；文字高度和状态重排在回调返回后执行。已有档位防重入/回摆保护保留。本机最终EXE与原入口各520项窗口/字幕检查通过，Mac和其它物理DPI未新增验收。[本轮依据](../exec-plans/completed/2026-11-14-startup-qt-stack-overflow.md)。
+
+
+
+﻿<!-- workshop-columns-20261113:start -->
+2026-11-13。模型工坊已去掉按窗口宽度额外放大，100%与主页共用同一比例，120/150%也跟随用户选择；原有列对齐、列表边缘和滚动后新行同步保留。源码8245项窗口与54项回归通过，2项前驱同失败分列；完整候选16991项及原入口1497项窗口和生产字幕压制通过，已换入原2ByteASR.exe。其它硬件、物理多屏/DPI与耐久未新增保证。[使用、源码与回退](../../releases/daily-workshop-scale-20261113/README.zh-CN.md)。
+<!-- workshop-columns-20261113:end -->
+
+<!-- vm2-update-window-20261112:start -->
+2026-11-13。更新窗口版本字型、彩色亮点标题与按钮下载大小已进入原2ByteASR.exe，保留模型/设置和最新性能功能。102项源码通过，1项前驱旧断言分列；候选1201项、原入口631项正常窗口及生产压制通过，完整来源/依赖已核，前驱可回退。原共享HEAD/index和用户资料保留，第二台由HostReturn自动接收。[交付、完整源码与回退](../../releases/daily-vm2-update-window-20261112-230547/README.zh-CN.md)。正常build_release/spec使用已验收来源中的较新资产检查和完整前驱pin逻辑；共享根旧脚本保持，不倒退此前依赖保护。
+<!-- vm2-update-window-20261112:end -->
+
+<!-- vm2-combined-model-settings-20261112:start -->
+2026-11-12。累计八提交沿上次accepted_source和现行性能日常接续，保留主机后续正式发布说明。准确共享快照、完整独立Git来源、主机正常build_release/spec、完整前驱pin与同GUI三个验收角色已核。R1遗漏Tk和R2所有权保护原始失败保留，最终R5没有丢失旧Python模块；原启动器与共享索引保持。[交付与回退](../../releases/daily-vm2-model-settings-20261112-215920/README.zh-CN.md)。
+<!-- vm2-combined-model-settings-20261112:end -->
+
+<!-- vm2-reader-notes-20261112:start -->
+2026-11-12。本轮仅接收版本说明和发布写法，沿上一完整已验来源接续并保留主机独立变化。准确起始共享快照、上次已验来源与来宾目标均固定；普通build_release/spec使用完整不可变前驱pin原生依赖，2241项运行输入与前驱一致，完整来源/编译、组件、原生/资源和同GUI三个验收角色通过。原共享HEAD/index及原启动器保持，完整前驱可回退。[本轮交付](../../releases/daily-vm2-concise-notes-20261112-162930/README.zh-CN.md)。
+<!-- vm2-reader-notes-20261112:end -->
+
+<!-- vm2-notes-20261112:start -->
+2026-11-12。VM2版本说明回流从最新原MG/诊断日常接续，上次accepted_source及准确共享快照均保存为Git父提交。本批两份说明没有运行输入变化；正常build_release/spec以完整不可变前驱pin原生/Tcl/标准库，完整生产构建、来源与编译、组件/资源及三个同GUI SHA验收角色通过。原启动器、共享HEAD/index保留，完整前驱可回退。详见[本轮交付](../../releases/daily-vm2-notes-20261112-160939/README.zh-CN.md)。
+<!-- vm2-notes-20261112:end -->
+
+2026-11-12：本轮原MG、统一ToolTip请求策略及独立主页诊断已进入日常，继承R5，产品605a755df4b3。Tooltip只按触发事件处理；小人/声音和主动界面保留。诊断带参数/后台/可选资料/原子发布边界、已有用户目录默认位置和屏内初始尺寸。完整来源、帧/产物、安装与回退见[交付](../../releases/daily-clean-ui-original-mg-support-20261112/README.zh-CN.md)。
+
+<!-- vm2-ui-20261112:start -->
+2026-11-12：本轮完整来源延续上次accepted_source与起始共享快照。R1通过后，换入守卫发现日语日常先发布，未覆盖；R2三方合流并重新完整冻结。普通build_release/spec以新完整前驱pin351份原生依赖，三个验收角色绑定实际GUI，原启动器与共享HEAD/index保持。交付、原始回执和完整回退见releases/daily-vm2-ui-20261112-111006-r5。
+<!-- vm2-ui-20261112:end -->
+
+<!-- speaker-board-20261112:start -->
+2026-11-12：说话人分区及列对齐从 sources/daily-japanese-workspace-20261112 的干净产品提交 ead10a73 构建，2238 输入/62127bd7，GUI ad6108bd。正式 spec 在 COLLECT 前保留完整直接前驱的原生/Tcl 与资源，使用主机环境避免沙箱 Tcl 初始化失败漏收模块，再生成实际组件清单。源码、编译、资源与完整 19508 文件新包及 19505 文件前驱已核；候选与原启动器的说话人、日语和胶囊检查通过，整包受控换入并保留前驱。[身份、全部检查与回退](../../releases/daily-speaker-board-20261112/README.zh-CN.md)。
+<!-- speaker-board-20261112:end -->
+
+<!-- vm2-ui-auto-daily-20261111:start -->
+2026-11-12：日语/胶囊合流固定源在sources/daily-japanese-workspace-20261112。正式spec在COLLECT前保留前驱renderer/public/fonts，补齐Git忽略的4份字体；不在冻结后拼装DLL。2235输入/2216原始/1296编译及完整原生、资源已核，Python3.10新增4个tkinter标准库模块逐代码审核。最终新19505/直接前驱19503文件均由清单和进程守门交换，原启动器保持。[最终回执和回退](../../releases/daily-japanese-cue-pill-20261112/README.zh-CN.md)。
+
+2026-11-11：本轮以独立完整验收来源作为构建根，保留原共享代码与索引。正常spec在COLLECT之前纳入不可变前驱的全部DLL/PYD、标准库与Tcl/Tk；不只保留本机Analysis刚好选到的原生库。现有update_manifest生成实际新包的元件清单，完整资源与原生字节分别核对，三个验收角色绑定同一GUI。原启动器保持，直接前驱整包可受控回退。
+2026-11-12：该日常完整来源迁至外层仓库固定目录 `sources/daily-vm2-ui-20261111-214004-r4`，外层 `sources/CURRENT.json` 记录当前源码位置和基线。新位置拥有独立Git对象与全部原分支，原始回执仍记录验收时的位置，迁移记录补充当前路径。字体、预构建renderer、工具及wheels已保全；可重装的npm依赖和临时构建输出未复制。新路径的2223输入指纹、2204原始文件、1290编译模块、17构建输入与8组主题材料核对通过；原日常程序保持。[迁移验收](../exec-plans/completed/2026-11-12-daily-source-migration.md)。
+<!-- vm2-ui-auto-daily-20261111:end -->
+
+<!-- editor-integrity-20261111:start -->
+## 2026-11-11 编辑与证据完整性日常
+
+来源9eb82167、2208输入，GUI f27fb6c8。2189原始、1279编译及17构建输入一致；完整新19509文件、旧DVD19505文件受守卫保护，资源/原生和最新8份界面源码变化0。原根启动器与共享index保持，所有运行验收用独立配置和本机临时项目。真实工程数据不随源码或交付夹具分发，完整前驱可受控回退。
+<!-- editor-integrity-20261111:end -->
+
+<!-- ui-style-repair-20261111:start -->
+## 2026-11-11 样式修复日常
+
+固定产品d29a0f9、2204输入、GUI3a300bec。2185原始/1276编译/17构建输入一致，资源/原生依赖不变，Devin7份关键源码保持。新19505工厂文件受控换入，完整旧4cb含已知缓存共19559文件保留，回退拒绝覆盖后来版本。包完整性与视觉正确性分别验收，不以文件清单通过替代样式呈现检查。
+<!-- ui-style-repair-20261111:end -->
+
+<!-- theme-loading-20261111:start -->
+## 2026-11-11 本机主题与加载日常
+
+产品4cb461b，运行输入2202项；三份猫啃什锦黑字体/原OFL/来源文件加入构建身份。最终冻结包的2183原始来源、1275编译和17构建输入一致，原生库/Tcl及原有素材逐SHA保持。构建从实际日常出发，继承05ad、紧凑翻译bd3及动物语音eb232，避免覆盖同时接续的日常。
+
+原启动器保持，19503文件完整载荷经清单与活动进程守卫换入dist，19493文件直接前驱整包保留。恢复会核对新旧身份及路径，拒绝覆盖后来版本。这是本机日常，不是公开新正式版；[身份、源码与回退](../../releases/daily-theme-loading-20261111/README.zh-CN.md)。
+<!-- theme-loading-20261111:end -->
+
+## 2026-11-11 交接与AI优先日常
+
+产品7b4c74a23、GUI78523fe5，2185运行输入。正常build_release及PyInstaller入口固定源构建，2166原始源码、1265编译模块、17构建输入及8组主题材料核对0差异。原生/Tcl沿完整前驱核验，19486新工厂文件与19537前驱均经完整载荷守卫；原根启动器实际44项及GUI退出0。共享根索引与用户工程保持。[身份及回退](../../releases/daily-handoff-ai-priority-20261111/README.zh-CN.md)。
+
+<!-- release-101-20261113:start -->
+## 2026-11-13 Windows与Apple Silicon Mac 1.0.1正式发布
+
+Windows产品8a0d912b，2255运行输入/dcfab0fb与公开干净检出一致，351份原生依赖保持。Mac对应公开来源a3a7ec5d7f5122eb6871307fe387b2b43d66e096，3545份原生输入逐SHA一致，同一DMG在macOS 15.8.2、26.7.2安装、窗口、模型与导出通过。Mac保留POSIX字幕工作进程一次完整communicate输入和独立取消通知，避免较大冷请求丢失剩余stdin；Windows路径保持。
+
+GitCode先预传并完整匿名核验，暂留旧latest及两个清单；GitHub固定字节草稿核验后公开，立即补齐GitCode清单/latest。两站全部附件、引用、签名与中文首页已核。原生容量失败、旧模态驱动等待、前驱旧断言和性能边界保留；不把预检或未执行尾部算成实际通过。对应源码及未公证/第三方重建边界见[交付](../../releases/1.0.1/README.zh-CN.md)和[计划](../exec-plans/completed/2026-11-13-release-101.md)。
+<!-- release-101-20261113:end -->
+
+## 2026-11-10 固定字幕与批量审核日常
+
+本轮产品171ba4c6、2172输入/f4fe3aae、GUI80cfc7ec。沿当前中文14字日常接续，正常冻结程序注册stable-captions场景，源/编译及351份原生输入核对通过。遗漏的浏览器字体先按契约补齐，32份许可证材料从完整前驱按SHA恢复。同包和原根入口各403项及40次字幕导出通过，完整19527文件前驱与19473工厂文件沿既有守卫交换。[身份、完整回执与回退](../../releases/daily-stable-captions-20261110/README.zh-CN.md)。
+
+## 2026-11-10 中文完整表达日常
+
+从已验收中文源码接续当前审核日常，cb7848b固定2170份运行输入，普通冻结程序包含显式的chinese-complete-expression验收场景。2151份原始文件、1258份编译模块和17份构建输入核对通过，351份原生文件及既有资源、renderer均与前驱一致。候选和原启动器分别完成353项窗口与40次字幕导出，实际GUI退出独立记录。完整19524文件前驱与19471文件新包沿现有路径、活动进程和全载荷守卫交换，源与包的身份分别保存。[本轮交付](../../releases/daily-chinese-14-20261110/README.zh-CN.md)。
+
+## 2026-11-10 洛克断句日常
+
+日常来源为2a6ede4f8ae0，在306b219d及其文档来源上合流，保留字卡、模型工坊、术语确认与此前修订。2164份运行输入及同EXE编译/原始源码逐项核对，351份原生依赖沿用前驱。规则、真实任务回放、原视频窗口和原根启动入口分别保存回执。完整19462文件前驱与19465文件日常受路径、SHA、进程及全载荷守卫保护。[交付和回退](../../releases/daily-grouping-luoke-20261110/README.zh-CN.md)。
+
+<!-- vm2-auto-daily-20261110:start -->
+2026-11-10。本机自动日常沿完整验收来源构建，原生、Tcl、工具和字体在冻结前核验。机器回执包含实际日常、完整前驱、Build Truth、候选窗口与原入口证明，主机接收器复核后完成发布状态。完整包与活动进程守卫用于替换和回退。[当前交付](../../releases/daily-vm2-auto-20261110/README.zh-CN.md)。
+<!-- vm2-auto-daily-20261110:end -->
+
+## 2026-11-09 专项与最新工作台的联合日常
+
+当前日常来源为tmp/daily-stability-20261109/source，47f14040、2147输入/9a209104，GUI50d57ded。最新UI的22项相关模块原SHA保持，四项专项修订合流；源/编译1241项及351份原生库核对通过。原根启动器再验53编辑、41任务/主页、175字幕与40导出，实际GUI和启动器均退出0。联合包300.27秒/1051操作回放和高级压制通过，原R6两小时证据独立列明。32项前驱许可证/第三方源码材料补齐后完整新包19448文件、前驱19446文件均核对；完整Setup配套。详情见[当前日常与回退](../../releases/daily-stability-20261109/README.zh-CN.md)。
+
+<!-- stability-performance-20261109:start -->
+## 2026-11-09 本机稳定性候选的来源链
+
+本轮在独立产品仓库从B2日常逐文件导入来源，固定产品62329c5d、GUI7885beb8及2146输入指纹b7007dcf。冻结前预构建renderer代码，沿用当前日常351份原生库，最终源/编译与实际安装文件均已核对。安装器ac8ed8b9以/AUDIT模式隔离安装，原登记项保护检查和实际快捷方式目标通过。最终安装目录完成联合窗口、40次字幕导出和正常按钮两次高级压制；原根入口当前日常的41项检查独立保存。
+
+代码提交、完整源码bundle、可应用补丁、安装器和匿名证据包组成交付。共享工作区、根启动器及索引保护有前后SHA。本轮是本地候选交付，正式版本顺序继续由RELEASING管理。[身份、使用及复测范围](../../releases/candidate-stability-performance-20261109/README.zh-CN.md)。
+<!-- stability-performance-20261109:end -->
+
+## 2026-11-09 主页 B 与字幕任务的联合日常
+
+本机日常采用固定来源 tmp/ai-tasks-home-b-daily-20261109/source，产品d49c0eed、来源2144/770aff64，普通GUI56301cff。基于73ee0586合流主页B七文件和字幕任务修订，沿用现行语言/输出预算/思考策略与多音轨来源。原生、Tcl、预构建导出与字体输入逐SHA保持，未变文件mtime沿用前驱。
+
+B1补充回放检出外文跨条粘词后，实际完整回退至前驱，再构建B2。B2的来源/编译、同包和原入口分别核验，主启动器与共享索引保持。最终回退脚本拥有独立retired-final目录，B1载荷与失败证据继续保全。[交付和全部限制](../../releases/daily-ai-tasks-home-b-20261109/README.zh-CN.md)。
+
+## 2026-11-09 字幕数据工作进程
+
+Windows独立候选基于实际0.9.7来源90f27924，产品73ee0586。quick_start在普通GUI和单实例逻辑前处理--subtitle-export-worker。私有继承管道只承载本应用创建的纯数据快照和结果，工作进程使用同一EXE。GUI协调线程拥有子进程及其清理，后台格式化不借用GUI对象。构建继续固定前驱原生、Tcl和预构建资源，并逐来源、归档编译和完整载荷验证。
+
+最终交付目录为releases/candidate-subtitle-reliability-20261109。其独立入口、SHA、来源和同包回执见该目录说明。2026-11-09已按完整载荷守卫接入原根启动器日常，完整正式0.9.7前驱保留在daily-subtitle-reliability-20261109，原入口175项与两档各20次导出通过。
+
+<!-- release-097-20261109:start -->
+## 2026-11-09 双平台0.9.7的固定来源
+
+Windows最终R9产品90f2792、公开来源e166ebe4，2126项运行输入逐字节一致。Mac保留实际原生生产来源190a7849，分别在macOS15.8.2生产、26.7.2复验同一DMG。共同光标切割与云端说话人证据模块字节一致，Windows另含异步保存后恢复退出更新待办的修订，Mac沿用DMG手动覆盖更新。
+
+外置构建快照在校验源码指纹后保留原生产身份，PyInstaller收集固定原生依赖时过滤运行产生的字节码和缓存。源码、原生材料、实际载荷、Setup和DMG分别绑定各平台生产回执。Mac第三方材料沿本轮实际固定Homebrew配方和原生收据交付。
+
+Windows新装与覆盖各19423组件逐SHA通过。真实更新同时检查更新器applied终态、新版本启动PASS、全部组件和目标来源，交接提示仅作为中间状态。旧0.9.6需要先手动保存工程后更新，0.9.7通过了脏工程取消后再次更新及异步保存的完整本机QA链路。QA清单保存在隔离目录。
+
+日常按原进程守卫及完整文件清单切换，旧19451文件整体保留，最终19427文件经原入口复验。正式发布继续GitCode先传核验、GitHub草稿固定字节搬运和两站匿名核验流程。[本版变化和限制](../releases/0.9.7.md)。
+<!-- release-097-20261109:end -->
+
+<!-- translation-vad-joint-daily-20261108:start -->
+## 2026-11-08 联合源码与正常日常包
+
+较新的 speech R6／Qwen 基底与译文／VAD候选在独立源码合流，保护共享开发树。冻结前核验未修改上游输入，冻结后分别核验运行输入、原始脚本、编译模块、原生依赖、Tcl和预构建资源。
+
+正常 Setup 从最终同一载荷生成，使用现有 AUDIT 参数实际安装到任务隔离目录并核对全部19406文件。原启动器经完整清单和活动进程守门接到新包，旧R6整目录保留。原入口与实际安装worker路径分别验收，所有回执绑定同一EXE。
+
+[日常身份、来源、安装验证与回退](../../releases/daily-translation-vad-joint-20261108/README.zh-CN.md)。
+<!-- translation-vad-joint-daily-20261108:end -->
+
 # 打包 / 安装 / 运行环境架构
+
+<!-- translation-vad-20261108:start -->
+## 2026-11-08 译文与 VAD 独立候选
+
+本轮从本地 0.9.6 R9 正式配套 Source 与 ThirdParty ZIP 恢复固定源码，使用独立 Git 里程碑组织译文、VAD 和验证构建改动。候选采用独立 QA 资料目录。实际构建来源、原始脚本、PYZ 编译模块、安装后的文件与 worker 命令分别核验，具体身份和结果以本轮交付清单为准。
+
+VAD 的根目录与 `workers/` 副本均随包提供，识别和 Studio 优先使用后者。候选继续固定前驱的原生库、标准库归档及 Tcl/Tk 输入。构建显式收集 `tkinter.messagebox`，Tcl 探测在可正常初始化的本机环境执行。目录信任只通过构建进程的 Git 环境传递。
+
+[本轮计划、构建和安装证据](../exec-plans/completed/2026-11-08-translation-vad.md)
+<!-- translation-vad-20261108:end -->
+
+<!-- studio-edit-save-20261107:start -->
+## 2026-11-08 0.9.6 R9固定来源与替换候选
+
+Windows产品763ad28、公开4a36c11d，2095运行输入/1b2d9a4c逐字节对应，GUI5a79eb2c/Setup1d334c28。189定向、正常CLI与音频124、冻结六组、原入口三组通过。新装/覆盖19362组件、真实0.9.5签名断线续传/保存提示/重启通过，19366日常文件全SHA一致。原R8含运行缓存19419文件完整保留，回退链可继续到R7/R6/R5/R4/原0.9.4。
+
+共同AudioProcessBridge每个新端点首次同步有限10秒，真实ACK后恢复3秒控制预算，断管/退出及原恢复计数保持。该实现修正默认设备首次枚举4.24—5.34秒被旧3秒控制预算误判。最终R9完整原片有声/远跳和人工三往返六键已确认，原始端点/PCM/前台回执绑定同一GUI。
+
+Mac38c5独立来源对应2112运行输入及3367原生构建文件，15.8.2生产和同DMG26.7.2原始门通过。Windows与Mac各自对应源码/材料、Mac独立SHA和混合签名feed已重新封装，旧0.9.5客户端真实解析通过。原R8/a958预传候选因晚验收发现音频问题，按用户直接授权撤回并完整归档，新候选重新完成GitCode完整先行核验，经固定字节CI搬入新草稿437672423后公开。两站各25项整文件SHA、签名feed/latest及中文五README匿名读回全部通过，GitHub默认main保持88b1cbd。
+
+[本轮版本变化与完整限制](../releases/0.9.6.md) · [Windows日常与回退](../../releases/daily-studio-edit-save-r9-20261107/README.zh-CN.md)。
+<!-- studio-edit-save-20261107:end -->
+
+## 2026-11-06：0.9.5固定来源、双站发布与本机回退
+
+正式来源940e8b93按v0.9.5固定，2068输入逐字节重现3657695冻结源；GUI493f3af8/Setup707b1c38，351原生/151标准库/922Tcl保持。导出预构建关闭调试映射并清除构建机cwd，生成目录不进入公开Git源码范围；代码/资产身份和真实字体首帧/导出另验。旧保全辅助带回退休map时被载荷扫描拒绝，恢复固定R4输入后通过，未冻结后拼DLL。
+
+先GitCode非feed预传及完整匿名SHA，再用固定SHA作业把10个既定字节附件搬入准确GitHub草稿；只搬运、不构建/签名/自动公开。公开GitHub后补GitCode签名feed/latest，中文首页只更新五份README，不推动GitHub默认main。源码/材料17392文件验真；第三方精确重建与组合权利仍不宣称关闭。
+
+本机整包曾提升，但原根入口17项后原生截帧/IPC恢复失败，默认桌面也未过；相同部署EXE从源码工作目录41项通过，首因未定。用户确认后受控回退原0.9.4/af632b4e，19355文件全对照保持；新19339文件程序保留。发布/更新/压制证据与原入口像素限制分列，不把二者合并为全通过。[交付与原始结果](../../releases/0.9.5/README.zh-CN.md)。
+
+2026-11-06源码依赖修订：主环境正式声明Pillow==12.3.0，setup/repair在完整契约安装后验证ImageFont；源模式联网CPU torch使用官方CPU索引，保留离线wheels分支。模型依赖仍归所选运行时，预检与实际worker共享选择器；frozen使用同一职责但本轮未重建EXE。干净Python3.10与实际repair通过，Mac和Python3.12主GUI只核对声明/轮子兼容信息，未实机验收。[本轮记录](../exec-plans/completed/2026-11-06-github-issues-11-15.md)。
+
+<!-- joint-candidates-daily-20261106:start -->
+## 2026-11-06：完成候选联合日常
+
+以实际77beda49部署代理日常为载荷、511c共同源码为三路合并基底，固定8fe38174后完整冻结；2068来源869e1b1a，原始2053/编译1191/构建输入13/主题8零错。351原生、151标准库、922Tcl保持，3755旧PYZ无遗漏；未变文件保持mtime，完整前驱19354文件保留。三候选导出重叠处采用实际自动路数，同时保留消费释放/源身份/moov恢复；随包预构建与持久缓存保留，临时清理不影响持久缓存。同包317及原启动器实际GUI41项、七视频完整解码通过；未发布线上附件。详见[联合日常与完整回退](../../releases/daily-joint-candidates-20261106/README.zh-CN.md)。
+<!-- joint-candidates-daily-20261106:end -->
+
+<!-- export-first-auto-20261106:start -->
+## 2026-11-06：导出代码预构建
+
+独立高级导出候选的build_release在固定输入前执行renderer/prebuild-export.mjs。renderer/prebuilt-export包含可校验的构建和资源清单，随完整程序收录；源码、依赖锁/实际运行代码、Node/平台和构建选项决定代码身份，公开字体资源单独决定服务视图。开发环境缺少/改变预构建时才生成可持久复用视图，受三份/512MiB预算和使用租约约束。结果缓存另有2GiB预算，字体数据沿用32MiB进程缓存。构建身份同时收入此前交付遗漏的导出bootstrap脚本。
+
+本轮仍完整冻结并核对来源、编译模块、原生/标准库/Tcl及字体浏览器Node输入，不以拼换DLL代替构建；不换当前日常或发布正式版本。[决定与边界](../adr/2026-11-06-export-code-assets-and-auto.md)。
+<!-- export-first-auto-20261106:end -->
+
+2026-11-06：部署代理回退修复已基于实际 511c8127 日常重新冻结并提升，继续原入口。2052 来源核验、3755 编译代码零变化、351 原生/151 标准库/922 Tcl 保持；29 配套输入和渲染缓存逐项保留。最终包与原入口通过，完整实际前驱可回退；模型、运行库及用户数据契约保持，未改线上附件。[本轮日常、完整来源与边界](../../releases/daily-deployment-proxy-20261106/README.zh-CN.md)。
+
+2026-11-05：字幕预算/思考、断句短尾、首次轨道控制和不可见画布命中修订，连同导出优化已完整冻结并换入日常。联合511c8127、GUI7c8618e6，2052来源零差异；351原生/151标准库/922Tcl保持，同包224、联合导出21、原入口183通过，完整R7前驱可回退。详见[日常与证据](../../releases/daily-cloud-preview-20261105/README.zh-CN.md)。
+
+2026-11-05：导出性能独立候选固定b16065c2/GUIc9e6004c，2048输入/9d69a50c，2033原始/1181编译/13构建输入核对；351原生、151标准库和922Tcl与当前R7日常保持。原生固定步骤在完整冻结前应用，不在冻结后拼接DLL；首包原生缺失已拒绝，失败证据保留。程序目录、对应固定源码、差异、输入和构建步骤随[本轮候选](../../releases/candidate-export-performance-20261105/README.zh-CN.md)交付，不替换日常或发布正式渠道。
+
+<!-- daily-glossary-playback-20261105:start -->
+## 2026-11-05：0.9.4本机追加术语与颜色修订
+
+固定源在tmp/daily-glossary-playback-20261105/source，产品ddc0c3ba，完整冻结后核验来源和未变运行依赖；本机daily channel不改公开0.9.4附件。整包提升保留完整实际前驱和所有未知文件，原入口和实际GUI均核验退出。对内容完全相同的文件保留原mtime，避免字体及浏览器缓存身份仅因文件复制失效；27项关键输入换入后按SHA/mtime核对。更换后的程序与前驱均有全文件清单，回退守门拒绝覆盖后来的日常。见[完成记录](../exec-plans/completed/2026-11-05-daily-glossary-playback.md)。
+<!-- daily-glossary-playback-20261105:end -->
+
+2026-11-05：0.9.4已完整冻结并进入本机日常，固定源在tmp/release-094/source，公开来源按release/v0.9.4及正式tag固定。最终EXE八组391、原入口142、安装/签名更新通过；2037输入、351原生/151标准库/922Tcl及整包清单核验。旧日常完整保留，未冻结后拼接DLL。已先GitCode完整预验、后GitHub10附件公开，再补GitCode签名feed/latest和中文首页；两站新附件和GitCode引用组件完整匿名SHA通过，Mac0.9.3入口保持。[计划](../exec-plans/completed/2026-11-05-release-094.md)。
+
+2026-11-05：字幕删除/对象复制、译文词库追加与整库删除、中文自检误读日语状态修复已打包换入日常，继续原2ByteASR.exe。最终同一EXE两档各137项、新进程8项及原入口137项通过；完整前驱保留，原启动器/index保持，无新增付费请求。原事故现场、其它硬件与长稳边界保留。[实包、证据与回退](../../releases/daily-edit-integrity-20261104/README.zh-CN.md)。
+
+## 2026-11-04：Mac0.9.3固定平台来源与追加发布
+
+Mac正式附件固定3f2fda3（专用tag v0.9.3-macos-arm64），产品保持已验423b7fb、R4只等待真实可见性交接。标准Mac14构建、同DMG15正常入口/主工作台/导出全验；e5938c2d安装包、3301输入及2044来源匹配。Mac独立源码/材料/回执/SHA签名共8件，先GitCode匿名完整SHA后GitHub追加，Windows已公开16件及签名feed不覆盖。GitCode仅五README文档更新新入口与中文默认；GitHub main保持不移动。Mac采用手动DMG升级，无Apple公证；独立源监视器及未验模型/实体环境见交付限制。原始构建回执不回写，后续GUI结果另存。[新包、图像与边界](../../releases/0.9.3-macos-arm64/README.zh-CN.md)。
+
+## 2026-11-04：0.9.3最终同包日常与双站发布
+
+固定83470a64完整冻结，GUI6c3c538b/Setup c12c604d；首包验收同步修订后完整重建，产品代码与已验候选保持，未拼接运行依赖。2025来源由公开7d4354c1重现，351原生/151标准库/922Tcl保持。最终13组1057项及原入口105项、安装更新通过，整包日常保留两级回退。先GitCode完整预验、后GitHub16件公开与完整SHA，补齐GitCode签名清单/latest和中文首页；默认main不前移，源码按v0.9.3标签固定，等待用户明确批准主分支同步。[证据与边界](../../releases/0.9.3/README.zh-CN.md)。
+
+<!-- terms-joint-daily-20261103:start -->
+## 2026-11-03：术语、词卡与填充联合日常
+
+0fdb0475固定源完整冻结，GUI1bc6c3a2；2020来源、19264文件完整核验，351原生／922Tcl逐SHA、151标准库代码保持，PYZ30改9增0删均对应源码。完整前驱c85保留，518同包与190原入口检查通过；没有冻结后拼接依赖。[证据与回退](../../releases/daily-terms-joint-20261103/README.zh-CN.md)。
+<!-- terms-joint-daily-20261103:end -->
+
+## 2026-11-03：左侧源预览日常与旧包归档
+
+基于实际c13797b日常合并新源监视器，保留旧媒体MIME兼容入口。8101c140固定源完整冻结，1983来源Build Truth零错；351原生SHA保持，PYZ15改/6增/0删。782a8ebb实际GUI已换入原入口，同包/原入口62项及独立编码8项通过，完整前驱保留。历史分发副本按内容SHA去重归档并逐文件核验删除，最新回退和活动依赖排除；[日常与限制](../../releases/daily-source-monitor-20261103/README.zh-CN.md)。
+
+## 2026-11-03：0.9.2正式封装与许可补全
+
+运行源842ebb60/GUI cd740dae固定后，R1发现日常缺24份历史模型许可/说明；R2按0.9.1已公开散列补齐。完整受控载荷与源码重组、源码索引重建、组件清单和Setup重新生成；EXE/DLL/PYD/PYZ及其他运行文件逐SHA保持，没有替换运行依赖。最终Setup7e014c03通过安装与真实签名更新。1975来源由公开88b1cbd9干净检出重现，17307材料全核验；三个组件重包、四个旧组件按签名引用。先GitCode全部预传完整SHA，再GitHub13件，最后补GitCode清单/latest和中文首页；私钥仅本机，CI只搬运固定字节。本机日常不替换。[交付及限制](../../releases/0.9.2/README.zh-CN.md)。
+
+## 2026-11-03：工程库/工作台性能日常
+
+产品1b2cba9、GUI6b524b86已整包换入原日常目录。来源固定后完整PyInstaller构建，351原生/922Tcl/28原兔子资源SHA保持；151标准库代码一致（一个co_filename差异单列），119配套输入全保留。原19209文件完整回退，新19219文件全清单/身份/进程/reparse守门；未冻结后拼依赖。最终同包30往返和原启动器实际GUI退出0均核对，83保护项与74原工程不变。详见[交付与限制](../../releases/daily-library-studio-20261103/README.zh-CN.md)。
+
+<!-- daily-moss-ui-20261102-final:start -->
+2026-11-02：MOSS真实英语恢复/手动语言优先、两份Devin批量替换与加载页改版、旧工程导出入口修订已合入最终R4日常。继续原启动器；实际GUI 66ec58e0，冻结来源 e4f12b55，功能提交dbce096。同包244项，原入口139项及32秒高级双语导出4项通过；1056源码通过/13项已复现的既有测试失败，一次Qt清理崩溃单独复验未再现。351原生/151标准库/922Tcl保持，119个配套输入逐项保全。R3遗漏输入后曾完整回退，最终重新完整冻结与验证，前驱19172文件保留。配置/原工程/模型路径/启动器/index保持；未发布或改线上渠道。MOSS服务内部错语种原因与人工听审边界仍保留。下方独立阶段的未打包表述是当时记录。[范围、实测、限制与回退](../../releases/daily-moss-ui-20261102-r4/README.zh-CN.md)。
+<!-- daily-moss-ui-20261102-final:end -->
+
+<!-- daily-export-recovery-20261102:start -->
+2026-11-02：视频导出修订、MOSS空字幕恢复和刚完成的手动源语言优先R3已合入本机日常，继续原2ByteASR.exe入口。最终产品d4d3f74/EXE0887d767，119项合流回归、同包7组真实编码和147项窗口检查通过，原入口再验重开与32秒高级字幕导出8项。NVENC/CPU、copy/AAC、双语、3200层发光双描边动效均出片；完整前驱保留，可受控回退。原素材唯一首错、强发光绘制性能和人工/其它机器边界保持，正式安装包/线上版本未动。[范围、真实结果、限制与回退](../../releases/daily-export-recovery-20261102/README.zh-CN.md)。
+<!-- daily-export-recovery-20261102:end -->
+
+<!-- release-091-runtime-20261102 -->
+2026-11-02：Windows0.9.1已先完成GitCode上传与完整匿名SHA核验，再公开GitHub；两站latest及签名更新均通过，GitCode保持中文。特殊路径/1736字幕、原译工具、编辑R2、长工程R4与识别R7已入本机日常，继续原入口；148项源码、同包292项、原入口25项及安装/更新通过。Mac仍0.8.8，忙机和AI失败/回退限制保持。[发布证据与回退](../../releases/0.9.1/README.zh-CN.md)。
+
+<!-- long-studio-confirmation-20261101 -->
+2026-11-01补核：当前合流日常97325296/e2fed630已包含长工程R4与编辑完整性R2；本轮较旧候选未覆盖它。实际已安装EXE真值、原启动器近六小时工程25项及新旧完整清单通过，忙机长尾/保存等待保留。[补充证据](../../releases/daily-bilingual-completed-20261101/evidence/long-studio-confirmation/README.md)。
+
+<!-- bilingual-completed-daily-20261101:start -->
+2026-11-01：产品97325296整合当前MCP前驱、最新编辑导出、译文工具与已验长工程R4。R3独立干净Git固定输入后完整构建，SSL/Tcl在构建前核对，351原生/151标准库/922Tcl保持，无冻结后拼DLL。同包279项及原启动器63项通过，整目录守门提升，完整MCP前驱保留；根启动器/index保持，正式安装器和远端不变。[来源、清单、回执与回退](../../releases/daily-bilingual-completed-20261101/README.zh-CN.md)。
+<!-- bilingual-completed-daily-20261101:end -->
+
+<!-- mcp-production-20261101:start -->
+## 2026-11-01：MCP 制作日常
+
+本机日常产品 `5866c4b`、GUI `1d6b7d8a`，在实际 `7b5617f / 4df3d37e` 前驱上整合 PR #8 与修订。独立 Git 固定输入后完整构建，来源/编译/输入/主题零错误；PYZ 9 项预期修改、7 项新增、无退役或意外变化，351 原生、151 标准库、922 Tcl 与前驱一致。SSL/Tcl 构建前固定，未冻结后拼 DLL。
+
+同包五组 194 项和原入口 MCP 18 项通过后，19,149 文件换入，19,196 文件前驱完整保留；默认回退仅核验，显式回退有清单、版本、路径和进程守门。root launcher/index 保持，正式安装包未更新。GitHub #8/#9 已合入，旧 CI/卫生问题单独记录。[产物、证据与完整回退](../../releases/daily-mcp-production-20261101/README.zh-CN.md)。
+<!-- mcp-production-20261101:end -->
+
+<!-- studio-reliability-20261101:start -->
+## 2026-11-01：完成前台复验后的日常提升
+
+r1保护检查发现日常并发更新，先合入79ad9b84；r2起播门槛未过未提升，r3修订后八组和原入口通过，额外前台观察未过时曾完整回退。本次候选和原入口明确前台120秒/20秒、主窗图及退出补齐，最终4df3d37e已提升，完整498b66b4前驱保留。
+
+提升/回退核对原入口、版本散列、无reparse、进程及全包。仅固定Remotion版本/32位键目录的webpack pack可作为运行缓存变化，512MiB上限，散列留档并随退役包保留；其余文件和未知文件严格，旧包全文件严格。篡改核心/增加未知文件探针被拒绝。默认仅核验，不移动；前台门槛未过拒绝提升。[完整清单和回执](../../releases/daily-studio-reliability-20261101/README.zh-CN.md)。
+<!-- studio-reliability-20261101:end -->
+
+<!-- daily-completed-candidates-20261101:start -->
+2026-11-01：日常498b66b4/产品79ad9b84整合四组候选。固定1,905来源，SSL/Tcl在组装前按当前a4f前驱核对；351原生/151标准库/922Tcl保持，PYZ仅21预期修改/9新增。19,139完整新包替换，19,123前驱整目录保留；根启动器与用户资料保留。完整清单/版本SHA/进程/路径守门，默认回退仅核验。278项同包和80项实际原入口通过，未发布安装器或远端。[交付与回退](../../releases/daily-completed-candidates-20261101/README.zh-CN.md)。
+<!-- daily-completed-candidates-20261101:end -->
+
+<!-- release-090-20261031:start -->
+## 2026-10-31：Windows 0.9.0 正式发布
+
+从d5d9edbb日常固定源建立独立发布树，产品05198cd9、公开458d3bf3，只继承公开历史。1889输入由干净公开检出重现，3636编译模块与日常一致，351原生/151标准库/922Tcl保持。安装器先因隔离LOCALAPPDATA找不到编译器，随后ISCC成功但宿主Get-FileHash缺失；原日志、独立原生版本/散列及实际安装验收分别保存。正式清单GitCode在前，2个新组件、5个旧组件；本机QA不上传。Mac候选识别后工作台超时，用户选择仅发Windows，清单不带Mac0.9安装器，0.8.8保持。[完整交付和证据](../../releases/0.9.0/README.zh-CN.md)。
+<!-- release-090-20261031:end -->
+
+<!-- studio-surface-daily-20261031:start -->
+2026-10-31本机日常GUI `a4f76b10`、固定产品 `d5d9edbb`，以当时最新讲座 `8073a97d`/GUI `58c3eba4` 为完整前驱；r1因前驱变化被守门拒绝，未覆盖。r2从干净Git与已核验的前驱资源完整构建，18367固定输入/1889来源；Build Truth1874原始/1066编译/13构建输入/8主题零错误，351原生/151标准库/922Tcl保持，PYZ11预期改2增0删。SSL/Tcl在组装前固定，没有冻结后拼DLL。19123文件整包提升，完整19116文件前驱保留。239项同包及58项原入口复验通过；首轮原入口访问违规未计成功并保留原生栈。根启动器与共享index核验未变，原件保持；默认回退只核验，不移动。本轮没有公开安装器、Mac或远端版本。[身份、失败与守门回退](../../releases/daily-studio-surface-20261031/README.zh-CN.md)。
+<!-- studio-surface-daily-20261031:end -->
+
+<!-- lecture-overlap-fidelity-20261031:start -->
+2026-10-31：本机日常 GUI `58c3eba4`、固定产品 `8073a97d`。从当前 bbd/7dc 日常来源完整冻结后构建，保留 351 个原生依赖、151 个标准库和 922 份 Tcl 数据；未冻结后拼 DLL。代码/原文/完整目录验收、同包 211 项及原入口 89 项通过后，整包换入，完整前驱保留；原启动器与共享 index 保持。独立源和实际 EXE 都回放用户报告，无新 ASR/付费请求。版本/目录/进程/重解析点守门和默认仅核验的回退延续既有规则。[身份与回退](../../releases/daily-lecture-fidelity-20261031/README.zh-CN.md)。
+<!-- lecture-overlap-fidelity-20261031:end -->
+
+<!-- style-font-daily-20261031:start -->
+前驱记录：已由本页顶部字幕保真日常接替，以下保留当时验证。
+2026-10-31本机日常bbd6157d，固定产品7dc06853，来源`tmp/style-font-daily-20261031/build-r1/source`，18352固定输入/1881来源指纹。源/编译1866原始、1063编译、13输入、8主题零错误；351原生/151标准库/922Tcl保持，PYZ22预期修改、4新增、1退役。Tcl与两份SSL在组装前按当前087前驱校验固定，未冻结后拼DLL。19115文件整包提升，现场19159文件087完整保留，原入口125项和新旧清单复验；编辑器旧E断言两边复现并保留为单项基底例外。原启动器/index保持，未公开安装器或远端版本。[完整身份、例外与守门回退](../../releases/daily-style-font-20261031/README.zh-CN.md)。
+<!-- style-font-daily-20261031:end -->
+
+<!-- editor-bilingual-20261031:start -->
+## 2026-10-31：编辑与恢复修订的本地整包
+
+产品61e95b88以ab66/111dc完整日常为前驱，GUI087bf191，1874源指纹、1859原始/1060编译/13构建输入/8主题零错误。第一次包源码通过而外部Poppler同路径SSL输入已变，两DLL哈希不符，拒绝提升；最终在Analysis结束、EXE/COLLECT组装前固定当前前驱两份已验证SSL输入后完整重建，未冻结后混装。351原生/151标准库/922Tcl保持，PYZ14改2增0删，额外构建输入和失败包回执保留。
+
+19108文件新包守门提升，完整19105文件111dc前驱移入releases/daily-editor-bilingual-20261031/previous-daily；原入口两组实际GUI复验。根启动器、共享index及恢复点/配置保持；原件的12:28正常保存aa12c40a保留，未回滚到任务前12c9副本，最新323字符路径副本启动退出通过。当前SHA/清单/进程/重解析点守门，默认回退只核验。没有公开安装器/Mac/远端发布。[身份与回退](../../releases/daily-editor-bilingual-20261031/README.zh-CN.md)。
+<!-- editor-bilingual-20261031:end -->
+
+<!-- daily-regressions-20261031:start -->
+## 2026-10-31：本轮回归日常整包替换
+
+以已交付9af/fac41a1c完整日常为基底，产品固定ab66ff98，GUI111dc327，SourceSHA c452f36d…，1871源指纹、1856原始/1058编译/13构建输入/8主题均核对。351原生、151标准库和922Tcl/Tk与前驱相同；PYZ仅24项预期修改、2新增、0删除。r3先因真实Tcl探针失败缺3个原生文件被拒绝；r4在同一不可变源码上使用经前驱清单验证的Tcl输入重新构建，未冻结后拼DLL。前两个UI候选和额外缩放失败证据保留。
+
+同一19105文件整包通过候选检查后提升，原入口再验，共21文件319项回归、同一实包四组311项、原入口89项（含冷启）通过。替换现场完整9af的19152文件（含既有缓存）移入`releases/daily-regressions-20261031/previous-daily/2ByteASR`。当前SHA/完整清单/进程/路径与重解析点守门；默认回退脚本仅检查，显式Restore才移动。原根启动器、共享index、207与598工程原件保持，未写用户配置/模型，没有Setup/Mac/GitCode/GitHub发布。[身份、实际回执与回退](../../releases/daily-regressions-20261031/README.zh-CN.md)。
+<!-- daily-regressions-20261031:end -->
+
+<!-- floating-daily-20261031:start -->
+## 2026-10-31：非模态底部浮窗、保存与运行环境合包日常
+
+产品fac41a1c合流已交付c51/516与用户指定的已验收4b5f7243修订，固定18317项输入、1868源身份，GUI9af84516。源/编译、351原生/151标准库/922Tcl及完整19102文件核对通过，同包214项/原入口61项通过。完整c51共19092文件保存于releases/daily-floating-editor-20261031/previous-daily，按完整清单、当前版本、进程、重解析点守门，默认回退仅核验。原根启动器/index保持；公开安装包与Mac未更新。[全部身份及回退](../../releases/daily-floating-editor-20261031/README.zh-CN.md)。
+<!-- floating-daily-20261031:end -->
+
+<!-- editor-runtime-tail-20261030:start -->
+## 2026-10-30：候选的Python生命周期
+
+当前独立候选981/4b5f7243保留最新c51，原日常未替换。[固定源码](../../archive/source-relocation-cleanup-20261116/README.md)中的system/python_startup区分环境入口和基础Python，记录实际启动链、命令、cwd、退出码和完整stderr；环境缓存核对基础身份。启动、关键import和模型最小任务分层验收。
+
+项目uv 0.11.7把venv引用写到可变minor连接，隔离移除后得到截图错误。新venv由固定基础Python执行stdlib venv创建，最终路径验证后才登记；健康基础直接复用。诊断按实际失败角色开启独立修复。真实0.8.7→0.8.8覆盖及故障后main恢复/重启/VAD通过，不能据此推断远端包或操作。见[决定](../adr/2026-10-30-runtime-base-lifetime.md)与[完整证据](../../releases/candidate-editor-runtime-tail-20261030/README.zh-CN.md)。
+<!-- editor-runtime-tail-20261030:end -->
+
+<!-- caption-editor-a-20261030:start -->
+## 2026-10-30：A字幕编辑器日常
+
+本机当前c51b90ad，产品516d3cd0，以已交付性能日常86881de8/80626bca为前驱，保留时间轴04b430e2。固定源 `tmp/caption-editor-a-20261030/build-r2/source`，源库分支 `codex/caption-editor-a-20261030`。1858份Build Truth源输入、1049份编译及8主题无差异。原生351、标准库151、Tcl/Tk数据922与前驱一致；模块仅6改2增。完整前驱保留于 `releases/daily-caption-editor-a-20261030/previous-daily`，受完整清单/进程/当前SHA守门，不覆盖后来日常。公开包、安装器、GitCode/GitHub与Mac未更新。详见[交付](../../releases/daily-caption-editor-a-20261030/README.zh-CN.md)。
+<!-- caption-editor-a-20261030:end -->
+
+
+<!-- proofread-retention-20261030:start -->
+## 2026-10-30：校对留存与生命周期日常
+
+产品c7ca759db5e2从最新界面a77e9a8b完整合流，固定18,264项输入，1840来源，1825原始/1039编译/8主题代码核对无差异。351个DLL/PYD与界面前驱相同；PYZ只含27预期变化及6新增。19074文件整目录换入，完整19114文件前驱（包含正常使用产生的缓存）保留，原启动器不改。六组冻结及原入口实际GUI句柄退出0；全目录/版本/进程/重解析点守门与回退齐备。原生最初破坏点未证实，有限观测不等于不再闪退。[身份、数值及回退](../../releases/daily-studio-followup-20261030/README.zh-CN.md)。
+<!-- proofread-retention-20261030:end -->
+
+## 2026-10-30：两轮界面改版与最终 C91 日常合流
+
+1c350cb8从最终baa6e426/C91深复制固定输入后构建，产品a77e9a8b、1830输入；1815原文/1033编译/13构建零差异，原生362、标准库151与Tcl/Tk一致。仅18个预期PYZ变化和4新增、无移除，6个语言恢复/工程核心模块与C91逐代码相同。最初48d1候选被并发日常版本守门挡下，未覆盖新源语言校验。
+
+19064文件整目录换入，完整19058文件C91保留，原启动器不改。实包12组406、原入口8组267通过，原入口持有实际GUI进程句柄到退出0。回退核对版本、全清单、进程与重解析点，不覆盖后来版本；源/依赖固定位置和首轮失败保留见[交付](../../releases/daily-ui-completion-20261030/README.zh-CN.md)。
+
+<!-- review-editor-20261030:start -->
+## 2026-10-30：审核编辑完整日常与固定来源
+
+从原901a日常起步，本轮中前驱又提升到354176d2/DAE；版本和PYZ守门阻止旧基底覆盖，合流新增多语言保真、短路径与恢复后构建最终1e3c5f0c/235f96a6。完整输入18212项，1816来源/1023编译/8主题零差异；362原生、151标准库和Tcl与最新前驱一致，PYZ22预期变化+3新增0移除。R2空缓存不能复制的导出失败已在换入前拦下；R3 Git所有者识别只读失败补精确safe路径后续跑档案比较，未修改已验包。
+
+最终19050文件整目录提升，原启动器不变，完整旧DAE19095文件保留，回退先核对全包、版本与进程，拒绝覆盖后来日常。源码/差分bundle和完整指纹明确区分产品与交付文档提交，不从共享WIP打包。必要GUI七组和原入口三组通过，独立实屏被游戏遮挡作为未验证保留；全局资料检查中的三配置/台账及两其他素材工程并发变化原样保留，只接受精确记录例外，不重设原保护基线。[交付、清单与回退](../../releases/daily-review-editor-20261030/README.zh-CN.md)。
+<!-- review-editor-20261030:end -->
+
+## 2026-10-30：每次发布优先上传 GitCode
+
+发布先创建只有元数据的 GitHub 草稿，再用现有 `gitcode --before-publish` 从本机优先上传并匿名核验 GitCode 大文件与引用组件。核验通过后才向 GitHub 上传附件并公开，随后补齐 GitCode 更新清单与签名并切换 latest。两站同名附件保持原始字节；GitCode 首页在每次镜像后恢复中文默认。GitHub Release 按明确的上一正式版解释新增、改进和修正。此为发布约定，不改更新协议或应用行为；见[决定](../adr/2026-10-30-gitcode-first-release-publication.md)及[完整步骤](../../RELEASING.md)。
+
+## 2026-10-30：转写保真与完整结果恢复日常
+
+本轮先因日常更新主动停止旧b18基底构建，再合流901a8c45／5bba5354。冻结源拥有完整独立Git对象和18203项输入，保留最新性能、SRT、语言及362原生/151标准库依赖；规则升级进入校对缓存身份，旧回退不能挡住新规则。最终包只从固定源构建，工厂设置与用户资料隔离；整目录换入及回退继续核对当前版本、全部文件、进程和重解析点，原启动器保持。最终来源、哈希及原入口验收见[本轮计划](../exec-plans/completed/2026-10-29-multilingual-text-fidelity-and-recovery.md)。
+
+<!-- italian-long-performance-20261030:start -->
+
+<!-- italian-long-performance-20261030:start -->
+## 2026-10-30：意大利语长工程性能日常
+
+以最新语言/校对日常02b73c6c/4d3caf0c合流，保留SRT导入ec29f96d。最终产品提交5bba5354，GUI 901a8c45，冻结源与完整输入身份见交付identity。首次旧基底因并行SRT/语言日常更新被版本守门挡下，未覆盖新功能；受限Tcl、Git所有者、验收Fraction及前驱精简清单缺Node等失败均留证。
+
+最终包代码指纹、PYZ、原生/标准库及完整文件清单逐项核验后整目录换入；完整上一版保留，启动器不改，原件/资料与共享index保护。后继以本轮冻结输入及source-delta.bundle/patch恢复，不从共享WIP直接打包。[交付与回退](../../releases/daily-italian-long-20261030/README.zh-CN.md)。
+<!-- italian-long-performance-20261030:end -->
+
+## 2026-10-30：SRT 分轨与新增导入日常合流
+
+9cd53f15从18fdb087 / b18c64b7固定源码三方合流SRT增量，保留较新的加载/取消所有权及既有日常功能。干净提交ec29f96d，18158完整冻结输入、1791来源/1006编译零错误；PYZ9变化/6新增/0移除，361原生依赖、151基础标准库与Tcl/Tk一致。候选18组和原根启动器6组通过，19024新文件整目录换入；19069旧文件（含52个既有字节码）完整保留。资料/共享index与默认回退核验通过，不实际切回旧版。
+
+SRT28项、104/914条和16文件往返在真实冻结GUI进程执行，记录实际EXE散列/源码身份/包内模块路径。原范围视频已不在原位置，范围/阶段复验改用明确合成媒体和项目副本，首次失败保留；校对夹具SAPI需正常用户环境，两次准备失败均未通过改程序或放宽断言掩盖。后继输入为 `tmp/srt-daily-20261030/build-r1/source` 及同级evidence；不从共享WIP直接打包。[交付与回退](../../releases/daily-srt-import-20261030/README.zh-CN.md)。
+
+## 2026-10-29：0.8.8公开发布来源
+
+以18fdb087日常固定源b18c64b7为底，独立发布树同步版本、发布记录和验收路径，合入2587a6d4/c607d374的已验证Mac预载修复。最终私有构建f2ee37ee，公开提交只继承公开main，tag1d0aaf9f，1784输入/2a8138c9逐字节相同；不推私有历史或共享WIP。Windows R3编译与实际Setup/更新验收分开记录；Mac按同一公开提交构建，14/15用同一个DMG，收据和安装包保留在600MiB/一天边界内。
+
+公开17件附件，Ed25519仍用key21f1cb35659cfffd；未变资产组件复用旧URL，6个组件重新打包，更新约1.15GB。草稿大小/服务器摘要及读回通过才公开，公开后匿名下载和latest签名/引用均通过。公开main d7dc173e只再更新四语下载与最终说明，tag保持1d0aaf9f。原日常与启动器、共享index不替换。[发布说明](../../releases/0.8.8/README.zh-CN.md) · [完成记录](../exec-plans/completed/2026-10-29-release-0.8.8.md)。
+
+## 2026-10-29：范围变换与阶段恢复日常合流
+
+上一版18fdb087以6a08796b/44248069完整冻结源合流；共享WIP和上一轮功能保留。b18c64b7干净冻结18149输入、1784来源/1000编译，source SHA11ca74c3；Build Truth零差异，PYZ19预期变化/10新增/0移除，361原生/151标准库及Tcl/Tk一致。R1因晚期工程/保存路径所有权缺口未采用，修订后完整R2重建。
+
+18组候选与原启动器7组真实GUI通过。完整新19017文件和旧19005文件分别核验，进程/路径/重解析点/当前版本/启动器守门后整目录换入，并在换入后再次核对；回退先核验也保留本轮包。后继输入为 `tmp/scope-stage-daily-20261029/build-r2/source` 和同级evidence，不从共享树直接打包。[身份、证据与回退](../../releases/daily-scope-stage-20261029/README.zh-CN.md)。
+
+## 2026-10-29：导出、窗口与 GIF 日常合流
+
+以实际eaaa0455/37512623固定源三方合流，保留日常原生窗框/贴边/几何事务、响应式稳定器、坏包解码恢复、音频导出、预览缩放与解码成本/发布遥测。GIF扩展字段不挤占既有位置参数，动画索引由同一源码入包。干净提交44248069，冻结18129输入/1769来源；候选Build Truth990编译零错误，27预期PYZ变化/2新增/0移除，361原生及151基础标准库相同。
+
+完整旧目录先保留，再换入完整候选；原启动器与实际GUI复验、散列和回退守门均单列。该版冻结源继续保留；后继构建已由上方范围/阶段恢复日常接替，勿打包共享工作区其他隔离修改。[交付与回退](../../releases/daily-export-window-gif-20261029/README.zh-CN.md)。
+
+## 2026-10-29：校对日常合流验收
+
+校对合流eaaa0455以真实性能日常d31019d6为固定底，三方保留紧凑UI、说话人隐藏、命中导航、单音轨计划试听及符号/停用词。干净提交37512623，1766来源/988编译零错误，PYZ8项预期变化/7新增/0移除；361原生与151标准库代码一致。完整旧包先保留，再换入完整候选；原启动器实际GUI复验，守门回退核验通过。[交付与后继固定源](../../releases/daily-proofread-audio-20261029/README.zh-CN.md)。
+
+## 2026-10-29：性能日常合流验收
+
+以实际045c716d固定底三方合入性能增量，保留较新分层和词库/SRT。冻结d5205e0b，1758源输入/981编译校验；仅21预期PYZ变化、1新增验收模块，无移除，361原生依赖及151标准库代码保持一致。全目录备份/换入，原启动器两条真实入口复验通过。后续基底与守门回退见[本轮交付](../../releases/daily-performance-20261029/README.zh-CN.md)。
+
+## 2026-10-29：校对、SRT 与编辑器合流日常
+
+以实际 10-28 19:40 日常 `a37d2a06` 为底，在独立源码库三方合入本轮词库/SRT 和已授权的 Alt 滚轮/批量样式修订，保留隐藏说话人、原文/译文/整组分层及较新的 MOSI 并发、恢复、时间修复。应用提交 `dc5e1d1a`，固定源码 `tmp/proofread-daily-20261028/source/tmp/build-daily-r4/source`，1751 源输入、1736 原样文件、980 编译模块、8 主题检查，0 错误。之后构建日常应以这份固定源码为底。
+
+R1 因沙箱 Tcl 初始化失败遗漏依赖而未采用；R2 所有权检查拦下；R3 完整依赖对照发现旧固定源码未保留已随包的诊断 EXE，因此按旧发布清单核验后在构建前补入 R4 输入。最终 18,038 个冻结文件，PYZ 3543→3547，仅 21 个预期变化、4 个本轮新模块、0 移除；361 个原生依赖与旧包逐字节一致，151 个基础标准库规范化代码相同。
+
+完整旧目录保留 19,030 文件（含原有缓存）；新包在换入前逐文件核对，候选验收生成的 48 个缓存单独列明并移除。换入后原启动器及 GUI 子进程正常退出，词库/SRT 47 项和编辑器 67 项通过。当前状态/近期变化/已知问题作为交付文档另附入包并单独列入最终清单，不修改冻结应用源码。回退先校验完整新旧包、进程和版本，拒绝覆盖之后的日常。[说明、清单与回退](../../releases/daily-proofread-editor-20261029/README.zh-CN.md)。
+
+
+<!-- mainland-runtime-packages-20261028:start -->
+## 2026-10-28：运行环境的依赖包由应用自己下载，大陆不开代理也能准备（源码分支 `claude/mainland-runtime-20261028`，未打包）
+
+白话：大陆用户在模型工坊「运行环境 · 准备专用 Python」常卡住：uv / pip 从 `files.pythonhosted.org` 下依赖包，连得上但很慢或停住（Mac 用户截图：torch 80.5 MB 停在 262 kB，1 分半没有进展；下载源已选 ModelScope）。uv 慢而不断时要等 900 秒这一步才算失败；Mac 的主运行环境只有 PyPI 官方一个来源。现在应用先测各来源速度，自己下载锁定的依赖文件（可续传、慢了或停住中途换来源、逐个核对 SHA-256），uv / pip 只从本机文件离线安装。
+
+- **文件清单** `scripts/runtime_package_files.json`（由 `scripts/build_runtime_package_files.py` 从 PyPI 官方 JSON 生成，365 个文件）：锁定的每个 SHA-256 → 文件名、`packages/...` 路径、大小。PyPI 和四个国内镜像在同一路径给出同一文件。Windows 覆盖 `runtime_package_hashes.json` 里全部非 PyTorch 文件和 setuptools / wheel；Mac 按 `packaging/macos/requirements-{cpu,moss,mlx}.txt`（含 `-r` / `-c`）列出每个版本的全部 Apple 芯片 wheel（macOS 11 / 14 / 15 / 26 各有变体），程序包自带编译的 5 个源码包除外。清单不决定版本或哈希；锁表或 Mac 依赖文件改了要重跑，`test_file_table_covers_every_locked_pypi_file` 与 `test_file_table_matches_the_macos_requirement_files` 会提醒。
+- **下载器** `twobyteasr/system/runtime_package_download.py`（只用标准库，私有 Python 与 Mac 程序都能导入）：原 `install_managed_backend.WheelDownload` 搬到这里，PyTorch 照旧用它；文件可带相对路径。`rank_sources()` 同时从每个来源读同一文件的前 512 KiB，5 秒内按速度排序。`fetch_files()` 用 4 个连接、大文件优先，整批只出一条 `[2BYTEASR_RUNTIME_DOWNLOAD]` 进度（`package: "PyPI"`，窗口显示「正在下载运行环境：PyPI（i/n）」）；某个文件离开一个来源（失败或试下更快的来源后换走）时立即把该来源排到后面（`SourceBoard`）。
+- **下载源选择也管运行环境**：`download_models.ps1` 把 ModelScope / HF 镜像设为 `2BYTEASR_RUNTIME_SOURCE=mirror`、Hugging Face 官方设为 `official`（以前同「自动」）、自动设为 `auto`；Mac 由 `macos_model_prepare._use_download_source()` 做同样的映射（以前 Mac 只把它用在模型权重上）。`mirror` 官方放最后、`official` 官方放最前，其余按测速排；`auto` 完全按测速，测得国内源比官方快时本次之后的 Python、PyTorch、依赖包都先用国内源。
+- **Windows** `install_managed_backend.py`：PyTorch 来源先测速；每个环境把锁表里不在随包 `wheels/` 的文件下到 `runtimes/download-cache/2byteasr-pypi-files/`（缓存维护与 uv 的下载一视同仁），再 `uv pip install --no-index`，仍带哈希约束与构建约束、装完核对 `pip freeze`。清单不全、应用下载失败或离线安装失败时，退回原来按源的 uv 安装，顺序用测速结果。按锁表取整个角色的闭包，不只当前模型需要的：只装 FireRedVAD 时 66 个文件里 50 个（88 MiB）没有用上；装的模型越多用上的越多。
+- **Mac** `macos_model_prepare.py`：启动文件（uv、Python、pip）按偏好或测速排来源；main / MOSS / MLX 三个环境在 pip 之前用这台 Mac 上 pip 自己的标签顺序（`pip._vendor.packaging.tags.sys_tags()`）从清单挑 wheel、由应用下载，pip 用 `--no-index --find-links` 安装；失败时 main 退回 PyPI 官方、MOSS / MLX 退回按序的软件源（仍 `--require-hashes`）。
+- **uv 本身**（`setup_managed_backend.ps1` 的 `Get-UvArchive`）：第一轮任何来源 15 秒内低于 256 KB/s 就换下一个；只有因为慢而失败（curl 28）的来源进入第二轮（原来的 20 KB/s）。国内顺序改为腾讯云、中科大、清华、阿里云。
+- **实测**（2026-10-28 晚，本机物理网卡的大陆家宽，一条线路，速度起伏大）：2 MB 范围读取 PyPI 官方 0.3–3.4 MB/s 且 5 个文件里 2 个握手/连接超时，阿里云约 0.1 MB/s，清华 0.3–0.9，腾讯云 0.1–17（冷门文件慢），中科大 0.2–22。Windows 从零准备（自动）：CPU 版 66 个依赖文件 90.9 MiB 约 14 秒、离线安装通过；屏蔽 `pypi.org`、`files.pythonhosted.org`、`download.pytorch.org` 后 CUDA 版全程 118 秒完成（uv 腾讯云 3.8 秒、cu128 PyTorch 2.56 GiB 南大约 25 秒、依赖 9 秒、FireRedVAD 就绪检查通过），没有绕过中继的连接。Mac 三个环境（macOS 14 选择）168 个文件 923 MiB 经同一屏蔽线路约 250 秒下完并通过 SHA-256；用 `uv pip compile --python-platform aarch64-apple-darwin --no-index` 只用这些文件解析 main 120 / MOSS 64 / MLX 44 个包都成功。Mac 实机与 CI 都还没跑。
+- 计划与证据：[2026-10-28-mainland-runtime-packages](../exec-plans/active/2026-10-28-mainland-runtime-packages.md)。
+<!-- mainland-runtime-packages-20261028:end -->
+
+## 2026-10-27：补译与短缝日常合流
+
+以实际日常 f7f0d60f / cb3030e3 为基底逐项合并，保留较新的 Markdown、语言样式、翻译修订保护和链接快贴。最终固定 R3 来源 482caf1a、1701 源输入、951 编译输入无差异，EXE 4e1b5c1d…；其余模块和运行库沿用已验证日常。当前日常目录整体移动为完整旧版备份，再以完整候选目录换入，不混装单个 EXE。
+
+换入脚本校验路径及重解析点、新旧哈希、完整清单和运行进程，移动前再次核对哈希，移动旧目录后复查备份身份。回退默认仅校验，显式恢复时同样拒绝覆盖后续版本。换入后新 18,932 / 旧 18,927 文件和 64 个保护文件复核通过，原根启动器实际运行新 dist 进程并通过 36 项检查。[交付与回退](../../releases/daily-manual-translation-20261027/README.zh-CN.md)。
+
+<!-- daily-window-link-20261026:start -->
+## 2026-10-26：窗口与链接下载合流日常
+
+构建收录 tools/yt-dlp 并在快照前校验 dependencies.lock.json 的文件名、大小和 SHA。窗口 R6 加链接功能增量以同一源码快照冻结；日常切换使用整目录备份与完整文件散列，原启动器不改，用户数据不迁移。
+<!-- daily-window-link-20261026:end -->
+
+## 2026-10-26：受管链接下载工具（开发源码）
+
+dependencies.lock.json 的 tools.yt_dlp 锁定官方 Windows/macOS 独立文件、大小与 SHA-256，当前 yt-dlp 2026.10.21 / EJS 0.8.0。Windows collect_tools.ps1 收集到 tools/yt-dlp，PyInstaller spec 随包包含；licenses 目录已有统一入包规则，新增上游 MIT/Unlicense/完整第三方许可随之包含。安装后优先查应用 tools，再查受管 runtime/tools/yt-dlp/版本目录；缺失时由后台下载并校验后原子替换，复用自带 Node ≥22、FFmpeg 和网络 CA，不需系统 Python/pip/Node。
+
+版本随应用锁表更新，窗口可检查/修复锁定版本；不更新用户全局工具，不加载全局 yt-dlp 配置或插件。官方 yt-dlp 独立 EXE 是含 GPL-3.0-or-later 组件的组合发行物，不等同于仅源码 Unlicense。实际 native 工具与许可路径检查已做；新完整安装包和 macOS 实机未验证，见[使用说明的检查范围](../link-download.zh-CN.md#上游复用与检查范围)。
+
+<!-- macos-compatibility-20261023:start -->
+## 2026-10-23：獨立 Mac Sonoma 候選的原生契約
+
+以下決定實作於 `codex/macos-compatibility-20261023` 的候選，尚未合入此共享開發樹。App 以原生 arm64／14.0 為門檻；媒體使用固定 Sonoma 閉包、真正重編譯的 Tesseract、同 ABI／符號核對的 Remotion FFmpeg 7.1 組。每個最終 Mach-O、下載 Python／uv 與模型 runtime 都檢查架構和 minos；五個上游 sdist 在 CI 編成隨包 wheels，使用者不需編譯器。Mac 更新只讀既有簽章清單的相容完整 DMG 條目，舊客戶端須手動遷移。[ADR 0146](../adr/0146-macos-native-compatibility-contract.md) · [執行證據](../deployment/macos-compatibility.zh-TW.md)。
+<!-- macos-compatibility-20261023:end -->
+
+
+## 2026-10-22：程序内更新遇到“连得上但很慢”的来源会换源续传（源码分支 `claude/mainland-updater-20261022`，未打包）
+
+白话：大陆直连时 github.com 常常连上后只有约 40 KB/s、又不报错，以前的更新程序会一直等它（849 MB 约 6–7 小时）。现在一个来源最近 30 秒平均低于 256 KB/s、按这个速度剩下的还要 1 分钟以上，就换下一个来源，并用 Range 从已下载的位置续传；每个来源只判一次，全都慢时用测得最快的那个下完。模拟大陆线路（48 MiB，github.com 40 KB/s、GitCode 14 MB/s）：改前 128 秒只下到 4 MiB，改后 35 秒下完（前 32 秒在 github.com，之后从 1.25 MB 处在 GitCode 续传）。[计划与实测](../exec-plans/active/2026-10-22-mainland-updater-slow-source.md)
+
+- `updater.download_asset`：`_judge_speed()` 按 `SLOW_BYTES_PER_SECOND` / `SLOW_WINDOW_SECONDS` / `SLOW_REMAINING_SECONDS` 判断，慢就抛 `_SlowSource`，换下一个来源（不重试同一个、不等退避）；读块 `DOWNLOAD_CHUNK` 从 1 MB 改为 256 KB，否则 40 KB/s 时每块要 25 秒才返回。测试可传 `clock=`。
+- 服务器不认 Range、从头发整个文件时，新字节写到 `<文件>.part.fresh`，超过已有部分才替换；中途又慢或断线就丢掉 `.fresh`，已有部分保留（以前直接清空从头下）。
+- 下载顺序由 `_asset_sources()` 决定：先把清单里的 GitCode 地址换回同名 GitHub 地址、去重，再按“谁先回答清单”排 GitCode / GitHub，最后是 `GITHUB_MIRRORS`。镜像顺序按同日大陆实测改为 gh-proxy.org、ghfast.top、ghproxy.net（0.02 MB/s，放最后）。`installer_url` 同样不看清单里的先后。
+- “检查更新失败”框：GitHub 与 GitCode 两个发布页按钮（`GITCODE_RELEASE_PAGE`）。
+- `release_pipeline.py feed --gitcode-first`（默认关，未用于任何发布）：清单里每个元件包和安装包写成 `[GitCode, GitHub]`，引用旧版本的元件包同样处理；0.6.5–0.8.2 按清单顺序下载，会因此先走 GitCode（大陆以外也一样）。`verify-public` 只检查 GitHub 地址，GitCode 地址由 `gitcode` 步骤检查。所有者 2026-10-22 决定下一个发布使用它。
+- `release_pipeline.py gitcode --before-publish`：在 GitHub 草稿阶段运行，本地给草稿的发布提交打同名标签并推到 GitCode，上传除 `2ByteASR-update.json(.sig)` 以外的全部附件和引用的旧版元件包，再把 GitCode 的“最新”标回 GitHub 当前的最新版（标题与说明原样带回，缺了就拒绝）。GitCode 上没有新清单，程序看不到新版本；GitHub Publish 后立刻不带该参数再跑一次，补传两个小文件并标为最新。这样用 `--gitcode-first` 的清单一生效，旧版本要的文件已经都在 GitCode。
 
 ## 2026-10-21：开工程与双语修订进入日常0.8.2
 
@@ -222,13 +870,13 @@ Docker 分支固定在公开 v0.8.1 的平铺代码上，使用 Selkies 承载�
 
 怎么做：官方来源始终先试；失败才换备用来源，备用来源从不降低校验。
 - 来源清单在 `scripts/runtime_sources.json`（随包，可人工维护）：uv 的同版本备用下载（Astral 下载站 ZIP 与官方 ZIP 同一 SHA；四个国内 PyPI 镜像与 PyPI 官方的 `uv-0.11.7-py3-none-win_amd64.whl`，另一个 SHA）、uv.exe/uvw.exe 的 SHA（两种包里逐字节相同）、Python 镜像、PyPI 与 PyTorch 镜像。uv 版本与 `dependencies.lock.json` 不一致时只用官方来源。官方 URL/SHA 仍只在 `dependencies.lock.json` 的 `managed_bootstrap`；备用来源不写进那里，因为那一段计入更新清单的环境摘要，改动会让更新对话框误报“运行环境需求有变化”。
-- `setup_managed_backend.ps1`：`Get-UvArchive` 逐个来源下载，SHA 不符即丢弃；解压兼容 ZIP 根目录与 wheel 的 `uv-<版本>.data/scripts/`；工具回执接受任一已列 SHA，旧回执继续有效。`Install-ManagedPython` 默认失败后用 `uv python install --mirror`，uv 按内置 SHA 拒绝错误文件。`Use-SystemProxy` 在用户没设任何 `*_PROXY` 时读取 Windows 代理（连不上则不用）交给 curl/uv。全部失败时 `[2BYTEASR_INSTALL_ERROR]` 带 `category: runtime_network`；`install_managed_backend.py` 的来源耗尽用退出码 75 传回。
+- `setup_managed_backend.ps1`：`Get-UvArchive` 逐个来源下载，SHA 不符即丢弃；解压兼容 ZIP 根目录与 wheel 的 `uv-<版本>.data/scripts/`；工具回执接受任一已列 SHA，旧回执继续有效。`Install-ManagedPython` 默认失败后用 `uv python install --mirror`，uv 按内置 SHA 拒绝错误文件。`Use-SystemProxy` 在用户没设任何 `*_PROXY` 时读取 Windows 代理交给 curl/uv；2026-11-06 起，代理不可达时设置部署进程内的 `NO_PROXY=*`，阻止 uv/requests 再读取失效系统代理，不修改 Windows 设置，显式代理继续优先。全部失败时 `[2BYTEASR_INSTALL_ERROR]` 带 `category: runtime_network`；`install_managed_backend.py` 的来源耗尽用退出码 75 传回。
 - `install_managed_backend.py`：某一步官方失败后，整个环境（PyTorch + 包 + MOSS 依赖）改从镜像一次解析安装：`--constraint mirror-constraints.txt` 把该环境闭包里每个包钉到锁表版本并带官方 SHA（uv 默认校验约束里的哈希），PyTorch 只从镜像的 `torch/`、`torchaudio/` 页面作为 find-links 取（2026-10-14 晚起 CUDA 版 PyTorch 先由应用下载到本地，镜像路径不再需要这一项）；有 wheel 的包锁表只列 wheel 哈希，镜像换成源码包也过不了；只有源码包的 6 个（FunASR 依赖 jieba 等）用 `--build-constraint` 钉住带哈希的 setuptools 80.9.0 / wheel 0.45.1 构建。装完 `pip freeze` 必须全在锁表内，否则不登记环境。MOSS 源码在镜像路径上同样带两份约束构建。官方路径的命令与以前完全相同。
 - 锁表 `scripts/runtime_package_hashes.json` 由 `scripts/build_runtime_package_hashes.py`（Python 3.11+、uv 0.11.7、能访问官方源）生成：每个“角色 × Python × cpu/cu126/cu128”取该角色所有模型的并集，用 `uv lock`（torch/torchaudio 指定 PyTorch 官方索引）解出单一版本闭包，只记录 Windows x86-64 可用文件的 SHA。没有固定版本的依赖只选发布满 7 天的版本（`--exclude-newer`），因为国内镜像同步有滞后：2026-10-13 生成时 starlette 1.8.0 当天发布，阿里云还没有，清华/腾讯/中科大已有。改了 `dependencies.lock.json` 的环境、`install_managed_backend.py` 的角色包规则或 MOSS 源码后要重跑；`tests/test_runtime_download_fallback.py` 会在锁表过期时失败。
 - PyTorch 镜像：CPU 版随安装包附带（`wheels/`），镜像路径不再依赖 PyTorch 镜像；CUDA 版先试上交（下载重定向到 `s3.jcloud.sjtu.edu.cn`，本机实测约 47 MB/s），再试南大。南大对没缓存过的文件（CPU 版、cu126 的 torchaudio 元数据）多次超时，cu128 常用文件则很快。
 - uv 0.11.7 下载私有 Python 时先试 releases.astral.sh、再试 github.com，两个都不通才轮到 `--mirror`。
 - 为什么不用 `--require-hashes`：uv 在该模式下要求把整个闭包都列成需求，只装所选模型子集时做不到，且本地目录（MOSS 源码）不能进入该模式。
-- uv 0.11.7 的实测细节：`uv pip` 遵守 `NO_PROXY`，`uv python install` 不遵守；约束文件里的 `--hash` 会被校验，普通约束不作用于构建依赖，`--build-constraint` 的哈希会被校验。
+- uv 0.11.7 的实测细节：早期“`uv python install` 不遵守 `NO_PROXY`”不能作为全局结论。2026-11-06 复验确认域名请求可用 `NO_PROXY=*` 直连，实际从 npmmirror 下载并启动固定 Python 通过；字面 IP 地址对该通配的行为不同，不在此通过范围。约束文件里的 `--hash` 会被校验，普通约束不作用于构建依赖，`--build-constraint` 的哈希会被校验。修补包及验收范围见[2026-11-06 记录](../../releases/hotfix-deployment-proxy-20261106/README.zh-CN.md)。
 
 ## 2026-10-13（中午）0.7.0 r2 换入日常；第三方声明；macOS 打包移植
 
@@ -407,9 +1055,9 @@ uv缓存保持应用专属 `runtimes/download-cache`，固定bootstrap版本使�
 
 原五项最终使用 `tmp/completion-bitrate-20261005/build-r1/payload/2ByteASR/2ByteASR.exe` 完整 onedir，版本0.5.0、channel `local-completion-bitrate-20261005`。Source SHA256为 `9b280f95f950fcc328c2ec5d6e596a7c4ee0eb7252afbc57402e0b0415db981e` /1039产品输入，EXE SHA256为 `0fc95ae2cb5d01d234d36ec71841ec5263ec2def0bae8354fdbe28270547c760`；Build Truth核对1022原文件、541编译模块、7构建输入及8资源，errors0。旧 `five-fixes-20261005` 的r4/r5/r6保留为中间证据，旧r7未作为最终候选执行；不得与本次新命名空间的build-r1混用。最终组合16驱动组及运行后BuildTruth/独立质量/混音/材料保护均通过。实际Native/static AV图copy请求均转AAC既有行为，stream-copy未签收；物理DPI/IME、GPU/分段并行单列，不称所有测试环境通过。
 
-[原五项最终矩阵](../../tmp/completion-bitrate-20261005/preserved-five-candidate-r1b/matrix.json) 六组均在上述同一EXE中通过：受控实际DPR1.0/1.25/1.5各67主门及3来源面板门；GE43保留术语提案30门；持久布局279门、两份生产x264短视频全片解码；NEW48为67主门及3实际审核面板门，包含末词文字范围缺口与禁止假0置信度。各组正常入口、provider计数0、自然exit0及gui_shutdown均有回执。源码置信度窄修后115定向及37交叉离屏全部重跑；源码NEW48-r3正常61主门及3面板门另行通过。50处理记录／48cue及48×3原模型文字记录保留，实际截图为三个审核案例，不是144张面板截图。正常timeline统计仍为MOSS48/FireRed47/Qwen48可投影观察、partial44/unknown7/missing0、可信全文三源重叠0；当前43工程独立为5条(3,3)/37条(0,3)/1条(0,2)。原模型全文有“情况”，缺口发生在当前时间范围投影，Current不作ASR票。
+[原五项最终矩阵](../../archive/source-relocation-cleanup-20261116/README.md) 六组均在上述同一EXE中通过：受控实际DPR1.0/1.25/1.5各67主门及3来源面板门；GE43保留术语提案30门；持久布局279门、两份生产x264短视频全片解码；NEW48为67主门及3实际审核面板门，包含末词文字范围缺口与禁止假0置信度。各组正常入口、provider计数0、自然exit0及gui_shutdown均有回执。源码置信度窄修后115定向及37交叉离屏全部重跑；源码NEW48-r3正常61主门及3面板门另行通过。50处理记录／48cue及48×3原模型文字记录保留，实际截图为三个审核案例，不是144张面板截图。正常timeline统计仍为MOSS48/FireRed47/Qwen48可投影观察、partial44/unknown7/missing0、可信全文三源重叠0；当前43工程独立为5条(3,3)/37条(0,3)/1条(0,2)。原模型全文有“情况”，缺口发生在当前时间范围投影，Current不作ASR票。
 
-术语使用已测service-r9的63门回执和gui输入r5，重放保留模型提案，未发起新推理或ASR。首轮组合QA因 `source_receipt` 不在输出owned namespace而拒绝，失败保持；续跑仅将service-r9回执字节同一复制到suite/provenance，并派生plan重绑该路径，43提案与其余内容SHA不变，[重绑证明](../../tmp/completion-bitrate-20261005/preserved-five-candidate-r1b/provenance/rebinding-proof.json)与失败分开保存。产品、scripts及候选EXE未因此修改，未执行的service-r10或gui输入6不列为证据。
+术语使用已测service-r9的63门回执和gui输入r5，重放保留模型提案，未发起新推理或ASR。首轮组合QA因 `source_receipt` 不在输出owned namespace而拒绝，失败保持；续跑仅将service-r9回执字节同一复制到suite/provenance，并派生plan重绑该路径，43提案与其余内容SHA不变，[重绑证明](../../archive/source-relocation-cleanup-20261116/README.md)与失败分开保存。产品、scripts及候选EXE未因此修改，未执行的service-r10或gui输入6不列为证据。
 
 更新后的完成页同一候选JDG受控三倍率各1382门、洛克DPR1.0及自然DPR1.75各1418门通过：约88% viewport宽、导航下28逻辑像素、三主次操作共列、三语／宽窄／滚动及真实报告事务保持。受控Qt倍率不等于切换物理Windows 100/125/150设置；IME仅真实QLineEdit的preedit/commit协议，未操作物理Windows IME。保持最新symmetry日常与根launcher，不提升日常、不改Setup或远端Release。既有49项保护为48项SHA原样及1项外部人工pending journal更新；confirmed词库与GE输入保持，另将早期仓库 `reports/startup-trace.jsonl` 诊断追加列为例外，不能声称整个reports树不变。组合自然退出后保护最终新16逐SHA保持、旧49为48原样+1已分类外部更新/unexplained0。见[原五项交付说明](../../releases/local-five-fixes-20261005/README.zh-CN.md)及[组合任务交付说明](../../releases/local-completion-bitrate-20261005/README.zh-CN.md)。
 
@@ -475,7 +1123,7 @@ uv缓存保持应用专属 `runtimes/download-cache`，固定bootstrap版本使�
 
 2026-10-01最新完整开发源码0.5.0：build-r2独立固定载荷及附件输入，再fresh PyInstaller/Remotion bundle/Inno Setup；产品版本统一现有2byteasr_version.json，scripts/sync_product_version.py只同步自有包根与Windows固定资源（0.5.0.0），Python__version__读取同源。scripts/build_release.py在冻结前固定README/必要测试/演示/网站/launcher附件，scripts/package_source_attachments.py验证这一固定清单，不晚读live工作区。最终Setup/source/部分材料在releases/0.5.0-20261001-r2；944身份输入和展开B对照安装EXE零差异，17227载荷全SHA对应。安装AppId/应用身份、工程与settings schema1、既有存储约定及媒体链保持；AUDIT隔离后缀仅用于QA，未升级依赖或采用tmp AAC实验。实际流程及失败边界见BUILD_VALIDATION.md和[完成计划](../exec-plans/completed/2026-10-01-latest-0.5.0-build-and-v0.1.5-retirement.md)。
 
-最新首次公开候选改为tmp/release-0.5.0-20261001/public-source-0.5.0：2432文件/local root commit0bb38709/tree81b75c60，从相同最新快照按来源角色增量取入，不把旧2431路径固定成永久白名单。C继承已允许排除理由且非完整Setup对应源码；旧0c950f13树不可覆盖新版。v0.1.5六附件项目/tmp外长期复制后仅Release367206612已按明确授权删除，test.2草稿/2附件保持；v0.1.5 tag、旧分支/76提交/Actions仍在，未自动历史改写/公开。最新待批准范围与备份影响见[HANDOFF](../../tmp/release-0.5.0-20261001/HANDOFF.md)；下方旧准备条目为阶段历史。
+最新首次公开候选改为tmp/release-0.5.0-20261001/public-source-0.5.0：2432文件/local root commit0bb38709/tree81b75c60，从相同最新快照按来源角色增量取入，不把旧2431路径固定成永久白名单。C继承已允许排除理由且非完整Setup对应源码；旧0c950f13树不可覆盖新版。v0.1.5六附件项目/tmp外长期复制后仅Release367206612已按明确授权删除，test.2草稿/2附件保持；v0.1.5 tag、旧分支/76提交/Actions仍在，未自动历史改写/公开。最新待批准范围与备份影响见[HANDOFF](../../archive/source-relocation-cleanup-20261116/README.md)；下方旧准备条目为阶段历史。
 
 2026-10-01原仓库首次公开准备：tmp/original-public-20261001/public-source只继承已允许Source-Only r2的2431路径；9说明文档与清单增量统一三语“尚无公开安装包”/非完整Setup对应源码，功能、GPL及第三方声明保持。独立本地单根提交0c950f13仅作原仓库拟公开树，无remote；不是新建远端仓库或完整出包。远端两个分支/v0.1.5标签仍有76提交及r2未提供的品牌原件；v0.1.5非草稿/test.2草稿、70 Actions运行与0现存产物分开记。公开前旧refs/Release/Actions及服务器旧SHA需按用户确认处理、逐项回验；追加删除提交或强推均不自动保证旧历史不可访问。旧原件和8附件/Git/日志备份均私有保留，本轮无任何远端写入。范围、处置影响与证据见[完成计划](../exec-plans/completed/2026-10-01-original-repository-public-preparation.md)。
 
@@ -779,3 +1427,62 @@ r3正常Studio审计零发送失败来自验收LiveGuard重复解析已有typed 
 r4冻结正常入口两组18整窗与词库保存/启用/关闭/第二进程重开通过。正常Studio新增两次Grok4.7请求已用完：一次total_timeout，第二次v13文字复核57cue完整覆盖/0fallback，引用50原ASR证据，9cue待审、2建议拒绝、AI采纳0；0ASR/断句/联网。原全程审计因随后点击隐藏导出文件夹控件而passed=false，保留原失败；独立离线delivery117、四格式/13秒视频/保存与正文连续性已验证，不篡改云端失败记录。第三人工样本在最终r4正常Studio差异/应用/undo/redo/保存/四导出49项通过、provider0，原副本工程/词库保持；首次沙箱启动停在单实例错误对话框，正常权限新输出重验通过，失败保留。最终10个指定原文件SHA保持，BuildTruth和全树核验均在全部GUI退出后完成；完整证据与69文件初始清单位于release/evidence/r4。
 
 正常保存、词库、ASR和云端验收均写入独立tmp；既有模型环境、实际个人库/设置/登录材料只读借用逐SHA，缓存、日志、工程和截图归隔离根。真实个人词库仍revision51缺两目标映射，只有不同拼写CHICHOO；可见关联预览及确认通过正常接口保存只发生在隔离副本，不能说已修写用户个人库。每个自有GUI退出后复核原件保护，新增运行缓存与已分发原文件保持分别统计；零建议复核回执只存在dialog/审计文件，不人为注入工程元数据。
+
+
+## 2026-10-30：异常语言范围恢复日常
+
+新最终日常c91ecebf以最新235审核编辑日常固定源1e3c5f0c为基底合流，最终固定产品baa6e426/sourceSHA80264a00/1824，未以共享WIP覆盖适配器。首个沙箱漏Tcl/Tk包被守门拒绝，正常用户环境从相同固定源完整重建，362原生依赖和151标准库与前驱一致。Build Truth1809原文/1029编译/13构建项/8主题资产零差异；初轮0f冻结187项及最终原启动器98项通过，实际GUI/指纹核对。新19058文件和完整旧19100文件逐SHA守门；旧包保存在本轮release previous-daily，启动器保持，回退拒绝覆盖更晚日常。f1ae8bb2仅修订实包验收驱动（只读托管运行库与启动器等待），不冒充EXE产品提交。软件新缓存生成及并发用户资料变化与原分发文件完整性分列。[身份、工程及回退](../../releases/daily-language-recovery-20261030/README.zh-CN.md)。
+
+最终源语言重放守门：每范围requested_language优先，兼容旧任务identity/工程字段及语言别名。工程重开和缓存命中均拒用其他源语言的接受选择，失效选择归档且保留正常范围；真实工程/PCM离线en397/it0/auto0，无新增ASR/网络，相关60项通过。c91最终实包双语16项与原入口98项通过；0f的187项为初轮完整生成证据，生成/对齐/UI代码编译一致，不冒充最终重新跑全片。
+
+## 2026-11-10 联合日常固定来源与整包换入
+
+以当前日常固定源e3f14e9接入最终断句、虚拟机三项UI和当前集合避让，产品aad5bbb、2157输入，独立源码及主机codex分支保全。原生351份在COLLECT前按前驱固定，源/编译核对零错误。标准组件清单按最终载荷生成。候选与原入口各375窗口检查及40次导出通过，完整19458新文件与19503前驱受路径、活动进程、身份和全文件SHA守门。两份上游dotenv示例扫描命中保留原始结果及精确SHA复核。[使用与回退](../../releases/daily-vm-ui-joint-20261110/README.zh-CN.md)。
+
+
+## 2026-11-13 累计界面日常来源
+
+本轮使用完整前驱固定原生、标准库与Tcl/Tk，在独立不可变snapshot中沿正常spec生成生产包。受限构建漏收四个tkinter模块的候选未换入；本机正常环境重建后，3784个未改Python归档模块与前驱相同，移除0、差异0。Build Truth、完整组件与逐文件清单、同EXE及原入口检查均保留；完整Git来源与共享输入封存由当前交付的source-location.json定位。原启动器与共享索引保持，完整前驱经守卫回退。[本轮交付](../../releases/daily-vm2-cumulative-20261113/README.zh-CN.md)。
+
+
+## 2026-11-13 术语菜单与信笺日常来源
+
+本轮从时间戳本地模型完整日常接续，2274项来源固定后正常生产构建。完整直接前驱固定DLL/PYD、标准库和Tcl/Tk，Build Truth及未改编译模块另行对照；候选与原入口结果绑定同一GUI。完整来源封存在本次任务真实C盘accepted-source.git，保留共享输入快照，构建后只接纳说明文件。[本轮来源及检查](../../releases/daily-vm2-ui-polish-20261113/README.zh-CN.md)。
+
+
+## 2026-11-13 首次使用日常完整来源
+
+正常build_release/spec沿完整不可变前驱固定原生、标准库及Tcl/Tk，运行输入先形成Git提交再构建。候选和原入口以同GUI SHA完成三类验收，完整前驱及原启动器受守卫保护。accepted_source实体封存在本次项目内job目录，共享HEAD/index保持。[来源与检查](../../releases/daily-vm2-onboarding-20261113/README.zh-CN.md)。
+
+
+## 2026-11-14 历史程序包去重归档
+
+被后续日常替代的84份旧程序载荷已按内容SHA256去重压缩，原路径映射、逐内容校验与独立恢复工具保存在[本地清理归档](../../archive/storage-cleanup-20261113/README.md)。每个旧载荷原目录留下归档标记，不能当作完整可运行包；需要旧回退或历史构建pin时先恢复到新目录，再按原记录使用。源码/Git和build/source快照保持；当前dist、当前源码的predecessor、最新直接回退及正式发布附件不在退役范围。新生成r102发布来源与其根dist原生pin亦保留。
+
+本轮只改变历史存储形态，不修改打包/运行行为。完整源码与当前入口身份仍以sources/CURRENT.json及对应交付记录为准；已有源码跨盘搬移和历史Git修复未恢复执行。
+
+
+## 2026-11-14 冻结源码快照的依赖去重
+
+历史build/source中的相同wheels、工具二进制和renderer/node_modules已逐文件SHA比较、按内容去重归档；应用源码、锁文件、Git以及工具源码/配置等非目标文件保留，顶层工作仓库与当前完整来源不变。需要重建或复核旧快照时，先按[依赖恢复说明](../../archive/storage-cleanup-20261114/README.md)补齐归档文件；工具仅补缺失项，遇到不同的现有文件拒绝覆盖。可再生成NVIDIA/PyInstaller缓存、被R6接替的R1-R5中间payload与逐内容保存的依赖分别记录，不混称全部有旧二进制整包回退。
+
+
+2026-11-15补充：新的历史冻结输入依赖映射复用14日已验内容库，恢复需同时保留storage-cleanup-20261114与storage-cleanup-20261115。只删除逐文件SHA相同的旧副本，差异内容留存；当前R7、最新回退与新独立候选的完整输入另行保护。可再生成缓存及被替代的中间payload与逐字节恢复依赖分列，详见[15日恢复说明](../../archive/storage-cleanup-20261115/README.md)。
+
+
+## 2026-11-15 完成任务的源码保留口径
+
+用户明确改为完成任务只保源码后，旧任务的嵌套tmp、测试环境与生成包不再逐包保留。工作源码/Git、tracked文件、锁文件与必要源码素材仍在原路径；退役生成目录中的独有脚本/补丁/源码素材先经[源码保全包](../../archive/completed-task-source-20261115/README.md)保存并解压验SHA。当前应用和最新直接回退、真实模型/个人数据与活动任务排除。D盘r101物理目标单独统计，不把删联接算作C盘释放；硬链接测试副本的逻辑删除量亦不能当物理回收量。旧源码/测试复跑须重新建立已退役环境。
+
+
+2026-11-15第二批补充：新完成的模型、音量、事件、保存提示、后台编辑、动效、兔白代理和知识复查按同一源码保留策略退役生成目录，独有代码保全位于[第二批源码包](../../archive/completed-task-source-followup-20261115/README.md)。源码工作区与受跟踪文件保持；正常当前源码必要依赖、真实运行资料及公开正式附件排除。
+
+
+## 2026-11-16 AI失败补救日常
+
+本批从实际导出定位日常完整来源接续，并保留接收器上次教学中心来源与主机文档变化。完整前驱固定原生输入，生产Build Truth、两角色同GUI及完整守卫后发布；完整源码与共享输入封存在本批真实job路径的accepted-source.git。
+
+
+## 2026-11-21 Windows 安装路径预检
+
+构建安装器时从载荷计算最长相对路径。安装开始前检查目标目录加上该路径和临时文件余量。较长目录会在写入前得到明确提示。 [复现与隔离安装](../../releases/daily-combined-recovery-20261121/README.zh-CN.md)

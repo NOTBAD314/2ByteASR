@@ -18,10 +18,24 @@
   };
   function prepareEmphasis(root) {
     for(const node of root.querySelectorAll('[data-emphasis] > [data-caption-text]')){
-      // {{words}} has its own stable per-character topology. Do not rewrite it.
-      if(node.children.length)continue;
       const fragments=runtime.__2byteEmphasisSegments(node.textContent,node.parentElement.getAttribute('data-emphasis'));
       if(!fragments.some(f=>f.focus))continue;
+      if(node.children.length){
+        // Move the existing host characters into semantic groups. Keep their
+        // identities and text intact; motion expands from this real topology.
+        if(!Array.from(node.children).every(n=>n.matches('.wt-w')))continue;
+        const chars=Array.from(node.childNodes);let cursor=0;
+        const grouped=document.createDocumentFragment();
+        for(const part of fragments){
+          const target=part.focus?document.createElement('span'):grouped;
+          if(part.focus)target.className='wt-focus';
+          let consumed='';
+          while(cursor<chars.length&&consumed.length<part.text.length){const char=chars[cursor++];consumed+=char.textContent;target.appendChild(char);}
+          if(part.focus)grouped.appendChild(target);
+        }
+        while(cursor<chars.length)grouped.appendChild(chars[cursor++]);
+        node.replaceChildren(grouped);continue;
+      }
       const fragment=document.createDocumentFragment();
       for(const part of fragments){
         const child=part.focus?document.createElement('span'):document.createTextNode(part.text);
@@ -29,6 +43,24 @@
         fragment.appendChild(child);
       }
       node.replaceChildren(fragment);
+    }
+  }
+  function prepareCaptionPunctuation(root) {
+    // Opt in only the new host components. A closing mark stays with its
+    // preceding glyph, while both original .wt-w animation targets survive.
+    for(const node of root.querySelectorAll('.cap-type [data-caption-text], .cap-type .wt-focus, .bui-copy [data-caption-text], .bui-copy .wt-focus')){
+      for(const child of Array.from(node.children)){
+        if(!child.matches('.wt-w')||! /^[，。！？、；：,.!?;:）】》」』”’]+$/.test(child.textContent))continue;
+        const previous=child.previousSibling;
+        if(!previous||previous.nodeType!==1||!previous.matches('.wt-w,.wt-focus,.wt-punctuation'))continue;
+        let group=previous;
+        if(!previous.matches('.wt-punctuation')){
+          group=document.createElement('span');group.className='wt-punctuation';
+          group.style.display='inline-block';group.style.whiteSpace='nowrap';
+          node.insertBefore(group,previous);group.appendChild(previous);
+        }
+        group.appendChild(child);
+      }
     }
   }
   const captionReady = new WeakMap();
@@ -39,6 +71,7 @@
     if(prior&&prior.first===first)return prior.promise;
     root.style.visibility='hidden';
     prepareEmphasis(root);
+    prepareCaptionPunctuation(root);
     const promise=(async()=>{
       root.getBoundingClientRect();
       // Measure authored layout, not an arbitrary entry/exit animation frame.
@@ -171,7 +204,9 @@
         row.width=row.node.getBoundingClientRect().width;
       }
       const result={fontLoaded:loaded,lineCount:Math.max(0,...records.map(row=>row.lines)),maxWidth:available,
-        overflow:records.some(row=>row.node.scrollWidth>row.node.clientWidth+1 || row.node.offsetHeight>row.height+.5),
+        // offsetHeight is integer-rounded while the authored well is fractional.
+        // Use the same one-pixel rounding tolerance on both axes.
+        overflow:records.some(row=>row.node.scrollWidth>row.node.clientWidth+1 || row.node.offsetHeight>row.height+1),
         fitted:records.map(row=>({fontFamily:row.family,fontSize:row.size,authoredFontSize:row.authoredSize,
           height:row.node.offsetHeight,maxHeight:Number.isFinite(row.height)?row.height:null,
           width:row.width,unwrappedWidth:row.measured,lineCount:row.lines})),locked:true};

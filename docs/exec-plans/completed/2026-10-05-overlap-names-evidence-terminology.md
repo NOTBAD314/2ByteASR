@@ -39,9 +39,9 @@ Qt逐文件offscreen；GUI/GPU串行协调，正常入口用私有desktop及tmp�
 - 模型大小写key割裂；旧MOSS实际成功但无started事件，不能补造旧PID；新Popen后写真实事件。逐cue证据须按源范围投影，来源卡去重文本不去重模型，缺/局部覆盖诚实标记。
 - grouped child缓存用例在本轮与准确before源码均失败，日志baseline-grouped-cache.log，不扩修。
 - 重叠位置根因：ASS与snapshot运行期各计算避让offset，人工位置仍可能被后续重排/重复偏移；inspector位置仅写style会输给已有cue transform，批量非位置修改可压平分层位置。现在中央解析采用默认/派生样式→已存initial_layout→人工坐标，生成后运行期只消费同一锚点。临时拖动revision同时覆盖source/timeline DTO，未提交状态不写权威工程。
-- 布局七文件定向回归48项通过：persisted layout9、真实offscreen controls3、stacking11、bounds2、pixel cache6、scene10、preset font7。日志与exitcode在[layout-regressions/summary.json](../../../tmp/five-fixes-20261005/layout-regressions/summary.json)，不与broader重复运行累加。
-- 正常GUI layout-source-r3暴露真实GE共享Remotion style的当前作用域漏洞：24条S02共享`user-e48744a01f55`的Y1044一起变944，范围选择无误；旧`preserve_advanced`分支跳过scope隔离并重写共享style。已复制部分scope style/recipe、保留原project pristine基底及多cue的rich来源。真实style/recipe fixture的修前current节点1失败/另speaker节点1通过留证；最新七文件50项通过，另style-controller8通过/2准确baseline节点deselected，见[shared-scope-final/summary.json](../../../tmp/five-fixes-20261005/layout-regressions/shared-scope-final/summary.json)。旧48和最新50为重复覆盖不求和；r3仅生成夹具视频已通过，真实GE分支未通过，待root重跑。
-- 另外六个失败节点已在准确before源码/测试镜像复现：style-controller标签数/默认all作用域2项、无word证据长句分割1项、highlight高度比例1项、native fallback visibility trace1项、同basename但不同媒体的工程继承1项。baseline对应日志在同目录；只有字体资源补全为两份当前原字体，源码/测试未改，SHA/资源原因在[before-font-resources.json](../../../tmp/five-fixes-20261005/layout-regressions/before-font-resources.json)。未以推测归为既有，也未标绿。
+- 布局七文件定向回归48项通过：persisted layout9、真实offscreen controls3、stacking11、bounds2、pixel cache6、scene10、preset font7。日志与exitcode在[layout-regressions/summary.json](../../../archive/source-relocation-cleanup-20261116/README.md)，不与broader重复运行累加。
+- 正常GUI layout-source-r3暴露真实GE共享Remotion style的当前作用域漏洞：24条S02共享`user-e48744a01f55`的Y1044一起变944，范围选择无误；旧`preserve_advanced`分支跳过scope隔离并重写共享style。已复制部分scope style/recipe、保留原project pristine基底及多cue的rich来源。真实style/recipe fixture的修前current节点1失败/另speaker节点1通过留证；最新七文件50项通过，另style-controller8通过/2准确baseline节点deselected，见[shared-scope-final/summary.json](../../../archive/source-relocation-cleanup-20261116/README.md)。旧48和最新50为重复覆盖不求和；r3仅生成夹具视频已通过，真实GE分支未通过，待root重跑。
+- 另外六个失败节点已在准确before源码/测试镜像复现：style-controller标签数/默认all作用域2项、无word证据长句分割1项、highlight高度比例1项、native fallback visibility trace1项、同basename但不同媒体的工程继承1项。baseline对应日志在同目录；只有字体资源补全为两份当前原字体，源码/测试未改，SHA/资源原因在[before-font-resources.json](../../../archive/source-relocation-cleanup-20261116/README.md)。未以推测归为既有，也未标绿。
 
 ## Decisions
 共享数据结构主代理协调；各代理先报告跨模块修改，禁止重叠写同文件。新增字段沿现有扩展机制兼容，不改用户格式版本。保全已有dirty文件再修改，提交仅可精确隔离的本轮增量。

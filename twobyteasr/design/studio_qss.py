@@ -5,8 +5,8 @@ dataclass. Legacy retheme mappings never see these generated declarations.
 """
 from dataclasses import dataclass
 from .tokens import TYPE_SCALE, RADIUS_SCALE
-from ..typography import MONO_FONT_STACK, UI_FONT_STACK
-from ..ui_theme import blend_hex
+from .typography import MONO_FONT_STACK, UI_FONT_STACK
+from .ui_theme import blend_hex
 
 
 @dataclass(frozen=True)
@@ -139,6 +139,12 @@ QFrame#studioToolbar QPushButton[buttonRole="toggle"]:checked {{
 QFrame#studioToolbar QPushButton[buttonRole="secondary"]:focus, QFrame#studioToolbar QPushButton[buttonRole="ghost"]:focus,
 QFrame#studioToolbar QPushButton[buttonRole="toggle"]:focus {{ border-color: {theme.focus}; }}
 QFrame#studioToolbar QPushButton[buttonRole="primary"] {{ min-height: 32px; max-height: 32px; padding: 0 14px; font-size: {t.label_size}px; }}
+QFrame#studioToolbar QPushButton[emphasis="accent"] {{ color: {theme.accent_text}; font-weight: 600; }}
+QFrame#studioToolbar QPushButton[emphasis="accent"]:hover {{ background: {theme.accent_tint}; color: {theme.accent_text}; }}
+QFrame#studioToolbar QPushButton[hasMenu="true"] {{ padding-right: 24px; }}
+QFrame#studioToolbar QPushButton[hasMenu="true"]::menu-indicator {{
+    subcontrol-origin: padding; subcontrol-position: right center; right: 8px; width: 8px; height: 8px; }}
+QFrame#studioToolbar QToolButton[hideMenuIndicator="true"]::menu-indicator {{ image: none; width: 0; height: 0; }}
 QFrame#studioToolbar QLabel#studioFilename {{ color: {theme.text}; font-family: {UI_FONT_STACK}; font-size: 15px; font-weight: 600; }}
 QFrame#studioToolbar QLabel#studioSaveState {{ color: {theme.text_muted}; font-size: {t.caption_size}px; font-weight: 500; }}
 QWidget#studioTimelineCommandBar QPushButton#studioButton {{
@@ -169,8 +175,11 @@ QPushButton#reviewEntryButton:focus {{ border-color: {theme.focus}; }}
 QWidget#studioTimelineCommandBar QWidget[commandGroup="transport"] {{
     background: {theme.surface}; border: 1px solid {theme.border}; border-radius: 12px; }}
 QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"] {{
-    background: {theme.accent}; color: {theme.text_on_accent}; border: 0; border-radius: 17px;
-    min-width: 34px; max-width: 34px; min-height: 34px; max-height: 34px; }}
+    background: {theme.accent}; color: {theme.text_on_accent}; border: 0; border-radius: 16px; padding: 0;
+    min-width: 32px; max-width: 32px; min-height: 32px; max-height: 32px; }}
+QWidget#studioTimelineCommandBar QWidget[commandGroup="transport"] QLineEdit#timelineTimecodeInput,
+QWidget#studioTimelineCommandBar QWidget[commandGroup="transport"] QComboBox {{
+    min-height: 30px; max-height: 30px; }}
 QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"]:hover {{ background: {theme.accent_hover}; }}
 QWidget#studioTimelineCommandBar QToolButton#studioTool[transportRole="play"]:pressed {{ background: {theme.accent_pressed}; }}
 QWidget#studioTimelineCommandBar QCheckBox#timelineToggleChip, QWidget#projectRangeBar QCheckBox#timelineToggleChip {{
@@ -191,8 +200,10 @@ QWidget#studioTimelineCommandBar QToolButton#rangeAction {{ background: transpar
     border: 1px solid {theme.border}; border-radius: 8px; min-height: 34px; max-height: 34px; min-width: 34px;
     padding: 0 6px; font-size: {t.label_size}px; }}
 QWidget#studioTimelineCommandBar QToolButton#rangeAction:hover {{ background: {theme.selected}; border-color: {theme.border_strong}; color: {theme.text}; }}
-QWidget#studioTimelineCommandBar QToolButton#rangeAction::menu-button {{ border: 0; border-left: 1px solid {theme.border}; width: 16px; }}
+/* 2026-10-18 (user): no divider inside 保存当前帧; the cover button beside it has none. */
+QWidget#studioTimelineCommandBar QToolButton#rangeAction::menu-button {{ border: 0; width: 16px; }}
 QWidget#studioTimelineCommandBar QToolButton#rangeAction[menuOnly="true"] {{ padding-right: 18px; }}
+QWidget#studioTimelineCommandBar QToolButton#rangeAction[splitMenu="true"] {{ padding: 0 16px 0 0; }}
 QWidget#studioTimelineCommandBar QToolButton#rangeAction::menu-indicator {{
     subcontrol-origin: padding; subcontrol-position: right center; right: 5px; }}
 QFrame#rangeSegment {{ background: {theme.input_surface}; border: 1px solid {theme.border}; border-radius: 8px; }}
@@ -232,7 +243,9 @@ QLabel#styleFieldLabel {{ color: {theme.text_muted}; font-size: 12px; font-weigh
    captions, one-line property rows with small switches. */
 QFrame#styleScopeBar, QFrame#styleInlineSection {{ background: transparent; border: 0; }}
 QLabel#styleInlineLabel {{ color: {theme.text_muted}; font-size: 12px; font-weight: 600; background: transparent; }}
-QCheckBox#styleInlineCheck {{ color: {theme.text_secondary}; font-size: 12px; background: transparent; }}
+/* 2026-10-17: every checkbox of the style tab shares one look. */
+QCheckBox#styleInlineCheck {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 500;
+    spacing: 8px; background: transparent; }}
 QFrame#styleScopeBar QRadioButton#scopeOption {{ color: {theme.text_secondary}; background: {theme.surface};
     border: 1px solid {theme.border}; border-radius: 7px; padding: 2px 6px; min-height: 26px; spacing: 0; }}
 QFrame#styleScopeBar QRadioButton#scopeOption::indicator {{ width: 0; height: 0; margin: 0; }}
@@ -252,11 +265,16 @@ QPushButton#styleLibraryButton:hover {{ background: {theme.accent}; color: {them
 QPushButton#styleLibraryButton:focus {{ border-color: {theme.focus}; }}
 QToolButton#styleEmphasis:checked, QToolButton#styleAnchor:checked {{
     background: {theme.accent_tint}; color: {theme.accent_text}; border-color: {theme.accent_text}; }}
+/* The compact button role's side padding made B/I/U 41 px instead of the
+   31 px above, and 字号 / 字距 / B I U no longer fit one row. */
+QToolButton#styleEmphasis[controlSize="compact"], QToolButton#styleAnchor[controlSize="compact"] {{ padding: 0; }}
 QFrame#stylePropertyRow {{ background: transparent; border: 0; border-top: 1px solid {theme.hairline};
     border-left: 3px solid transparent; border-radius: 0; }}
 QFrame#stylePropertyRow:hover {{ background: {theme.surface}; }}
 QFrame#stylePropertyRow[expanded="true"] {{ background: {theme.surface}; border-left: 3px solid {theme.accent_text}; }}
-QLabel#stylePropertyRowTitle {{ font-size: 14px; font-weight: 600; }}
+/* 2026-10-17: one style for every left-column label of the style tab
+   (应用到, 预设, 字体, 字号, 填充…发光, 对齐, X, 边距). */
+QLabel#stylePropertyRowTitle {{ color: {theme.text_secondary}; font-size: 13px; font-weight: 600; }}
 QLabel#stylePropertyRowSummary {{ font-size: 12px; }}
 QFrame#resumeProjectCard {{ background: {blend_hex(theme.surface, theme.accent_text, 0.07)};
     border: 1px solid {blend_hex(theme.surface, theme.accent_text, 0.40)}; }}

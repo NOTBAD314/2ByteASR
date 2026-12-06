@@ -12,23 +12,23 @@ from PySide6.QtGui import QColor, QImage, QPixmap
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QColorDialog, QInputDialog, QLabel, QWidget
 
-from twobyteasr.advanced_preview import (
+from twobyteasr.rendering.advanced_preview import (
     AdvancedPreviewIdentity,
     AdvancedPreviewPhase,
     AdvancedPreviewStateMachine,
 )
-from twobyteasr.motion_library import MotionPreset, MotionPresetStore, SYSTEM_MOTIONS
-from twobyteasr.advanced_renderer import normalized_visual_snapshot
-from twobyteasr.studio_ai import style_recipe_for_prompt
-from twobyteasr.studio_project import (
+from twobyteasr.caption_style.motion_library import MotionPreset, MotionPresetStore, SYSTEM_MOTIONS
+from twobyteasr.rendering.advanced_renderer import normalized_visual_snapshot
+from twobyteasr.caption_design.studio_ai import style_recipe_for_prompt
+from twobyteasr.projects.studio_project import (
     StudioCue, StudioMedia, SubtitleProject, SubtitleStyle, save_project,
 )
-from twobyteasr.studio_ui import (
+from twobyteasr.studio.studio_ui import (
     AdvancedLiveCanvas, FillEditorDialog, MotionBrowserDialog, SubtitleStudioPage,
 )
-from twobyteasr.style_recipe import FillSpec, StyleRecipe, VisualStyleRecipe
-from twobyteasr.visual_design_graph import clean_subtitle_graph, style_recipe_from_graph
-from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+from twobyteasr.caption_style.style_recipe import FillSpec, StyleRecipe, VisualStyleRecipe
+from twobyteasr.caption_design.visual_design_graph import clean_subtitle_graph, style_recipe_from_graph
+from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
 
 
 def _app():
@@ -343,7 +343,7 @@ def test_gradient_stop_uses_main_color_picker():
 def test_style_color_dialog_is_themed_simple_picker(tmp_path, monkeypatch):
     _app()
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
-    from twobyteasr.color_picker import SimpleColorDialog
+    from twobyteasr.design.color_picker import SimpleColorDialog
 
     page = SubtitleStudioPage()
     page._generate_waveform = lambda *_args, **_kwargs: None
@@ -386,7 +386,7 @@ def test_motion_browser_cards_are_live(tmp_path, monkeypatch):
     app, page = _page(tmp_path, monkeypatch)
     dialog = MotionBrowserDialog(page.project.styles[-1], page)
     dialog.show(); app.processEvents()
-    cards = dialog.findChildren(__import__("twobyteasr.studio_motion_browser", fromlist=["MotionCard"]).MotionCard)
+    cards = dialog.findChildren(__import__("twobyteasr.caption_style.studio_motion_browser", fromlist=["MotionCard"]).MotionCard)
     assert len(cards) >= 12
     assert all(not card.preview._motion_timer.isActive() for card in cards)
     cards[0].start_preview()
@@ -467,11 +467,21 @@ def test_editable_font_surface_opens_picker(monkeypatch):
     calls = []
     monkeypatch.setattr(page.style_font, "showPopup", lambda: calls.append("open"))
     line_edit = page.style_font.lineEdit()
-    event = QMouseEvent(
+    press = QMouseEvent(
         QEvent.Type.MouseButtonPress, QPoint(12, 12),
         Qt.MouseButton.LeftButton, Qt.MouseButton.LeftButton,
         Qt.KeyboardModifier.NoModifier,
     )
-    assert page.style_font.eventFilter(line_edit, event)
+    release = QMouseEvent(
+        QEvent.Type.MouseButtonRelease, QPoint(12, 12),
+        Qt.MouseButton.LeftButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    line_edit.resize(200, 30)
+    # 2026-10-18: the press only focuses; the list opens on the release, so the
+    # same click cannot close it again (or pick the font under the pointer).
+    assert page.style_font.eventFilter(line_edit, press)
+    assert calls == []
+    assert page.style_font.eventFilter(line_edit, release)
     assert calls == ["open"]
     page.close_page(); page.deleteLater()

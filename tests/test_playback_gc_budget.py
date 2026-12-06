@@ -1,6 +1,6 @@
 import gc
 from PySide6.QtWidgets import QApplication
-from twobyteasr.playback_gc_budget import PlaybackGcBudget
+from twobyteasr.playback.playback_gc_budget import PlaybackGcBudget
 
 APP = QApplication.instance() or QApplication([])
 

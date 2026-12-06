@@ -9,9 +9,9 @@ from threading import Event
 import pytest
 
 from tests.test_storage_maintenance_ui import service, qapp
-from twobyteasr.storage_media_assets import save_cached_media_asset
-from twobyteasr import storage_media_preservation as proof
-from twobyteasr.studio_project import SubtitleProject, StudioMedia, save_project
+from twobyteasr.storage.storage_media_assets import save_cached_media_asset
+from twobyteasr.storage import storage_media_preservation as proof
+from twobyteasr.projects.studio_project import SubtitleProject, StudioMedia, save_project
 
 
 @pytest.fixture
@@ -36,8 +36,8 @@ def project(source, path):
 
 
 def relink_and_save(value, target, path):
-    from twobyteasr.studio_media_commands import media_graph_command
-    from twobyteasr.studio_media_pool import relink_media_asset
+    from twobyteasr.timeline.studio_media_commands import media_graph_command
+    from twobyteasr.timeline.studio_media_pool import relink_media_asset
     command = media_graph_command(value, '重新链接素材',
         lambda working: relink_media_asset(working, working.media_pool[0].asset_id, target))
     command.redo(); save_project(value, path)
@@ -48,8 +48,8 @@ def test_explicit_copy_alone_and_unsaved_relink_never_release(preserved, service
     cache, item, asset, path = preserved
     assert not proof.verified_relinked_asset(item, service.paths).verified
     value = project(item.source, path)
-    from twobyteasr.studio_media_commands import media_graph_command
-    from twobyteasr.studio_media_pool import relink_media_asset
+    from twobyteasr.timeline.studio_media_commands import media_graph_command
+    from twobyteasr.timeline.studio_media_pool import relink_media_asset
     command = media_graph_command(value, '重新链接素材',
         lambda working: relink_media_asset(working, working.media_pool[0].asset_id, asset))
     command.redo()
@@ -245,3 +245,21 @@ def test_saved_cache_junction_alias_is_unknown_even_when_lexical_path_differs(pr
     scan=proof.saved_project_references(service.paths,[str(cache)])
     assert not scan.complete and any('链接' in error for error in scan.errors)
     assert not proof.verified_relinked_asset(item,service.paths).verified
+
+
+def test_library_larger_than_the_old_total_read_cap_is_still_verified(service):
+    """2026-10-11: a real library held 383 project/autosave files (231 MB);
+    the former 64 MB total cap made every media cache unverifiable, so the
+    storage page could never clean any of them."""
+    cache=service.paths.cache_root/'proxy.mp4';cache.write_bytes(b'tiny')
+    other=service.paths.user_data_root/'other.flv'
+    for index in range(70):  # ~70 MB of saved projects without that cache
+        value=SubtitleProject(media=StudioMedia(path=str(other),duration_ms=2000,width=160,height=90))
+        value.generation_metadata['notes']='x'*(1024*1024)
+        value.validate();path=service.paths.project_root/f'p{index}'/f'p{index}.2byteproj'
+        save_project(value,path)
+    holder=service.paths.project_root/'holder'/'holder.2byteproj';holder.parent.mkdir(parents=True)
+    project(cache,holder)
+    result=proof.saved_project_references(service.paths,[str(cache)])
+    assert result.complete, result.errors[:2]
+    assert result.references[str(cache)] == (str(holder),)

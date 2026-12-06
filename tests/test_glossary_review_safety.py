@@ -7,10 +7,10 @@ from PySide6.QtGui import QUndoStack
 from PySide6.QtWidgets import QApplication, QWidget
 
 import subtitle_core as legacy
-from twobyteasr.studio_find_replace import FindReplaceDialog
-from twobyteasr.studio_glossary_service import preview_glossary_correction
-from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject
-from twobyteasr.terminology import GlossaryLibrary, GlossarySnapshot, TermEntry
+from twobyteasr.studio.studio_find_replace import FindReplaceDialog
+from twobyteasr.glossary.studio_glossary_service import preview_glossary_correction
+from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject
+from twobyteasr.glossary.terminology import GlossaryLibrary, GlossarySnapshot, TermEntry
 
 APP = QApplication.instance() or QApplication([])
 
@@ -54,10 +54,11 @@ def test_local_preview_refuses_case_updated_library(monkeypatch, tmp_path):
 
 
 def test_review_receipt_identifies_original_project_snapshot(monkeypatch):
-    import twobyteasr.asr_provider_snapshot as provider
-    import twobyteasr.polishing as polish
+    import twobyteasr.providers.asr_provider_snapshot as provider
+    import twobyteasr.subtitle_rules.polishing as polish
     monkeypatch.setattr(provider, 'resolve_provider_snapshot', lambda *_a, **_kw:
-        SimpleNamespace(public_identity=lambda: {'provider': 'test', 'model': 'test'}))
+        SimpleNamespace(public_identity=lambda: {'provider': 'test', 'model': 'test'},
+            timeout_policy=SimpleNamespace(total=120)))
     monkeypatch.setattr(polish, 'call_correction_api', lambda rows, *_a, **_kw:
         polish.PolishBatchResult({row.segment_id: row.text for row in rows}))
     original = GlossarySnapshot((GlossaryLibrary('v', '库', 'old', terms=(TermEntry('nameid'),)),))
@@ -69,11 +70,14 @@ def test_review_receipt_identifies_original_project_snapshot(monkeypatch):
     assert result.receipt['parent_snapshot_digest'] == original.digest
     assert result.receipt['snapshot_summary']['snapshot_digest'] == current.digest
     assert result.receipt['parent_snapshot_digest'] != current.digest
+    assert result.receipt['local_normalization_count'] == 1
+    assert result.receipt['local_normalizations'][0]['acoustic_verified'] is False
+    assert result.hits[0].reason == '当前词库本地确认名称规范化（未核验原音）'
 
 
 def test_cancelled_review_never_invokes_provider(monkeypatch):
-    from twobyteasr.service import CancellationToken, CancelledError
-    import twobyteasr.polishing as polish
+    from twobyteasr.recognition.service import CancellationToken, CancelledError
+    import twobyteasr.subtitle_rules.polishing as polish
     calls = []
     monkeypatch.setattr(polish, 'call_correction_api', lambda *_a, **_kw: calls.append(True))
     token = CancellationToken()

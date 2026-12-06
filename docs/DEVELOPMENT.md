@@ -1,5 +1,9 @@
 # 開發與測試：在本機跑起來、測試、打包
 
+2026-11-29。默认走源码开发、定向验证和必要的增量构建。Windows Setup、正式发行构建、改版本、换入日常 EXE／BAT、改 CURRENT、安装／升级／卸载／回退测试及 GitHub／GitCode Release 上传，均须有用户对本次操作的明确授权。已安装版本由用户决定何时更换或回退。功能与性能验收以源码运行结果为准。
+
+2026-11-29 起，依 [AGENTS.md](../AGENTS.md) 採最小充分驗證。六小時與兩小時實際耐久及等價大量重複已取消為任何交付門檻，歷史數據繼續保存。先驗明源碼、配置及依賴範圍，再重用已有證據。長工程採首、中、尾和密集段抽查。隔離安裝、換入日常及公開發布各自判斷。
+
 最後整理：2026-10-15。這份文件只放開發者需要的指令與注意事項；架構見 [架構導覽](../ARCHITECTURE.md)，找程式碼見 [程式碼地圖](CODE_MAP.md)，各種驗收的完整做法見 [檢查方法](VERIFICATION.md)。
 
 ## 必要環境
@@ -43,6 +47,8 @@ $env:2BYTEASR_USER_DATA_ROOT = "$PWD\tmp\dev-data\local"
 
 ## 測試
 
+遵守 [AGENTS.md](../AGENTS.md) 的 2026-11-29 驗證預算。優先重用同源且相關的證據，只跑本次改動涉及的最小回歸。單項最多 10 分鐘、常規單輪累計原則上最多 20 分鐘。長工程只抽測開頭、中段、尾端和密集剪點。超時要終止本次測試擁有的子程序。
+
 測試全部離線、不需要模型與 GPU。`tests/conftest.py` 會自動把使用者資料、設定、金鑰與 `grok`／`codex` 等帳號工具指到 `tmp/pytest-user-data/`，不會讀寫你真正的 `%LOCALAPPDATA%\2ByteASR`。
 
 - 跑單一測試檔（建議，離線防護最完整）：
@@ -78,7 +84,7 @@ $env:2BYTEASR_USER_DATA_ROOT = "$PWD\tmp\dev-data\local"
 .\.venv-main\Scripts\python.exe -X utf8 scripts\module_moves.py check
 ```
 
-## 打包
+## 经授权的打包与发行
 
 - **Windows 日常建置**：`scripts\build_desktop_exe.ps1 -Clean`，輸出到 `dist\2ByteASR`。驗證候選版本時請改用獨立輸出目錄（例如直接執行 PyInstaller 並指定 `--distpath`、`--workpath` 到 `build\<名稱>\`），不要覆蓋自己日常使用的 `dist\2ByteASR`。
 - **PyInstaller 設定**：`packaging/2byteasr_main.spec`。入口是 `quick_start.py`；模型 worker 會複製到安裝目錄與 `workers/`；`twobyteasr` 原始碼另外按資料夾結構完整複製一份，給外部 Python 環境 import。

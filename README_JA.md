@@ -1,103 +1,160 @@
 <div align="center">
 
-<img src="assets/2byteasr-icon-transparent.png" width="96" alt="2ByteASR logo" />
+<img src="docs/assets/readme/icon.png" width="96" alt="2ByteASR のキャラクターアイコン：うさ耳の紫髪の女の子">
 
-# 2ByteASR
+# 2ByteASR · 兔白字幕
 
-**動画をドロップするだけで字幕が完成 —— 中国語ゲーム実況向けローカル字幕パイプライン**
+### 無料の字幕ソフト。文字起こし・校正・翻訳・編集・書き出しまでこれひとつで
 
-[中文](README.md) · [English](README_EN.md) · [日本語](README_JA.md)
+Windows と Mac に対応。モデルをダウンロードすれば、ローカルでの文字起こしはオフラインで行えます。
 
-![License](https://img.shields.io/badge/license-Apache--2.0-green)
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)
-![GPU](https://img.shields.io/badge/GPU-NVIDIA%20CUDA-brightgreen)
+[ダウンロード 1.1.1](#ダウンロード) · [機能](#機能) · [よくある質問](#よくある質問) · [使い方ガイド](docs/product-guide.ja.md)
+
+[English](README_EN.md) · [中文](README.md) · **日本語** · [한국어](README_KO.md)
 
 </div>
 
-**本機の状況（2026-10-08 時点）**：字幕編集と FLV 同期の修正を日常版に反映。DiariZen と VibeVoice は削除済みです。手動確認が残り、公開インストーラーの更新を意味しません。[現在の状況（中国語）](docs/PROJECT_STATE.md) · [文書一覧](docs/README.md)。
+<img src="docs/assets/readme/workbench-ja.webp" width="100%" alt="クリーム／グリーンテーマの字幕スタジオ：左に字幕リスト、中央にアニメ映画の画面と英語・日本語の字幕、タイムラインにはキャラクターごとの字幕トラック">
 
----
+<sub>サンプル映像：[Sprite Fright](https://studio.blender.org/films/sprite-fright/) © Blender Foundation · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</sub>
 
-## ✨ 特徴
+## 機能
 
-- 🎙️ **話者分離**: 配信者を自動識別し、話者ごとの字幕トラックを出力。同時発言もそのまま保持
-- 🧬 **3 モデル相互検証**: MOSS の骨格 + FireRed の文字単位エビデンス + ローカル Qwen3-ASR による再チェック。複数モデルの仲裁で誤字を削減
-- 🔒 **プライバシー重視**: モデルはすべてローカル実行。クラウド校閲は任意でテキストのみ送信。API キーは Windows DPAPI で暗号化保存
-- 🖥️ **ワンクリック導入**: Release インストーラが環境構築とモデルダウンロードを自動化（再開可能）
-- 📄 **多彩な出力**: 剪映（CapCut）用 TXT、全体 SRT、話者別 SRT、追跡可能なタスクレポート
-- ⚡ **再開可能**: 同じメディアを再処理するとステージキャッシュにヒットし、大幅に高速化
+| 文字起こし | 校正 | 翻訳 | 編集 | 書き出し |
+| :---: | :---: | :---: | :---: | :---: |
+| ローカルでもクラウドでも | 複数モデルで照合 | 2か国語字幕 | 単語ごとに分割 | 字幕でも動画でも |
 
-## 🖼️ スクリーンショット
+<table>
+<tr>
+<td colspan="2" valign="top">
+<img src="docs/assets/readme/feature-review-ja.webp" width="100%" alt="レビューモード：同じ行で MOSS は「虚迷」、FireRed は「须弥」と書いている。FireRed を選ぶと字幕が更新される">
 
-| ワークベンチ | 処理中 | 結果 |
-| --- | --- | --- |
-| ![ワークベンチ](assets/screenshots/ui-settings.png) | ![処理中](assets/screenshots/ui-progress.png) | ![結果](assets/screenshots/ui-result.png) |
+**モデルごとに書き方が違う？正しいほうをクリック**<br>
+違う文字はハイライトされ、どのモデルの結果かも分かります。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-razor-ja.webp" width="100%" alt="レイザーが「If I have to hear」と「the Latin name」の間で止まり、字幕を2つに分ける">
 
-## 🔄 処理フロー
+**レイザーは単語の切れ目でだけ切る**<br>
+単語の途中では切れません。訳文も一緒に分かれます。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-translate-ja.webp" width="100%" alt="再生中、プレビューに英語の原文と日本語の訳文が表示される">
 
-```mermaid
-flowchart LR
-  A[動画/音声] --> B[16kHz 音声に統一]
-  B --> C[MOSS 文字起こし + 話者分離]
-  C --> D[FireRed 文字単位エビデンス]
-  C --> E[ローカル Qwen3-ASR 再チェック]
-  D --> F[モデル仲裁]
-  E --> F
-  F --> G[クラウド校閲 *]
-  G --> H[文分割 + タイムライン調整]
-  H --> I[剪映 TXT / SRT / 話者別 SRT]
-```
+**ワンクリックで2か国語字幕**<br>
+自分の文字 AI を使って翻訳。訳し漏れはダブルクリックで書き足せます。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-style-ja.webp" width="100%" alt="モーションライブラリでカードにマウスを乗せるとプレビューが流れ、適用すると字幕が単語ごとに光る">
 
-> \* クラウド校閲は初期状態で利用可能。転写テキストのみ送信され、読み取り専用プロンプトが原文保持と文分割制約を保証します。
+**数十種類の字幕アニメーション**<br>
+マウスを乗せればプレビュー、長さはドラッグで変えられます。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-link-ja.webp" width="100%" alt="リンクのダウンロード画面：動画＋字幕、動画のみ、音声のみ、字幕のみを選べる">
 
-## 🚀 クイックスタート
+**リンクを貼ってダウンロード**<br>
+YouTube やビリビリの動画を、字幕ごと取り込めます。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/workshop-ja.webp" width="100%" alt="モデルワークショップ：MOSS、FireRedASR2、Qwen3-ASR などの対応言語・精度・速度とインストールボタン">
 
-### 方法 1：インストーラ（推奨）
+**モデルワークショップ：選んでワンクリックでインストール**<br>
+対応言語・精度・速度をひと目で比べられます。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/glossary-ja.webp" width="100%" alt="用語集：ゲームごとの用語ライブラリ。キャラクターやスキルで分類されている">
 
-1. [Releases](https://github.com/NOTBAD314/2ByteASR/releases) から `2ByteASR-Setup-<バージョン>.exe` をダウンロードして実行
-2. 「環境設定とモデルダウンロード」にチェックを入れたまま、モデルダウンロード完了を待つ（既定約 7GB、任意の Qwen レビューモデル追加時は約 11.7GB、再開可能）
-3. デスクトップから 2ByteASR を起動し、動画や音声を**ウィンドウにドラッグ**して開始
+**用語集：キャラクター名を正しく**<br>
+いくつかのゲームの用語集が最初から入っていて、自分でも追加できます。
+</td>
+</tr>
+</table>
 
-### 方法 2：ソースから実行
+<img src="docs/assets/readme/mg-more-ja.webp" width="100%" alt="ほかにも：話者別トラック、ミキサー（音量をワンクリックで統一）、一括処理（終わった順に編集）、使用量の記録（API の費用をすべて記録）、15 のテーマと 11 の表示言語">
 
-```bat
-setup_environment.bat    :: Python 環境と固定版依存関係を構築
-download_models.bat      :: モデルをダウンロード（YES を入力して確認）
-install_shortcut.bat     :: デスクトップショートカットをインストール
-```
+## 字幕が正確な理由
 
-あとはメディアファイルを `2ByteASR.bat` にドラッグするだけです。
+<img src="docs/assets/readme/mg-accuracy-ja.webp" width="100%" alt="認識の流れ：用語集を先にモデルへ渡し、3つのモデルが文字起こし・一文字ずつの時間合わせ・クロスチェックを分担。モデル A が「住める」、ほかの2つが「スメール」と書けば自動で「スメール」に修正。ほかの2つの書き方が分かれたら、レビューモードであなたが選ぶ">
 
-### システム要件
+## AI がすること、しないこと
 
-- Windows 10/11 x64
-- NVIDIA GPU（8GB 以上の VRAM 推奨。**VRAM が少なくても、非力な GPU でも動作します。遅いだけです**）
-- モデルは既定で約 7GB（任意の Qwen 追加時は約 11.7GB）。インストール先ドライブに 15GB 以上の空きを推奨
+<img src="docs/assets/readme/mg-ai-ja.webp" width="100%" alt="3 つのパネルに、AI が提案した字幕の区切り位置、校正で強調された修正箇所、翻訳と兎白のスイッチと吹き出しが並ぶ">
 
-## 🗣️ ホスト声紋（任意）
+## 兎白に聞く
 
-声に名前を追従させたい場合は、各配信者の 5〜14 秒のクリアな独白 WAV を `%LOCALAPPDATA%\2ByteASR\host_voiceprints\samples\` に置き、次を実行：
+スタジオの隅にいるうさぎの兎白が、使い方の質問に答えます。「字幕を翻訳するには？」と聞けば、場所を教えてそこまで連れて行ってくれます。文字 AI をつなげば、字幕のチェック、1行の修正、全体の置き換えもできます。変更の前には必ず確認し、どの変更も元に戻せます。
 
-```bat
-.venv-main\Scripts\python.exe register_host_voiceprint.py
-```
+## こんな作業に
 
-登録しなくても話者別トラックは出力できますが、動画をまたいで `S01/S02` が同じ人に対応する保証はありません。
+| 作業 | 使い方 |
+| --- | --- |
+| ゲーム実況・配信アーカイブ | 話者ごとに1トラック、用語集でキャラクター名を管理、弾幕から見どころ探し |
+| 外国語の動画に字幕 | リンクから取り込み、文字起こし、翻訳、2か国語字幕を書き出し |
+| インタビュー・ポッドキャスト・講義 | 手元の台本にそのまま時間を合わせ、間をまとめて削除 |
+| 字幕ファイルがすでにある | SRT / ASS を読み込んで修正・翻訳・スタイル変更。モデル不要 |
 
-## ☁️ クラウドデータ
+## ダウンロード
 
-ローカルモデルはネットワークに接続しません。クラウド校閲と文分割を有効にすると、転写テキストが選択した OpenAI 互換サービス（デフォルトは Aliyun Bailian）に読み取り専用プロンプトとともに送信されます。API キーはローカルにのみ保存され（DPAPI 暗号化）、レポートやログには一切含まれません。
+現行版：**Windows・Apple Silicon Mac 1.1.2**（2026-11-18）。
 
-## 🛠️ 開発
+| 環境 | ダウンロード |
+| --- | --- |
+| Windows 10 1809以降、64bit | [2ByteASR-Setup-1.1.2.exe](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.1.2/2ByteASR-Setup-1.1.2.exe)、約1166MB |
+| Apple Silicon Mac、macOS14以降 | [2ByteASR-1.1.2-macos-arm64-Setup.dmg](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.1.2/2ByteASR-1.1.2-macos-arm64-Setup.dmg)、約592MB、**実験版**。Intel Mac非対応 |
 
-```bat
-run_tests.bat                                    :: オフライン単体テスト（GPU/ネット不要）
-python scripts\check_release_hygiene.py          :: リリース前チェック
-```
+保存して終了してから上書きインストールしてください。Windows 0.6.5以降はアプリ内更新も利用できます。MacはApplicationsのアプリを置き換えてください。[リリースノート](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.1.2) · [GitCodeミラー](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.1.2) · [導入ガイド](docs/product-guide.ja.md)。WindowsのAuthenticode署名とApple公証はありません。Source、ライセンス、コンポーネント、署名の添付は検証・ソース提供・アプリ内更新用です。
 
-詳細ドキュメント：[アーキテクチャ](ARCHITECTURE.md) · [設定](CONFIGURATION.md) · [更新](UPDATING.md) · [セキュリティ](SECURITY.md)
+Linux向け[Docker 0.8.1](https://github.com/NOTBAD314/2ByteASR/releases/tag/v0.8.1-docker.1)も利用できます。
 
-## 📄 ライセンス
+## よくある質問
 
-[Apache-2.0](LICENSE) · サードパーティ帰属は [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照
+<details>
+<summary><b>無料ですか？</b></summary>
+
+はい。有料機能も登録もありません。クラウドでの文字起こしと AI 機能だけは、ご自身のアカウントを使い、各サービスの料金がかかります。
+
+</details>
+
+<details>
+<summary><b>オンラインサービスに送られるデータは何ですか？</b></summary>
+
+ローカルでの文字起こしでは、クラウド文字起こしサービスに音声を送りません。クラウドで文字起こしする場合は、必要な音声が選択したサービスに送られます。テキスト AI が設定先のサービスに送る内容は機能や設定により異なり、翻訳用の字幕テキストや兎白へのチャットメッセージなどが含まれます。
+
+兎白の画面閲覧を許可すると、必要に応じて 2ByteASR のウィンドウをキャプチャし、画像に対応したモデルに送ることがあります。キャプチャする範囲は 2ByteASR のウィンドウ内です。チャット欄に貼り付けたりドラッグしたりした画像も、メッセージを送信するときに画像対応モデルに送れます。この操作に画面閲覧の許可は不要です。
+
+</details>
+
+<details>
+<summary><b>自分のパソコンで動きますか？</b></summary>
+
+| お使いのパソコン | おすすめ |
+| --- | --- |
+| NVIDIA GPU のある Windows | ローカル：話者を分け、3つのモデルで照合 |
+| NVIDIA GPU のない Windows | クラウド、または CPU で動く軽量ローカル |
+| Apple シリコン Mac | ローカルまたはクラウド。メモリ 16 GB 以上推奨 |
+
+モデルは最初の文字起こしのときにダウンロードします（NVIDIA 向け高品質セットで約 11 GB）。詳しくは[認識方法の選び方](docs/product-guide.ja.md#認識方法の選び方)へ。
+
+</details>
+
+<details>
+<summary><b>「不明な発行元」と表示されます</b></summary>
+
+インストーラーにコード署名がないため、警告が出ます。リリースページの SHA256SUMS でファイルを確認できます。
+
+</details>
+
+## サポートとフィードバック
+
+- 気に入ったら [愛発電（Afdian）](https://afdian.com/a/2byteasr) で作者を応援できます。
+- 問題は [Issues](https://github.com/NOTBAD314/2ByteASR/issues) へ。バージョンとスクリーンショットを添えてください。
+- 交流：[Discord](https://discord.gg/PSuTx9XfV) · QQ グループ 1124254900
+- コードは [GPL-3.0](LICENSE)。このソフトで作った字幕や動画はあなたのものです。サードパーティ製コンポーネントは[こちら](THIRD_PARTY_NOTICES.md)。
+- そのほか：[使い方ガイド](docs/product-guide.ja.md) · [API の設定](docs/api-setup/README.md) · [更新履歴](CHANGELOG.md) · [コントリビュート](CONTRIBUTING.md)

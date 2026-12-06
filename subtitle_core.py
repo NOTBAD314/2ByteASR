@@ -5,6 +5,7 @@ public API used by the launcher, tests, and pipeline while configuration remains
 one place during the incremental migration.
 """
 
+import copy
 import hashlib
 import ipaddress
 import json
@@ -30,18 +31,18 @@ from difflib import SequenceMatcher
 from statistics import median
 
 
-from twobyteasr import reporting as task_reporting
-from twobyteasr.llm_config import (
+from twobyteasr.recognition import reporting as task_reporting
+from twobyteasr.providers.llm_config import (
     endpoint_from_settings,
     read_secret_value,
     save_api_keys,
     secrets_path,
     validate_endpoint,
 )
-from twobyteasr.models import SpeechSegment, SubtitleCue, WordUnit
-from twobyteasr.processes import run_hidden_subprocess
-from twobyteasr.runtime import get_runtime_context
-from twobyteasr.settings import load_runtime_settings, save_runtime_settings
+from twobyteasr.recognition.transcript_data import SpeechSegment, SubtitleCue, WordUnit
+from twobyteasr.system.processes import run_hidden_subprocess
+from twobyteasr.recognition.run_context import get_runtime_context
+from twobyteasr.storage.settings import load_runtime_settings, save_runtime_settings
 
 
 warnings.filterwarnings(
@@ -89,9 +90,9 @@ AUDIO_SAMPLE_RATE = 16000
 SHOW_SPEAKER_LABELS_IN_SRT = RUNTIME_SETTINGS["switches"]["show_speaker_labels_in_srt"]
 
 
-SCRIPT_DIR = os.path.dirname(
-    os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__)
-)
+from twobyteasr.runtime_paths import pipeline_script_root
+
+SCRIPT_DIR = str(pipeline_script_root(__file__))
 
 
 def _load_secret_value(*names):
@@ -130,7 +131,7 @@ GLOSSARY_PATH = os.path.join(SCRIPT_DIR, "glossary.txt")
 GAME_PROFILES_PATH = os.path.join(SCRIPT_DIR, "game_profiles.json")
 
 
-from twobyteasr.term_constants import GAME_LEXICON_MAX_PROMPT_TERMS
+from twobyteasr.glossary.term_constants import GAME_LEXICON_MAX_PROMPT_TERMS
 
 
 PROFILE_HISTORY_PATH = os.path.join(
@@ -455,6 +456,7 @@ def configure_runtime_llms(
     share_key=False,
     unified_glm_processing=None,
     use_ai_grouping=None,
+    enable_ai_polish=None,
     prefer_arabic_numbers=None,
 ):
     """Apply UI-selected model settings and persist only explicitly entered keys."""
@@ -479,6 +481,11 @@ def configure_runtime_llms(
         if value:
             updated["models"][key] = value
     profiles = models.get("provider_profiles")
+    for stage in ('polish', 'group'):
+        for option in ('json_mode', 'structured_output'):
+            key = stage+'_'+option
+            if isinstance(models.get(key), bool):
+                updated['models'][key] = models[key]
     if isinstance(profiles, dict) and profiles:
         updated["models"]["provider_profiles"] = json.loads(
             json.dumps(profiles, ensure_ascii=False)
@@ -489,6 +496,8 @@ def configure_runtime_llms(
         )
     if use_ai_grouping is not None:
         updated["switches"]["use_ai_grouping"] = bool(use_ai_grouping)
+    if enable_ai_polish is not None:
+        updated["switches"]["enable_ai_polish"] = bool(enable_ai_polish)
     if prefer_arabic_numbers is not None:
         updated['switches']['prefer_arabic_numbers'] = bool(prefer_arabic_numbers)
     # 显式 project_root 只用于源码树；打包模式下让 settings 层自己解析稳定
@@ -530,6 +539,7 @@ def configure_runtime_asr(
         "qwen_asr_api_url",
         "firered_asr_backend",
         "api_transcribe_style",
+        "speaker_source",
     ):
         value = str(models.get(key, "") or "").strip()
         if value:
@@ -575,7 +585,7 @@ def configure_runtime_asr(
 
 
 
-from twobyteasr.llm_adapter import (
+from twobyteasr.providers.llm_adapter import (
     LLMRequestError,
     classify_structured_output_failure,
     extract_chat_message_text,
@@ -610,9 +620,10 @@ def validate_grouping_boundaries_with_llm(
     firered_tokens=(),
     provider_snapshot=None,
     batch_diagnostics=None,
+    retry_budget=None,
 ):
     """第二轮云端校验：只允许移动竖线，禁止增删改任何原字。"""
-    source_text = "".join(clean_subtitle_text(segment.text) for segment in segment_batch)
+    source_text = "".join(segment.text for segment in segment_batch)
     total_length = display_length(source_text)
     if total_length <= 1 or len(boundary_offsets) <= 1:
         return list(boundary_offsets)
@@ -622,8 +633,12 @@ def validate_grouping_boundaries_with_llm(
     except Exception:
         return list(boundary_offsets)
 
-    from twobyteasr.asr_provider_snapshot import task_provider_snapshot, request_record, classify_request_error
+    from twobyteasr.providers.asr_provider_snapshot import task_provider_snapshot, request_record, classify_request_error
     snapshot = provider_snapshot or task_provider_snapshot("group")
+    if retry_budget is not None and not retry_budget.take():
+        record_run_event("grouping_validate_skip", error="shared_retry_budget_exhausted",
+                         provider_snapshot_fingerprint=snapshot.fingerprint)
+        return list(boundary_offsets)
     settings = snapshot.endpoint()
     diag = request_record(snapshot, stage="grouped_validate",
         batch_id=(batch_diagnostics or {}).get("batch_id"), speaker=segment_batch[0].speaker,
@@ -652,7 +667,7 @@ def validate_grouping_boundaries_with_llm(
         {"role": "user", "content": json.dumps(request_body, ensure_ascii=False)},
     ]
     try:
-        from twobyteasr.ai_providers import provider_for_stage
+        from twobyteasr.providers.ai_providers import provider_for_stage
         content = provider_for_stage(snapshot.execution_settings(), "group", sender=post_chat_completion).complete(
             messages, stage="grouped_validate", operation_kind='group', max_tokens=min(4096, max(512, total_length * 2)),
             temperature=0.0, timeout=snapshot.timeout_policy.total, _timeout_policy=snapshot.timeout_policy,
@@ -660,46 +675,17 @@ def validate_grouping_boundaries_with_llm(
             cancel_check=lambda: bool(getattr(get_runtime_context().cancellation_token, "is_cancelled", False)),
         )
         diag["raw_response_length"] = len(content)
-        returned = parse_qwen_object(content)
-        new_segmented = returned.get("segmented_text")
-        if isinstance(new_segmented, str) and new_segmented.strip():
-            parts = [clean_subtitle_text(part) for part in new_segmented.split("|")]
-            if (
-                parts
-                and all(parts)
-                and content_exact("".join(parts)) == content_exact(source_text)
-            ):
-                rebuilt = []
-                running = 0
-                for part in parts:
-                    running += display_length(part)
-                    rebuilt.append(running)
-                if rebuilt and rebuilt[-1] == total_length:
-                    if rebuilt != list(boundary_offsets):
-                        print(
-                            f"   [断句校验/{settings['model']}] 仅移动竖线，"
-                            f"边界 {len(boundary_offsets)} -> {len(rebuilt)}。"
-                        )
-                    return rebuilt
-        new_boundaries = returned.get("boundaries")
-        if isinstance(new_boundaries, list) and new_boundaries:
-            normalized = [int(value) for value in new_boundaries]
-            if normalized[-1] == total_length:
-                # verify via local slice conservation
-                try:
-                    texts_from_boundary_offsets(
-                        segment_batch, normalized, firered_tokens
-                    )
-                    return normalized
-                except Exception:
-                    pass
+        from twobyteasr.subtitle_rules.grouping_contract import parse_grouping_response
+        new_boundaries, _returned = parse_grouping_response(content, source_text)
+        texts_from_boundary_offsets(segment_batch, new_boundaries, firered_tokens)
+        return new_boundaries
     except Exception as exc:
         print(f"   [警告] 断句校验未采纳，沿用首轮边界：{exc}")
         diag["fallback_reason"] = classify_request_error(exc)
         record_run_event("grouping_validate_skip", error=classify_request_error(exc),
                          provider_snapshot_fingerprint=snapshot.fingerprint)
         if classify_request_error(exc) == "cancelled":
-            from twobyteasr.service import CancelledError
+            from twobyteasr.recognition.service import CancelledError
             raise CancelledError("断句任务已取消。") from exc
     finally:
         diag["total_duration_ms"] = round((time.perf_counter()-started)*1000, 3)
@@ -750,6 +736,14 @@ def load_game_profiles():
 
 
 def active_game_profile():
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if snapshot is not None:
+        # Runtime reads pinned profile data, even after a page renames/edits it.
+        identity = runtime_game_identity(get_runtime_context().game_name)
+        for library in snapshot.libraries:
+            if runtime_game_identity(library.name) == identity and library.profile_json:
+                return json.loads(library.profile_json)
+        return {}
     identity = runtime_game_identity(RUNTIME_GAME_NAME)
     for name, profile in load_game_profiles().items():
         if runtime_game_identity(profile.get("identity", name)) == identity:
@@ -836,6 +830,13 @@ def active_profile_lexicon_paths():
 
 def _iter_enabled_profiles():
     """按本批启用词库顺序产出 (profile) ；找不到匹配的 id 跳过。"""
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if snapshot is not None:
+        for library in snapshot.libraries:
+            profile = json.loads(library.profile_json) if library.profile_json else {}
+            if profile:
+                yield profile
+        return
     profiles = load_game_profiles()
     for identity in runtime_enabled_glossary_ids():
         for name, profile in profiles.items():
@@ -854,6 +855,11 @@ def enabled_profile_lexicon_paths():
 
 def load_enabled_game_lexicon_names():
     """读取本批启用词库的全部本地图鉴（弱候选，不直接触发替换）。"""
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if snapshot is not None:
+        return list(dict.fromkeys(x for library in snapshot.libraries for x in library.reference_terms)), [
+            (library.name, len(library.reference_terms), len(library.reference_terms))
+            for library in snapshot.libraries if library.reference_terms]
     names = []
     loaded = []
     for path in enabled_profile_lexicon_paths():
@@ -944,6 +950,181 @@ def load_learned_term_payload(*, strict=False):
         return {"schema": 1, "games": {}}
 
 
+_LEARNED_PAYLOAD_VIEW = {"key": None, "payload": None}
+_FILE_PAYLOAD_LOADER = load_learned_term_payload
+
+
+def _learned_term_payload_view():
+    """Parsed learned-term file for read-only callers; never mutate the result.
+
+    The file is ~0.5 MB and the home page alone asked for it ~70 times at
+    startup. Writers keep using ``load_learned_term_payload`` (a fresh copy);
+    any write replaces the file, which changes the (mtime, size) key.
+    """
+    loader = load_learned_term_payload
+    if loader is not _FILE_PAYLOAD_LOADER:  # a replaced loader is not keyed by the file
+        return loader()
+    path = LEARNED_TERMS_PATH
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return {"schema": 1, "games": {}}
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    cached = _LEARNED_PAYLOAD_VIEW
+    if cached["key"] != key:
+        payload = load_learned_term_payload()
+        cached["payload"], cached["key"] = payload, key
+        return payload
+    return cached["payload"]
+
+
+def _glossary_entry_key(value, games):
+    """Resolve immutable storage IDs first; ambiguous display names are unsafe."""
+    value = str(value or "").strip()
+    if value in games:
+        return value
+    matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
+               and str(entry.get("library_id", key)) == value]
+    if len(matches) == 1:
+        return matches[0]
+    display_matches = [str(key) for key, entry in games.items() if isinstance(entry, dict)
+                       and runtime_game_identity(entry.get("game", "")) == runtime_game_identity(value)]
+    return display_matches[0] if len(display_matches) == 1 else ""
+
+
+def _glossary_write_key(value, games):
+    key = _glossary_entry_key(value, games)
+    if key:
+        return key
+    matches = [entry for entry in games.values() if isinstance(entry, dict)
+               and runtime_game_identity(entry.get('game', '')) == runtime_game_identity(value)]
+    if len(matches) > 1:
+        raise ValueError('同名词库存在多个稳定 ID，请明确选择目标词库后再保存。')
+    return runtime_game_identity(value)
+
+
+def glossary_catalog():
+    """Small metadata catalog, shared by Home, the library page and tasks.
+
+    Legacy dict keys are retained as stable IDs. Reading never migrates or guesses
+    historical spellings. Renaming changes only the display name.
+    """
+    games = _learned_term_payload_view().get("games", {})
+    games = games if isinstance(games, dict) else {}
+    result = {}
+    hidden = hidden_runtime_game_profile_ids()
+    for name, profile in load_game_profiles().items():
+        identity = runtime_game_identity(profile.get("identity", name))
+        if identity and identity not in hidden:
+            result[identity] = {"id": identity, "name": str(name), "content_type": "game", "revision": "builtin"}
+    for key, entry in games.items():
+        if not isinstance(entry, dict):
+            continue
+        identity = str(entry.get("library_id", key))
+        result[identity] = {"id": identity, "name": str(entry.get("game", key)),
+                            "content_type": str(entry.get("content_type", "game")),
+                            "revision": str(entry.get("revision", 0))}
+    return list(result.values())
+
+
+def resolve_glossary_identity(value):
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    catalog = glossary_catalog()
+    exact = [row["id"] for row in catalog if row["id"] == value]
+    if exact:
+        return exact[0]
+    matching = [row["id"] for row in catalog
+                if runtime_game_identity(row["name"]) == runtime_game_identity(value)]
+    return matching[0] if len(matching) == 1 else ""
+
+
+def glossary_display_name(value):
+    identity = resolve_glossary_identity(value)
+    return next((row["name"] for row in glossary_catalog() if row["id"] == identity), str(value or ""))
+
+
+def _touch_glossary_entry(entry, key):
+    entry["library_id"] = str(entry.get("library_id", key))
+    entry["revision"] = int(entry.get("revision", 0) or 0) + 1
+
+
+def create_learned_content(game_name, content_type="game", *, create_new=False):
+    name = canonicalize_runtime_game_name(game_name)
+    if not name:
+        return ""
+    payload = load_learned_term_payload(strict=True)
+    games = payload.setdefault("games", {})
+    identity = _glossary_entry_key(game_name, games)
+    if not identity and not create_new:
+        identity = _glossary_write_key(game_name, games)
+        if identity not in games:
+            identity = ''
+    if not identity or create_new:
+        identity = ("library:" + uuid.uuid4().hex) if create_new else runtime_game_identity(name)
+        if identity in games:
+            identity = "library:" + uuid.uuid4().hex
+        games[identity] = {"game": name, "mappings": []}
+    entry = games[identity]
+    entry["content_type"] = str(content_type) if content_type in {"game", "event", "series", "creator", "other"} else "other"
+    _touch_glossary_entry(entry, identity)
+    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
+    payload["hidden_profile_ids"] = [key for key in payload.get("hidden_profile_ids", []) if key != identity]
+    os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
+    atomic_write_json(LEARNED_TERMS_PATH, payload)
+    return entry["library_id"]
+
+
+def rename_learned_content(library_id, new_name):
+    name = canonicalize_runtime_game_name(new_name)
+    payload = load_learned_term_payload(strict=True)
+    games = payload.get("games", {})
+    identity = _glossary_entry_key(library_id, games)
+    if not identity or not name:
+        return False
+    games[identity]["game"] = name
+    _touch_glossary_entry(games[identity], identity)
+    atomic_write_json(LEARNED_TERMS_PATH, payload)
+    return True
+
+
+def learned_content_note(library_id):
+    """The user's note to AI for one library ('' when none). 2026-10-16, ADR 0124."""
+    games = load_learned_term_payload().get("games", {})
+    identity = _glossary_entry_key(library_id, games)
+    return str((games.get(identity) or {}).get("ai_note") or "") if identity else ""
+
+
+def set_learned_content_note(game_name, library_id, note):
+    """Save (or clear) the note sent to AI with this library; a built-in library
+    without a personal entry gets one holding only its name and the note."""
+    from twobyteasr.glossary.terminology import AI_NOTE_LIMIT
+    note = str(note or "").replace("\r\n", "\n").strip()[:AI_NOTE_LIMIT]
+    payload = load_learned_term_payload(strict=True)
+    games = payload.setdefault("games", {})
+    identity = _glossary_entry_key(library_id, games) or _glossary_entry_key(game_name, games)
+    if not identity:
+        if not note:
+            return True
+        identity = _glossary_write_key(library_id or game_name, games)
+        if not identity:
+            return False
+        payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
+        games[identity] = {"game": canonicalize_runtime_game_name(game_name) or identity,
+                           "library_id": str(library_id or identity), "mappings": []}
+    entry = games[identity]
+    if note == str(entry.get("ai_note") or ""):
+        return True
+    if note:
+        entry["ai_note"] = note
+    else:
+        entry.pop("ai_note", None)
+    _touch_glossary_entry(entry, identity)
+    atomic_write_json(LEARNED_TERMS_PATH, payload)
+    return True
+
+
 TERM_PROVENANCE_BUILTIN = "builtin"
 TERM_PROVENANCE_OFFICIAL = "official"
 TERM_PROVENANCE_USER_CONFIRMED = "user_confirmed"
@@ -1021,7 +1202,7 @@ def hidden_reference_terms_for_game(game_name):
     identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
     if not identity:
         return set()
-    entry = load_learned_term_payload().get("games", {}).get(identity, {})
+    entry = _learned_term_payload_view().get("games", {}).get(identity, {})
     if not isinstance(entry, dict):
         return set()
     return {
@@ -1060,7 +1241,7 @@ def set_reference_terms_hidden(game_name, names, hidden: bool) -> int:
 
 
 def hidden_runtime_game_profile_ids():
-    payload = load_learned_term_payload()
+    payload = _learned_term_payload_view()
     return {
         str(item)
         for item in payload.get("hidden_profile_ids", [])
@@ -1157,7 +1338,7 @@ def runtime_enabled_glossary_ids():
     空时回退到当前内容（旧单库行为）。从 active RuntimeContext 读取，
     不在 stage 模块（polishing 等）里直接写 RUNTIME_GAME_NAME。
     """
-    from twobyteasr.runtime import get_runtime_context
+    from twobyteasr.recognition.run_context import get_runtime_context
 
     context = get_runtime_context()
     if not bool(getattr(context, "enable_domain_terms", False)):
@@ -1177,16 +1358,21 @@ def runtime_enabled_glossary_ids():
 def learned_mappings_for_game(game_name=None):
     """已确认/学习映射。game_name 显式传参时只看该库（浏览语义）；
     不传时按本批启用的词库集合合并（pipeline 语义）。"""
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if not game_name and snapshot is not None:
+        return [{"from": alias, "to": term.canonical, "confirmed": term.confirmed,
+            "provenance": term.provenance, "origin": term.origin, "category": term.category}
+            for library in snapshot.libraries for term in library.terms
+            if term.provenance != "builtin" for alias in (term.aliases or (term.canonical,))]
     if game_name:
-        game_name = canonicalize_runtime_game_name(game_name)
-        ids = [runtime_game_identity(game_name)]
+        ids = [str(game_name)]
     else:
         ids = runtime_enabled_glossary_ids()
-    payload = load_learned_term_payload().get("games", {})
+    payload = _learned_term_payload_view().get("games", {})
     merged = []
     seen = set()
     for identity in ids:
-        entry = payload.get(identity, {})
+        entry = payload.get(_glossary_entry_key(identity, payload), {})
         mappings = entry.get("mappings", []) if isinstance(entry, dict) else []
         for item in mappings:
             if not (isinstance(item, dict) and item.get("from") and item.get("to")):
@@ -1195,56 +1381,38 @@ def learned_mappings_for_game(game_name=None):
             if key in seen:
                 continue
             seen.add(key)
-            merged.append(_normalized_learned_mapping(item))
+            merged.append(_normalized_learned_mapping(copy.deepcopy(item)))
     return merged
 
 
 def user_confirmed_mappings_for_game(game_name=None):
+    from twobyteasr.glossary.terminology import mapping_is_confirmed
     return [
         item for item in learned_mappings_for_game(game_name)
         if learned_mapping_provenance(item) == TERM_PROVENANCE_USER_CONFIRMED
-        and bool(item.get("confirmed", True))
+        and mapping_is_confirmed(item, inferred_manual=True)
     ]
 
 
 def learned_content_type(game_name=None):
-    game_name = canonicalize_runtime_game_name(game_name or RUNTIME_GAME_NAME)
-    entry = load_learned_term_payload().get("games", {}).get(
-        runtime_game_identity(game_name), {}
-    )
+    games = _learned_term_payload_view().get("games", {})
+    entry = games.get(_glossary_entry_key(game_name or RUNTIME_GAME_NAME, games), {})
     return str(entry.get("content_type", "game")) if isinstance(entry, dict) else "game"
 
 
 def ensure_learned_content(game_name, content_type="game"):
     """Create/update a content entry even before it has any learned mappings."""
-    game_name = canonicalize_runtime_game_name(game_name)
-    identity = runtime_game_identity(game_name)
-    if not game_name or not identity:
-        return False
-    allowed = {"game", "event", "series", "creator", "other"}
-    content_type = str(content_type) if str(content_type) in allowed else "other"
-    payload = load_learned_term_payload()
-    payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
-    payload["hidden_profile_ids"] = [
-        str(item)
-        for item in payload.get("hidden_profile_ids", [])
-        if str(item).strip() and str(item) != identity
-    ]
-    entry = payload.setdefault("games", {}).setdefault(
-        identity, {"game": game_name, "mappings": []}
-    )
-    entry["game"] = game_name
-    entry["content_type"] = content_type
     try:
-        os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
-        atomic_write_json(LEARNED_TERMS_PATH, payload)
+        return bool(create_learned_content(game_name, content_type))
     except OSError:
         return False
-    return True
 
 
 def learned_canonical_terms(game_name=None):
     """Return saved canonical spellings as safe, evidence-gated glossary hints."""
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if not game_name and snapshot is not None:
+        return list(snapshot.canonical_terms)
     result = []
     seen = set()
     for item in learned_mappings_for_game(game_name):
@@ -1257,6 +1425,9 @@ def learned_canonical_terms(game_name=None):
 
 def enabled_glossary_adjudication_evidence():
     """Structured, read-only evidence for cloud disagreement adjudication."""
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if snapshot is not None:
+        return snapshot.evidence()
     enabled_ids = runtime_enabled_glossary_ids()
     enabled_set = set(enabled_ids)
     games = []
@@ -1279,7 +1450,7 @@ def enabled_glossary_adjudication_evidence():
                 alias = clean_subtitle_text(alias)
                 if alias and alias != canonical:
                     aliases.append({"alias": alias, "canonical": canonical})
-    payload_games = load_learned_term_payload().get("games", {})
+    payload_games = _learned_term_payload_view().get("games", {})
     for identity in enabled_ids:
         entry = payload_games.get(identity, {}) if isinstance(payload_games, dict) else {}
         if not isinstance(entry, dict):
@@ -1313,30 +1484,78 @@ def enabled_glossary_adjudication_evidence():
     }
 
 
-def add_learned_mapping(game_name, source, target, *, category="其他", origin="手动"):
-    """手动新增一条已学习映射；from==to 表示确认专名正确写法。返回是否新增。"""
-    game_name = canonicalize_runtime_game_name(game_name)
-    identity = runtime_game_identity(game_name)
-    source = content_only(source)
-    target = content_only(target)
+def add_learned_mapping(game_name, source, target, *, category="其他", origin="手动", evidence_metadata=None):
+    """Add a confirmed mapping; manual canonical reentry may revise its case.
+
+    Return whether storage changed. Imports and accepted AI evidence preserve an
+    existing user spelling; direct manual canonical input is explicit intent.
+    """
+    from twobyteasr.glossary.terminology import mapping_is_confirmed
+    def confirmed(item):
+        return mapping_is_confirmed(item,
+            inferred_manual=learned_mapping_provenance(item) == TERM_PROVENANCE_USER_CONFIRMED)
+    source = clean_subtitle_text(source)
+    target = clean_subtitle_text(target)
     if not source or not target:
         return False
     payload = load_learned_term_payload(strict=True)
+    games = payload.setdefault("games", {})
+    identity = _glossary_write_key(game_name, games)
+    name = canonicalize_runtime_game_name(game_name)
     payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     payload["hidden_profile_ids"] = [
         str(item)
         for item in payload.get("hidden_profile_ids", [])
         if str(item).strip() and str(item) != identity
     ]
-    entry = payload.setdefault("games", {}).setdefault(
-        identity, {"game": game_name, "mappings": []}
+    entry = games.setdefault(
+        identity, {"game": name, "mappings": []}
     )
     mappings = entry.setdefault("mappings", [])
+    manual_canonical = (source.casefold() == target.casefold()
+                        and clean_subtitle_text(origin) == "手动"
+                        and evidence_metadata is None)
+    if manual_canonical:
+        # Check alias ownership before revising the display spelling. A name
+        # already mapped to a different canonical must remain an explicit conflict.
+        for item in mappings:
+            if (confirmed(item)
+                    and str(item.get("from", "")).casefold() == source.casefold()
+                    and str(item.get("to", "")).casefold() != target.casefold()):
+                raise ValueError(f"别名冲突：{source} 已指向 {item.get('to')}，不能同时指向 {target}。请先编辑原映射。")
+        canonical_row = next((item for item in mappings
+                              if str(item.get("from", "")).casefold() == source.casefold()
+                              and str(item.get("to", "")).casefold() == target.casefold()), None)
+        if canonical_row is not None:
+            related = [item for item in mappings
+                       if str(item.get("to", "")).casefold() == target.casefold()]
+            if (canonical_row.get("from") != source
+                    or any(item.get("to") != target for item in related)
+                    or not confirmed(canonical_row)):
+                return edit_learned_mapping(game_name,
+                    (canonical_row.get("from"), canonical_row.get("to")), source, target,
+                    category=category, origin=origin)
+        else:
+            # Only aliases may exist in older libraries. Confirming the canonical
+            # itself also revises their targets in the same atomic write below.
+            for item in mappings:
+                if str(item.get("to", "")).casefold() == target.casefold():
+                    item["to"] = target
+    spellings = {str(item.get("to", "")) for item in mappings
+                 if confirmed(item) and str(item.get("to", "")).casefold() == target.casefold()}
+    if not manual_canonical and len(spellings) == 1:
+        target = next(iter(spellings))
     for item in mappings:
         if item.get("from") == source and item.get("to") == target:
             return False
-    mappings.append(
-        {
+        if (str(item.get("from", "")).casefold() == source.casefold()
+                and confirmed(item)):
+            if str(item.get("to", "")).casefold() == target.casefold():
+                # A case variant import does not silently override an established
+                # spelling. Explicit edits use edit_learned_mapping instead.
+                return False
+            raise ValueError(f"别名冲突：{source} 已指向 {item.get('to')}，不能同时指向 {target}。请先编辑原映射。")
+    record = {
             "from": source,
             "to": target,
             "reason": "手动添加",
@@ -1348,22 +1567,61 @@ def add_learned_mapping(game_name, source, target, *, category="其他", origin=
             "origin": clean_subtitle_text(origin) or "手动",
             "updated": time.strftime("%Y-%m-%d"),
         }
-    )
+    if evidence_metadata is not None:
+        # Batch acceptance confirms use, not independent manual verification.
+        for key in ('reason','sources','verification','category_key','task_id','priority','frequency_note'):
+            if key in evidence_metadata:
+                record[key]=copy.deepcopy(evidence_metadata[key])
+    mappings.append(record)
+    _touch_glossary_entry(entry, identity)
     os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
     atomic_write_json(LEARNED_TERMS_PATH, payload)
     return True
 
 
+def edit_learned_mapping(game_name, old_key, source, target, *, category="其他", origin=None):
+    """One atomic edit, including case-only edits and existing aliases."""
+    source, target = clean_subtitle_text(source), clean_subtitle_text(target)
+    if not source or not target:
+        return False
+    payload = load_learned_term_payload(strict=True)
+    games = payload.get("games", {})
+    identity = _glossary_entry_key(game_name, games)
+    entry = games.get(identity, {})
+    records = entry.get("mappings", [])
+    old = next((row for row in records if (row.get("from"), row.get("to")) == tuple(old_key)), None)
+    if old is None:
+        return False
+    for row in records:
+        if row is not old and str(row.get("from", "")).casefold() == source.casefold() and str(row.get("to", "")).casefold() != target.casefold():
+            raise ValueError(f"别名冲突：{source} 已指向 {row.get('to')}。")
+    previous_target = str(old.get("to", ""))
+    old.update({"from": source, "to": target, "category": clean_subtitle_text(category) or "其他",
+                "confirmed": True, "provenance": TERM_PROVENANCE_USER_CONFIRMED,
+                "updated": time.strftime("%Y-%m-%d")})
+    if origin is not None:
+        old["origin"] = clean_subtitle_text(origin)
+    if previous_target.casefold() == target.casefold():
+        for row in records:
+            if str(row.get("to", "")).casefold() == previous_target.casefold():
+                row["to"] = target
+    entry["mappings"] = list({(row.get("from"), row.get("to")): row for row in records}.values())
+    _touch_glossary_entry(entry, identity)
+    atomic_write_json(LEARNED_TERMS_PATH, payload)
+    return True
+
+
 def persist_learned_mappings(game_name, mappings):
+    from twobyteasr.glossary.terminology import mapping_is_confirmed
     if not game_name or not mappings:
         return
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     payload["schema"] = max(2, int(payload.get("schema", 1) or 1))
     games = payload.setdefault("games", {})
-    identity = runtime_game_identity(game_name)
+    identity = _glossary_write_key(game_name, games)
     entry = games.setdefault(identity, {"game": game_name, "mappings": []})
     existing = {
-        (content_only(item.get("from", "")), content_only(item.get("to", ""))): item
+        (str(item.get("from", "")).casefold(), str(item.get("to", "")).casefold()): item
         for item in entry.get("mappings", [])
         if isinstance(item, dict)
     }
@@ -1372,13 +1630,31 @@ def persist_learned_mappings(game_name, mappings):
         if runtime_game_identity(game_name) == runtime_game_identity(RUNTIME_GAME_NAME)
         else set()
     )
+    report = {"added": 0, "protected": 0, "conflicts": []}
     for mapping in mappings:
-        key = (content_only(mapping.get("from", "")), content_only(mapping.get("to", "")))
-        if not all(key) or key in blocked:
+        key = (str(mapping.get("from", "")).casefold(), str(mapping.get("to", "")).casefold())
+        if not all(key) or (content_only(key[0]), content_only(key[1])) in blocked:
             continue
+        protected = [row for row in existing.values()
+                     if learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED
+                     and mapping_is_confirmed(row, inferred_manual=True)
+                     and str(row.get("from", "")).casefold() == key[0]]
+        if protected:
+            report['protected'] += 1
+            targets = list(dict.fromkeys(str(row.get('to', '')) for row in protected))
+            if any(target.casefold() != key[1] for target in targets):
+                report['conflicts'].append({'alias': str(mapping.get('from', '')),
+                                           'existing': targets, 'incoming': str(mapping.get('to', ''))})
+            continue
+        canonical_spellings = {str(row.get('to', '')) for row in existing.values()
+                               if learned_mapping_provenance(row) == TERM_PROVENANCE_USER_CONFIRMED
+                               and mapping_is_confirmed(row, inferred_manual=True)
+                               and str(row.get('to', '')).casefold() == key[1]}
+        canonical_target = next(iter(canonical_spellings)) if len(canonical_spellings) == 1 else clean_subtitle_text(mapping['to'])
+        report['added'] += key not in existing
         existing[key] = {
             "from": clean_subtitle_text(mapping["from"]),
-            "to": clean_subtitle_text(mapping["to"]),
+            "to": canonical_target,
             "reason": clean_subtitle_text(mapping.get("reason", "联网术语核验"))[:160],
             "sources": list(mapping.get("sources", ()))[:5],
             "verification": mapping.get("verification", "web_source"),
@@ -1404,24 +1680,29 @@ def persist_learned_mappings(game_name, mappings):
             "updated": time.strftime("%Y-%m-%d"),
         }
     entry["mappings"] = sorted(existing.values(), key=lambda item: (item["to"], item["from"]))
+    _touch_glossary_entry(entry, identity)
     try:
         os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
         atomic_write_json(LEARNED_TERMS_PATH, payload)
     except OSError as exc:
         # 本批已核验映射仍可使用；只是不带到下一批，不能因此重跑联网 API。
         print(f"   [警告] 已学习术语未能持久保存：{exc}")
+        report['save_error'] = str(exc)
+    if report['conflicts']:
+        print(f"   [术语冲突] {len(report['conflicts'])} 个别名指向不同规范词；已保留用户确认写法。")
+    return report
 
 
 def delete_learned_mappings(game_name, mapping_keys):
     """删除用户在管理窗口中明确选中的学习映射。"""
-    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
-    payload = load_learned_term_payload()
+    payload = load_learned_term_payload(strict=True)
     games = payload.get("games", {})
+    identity = _glossary_entry_key(game_name, games)
     entry = games.get(identity)
     if not isinstance(entry, dict):
         return 0
     keys = {
-        (content_only(source), content_only(target))
+        (str(source), str(target))
         for source, target in mapping_keys
     }
     before = list(entry.get("mappings", []))
@@ -1429,13 +1710,14 @@ def delete_learned_mappings(game_name, mapping_keys):
         item
         for item in before
         if (
-            content_only(item.get("from", "")),
-            content_only(item.get("to", "")),
+            str(item.get("from", "")),
+            str(item.get("to", "")),
         )
         not in keys
     ]
     removed = len(before) - len(entry["mappings"])
     if removed:
+        _touch_glossary_entry(entry, identity)
         os.makedirs(os.path.dirname(LEARNED_TERMS_PATH), exist_ok=True)
         atomic_write_json(LEARNED_TERMS_PATH, payload)
     return removed
@@ -1443,11 +1725,11 @@ def delete_learned_mappings(game_name, mapping_keys):
 
 def delete_learned_game(game_name):
     """Remove one user-created content entry and all of its learned mappings."""
-    identity = runtime_game_identity(canonicalize_runtime_game_name(game_name))
+    payload = load_learned_term_payload(strict=True)
+    games = payload.get("games", {})
+    identity = _glossary_entry_key(game_name, games)
     if not identity:
         return False
-    payload = load_learned_term_payload()
-    games = payload.get("games", {})
     if not isinstance(games, dict) or identity not in games:
         return False
     del games[identity]
@@ -1461,6 +1743,10 @@ def delete_learned_game(game_name):
 
 def prepared_learned_mappings(segments, game_name=None):
     """把已核验学习词转换成本次稿件可安全应用的映射。"""
+    if not game_name and getattr(get_runtime_context(), "glossary_snapshot", None) is not None:
+        # Confirmed mappings execute through the literal shared resolver;
+        # unconfirmed suggestions must not enter the old substring loop.
+        return []
     result = []
     blocked = active_blocked_mapping_pairs()
     for item in learned_mappings_for_game(game_name):
@@ -1494,6 +1780,10 @@ def prepared_learned_mappings(segments, game_name=None):
 
 
 def active_canonical_replacements():
+    if getattr(get_runtime_context(), "glossary_snapshot", None) is not None:
+        # Segment normalization owns aligned replacement. Running a second
+        # substring implementation here would reintroduce chains/conflicts.
+        return ()
     if not RUNTIME_ENABLE_DOMAIN_TERMS:
         return ()
     pairs = [
@@ -1526,22 +1816,37 @@ def apply_active_canonical_replacements(text):
 
 
 def runtime_content_profile_signature():
-    return {
+    from twobyteasr.subtitle_rules.number_fidelity import RULE_VERSION, preference
+    signature = {
         "game": clean_subtitle_text(RUNTIME_GAME_NAME),
         "domain_terms": bool(RUNTIME_ENABLE_DOMAIN_TERMS),
         "enabled_glossary_ids": sorted(runtime_enabled_glossary_ids()),
         "expected_speakers": int(RUNTIME_EXPECTED_SPEAKERS),
         "dialogue_coverage_mode": str(RUNTIME_DIALOGUE_COVERAGE_MODE),
+        "numeric_policy": {"version": RULE_VERSION, "enabled": preference()},
     }
+    snapshot = getattr(get_runtime_context(), "glossary_snapshot", None)
+    if snapshot is not None:
+        signature["terminology_snapshot"] = snapshot.summary()
+    from twobyteasr.recognition.content_scene import runtime_content_scene
+    signature["resolved_context"] = runtime_content_scene().to_dict()
+    return signature
 
 
 def runtime_settings_snapshot():
     """Non-secret effective settings, suitable for a per-media task report."""
-    polish_settings = polish_llm_settings()
-    group_settings = group_llm_settings()
+    from twobyteasr.recognition.text_ai_plan import text_ai_plan
+    context = get_runtime_context()
+    plan = text_ai_plan(context.asr_settings_snapshot or RUNTIME_SETTINGS, purpose=context.recognition_purpose)
+    disabled = dict(provider="disabled", model="", base_url="")
+    polish_settings = polish_llm_settings() if plan.polish else disabled
+    group_settings = group_llm_settings() if plan.group else disabled
     return {
         "config_file": RUNTIME_SETTINGS_PATH,
         "config_warnings": list(RUNTIME_SETTINGS_WARNINGS),
+        "subtitle_language": {"requested_language": context.requested_language,
+                              "subtitle_output": context.subtitle_output,
+                              "translation_target": context.translation_script},
         "models": {
             "primary_asr_backend": PRIMARY_ASR_BACKEND,
             "qwen_asr_backend": QWEN_ASR_BACKEND,
@@ -1563,9 +1868,11 @@ def runtime_settings_snapshot():
             "group_base_url": group_settings["base_url"],
         },
         "switches": {
+            "enable_ai_polish": plan.polish,
             "enable_qwen_asr_reference": bool(USE_QWEN_ASR_REFERENCE),
             "enable_firered_boundary_refinement": bool(USE_FIRERED_BOUNDARY_REFINEMENT),
-            "use_ai_grouping": bool(RUNTIME_SETTINGS["switches"].get("use_ai_grouping", True)),
+            # The task plan, not the global switch: a step without a key runs locally (2026-10-15).
+            "use_ai_grouping": plan.group,
             "unified_glm_processing": bool(
                 RUNTIME_SETTINGS["switches"].get("unified_glm_processing", True)
             ),
@@ -1581,7 +1888,8 @@ def runtime_settings_snapshot():
             "parallel_cloud_batches": bool(PARALLEL_CLOUD_BATCHES),
             "cloud_batch_workers": int(CLOUD_BATCH_WORKERS),
             "parallel_cpu_vad": bool(PARALLEL_CPU_VAD),
-            "moss_parallel_workers": int(MOSS_PARALLEL_WORKERS),
+            "moss_parallel_workers": 1,
+            "moss_inference_mode": "full_context",
             "moss_parallel_min_vram_gb": float(MOSS_PARALLEL_MIN_VRAM_GB),
             "qwen_asr_batch_size": int(QWEN_ASR_BATCH_SIZE),
             "parallel_gpu_asr": bool(PARALLEL_GPU_ASR),
@@ -1741,6 +2049,7 @@ CACHE_STAGE_VERSIONS = {
     "firered": 6,
     "polished": 28,
     "grouped": 55,
+    "grouped_local": 1,
     "moss": 6,
     "firered_vad": 1,
     "lightweight_vad": 1,
@@ -2041,7 +2350,7 @@ def deserialize_cues(items):
     ]
 
 
-from twobyteasr.cache import *  # noqa: F401,F403
+from twobyteasr.recognition.cache import *  # noqa: F401,F403
 
 def pause_exit(code=0):
     raise SystemExit(code)
@@ -2274,8 +2583,8 @@ def check_runtime():
 
 # 兼容门面：subtitle_core 与 twobyteasr 互为循环导入，本处导入必须位于配置区之后，
 # 请勿上移或把函数定义插到这些 import 语句中间。
-from twobyteasr.text_rules import *  # noqa: F401,F403
-from twobyteasr.asr import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.text_rules import *  # noqa: F401,F403
+from twobyteasr.recognition.asr import *  # noqa: F401,F403
 
 
 def best_alternate_window(primary, raw_alternate):
@@ -2350,25 +2659,10 @@ def load_glossary():
 
 
 def load_content_context(media_title=""):
-    """按本次弹窗选择生成背景；不再要求剪辑者逐期修改文本文件。"""
-    if not RUNTIME_GAME_NAME:
-        context = (
-            "普通中文直播、对话或游戏视频。不要沿用任何旧游戏的角色、技能或机制词；"
-            "只根据本期声音证据校对普通同音字，无法确认时保留 MOSS 主稿。"
-            f"素材标题：{media_title}。"
-        )
-    elif RUNTIME_ENABLE_DOMAIN_TERMS:
-        context = (
-            f"当前素材与《{RUNTIME_GAME_NAME}》有关。可联网核对该游戏的官方角色、生物、"
-            "技能、机制、队伍和战斗术语；只在读音、上下文和多处证据共同支持时修正，"
-            f"无法确认时保留 MOSS 主稿。素材标题：{media_title}。"
-        )
-    else:
-        context = (
-            f"当前素材与《{RUNTIME_GAME_NAME}》有关，但游戏名只作为弱背景；"
-            "本次未启用联网术语增强，不要主动套用角色、技能或机制词，"
-            f"无法确认时保留 MOSS 主稿。素材标题：{media_title}。"
-        )
+    """One task-owned, locally resolved scene; no implicit web permission."""
+    from twobyteasr.recognition.content_scene import runtime_content_scene
+    scene = runtime_content_scene()
+    context = f"{scene.summary()}; 素材标题：{media_title}。已确认且语境适用的别名按词库规范名称；其他纠错需输入证据，未知或混合领域不擅自选游戏。"
     print(f"   [项目背景] {context}")
     return context
 
@@ -2491,6 +2785,15 @@ def repair_with_verified_game_terms(segments, verified_terms):
             if best is None:
                 break
             _, similarity, _, _, start, source, target, basis = best
+            if getattr(get_runtime_context(), "glossary_snapshot", None) is not None:
+                # A fuzzy dictionary hit is a review candidate, including when
+                # another model supports it. Only explicit confirmed mappings
+                # and case variants execute in the shared local resolver.
+                add_review_item(segment.start, "术语候选", f"{source} → {target}；{basis}，需确认纠错映射",
+                    segment.text, priority=1, severity="review")
+                record_run_event("terminology_fuzzy_candidate", segment_id=segment.segment_id,
+                    source=source, target=target, basis=basis, similarity=round(similarity, 4), applied=False)
+                break
             before = segment.text
             # segment.text 已被 normalize 成紧凑正文，content_only 的位置在这里一致。
             segment.text = clean_subtitle_text(
@@ -2509,16 +2812,16 @@ def repair_with_verified_game_terms(segments, verified_terms):
 
 
 # 兼容门面：同上，保持在配置区之后导入，请勿上移或改顺序。
-from twobyteasr.correction import *  # noqa: F401,F403
-from twobyteasr.segmentation import *  # noqa: F401,F403
-from twobyteasr.timing import *  # noqa: F401,F403
-from twobyteasr.output import *  # noqa: F401,F403
-from twobyteasr.speakers import (
+from twobyteasr.subtitle_rules.correction import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.segmentation import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.timing import *  # noqa: F401,F403
+from twobyteasr.subtitle_rules.output import *  # noqa: F401,F403
+from twobyteasr.recognition.speakers import (
     host_voiceprint_status_summary,
     load_host_voiceprint_registry,
 )
 
 def run_startup_self_test():
     """Run the startup guards against this facade's current settings/state."""
-    from twobyteasr.startup_selftest import run_startup_self_test as run_checks
+    from twobyteasr.recognition.startup_selftest import run_startup_self_test as run_checks
     return run_checks(sys.modules[__name__])

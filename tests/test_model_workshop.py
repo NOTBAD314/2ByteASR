@@ -7,7 +7,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QLabel, QMessageBox, QPushButton
 
-from twobyteasr.model_workshop import (
+from twobyteasr.local_models.model_workshop import (
     MODELS,
     ModelDownloadDialog,
     ModelWorkshopPage,
@@ -15,7 +15,7 @@ from twobyteasr.model_workshop import (
     installed_model_keys,
 )
 from PySide6.QtCore import QProcess, QSize
-from twobyteasr.ui import FramelessPopupCombo, populate_available_asr_choices
+from twobyteasr.app.ui import FramelessPopupCombo, populate_available_asr_choices
 
 
 ROOT = Path(__file__).parents[1]
@@ -30,6 +30,19 @@ def isolated_model_registry(tmp_path, monkeypatch):
     reset_runtime_paths()
     yield
     reset_runtime_paths()
+
+
+@pytest.mark.parametrize('saved_model',['','microsoft/mai-transcribe-2'])
+def test_mai_pending_mapping_never_claims_ready_from_a_preserved_key(monkeypatch,saved_model):
+    from twobyteasr.local_models.model_workshop import _metric_evidence
+    monkeypatch.setattr('twobyteasr.providers.llm_config.read_asr_api_key',lambda *a:('preserved-key','test'))
+    app=QApplication.instance() or QApplication([])
+    page=ModelWorkshopPage(ROOT,{'models':{'qwen_asr_api_provider':'openrouter_word',
+                                        'qwen_asr_api_model':saved_model,'primary_asr_backend':'api'}})
+    model=page._cards['mai_latest'].model
+    assert page._model_state(model)=='configure'
+    assert not _metric_evidence(model,'accuracy',api_model=saved_model)['available']
+    page.deleteLater();app.processEvents()
 
 
 def test_installed_model_keys_requires_every_locked_file(tmp_path):
@@ -51,7 +64,7 @@ def test_installed_model_keys_requires_every_locked_file(tmp_path):
 
 def test_workshop_filters_roles_and_emits_real_backend_changes(monkeypatch):
     from types import SimpleNamespace
-    monkeypatch.setattr('twobyteasr.environment.fast_preflight',lambda role:SimpleNamespace(ok=True))
+    monkeypatch.setattr('twobyteasr.system.environment.fast_preflight',lambda role:SimpleNamespace(ok=True))
     app = QApplication.instance() or QApplication([])
     settings = {
         "models": {
@@ -95,8 +108,8 @@ def test_workshop_filters_roles_and_emits_real_backend_changes(monkeypatch):
 
 def test_workshop_exposes_api_presets_and_downloadable_adapter_candidates(monkeypatch):
     app = QApplication.instance() or QApplication([])
-    monkeypatch.setattr("twobyteasr.model_workshop.resolve_api_key", lambda _stage: ("", "missing"))
-    monkeypatch.setattr("twobyteasr.model_workshop.installed_model_keys", lambda _root: set())
+    monkeypatch.setattr("twobyteasr.local_models.model_workshop.resolve_api_key", lambda _stage: ("", "missing"))
+    monkeypatch.setattr("twobyteasr.local_models.model_workshop.installed_model_keys", lambda _root: set())
     page = ModelWorkshopPage(ROOT, {"models": {"qwen_asr_backend": "off"}})
     requested = []
     page.api_preset_requested.connect(requested.append)
@@ -105,11 +118,24 @@ def test_workshop_exposes_api_presets_and_downloadable_adapter_candidates(monkey
 
     assert requested == ["groq"]
     assert {model.key for model in MODELS if model.api_preset} >= {
-        "qwen_api",
+        "qwen31_filetrans",
         "groq_api",
         "openai_api",
         "custom_asr_api",
     }
+    # The current long-file provider intentionally replaced the retired card.
+    # Keep protocol/model/roles and real configuration-signal checks explicit.
+    from twobyteasr.app.ui import ASR_API_PRESETS
+    assert 'qwen_api' not in page._cards
+    qwen = page._cards['qwen31_filetrans'].model
+    assert qwen.api_preset == 'qwen31_filetrans'
+    assert qwen.asr_capabilities == ('ASR_TEXT', 'TIMESTAMP', 'DIARIZATION')
+    assert dict(qwen.adapter_bindings) == {'primary': 'api', 'review': 'api'}
+    assert ASR_API_PRESETS[qwen.api_preset]['protocol'] == 'dashscope_filetrans'
+    assert page._api_model_for(qwen) == 'qwen-audio-3.1-asr-flash-filetrans'
+    page._perform_action('qwen31_filetrans', role='review')
+    assert requested == ['groq', 'qwen31_filetrans']
+    assert page.api_target_role == 'review'
     sensevoice = page._cards["sensevoice"].model
     assert page._model_state(sensevoice) == "missing"
     assert page._action_text(sensevoice, "missing") == ("下载", True)
@@ -267,7 +293,7 @@ def test_download_result_sound_plays_once_for_final_outcome(monkeypatch):
     app = QApplication.instance() or QApplication([])
     model = next(model for model in MODELS if model.key == "sensevoice")
     sounds = []
-    monkeypatch.setattr("twobyteasr.model_workshop._play_download_result_sound", sounds.append)
+    monkeypatch.setattr("twobyteasr.local_models.model_workshop._play_download_result_sound", sounds.append)
 
     dialog = ModelDownloadDialog(ROOT, model)
     dialog._finished_v2(0, None)
@@ -394,6 +420,21 @@ def test_structured_failure_handles_empty_detail_and_preserves_raw_log():
     assert '依赖安装失败' in message and 'uv failed' in message
     assert 'raw detail' not in message
     assert 'raw detail' in dialog.log.toPlainText()
+    dialog.deleteLater()
+    app.processEvents()
+
+
+def test_runtime_download_failure_names_the_stage_and_what_to_try():
+    app = QApplication.instance() or QApplication([])
+    model = next(model for model in MODELS if model.key == 'moss')
+    dialog = ModelDownloadDialog(ROOT, model)
+    failure = '[2BYTEASR_INSTALL_ERROR] {"phase":"tools_preparing","category":"runtime_network","message":"uv 下载失败"}'
+    dialog.log.setPlainText(failure)
+    message = dialog._actionable_failure_message(1)
+    assert '运行环境准备阶段' in message and '尚未请求权重源' not in message
+    assert 'TUN' in message and 'HTTPS_PROXY' in message
+    dialog.log.setPlainText('error: No solution found when resolving dependencies\n'+failure)
+    assert '依赖版本冲突' in dialog._actionable_failure_message(1)
     dialog.deleteLater()
     app.processEvents()
 

@@ -1,11 +1,12 @@
-"""Build the two shipped editable PSD examples from an authorized local frame."""
+"""Build editable PSD examples from a locally supplied authorized image."""
 import argparse,json,os,sys,uuid
 from pathlib import Path
 
 
 def main():
     root=Path(__file__).resolve().parents[1]
-    parser=argparse.ArgumentParser();parser.add_argument('--source-cover',type=Path,required=True)
+    parser=argparse.ArgumentParser();inputs=parser.add_mutually_exclusive_group(required=True)
+    inputs.add_argument('--source-cover',type=Path);inputs.add_argument('--source-image',type=Path)
     args=parser.parse_args();sys.path.insert(0,str(root))
     os.environ.setdefault('TWOBYTEASR_TEST_ROOT',str(root/'tmp/cover-photopea/create-examples'))
     os.environ.setdefault('QT_QPA_PLATFORM','offscreen')
@@ -13,14 +14,17 @@ def main():
     from PySide6.QtWidgets import QApplication
     from PySide6.QtGui import QFontDatabase
     from PySide6.QtCore import Qt
-    from twobyteasr.cover_document import CoverDocument
-    from twobyteasr.cover_samples import sample_documents,demo_character
-    from twobyteasr.cover_psd import save_psd
-    from twobyteasr.cover_render import CoverRenderer,export_image
+    from twobyteasr.cover.cover_document import CoverDocument
+    from twobyteasr.cover.cover_samples import sample_documents,demo_character
+    from twobyteasr.cover.cover_psd import save_psd
+    from twobyteasr.cover.cover_render import CoverRenderer,export_image
     app=QApplication([])
     for font in (root/'assets/fonts').glob('*.otf'):QFontDatabase.addApplicationFont(str(font))
-    source=CoverDocument.load(args.source_cover)
-    frame=source.assets[source.layer(source.background_id).asset]
+    if args.source_image:
+        frame=args.source_image.read_bytes()
+    else:
+        source=CoverDocument.load(args.source_cover)
+        frame=source.assets[source.layer(source.background_id).asset]
     out=root/'assets/cover-templates';out.mkdir(parents=True,exist_ok=True)
     preview=root/'tmp/cover-photopea/examples';preview.mkdir(parents=True,exist_ok=True)
     index=[]
@@ -36,7 +40,8 @@ def main():
         print(name,(out/(filename+'.psd')).stat().st_size,flush=True)
     (out/'index.json').write_text(json.dumps(index,ensure_ascii=False,indent=2),encoding='utf8')
     (preview/'示例角色.png').write_bytes(demo_character())
-    (out/'README.md').write_text('两份本地可编辑 PSD 示例；截图来自本轮授权的蓝色星原录播冻结帧。人物为程序绘制的示例主持人，非游戏角色/主播肖像。\n用户可替换截图、人物与标题。无识别、模型生成或素材上传。字体：随包 Source Han Sans SC。\n',encoding='utf8')
+    # Provenance is reviewed separately; this generator cannot grant rights to
+    # an arbitrary input or overwrite the shipped material's rights record.
 
 
 if __name__=='__main__':main()

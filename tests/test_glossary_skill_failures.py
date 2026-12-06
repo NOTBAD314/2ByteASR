@@ -11,10 +11,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from twobyteasr import ai_providers as _ai_providers
-from twobyteasr import glossary_skill as gs
-from twobyteasr.ai_providers import AIProviderError
-from twobyteasr.glossary_skill import (
+from twobyteasr.providers import ai_providers as _ai_providers
+from twobyteasr.glossary import glossary_skill as gs
+from twobyteasr.providers.ai_providers import AIProviderError
+from twobyteasr.glossary.glossary_skill import (
     GlossarySearchError,
     SearchedTerm,
     apply_term_updates,
@@ -60,7 +60,7 @@ class _FakeLegacy:
     def learned_content_type(self, game=None):
         return "game"
 
-    def add_learned_mapping(self, game, source, target, *, category="其他", origin="手动"):
+    def add_learned_mapping(self, game, source, target, *, category="其他", origin="手动", evidence_metadata=None):
         if source in self.fail_on:
             raise OSError("disk locked (injected)")
         key = (game, source, target)
@@ -100,6 +100,9 @@ def _grok_settings():
 
 
 def _diff(term, **kw):
+    if kw.get('sources'):
+        kw.setdefault('verification','page_verified')
+        kw.setdefault('category_key','character' if kw.get('category')=='角色' else 'skill')
     return diff_term_updates(
         [SearchedTerm(term=term, **kw)],
         existing_terms=[], confirmed_pairs=[], excluded_terms=[],
@@ -120,7 +123,7 @@ def test_rate_limit_and_auth_categories_are_not_retried_blindly(monkeypatch):
     monkeypatch.setattr(_ai_providers, "provider_for_stage", lambda *_a, **_k: fake)
     with pytest.raises(GlossarySearchError) as exc:
         run_term_search(_FakeLegacy(), "测试游戏", _grok_settings())
-    assert exc.value.code == "unavailable"
+    assert exc.value.code == "rate_limited"
     assert "429" in exc.value.detail
 
 
@@ -164,8 +167,8 @@ def test_partial_sources_split_new_and_unverifiable():
 
 def test_worker_cancel_stops_and_reports_cancelled(qtbot_none=None):
     from PySide6.QtWidgets import QApplication
-    from twobyteasr import glossary_skill_ui as gsui
-    from twobyteasr.glossary_skill_ui import GlossaryUpdateWorker
+    from twobyteasr.glossary import glossary_skill_ui as gsui
+    from twobyteasr.glossary.glossary_skill_ui import GlossaryUpdateWorker
 
     app = QApplication.instance() or QApplication([])
     legacy = _FakeLegacy()
@@ -208,8 +211,8 @@ def _t2_wait(app, ms):
 
 def test_batch_queue_isolates_failures_and_cancel_stops_scheduling():
     from PySide6.QtWidgets import QApplication
-    from twobyteasr import glossary_skill_ui as gsui
-    from twobyteasr.glossary_skill_ui import BatchGlossaryUpdateWorker
+    from twobyteasr.glossary import glossary_skill_ui as gsui
+    from twobyteasr.glossary.glossary_skill_ui import BatchGlossaryUpdateWorker
 
     app = QApplication.instance() or QApplication([])
     legacy = _FakeLegacy()

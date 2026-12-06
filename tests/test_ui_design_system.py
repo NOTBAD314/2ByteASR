@@ -9,13 +9,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QScrollArea, QWidget  # noqa: E402
 
-from twobyteasr import ui_theme  # noqa: E402
-from twobyteasr.model_workshop import (  # noqa: E402
+from twobyteasr.design import ui_theme  # noqa: E402
+from twobyteasr.local_models.model_workshop import (  # noqa: E402
     ModelPickerPanel,
     ModelWorkshopPage,
     WORKSHOP_TOKENS,
 )
-from twobyteasr.ui import APP_QSS, MainWindow  # noqa: E402
+from twobyteasr.app.ui import APP_QSS, MainWindow  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,9 +42,9 @@ def test_main_shell_fits_compact_desktop_density():
     win.show()
     QApplication.processEvents()
     assert win.settings_surface.height() >= win.settings_surface.minimumHeight()
-    assert all(card.minimumHeight() == 228 for card in win.recognition_plan.cards.values())
-    assert all(card.height() >= 228 for card in win.recognition_plan.cards.values())
-    assert all(tile.minimumHeight() == 88 for tile in win.setting_tiles.values())
+    # Home C′ (2026-10-17): compact model cards and a one-line AI row.
+    assert all(card.height() >= card.minimumHeight() >= 130 for card in win.recognition_plan.cards.values())
+    assert all(tile.minimumHeight() == 60 for tile in win.setting_tiles.values())
     assert win.bottom_bar.isVisible()
     win.close()
 
@@ -57,7 +57,11 @@ def test_workshop_wide_density_uses_reference_proportions():
     page.apply_density(True);_app().processEvents()
     assert (page.sidebar.width(),page.detail.width()) == widths
     assert all(card.minimumHeight() == 176 for card in page._cards.values())
-    assert page.sidebar.minimumWidth() < page.sidebar.maximumWidth()
+    # 2026-10-12: the sidebar is the column shared with Recognition History and
+    # Term Library (one fixed width, zoom-scaled); the list and detail flex.
+    from twobyteasr.design.ui_navigation import SIDEBAR_WIDTH
+    from twobyteasr.app.ui_zoom import px
+    assert page.sidebar.minimumWidth() == page.sidebar.maximumWidth() == px(SIDEBAR_WIDTH)
     assert page.detail.minimumWidth() < page.detail.maximumWidth()
     page.deleteLater()
 

@@ -4,8 +4,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 from PySide6.QtWidgets import QApplication, QWidget
 import subtitle_core as legacy
-from twobyteasr import glossary_skill as gs
-from twobyteasr import glossary_skill_ui as ui
+from twobyteasr.glossary import glossary_skill as gs
+from twobyteasr.glossary import glossary_skill_ui as ui
 
 APP = QApplication.instance() or QApplication([])
 
@@ -43,7 +43,7 @@ def test_alias_failure_preserves_success_and_retries_only_missing(monkeypatch):
     assert legacy.add_learned_mapping("测试", "别称", "好词") is False
 
 def test_history_failure_preserves_old_bytes_and_reports_separately(tmp_path, monkeypatch):
-    import twobyteasr.cache as cache
+    import twobyteasr.recognition.cache as cache
     path = tmp_path / "history.json"
     path.write_text('{"sessions": []}', encoding="utf8")
     before = path.read_bytes()
@@ -103,7 +103,8 @@ def test_failed_retry_preserves_explicit_selection(monkeypatch):
     excluded = diff("排除")
     selected = diff("选择"); selected.checked_by_default = False
     dialog = ui.GlossaryUpdateReviewDialog(owner, "测试", {"diffs": [excluded, selected]})
-    dialog.model._checked = {i for i, d in enumerate(dialog.model._diffs) if d.term.term == "选择"}
+    dialog.model.check_none()
+    dialog.model.check_rows([row for row in range(dialog.model.rowCount()) if dialog.model.row_diff(row).term.term == '选择'], True)
     monkeypatch.setattr(legacy, "atomic_write_json", lambda *a: (_ for _ in ()).throw(PermissionError("locked")))
     dialog._apply()
     assert [d.term.term for d in dialog.model.checked_diffs()] == ["选择"]

@@ -1,6 +1,9 @@
 # -*- coding: utf-8 -*-
 """Headed verification: razor drag preview, merge drag, and edit latency.
 
+SUPERSEDED 2026-10-10: the preview cards this script probes were removed
+(ADR 0101). Use scripts/verify_razor_split_headed.py instead.
+
 Checks (2026-09-03 razor/merge responsiveness round):
   1. Razor press-and-slide paints a full-height accent cut line and a large
      two-sentence preview card (pixel-probed, screenshot saved for review).
@@ -23,14 +26,14 @@ from PySide6.QtCore import QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication
 
-from twobyteasr.studio_project import (
+from twobyteasr.projects.studio_project import (
     StudioCue,
     StudioMedia,
     StudioSpeaker,
     SubtitleProject,
     save_project,
 )
-from twobyteasr.studio_ui import SubtitleStudioPage
+from twobyteasr.studio.studio_ui import SubtitleStudioPage
 
 OUT = ROOT / "tmp" / "verify-razor-merge"
 OUT.mkdir(parents=True, exist_ok=True)
@@ -293,7 +296,7 @@ def main() -> int:
     check("ripple selection lands on merged cue", page.selected_cue_id == "a")
 
     # ---- shortcut settings dialog opens and merge tool is B ------------------
-    from twobyteasr.studio_shortcuts import ShortcutSettingsDialog
+    from twobyteasr.studio.studio_shortcuts import ShortcutSettingsDialog
 
     dialog = ShortcutSettingsDialog(page._shortcut_values, page)
     check("shortcut dialog constructs", dialog.table.rowCount() > 0)

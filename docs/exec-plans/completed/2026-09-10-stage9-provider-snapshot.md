@@ -77,7 +77,7 @@ endpoint_from_settings对非统一group可读flat配置，因此快照解析必�
 | 用户数据 | 用户应用settings与polished前后字节一致；旧grouped/partial和既有dist-prev备份保留 |
 | Build dirty | true，仅因接手时已有未跟踪dist-prev备份；构建前tracked diff为0，所有生产修改已提交 |
 
-证据统一在 `tmp/stage9-provider-snapshot/`：[交付JSON](../../../tmp/stage9-provider-snapshot/delivery.json)、[真实7批逐attempt](../../../tmp/stage9-provider-snapshot/live-installed/all-result.json)、[零请求缓存复跑](../../../tmp/stage9-provider-snapshot/live-installed/cache-only-result.json)、[包内自检](../../../tmp/stage9-provider-snapshot/frozen-selftest/result.json)、[Build Truth](../../../tmp/stage9-provider-snapshot/build-truth.json)。99测试与旧失败原日志均保留。路径链接在移动到completed后仍相对于同一层级。
+证据统一在 `tmp/stage9-provider-snapshot/`：[交付JSON](../../../archive/source-relocation-cleanup-20261116/README.md)、[真实7批逐attempt](../../../archive/source-relocation-cleanup-20261116/README.md)、[零请求缓存复跑](../../../archive/source-relocation-cleanup-20261116/README.md)、[包内自检](../../../archive/source-relocation-cleanup-20261116/README.md)、[Build Truth](../../../archive/source-relocation-cleanup-20261116/README.md)。99测试与旧失败原日志均保留。路径链接在移动到completed后仍相对于同一层级。
 
 ### 修改文件
 

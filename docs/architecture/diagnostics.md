@@ -1,4 +1,47 @@
+<!-- daily-vm2-performance-20261119:start -->
+2026-11-19。「回報問題」先讀顯示範圍，較早事件在背景準備，產生診斷包時重用已讀會話。 [實測、完整來源與回退](../../releases/daily-vm2-performance-20261119/README.zh-CN.md)。
+<!-- daily-vm2-performance-20261119:end -->
+
+<!-- daily-vm2-polish-20261118:start -->
+2026-11-19。問題回報採用共用圓角視窗，首次開啟顯示詳細記錄。初始篩選隨事件資料選擇，操作後保留使用者所選篩選。 [實測、完整來源與回退](../../releases/daily-vm2-polish-20261118/README.zh-CN.md)。
+<!-- daily-vm2-polish-20261118:end -->
+
+<!-- model-loading-daily-20261115:start -->
+2026-11-15。上一异常会话尾部独立预留预算，原生栈不再仅靠当前会话筛选；旧进程退出码与dump不可取得时明确未知。工程操作ID和带phase_name的阶段区间与累计时间分列。原事故仍在active计划，不把修订风险路径视作唯一根因证明。[本轮实测与回退](../../releases/daily-model-loading-project-stability-20261115/README.zh-CN.md)。
+<!-- model-loading-daily-20261115:end -->
+
+<!-- stability-performance-20261109:start -->
+## 2026-11-09 独立持续回放与证据保留
+
+候选的stability-performance验收场景由真实Qt定时事件写心跳，独立驱动进程使用QPC计时观察UI和完成量。父进程采样进程树CPU/RSS/私有提交/线程/句柄/I/O，另采整卡GPU指标。发生3秒心跳失联时先取自有进程minidump；静默与进度期限分别检查，失败返回非零。4秒冻结恢复和20秒冻结取证后强制结束已有实际回执。
+
+应用既有脱敏事件、保存timeline、版本与资源诊断继续沿反馈系统保存。外部capture_stalls按session/sequence去重，在应用日志轮转前保留慢事件与持久化timeline。最终保留800条gui.stall及393条持久化事件。每个场景保存配置、种子、素材指纹、原始JSON/CSV与stderr。驱动received_at属于注入调用边界；Qt Paint、mpv帧元数据、实际截图和物理扫描口径分别说明。[专项证据与限制](../reports/archive/2026-11-09-stability-performance.md)。
+<!-- stability-performance-20261109:end -->
+
 # 從工作台操作追到診斷回報
+
+2026-11-05：0.9.4导出日志增加低频阶段计时与路线原因，请求/实际编码器分开记录。bitrate优先真实独立流元数据，缺失或full时合并packet扫描；重叠流水线不伪拆阶段。检查日志标识quick/full，窗口完成前低于100%，计时包含按钮之后的工程快照。新stills脚本纳入构建来源指纹。硬件/磁盘累计数不作为单任务精确资源归属。[计划](../exec-plans/completed/2026-11-05-release-094.md)。
+
+<!-- studio-reliability-20261101:start -->
+## 2026-11-01：编辑会话、实际时间范围与可部分导出
+
+编辑事件以edit_session_id串接打开、提交校验、内存结果与持久化结果；目标、锁定来源、相关代次及文本长度/摘要均有界，异常仅留类型与帧链。确认空闲、真实并发文本、实体重构、换工程及轨道锁定分别有原因码。导出后台以作业task_id记录实际执行及结果，诊断包只附引用作业的白名单技术清单，不附渲染属性全文、字幕或任意进程输出。
+
+recent使用同一个当前UTC上下界，隐藏日期控件只影响range；比较/排序按解析后的时间，不按ISO字符串字典序。范围外工程背景放context_events，不扩大界面时间轴；ZIP中标context_only且计数单列。输出预算按序列化后的实际大小约束，关键失败/编辑关联优先，重复可读日志和可选附件可降级；坏清单逐项记缺失。带回报标记的无有效行情况仍能生成最小部分包。临时ZIP检查通过后才原子替换目标，失败阶段与可复制详情保留旧文件。
+<!-- studio-reliability-20261101:end -->
+
+<!-- macos-compatibility-20261023:start -->
+## 2026-10-24：Mac 相容診斷與隔離 worker
+
+獨立 Mac 相容候選會在 Qt 之前記錄完整 OS、硬體／程序架構、Rosetta、來源與套件／工具版本；更早的 native 啟動錯誤可由 DMG 診斷 command 收集。新版來源另將建置套件清單與 GUI metadata 分開，模型裝置只採實際 worker 回報。隔離初始化保持資料／快取路徑與下載守門，QSettings 在真正使用 Qt 時才接管，避免 MLX 下載 worker 意外匯入打包 App 的部分 PySide6 namespace。新候選 0ba0b48d 已取得同包 14.8.9／15.7.9 的基本與 MLX 回執，15.7.9 的 MPS 全流程也通過；14 的 MPS 記憶體探測失敗另列。[決定](../adr/0146-macos-native-compatibility-contract.md) · [證據與剩餘限制](../deployment/macos-compatibility.zh-TW.md)。
+<!-- macos-compatibility-20261023:end -->
+
+
+## 2026-10-23：回報表單與背景工作
+
+回報表單排版後才排程背景讀取；收集有取消檢查及 30 秒期限，原快照等待仍在工作執行緒。關閉後回呼只回收工作，不寫退役 UI。詳細表格在切入該頁時建立；report.collection 記錄收集、分析及摘要／索引分步耗時。
+
+本機候選第一次可輸入 491 ms，兩次重開 1161／357 ms；慢值主要在 Qt 建構。原十幾秒問題未重現，不能宣稱已完全關閉。正式行為與測量見[本輪計畫](../exec-plans/active/2026-10-23-workbench-audio-global-performance.md)。
 
 2026-10-20：工作台、辨識、AI、播放器與子程序原本各寫各的紀錄，缺乏一致截點與易讀回報。現在標準模式會記錄重要命令、資料提交、畫面狀態和失敗；同一筆事件產生中文對照與 JSONL。回報窗口在背景取快照、檢查 ZIP，由使用者自行傳送。本輪驗收與測試包見[執行計畫](../exec-plans/completed/2026-10-20-unified-support-diagnostics.md)。
 

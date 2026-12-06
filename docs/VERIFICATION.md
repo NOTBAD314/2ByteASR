@@ -1,4 +1,890 @@
+<!-- daily-vm2-storage-launch-20261123:start -->
+2026-11-23。閒置快取維護移到低優先順序的背景程序，開啟工程時暫停清理。啟動字標和音波時間軸置中，隨較大的視窗放大。設定視窗開合由 300 縮短到 220 毫秒。已換入本機日常，候選 970 項、原入口 961 項 Windows 視窗及輸出檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-storage-launch-20261123/README.zh-CN.md)
+<!-- daily-vm2-storage-launch-20261123:end -->
+
+<!-- daily-vm2-motion-20261123:start -->
+2026-11-23。首頁頂欄切頁時保持按鈕位置，模型工坊、術語庫與識別記錄保留目前模型組合。工作台開關面板時讓影片一起移動，彈窗用較短的整窗動效。已換入本機日常，候選 960 項、原入口 960 項 Windows 視窗及輸出檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-motion-20261123/README.zh-CN.md)
+<!-- daily-vm2-motion-20261123:end -->
+
+<!-- daily-vm2-timeline-cards-20261123:start -->
+2026-11-23。時間軸的視訊與音訊片段按來源上色，兩種剪接點有不同標記。相連影音共用軌道標頭，音量讀數移到標頭。已換入本機日常，候選 828 項、原入口 828 項 Windows 視窗及輸出檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-timeline-cards-20261123/README.zh-CN.md)
+<!-- daily-vm2-timeline-cards-20261123:end -->
+
+<!-- daily-vm2-launch-b2-20261123:start -->
+2026-11-23。啟動顯示音波時間軸，載入階段會落下字幕條，字標最後接上首頁標題。已換入本機日常。候選 824 項、原入口 820 項 Windows 檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-launch-b2-20261123/README.zh-CN.md)
+<!-- daily-vm2-launch-b2-20261123:end -->
+
+<!-- daily-vm2-qwen-language-20261122:start -->
+2026-11-22。Qwen Audio 3.1 錄音文件辨識會帶上所選語言。本機日常已換入，候選 491 項、原入口 491 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-qwen-language-20261122/README.zh-CN.md)
+<!-- daily-vm2-qwen-language-20261122:end -->
+
+<!-- daily-vm2-vad-onset-20261122:start -->
+2026-11-22。按 FireRedVAD 起音提前符合條件的晚出字幕。本機日常已換入，候選 491 項、原入口 491 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-vad-onset-20261122/README.zh-CN.md)
+<!-- daily-vm2-vad-onset-20261122:end -->
+
+<!-- daily-vm2-recovery-lanes-phrase-splits-20261122:start -->
+2026-11-22。關閉 Qwen Audio 3.1 的說話人區分後，缺口補字併入原軌，同時說話的內容留待試聽。中文 AI 斷句重試會擋下切開短語的結果。本機日常已換入，候選 488 項、原入口 488 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-recovery-lanes-phrase-splits-20261122/README.zh-CN.md)
+<!-- daily-vm2-recovery-lanes-phrase-splits-20261122:end -->
+
+<!-- daily-vm2-console-encoding-20261122:start -->
+2026-11-22。繁中主控台遇到無法顯示的字時，以替代字元繼續啟動。本機日常已換入，候選 803 項、原入口 807 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-console-encoding-20261122/README.zh-CN.md)
+<!-- daily-vm2-console-encoding-20261122:end -->
+
+<!-- daily-vm2-grouping-hanging-words-20261122:start -->
+2026-11-22。中文 AI 斷句遇到掛在行末的修飾詞、連詞或量詞，會請 AI 複查，必要時附參考切法。本機日常已換入，候選 809 項、原入口 809 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-grouping-hanging-words-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-hanging-words-20261122:end -->
+
+<!-- daily-vm2-grouping-retry-bunny-pointing-20261122:start -->
+2026-11-22。中文 AI 斷句會提示可切位置，失敗範圍最多重試四輪。兔白會依目前頁面及對話框確認要指的按鈕。本機日常已換入，候選 807 項、原入口 807 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-grouping-retry-bunny-pointing-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-retry-bunny-pointing-20261122:end -->
+
+<!-- daily-vm2-bunny-task-guidance-20261122:start -->
+2026-11-22。兔白會摘要長任務、分派子任務並回報結果，指路時先核對畫面上的按鈕。本機日常已換入，候選 804 項、原入口 804 項 Windows 視窗與輸出檢查通過。 [實測、來源與回退](../releases/daily-vm2-bunny-task-guidance-20261122/README.zh-CN.md)
+<!-- daily-vm2-bunny-task-guidance-20261122:end -->
+
+<!-- daily-vm2-grouping-offset-20261122:start -->
+2026-11-22。中文 AI 斷句切點偏移一兩個字且有詞界佐證時，會移到合適的斷點，減少整段回退成過長原句。本機日常已換入，候選 747 項、原入口 743 項 Windows 檢查通過。 [實測、來源與回退](../releases/daily-vm2-grouping-offset-20261122/README.zh-CN.md)
+<!-- daily-vm2-grouping-offset-20261122:end -->
+
+<!-- daily-vm2-jetbrains-mono-20261122:start -->
+2026-11-22。「戰術鎖定」的頻道、錄影符號和時間碼改用隨包的 JetBrains Mono，預覽與影片匯出都能顯示。本機日常已換入，候選 732 項、原入口 732 項 Windows 檢查通過。 [實測、來源與回退](../releases/daily-vm2-jetbrains-mono-20261122/README.zh-CN.md)
+<!-- daily-vm2-jetbrains-mono-20261122:end -->
+
+<!-- daily-vm2-rejected-repair-20261122:start -->
+2026-11-22。完成頁「交給兔白」可複查被保護規則拒絕的 AI 建議，有獨立辨識或詞庫佐證才改字，複查後可撤回。本機日常已換入，候選 732 項、原入口 732 項 Windows 檢查通過。 [實測、來源與回退](../releases/daily-vm2-rejected-repair-20261122/README.zh-CN.md)
+<!-- daily-vm2-rejected-repair-20261122:end -->
+
+<!-- daily-vm2-completion-repair-20261121:start -->
+2026-11-21。完成頁「交給兔白」候選 720 項、原入口 706 項，含正常退出、局部撤回、整體還原及三份有聲 MP4 的實際匯出和解碼。 [完整回執](../releases/daily-vm2-completion-repair-20261121/README.zh-CN.md)
+<!-- daily-vm2-completion-repair-20261121:end -->
+
+<!-- daily-sentence-bunny-recovery-20261121:start -->
+2026-11-21。AI 斷句可跨相容舊字幕去除錯誤邊界，歷史回退範圍按來源證據重跑。兔白依操作及目錄權限直接寫入並核驗文件，可跟進斷句到保存，完整回覆可捲動及複製。本機日常已換入，候選、安裝與原入口各 15 項檢查通過。真實回放的工程副本保存了 14 條原字幕的修改，歷史範圍仍有 3 條待修復。 [實測、來源與回退](../releases/daily-sentence-bunny-recovery-20261121/README.zh-CN.md)
+<!-- daily-sentence-bunny-recovery-20261121:end -->
+
+<!-- daily-vm2-launch-tutorial-project-r2-20261119:start -->
+2026-11-19。修正版定向 19 項、候選 570 項、原入口 570 項通過。工程控制器三項、視窗幾何兩項舊斷言同敗。 [實測、完整來源與回退](../releases/daily-vm2-launch-tutorial-project-r2-20261119/README.zh-CN.md)
+<!-- daily-vm2-launch-tutorial-project-r2-20261119:end -->
+
+<!-- daily-vm2-editor-recognition-20261119:start -->
+2026-11-19。定向 153 項、正常 Windows 來源視窗 132 項、候選 2410 項和原入口 2410 項通過。 [實測、完整來源與回退](../releases/daily-vm2-editor-recognition-20261119/README.zh-CN.md)
+<!-- daily-vm2-editor-recognition-20261119:end -->
+
+<!-- daily-vm2-dialog-tutorial-20261119:start -->
+2026-11-19。定向 79 項、正常 Windows 來源視窗 81 項、候選 2295 項和原入口 2306 項檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-dialog-tutorial-20261119/README.zh-CN.md)
+<!-- daily-vm2-dialog-tutorial-20261119:end -->
+
+<!-- daily-vm2-sidebar-motion-20261119:start -->
+2026-11-19。左右切頁定向 53 項與源碼 Windows 視窗 73 項通過。凍結候選 2222 項、原入口 2216 項通過。 [實測、完整來源與回退](../releases/daily-vm2-sidebar-motion-20261119/README.zh-CN.md)
+<!-- daily-vm2-sidebar-motion-20261119:end -->
+
+<!-- daily-vm2-launch-cover-20261119:start -->
+2026-11-19。啟動定向 50 項，凍結候選 2181 項及原入口 2202 項通過。另有五次啟動專項及實際影音全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-launch-cover-20261119/README.zh-CN.md)
+<!-- daily-vm2-launch-cover-20261119:end -->
+
+<!-- daily-vm2-native-caption-20261119:start -->
+2026-11-19。字幕進退場匯出定向 65 項，凍結候選 2185 項及原入口 2205 項通過。確認兩個原生動畫區段，實際影音完整解碼。 [實測、完整來源與回退](../releases/daily-vm2-native-caption-20261119/README.zh-CN.md)
+<!-- daily-vm2-native-caption-20261119:end -->
+
+<!-- daily-vm2-page-motion-20261119:start -->
+2026-11-19。頁面切換源碼 119 項通過，12 項精確直接前驅同敗。候選 2407 項、原入口 2405 項通過。 [實測、完整來源與回退](../releases/daily-vm2-page-motion-20261119/README.zh-CN.md)
+<!-- daily-vm2-page-motion-20261119:end -->
+
+<!-- daily-vm2-export-performance-20261119:start -->
+2026-11-19。影片匯出源碼 83 項通過，3 項精確直接前驅同敗。候選 2261 項、原入口 2261 項通過。 [實測、完整來源與回退](../releases/daily-vm2-export-performance-20261119/README.zh-CN.md)
+<!-- daily-vm2-export-performance-20261119:end -->
+
+<!-- daily-vm2-startup-warmups-20261119:start -->
+2026-11-19。啟動日常源碼 41 項通過，6 項直接前驅同敗。候選 2252 項、原入口 2257 項 Windows 視窗與輸出檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-startup-warmups-20261119/README.zh-CN.md)
+<!-- daily-vm2-startup-warmups-20261119:end -->
+
+<!-- daily-vm2-performance-20261119:start -->
+2026-11-19。效能日常源碼 166 項通過、26 項直接前驅同敗。候選 2257 項、原入口 2258 項 Windows 視窗與輸出檢查通過。 [實測、完整來源與回退](../releases/daily-vm2-performance-20261119/README.zh-CN.md)。
+<!-- daily-vm2-performance-20261119:end -->
+
+<!-- daily-vm2-polish-20261118:start -->
+2026-11-19。文稿、回報與動效源碼 143 項通過，2 項直接前驅同敗。正常 Windows 源碼視窗 136 項。候選 2194 項、原入口 2195 項 Windows 視窗與輸出檢查通過，含字幕與 327 秒影音全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-polish-20261118/README.zh-CN.md)。
+<!-- daily-vm2-polish-20261118:end -->
+
+<!-- daily-vm2-ultra-ai-20261118:start -->
+2026-11-18。Ultra 啟動與 AI 截斷重試源碼 184 項通過，13 項直接前驅同敗。正常 Windows 源碼視窗 695 項。候選 2113 項、原入口 2113 項 Windows 視窗與輸出檢查通過，含字幕與 327 秒影音全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-ultra-ai-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ultra-ai-20261118:end -->
+
+<!-- daily-vm2-bunny-report-20261118:start -->
+2026-11-18。辨識判讀與智慧修軸源碼 70 項通過，5 項直接前驅同敗。正常 Windows 源碼視窗 244 項。候選 1540 項、原入口 1540 項 Windows 視窗與輸出檢查通過，含字幕與 327 秒影音全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-bunny-report-20261118/README.zh-CN.md)。
+<!-- daily-vm2-bunny-report-20261118:end -->
+
+<!-- daily-vm2-motion-followup-20261118:start -->
+2026-11-18。動效與首開回歸源碼 71 項通過，9 項直接前驅同敗。正常 Windows 源碼視窗 95 項。候選 1524 項、原入口 1524 項 Windows 視窗與輸出檢查通過，含字幕與 327 秒影音全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-motion-followup-20261118/README.zh-CN.md)。
+<!-- daily-vm2-motion-followup-20261118:end -->
+
+<!-- daily-vm2-ai-transitions-20261118:start -->
+2026-11-18。源碼 237 項通過、26 項精確直接前驅同敗；正常 Windows 源碼窗口 100 項。候選 1494 項、原入口 1494 項 Windows 視窗與輸出檢查通過。字幕、327 秒 WAV／MP4 實際匯出與全軌解碼完成。 [實測、完整來源與回退](../releases/daily-vm2-ai-transitions-20261118/README.zh-CN.md)。
+<!-- daily-vm2-ai-transitions-20261118:end -->
+
+<!-- daily-vm2-bunny-context-20261118:start -->
+2026-11-18。定向源碼 225 項、正常 Windows 源碼窗口 120 項。候選 1464 項、原入口 1464 項 Windows 視窗與輸出檢查通過。隔離回覆驗證第一次請求資料、診斷關閉及兩種重答。實際 GUI 自然退出，字幕和 327 秒 WAV／MP4 匯出及解碼通過。 [實測、完整來源與回退](../releases/daily-vm2-bunny-context-20261118/README.zh-CN.md)。
+<!-- daily-vm2-bunny-context-20261118:end -->
+
+<!-- daily-vm2-companion-media-20261118:start -->
+2026-11-18。兔白與素材定向源碼 247 項，來源視窗 143 項通過。候選 1452 項、原入口 1456 項 Windows 視窗與輸出檢查通過。字幕與 327 秒 WAV／MP4 均實際輸出並全軌解碼。 [實測、完整來源與回退](../releases/daily-vm2-companion-media-20261118/README.zh-CN.md)。
+<!-- daily-vm2-companion-media-20261118:end -->
+
+<!-- vm2-premium-motion-20261118:start -->
+2026-11-18。定向源碼 116 項、正常 Windows 源碼窗口 35 項通過。原入口在首頁閒置準備完成後，設定首幀 60 至 73.3 毫秒，工坊首幀 47.5 至 58.8 毫秒，Studio 載入畫面首幀 16.9 至 19.2 毫秒。Studio 頁面顯示耗時 2213.1 至 2551 毫秒。候選 1419 項，原入口 1419 項通過，含字幕及 327 秒 WAV／MP4 全軌解碼。額度使用隔離模擬錯誤，並記錄自然退出碼和實際 GUI SHA。 [實測、完整來源與回退](../releases/daily-vm2-premium-motion-20261118/README.zh-CN.md)。
+<!-- vm2-premium-motion-20261118:end -->
+
+<!-- vm2-bunny-smoothness-r2-20261118:start -->
+2026-11-18。兔白拖动、弹跳和飞回聊天卡时减少遮罩刷新，聊天卡跟随时也减少层级更新。「问问兔白」启动时不等待中文分词词典，保存提示里的兔白身体在圆底中居中。已换入本机原入口。候选 1368 项、原入口 1368 项 Windows 检查通过，实际 GUI 正常退出，字幕和 327 秒 WAV、MP4 导出并解码通过。 [实测、源代码与回退](../releases/daily-vm2-bunny-smoothness-r2-20261118/README.zh-CN.md)。
+<!-- vm2-bunny-smoothness-r2-20261118:end -->
+
+<!-- vm2-grouping-keyboard-20261118:start -->
+2026-11-18。字幕编辑按 E 时，播放已越过先前选中的字幕就编辑播放头下的当条；刚作出的选择、空隙中的选择和审核锁定仍优先。中文 AI 断句按批次分配校正预算，同批问题窗口集中回查；本地回退优先保护短语、数字、原文字与说话人。已换入本机原入口。候选 1061 项、原入口 1061 项正常 Windows 检查通过，同一 GUI 自然退出 0；实际字幕及各一份 327 秒 WAV、MP4 导出并完整解码通过。精确直接前驱同败的旧断言和旧录播样例另列，真实云端、实体多屏和其他硬件仍未验证。完整直接前驱可回退。 [实测、源代码与回退](../releases/daily-vm2-grouping-keyboard-20261118/README.zh-CN.md)。
+<!-- vm2-grouping-keyboard-20261118:end -->
+
+<!-- editor-review-interaction-20261117:start -->
+2026-11-18（最终包补齐红字同位置重复点击保护）。字幕编辑与审核交互修复已换入本机原2ByteASR.exe：Shift+F无需选字，自动锁定单处代称并按他→她→它直接改入草稿；Shift+E与Enter/确认一次保存关闭。审核红字原地局部采纳，最后一项也保留导航、返回和关闭，修改可撤销。保留最新首页双栏、兔白第二阶段与播放头持续居中。合流源码158项通过、1项提示词旧断言在精确直接前驱同败；候选1253项、启动器镜像455项、实际原入口1253项正常Windows及字幕/327秒WAV与MP4真实输出通过，同GUI SHA、自然退出0。完整直接前驱可回退；公开安装包未更新。真实云端、实体输入法、多屏/DPI、其他硬件和耐久未新增保证。 使用verify_editor_review_interaction.py与既有累计驱动，在隔离资料/私有Windows桌面运行实际Qt按键、鼠标及输出；实际GUI路径、前后SHA和自然退出码分别绑定。 [使用、完整源码与回退](../releases/daily-editor-review-interaction-r2-20261118/README.zh-CN.md)。
+<!-- editor-review-interaction-20261117:end -->
+
+<!-- vm2-home-layout-20261117:start -->
+2026-11-17。首页正常窗口扩展home_plan_zoom_audit，覆盖两主题、100%/150%、普通/大/短窗及Studio两次往返。检查真实双栏底部、三卡共享1.0–1.4增长、名称/说明间距与固定操作栏，原图保留。源码82项及最终候选和原入口同GUI复验通过。10项源码旧断言在精确直接前驱逐名同败，原始日志与XML保留。
+<!-- vm2-home-layout-20261117:end -->
+
+<!-- vm2-bunny-harness-p2-resume-20261117:start -->
+2026-11-17。bunny_harness_p2_audit在实际Ctrl+V前有界确认owned图片夹具就绪；mixed在数量/类型断言前落JSON，drop另存前后实际附件列表。独立同字节启动器镜像通过后才受控换入，再跑实际原入口。旧失败缺清单，不根据新通过倒推旧事故根因。
+<!-- vm2-bunny-harness-p2-resume-20261117:end -->
+
+<!-- playhead-center-20261117:start -->
+2026-11-17。verify_playhead_center.py在正常MainWindow和隔离Windows桌面执行三进程：真实播放/逐次居中、无选择开关、缩放/选择/撤销不变、手势让位及关闭/开启状态重启。源码26项、最终候选与原入口同GUI复验通过；源码84通过/1精确前驱同败，候选完成327秒实际出口。[证据与限制](../releases/daily-playhead-center-20261117/README.zh-CN.md)。
+<!-- playhead-center-20261117:end -->
+
+<!-- vm2-ultra-preflight-20261117:start -->
+2026-11-17。显式 TWOBYTEASR_ULTRA_PREFLIGHT_AUDIT=1 经 verify_vm2_model_settings.py 在正常 GUI 内验证五种对齐配置，使用隔离文件实际计算 SHA，并确认损坏权重继续拒绝。源码573项及最终候选/原入口同 GUI 与实际输出通过；不加载真实模型，不代表识别质量。
+<!-- vm2-ultra-preflight-20261117:end -->
+
+<!-- vm2-universal-control-20261117:start -->
+2026-11-17。verify_editor_background.py在TWOBYTEASR_BUNNY_UNIVERSAL_AUDIT=1下检查正常MainWindow的设置快照、确认与保存、旧编号失效、关闭读取、命令撤销、删除待确认和历史结果页，浅深主题留图。源码78项通过；最终冻结包和原入口证据见本次交付记录。离线提供商不证明真实云端语义。
+<!-- vm2-universal-control-20261117:end -->
+
+<!-- vm2-bunny-persona-vision-20261117:start -->
+2026-11-17。verify_editor_background.py沿TWOBYTEASR_BUNNY_PERSONA_PICTURE_AUDIT=1進入bunny_persona_picture_audit，正常Windows私有桌面與隔離資料，實際Ctrl+V/拖放/Enter送圖、圖片不進歷史、不跨題/工程，並檢查情緒與新對話重設、模型能力改變。候選1617、原入口1617項同GUI及327秒影音出口通過；離線提供商不代表真實雲端品質。[實測](../releases/daily-vm2-bunny-persona-vision-20261117/README.zh-CN.md)。
+<!-- vm2-bunny-persona-vision-20261117:end -->
+
+<!-- vm2-bunny-harness-glossary-20261116:start -->
+2026-11-16。兔白新增词库体检、改词与撤销、授权文件夹读写、网页搜索和限轮任务模式；「新对话」只清本工程聊天。术语导入支持选文件、拖放、CSV/TSV/Excel、编码识别、多游戏选择及AI整理预览；DeepSeek术语更新使用搜索资料。主机补齐超过500条词库的完整分页读取、词库变动后拒绝旧确认、撤销保留后续手改及原始元数据；确认按钮显示词库名称，悬停可看具体修改。保留AI失败补救、教学中心和此前累计功能。定向源码153项通过、7项精确直接前驱同败；最终候选1481、原入口1481项正常Windows及实际字幕/327秒音视频导出通过，同GUI SHA、自然退出0。已换入本机日常，完整直接前驱可回退；公开安装包未更新，真实云端质量/费用、实体多屏/DPI、其他硬件及耐久未新增保证。[使用、完整源码与回退](../releases/daily-vm2-bunny-harness-glossary-20261116/README.zh-CN.md)。
+<!-- vm2-bunny-harness-glossary-20261116:end -->
+
+<!-- vm2-ai-escalation-20261116:start -->
+2026-11-16。AI校对或断句在正常重试后仍遇到格式错误、空响应或截断时，可把失败字幕集中起来，用同一服务和模型提高一级思考再试一轮；设有数量上限和独立开关，失败仍保留原文或本地断句。工作台任务详情显示补救结果，半批成功不会清掉剩余回退提示。保留教学中心、导出定位和此前累计功能。定向源码193项通过、13项在精确直接前驱同败；候选730、原入口730项正常Windows及字幕/327秒音视频出口通过，同GUI SHA、自然退出0。已换入本机原日常，完整直接前驱可回退；公开安装包未更新，真实云端语义/费用、实体多屏/DPI、其他硬件和耐久未新增保证。[使用、完整源码与回退](../releases/daily-vm2-ai-escalation-20261116/README.zh-CN.md)。
+<!-- vm2-ai-escalation-20261116:end -->
+
+<!-- export-reveal-20261116:start -->
+2026-11-16。导出完成页源码16项通过；正常源码窗口11项、最终候选48及原入口48项通过。定位系统文件管理器必须在正常交互桌面运行，资料仍隔离；私有Windows桌面的原生定位失败另存，不计通过。检查真实按钮、中文/空格/符号路径、重复、回退、失败反馈及移走/恢复；联合实际327秒WAV/MP4导出、同GUI SHA及真正GUI/入口自然退出0。外部捕图被遮挡，未当作文件管理器像素证据。[完整证据](../releases/daily-export-reveal-20261116/README.zh-CN.md)。
+<!-- export-reveal-20261116:end -->
+
+<!-- vm2-tutorial-centre-20261116:start -->
+2026-11-16。191项定向源码中182通过，结果页6项及包结构3项在精确直接前驱逐名同败；教程46项、道路15项复验通过，不重复相加。正常入口verify_tutorial_centre.py使用隔离资料/私有Windows桌面，遍历11章、持久进度、13项任务、跳过/Esc、缺页放开窗口、示范清理，截图等待打字结束。最终候选1923、原入口1923项覆盖100%/150%教程及累计兔白/动效/后台/保存/调音台/用量/任务/Ultra和真实字幕/327秒音视频；前后同SHA、实际GUI及启动器自然退出0。模拟AI不代表云端语义，进程缩放不代表实体DPI。[证据与失败保留](../releases/daily-vm2-tutorial-centre-20261116/README.zh-CN.md)。
+<!-- vm2-tutorial-centre-20261116:end -->
+
+<!-- vm2-bunny-vision-20261116:start -->
+2026-11-16。最终九文件177项通过；4项结构旧断言在精确前驱同败，hygiene旧夹具与继承主机文档的绝对路径警告未计通过。正常editor_background入口通过显式TWOBYTEASR_BUNNY_VISION_OVERLAY_AUDIT=1检查截图开关首次拒绝/接受、单题截图上限、只随下一请求发送、历史不存图、工作台入口、长期改动确认/撤销和设置管理。源码两档各151项，最终候选1175、原入口1175项，同一生产GUI前后SHA且自然退出0；所有资料、提供商及媒体隔离。Qt应用截图里的原生视频子窗可能黑色；离线回答不证明真实AI图像理解。[原始证据与限制](../releases/daily-vm2-bunny-vision-20261116/README.zh-CN.md)。
+<!-- vm2-bunny-vision-20261116:end -->
+
+<!-- release-110-20261116:start -->
+2026-11-16。Windows与Apple Silicon Mac 1.1.0已按当前累计日常先在GitCode、后在GitHub公开。相对1.0.2，加入兔白字幕工具、权限/配方/工程聊天、多轨调音台与响度、任务与用量日历、Ultra，并改进候选、后台校对、字幕拖动、动效和保存恢复。Windows候选669、真实升级安装177项窗口/字幕和四份327秒音视频全解码，新装、覆盖、签名续传升级及资料保留通过；选定源码283通过、6项日常同败。Mac同一DMG在15.8.2与26.7.2完成安装、编辑、模型与导出，791项原生通过/6跳过，3643输入匹配。两站17新附件及引用共44项匿名全SHA、签名/latest及GitCode中文首页已核。未替换日常，Windows未做Authenticode、Mac未公证；实体多屏/其它硬件、真实云端质量和耐久未新增保证。[详细边界](releases/1.1.0-known-issues.md)。
+<!-- release-110-20261116:end -->
+
+## 2026-11-16 兔白字幕工具、步骤引导与工程聊天
+
+源码127项通过；3项package_layout旧断言在直接前驱复现并单列。正常源码100%/150%各122项通过；最终候选648、原入口648项覆盖第四轮新功能及累计主流程。离线替身用于AI回复/队列，实际窗口、命令、文件导出与327秒音视频为真实执行，不代表真实云端质量。首轮不当替换代词样例被既有文本策略拒绝，已改为错字修正；记录窗裁切经截图修订并在最终包复核。[完整来源与实测](../releases/daily-vm2-bunny-round4-20261116/README.zh-CN.md)。
+
+## 2026-11-15 兔白记忆与知识库、AI补救和动效窄面板
+
+本轮沿verify_editor_background.py包内bunny_agent_audit新增记忆写入、只指路阻止写删、关闭记忆排除prompt与历史、收费请求等待确认、真实设置按钮添加知识库和思考按钮文字。100%/150%正常Windows两主题截图复核，累计功能及实际字幕/327秒WAV/MP4导出同GUI SHA。源码首次空cwd导致worker导入失败，源码驱动改用独立候选cwd后重新验证；冻结包仍从空cwd启动验证独立性。受控提供商不代表真实云端质量。
+
+## 2026-11-15 保存弹窗更紧凑，推荐改为贴纸
+
+正常入口verify_theme_loading.py显式启用TWOBYTEASR_CANDY_PROMPTS_AUDIT，分别在100%与150%进程Qt缩放检查浅深主题、三项选择、Enter/Esc及恢复流程，保存真实窗口截图。与兔白工具/动效/编辑后台、327秒WAV/MP4、任务、用量、字幕出口和Ultra联合。所有资料隔离，两个角色各9组，同一生产GUI前后SHA一致、自然退出0。候选首次模型选择等待超时，直接前驱36项及同候选新隔离目录36项复查通过；首次失败保留，精确原因未确定。Qt缩放不是实体多屏验证。
+
+## 2026-11-15 兔白工具、权限与撤销
+
+正常窗口由verify_editor_background.py的TWOBYTEASR_BUNNY_AGENT_AUDIT=1调用bunny_agent_audit：真实命令、确认/撤销按钮、同索引替换历史、选区变化拒绝、关闭诊断读取和设置页保存。verify_bunny_delivery.py检查新的首次隐私说明。与动效、后台校对、保存恢复、调音台和327秒导出、任务/用量/字幕/Ultra联合。所有资料隔离、提供商受控，未发出真实云端请求。
+
+## 2026-11-15 动效与兔白日常
+
+同一生产GUI候选与原入口各8组：动效/最新编辑后台、兔白、保存恢复/事件/大工程、轨道响度及327秒WAV/MP4、任务窗、用量、字幕出口和Ultra入口。共409/409项，实际payload GUI与启动器自然退出0、前后SHA一致。短窗截图揭示参数与逐词轨道重叠后修订并复验，不能按早期断言通过代替最终像素检查。源码121项通过，循环动画2项既有FrozenMap兼容失败在直接前驱同败。验收资料、媒体、账本及恢复点隔离，无真实云端/实体DPI/耐久新增结论。
+
+## 2026-11-15 候选与后台视频校对
+
+完整来源下运行scripts/verify_editor_background.py --output tmp/<新目录> [--exe <候选GUI或原入口>] [--scale 1.5]。从规范MainWindow.open_studio_project建立加载会话，隔离资料和私有Windows桌面，受控A/B/C不调用模型。候选与原入口各44项核心、各44项缩放通过；各37项含真实327秒WAV/MP4导出、25项任务窗和54项完整保存/恢复/工程/主题检查通过。真实GUI与原入口均自然退出0，前后SHA一致。2,342输入、2,323原始文件、1,375编译模块及17构建输入Build Truth零差异；1,573份原生/工具/字体/资源与直接前驱全等。
+
+逐文件源码回归145项通过、4项在最新直接前驱同败；合流32项与最后返回边界6项另有回执，不重复累加。早期保存文件4处异步旧断言在当时前驱同败，未计通过。Qt预编辑仅证明候选按键不消费/清除输入过程，实体IME、真实模型/云端吞吐、多屏/其它硬件与耐久未新增保证。[完整证据](../releases/daily-editor-background-20261115/README.zh-CN.md)。
+
+<!-- vm2-prompts-verification-20261115:start -->
+2026-11-15。完整来源scripts/verify_theme_loading.py沿显式TWOBYTEASR_CANDY_PROMPTS_AUDIT=1走实际保存选择、默认自动恢复、每次询问/正式保存/恢复/取消/删除及偏好复选。verify_bunny_delivery验证Qt鼠标拖动后聊天卡片跟随/翻转并保留位置；任务/用量验收沿真实按钮检查自有窗框最大化/还原与内容区宽度，外宽另含阴影。候选与原入口均为空PYTHONPATH、隔离资料与私有Windows桌面，核对实际payload GUI前后SHA及自然退出0。合成媒体/账本不代替真实云端、人耳听感、实体多屏/DPI或耐久。
+<!-- vm2-prompts-verification-20261115:end -->
+
+<!-- vm2-app-events-20261115:start -->
+2026-11-15。完整来源scripts/verify_theme_loading.py通过显式TWOBYTEASR_APP_EVENTS_AUDIT=1检查共享监听归属、日语新窗口Show翻译、12/2000/10000条合成工程的监听恢复/退役与主题状态；同包再验模型、浅深字幕按压、实际音量/327秒音视频、兔白、用量、编辑/下载、任务、Ultra及字幕出口。候选及原入口外层回执记录实际payload GUI、前后SHA与自然退出0，空PYTHONPATH，资料/桌面隔离。源码旧失败及旧API启动模态等待单列，不宣称全仓通过。
+<!-- vm2-app-events-20261115:end -->
+
+<!-- model-loading-daily-20261115:start -->
+2026-11-15。累计产品676cd001e7f2，GUI2578d33c；本轮evidence/verify_candidate.py提供readiness与volume，最终候选9轮316项、原入口8轮246项通过，真正GUI/入口退出0。原入口启动器会覆写INVOKER_CWD，验收从合法源码范围进入，PYTHONPATH为空、资料隔离；GUI编译对应零差异。源码86项合流回归及新1项、通道修订后15项与真实Ultra36项分别保留，不重复累加为同一次测试。[使用、来源与回退](../releases/daily-model-loading-project-stability-20261115/README.zh-CN.md)。
+<!-- model-loading-daily-20261115:end -->
+
+<!-- vm2-volume-icons-verification-20261115:start -->
+2026-11-15。在完整来源运行scripts/verify_english_track_loudness.py --output tmp/<新目录> [--exe <候选GUI或原入口>] [--theme midnight --scale 1.5]。正常MainWindow、私有Windows桌面及隔离资料检查真实解码电平、多轨预览/Esc/撤销与目标匹配，实际327秒WAV/MP4再测响度及真峰值。联合兔白、画面拖拽、用量、任务、编辑/下载、Ultra与字幕出口。最终GUI与启动器均自然退出0，SHA前后一致；源码两项结构旧断言在前驱同败。Qt事件/缩放与自有合成媒体不替代实体多屏、其它硬件或人耳听感。
+<!-- vm2-volume-icons-verification-20261115:end -->
+
+<!-- vm2-caption-press-verification-20261114:start -->
+2026-11-14。完整来源的scripts/verify_caption_press.py --output tmp/<新目录> [--exe <候选GUI或原入口>] [--theme midnight --scale 1.5]沿正常MainWindow、私有Windows桌面和独立资料，真实渲染场景命中字幕后使用Qt鼠标/键盘检查暂停、同手势选择/拖动、一次撤销/重做、Esc和关闭拖拽提示，继续完整编辑/下载验收。原生mpv截图与Qt整窗分存，合成媒体不代表实体输入/其它硬件。所有最终角色绑定同一GUI SHA及自然退出0；首轮崩溃和旧测试失败保留。
+<!-- vm2-caption-press-verification-20261114:end -->
+
+<!-- vm2-bunny-moves-verification-20261114:start -->
+2026-11-14。完整来源见本轮source-location.json。scripts/verify_bunny_delivery.py --output tmp/<新目录> [--exe <候选GUI或原启动器>] [--theme midnight --scale 1.5]从正常MainWindow进入，检查首次说明、原两种对话、整词换行、抛掷碰边/飘回、确认后改语言、全部原生动作/贴纸/组合、任务欢呼及闲置唤醒。使用隔离资料、私有桌面和模拟AI，无真实云端质量结论；冻结GUI与原入口须自然退出0且前后SHA一致。与用量、编辑/下载、进度、Ultra、字幕和327秒音视频出口联合回归。
+<!-- vm2-bunny-moves-verification-20261114:end -->
+
+<!-- vm2-usage-verification-20261114:start -->
+2026-11-14。完整源码见本轮source-location.json。scripts/verify_usage_dialog.py --output tmp/<新目录> [--exe <候选GUI或原启动器>] [--theme midnight --scale 1.5]以正常MainWindow、私有Windows桌面和隔离SQLite账本验证实际鼠标拖选、任务/日期/步骤/问题叠加、未知金额、窄窗不重叠、复制和CSV、刷新/重开。每轮23项，前后核对真实GUI SHA并等自然退出；真实计费质量、实体输入法/物理DPI和耐久不在本轮范围。
+<!-- vm2-usage-verification-20261114:end -->
+
+## 2026-11-14 编辑与视频链接
+
+进入tmp/editor-download-20261114/source，主仓库.venv-main运行scripts/verify_editor_download.py --output tmp/<新目录> [--exe <候选GUI或原启动器>] [--scale 1.75]。正常MainWindow、隔离资料及私有Windows桌面，编辑与下载55项；下载引擎受控，原始单击多空窗未复现。verify_caption_caret_split.py另覆盖7000字幕、原生预览、切割、保存重开69项，方向断言已改为固定提示在上。Qt合成键/IME和进程DPR不替代实体输入法与物理DPI。冻结/原入口分别核对真正GUI退出0。[回执与限制](../releases/daily-editor-candidates-link-20261114/README.zh-CN.md)。
+
+## 2026-11-14 问问兔白完整日常
+
+2026-11-14。“说明 → 问问兔白”已进入本机原2ByteASR.exe，默认逐句对话框，可切换聊天串，保留教学配音与文字效果；无AI也能找功能，跳转须用户点击。接续最新英语断句、轨道音量/工程响度、启动恢复及Ultra累计功能。源码116项通过、3项直接前驱同失败；候选与原入口各571项正常窗口/字幕检查、各四份字幕与两份327秒音视频导出通过，完整前驱可回退。真实AI对话质量、50题人工评估、更多指向、物理DPI/其它硬件及耐久未新增保证，未公开更新安装包。 正常入口使用完整来源中的scripts/verify_bunny_delivery.py、verify_vm2_model_settings.py、verify_english_track_loudness.py及交付verify_entry.py的subtitle组；所有验收使用私有Windows桌面和隔离资料，实际GUI/启动器均退出0，回执绑定同GUI SHA。Build Truth核对2296输入、2277原始、1339编译及17构建输入；2563份依赖模块与前驱逐代码一致。
+
+## 2026-11-14 英语、音量与响度
+
+进入当前固定源码`tmp/studio-en-audio-20261114/source`，用主仓库.venv-main解释器运行`scripts/verify_english_track_loudness.py --output tmp/<新目录> [--exe <原入口或候选>] [--scale 1.5]`。正式MainWindow、私有Windows桌面及隔离配置，真实鼠标手势/输入、撤销/重开、原译通道、FFmpeg计量与实际WAV/MP4复测；审计必须全部结束且实际GUI和启动器退出0。合成词时间不是原片声学证据，Qt缩放不是物理DPI，人耳听感单列。旧verify_audio_output_workflow驱动本轮候选/前驱均无回执超时，不冒充设备通过。[证据与限制](../releases/daily-english-track-loudness-20261114/README.zh-CN.md)。
+
+## 2026-11-14 启动修订同包和原入口
+本轮完整源码在tmp/startup-stack-20261114/source。模型/设置用scripts/verify_vm2_model_settings.py；字幕与主页缩放使用本轮交付verify_entry.py包装既有驱动，始终由audit_launch_bridge等待真正GUI句柄、退出0和终态回执，避免只按原启动器退出判断通过。全部测试资料隔离。候选与原入口各520项及各4份字幕导出通过，真实设置另做普通原入口启动和持续消息响应。私有Qt截图与被VM遮挡的系统裁图分列；后者不算产品截图。完整命令、原始回执与剩余边界见[计划](exec-plans/completed/2026-11-14-startup-qt-stack-overflow.md)。
+
+<!-- vm2-onboarding-20261113:start -->
+2026-11-13。首次安装先确认识别方式，再进入新手教学；未完成者下次重新进入，已有使用者和手动教学仍保留原有入口。术语卡片优先显示完整名称，分类移行，缩窄窗口时工具栏及时重排。已进入本机原2ByteASR.exe，累计术语AI/信笺、本地时间戳、工坊比例、原声校对与样式保留。143项回归通过、7项直接前驱同失败；候选1238项、原入口1057项窗口及生产字幕检查通过，完整前驱可回退。公开安装包未更新，第二台由HostReturn接收；其它物理DPI/硬件、真实云端质量及耐久未新增保证。[使用、完整源码与回退](../releases/daily-vm2-onboarding-20261113/README.zh-CN.md)。
+<!-- vm2-onboarding-20261113:end -->
+
+<!-- proofread-integrity-20261113:start -->
+2026-11-13。校对双语组合、原声试听与默认内容审核已进入本机原2ByteASR.exe日常。原译文共用一组和原声，控件主题/窄窗访问恢复；默认不再提供纯标点或无依据扩写，字数/行数/拆条退出审核，真实问题与历史保留。完整前驱可回退。原片客观对照、实际输出、同包及原入口窗口/生产压制已验；主观听感、旧282版本、其它物理DPI/硬件和云端语义质量仍有未验条件。[使用、根因、检查与回退](../releases/daily-proofread-integrity-20261113/README.zh-CN.md)。
+<!-- proofread-integrity-20261113:end -->
+
+<!-- workshop-columns-20261113:start -->
+2026-11-13。模型工坊已去掉按窗口宽度额外放大，100%与主页共用同一比例，120/150%也跟随用户选择；原有列对齐、列表边缘和滚动后新行同步保留。源码8245项窗口与54项回归通过，2项前驱同失败分列；完整候选16991项及原入口1497项窗口和生产字幕压制通过，已换入原2ByteASR.exe。其它硬件、物理多屏/DPI与耐久未新增保证。[使用、源码与回退](../releases/daily-workshop-scale-20261113/README.zh-CN.md)。正常主入口scripts/verify_workshop_columns.py记录用户/实际比例、标准侧栏宽度与主页往返，支持--exe和--scale；隔离配置及私有Windows桌面，不以几何读取强制创建行。
+<!-- workshop-columns-20261113:end -->
+
+<!-- vm2-update-window-20261112:start -->
+2026-11-13。更新窗口版本字型、彩色亮点标题与按钮下载大小已进入原2ByteASR.exe，保留模型/设置和最新性能功能。102项源码通过，1项前驱旧断言分列；候选1201项、原入口631项正常窗口及生产压制通过，完整来源/依赖已核，前驱可回退。原共享HEAD/index和用户资料保留，第二台由HostReturn自动接收。[交付、完整源码与回退](../releases/daily-vm2-update-window-20261112-230547/README.zh-CN.md)。正常窗口使用完整来源的scripts/verify_vm2_model_settings.py，隔离设置检查浅深主题、真实语言、下载/整包动作及模型设置；所有角色绑定同一GUI SHA。
+<!-- vm2-update-window-20261112:end -->
+
+<!-- vm2-combined-model-settings-20261112:start -->
+2026-11-12。完整源码 scripts/verify_vm2_model_settings.py --output tmp/<新目录> [--exe <候选GUI或原启动器>] [--scale 1.5] 走正常主入口、私有Windows桌面和隔离资料，检查三个模型角色、两主题、设置各页和文稿素材/行数。联合现有clean-ui、stable-captions和interaction-performance驱动；候选及原入口真实GUI均退出0，前后SHA一致。原始回执保留，Qt合成拖放与进程缩放不代表物理输入或系统DPI。
+<!-- vm2-combined-model-settings-20261112:end -->
+
+<!-- vm2-ui-20261112:start -->
+2026-11-12：verify_vm2_ui_delivery.py经正常MainWindow检查更新、真实识别终态、字幕列表和窄栏外观，两主题、1/1.5进程Qt缩放。联合verify_joint_daily、verify_subtitle_reliability、verify_stable_captions，并用verify_japanese_workspace及verify_timeline_cue_pill检查现行定位/角色/胶囊契约。joint菜单断言已对齐当前显式图示；播放定位先确认实际播放，再等待恢复回执，完整保留此前100ms竞态失败和前驱对照。候选与原入口均记录实际GUI/启动器退出与前后SHA；原始工程只读复制。
+<!-- vm2-ui-20261112:end -->
+
+<!-- vm2-ui-auto-daily-20261111:start -->
+2026-11-12：在sources/daily-japanese-workspace-20261112运行scripts/verify_japanese_workspace.py --project <本集工程只读副本> --output tmp/<新目录> [--exe <冻结程序或原启动器>] [--theme warm] [--scale 1.5]，正常MainWindow、隔离配置与私有Windows桌面检查实际mpv帧/seek、15秒内容窗、32角色、原译空词库/撤销和万条定位。verify_timeline_cue_pill.py --output tmp/<新目录> [--exe <程序>]检查两主题/三宽度及起止图标，最终同包和原入口分别各45/22项，GUI与启动器均退出0。verify_qwen_generation_evidence.py为真实PCM停止记录，--limit 8 --window 1明确是故障注入。源码32文件435通过/21旧失败与前驱逐项一致；实体多屏/耐久及48条人工听审未完成。[完整条件和回退](../releases/daily-japanese-cue-pill-20261112/README.zh-CN.md)。
+
+2026-11-11：完整源码及本轮正常窗口脚本位于tmp/vm2-ui-20261111/source，先进入该源码根并使用主仓库.venv-main解释器。verify_vm2_ui_delivery.py支持真实报告/工程只读副本、两主题、进程Qt缩放和--exe；同包与原入口回执记录实际GUI及启动器退出、前后SHA。完整包和回退见本轮releases说明，源码与冻结/原入口证据分开保存。
+<!-- vm2-ui-auto-daily-20261111:end -->
+
+## 2026-11-11 字幕导航实际窗口验收
+
+在固定源码根运行 `.venv-main/Scripts/python.exe -X utf8 scripts/verify_subtitle_navigation.py --output tmp/<全新目录> --long`，或用可用解释器绝对路径；`--exe <程序或根启动器>` 验同一实际EXE。正常quick_start/MainWindow入口、私有Windows桌面、隔离配置与离线守门，记录原生mpv截图、字幕scene、时间码、中心误差、导航请求、编辑/IME与最终GUI退出码。短片960×540/30fps带音频；长片为六小时320×180/2fps合成视频，7005字幕。使用合成视频不建立真实高分辨率长GOP或六小时耐久结论。
+
+新增test_subtitle_navigation与test_subtitle_navigation_editor逐文件offscreen共29项通过。首次12文件107通过/21失败，21项在未改55b日常来源逐项复现；接口旧夹具、缺截图输出目录与代理预期分列。R1/R2组字时漏入j的检查失败保留，R3修正后实际窗口60项通过、GUI退出0。最终冻结与原入口结果在[计划](exec-plans/completed/2026-11-11-studio-centered-navigation.md)收口。
+
+
+<!-- editor-integrity-20261111:start -->
+## 2026-11-11 E编辑、锁和局部识别证据
+
+固定源码tmp/editor-integrity-20261111/source，最终产品9eb82167。scripts/verify_editor_integrity.py --output tmp/<全新目录> [--exe <冻结或原启动器>] --cycles 100走正常MainWindow和私有Windows桌面、独立配置；--count 12000 --cycles 20 --performance另测无前置AV事务的控制轮。记录草稿变化、命令返回和正确文本Paint，原文/译文实际mpv像素在确认前变化、取消恢复；未计系统输入队列/显示器扫描。最终冻结与原入口均100轮，四档Qt DPR为1/1.25/1.5/2。
+
+合成回归在test_editor_integrity_contract与test_editor_evidence_synthetic；本机原工程只从TWOBYTEASR_SCREENSHOT_PROJECT显式路径运行test_editor_screenshot_replay，不把内容放进源码。首次目标到期/回调/按钮行版本、IME组合、保留决定/撤销和实际相关锁分别验证。Runtime实际GUI由audit_launch_bridge核验，冻结从空工作目录和空PYTHONPATH启动，Build Truth逐项比较原始及编译输入。
+<!-- editor-integrity-20261111:end -->
+
+<!-- ui-style-repair-20261111:start -->
+## 2026-11-11 主页面样式门禁
+
+tmp/ui-style-repair-20261111/source/scripts/verify_ui_style_integrity.py --output tmp/<全新目录> [--exe <程序或原启动器>] [--wide] [--scale 1]走正常MainWindow，私有Windows桌面与独立配置，覆盖两主题三主页面、实际像素、动态控件、状态保持与Qt样式解析失败。浅深两主题每轮13项，解析告警导致失败；旧4cb对照检出68条并失败，新源/冻结/原入口均通过。旧eb232解释器仅作主页/工程库捕图参考，显式自有进程退出，不冒充自然退出。冻结及原入口另各45界面/44交接；两档Qt缩放不是Windows物理全局缩放。
+<!-- ui-style-repair-20261111:end -->
+
+<!-- theme-loading-20261111:start -->
+## 2026-11-11 主题与真实加载
+
+源码位于tmp/theme-loading-20261111/source，使用主仓库.venv-main解释器。scripts/verify_theme_loading.py --output tmp/<全新目录> --scale 1.75 --exe <程序路径>从正常MainWindow经私有Windows桌面运行；--real-project只读复制，--mode flows检查取消/重入/延迟读取换目标/缺失/真实设置及最终主题，--mode stress重复十次，--record单独保留真实小人像素和时距。性能轮不加--record，与其它本地重任务串行。
+
+正常根启动器也分别运行flows、所有规模/真实106条副本、45项最新界面及44项字幕交接；后者需要包含指定交接句的109条副本，不能误用106条。QT_SCALE_FACTOR/native DPI比例使实际DPR为1/1.5/2，这不等于更改Windows物理全局缩放。应用明确注册包内字体并查真实family/glyph，全新未装字体的系统仍未验。
+
+14文件217断言及身份检查通过，release_hygiene与前驱相同16项失败单列。源码同基底对照、最终冻结资格及采图分开；Qt Paint不等于物理扫描，不宣称无长帧/60fps。完整[数据与剩余事项](../releases/daily-theme-loading-20261111/README.zh-CN.md)。
+<!-- theme-loading-20261111:end -->
+
+## 2026-11-11 交接、审核与AI边界
+
+固定源码tmp/handoff-ai-priority-20261111/source。verify_handoff_ai_priority.py --project <只读工程> --output tmp/<新目录>可加--exe <冻结程序或原根启动器>，正常MainWindow、首帧/远跳/顺播、正式后台保存、SRT/ASS/实际60fps原片压制与同EXE原回答回放共44项。冻结与原入口各44，真实GUI及启动器退出0。实际DeepSeek纠错仅2次，后续回放均使用保存回答、外部请求0。
+
+最终14文件205通过/2旧失败与前驱集合相同；万条20次局部后台事务最多2条/一次通知/正式保存0，median2.25ms、max22.61ms，不当作GUI耐久。原工程快照须先prepare恢复来源与词映射，才能复现55条/86项；修后34条/34项。[完整交付与回退](../releases/daily-handoff-ai-priority-20261111/README.zh-CN.md)。
+
+## 2026-11-10 固定字幕日常同包与原入口
+
+固定源在tmp/daily-stable-captions-20261110/source。scripts/verify_stable_captions.py的--exe和--normal-entry通过正常应用注册场景执行50项，使用audit_launch_bridge等待实际GUI退出，包含固定实例位置、批量保存/撤销、原生/高级/混合四份视频。verify_chinese_complete_expression、verify_review_reliability及verify_subtitle_reliability共同完成另外353项与40次字幕导出。候选与原根入口分别保存回执，均为403项与40次导出，实际GUI及入口退出0。
+
+源码32项布局专项及正常启动链50项另列。原入口10000条批量操作550.28ms，窗口规模回放独立于耐久。Build Truth固定2172输入，2153原始、1259编译及17构建输入零差异，原生351文件保持。完整前驱、载荷守卫和原入口身份详见[本轮交付](../releases/daily-stable-captions-20261110/README.zh-CN.md)。
+
+## 2026-11-10 固定避让与整工程审核
+
+源码在tmp/stable-captions-20261110/source，产品提交26a5938。进入该目录，用主仓库.venv-main解释器运行scripts/verify_stable_captions.py --output tmp/<全新目录>。该入口创建隔离Windows桌面和配置，通过MainWindow打开合成媒体工程，检查实际mpv文字行数、幸存字幕位置、选择/取消、跳转、播放、整工程按钮及一次撤销。高级静态960×540和1920×1080、原生960×540、混合960×540均实际编码并解码。
+
+有效窗口材料在source/tmp/stable-headed-final-26，50项及自然退出0。10000条按钮处理604.74ms，单次modelReset。专项test_stable_caption_instances含17项，持续重叠10000条场景只度量已到达事件。旧1413条工程副本经真实QC得到349条字幕、433个问题，批量后保存重开、撤销重做、内容时间样式及证据保真通过。原文件SHA保持。
+
+27文件逐文件offscreen共256通过，22个失败断言逐项在cbc3e31前驱复现，详细对应见本轮final-tests/baseline-comparison.json。subtitle_layout_controls还有同源Qt退出异常。截图3分18秒原工程与素材未定位，三条相同文本采用等价时间验证。冻结EXE、原音听审、跨机器及长时耐久待验。
+
+## 2026-11-10 中文完整表达同包与原入口
+
+固定源在tmp/daily-chinese-14-20261110/source。scripts/verify_chinese_complete_expression.py支持--exe和--normal-entry，从普通MainWindow、QThread及可撤销事务执行17项。scripts/verify_review_reliability.py检查161项，scripts/verify_subtitle_reliability.py检查175项和40次字幕导出，4485/8468字幕工程分列。原根启动器的字幕驱动由外层audit_launch_bridge等待实际GUI，首次提前返回材料独立保留，最终采用original-subtitle-r2。39批保存回答通过同EXE生产入口19项，0新增外部请求。完整输入、编译、载荷与回退证据见[本轮交付](../releases/daily-chinese-14-20261110/README.zh-CN.md)。
+
+## 2026-11-10 中文完整表达与14字上限
+
+当前修订源码位于根仓库tmp/chinese-14-20261110/source。用根.venv-main解释器逐文件运行scripts/isolated_pytest.py，test_chinese_complete_expression的41项覆盖构造场景、实际group_subtitles、质量引擎、fallback、Studio长请求窗口、手动剃刀保护、译文和缓存。相关16文件233通过，32项既有失败在前驱复现，4跳过。
+
+scripts/verify_chinese_complete_expression.py --output tmp/<全新目录>在私有Windows桌面从MainWindow.open_studio_project验证真实QThread、选区合并和可撤销提交。最终17项及退出0，截图与SRT保存在输出。scripts/verify_recorded_grouping.py --output tmp/<全新目录>可加--workers 4 --reverse-completion，使用39批原回答和完整来源做生产入口回放，19项和时间轴摘要一致。付费新请求0，真实新云端响应、原截图音频与全片听审分列。完整[结果与限制](../releases/source-chinese-14-20261110/README.zh-CN.md)。
+
+## 2026-11-10 审核与语音范围
+
+最终源码在tmp/review-reliability-20261110/source。scripts/verify_review_reliability.py 使用--normal-entry或--exe参数，在私有桌面由正常MainWindow打开独立原工程副本。启动桥持有实际GUI句柄，核对程序、GUI退出与161项回执。运行前提供--project与全新的--output，输出保存在该源码的tmp内。原工程、原视频和识别回执分别用于关联与时钟检查。
+
+test_review_reliability、test_speech_coverage与test_timeline_overview_viewport逐文件offscreen，合计55项专项。四组1/6小时和1000/10000字幕各回放120次视口，另测同规模ASR证据与缓存读取。test_studio_review的-1073740791与10项旧断言在同一前驱复现，三个历史JSON夹具缺失的13用例分列。实际全片听审、跨硬件和六小时耐久仍待验。
+
+## 2026-11-10 长片断句与局部复核标记
+
+scripts/verify_recorded_grouping.py使用完整来源证据及39批真实主回答。--workers 4 --reverse-completion核对并发顺序，--exe运行普通冻结程序，--media提供实际视频路径。主回答固定，额外质量重试使用离线基线回答。test_luoke_grouping_regressions与test_ready_shard_grouping_rules覆盖语义与缓存规则。
+
+scripts/verify_real_grouping_headed.py配合--viewport-audit和多个--preview-term，从正常MainWindow检查完整工程、可见字幕、原生预览及局部复核条。首中尾窗口、Ctrl缩放、Alt横滚、刻度坐标、点击与拖动范围逐项记录。test_timeline_overview_viewport含7项定向回归，相关5文件39项通过。源码、最终冻结EXE与原根启动器分别保存回执。
+
+## 2026-11-10 模型工坊与共享模型路径
+
+完整源码在 tmp/vm2-20261110-134221/candidate。正常 MainWindow 的模型工坊按钮进入真实 Windows 窗口，本轮 tmp/verify_models_headed.py --output tmp/<新目录> --dpr 1 或 --dpr 1.75 使用隔离配置与 QSettings，检查推荐排序、在线分组、参考分及标签、云端配置入口、窄窗、返回和重开，并保存原生窗口截图。每轮31项及实际进程退出0。
+
+逐文件运行 scripts/isolated_pytest.py。test_download_models_model_root.py 在主机权限下十项通过，其中 localhost 管理共享路径运行真实 PowerShell 下载入口与替代权重下载器；受限沙箱九项通过、一项跳过。正常用户无权访问管理共享时只跳过可达性用例。真实来宾共享路径、真实权重网络下载与模型吞吐不在本轮证据内。[逐项结果与五项既有失败](exec-plans/completed/2026-11-10-vm2-models-merge.md)。
+
+## 2026-11-10 VM2 ????
+
+?tmp/vm2-20261110-125904/candidate?????????.venv-main??scripts/verify_caption_caret_split.py?????--dpr 1?--dpr 1.75????source/tmp???????MainWindow?Windows??????????7000????????????Shift+C????????????????????????????grab?mpv????????????????????scripts/isolated_pytest.py????????????????????[????](exec-plans/completed/2026-11-10-vm2-caption-card-merge.md)?
+
+## 2026-11-10 术语学习明确确认
+
+scripts/verify_learning_confirmation.py --output tmp/<新目录> [--exe <GUI或原启动器>] 运行正常MainWindow、隔离Windows桌面、合成媒体和独立词库。候选控件由Qt实际按键/点击操作，字幕修改经过正常controller。第一进程覆盖采集、全选、编辑、关闭、忽略、正式确认两条、导出、批量撤销重做、失败保字和历史检查；第二进程复用该隔离配置及正式存储，核对重启状态和重新编辑。启动桥持有真实GUI句柄并检查两个退出码。
+
+专项为test_learning_confirmation、test_glossary_learning、test_glossary_autosave及test_studio_learning_integration。所有自动化读写均在tmp隔离配置中，实际用户词库的人工逐条判断保留给用户。源码、冻结包和原入口的回执分别记录，详细失败轮次和验证边界见本轮执行计划。
+
+
+## 2026-11-10 字幕当前集合避让
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_subtitle_collision.py --window --output tmp/<新目录>` 在私有Windows桌面走MainWindow正常入口、隔离配置与合成媒体。像素前置夹具见 `tmp/subtitle-collision-20261110/pixels-before/fixture.2byteproj`；脚本 `--baseline` 仅载入本轮保全的旧模块，`--output tmp/<目录>` 生成实际LIVE与FFmpeg原生alpha/成片。窗口组核对暂停删除/隐藏/改时、撤销重做、三条互删、手动位置、改字/多行阴影背景、窗口缩放、左右分离、播放跳转、保存与6002条局部编辑；每组保留原生mpv截图，Qt grab自身黑色视频子窗不作为字幕像素证据。
+
+本轮原生ASS和LIVE均使用相同逻辑位移，但字体墨迹有既有差异，实测安全间距分别17px/21px。高级静态使用同源Qt像素，两种分辨率和混合路由另有真实生产出片。回归逐文件离屏；1024×700导出面板横滚断言在本轮旧源码同样复现，单列，不称全仓通过。详见[完成计划](exec-plans/completed/2026-11-10-subtitle-collision-layout.md)。冻结EXE、原复杂工程和其它机器未验。
+
+## 2026-11-09 专项与最新工作台的联合日常
+
+当前日常来源为tmp/daily-stability-20261109/source，47f14040、2147输入/9a209104，GUI50d57ded。最新UI的22项相关模块原SHA保持，四项专项修订合流；源/编译1241项及351份原生库核对通过。原根启动器再验53编辑、41任务/主页、175字幕与40导出，实际GUI和启动器均退出0。联合包300.27秒/1051操作回放和高级压制通过，原R6两小时证据独立列明。32项前驱许可证/第三方源码材料补齐后完整新包19448文件、前驱19446文件均核对；完整Setup配套。详情见[当前日常与回退](../releases/daily-stability-20261109/README.zh-CN.md)。
+
+<!-- stability-performance-20261109:start -->
+## 2026-11-09 稳定性与性能专项
+
+最终R6独立产品来源为tmp/stability-20261109/product，代码62329c5d，2146运行输入。该目录内 scripts/verify_stability_performance.py 支持 --output、--count、--terms、--edits、--seeks、--opens、--media-count、--seconds、--exe。输出必须使用新的source/tmp目录。程序经正常MainWindow入口；50轮返回工程库交替两个不同工程ID，持续编辑保留有界长度新正文并真实保存，输入/数据/时间轴Paint与帧就绪分别计量。
+
+父进程独立采集真实Qt事件路径心跳及任务进度，3秒失联先保存dump，达到用例静默/进度门后结束该自有测试树。capture_stalls.py在应用日志轮转前保留脱敏慢事件。evaluate_stability.py沿原始100/200ms、200/500ms交互预算评估，性能未达返回1，回放正确性与性能分列。最终14982记录操作、7201.43秒、106次实际工程库返回，正常退出，末尾进程树清空。指标包含Qt和mpv见证口径，物理扫描/声学时延另列。
+
+最终安装GUI联合41项、字幕175项/40导出、62项词库UI与纯音频12项通过，两份实际高级视频完整音视频解码退出0。30相关测试文件346通过/2项原日常同样失败。手工缺少媒体身份的WAV夹具与正常工程工厂路径分开记录。[全部脚本、配置、失败、采样范围与命令](reports/archive/2026-11-09-stability-performance.md)。
+<!-- stability-performance-20261109:end -->
+
+## 2026-11-09 联合日常的包内与原入口检查
+
+最终B2日常为d49c0eed/56301cff，source_snapshot 2144/770aff64。固定来源下 scripts/verify_subtitle_tasks_headed.py --exe <GUI或原根启动器> --output tmp/<新目录> 走普通冻结入口，联合检查41项。脚本等待真实加载会话退场、打开实际进度面板，并保留真实GUI句柄与退出。源、候选和原入口分别保存回执。
+
+现行 scripts/verify_subtitle_reliability.py 在同包执行175项/40导出；原入口复验使用本轮 verify_root_regression.py 的桥接封装，等待真正GUI而非仅启动器。B1曾通过旧矩阵但漏掉新发现的英文隐含边界，已实际回退；B2新增回放通过。直接原始计数与失败轮次见[完成计划](exec-plans/completed/2026-11-09-ai-tasks-home-b-daily.md)。
+
+## 2026-11-09 AI 断句与重新识别任务
+
+当前分支运行 `.venv-main/Scripts/python.exe -X utf8 scripts/verify_subtitle_tasks_headed.py --output tmp/<全新目录>`。脚本在私有 Windows 桌面走 MainWindow.open_studio_project，使用合成媒体、离线供应商、隔离配置与禁止外网的守门。覆盖三个断句菜单、部分失败、收起重开、定位入口、定向重试、单句识别建议以及 7000 行虚拟任务表。结果、截图、刷新计时与实际进程退出码分别保存。完成应用清理后沿 quick_start 的现行有类型 TerminateProcess 关停，直接解释器析构轮次单列。
+
+专项为 test_subtitle_task_reliability.py 与 test_studio_subtitle_tasks.py。HTTP 用例走实际 ProviderService 和 loopback 服务器，分别核对 JSON 参数拒绝与认证失败。其余 Qt 回归逐文件 offscreen。旧断句模块同输入对照、已复现旧断言、窗口轮次及真实原场景边界见[本轮计划](exec-plans/completed/2026-11-09-ai-subtitle-tasks.md)。
+
+<!-- caption-caret-split-20261108:start -->
+## 2026-11-08 浮窗按文字光标切割
+
+tmp/caret-split-20261108/source/scripts/verify_caption_caret_split.py --output tmp/<新目录> [--foreground] [--dpr 1.5] 从正常 MainWindow 打开7000条字幕夹具，经真实浮窗控件、Qt按键和输入法事件验证精确切割、连续编辑、取消、撤销重做、保存重开、列表与时间轴同步。每组保留独立编辑窗与 mpv screenshot-to-file 原生预览，检查准备字幕文字和实际字幕像素。5小时50分字幕时间轴与16秒合成媒体单列。
+
+test_caption_caret_split.py 包含26项专项。扩展14个文件的旧同步保存断言、来源证据和包目录失败均在未改02df22d基底复现。实体输入法候选窗、物理按键到屏幕扫描、原片与耐久继续保留。
+<!-- caption-caret-split-20261108:end -->
+
+<!-- glossary-search-stability-20261108:start -->
+## 2026-11-08 术语词条搜索与布局
+
+当前修订在共享根下 tmp/glossary-stability-20261108/source。scripts/verify_glossary_search_stability.py --output tmp/<新目录> --dpr <比例> [--exe <实际GUI EXE>] 运行正常主窗、隔离配置和 Windows 私有桌面，默认每组静置30秒。它覆盖674/2048词条、零/一/16结果、完整名字、十二种临界宽度、实际列数、像素与计数，以及输入/分类/词库/页面/新增/编辑/确认/滚动。
+
+原启动器异步转交GUI，需用既有scripts/audit_launch_bridge.py持有实际进程句柄，不能按启动器退出判断验收结束。本轮根入口100%长静置持有实际GUI句柄补验，原生175%另用既有桥验证启动器和GUI双退出0。源1/1.25、同包1.25/1.5与根入口1/1.75均通过；短静置和30秒轮次分列。实际DPR来自回读，实体输入法候选窗和全局Windows缩放设置切换未验。源码73项通过，1项旧learning_toggle断言在基底复现。[逐轮证据](../releases/daily-glossary-search-20261108/README.zh-CN.md)。
+<!-- glossary-search-stability-20261108:end -->
+
 # 验证方法与测试约定
+
+2026-11-29 起，以 [项目验证预算](../AGENTS.md) 为准。旧记录中的耐久时长、大矩阵和全片验收仅作为已有证据。常规单轮累计原则上不超过 20 分钟。长工程在开头、中段、尾端和密集剪点各抽测 10–30 秒，核对时间映射、分割、撤销、保存和用时。除非用户明确授权，任何达到两小时的验收都不得执行。Windows 私有桌面驱动默认限制单项截止时间为 600 秒。获用户明确授权才可在该次运行设置 `TWOBYTEASR_QA_EXTENDED_AUTHORIZED=1`。
+
+<!-- studio-full-waveform-20261107:start -->
+## 2026-11-07 全录播与缩放门
+
+verify_edit_save.py新增--part waveform-full，经MainWindow正常打开独立副本。读取完整媒体，等待cache.complete及真实coverage，逐查开头/中间/尾部非零采样与稳定任务；40次Ctrl轮和7次工具栏缩放、滚动/跨区和最终whole视口另存。--foreground为直接可见进程模式，与--launcher互斥；默认仍私有测试桌面。WAVEFORM_FULL_PROFILE=0用于最终计时，profile轮仅定位热点。8级LOD及21478096ms覆盖与真实原录播对应。
+
+R6完整用户窗口已明确签收，最终R8同包及实际日常Default前台重验，原件SHA/媒体size和mtime保持。Qt心跳、准备回执和实际截图分别描述；原生WGC通道错误、早期DPI偏差和修正后物理截图都有保留。
+<!-- studio-full-waveform-20261107:end -->
+
+<!-- studio-cli-startup-20261107:start -->
+## 2026-11-07 正常CLI首开补验
+
+使用既有library-lifecycle入口，LIBRARY_LIFECYCLE_SCENARIO=startup-project，命令行传入独立工程副本。该分支等待MainWindow初始请求打开同一工程及readiness.ready，保留首次失败，记录真实工作台截图。源码被动前后、R6冻结与原2ByteASR.exe均有回执。最终源码120项，冻结五组、原入口三组加CLI首开，新装/0951覆盖19361组件及095签名断线升级通过。受限环境QA卸载项code5回滚与首轮驱动目录拒绝另存，主机重跑通过。可见Default桌面native-A已核对工程名/5699/波形就绪，WGC超时和人眼待答仍分列。
+<!-- studio-cli-startup-20261107:end -->
+
+<!-- studio-edit-save-20261107:start -->
+## 2026-11-07 0.9.6编辑与保存最终包
+
+固定入口在tmp/release-096/source/scripts/verify_edit_save.py，参数为--output、--project、--media、--target、--exe，可加--launcher原根启动器。--part分别edits/saves/reliability/crash-recovery/waveform。输入只读复制，配置隔离，固定C盘目标，多进程save_id时间线与所有GC保存。edits为30条原译E确认、空白/失焦/取消/无变化和Ctrl+S打开草稿。reliability为N/N+1、undo/redo、最新待处理、磁盘失败、真实worker终止回退与保存中导航。crash-recovery以预期91终止后新进程读回恢复。waveform覆盖完整缓存EOF短尾和空区100帧。
+
+最终bac31328源码120项、R7冻结六组及原入口三组通过，原件SHA保持。两轮安静安装EXE采用同机同目标，性能值与忙机记录分别保留。验收含Qt输入、10ms心跳和prepared-preview回执，42/60预览样本，实体输入到屏幕扫描仍待测。第13条主动推进idle以稳定覆盖恢复写入，默认3秒/30秒策略由定向回归另验。工具激活/FrameArrived/输入几何失败和DPI截图偏差均记录。[全部原始结果与来源](../releases/daily-studio-edit-save-r7-20261107/README.zh-CN.md)。
+<!-- studio-edit-save-20261107:end -->
+
+<!-- studio-search-lag-20261107:start -->
+## 2026-11-07：用户报告规模搜索、替换和保存
+
+在独立source中以既有.venv-main逐文件运行scripts/isolated_pytest.py；最终6文件73项通过，扩展7个基线旧断言保留。scripts/benchmark_studio_search_lag.py固定5555/5553/5561、19说话人、43词/cue，可选terms与shared-alias；bench保存快照、后台序列化、持久化与10ms心跳分列。scripts/verify_studio_search_lag.py从正常MainWindow在私有桌面运行工程副本，默认保留原件SHA，--media只替换验收副本媒体。首次/缓存、原译/双语、范围、定位、替换、undo/redo和保存失败均有回执；源/冻结/物理输入与原长片边界分开。[最终结果和完整限制](../releases/source-studio-search-lag-20261107/README.zh-CN.md)。
+<!-- studio-search-lag-20261107:end -->
+
+
+<!-- export-first-auto-20261106:start -->
+2026-11-06：固定输入/同包GUI采用导出工作区正常点击到quick检查与原子发布计时，额外full解码、帧钟、PCM及PNG/位置回归另计。原99项源码与两项Node缓存/字体首帧回归通过，最终EXE重定位Build Truth零差异。争用/夹具及R6字体失配轮次保留，不作为公平性能结论。数据与命令见[交付](../releases/candidate-export-first-auto-20261106/README.zh-CN.md)。
+<!-- export-first-auto-20261106:end -->
+
+2026-11-06：视频导出链路已交付独立R5候选，日常入口本轮未替换。工作临时峰约48.287→36.404GB（取两轮较高值），晚seek/静态帧与高级临时目录清理已修订；最终EXE一小时690.5/585.3秒，波动较大，稳定净提速及严格九分钟未达。原字幕/编辑修复和效果保持，完整解码、真实GUI、取消/失败及验真见[候选与证据](../releases/candidate-export-video-pipeline-20261106/README.zh-CN.md)。原机、4K60复杂长片及生产GPU合成限制保留。
+
+2026-11-06：部署代理日常最终 EXE 的来源/编译/依赖核对通过，3755 个 PYZ 代码与前驱保持，最终包实际脚本四项代理检查、候选与原入口各 41 项窗口检查通过。实际 GUI 句柄、路径及双退出 0 已核对，整包/前驱和原启动器/index 保持检查通过；未重复完整 ASR 或原机 DLL 验收。[命令、源码、失败与范围](../releases/daily-deployment-proxy-20261106/README.zh-CN.md)。
+
+## 2026-11-06：长工程交互候选
+
+实现位于tmp/long-interactions-20261106/source，代码版本402f2fc（核心ef0deab），额外未变外部输入另有保全清单。最终同EXE21daacad：真实6962原文/6958关联译文68项、编辑137、首次静音/隐藏41、双语与过期结果45分别通过，正常退出0/无Traceback；交付路径再41项。新增14项通过。不同规模约2000/7000/14000对象各40次Qt鼠标事件和真实高亮像素、源码六轮往返资源观察独立列明，不能与冻结检查重复累计。
+
+qt_click_bench.py在正常MainWindow用已有first_selected_rows_painted记录Paint结束；零延迟排队回调另计，不能代替Paint或物理扫描。完整流程scripts/verify_studio_interactions.py --part long --exe <GUI>包含原译全量样式、删除/复制一次撤销重做、校对往返、远跳、1×/2×/4×及实际生产导出竞争。复制和样式按真实关联计数：原件1条旧孤立译文、4条原文缺译，不修改原件填数。
+
+视频实际90秒1080p30，2700帧和AAC完整解码无错；脚本试选720p未读回，按实际规格记录。音频PTS/avsync不可用不补零，Qt模拟输入不等于真人。首轮探针/夹具断言错误、构建重叠无效轮、已复现的旧断言与超时均保留。[数据、脚本、源码与边界](../releases/candidate-long-interactions-20261106/README.zh-CN.md)。
+
+2026-11-05：字幕预算/思考、断句短尾、首次轨道控制和不可见画布命中修订，连同导出优化已完整冻结并换入日常。联合511c8127、GUI7c8618e6，2052来源零差异；351原生/151标准库/922Tcl保持，同包224、联合导出21、原入口183通过，完整R7前驱可回退。详见[日常与证据](../releases/daily-cloud-preview-20261105/README.zh-CN.md)。
+
+2026-11-05：本轮复用benchmark_export_pipeline、profile_export和export-follow/clock验收入口。最终EXE541.328/542.922秒为真实GUI点击到发布，quick必需工作均计入；full视频/音频解码和逐包/时序/PCM为独立发布后QA，分别记时。57文件717源码通过，另1条快捷键假对象旧失败在日常基底复现；原生依赖、当前R7功能、正常GUI、连续使用、原子发布和未验边界见[交付](../releases/candidate-export-performance-20261105/README.zh-CN.md)。
+
+<!-- cloud-preview-integrity-20261105:start -->
+## 2026-11-05：云端协议、短尾和首次预览操作
+
+固定源 `tmp/cloud-grouping-preview-20261105/current-source` 已合并最新日常术语/颜色R7。`tests/test_subtitle_wire_policy.py` 用真实loopback HTTP记录请求/响应，覆盖生产broker、任务恢复、子批/第二轮请求、SSE/Responses、空正文、仅推理、截断及拒参；24项通过，不代表外部中转实测。settings/local_repair/cache/canvas_hidden_hit/track_load_intent相关新测试核对持久化、对齐和缓存职责。
+
+`scripts/verify_cloud_preview_headed.py --output tmp/<新目录> --duration <秒> --scale <因子>` 运行正常MainWindow、独立配置和私有Windows桌面，用夹具延迟播放器、缩略图和波形，再点击真实轨头。最终8秒/3600秒各41项通过、GUI退出0，覆盖完整波形后状态、原译层、透明填充/描边/全透明、4001字幕、撤销重做和设置保存；不是EXE或实体听审。对应截图含真实mpv合成像素。
+
+31文件同轮355通过/20失败；20个同名失败在未改当前日常基底复现，两个offscreen文件的3221226505退出也相同，未算通过。追加一条拒绝max_tokens诊断后，协议文件单独24项通过；不把各轮累计数作为完整一轮。发布卫生与历史文档链接仍有已说明的旧告警。[全部回执和限制](../releases/source-cloud-preview-integrity-20261105/README.zh-CN.md)。
+<!-- cloud-preview-integrity-20261105:end -->
+
+<!-- daily-glossary-playback-20261105:start -->
+## 2026-11-05：R7与0.9.4合流日常验收
+
+独立源54文件692项通过/1条未改0.9.4同点旧失败。最终GUI57006b04在同包跑术语/颜色395+重开245、布局13+13、编辑137+137/重开8、单双路导出各5、真实6962字幕工程27；包内浏览器24组真实像素及96帧短片另验。原根启动器再做编辑137、导出5、布局13和长工程27，持有真实GUI句柄与双退出0。所有资料隔离，未重复前轮实体前台吸管/完整像素计时，不能重计那39项。
+
+桥接日志须放入父驱动期待的process目录；首轮长工程本体通过但父驱动路径错误的失败保留，修订后只重跑该项。Build Truth2045来源/1178编译、351原生/151标准库/922Tcl及完整清单通过。详见[命令、失败和回退](exec-plans/completed/2026-11-05-daily-glossary-playback.md)。
+<!-- daily-glossary-playback-20261105:end -->
+
+2026-11-05：0.9.4合流31文件376项源码通过；最终同EXE两档编辑137+137、重开8、单双路各5场景、双语45、特殊路径/静态出片12、填充42，原入口再142检查/场景。新stills脚本由随包Node/浏览器实际两帧验证，2037来源/351native/151stdlib/922Tcl保持。Setup新装/0.9.3覆盖/卸载、四正常启动和真实本机签名更新通过。初始AUDIT沙箱拒绝、验收夹具/桥及汇总辅助问题的失败保留，未计作最终通过。最终公开7c44b93d，所有原始证据见[0.9.4](../releases/0.9.4/README.zh-CN.md)。
+
+2026-11-05：字幕删除/对象复制、译文词库追加与整库删除、中文自检误读日语状态修复已打包换入日常，继续原2ByteASR.exe。最终同一EXE两档各137项、新进程8项及原入口137项通过；完整前驱保留，原启动器/index保持，无新增付费请求。原事故现场、其它硬件与长稳边界保留。[实包、证据与回退](../releases/daily-edit-integrity-20261104/README.zh-CN.md)。
+
+<!-- glossary-playback-20261105:start -->
+## 2026-11-05：候选播放与外观弹窗补验
+
+`scripts/verify_studio_interactions.py --part timeline --complex --cycles 1 --exe <候选>`验证相同原件副本定位；加`--playback-seconds 3 --instant-colors`记录正常/概览播放心跳、绘制及六入口首帧、无过渡、模态输入。`--part instant`仅测弹窗。异步stderr含Traceback即失败，不能只看结果JSON。
+
+屏幕证据由只读外部探针在Default桌面采集：仅接收本次PID且前台为对话框或原生owner链的opening阶段，reject之前先标记closing；一次合并ROI采集后拆分标题/预览，记录采样自身耗时。完整像素与首Paint事件分别报告；最终首见129–177ms、完整231–286ms，200ms门限未过。39项实际吸管在175%DPI验证；先前错误前台判断、混入关闭阶段和高干扰轮次保留为负记录。
+
+定向源码回归259项通过（另1基底旧失败）；最终同EXE有长工程27、完整395+245、布局13+13和96帧视频证据；同路径升级15次磁盘命中/0写入，冷加载/定位长尾保留。[原始结果和精确条件](exec-plans/completed/2026-11-04-glossary-playback-regression.md)。
+<!-- glossary-playback-20261105:end -->
+
+<!-- studio-edit-integrity-20261104:start -->
+本轮实现位于`tmp/studio-edit-integrity-20261104/source`，以下实现路径及命令相对该独立检出。
+2026-11-04源码：`scripts/verify_studio_edit_integrity_headed.py --output tmp/<新目录> --scale <因子> --count 4000`使用正常MainWindow、私有Windows桌面与隔离配置，禁止供应商请求。系统175%下因子0.5714285714/0.8571428571实测DPR约1/1.5，各137项通过；`--restart <前轮目录>`复制隔离设置，在新进程核对4002最终字幕、4000译文映射、工程词库和默认词库，共8项。截图/导出/本轮失败保留于`tmp/edit-final-r3-*`及计划；原生播放器实际截图包含字幕像素，不能以Qt主窗黑色子窗口替代。同步命令耗时不等于完整物理输入到屏幕延迟；新EXE、其它硬件、跨工程复制、实体IME和长稳未验。[完整边界](exec-plans/completed/2026-11-04-studio-edit-integrity.md)。
+<!-- studio-edit-integrity-20261104:end -->
+
+## 2026-11-04：Mac0.9.3最终R4
+
+Mac源3f2fda3/Source SHA ba78164d…（2044来源），DMG e5938c2d…（580302732字节）；run41813666722的14生产与同包15验证成功。主工作台真实SenseVoice CPU中文TTS、可见原译文像素、编辑保存/剪切/重开、四字幕格式及成片视频音频解码、第二任务模型/运行时复用均通过；Home流程各41检查，原生379项含4跳过/0失败错误及1沿用排除。1000字幕合成工程60秒CPU导出44.46秒，不证明六小时Mac项目或稳定60fps。Windows真实Qt帧对比仅作诊断（旧0.72秒/新0.0秒），不算Mac成绩。R1/R2/R3失败保留，最终包重新构建检查。图像、原始回执、3301配对输入、两站8件新附件完整匿名SHA和独立Ed25519签名见releases/0.9.3-macos-arm64；源监视器Mac适配、MPS/MLX、实体Mac/IME/多屏/耐久及人工听审限制保留。
+
+<!-- glossary-colors-20261104:start -->
+## 2026-11-04：术语分类、整库确认与全部效果取色
+
+在固定源码中用现有.venv-main逐文件运行scripts/isolated_pytest.py。scripts/verify_glossary_colors_headed.py --output tmp/<新目录> --scale <因子> [--exe <最终完整EXE>]从正常MainWindow验证组合筛选、完整参考集合、单次保存、统计、六入口、预设、实际导出与第二进程重开。系统175%下因子0.5714285714/0.8571428571分别核对实际DPR1/1.5，不用传入值代替测量。
+
+同runner的--layout-only逐控件检查面板、分段选择高亮、极端数值/单位及弹层；--zoom 120额外检查界面阅读缩放。--visible --eyedrop-only仅在自有窗口实际前台后，从其视频区域真实采样，逐入口核对色值、alpha、色标、数值和取消，其他桌面无归属不得算通过。twobyteasr.acceptance.effect_paint_pixels实际渲染普通/图形两路24组颜色；glossary_colors_video完整解码成片并与保存工程生成的字幕区域作有损编码容差比较。所有资料隔离、供应商请求禁止。精确命令、失败轮和同包结果见[本轮计划](exec-plans/completed/2026-11-04-glossary-colors.md)。
+实际屏幕取色的最终复测使用交付evidence/visible-launcher中的外部启动配置，让Default桌面验证窗口明确显示；不改交付EXE和采样断言。前台被其他程序取回时记录中断，等待用户提供短暂空档后再测，不采样其他程序画面当作成功。
+<!-- glossary-colors-20261104:end -->
+
+<!-- joint-daily-verification-20261103:start -->
+## 2026-11-03：联合冻结与原入口验收
+
+verify_terms_color_export_headed.py支持--exe，或--launcher/--gui/--entry-bridge核对实际GUI；真实采样必须在授权交互桌面，先确认测试窗口前台归属，沙箱桌面失败不作通过。verify_glossary_input_headed.py --cards验证词卡，默认两进程验证输入重开；verify_fill_editor_headed.py验证三主题填充。测试均隔离profile，填充可使用output/profile子目录的严格桥接。最终518同包、190原入口及完整成片，旧断言／清理异常／物理多屏限制见[证据](../releases/daily-terms-joint-20261103/README.zh-CN.md)。
+<!-- joint-daily-verification-20261103:end -->
+
+<!-- terms-color-export-verification-20261103:start -->
+## 2026-11-03：术语、屏幕取色与可恢复导出问题
+
+在本轮独立source目录用现有.venv运行scripts/verify_terms_color_export_headed.py --output tmp/新目录 --scale 1（或1.25/1.5）。真实屏幕采样要求当前交互桌面及明确属于测试窗口的前台；只读窗口截图不代替屏幕归属。以readiness和控件可用为起点，不只等播放器READY。测试资料、原/译文、配置及请求均为隔离夹具，离线provider不得当作外部模型质量证明。
+
+scripts/verify_terms_color_video.py <窗口输出目录>完整解码8秒/24fps的192帧，并在字幕区域测量原/译两种目标fill颜色。--restart <前轮目录>在新进程/新资料根核对保存的文本、库选择、颜色和实际字幕像素。具体各轮、失败与源码散列在交付evidence，不合并重复用例。原远端工程与物理多屏仍不可冒充已验证。
+<!-- terms-color-export-verification-20261103:end -->
+
+## 2026-11-03：工程库与工作台性能验收
+
+`verify_library_performance.py --inputs <只读复制输入> --output <全新tmp目录> --cycles 30 --functional [--exe <完整EXE>]` 使用真实MainWindow、私有Windows桌面与独立资料根，记录反馈/ready、Qt paint间隔、读缓存、主子进程内存/线程/句柄。真实素材与压力副本来源分别记录。嵌套验收循环显式交付DeferredDelete，避免把测试阻止正常Qt回收造成的堆积当产品泄漏。恢复弹窗等待不并入处理时间，累计阶段不作单阶段时长。
+
+本轮入口及固定源在 `tmp/library-studio-20261102/source`。原根启动器复验通过外部桥持有实际GUI PID、创建时间和profile，等待GUI退出码；不能直接用启动器提前退出0。原生伴随捕获取实际GUI PID，局部dump不进入脱敏ZIP。原用户访问冲突与基底失败测试的Qt线程析构终止分别记录；最终数字、失败轮和未验边界见[交付](../releases/daily-library-studio-20261103/README.zh-CN.md)。
+
+<!-- daily-export-recovery-20261102:start -->
+2026-11-02：视频导出修订、MOSS空字幕恢复和刚完成的手动源语言优先R3已合入本机日常，继续原2ByteASR.exe入口。最终产品d4d3f74/EXE0887d767，119项合流回归、同包7组真实编码和147项窗口检查通过，原入口再验重开与32秒高级字幕导出8项。NVENC/CPU、copy/AAC、双语、3200层发光双描边动效均出片；完整前驱保留，可受控回退。原素材唯一首错、强发光绘制性能和人工/其它机器边界保持，正式安装包/线上版本未动。[范围、真实结果、限制与回退](../releases/daily-export-recovery-20261102/README.zh-CN.md)。
+<!-- daily-export-recovery-20261102:end -->
+
+<!-- release-091-runtime-20261102 -->
+2026-11-02：Windows0.9.1已先完成GitCode上传与完整匿名SHA核验，再公开GitHub；两站latest及签名更新均通过，GitCode保持中文。特殊路径/1736字幕、原译工具、编辑R2、长工程R4与识别R7已入本机日常，继续原入口；148项源码、同包292项、原入口25项及安装/更新通过。Mac仍0.8.8，忙机和AI失败/回退限制保持。[发布证据与回退](../releases/0.9.1/README.zh-CN.md)。
+
+<!-- long-media-pipeline-20261101:start -->
+## 2026-11-01：长素材分片与最终日语对齐候选
+
+48文件按文件去重515通过、3素材/模型跳过；三条旧断言在前驱同样失败，不称全仓通过。额度范围/生产路径分别独立进程通过；同进程facade monkeypatch污染与旧ASR自检sender失配保留。`scripts/verify_long_pipeline_headed.py --output tmp/<新目录> [--exe <候选>]` 使用正常MainWindow与受控事件，检查并行阶段、翻译提前完成、词模型/组数/范围、版本守门及可回收缓存；最终同一R7 EXE13项、MCP18项、原译45项、真实长工程10项，共86项通过并退出0。字词0倒置、原译与可恢复存档全量核对另有真实完整媒体结果。
+
+新空应用检查点的真实整段接口验证中遇到402额度，按准确自有PID/入口/创建时间停止；用户充值后只恢复缺失节点，0新增MOSS。不中断冷跑倍数没有取得，不以恢复用时替代。MOSS9:33、局部模型7:41与声学缓存恢复1:01各有不同计时条件。1926raw/1104compiled/13inputs/8主题无误，351native/151stdlib/922Tcl及整包ZIP核对。[实测、失败、费用和入口](../releases/candidate-long-pipeline-20261101-r7/README.zh-CN.md) · [完成计划](exec-plans/completed/2026-11-01-long-media-pipeline.md)。
+<!-- long-media-pipeline-20261101:end -->
+
+<!-- long-studio-confirmation-20261101 -->
+2026-11-01补核：当前合流日常97325296/e2fed630已包含长工程R4与编辑完整性R2；本轮较旧候选未覆盖它。实际已安装EXE真值、原启动器近六小时工程25项及新旧完整清单通过，忙机长尾/保存等待保留。[补充证据](../releases/daily-bilingual-completed-20261101/evidence/long-studio-confirmation/README.md)。
+
+<!-- bilingual-completed-daily-20261101:start -->
+2026-11-01：35文件逐进程offscreen 441通过/1素材依赖跳过。最终同一R3 EXE七组279项、原根启动器两组63项，核对GUI身份与退出0；2000原译/多语言/不等长独立导入/异步手改/A–F生命周期均覆盖。真实6962/6959副本另做3分钟合流混合观察、全量批量一步撤销、全文保存重开；拥有者15分钟R4及29分钟出片证据独立列出，不重复计本包。[精确命令、耗时、失败和边界](../releases/daily-bilingual-completed-20261101/README.zh-CN.md)。
+<!-- bilingual-completed-daily-20261101:end -->
+
+<!-- editor-export-integrity-20261101:start -->
+2026-11-01：19文件235项逐进程通过；真实双击阅读/表格22项、历史空文5项、源MainWindow50项。最终同一R2 EXE 52项与GUI退出0，8秒联合240帧、静态/动效各180帧、1397层1740秒1920×1080/30fps NVENC CQ18 p4，完整52200帧、音频与7处像素通过。R1直接开框的200/51项不覆盖双击，已撤回；其辅助长检查超时及offscreen参考失败原样保留。R2验收等待改为processEvents+释放GIL的sleep，时差不冒充程序提速。Build Truth1903原始/1086编译/13输入/8主题无误，351原生/151标准库/922Tcl保持。原始数据见[R2](../releases/candidate-editor-export-integrity-20261101-r2/README.zh-CN.md)。
+<!-- editor-export-integrity-20261101:end -->
+
+<!-- bilingual-text-20261101:start -->
+## 2026-11-01：原译文校对与批量替换
+
+定向数据测试 `test_bilingual_text_targets.py` 覆盖 A–F 的存储/范围/命令、语言隔离、无关联独立轨道、过期正文/上下文、真实导出回读；`test_bilingual_text_ui.py` 覆盖两个界面、实际后台 worker 的手改与取消、筛选中保留已应用建议。`scripts/verify_bilingual_text_headed.py` 从 `quick_start.py` 正常启动，在隔离 Windows 桌面及独立数据目录调用工作台、校对入口、真实渲染缓存和视频合成发布、撤销重做、保存重开与 SRT，使用合成视频与明确标注的离线 provider。大工程为 2000 原文、2000 生成译文及 3 条不等长导入字幕。
+
+生成译文可能由位图字幕合成器显示；不能把空的原生 ASS 或不包含位图覆盖的 mpv screenshot 当作“没有字幕”。本轮同时核对实际主窗口截图、译文 prepared snapshot、非透明字幕像素及发布回执。首次脚本接口名错误、未进入工作台和错误的 ASS 假设均保留在 tmp 原始结果；通过结果与这些失败分开记载。[命令、耗时和边界](exec-plans/completed/2026-11-01-bilingual-proofread-replace.md)。
+<!-- bilingual-text-20261101:end -->
+
+<!-- mcp-production-20261101:start -->
+## 2026-11-01：MCP 制作、素材身份与词库权限
+
+最新日常基底 17 文件最终有效 224 通过、1 原始样片依赖跳过；公开分支 8 文件 137 通过、1 跳过，存在重叠，不相加。取消回执用例增加 worker 启动同步后单独复验 17 项。资源缺失、旧竞态及验收器误用待构造页面的失败均保留。
+
+`scripts/verify_mcp_production_headed.py --install-root <组件根> --output <source/tmp新目录> [--exe <GUI>]` 在正常 MainWindow、隔离资料和私有 Windows 桌面上运行真实命名管道、静音检测和撤销命令。素材替换后旧结果被拒，重新检测剪除 2250ms 后可撤销，真实保存与 6 秒成片完整解码；源码、最终包及原入口各 18 项通过。原入口额外持有并核对实际 dist GUI 的 PID、创建时间、路径、profile、EXE 散列和退出 0。
+
+同一最终包另有播放器 80、播放头/选框 59、编辑/静态与动态出片/诊断 25、特殊路径与 1736 字幕/360 帧导出 12，连同 MCP 共 194 项。Build Truth 无错误，完整依赖与包清单核对。全仓 CI 保留与原 PR 相同的 45 收集错误、卫生 112 命中；未验证完整 ASR/付费 AI、实体 IME、Mac 或长稳，不把这些本机检查当作全部环境证明。[源码、截图和原始结果](../releases/daily-mcp-production-20261101/README.zh-CN.md)。
+<!-- mcp-production-20261101:end -->
+
+<!-- studio-reliability-20261101:start -->
+## 2026-11-01：最终日常与前台补验
+
+合流37文件359项、起播7文件95项另行复验（有重叠，不相加）。最终EXE八组和原入口25项核对冻结身份并退出0，静态/动效6秒180帧、特殊路径1736字幕/360帧及ZIP均实际完成。WASAPI/源帧采样起播/回放上界92/85ms通过150ms软件门。
+
+候选及原启动器实际日常另做明确前台120秒首次/20秒回放，均接近完整推进；原入口保持wait_scene=false、同1392/1388副本、1400×780逻辑窗口/DPR1.75，核对真实GUI路径、创建时间、私有配置、主窗图及退出。此前未过轮次不删除，不由重测成功倒推唯一原因。用户人工反馈仅归属此前五分钟预览。600秒资源仍来自r2相同缓存/队列/稳态实现，不冒充最终EXE长稳。[原始数据与源码](../releases/daily-studio-reliability-20261101/README.zh-CN.md)。
+<!-- studio-reliability-20261101:end -->
+
+<!-- daily-completed-candidates-20261101:start -->
+2026-11-01四候选日常：20文件逐进程离线/offscreen 228通过；相同最终 EXE player80、playhead59、双语编辑16、120秒播放3、实际导出12（1736条/360帧/音频）、时间轴72、字体36，共278通过；原根启动器另80通过，GUI正常退出0。351原生/151标准库/922Tcl和来源/编译均核验，19,139新/19,123旧完整包守门。首次导出外部夹具缺工程与提升脚本BOM解析失败保留，未计通过。[完整回执与限制](../releases/daily-completed-candidates-20261101/README.zh-CN.md)。
+<!-- daily-completed-candidates-20261101:end -->
+
+<!-- player-transport-recovery-20261101:start -->
+## 2026-11-01：播放器通信恢复
+
+`scripts/verify_player_recovery_headed.py --output tmp/<新目录> --cycles 10 [--exe <完整候选EXE>]` 从正常 MainWindow、独立配置和私有 Windows 桌面运行。生成横屏 H.264/AAC 与竖屏 HEVC/AAC、440/880Hz 夹具；实际 mpv 截图与字幕、播放/暂停/seek、QAudioSink PCM、准确自有进程 suspend/退出、断连、restore/持续失败、重试按钮和恢复中取消换工程均检查。
+
+14 文件逐进程离线/offscreen 共 149 通过；同一最终 EXE 80 项通过、GUI 正常退出/进程 0。五类故障约 0.262/2.740/0.894/1.252/1.140s，加载最大 55.32ms、验收截图外 GUI JSON IPC 调用 0。18,202 文件与构建逐 SHA 一致，Build Truth 原始/编译/输入/主题无差异。两项旧夹具/断言及 test_studio_project_controller 的退出异常在干净 d204 基底复现，未计通过；初次资源缺失和原生 region 等待的失败均保留。
+
+当前结论仅覆盖本机合成素材与明确故障注入。冷界面仍有约 1.53s GUI 间隔，取消故障场景约 0.70s；没有原用户素材、Dolby Vision、其他硬件/Mac、安装器或长时耐久证明。[实际文件、命令和限制](../releases/candidate-player-recovery-20261101/README.zh-CN.md) · [完整验收](exec-plans/completed/2026-11-01-player-transport-recovery.md)。
+<!-- player-transport-recovery-20261101:end -->
+
+<!-- special-character-export-20261101:start -->
+2026-11-01：特殊路径专项 `tests/test_export_special_paths.py` 八项实际出片，覆盖中文/Emoji/颜文字和撇号、方括号、逗号、分号、百分号目录，原生/静态/直接图/混合字幕均解码视频、检查字幕像素和音频样本。`test_static_caption_long_command.py` 五项包含旧版实际 WinError 206、新版 1736 条生产字幕和 360 帧解码、直接图预览及输入索引保持。14 文件逐进程 offscreen/禁止网络总计 141 通过、零失败/跳过，命令与日志在 `tmp/export-unicode-20261101/regression/`。初始依赖缺失和区间夹具错误留在[计划](exec-plans/completed/2026-11-01-special-character-export.md)；源码验收不代表原长片、新冻结包或 Mac 已验证。
+<!-- special-character-export-20261101:end -->
+
+<!-- lecture-overlap-fidelity-20261031:start -->
+2026-10-31：本轮 14 文件逐文件 offscreen，205 通过、4 项旧日语断言在 bbd 来源同样失败；初次资源缺失和两个验收器预期错误均留证。同一 EXE 用户报告回放 14 项、正常窗口/字体/时间轴共 211 项与原入口 89 项通过，实际 GUI 自然退出。`quick_start.py --fidelity-report-audit spec.json` 或冻结 EXE 同参数；spec 指定 report/output，输出须在 cwd/tmp，隔离配置且禁止网络。它重建报告中的单说话人源段和 FireRed 词，通过生产保真恢复与正常最终整理，再做数字、正文（仅容许实际记录的独立语气词省略）、碰撞、SRT 回读和输入不变检查。没有原音、完整 words/arbitration 或 VAD 数据，不能冒充完整识别/声学真值；最终显示保留原有帧量化和短间隙延长规则。[完整证据](../releases/daily-lecture-fidelity-20261031/README.zh-CN.md)。
+<!-- lecture-overlap-fidelity-20261031:end -->
+
+<!-- style-font-daily-20261031:start -->
+前驱记录：已由本页顶部字幕保真日常接替，以下保留当时验证。
+2026-10-31日常bbd/产品7dc：本轮6文件43项逐文件offscreen通过。同一EXE字体DPR1/1.25各36、字体新进程7、双语样式29、时间轴72、保存/确认/重启86+3完整通过；编辑器另9项成功后「optional E keeps playing and opens original」断言失败，当前087同fixture/参数同样失败，编辑/暂停/审核关键PYZ相同，仅标记为已核对基底例外，passed仍false，不计通过。成功检查合计278，不称七组全通过。原根启动器font125为36、保存/重启86+3，实际GUI身份/句柄/退出0共125项。源/编译/原生/标准库/Tcl/整包及原件散列均有记录；默认回退核验19159旧/19115新且不移动。复现用`verify_style_bilingual_motion_headed.py --exe <包> --font-picker`，原入口再加`--gui`和`--entry-bridge`；既有编辑/时间轴runner按原case运行。实体鼠标/IME、Mac/其他机器、耐久未验，本轮未重跑完整导出或A–D性能。[全部回执](../releases/daily-style-font-20261031/README.zh-CN.md)。
+<!-- style-font-daily-20261031:end -->
+
+<!-- studio-range-surface-20261031:start -->
+## 2026-10-31：真实I/O响应回放、白边连续帧及识别弹窗
+
+取证以61e95b88为基底；交付已合流最新7dc06853日常及f8206b14文档，20文件203项逐文件离屏通过，编译通过。额外强化Studio.apply_range→page.save→重开→撤销→再保存，该13项文件再次通过，不与159重复累计。发布卫生20项命中与基底逐行相同，不标成整仓发布检查通过。
+
+`scripts/verify_range_speakers_replay.py`复用真实MOSS Pro原响应和FireRed/校对/断句缓存，新供应商调用0。800533–841977ms、663104个采样点与原WAV逐点一致；原始10段三标签、最终25条三标签，旧存档一标签，新worker/UI/保存重开三标签，573条区间外及撤销/重做保持。
+
+`scripts/verify_studio_surface_headed.py`从正常MainWindow运行并隔离所有写路径；`--layout-only --fresh-import --scale <值> --size 1000x700`用于DPR1/1.25/1.75（系统175%下factor0.5714285714/0.7142857143/1），UI80/100/120的父/子框及展开列表。识别框31/38/45px均完整。`--visible --screen-only --wait-focus`只在实际Default桌面激活本轮窗口后开始，独立`studio_surface_edge_probe.py`读取屏幕边缘；构造未完、遮挡或沙箱桌面0有效轮次不算通过。
+
+Windows build19045、DPR1.75可见对照：基底129有效/38异常，合流后102有效/0异常，最大间隔84.4/138.9ms，窗口销毁和GUI退出0；不把它冒充每次显示刷新。普通/最大化、三类Enter、弹窗、peer失焦/回焦、尺寸/还原、主页往返、取消/保存退出均有记录。`verify_original_clip_visibility.py`经原桌面入口另留202帧首次显示和GUI自然退出0；WGC超时使用物理坐标屏幕采集，逻辑坐标错误图作废。
+
+前轮源码与旧入口证据继续保留于[源码交付](../releases/source-studio-surface-range-20261031/README.zh-CN.md)，不能代替本轮冻结验收。
+
+用户追加授权后，已以最新讲座/字体前驱完整构建d5d9edbb/a4f76b10。同一最终EXE六组239项、原根启动器两组58项通过，实际GUI身份/路径/PID/创建时间和正常退出0分别核对；真实范围三标签和573外区、完整1392/1388工程、时间轴、保存/重启与讲座报告回放保留。`verify_studio_surface_headed.py --exe <包> --range-replay <离线回放目录>`运行明确的包内studio-surface场景；原入口另用`--gui`/`--entry-bridge`持有实际GUI，不把启动器退出当GUI退出。
+
+实际Default桌面DPR1.75两轮整窗单次BitBlt共1180个元数据归属样本，原始2条亮信号的完整图确认是最大化动画之外其他窗口背景，非应用自身呈现边框；最大间隔184/201ms，不冒充逐刷新。内置四边顺序采集的早期亮样本仅留为信号，不能单独证明白客户区。完整observer脚本、同次原图及分类放在交付evidence/physical-screen，未把源码WM_ERASEBKGND填色试验打入最终包。
+
+原入口首轮在21项后访问违规（当前线程在后台字幕缓存反序列化、GUI在主页往返后编辑），失败仍为false，原生栈未定位破坏源；相同EXE/参数新的隔离副本22项、另字体36项成功。该失败不算正常退出，不由重试成功宣称所有闪退消失。实体IME、其他系统/硬件/Mac及全片耐久仍未验，新收费请求0，原视频透明仍未复现。完整新旧包清单、失败与[最终交付](../releases/daily-studio-surface-20261031/README.zh-CN.md)一起保留。
+<!-- studio-range-surface-20261031:end -->
+
+<!-- font-picker-20261031:start -->
+2026-10-31字体增量仍在同一隔离源。`verify_style_bilingual_motion_headed.py --font-picker`复制完整1392/1388工程、预设和字体，在正常MainWindow检查收起/展开、实际文件/字体面、glyph覆盖、例字区域点击、键盘提交、搜索取消/撤销和保存。`--font-before <四模块快照>`为旧界面对照，`--font-restart`在新进程确认保存的俐方体11号及字幕准备结果Cubic 11一致。窄面板DPR1/1.25各29项，最终DPR1.75另29项，重开6项通过。实际字体度量不从Qt覆盖范围标志推断，猫/Cubic中文glyph存在但supportsCharacter会假阴性；真实Arial中文测试标签用于缺字名称分支，不写工程。
+
+13文件逐文件offscreen为131通过/9项旧失败，两旧文件断言结束仍有0xC0000409退出异常。旧媒体两项、旧交互七项均以增量前四模块复现；曾用GUI引导复制用户预设的比较有不同fixture，最终预设/交互改用同一干净库比较。组合旧基线超时已结束自有进程并保存记录，不计通过。字体与前轮346项有重复，不能相加。串行列表响应/真字形全部就绪分开：旧首开411ms，当前响应370ms/字形665ms；旧再开58ms、当前72ms/字形73ms；滚动28–88ms、搜索138ms。字体元数据新增读取0，首次新字体仍渐进准备，不宣称全部即刻加载。100%/125%轮同时有其他测试负载，只作功能证据，不作最终性能对照。实体鼠标/IME、其他硬件、Mac和冻结EXE未验。[截图、全部日志与散列](../releases/source-style-bilingual-motion-20261031/README.zh-CN.md)。
+<!-- font-picker-20261031:end -->
+
+<!-- style-bilingual-motion-20261031:start -->
+## 2026-10-31：预设、双语层与动效（源码候选）
+
+隔离源在`tmp/style-bilingual-motion-20261031/source`，基底为087日常对应的61e95b88产品树及f3b2671c文档。22文件逐文件offscreen：346通过、1项高级fallback旧断言在基底同样失败；源/译/整组×4范围×几何开关24组合，完整旧预设、稀疏patch、混合、换字体、多行、两画面、呼吸峰值、字段保真与撤销/保存覆盖。独立恢复动作另测原固定坐标工程，缺译不生成空字幕。
+
+`scripts/verify_style_bilingual_motion_headed.py --project <只读工程> --presets <只读预设库> --output tmp/<新目录>`在正常MainWindow及私有Windows桌面，复制完整1392/1388工程和实际字体。`--baseline <前驱源>`只换产品树；A–D各18秒、当前/278说话人各4.5秒，窗口/倍率/输入/预设哈希相同。记录SceneRasterizer真实耗时、实际caption提交、主进程CPU/RSS、GUI心跳和mpv帧率/掉帧，cProfile另跑，不混为物理显示FPS。`--ui-only --scale 0.5714285714`及`0.7142857143`在本机系统DPI下分别为Qt DPR1与1.25，预设/语言控件额外13/18px，窄面板各24项通过；真实278范围另29项，旧坐标菜单恢复31项。整块点击开框后以真实弹出菜单键盘选择，viewport鼠标注入失败保留，不代替实体鼠标。
+
+`scripts/verify_style_motion_export.py --project <验证保存副本> --output tmp/<新目录>`走正式高级压制并解码12秒360帧，使用已有本地Remotion/headless-shell；原始字体回退成片拒绝，最终TTF字节与LIVE字体一致。导出props和LIVE使用同样行数与锚点，三处RGB填色边界测得2–7px差异，不宣称逐像素相同。隐藏样例停表、暂停/跳转、关闭工程线程退出均有实窗证据。新EXE、全81分钟、实体输入、其他硬件/Mac与私有TTC嵌入未验。原始命令、失败、截图、CPU/内存和保护散列在[交付](../releases/source-style-bilingual-motion-20261031/README.zh-CN.md)。
+<!-- style-bilingual-motion-20261031:end -->
+
+<!-- editor-bilingual-20261031:start -->
+## 2026-10-31：本轮编辑、完整双语工程与原入口
+
+固定产品61e95b88、GUI087bf191。8文件133项相关测试、同一实包四组223项、原入口两组120项通过，GUI/进程自然退出0；实际窗口源程序最新27项（含新进程3项）另列。复现脚本`scripts/verify_editor_bilingual_headed.py`从首页真实hero点击，使用1392/1388原件及实际恢复点副本，验证默认暂停/译文、设置保存、重开/重启、全句人称、候选环和无兄弟遮挡；独立Qt浮窗抓自身绘制，原生媒体/主窗另取证。通用日常回归覆盖原207工程及首页/诊断/完成条，时间轴使用当前598副本。
+
+325字符源程序和322字符冻结程序补充启动保留原Unicode目录/文件名，达到真实STUDIO_READY_GATE并正常退出，未把短文件名副本等同完整路径。另对真实恢复点auto策略完整载入1392/1388，但退出确认留在“保存工程修改”，外部私有桌面键投递失败，620秒后仅清理该自有测试树，记LOAD_PASS_CLOSE_NOT_VERIFIED，不计为完整通过。旧两断言及controller退出在ab66基底相同，旧home_acceptance_feedback超时不计通过。实体IME、可见跨应用及原闪退最初触发点未证明。[全部成功、失败与限制](../releases/daily-editor-bilingual-20261031/README.zh-CN.md)。
+<!-- editor-bilingual-20261031:end -->
+
+<!-- daily-regressions-20261031:start -->
+## 2026-10-31：本轮日常回归与原入口验收
+
+产品ab66ff98、GUI111dc327，固定源码`tmp/daily-regressions-20261031/build-r3/source`；r4仅在同一固定源码上恢复真实前驱922份Tcl/Tk构建输入，未在冻结后拼装DLL。21文件319项回归、同一实包四组311项、原入口89项（含冷启）通过，实际GUI正常退出。复现用`scripts/verify_daily_regressions_headed.py`，参数包含本轮207工程副本/原报告、实际EXE、两主题和restart；根入口额外通过PID/创建时刻/exe/profile核验后持有真正GUI直到退出。
+
+本机原生系统DPI175%、界面80/100/120%，首页顶/中/底实际滚动、最大化/小窗、正常编辑与审核上下文、磁盘失败重试、诊断重复关闭和实际mpv均有记录。另用当前598条真实时间轴副本走原回归；recent索引573过时，不宣称它是旧212ec夹具。额外QT_SCALE_FACTOR=1.25的86项主流程通过，但重启native-cover失败/超时，不计整组成功。可见桌面两次抓图超时后停止输入，实体IME选字与可见跨应用往返仍未验；历史粗白边未稳定复现。完整失败与重跑、源码/编译、原生/标准库/Tcl和清单见[证据](../releases/daily-regressions-20261031/README.zh-CN.md)。
+<!-- daily-regressions-20261031:end -->
+
+<!-- home-timeline-float-20261031:start -->
+## 2026-10-31：底部浮窗与同包日常验收
+
+固定源fac41a1c，GUI9af84516。18文件逐进程offscreen166项；同一EXE暖白61、深色高DPI小窗61、34字幕真实保存/像素/片尾20、原始573工程时间轴72，合计214项，均正常退出。原入口实际GUI PID/路径/元数据再验61项；可见桌面位置与候选图已保留。两次冷启动/import/3秒CPU FireRedVAD复用同一已修复的隔离main，无重建。Build Truth1868指纹、1853原始/1056编译/13输入/8主题零错误，351原生/151标准库/922Tcl保持；19102新包与19092完整旧包核对。
+
+首轮误选已剪切的测试输出、可见桌面悬停未到达和Git归档引用格式失败均保留，后续分别用原始SHA212ec4e6夹具、私有桌面原入口及相同HEAD引用恢复，未修改EXE绕过检查。实体IME、动态系统显示设置、Mac/跨硬件和长期压力未验。复现脚本为固定源`scripts/verify_home_timeline_float.py --exe <EXE> [--gui <实际GUI> --entry-bridge <PID跟踪器>]`，原时间轴/保存/运行环境脚本和完整命令见[交付](../releases/daily-floating-editor-20261031/README.zh-CN.md)。
+<!-- home-timeline-float-20261031:end -->
+
+<!-- editor-runtime-tail-20261030:start -->
+2026-10-30候选981：固定4b5f7243、1865源/1054编译零差异，完整19099文件核对。最终EXE暖/暗Qt DPR1/1.25各20，A编辑39，原573时间轴72检查通过；实际mpv视频新字和连续135条输入/视图写入记录保存。真实0.8.7→0.8.8隔离Setup覆盖、环境启动/import/3秒CPU VAD、连接失效后只修main与两次冻结重启通过，模型SHA保持。不是实体IME或跨机器证明，不关闭原始保存差异/远端故障归因。源码离线夹具修正和旧PS停滞用例超时均保留；[完整命令、证据及测量边界](../releases/candidate-editor-runtime-tail-20261030/README.zh-CN.md)。
+<!-- editor-runtime-tail-20261030:end -->
+
+<!-- caption-editor-a-20261030:start -->
+## 2026-10-30：A编辑器正式移植
+
+`scripts/verify_caption_editor_a.py` 通过真实MainWindow正常入口，`--exe`用于最终包；原根启动器由本轮follow_original.py持有实际GUI句柄直到退出；复制真实565及1392/1388工程，全部配置/字体/日志/保存仍在本轮tmp。校验实际原生mpv帧、视频与编辑区无交叠、正文18px半粗体、正文Shift+A/D与Shift+R、候选W/D/S/R/S、失败保留/重试、保存重开和完整条数，等待GUI自然退出0。565暖白、长工程深色与1100×760/DPR2.1875小窗均有最终冻结证据；相关145项逐文件offscreen通过。组合事件只代表Qt注入，不代表实体微软拼音。Build Truth、原生/标准库/Tcl和完整前驱见[交付](../releases/daily-caption-editor-a-20261030/README.zh-CN.md)。
+<!-- caption-editor-a-20261030:end -->
+
+
+<!-- studio-performance-20261030:start -->
+2026-10-30 Studio性能日常868：1392/1388与正式565的可见实包按同一字体、预设、窗口和DPI串行对照；颜色分别记录业务入口、反馈、发布、实屏、全部提交，保存记录真实持久化。批量颜色3轮、复杂各1次，快速操作20/40样本，n<20不报稳定P95。构建与截图编码干扰、最小化和旧诊断入口失败另列排除。源程序相关261通过，2项runtime失败在733同样复现；原启动器绑定实际GUI/自然退出0，完整前驱与清单回退通过。[原始数据、工具限制及结果](../releases/daily-studio-performance-20261030/README.zh-CN.md)。
+<!-- studio-performance-20261030:end -->
+
+<!-- timeline-operations-20261030:start -->
+2026-10-30 时间轴：独立源码23项新增风险回归通过，其余15文件232通过/1项原有导出断言失败。正常MainWindow、私有Windows桌面、实际573/598工程副本；Qt DPR1/1.25/1.75同一7331717a EXE各72项、完整波形组72项、原启动器72项均自然退出0，另有实际3秒/180帧导出、取消和失败返回17项。以同指纹完整波形缓存前后对照，实际标记Paint回执和像素联合检查；GUI心跳间隔不等于实体显示延迟。首次冷概要READY不代表当前源偏移已有波形，冷图不作为最终视觉证明。命令和日志见[完成计划](exec-plans/completed/2026-10-30-timeline-operations.md)及[交付](../releases/daily-timeline-operations-20261030/README.zh-CN.md)。
+<!-- timeline-operations-20261030:end -->
+
+<!-- studio-interaction-20261030:start -->
+## 2026-10-30：Studio 范围与退出源码验收
+
+固定源 `tmp/studio-interaction-20261030/source`，已合流0f日常baa6e426。`scripts/verify_studio_interaction_headed.py`从正常入口、真实媒体和本轮只读工程副本运行；565、457两主题及1392/1388双语均GUI关闭/进程0，色块、实际视频描边、鼠标按钮、错误取消和保存/切工程验证。每次复现使用独立资料、复制预设及字体；未验证冻结EXE或实体IME候选窗。Qt输入法事件与物理设备分列。
+
+逐文件/selector相关337通过，保留说话人控制器3及动效1项基线断言；译文专项两边曾原生退出，同目录候选43通过/0退出，不能称原生问题已修。性能区分控件Paint、后台完成和GUI发布，长工程仍有数秒准备和峰值；[原值、命令、失败与限制](../releases/source-studio-interaction-20261030/README.zh-CN.md)。
+<!-- studio-interaction-20261030:end -->
+
+<!-- review-editor-20261030:start -->
+## 2026-10-30：当前问题、分层草稿与最终日常
+
+最终产品1e3c5f0c/GUI235f96a6，固定源在 `tmp/review-editor-20261030/build-r3/source`，工作源码在同任务 `source`。从工作源码运行 `scripts/run_isolated_tests.py`，在导入前设置独立资料和offscreen；编辑事务14、批量35及合流14文件188检查有重叠，不相加。真实原件只读副本1392/1388，原件/媒体身份、旧QC分类和逐项例子随交付保留。
+
+`scripts/verify_review_editor_headed.py` 从正常入口验证计数/范围、W/D/S/A、实际时间轴/预览/列表目标、完整原译文、草稿建议/代称/提交/撤销/保存重开和QC未完关闭。候选交互在原工程没有可靠词补丁时使用明确离线夹具，不作原片质量证明。最终七组必要GUI检查通过；独立实屏因游戏遮挡无效，status明确为UNVERIFIED，未改为通过。
+
+原根启动器三组另外验证实际dist新GUI及自然退出。启动器可能先返回，原入口review运输包装只增加等待最终GUI回执，不修改进程内产品。全部代码/原生/标准库/完整清单守门、回退核对、旧失败及精确并发资料例外见[交付证据](../releases/daily-review-editor-20261030/README.zh-CN.md)。单击Paint、字幕图像、seek位置确认与E可输入分开；没有解码首帧/物理扫描输出延迟证明，不以generic performance_pass=UNVERIFIED冒充全性能绿。
+<!-- review-editor-20261030:end -->
+
+## 2026-10-30：MOSI语言证据与英语/意大利语隔离
+
+后续一次授权付费复试未通过，MOSI新任务返回211段意大利语；未启动打包或部署。最新日常基底合流的18项专项及两进程11项MainWindow检查通过；扩展14文件覆盖184通过/1个基线已有Filetrans标点断言失败。收费结果失败与本地客户端测试通过分开记录，不能以本地检查代替英语转写正确。原始预算、实际字段、usage、基线失败和资料保护见[付费复试计划](exec-plans/active/2026-10-30-english-italian-paid-retry-daily.md)。
+
+`tests/test_asr_language_provenance.py` 有18项针对性检查，覆盖实际multipart边界（模拟服务）、任务快照/worker、交错响应、源语言派生缓存、自动/意大利语/短夹杂、英文原文及中文译文保存重开和SRT，以及双音轨所选序号1经实际ffmpeg抽取后上传的PCM。双音轨用不同频率并带ita/eng标签的合成夹具，不能算双语言真人听审。14个文件逐文件offscreen共142项通过；完整清单与日志在`tmp/language-trace-20261030/regression`。
+
+`python -X utf8 -m twobyteasr.acceptance.asr_language_audit --output tmp/<全新目录>` 在私有Windows桌面运行真实MainWindow，键盘从意大利语切英语、检查实际itemData/任务选项/保存，再退出和新进程重开；能力说明滚入可视区后取图并验几何，最终两进程退出0、11项通过。未测试冻结新包或实体输入。
+
+原任务72件证据及散列清单保留在`tmp/language-trace-20261030/evidence*`。`trace_case.py --source <源码> --output <全新目录>` 仅回放副本中的三份真实MOSI响应，禁止HTTP：原始792条主稿保持，修订前0提示、后1提示；保存工程、显示投影和SRT在同一cue172上保留意大利原文及独立中文译文。另有三个实际上传PCM短片段的本地Qwen3-ASR自动识别结果，均English；没有新增收费请求或全片再识别。[完整范围与边界](exec-plans/completed/2026-10-30-english-italian-source-trace.md)。
+
+<!-- italian-long-performance-20261030:start -->
+## 2026-10-30：意大利语81分钟真实工程
+
+固定源内scripts/verify_italian_long_headed.py复制真实工程并从正常入口运行；--exe指定冻结包或原根启动器，--visible实际采已核验PID的桌面区域。首屏/密集36:30、48:21.833交叠、远跳、scrub、滚动缩放、多选、批量、撤销/重做、保存重开、忽略恢复和往返资源单列。scripts/verify_caption_window_equivalence.py核对全部2780显示cue、1392几何及全量三种变换数学结果。Qt回归逐文件offscreen。
+
+冷进程/新应用缓存与热重入、反馈/完成、Qt Paint/实际桌面像素分别报告。比较在串行冻结程序完成，无用隐藏译文或减少说话人交付；诊断纯视频/原文模式结束后恢复完整状态。冻结源码和所有可复制命令/原始样本在[交付](../releases/daily-italian-long-20261030/README.zh-CN.md)。
+<!-- italian-long-performance-20261030:end -->
+
+## 2026-10-30：原片校对与语言策略日常验收
+
+本轮隔离原中文2070条、意大利语1392+1392条工程，WASAPI独立录音；Qt逐文件执行，64有效文件868通过、4原基线失败、1跳过。最终实包99项、原根启动器53项通过；1799来源/1014编译检查零差异，全包19033/19024文件核对。设置检查须等待对话框退场后正常关闭主窗并确认GUIshutdown/退出0，不能只读功能passed；首次超时及参数缺失守卫失败保留。所有材料在`tmp/review-speaker-20261029`，范围与限制见[报告](reports/archive/2026-10-30-review-speaker-multilingual-repair.md)。
+
+## 2026-10-29：0.8.8公开EXE与DMG
+
+公开tag1d0aaf9f，Windows固定f2ee37ee/1784输入指纹2a8138c9由干净公开检出重现，Build Truth1000编译零错误。3567模块与日常仅Qt预载恢复模块变化，361原生依赖/151基础标准库一致。Windows功能范围33、按钮9、校对53、导出167、GIF103通过；原视频已经移出旧路径，范围改用保留80条字幕的独立媒体夹具，不算同条件实视频性能复测。全新安装98.16秒、覆盖292.12秒、各两次启动通过；两种安装19015组件文件逐项一致，升级数据/配置/模型夹具零变化。实际程序内0.8.7→0.8.8更新98.6秒，忙碌/未保存保护与Range续传通过，模型和运行环境保留。
+
+Mac run40869914810：同一DMG原生14与较新15均通过已安装App的实际识别→工作台→编辑/剪切→保存重开→导出解码与重启复用。378测试374通过/4跳过；34媒体与41桌面检查通过。忙GUI0.7秒后重新定位1次，画面/位置均0秒。虚拟机VideoToolbox不可用，硬件探针失败，软件导出通过；实体听审、云端/Keychain/MLX/MPS大型模型未执行。DMG SHA5a38d754与CI及下载记录一致。
+
+Windows Setup原编译成功后宿主Get-FileHash缺失，中断日志保留，独立版本/散列补齐后通过实际安装；QA首轮HTTP发布页被旧版安全校验拒绝，修正仅本机清单后通过。未隐藏失败轮次，未动应用字节。源码17130文件解包核验，17件附件草稿和公开匿名核验all_ok；日常/原启动器及共享index保护一致。固定源、命令与原始回执见[完成计划](exec-plans/completed/2026-10-29-release-0.8.8.md)及[本机交付](../releases/0.8.8/README.zh-CN.md)。
+
+## 2026-10-29：范围变换与阶段恢复日常实包验收
+
+当前日常18fdb087：b18c64b7/1784来源/1000编译Build Truth零错误，PYZ3557→3567仅19变化/10新增/0移除，361原生、151标准库和Tcl/Tk保持。候选18组流程通过；范围33、大工程31、阶段按钮9，导出167/迟到51/窗口65/GIF103，两主题编辑器各67、校对53/重启8、SRT47、本地识别31。原启动器实际GUI再次通过范围、重试、编辑器、校对、导出、窗口与GIF7组，实际GUI和启动器退出0。
+
+30文件逐文件offscreen391通过、1个既有trace失败（442基线复现）。恢复UI5/完成UI11含切工程、另存为及任务回执关联；不同阶段、部分成功、保存失败、输入版本、取消中断均验证。无钥匙本地数字夹具是带明确守恒恢复的degraded_success，不扩大为原片全质量通过。完整新旧包、468散列/6203目录项、启动器及主index保护通过；默认回退脚本仅核验通过，未实际回切。[固定输入、原始记录和限制](../releases/daily-scope-stage-20261029/README.zh-CN.md)。
+
+
+## 2026-10-29：导出、窗口与 GIF 日常实包验收
+
+上一版日常6a08796b：1769来源/990编译Build Truth零错误，PYZ3555→3557仅27项预期变化/2新增/0移除，361原生运行库、151基础标准库及Tcl/Tk与旧包一致。合流源码12文件139项通过；旧发布卫生门的汇总状态不冒充功能测试失败或全仓通过。
+
+候选冻结EXE导出167、迟到回调51、三屏窗口65、GIF综合103项通过（含frozen、GUI身份、包内模块及退出守卫）；旧编辑器两主题各67、校对37/重启6、SRT47、本地识别31项通过。换入后原启动器再验导出167、窗口65、GIF103、编辑器67和校对37，启动器/实际GUI均退出0，使用真实GUI散列而非只检查启动器存活。
+
+所有可写应用路径先隔离；完整新旧包校验、旧包保留和资料/主index守门通过。原始SAPI沙箱拒绝、过早访问增量构建中工作台及窗口中间失败保留。没有新增收费请求，不外推到其他机器/macOS/实体声学/长负载。[固定源、命令、完整回执与回退](exec-plans/completed/2026-10-29-export-window-gif-daily-promotion.md)。
+
+## 2026-10-29：持续范围、手势与阶段任务恢复（隔离源码）
+
+`tmp/scope-retry-20261029/source` 中逐文件offscreen运行范围19项、阶段恢复17项、实际QThread/部分成功UI3项及后台画质合并1项。初轮27文件351通过，1个旧高级回退trace断言在保全基线同样失败；另有原编辑器67项实窗通过。已验证空范围/锁定/双语、绝对/位移/倍率、一次撤销、保存回读、ASS一致、69→67映射、取消/中断、输入版本变化、部分成功、保存失败和不同阶段不重跑ASR。
+
+在该源码目录运行 `scripts/verify_scope_stage_headed.py --project <只读工程> --report <只读报告> --output tmp/<新目录>`；`--large 5000 --skip-retry`为压力夹具，`--baseline ../source-before --skip-retry`为保全基线，`--profile`单独剖析，`--retry-only`实际点击完成页按钮。完整工作台就绪后才操作；记录字形发布、原生合成帧、Qt输入、提交及主线程停顿，不能当物理显示扫描或计时器FPS。窗口验收的供应商响应是本地回放，真实供应商调用另记一次授权请求（1912输入/30输出token），不重复使用本轮一次授权。
+
+正式工程期间有其他轨道/视口变化，字幕和证据一致，保留当前现场；原报告、日常EXE散列一致。源码候选没有覆盖共享区；后续按顶部记录合流、重建并换入日常。原第二项及独立断句失败无对应保存记录，冷首轮和5000条提交仍有限制。[完整命令、单轮数据、失败轮次和验收状态](exec-plans/active/2026-10-29-scope-transform-and-stage-retry.md)。
+
+## 2026-10-29：导出恢复、原生客户区和 GIF 动画
+
+`scripts/verify_export_window_gif_headed.py --output tmp/<全新目录>` 默认验证真实短片导出两次成功、安全取消、已有文件拦截、真实 FFmpeg 失败；返回后用 Qt 鼠标拖动/时间尺、时间码输入、Shift+Right 与字幕表跳转，比较真实视频截图、已发布字幕场景和已消费 PCM 的源时间，并继续编辑/撤销及横滚缩放。原选中范围、视口、隐藏/静音/锁定轨与暂停保持单列。`--phase race` 让真实工作线程先排队结束信号再返回工作台，原代码销毁 canvas，修订后播放器仍存活。
+
+`--phase window` 在本机 175%/125%/100% 三屏检查普通、最大化、全屏、还原、尺寸调整、Home 往返及导出开关；既比较原生窗口/客户区，也比较 QWidget×DPR，不能只看到根布局零边距就判通过。`--phase gif` 生成三种清除方式、局部帧、透明、100/300/200ms 变时长 GIF，原生拖放、播放暂停/倒跳、移动裁切延长、变换控件、显示隐藏、撤销、保存重开后实际导出，逐时点对照；另有 120 帧1024×576后台导入的 GUI/RSS 记录。`--phase gif-solo` 专验单独 GIF 工程与2400ms/24帧成片，不借基础视频掩盖一次性或平均帧率错误。
+
+Qt 回归逐文件隔离：`tests/test_export_preview_lifecycle.py`、`tests/test_animated_gif.py`、`tests/test_window_client_surface.py`；较广一轮25文件214通过、1个波形请求次数旧断言失败，保全基线同断言失败且同为`0xC0000409`结束，不能写全仓绿。最终专项36项单列、三个进程均0退出，不与重复检查累计为一轮；runner仍因既有媒体/本机路径的发布卫生门返回1。旧实窗窗口/重听29项、浅/深主题编辑器各67项也已执行。
+
+新验证只写隔离 tmp 的工程、设置、缓存、短片与诊断。Windows私有桌面的自动输入/PrintWindow、mpv截图、音频端点已消费PCM是各自范围的证据，不等于实体鼠标、显示器扫描或音箱听审。独立冻结 GIF 探针验证 Pillow/SQLite 依赖和纯解码路径，不冒充完整日常EXE重建。[完整证据和失败轮次](exec-plans/completed/2026-10-29-export-recovery-window-gif.md)。
+
+## 2026-10-29：校对开关、常驻选择与时间轴像素更新（源码）
+
+`tests/test_proofread_controls.py` 覆盖当前设置、真实 QThread 迟到结果、混合词库纠错、偏好/忽略恢复、已采用正文、选择和来源；`tests/test_timeline_paint_caches.py` 比较真实 QPainter 播放头在相同整数 x 内的两份像素、宽视口跟随及缩略图 refinement/DPI，旧源码的两个亚像素检查均失败。Qt 文件逐文件 offscreen。
+
+`scripts/verify_controls_timeline_headed.py --project <只读工程> --output tmp/<新目录> --span 150000 --cycles 3` 用正常入口、私有桌面和真实工程/媒体；`--baseline tmp/controls-timeline-20261029/before` 在首次 import 前替换保全的变化模块，其他输入/应用设置相同。`--profile` 单独运行 cProfile/全线程栈，不混入普通数据。`--review-only` 验原工程 #153/#170/#292 的本地 merge 建议、开关、筛选及批量应用；`--visible --quick` 是短时 Default 桌面像素观察，不切换用户桌面。窗口最小化立即使该轮无效。
+
+画面数据分三层：Qt 实际 parent/overlay paint 结束、输入到相应可见状态的 paint、独立进程的桌面小区域像素。拖动另取产品实际 input_to_paint 指标，吸附保持相同位置不能当作掉帧；三个 seek 只有三次输入，不把阶段内更新次数当 FPS。像素探针设 per-monitor DPI 上下文，核对三个采样点的窗口 PID；只高频取单条小区域，大截图在测量阶段外请求。源帧/视频呈现/音频遥测与时钟误差另存，未测实体声学或物理扫描。
+
+53 项合成 744 条实窗及 8 项重启、真实 743 条工程 11 项检查通过；151 项初始相关回归及随后新增亚像素两项通过。原工程/资料仅复制，应用写路径运行前断言隔离。历史采样器、窗口最小化、过严局部回执检查的失败轮次均保留。[本轮证据与限制](exec-plans/completed/2026-10-29-proofread-controls-timeline.md)。
+
+## 2026-10-29：校对日常合流验收
+
+本轮冻结EXE内37项校对、6项重启恢复、9项实际声音回环、47项SRT、两主题各67项编辑器和31项本地识别通过；原启动器新校对/声音和编辑器通过。源码306项及音频线程3项/试听6项/校对35项复测通过。新增GUI停顿对照：旧2秒试听出现约1.5秒空洞，新输出线程连续；R1失败保留。所有可写资料路径先断言隔离，保护462哈希/6173目录一致。[本轮命令与边界](exec-plans/completed/2026-10-29-proofread-audio-daily-promotion.md)。
+
+## 2026-10-29：词库试听、来源维护与行级批量
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_proofread_audio_lexicon_batch_headed.py --output tmp/<新目录>` 在私有Windows桌面走正常入口，生成744条工程、真实临时词库和SAPI相邻中文语音，禁止外部请求；同目录加`--restart`检查规范词编辑、别名删除和忽略状态从磁盘恢复。实际Qt点击/IME提交/详情/筛选/批量采用与忽略/撤销、Paint与源码hash保留。原截图工程未提供，本合成工程不能代替用户原工程性能或实体输入验收。
+
+`scripts/verify_proofread_audio_output.py --output tmp/<新目录> [--baseline tmp/<保全源码>]` 在正常Windows音频会话运行真实QAudioSink和独立WASAPI写入控制音，先install并断言全部数据路径隔离。记录48kHz回环原PCM、点击/准备/输出状态；按已知载波区分其他桌面声音，10ms分块，保留不连续警告。自然EOF必须保留有限PCM尾部，不能把立即reset后的短片段当完整试听；暂停/切换/离页仍检查立即停止。沙箱中SAPI/音频采集不稳定时的失败证据保留；系统回环不等于实体扬声器声学或人工听审。
+
+最终专项`tests/test_proofread_audio_lexicon_batch.py`35项、试听6项通过；24个文件逐文件299通过、7项原有夹具/旧断言失败在保全基线复现。最终声音9项、正常窗口37项及重启6项通过；没有付费调用真实AI、打包或换日常。[完整数据、命令、旧失败与验收日志隔离疏漏](exec-plans/completed/2026-10-29-proofread-audio-lexicon-batch.md)。
+
+## 2026-10-29：性能日常合流验收
+
+性能合流日常d31019d6：源码33文件382项+package_layout8项；候选1599条实窗性能、broker本地四路/独立usage/429恢复回放，词库与实际SRT47项、两主题各67项、SenseVoice真实本地识别31项通过。原启动器词库/SRT47和编辑器67通过。未新付费跑云端整小时；本地HTTP回放不等于供应商测速，私有桌面Paint/时钟确认不等于物理显示帧率。源/候选/日常证据见[交付](../releases/daily-performance-20261029/README.zh-CN.md)。
+
+## 2026-10-29：工作台、独立翻译和批量操作性能
+
+本轮基线为共享源码快照bb95eac4；当前主工作区新29项及36/18/14专项、正常入口私有窗口67项通过。隔离源码有100/1000/1599/5000条与12点实际视频像素对照；完整用量与失败不删。[本轮验收边界、可复制命令与费用](exec-plans/completed/2026-10-28-workbench-translation-performance.md)。
+
+`scripts/verify_perf_regression_headed.py --project <只读工程> --seek-cache tmp/empty-seek --output tmp/<新目录> --phases select,drag-repeat,batch-style,find-comparison,seek-latency,playback-interaction,save-reopen` 复制工程并隔离资料；`PERF_SEEK_DIAG=1`另跑协议与video截图。`find-comparison`是在同一进程受控恢复旧指纹函数，其他当前逻辑固定，不称历史整包。普通性能、cProfile、私有桌面帧率/屏幕物理呈现严格分开。
+
+`scripts/benchmark_subtitle_translation.py`仅在明确授权并加`--execute-paid`时收费，跨所有run复用同一`--ledger`；每HTTP发送前持久预留，含失败/未知和并发在途，价格未核实或不受限输出拒绝。`scripts/verify_translation_performance_results.py`只对已有结果做原值、保存、SRT回读和重建缓存复放，无网络。实现位于acceptance，不在程序常规启动时执行。
+
+27个原定向文件有311通过、5项旧断言失败/1个旧收集错误，失败selector在基线逐项复现；Qt退出异常和数次原生启动失败单列，不能写整套全绿。测试是静音自动化，不等于实体输入/音箱/母语全片审核、冻结EXE或其他硬件。
+
+## 2026-10-28：Alt 滚轮与有效选择的样式修改
+
+`.venv-main/Scripts/python.exe -X utf8 -m pytest tests/test_timeline_wheel_direction.py -q` 与 `tests/test_style_effective_selection.py` 逐文件离屏执行：18 项滚轮和 36 项样式回归，覆盖纵横角度／像素增量、零事件、反向与边界、Ctrl 优先级；单选／多选／全选／整组、折叠与锁轨、模态颜色窗口、混合外观、单字段合并、已有覆盖／字号 transform、填充专用链、保存重开、一次撤销／重做和时钟观察不替换多选。
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_editor_wheel_selection_headed.py --output tmp/<全新目录> --theme warm`（或 `grape`）经正常 quick_start 入口、私有 Windows 桌面与合成工程运行。原生 WM_MOUSEWHEEL 发往本轮时间轴窗口，确认 Qt 在 Alt 下改用横轴且每格只处理一次；不注入操作者系统鼠标事件。列表实际点击／Ctrl+A／折叠组菜单、数值键入、颜色弹窗、整体撤销／重做、保存并在编辑器重开、两条组内字幕切换与 mpv 实际合成平面均保留证据。预览按实际 prepared snapshot 的外观字段和已绘制帧身份验证；不同尺寸的完整快照 hash 不能直接比较。
+
+本轮主工作区 54 项专项测试、正常源码窗口 67 项通过；隔离源码浅色与深紫各 67 项通过。25 个旧文件逐文件对照无新增失败；12 项原有失败及 4 个 Qt 进程汇总后 `0xC0000409` 退出仍保留，不宣称整套全绿。未重建冻结 EXE，未测实体滚轮／触控板、其他电脑或 macOS。[详细证据与限制](exec-plans/completed/2026-10-28-editor-wheel-selection-style.md)。
+
+## 2026-10-28：词库行级忽略、交互耗时与译文 SRT
+
+` .venv-main/Scripts/python.exe -X utf8 scripts/verify_proofread_repair_headed.py --project <只读工程> --output tmp/<新目录> [--glossary <只读词库 JSON>]` 使用正常应用入口、私有 Windows 桌面和工程副本，禁止外部服务请求。`--baseline <本轮 before 目录>` 只替换已保全的校对页/文字命令模块，用于同输入对照；`--profile` 仅供定位，采样值不能混入普通延迟表。
+
+先等待真实本地检查结束，记录数量和状态；再明确注入 320 处性能提议，测 Qt 点击/Enter 到正文、列表状态和 Paint 完成，随后留出思考间隔使后台保存真实运行。注入数据仅测试交互，不评价模型准确性。最终验证忽略整行、筛选归属、文字/译文不变、撤销/重做、保存重开及导出窗口真实文件回读。`result.json` 保留逐次样本、实际保存状态、保存排空耗时、源码哈希前后核对、输入工程哈希及进程退出；PNG 是应用实际窗口。不是实体鼠标到显示器扫描的延迟。
+
+`tests/test_proofread_row_decisions.py`、`test_text_edit_interval_index.py`、`test_compact_proofread_save.py`、`test_translation_srt_delivery.py`、`test_polish_span_diagnostics.py`、`test_anchor_review_interval_index.py`、`test_mosi_phase_timing.py` 分别保护状态持久化/迟到结果、时序索引、保存字段/备份、文件正文和缺译、严格 AI 校验、同输出时间锚检查及真实未知的云端耗时。Qt 文件分别运行。真实 52 条完整译文、460 条含 6 条缺译工程的副本回读证据在 `tmp/proofread-repair-20261028/real-translation/result.json`；原工程未改。旧测试失败与原样基线对照见[本轮计划](exec-plans/completed/2026-10-28-proofread-performance-and-translation-srt.md)，不能称全仓通过或日常 EXE 已换入。
+
+## 2026-10-27 晚：英文审核假分歧与翻译失败定位
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_review_translate_headed.py --project <只读工程> --output tmp/<新目录> [--review-cue 135] [--failed-cue 400] [--exe <候选 EXE>]` 复制工程，从正常 `quick_start.py` / MainWindow 入口在私有桌面打开（隔离数据、禁止 AI 请求，输入文件哈希前后核对）。检查两件事：指定字幕进审核时没有「多模型冲突」、审核条不写「分歧」、不出二选一卡片；翻译窗口列出失败字幕编号与原因，点「定位」选中字幕、列表滚到这一行、播放头到字幕开头，筛选被重置为「全部」，窗口不关。工程里已有失败译文就用它们，没有就把 `--failed-cue` 那条做成从未翻译过、再按正常结果路径记为失败。背景 QC 要等扫描完成再读（`project._qc_result`）。
+
+离线对照：工作区 `tmp/review-translate-20261027/probe_compare.py <工程> <输出.json> timeline` 先跑工作台打开时同样的 `ensure_independent_captions`，再逐条记录来源、候选与 QC；同一份工程分别在基底与修改后的检出里跑，比较每条字幕。
+
+## 2026-10-27：手动补译与各语言短缝
+
+日常交付补充：最新多站点基底合流后 34 个测试文件 423 项通过；最终 R3 EXE 补译/Markdown/原生粘贴/短缝 65 项、链接快贴 47 项、空工程 36 项通过；原根启动器换入后另验 36 项，进程内 packaged/source SHA 与候选一致。951 编译输入 Build Truth 零错误，新旧完整包及 64 个保护文件均复核。[本次交付](../releases/daily-manual-translation-20261027/README.zh-CN.md)。
+
+`.venv-main/Scripts/python.exe -X utf8 scripts/verify_manual_translation_headed.py --project <只读输入工程> --output tmp/<新目录> [--check-gaps]` 复制工程并从正常 `quick_start.py` / MainWindow 入口运行；真实 mpv 媒体只读，配置和保存隔离，禁止外部 AI 请求。默认私有桌面；`--visible` 在执行进程的桌面运行，`--interactive` 留验收副本用于额外人工检查。输入文件哈希在运行前后核对。
+
+DaVinci 样例 cue 171 的双击缺译、文本/轨道焦点、IME 组合事件、剪贴板、清空、一次撤销、迟到请求、保存关闭重开、SRT/ASS/JSON 完整回读共 42 项；加现有短缝菜单后共 58 项。Windows CF_UNICODETEXT 由独立子进程读取，证实是普通跨进程文本；原生控制工具本轮截图/输入不可用，不能称为记事本界面实测。系统剪贴板忙时保留失败日志，外部测试写入最多重试 5 次；产品复制明确失败，剪切不误删。
+
+297 项相关测试覆盖 10 种语言、5 个帧率，Qt 文件分别运行。证据为 `tmp/manual-translation-20261027` 与 `tmp/multilingual-gaps-20261027`：正常窗口最终退出 0、短缝 68→0；实际生产视频保留原范围、双语内容与字词证据。早期验收脚本和剪贴板失败保留在各轮目录。源码结果不等于冻结 EXE、实体 macOS 或实体输入法候选窗验收。
+
+## 2026-10-26：日常播放最终接入
+
+产品bad78211、EXE241222d1；固定源码tmp/build-daily-r2/source，合流最新日常0c77。Build Truth 1691输入/943编译/8主题零错误，原入口36项与交付诊断实际路径通过。1×3轮64秒有效双轨样本、正确PID/交换链洛克ETW和PCM时钟独立判断；2×未过，私有桌面/resize失效ROI/真实像素缺证据均不PASS。源码子进程cwd与SHA是基线必要条件。可直接运行交付目录diagnostics脚本；[完整命令、机器、指标、限制](C:/Users/12/Desktop/2ByteASR/releases/daily-playback-cadence-20261026/README.zh-CN.md)。
+
+
+<!-- window-drag-20261026:start -->
+## 2026-10-26：真实标题栏鼠标与窗口状态
+
+`scripts/verify_window_title_mouse.py --output tmp/<新目录> [--exe <实际候选 EXE>] --launch-only` 建立隔离配置并启动正常入口。确认并激活该窗口后，对同一目录运行 `--attach --suite full`。使用真实 SendInput 按下、连续移动、停住 / 反向、释放；不以 SetWindowPos 代替拖动。按下、原生所有权、实际释放完成、确认后 1.5 秒轨迹、Qt 状态、HWND / mpv 子 HWND、截图、版本及真实 GUI 退出码均保留。前台或指针不确定时停止输入，不能记 PASS。与别的桌面验收串行运行。
+
+`checks.json` 是完整门槛，`input.json` / `mouse-events.json` 是原始证据；不能只看程序 exit 0。系统正常的 Esc 取消和吸附动画单列，不算异常回弹。`verify_window_drag_headed.py` 继续在私有桌面验证键盘移动与显示器恢复，其 SetWindowPos 路径只做恢复回归。单位测试逐文件 offscreen。
+
+本机是 Windows 10 Pro 22H2 / 19045.6466，OS 175% / 125% / 100% 三屏，含负坐标；150% 物理缩放、自动隐藏任务栏与其他机器未验。源码与冻结候选分别核对，不把数学 DPI 测试或源码通过升级为对应实际配置通过。[执行计划](exec-plans/completed/2026-10-25-window-drag-ownership.md)。
+<!-- window-drag-20261026:end -->
+
+<!-- ui-navigation-20261024:start -->
+## 2026-10-24：设置／工作台／主页响应时间复测
+
+` .venv-main/Scripts/python.exe -X utf8 scripts/verify_navigation_headed.py --output tmp/<全新目录> --project <工程副本.2byteproj> --cycles 30` 运行正常应用入口与私有 Windows 桌面，不切换用户桌面。工程再次复制到隔离输出目录；未提供工程时生成 24 秒、40 条字幕的样例。`--exe <独立候选/2ByteASR.exe>` 运行同样的冻结验收；`--categories` 单独测每个设置分类；`--regressions` 加入真实编辑、保存重开、快速返回、过期请求及原生闪窗检查，其额外窗口审计开销不混入最终性能表。`--profile` 只做单独的定位运行，不能与未采样的时间混合。
+
+`navigation.json` 保留原始样本、首轮与热路径分组、nearest-rank P95、控件与进程资源和运行环境；`phases.json` 为函数阶段耗时。反馈取目标窗口/加载页的 Paint 完成；可用还需要真实控件按键经过事件循环；完整就绪包括当前分类全部行，或媒体、字幕、时间轴和精细波形。播放组先确认时钟实际推进，不能只按下播放就算。Qt 绘制时间不等于显示器扫描或实体鼠标到像素延迟。
+
+普通运行可在启动前设置 `TWOBYTEASR_NAVIGATION_TRACE=1`，可选 `TWOBYTEASR_NAVIGATION_TRACE_FILE=<输出 JSON>`；正常退出一次性写有界阶段记录。未指定文件则写隔离 profile 或应用日志目录的 `navigation-<pid>.json`。默认关闭，无逐帧磁盘写入。既有 GUI_STALL 看门狗同时提供卡顿发生期间的后台栈采样；`context_after` 仅是恢复后的上下文，不能当阻塞栈。完整验收及保留的失败见[计划](exec-plans/completed/2026-10-24-ui-navigation-responsiveness.md)。
+<!-- ui-navigation-20261024:end -->
 
 ## 2026-10-20：統一日誌與診斷回報驗收
 
@@ -727,3 +1613,23 @@ r8已完成一次隔离Home启动并正常exit0；15项定向冒烟及Python/Nod
 `verify_normal_ai_entry.py --workbench-ledger <候选记录.json> --import-theme <theme.html>` 可将本地已保存三候选复制到隔离验收目录，通过真实工作台选择/采用，再沿普通编辑、保存重开和导出流程检查；模型调用为0，不冒充远端供应商测试。用 `--isolated-desktop` 和新空的 `--output tmp/...`，保留settings/call-budget隔离边界。
 
 本轮候选与日常根入口各51项、清理后43项通过；实际6秒720p/180帧成片完整解码无错。Build Truth在独立包、提升后、清理后均0差异（863/852/456/7）。证据：`tmp/daily-noita-20260926`，归档/恢复/源校验回执：`archive/2026-09-26-daily-noita-cleanup`。`deletion.json`含首轮锁定失败，需结合`residues.json`和最终`cleanup-summary.json`；不能仅看初轮退出码判断收尾状态。
+
+## 2026-10-30：校对留存与工作台稳定性
+
+`scripts/verify_studio_followup_headed.py --project <只读原件> --glossary <只读词库> --output tmp/<新目录>`从正常MainWindow运行，默认功能流程；`--phase export|stability|idle`覆盖真实编码终态、十次往返、两页空闲，`--idle-seconds 600`为工作台/校对页各300秒。`--exe <候选>`验同一冻结流程，`--library <ID>`只给长工程副本设置明确压力词库。所有写入隔离，原件散列前后核对。根启动器必须持有实际dist GUI进程句柄等到退出，不能只用启动器提前返回的0。
+
+本轮实际六组及原入口、代码/依赖/完整目录证据和未验边界见[交付](../releases/daily-studio-followup-20261030/README.zh-CN.md)。源回归28文件310通过/6个相同基线旧失败，原生元组最初破坏点未证实，不把有限无复现升级为全场景稳定保证。
+
+## 2026-11-10 联合日常与原入口验证
+
+固定源码tmp/vm-ui-merge-20261110/product下的scripts/verify_joint_daily.py支持--exe及ui/collision两种模式，collision传入已保全legacy fixture。scripts/verify_real_grouping_headed.py支持--exe并复制已有真实媒体候选。两者通过audit_launch_bridge在私有Windows桌面从正常入口运行，持有实际GUI句柄。另联跑任务41、编辑53与字幕175/40导出，候选和原入口各375检查。数据输出必须位于该固定源码tmp目录。全部结果与扫描例外见[联合日常](../releases/daily-vm-ui-joint-20261110/README.zh-CN.md)。
+
+
+## 2026-11-14 Ultra原入口升级
+
+定向92项、累计聊天12项、退出/生产入口31项分列通过，5项已退休CTC历史契约跳过，不算通过。普通候选562与原启动器46项、真实开始菜单快捷方式/实际注册主运行库CUDA及真实配置迁移通过；完整旧包与三键配置可回退。原文/parent/跨度、时间映射、缓存、取消/续跑、工程回读、撤销、导出与模型身份均验。未知357ms前置大跳变、剩余缺端与精细边界无人工真值保留，不宣称全库或所有题材无回归。完整原始证据见本轮完成计划。
+
+
+## 2026-11-15 Ultra工坊普通日常验证
+
+77项状态/任务/映射/索引与字幕按压专项；最终候选、原启动器各36项正常窗口与12项实际导出，真正GUI自然退出0；200轮Qt索引重建没有新增条目包装。旧R5原入口原生失败已整包恢复，不冒充通过。真实配置只读确认Ultra就绪、Head关闭、中文FireRed保留、MFA独立待验证。物理桌面工具激活失败与Qt绘制复查图分列，不宣称额外物理点击通过。完整命令、源码与所有限制见[交付回执](../releases/daily-workshop-ultra-state-20261114/README.zh-CN.md)。

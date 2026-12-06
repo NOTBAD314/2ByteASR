@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from twobyteasr.advanced_renderer import normalized_visual_snapshot, scale_visual_for_composition
-from twobyteasr.studio_project import StudioCue, StudioMedia, SubtitleProject, SubtitleStyle
+from twobyteasr.rendering.advanced_renderer import normalized_visual_snapshot, scale_visual_for_composition
+from twobyteasr.projects.studio_project import StudioCue, StudioMedia, SubtitleProject, SubtitleStyle
 from dataclasses import replace
 
-from twobyteasr.visual_design_graph import (
+from twobyteasr.caption_design.visual_design_graph import (
     VisualDesignGraph,
     comic_burst_graph,
     style_recipe_from_graph,
 )
-from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
 
 
 def _snapshot(width: float):

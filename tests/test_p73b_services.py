@@ -7,13 +7,13 @@ import time
 
 import pytest
 
-from twobyteasr.ai_providers import AIProviderError, AITransport, ProviderStatus
-from twobyteasr.processes import popen_hidden_subprocess
-from twobyteasr.provider_service import (
+from twobyteasr.providers.ai_providers import AIProviderError, AITransport, ProviderStatus
+from twobyteasr.system.processes import popen_hidden_subprocess
+from twobyteasr.providers.provider_service import (
     ProviderHealthState,
     ProviderService,
 )
-from twobyteasr.resource_governor import ResourceGovernor
+from twobyteasr.system.resource_governor import ResourceGovernor
 
 
 def _settings(**extra):
@@ -58,7 +58,7 @@ class _FakeAdapter:
 
 def _service_with(monkeypatch, adapter, **kwargs):
     monkeypatch.setattr(
-        "twobyteasr.provider_service.adapter_for_stage",
+        "twobyteasr.providers.provider_service.adapter_for_stage",
         lambda *_args, **_named: adapter,
     )
     return ProviderService(governor=ResourceGovernor(), **kwargs)
@@ -118,6 +118,17 @@ def test_provider_service_circuit_breaker_and_redacted_telemetry(monkeypatch):
         client.complete([{"role": "user", "content": "TOP_SECRET_PROMPT"}], timeout=1.0)
     assert adapter.complete_calls == calls_after_open
     assert "TOP_SECRET_PROMPT" not in json.dumps(service.telemetry(), ensure_ascii=False)
+
+
+def test_native_schema_content_failure_does_not_open_provider_circuit(monkeypatch):
+    adapter=_FakeAdapter(failure='structured_output_schema')
+    service=_service_with(monkeypatch,adapter,circuit_failures=2,circuit_seconds=30)
+    client=service.client_for_stage(_settings(),'polish')
+    for _ in range(3):
+        with pytest.raises(AIProviderError) as caught:
+            client.complete([{'role':'user','content':'JSON'}],operation_kind='generate',timeout=1)
+        assert caught.value.category=='structured_output_schema'
+    assert adapter.complete_calls==3
 
 
 def test_provider_capability_manifest_is_explicit_and_non_streaming(monkeypatch):

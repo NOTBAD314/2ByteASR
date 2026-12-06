@@ -19,13 +19,37 @@ $env:PYTHONIOENCODING = "utf-8"
 
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
 $LockPath = Join-Path $ProjectRoot "dependencies.lock.json"
+
+# New-Item -Path 拒绝磁盘根目录（E:\ 报“路径的形式不合法”，2026-10-15 用户反馈：
+# 存储管理把模型位置选成整个磁盘后无法下载）。.NET 的 CreateDirectory 接受磁盘根、
+# 空格、中文与 [ ]，目录已存在时什么也不做。
+function New-ModelDirectory {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    [void][System.IO.Directory]::CreateDirectory($Path)
+}
+
 if ($env:2BYTEASR_MODEL_ROOT) {
     $ModelsRoot = $env:2BYTEASR_MODEL_ROOT
-    New-Item -ItemType Directory -Path $ModelsRoot -Force | Out-Null
 } else {
     $ModelsRoot = Join-Path $ProjectRoot "models"
 }
+if (-not [System.IO.Path]::IsPathRooted($ModelsRoot)) {
+    # .NET 按进程当前目录解析相对路径，与 PowerShell 的当前位置不一定相同。
+    $ModelsRoot = Join-Path $ProjectRoot $ModelsRoot
+}
 $ManifestPath = Join-Path $ModelsRoot ".twobyteasr-models.json"
+if ($env:TWOBYTEASR_TEST_ROOT) {
+    $isolatedPrefix=[IO.Path]::GetFullPath($env:TWOBYTEASR_TEST_ROOT).TrimEnd('\')+'\'
+    if (-not [IO.Path]::GetFullPath($ModelsRoot).StartsWith($isolatedPrefix,[StringComparison]::OrdinalIgnoreCase)) { throw '隔离模型目录越界，未开始下载。' }
+    Write-Host ('[2BYTEASR_ISOLATION] '+(@{pid=$PID;models=$ModelsRoot;root=$env:TWOBYTEASR_TEST_ROOT} | ConvertTo-Json -Compress))
+}
+try {
+    New-ModelDirectory $ModelsRoot
+} catch {
+    # 模型工坊按这一行说明是存储位置的问题，而不是“运行环境准备失败”。
+    Write-Host ('[2BYTEASR_MODEL_ROOT_ERROR] ' + (@{path = $ModelsRoot; detail = $_.Exception.Message} | ConvertTo-Json -Compress))
+    throw "无法使用模型存储位置：$ModelsRoot（$($_.Exception.Message)）。请在模型工坊 → 存储管理里换一个可写的文件夹后重试；已下载的模型不受影响。"
+}
 
 # ModelScope（魔搭）镜像（可选）：设置 2BYTEASR_MODELSCOPE_ORG=你的组织名后，
 # 直链兜底会优先从魔搭拉取（国内带宽通常优于 hf-mirror→AWS 链）。
@@ -45,10 +69,13 @@ if ($Source -eq "HF_MIRROR") {
     $env:HF_ENDPOINT = "https://hf-mirror.com"
 } elseif ($Source -eq "HF_OFFICIAL") {
     $env:HF_ENDPOINT = "https://huggingface.co"
-} elseif ($Source -eq "AUTO" -and -not $env:HF_ENDPOINT) {
-    $env:HF_ENDPOINT = "https://hf-mirror.com"
+} elseif ($Source -eq "AUTO") {
+    $env:HF_ENDPOINT = "https://huggingface.co"
 }
 Write-Host "[网络] 下载源：$Source" -ForegroundColor Cyan
+# 选 ModelScope / HF 镜像（国内来源）时，运行环境（uv、Python、PyTorch、PyPI 包）
+# 也先用国内镜像；自动 / HF 官方仍官方在前，慢或失败时才换。校验不变。
+$env:2BYTEASR_RUNTIME_SOURCE = if ($Source -in @("MODELSCOPE", "HF_MIRROR")) { "mirror" } else { "auto" }
 Write-Host '[2BYTEASR_PHASE] {"phase":"preparing"}'
 # 镜像下载大文件较慢，放宽读/连接超时（默认值会导致大文件中途 ReadTimeout）
 if (-not $env:HF_HUB_DOWNLOAD_TIMEOUT) { $env:HF_HUB_DOWNLOAD_TIMEOUT = "300" }
@@ -71,6 +98,7 @@ function Resolve-ProjectPath {
 function Test-ModelFiles {
     param($Spec, [switch]$VerifyHashes)
     $root = Resolve-ProjectPath $Spec.path
+    if (Test-Path -LiteralPath (Join-Path $root '.2byteasr-install-pending.json')) { return $false }
     foreach ($relative in $Spec.required_files) {
         $requiredPath = Join-Path $root ($relative -replace '/', '\')
         if (-not (Test-Path -LiteralPath $requiredPath -PathType Leaf)) {
@@ -84,7 +112,10 @@ function Test-ModelFiles {
         foreach ($property in $Spec.sha256.PSObject.Properties) {
             $path = Join-Path $root ($property.Name -replace '/', '\')
             if (-not (Test-Path -LiteralPath $path)) { return $false }
-            $actual = (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash
+            $stream=[IO.File]::OpenRead($path)
+            $hasher=[Security.Cryptography.SHA256]::Create()
+            try { $actual=[BitConverter]::ToString($hasher.ComputeHash($stream)).Replace('-','') }
+            finally { $stream.Dispose(); $hasher.Dispose() }
             if ($actual -ne [string]$property.Value) { return $false }
         }
     }
@@ -109,9 +140,10 @@ function Test-AllRequiredFilesHashed {
 }
 
 function Read-Manifest {
-    if (-not (Test-Path $ManifestPath)) { return @{} }
+    # -LiteralPath：文件夹名里的 [ ] 不能当通配符。
+    if (-not (Test-Path -LiteralPath $ManifestPath)) { return @{} }
     try {
-        $payload = Get-Content -Raw -Encoding UTF8 $ManifestPath | ConvertFrom-Json
+        $payload = Get-Content -LiteralPath $ManifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
         $result = @{}
         foreach ($property in $payload.models.PSObject.Properties) {
             $result[$property.Name] = [string]$property.Value
@@ -131,11 +163,10 @@ function Write-Manifest {
         updated_at = (Get-Date).ToString("o")
         models = $models
     }
-    $directory = Split-Path -Parent $ManifestPath
-    New-Item -ItemType Directory -Path $directory -Force | Out-Null
+    New-ModelDirectory (Split-Path -Parent $ManifestPath)
     $tempPath = "$ManifestPath.tmp"
-    $payload | ConvertTo-Json -Depth 4 | Set-Content -Encoding UTF8 $tempPath
-    Move-Item -Force $tempPath $ManifestPath
+    $payload | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $tempPath -Encoding UTF8
+    Move-Item -LiteralPath $tempPath -Destination $ManifestPath -Force
 }
 
 function Get-ModelScopeEndpoint {
@@ -202,15 +233,17 @@ function Invoke-DirectModelFallback {
         [Parameter(Mandatory = $true)][string]$Destination,
         [Parameter(Mandatory = $true)][string]$Mode
     )
-    $repositoryPython = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe"
+    $repositoryPython = $env:TWOBYTEASR_MAIN_PYTHON
+    if (-not $repositoryPython) { $repositoryPython = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe" }
     if (-not (Test-Path -LiteralPath $repositoryPython)) {
         throw "缺少主工作台 Python，无法启动官方仓库下载 Adapter。"
     }
     Push-Location $ProjectRoot
     try {
         Write-Host '[2BYTEASR_PHASE] {"phase":"weights_downloading"}'
-        & $repositoryPython -m twobyteasr.repository_download `
-            --model $ModelKey --mode $Mode --lock $LockPath --destination $Destination
+        & $repositoryPython -I (Join-Path $PSScriptRoot 'run_repository_download.py') `
+            --model $ModelKey --mode $Mode --lock $LockPath --destination $Destination `
+            --staging-root (Join-Path $ModelsRoot '.downloads') | ForEach-Object { Write-Host $_ }
         return $LASTEXITCODE -eq 0
     } finally {
         Pop-Location -ErrorAction SilentlyContinue
@@ -232,7 +265,7 @@ foreach ($property in $Lock.models.PSObject.Properties) {
 $allowedOnlyNames = @(
     "moss", "firered_vad", "firered_aed", "qwen_asr", "speaker_embedding",
     "qwen_aligner", "whisper_turbo", "sensevoice", "paraformer", "funasr_nano",
-    "firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b"
+    "firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b", "ja_ctc_aligner", "mfa_aligner"
 )
 $onlyNames = @(
     $Only -split ',' |
@@ -246,6 +279,9 @@ if ($unsupportedOnlyNames.Count -gt 0) {
 if ("moss" -in $onlyNames) {
     $onlyNames += @("firered_vad", "speaker_embedding")
 }
+if ('canary_qwen' -in $onlyNames) { $onlyNames += 'canary_qwen_tokenizer' }
+# 2026-10-19: MFA（实验）一次装好中文与日语两套模型。
+if ('mfa_aligner' -in $onlyNames) { $onlyNames += 'mfa_aligner_ja' }
 $onlyNames = @($onlyNames | Select-Object -Unique)
 if ("qwen_asr" -in $onlyNames) { $IncludeQwen = $true }
 
@@ -298,7 +334,28 @@ $modelSpecs = @($modelSpecs | Sort-Object { if ($_.Name -eq "moss") { 0 } else {
 # MOSS 环境。已经安装好的依赖会被 uv 快速复用。
 if (-not $VerifyOnly) {
     $backendSetup = Join-Path $PSScriptRoot "setup_model_backend.ps1"
-    $backendKeys = @($modelSpecs | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
+    $backendKeys = @($modelSpecs | Where-Object { -not $_.Spec.resource_only } | ForEach-Object { [string]$_.Name } | Select-Object -Unique)
+    # 2026-10-19: MFA 用自己的 conda 运行环境，不加入主运行环境的模型集合（集合一变，托管安装
+    # 就重建整个主环境）。模型下载与就绪检查仍要主运行环境：用已登记的；一个都没有时才让
+    # 托管安装建一个。
+    $mfaSelected = "mfa_aligner" -in $backendKeys
+    if ($mfaSelected) {
+        $backendKeys = @($backendKeys | Where-Object { $_ -ne "mfa_aligner" })
+        if (-not $env:TWOBYTEASR_MAIN_PYTHON) {
+            $runtimeRoot = $env:2BYTEASR_RUNTIME_ROOT
+            if (-not $runtimeRoot) {
+                $dataBase = if ($env:2BYTEASR_USER_DATA_ROOT) { $env:2BYTEASR_USER_DATA_ROOT } else { $env:LOCALAPPDATA }
+                $runtimeRoot = Join-Path $dataBase '2ByteASR\runtimes'
+            }
+            try {
+                $registered = [string](Get-Content -LiteralPath (Join-Path $runtimeRoot 'registry.json') -Raw -Encoding UTF8 | ConvertFrom-Json).runtimes.main.python_executable
+                if ($registered -and (Test-Path -LiteralPath $registered)) { $env:TWOBYTEASR_MAIN_PYTHON = $registered }
+            } catch { }
+        }
+        $sourceMain = Join-Path $ProjectRoot ".venv-main\Scripts\python.exe"
+        if (-not $env:TWOBYTEASR_MAIN_PYTHON -and (Test-Path -LiteralPath $sourceMain)) { $env:TWOBYTEASR_MAIN_PYTHON = $sourceMain }
+        if (-not $env:TWOBYTEASR_MAIN_PYTHON -and $backendKeys.Count -eq 0) { $backendKeys = @("mfa_aligner") }
+    }
     if ($backendKeys.Count -gt 0) {
         $hasRuntimeInstall = @($backendKeys | Where-Object {
             $_ -notin @("firered_llm", "glm_asr_nano", "canary_qwen", "omni_asr_llm_7b")
@@ -313,6 +370,15 @@ if (-not $VerifyOnly) {
         }
         if ($hasRuntimeInstall) {
             Write-Host '[2BYTEASR_PHASE] {"phase":"runtime_ready"}'
+        }
+    }
+    if ($mfaSelected) {
+        $mfaPython = $env:TWOBYTEASR_MAIN_PYTHON
+        if (-not $mfaPython) { throw "没有找到主运行环境，无法准备 MFA。请先在模型工坊安装任一本地模型后重试。" }
+        Write-Host "[运行库] 正在准备 MFA（实验）运行环境" -ForegroundColor Cyan
+        & $mfaPython -I (Join-Path $PSScriptRoot 'install_mfa_runtime.py')
+        if ($LASTEXITCODE -ne 0) {
+            throw "MFA 运行环境安装失败（退出码 $LASTEXITCODE）。已下载内容会保留，修复网络后可直接重试。"
         }
     }
 }
@@ -332,14 +398,24 @@ if ($VerifyOnly) {
     exit 0
 }
 
-$driveName = ([System.IO.Path]::GetPathRoot($ProjectRoot)).TrimEnd('\').TrimEnd(':')
+$driveName = ([System.IO.Path]::GetPathRoot($ModelsRoot)).TrimEnd('\').TrimEnd(':')
 $drive = Get-PSDrive -Name $driveName
 $freeGb = [math]::Round($drive.Free / 1GB, 1)
-$missingModels = @($modelSpecs | Where-Object { -not (Test-ModelFiles $_.Spec) })
+$missingModels = @($modelSpecs | Where-Object { -not (Test-ModelFiles $_.Spec -VerifyHashes) })
+function Confirm-PreparedModels {
+    foreach ($entry in $modelSpecs) {
+        if ($entry.Spec.resource_only) { continue }
+        & $env:TWOBYTEASR_MAIN_PYTHON -I (Join-Path $PSScriptRoot 'validate_prepared_model.py') --root $ProjectRoot --model $entry.Name
+        if ($LASTEXITCODE -ne 0) {
+            throw "模型文件已校验，但实际加载或样本任务失败：$($entry.Name)。请查看 model_loading 阶段日志；文件与运行库可复用。"
+        }
+    }
+}
 Write-Host "2ByteASR 模型下载" -ForegroundColor Cyan
 if ($missingModels.Count -eq 0) {
     Write-Host "- 模型已全部就绪，无需下载。" -ForegroundColor Green
-    Write-Host "- 如需强制重新下载某个模型，请删除对应 models\<模型名> 目录后重跑本脚本。" -ForegroundColor DarkGray
+    Write-Host "- 已核对必需文件与已发布校验值，复用有效文件。" -ForegroundColor DarkGray
+    Confirm-PreparedModels
     exit 0
 } else {
     Write-Host "- 需下载 $($missingModels.Count) 个模型：$($missingModels.Name -join '、')"
@@ -353,11 +429,11 @@ if ($missingModels.Count -eq 0) {
     }
     $requiredFreeGb = [math]::Round($requiredFreeBytes / 1GB, 1)
     Write-Host "- 预计下载约 $([math]::Round($expectedBytes / 1GB, 2)) GiB；建议至少保留 $requiredFreeGb GiB 可用空间。"
-    Write-Host "- 若反复下载失败，请删除对应 models\<模型名> 目录后重试（残留损坏文件会导致重复下载）。" -ForegroundColor Yellow
+    Write-Host "- 缺失或损坏文件会重新获取；有效缓存会保留。" -ForegroundColor Yellow
 }
 Write-Host "- 当前项目盘剩余约 $freeGb GB。"
 Write-Host "- 下载可中断；重新运行会复用 Hugging Face 已完成的文件。"
-$hasMissingFiles = @($modelSpecs | Where-Object { -not (Test-ModelFiles $_.Spec) }).Count -gt 0
+$hasMissingFiles = $missingModels.Count -gt 0
 if ($hasMissingFiles -and $drive.Free -lt $requiredFreeBytes) {
     throw "磁盘空间不足 $requiredFreeGb GiB，请清理空间后重试。"
 }
@@ -386,7 +462,7 @@ foreach ($entry in $modelSpecs) {
         continue
     }
     $destination = Resolve-ProjectPath $spec.path
-    New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    New-ModelDirectory $destination
     # 保留 Hugging Face 的 .cache：其中包含未完成的大文件分块；用户点击重试时
     # hf 客户端可以从断点继续。若客户端重试仍失败，下方直链下载器会绕过该缓存。
     Write-Host "[下载] $($spec.repository) @ $($spec.revision)"
@@ -403,7 +479,7 @@ foreach ($entry in $modelSpecs) {
         }
     } elseif ($Source -in @("AUTO", "HF_MIRROR", "HF_OFFICIAL")) {
         if ($Source -eq "AUTO") {
-            Write-Host "[自动] 按顺序尝试 ModelScope（若 lock 已声明）→ HF 镜像 → HF 官方；每个源失败后最多再试 1 次。" -ForegroundColor Cyan
+            Write-Host "[自动] 按顺序尝试已核对版本的 ModelScope → HF 官方；每个文件重试有上限。" -ForegroundColor Cyan
         } else {
             Write-Host "[指定源] 只使用 $Source，失败不会静默改走其他源。" -ForegroundColor Cyan
         }
@@ -427,15 +503,16 @@ MOSS 大模型在当前网络下无法从已声明来源持续传输。
         throw "模型下载失败。请检查网络后重试，或更换下载源。已完成分片会保留。"
     }
     if (-not (Test-ModelFiles $spec -VerifyHashes)) {
-        throw "模型下载结束但关键文件缺失或 SHA-256 不匹配：$($spec.repository)`n请删除 models\$($spec.path.Split('/')[-1]) 目录后重跑（残留损坏文件会导致反复下载）。"
+        throw "模型下载结束但关键文件缺失或 SHA-256 不匹配：$($spec.repository)`n请点击校验并修复；有效文件保留，损坏文件会安全重下。"
     }
     if ($name -eq "speaker_embedding") {
         $customPath = Join-Path $destination "custom.py"
-        if (-not (Test-Path $customPath)) { New-Item -ItemType File -Path $customPath | Out-Null }
+        if (-not (Test-Path -LiteralPath $customPath)) { [System.IO.File]::WriteAllBytes($customPath, [byte[]]@()) }
     }
     $Installed[$name] = [string]$spec.revision
     Write-Manifest $Installed
 }
 
 Write-Host ""
-Write-Host "[完成] 必需模型已准备好，可以运行 2ByteASR.bat。" -ForegroundColor Green
+Confirm-PreparedModels
+Write-Host "[完成] 模型文件、运行库与适用的本地加载验证已完成。" -ForegroundColor Green

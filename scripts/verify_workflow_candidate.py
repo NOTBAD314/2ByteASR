@@ -5,6 +5,7 @@ from pathlib import Path
 def main():
     parser=argparse.ArgumentParser();parser.add_argument('--exe',type=Path)
     parser.add_argument('--output',type=Path,required=True);parser.add_argument('--offscreen',action='store_true')
+    parser.add_argument('--isolated-desktop',action='store_true')
     args=parser.parse_args();root=Path(__file__).resolve().parents[1];sys.path.insert(0,str(root))
     out=args.output.resolve()
     if not out.is_relative_to(root/'tmp'):raise ValueError('output must be in workspace tmp')
@@ -12,10 +13,10 @@ def main():
     os.environ['TWOBYTEASR_TEST_ROOT']=str(out)
     from twobyteasr.test_isolation import install
     install()
-    from twobyteasr.processes import run_hidden_subprocess
-    from twobyteasr.studio_project import SubtitleProject,StudioMedia,StudioCue,save_project
-    from twobyteasr.studio_edit_sequence import sequence_of,projected_cues
-    from twobyteasr.studio_media_pool import add_media_asset,create_video_track,add_video_clip
+    from twobyteasr.system.processes import run_hidden_subprocess
+    from twobyteasr.projects.studio_project import SubtitleProject,StudioMedia,StudioCue,save_project
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of,projected_cues
+    from twobyteasr.timeline.studio_media_pool import add_media_asset,create_video_track,add_video_clip
     ffmpeg=root/'tools/ffmpeg/bin/ffmpeg.exe'
     for name,color,hz in [('A','blue',440),('B','green',880)]:
         media=out/(name+'.mp4')
@@ -46,8 +47,14 @@ def main():
     if args.offscreen:env['QT_QPA_PLATFORM']='offscreen'
     else:env.pop('QT_QPA_PLATFORM',None)
     command=[str(args.exe.resolve())] if args.exe else [sys.executable,'-B',str(root/'quick_start.py')]
-    result=run_hidden_subprocess(command+[str(out/'projects/A/A.2byteproj')],purpose='workflow candidate verification',
-        cwd=root,env=env,capture_output=True,timeout=280)
+    if args.isolated_desktop:
+        from isolated_windows_desktop import run_on_desktop
+        from types import SimpleNamespace
+        result=SimpleNamespace(returncode=run_on_desktop(command+[str(out/'projects/A/A.2byteproj')],
+            cwd=root,env=env,output=out/'process',timeout=280),stdout=b'',stderr=b'')
+    else:
+        result=run_hidden_subprocess(command+[str(out/'projects/A/A.2byteproj')],purpose='workflow candidate verification',
+            cwd=root,env=env,capture_output=True,timeout=280)
     (out/'stdout.log').write_bytes(result.stdout);(out/'stderr.log').write_bytes(result.stderr)
     receipt=json.loads((out/'result.json').read_text(encoding='utf8'))
     receipt['process_exit_code']=result.returncode

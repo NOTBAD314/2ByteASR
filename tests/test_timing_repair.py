@@ -132,3 +132,57 @@ def test_same_speaker_overlapping_chunks_keep_source_text_order():
         previous.end <= current.start
         for previous, current in zip(normalized, normalized[1:])
     )
+
+
+def test_unit_longer_than_a_cue_never_dead_ends_local_repair():
+    """2026-10-15 user report (Japanese task, drawn-out moans): one aligned
+    unit longer than MAX_SUBTITLE_SECONDS could not form a cue, so its
+    position was unreachable. A neighbour exactly PREFERRED_MAX_SUBTITLE_CHARS
+    long still linked to it (an infinite total tied and the tie-break preferred
+    that length); the chain dead-ended and the whole task failed with
+    "Qwen 单条本地修复未覆盖完整原文。". It now takes the existing hard split,
+    which keeps every character."""
+    from types import SimpleNamespace
+
+    from subtitle_core import MAX_SUBTITLE_SECONDS, PREFERRED_MAX_SUBTITLE_CHARS
+    from twobyteasr.subtitle_rules.segmentation import locally_repair_resegmented_cue
+
+    text = "きもちいいですねほんとうにああ" + "あ" + "すごいですね"
+    long_index = 15
+    units, at = [], 0.0
+    for index, char in enumerate(text):
+        length = MAX_SUBTITLE_SECONDS + 1.0 if index == long_index else 0.25
+        units.append(SimpleNamespace(start=at, end=at + length, text=char))
+        at += length + 0.02
+    # A piece of exactly the preferred length can end at the long unit.
+    assert long_index >= PREFERRED_MAX_SUBTITLE_CHARS
+
+    cues = locally_repair_resegmented_cue(text, units)
+
+    assert "".join(cue.text for cue in cues) == text
+    assert all(cue.end > cue.start for cue in cues)
+    assert all(previous.end <= current.start for previous, current in zip(cues, cues[1:]))
+
+
+def test_overlong_japanese_cue_with_a_drawn_out_unit_reaches_the_final_timeline():
+    """2026-10-21 second user report (2.9 h Japanese film, Qwen3 alignment on):
+    the same dead end raised from repair_overlong_cues_from_source while
+    locking the final timeline, so the whole task failed after recognition,
+    proofreading and line breaking had finished."""
+    from subtitle_core import MAX_SUBTITLE_SECONDS
+    from twobyteasr.recognition.transcript_data import WordUnit
+
+    text = "きもちいいですねほんとうにああ" + "あ" + "すごいですね"
+    words, at = [], 10.0
+    for index, char in enumerate(text):
+        length = MAX_SUBTITLE_SECONDS + 1.0 if index == 15 else 0.25
+        words.append(WordUnit(at, at + length, char, 0.9))
+        at += length + 0.02
+    segment = SpeechSegment(1, 10.0, words[-1].end, text, 0.9, words, speaker="S00")
+    cue = SubtitleCue(1, segment.start, segment.end, text, speaker="S00")
+
+    repaired = repair_overlong_cues_from_source([cue], [segment])
+
+    assert "".join(item.text for item in repaired) == text
+    assert max(item.end - item.start for item in repaired) <= MAX_SUBTITLE_SECONDS + 0.05
+    assert all(item.speaker == "S00" for item in repaired)

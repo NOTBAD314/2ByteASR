@@ -85,4 +85,4 @@
 | AC6 有限实际性能 | 相同rev57/50ASR/v12旧6次189.111→新2次164.851，两分支50/50无fallback/边界通过；正常冷Home三模型及r4文本复核 | 单对总减12.83%、新校对更慢；旧Home50fallback及断句预算降级不计提速；追加2已耗尽 |
 | AC7 回归/构建/文档 | 156指定回归+定向分组（不累加重叠）；前后BuildTruth/17340全树/10原件；README/状态/三架构/KNOWN_ISSUES/ADR0090 | 两fixture失败精确HEAD复现；原根launcher/日常dist未覆盖；r2/r3中间包，明确r4整目录入口 |
 
-证据：[最终交付说明](../../../releases/local-completion-glossary-context-20261006/README.zh-CN.md)，[r4证据清单](../../../releases/local-completion-glossary-context-20261006/evidence/r4/manifest.json)，[云端阶段签收](../../../tmp/completion-glossary-context-20261006/recheck-r4-r2-phase-signoff.json)。未把失败记录改为通过，无额外模型请求。
+证据：[最终交付说明](../../../releases/local-completion-glossary-context-20261006/README.zh-CN.md)，[r4证据清单](../../../releases/local-completion-glossary-context-20261006/evidence/r4/manifest.json)，[云端阶段签收](../../../archive/source-relocation-cleanup-20261116/README.md)。未把失败记录改为通过，无额外模型请求。

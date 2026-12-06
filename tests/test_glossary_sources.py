@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from twobyteasr import glossary_sources as gs
+from twobyteasr.glossary import glossary_sources as gs
 
 
 # ---------------------------------------------------------------- 状态机
@@ -81,7 +81,7 @@ def test_category_members_pagination(monkeypatch):
     ]
     calls = {"n": 0}
 
-    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False):
+    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False, verify=None):
         calls["n"] += 1
         assert params["action"] == "list" or params["list"] == "categorymembers"
         if calls["n"] == 2:
@@ -104,7 +104,7 @@ def test_category_members_blocked_returns_partial(monkeypatch):
     ]
     calls = {"n": 0}
 
-    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False):
+    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False, verify=None):
         calls["n"] += 1
         return responses[min(calls["n"], 2) - 1]
 
@@ -152,7 +152,7 @@ def test_discover_category_names_finds_native(monkeypatch):
     """站内分类发现：covers=角色 但站内叫 干员 → allcategories 找到。"""
     calls = {"n": 0}
 
-    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False):
+    def fake_get(url, params=None, headers=None, timeout=None, allow_redirects=False, verify=None):
         calls["n"] += 1
         assert params["list"] == "allcategories"
         if params["acprefix"] == "角色":

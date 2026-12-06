@@ -1,4 +1,15 @@
+2026-11-28 · [封面匯出與工作台查找的 Windows 實測](2026-11-28-cover-interaction-performance.md) · 真實桌面錄屏、原生儲存框單獨量測、長工程查找、模板和原尺寸輸出。
+
+2026-11-28 · [第二轮实时剪辑与长工程专项](2026-11-28-realtime-cut-playback.md) · 原工程全长录像、剪点与倍率矩阵、共同 QPC、长程编辑、GUI 长尾与隔离安装。
+
+2026-11-28 · [剪辑播放、启动窗口与兔白专项验收](2026-11-28-cut-startup-bunny.md) · 原工程副本、合成逐帧与设备采样、窗口启动矩阵、DPI 像素、兔白耐久及未达条件。
+
+2026-11-09 · [真实操作稳定性与性能专项](2026-11-09-stability-performance.md) · 四项修订、前后测量、实际安装与两小时回放，性能未达及未执行项分列。
+
+- 2026-11-26 · [Day1 长视频断句故障回放](2026-11-26-day1-grouping-replay.md)
 # 历史报告归档索引（docs/reports/archive/）
+
+- 2026-10-30：[校对往返、说话人忽略与多语言修复](2026-10-30-review-speaker-multilingual-repair.md) — 原片实测、统计分解、实包及原入口、完整回退与未验边界。
 
 这些记录用于追溯过去，不表示项目现在仍处于当时的状态。想了解最近变化，先看[当前状态](../../PROJECT_STATE.md)和[近期变化](../../RECENT_CHANGES.md)；按日常问题查旧资料可用[文档目录](../../CATALOG.md)。
 
@@ -193,3 +204,5 @@
 14. "stroke parity 通过=帧正确"——R4 证明陈旧位图也能过；现行 identity+geometry 双门。
 15. "P2-9 后 ASR 缓存签名安全"——endpoint/model/协议仍缺（DEEPSEEK P1-03）。
 16. "Mimosa 静态告警可全忽略"——169 误报中 `torch.load(weights_only=False)` 是真项（KI-9）。
+
+- 2026-10-29：[工作台/翻译性能原始测量与逐笔费用](2026-10-29-workbench-performance-metrics.json)（源码性能阶段，未打包；含失败与未闭环项）。

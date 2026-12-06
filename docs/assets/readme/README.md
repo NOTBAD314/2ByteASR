@@ -1,33 +1,82 @@
-# README 素材来源与复现
+# README 素材说明
 
-首图为主页 PNG；五张 GIF 只演示各自功能，固定镜头，不驱动产品页滚动。转写/切分/复核/切片共用原 React 组件和状态，切分、撤销、采用、加入剪辑是真实指针点击。字幕作品保持原木刻与 CRT 美术。所有预置示例均不代表模型识别速度或准确率。
+## 2026-11-16：四种语言 README 换成 1.1.0 奶白 / 绿主题截图
 
-| 文件 | 内容 | 时长 / 输出 |
+四种语言 README 的主图和功能图全部重拍。中文素材以 `-zh` 结尾，英文、日文、韩文分别以 `-en`、`-ja`、`-ko` 结尾，同名的 0.8.7 旧文件（无后缀或 `.png`）不再被 README 引用。
+
+英日韩版本在同一份识别工程上把界面切到对应语言重拍：角色名分别改为英文、日文、韩文；英文版配中文译文，日文版配日文译文，韩文版配韩文译文，都是手动写入的。审核图同样来自新手教学工程（内容为中文）。英日韩 README 不放兔白截图：没接 AI 时兔白的离线回答目前只有中文。
+
+拍摄时看到、尚未修复的界面翻译缺口（截图没有修改画面）：英文界面里“源素材”“双语 / 翻译”“未审核”“已选 1”“A1 轨道音量”仍是中文；韩文界面的“问问兔白”、链接下载窗口和术语库的部分文字显示为中文或英文；英、日、韩界面下兔白的离线回答都是中文。
+
+- **示例影片**：[Sprite Fright](https://studio.blender.org/films/sprite-fright/)，© Blender Foundation · studio.blender.org，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。取自 Wikimedia Commons 的官方影片存档（2048×858 webm），截取 0:20–2:20，缩放为 1600 宽 MP4，没有改画面。
+- **界面与识别是真的**：程序来自当日已接受源码（`git archive HEAD`，1.1.0 之后一个首页修订），在隔离的 Windows 私有桌面里启动正常主窗口，奶白 / 绿主题，窗口 1500×940、1.1 倍缩放。识别在本机实际运行：Qwen3-ASR 1.7B 主力转写 + Qwen3 对齐（英语），约 4 分钟，得到 44 条字幕，识别错误（如 “Venus pines”）保留原样。
+- **手动完成的部分**：这个方案不分说话人，五条角色轨（艾莉、维多利亚、雷克斯、菲尔、布莱恩）是在工作台里新建字幕轨、把字幕分过去并改名完成的；中文译文由手动补译逐条写入，没有用 AI；全部字幕套用“游戏字幕”预设并调大字号。剃刀和动效（动效预设库里的“流星点读”）是在录制时实际操作的。
+- **审核候选用的是新手教学范例工程**：英语素材这次只有一个识别模型，没有候选可比，`feature-review-zh.webp` 改用程序自带的教学工程（内置示意的三份识别结果，画面是纯色渐变），只截审核条和字幕。
+- **兔白截图没有接 AI**：隔离环境里没有任何 API Key，`bunny-zh.webp` 是兔白按关键字给出功能位置的离线回答。
+- **只做了这些处理**：裁切、缩放、圆角和 WebP 编码；动图保持录制时的实际帧间隔（约每秒 8–10 张）。`feature-style-zh.webp` 是同一次运行里前后两段录制（打开预设库、套用后播放）接在一起。
+
+| 文件 | 内容 |
+| --- | --- |
+| `workbench-zh.webp` | 主图：工作台整窗，双语预览、五条角色轨 |
+| `feature-review-zh.webp` | 审核模式：MOSS 写“虚迷”、FireRed 写“须弥”，点选后采用 |
+| `feature-razor-zh.webp` | 剃刀在 “If I have to hear | the Latin name” 之间切开，译文同步分开 |
+| `feature-translate-zh.webp` | 播放中的中英双语字幕，播放头扫过角色轨 |
+| `feature-style-zh.webp` | 动效预设库试播，套用“流星点读”后在画面里播放 |
+| `feature-link-zh.webp` | 链接下载窗口 |
+| `bunny-zh.webp` | 工作台里的兔白聊天卡片（离线关键字回答） |
+| `workshop-zh.webp` | 模型工坊“主力转写”列表（同一隔离环境，模型状态来自本机已登记的模型目录） |
+| `glossary-zh.webp` | 术语库：程序自带的游戏词库（洛克王国：世界等） |
+| `mg-more-zh.webp` · `mg-accuracy-zh.webp` · `mg-ai-zh.webp` | **示意动画**，不是软件截图：用 Python/PIL 按奶白 / 绿配色和思源黑体逐帧绘制（脚本 `tmp/readme-showcase-110/mg/`），内容对照识别流程与 AI 规则的架构文档；例句按语言各自编写（中文“虚迷 / 须弥”“派门 / 派蒙”，英文 Sue Mary / Sumeru、Payman / Paimon，日文、韩文同理），都是示意，不是识别实录；外语版模型写作“模型 A / B / C”。2026-11-16 修正：第二个例子改为前一句完全淡出后再出现，不再叠字 |
+
+截图脚本暂存在 `tmp/readme-showcase-110/`（`run_recognize.py`、`capture_studio.py`、`build_assets.py`、`plan.json`），尚未整理进 `scripts/readme_showcase/`；`manifest.json` 也还没按这批文件重写。
+
+## 2026-10-29 的 0.8.7 素材
+
+2026-10-29 更新：GitHub 首页默认改成英文（`README.md`），中文移到 `README_ZH.md`。四种语言 README 的主图和“能做什么”六格全部换成 **0.8.7** 的应用内真实截图和真实操作录制（`workbench*.png`、`feature-*.webp`、`feature-link*.png`），示例影片是开放授权电影 *Tears of Steel*。“界面一览”（`docs/product-demo.*.md`）仍用下面列出的 0.7.1 / 0.7.2 素材，这次没有重拍。
+
+## 读者需要知道的
+
+- **示例影片**：[Tears of Steel](https://mango.blender.org/)，© Blender Foundation，[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/)。用的是开头 0:22–2:10 的片段（桥上 Celia 和 Thom 的对话，以及之后的实验室），从官方 720p 文件裁出，没有改画面。
+- **截图和录制是真的**：全部来自 tag `v0.8.7` 的程序源码（与 0.8.7 安装包同一提交），在隔离的 Windows 私有桌面上启动正常主窗口截取。用户数据、缓存、工程都写在临时测试文件夹里，只读取本机已登记的运行环境（`TWOBYTEASR_DEVELOPER_RUNTIMES=1`，登记表只读）和模型，阻止对外网络连接。
+- **识别是真的跑过的**：108 秒片段在本机用 MOSS + Qwen3-ForcedAligner + Qwen3-ASR 识别（NVIDIA RTX 5070 Ti，约 3 分钟，含模型加载，识别语言设为英语），关闭 AI 断句与 AI 校对，得到 12 条字幕。MOSS 把 Thom 写成 “Tom”、把 “claws of death” 写成 “class of death”，画面里保留原样。
+- **在工作台里做过的操作**：在说话人管理里输入 Celia、Thom（录制中可以看到逐字输入）；用剃刀在 “I'm having nightmares” 之后切开一句；译文用工作台的手动补译逐条写入（与在译文轨双击输入同一条代码路径，没有用 AI），英文和中文 README 配中文译文，日、韩 README 配日语、韩语译文；打开双语显示（原文在上）；样式录制里给全部字幕依次换了几套预设，再给一句加“柔和弹入”入场动效并播放。
+- **审核候选用的是中文示例**：0.8.7 的审核模式只给中文字幕列出多模型候选，这段英语影片没有候选可看。所以 `feature-review*.webp` 用的是 2026-10-29 同一天、同一版本录的中文示例（自绘小游戏画面 + 合成语音，MOSS／FireRed 写“他”、Qwen 写“它”），只截候选条，不含画面。
+- **只做了这些处理**：裁切、缩放、圆角、调色板 PNG 与 WebP 编码；审核候选条放在应用自己背景色的底板上居中成 16:10。动图每一帧都是同一个窗口的原生截图，按截图时记录的控件位置用同一个框裁切，帧间隔保持录制时的实际间隔（录制时窗口截图约每秒 3–4 张，所以播放画面不是 30 帧流畅视频）。没有修改界面文字、按钮或识别结果。
+- **窗口大小**：中文 1440×900，英日韩 1600×1000（标签较长），都按 2 倍缩放截取。
+- **不是基准**：耗时和结果只代表这一段示例，不说明模型速度或准确率。
+
+## 文件
+
+| 文件 | 内容 | 类型 |
 | --- | --- | --- |
-| overview.png | 主页、素材入口与三种识别角色 | 静态 PNG |
-| speaker-tracks.gif | A → B → A 逐句转写并落轨，窗口保持不动 | 8秒 / 1080px / 25fps |
-| word-split.gif | 两次点击切分，轨道1→2→3段，逐次撤销 | 10秒 / 1080px / 25fps |
-| candidate-review.gif | 比较候选，采用 FireRed，当前字幕人物→任务，重置 | 9秒 / 1080px / 25fps |
-| live-clips.gif | 切换三种候选，理由和选区更新，加入剪辑后重置 | 11秒 / 1080px / 25fps |
-| caption-effects.gif | 原木刻压印和CRT的完整入场/停留/退场 | 3.8秒 / 1080px / 25fps |
-| desktop-brand.png | 新冻结 EXE 正常主窗口，隔离空配置 | 原生窗口截图 |
-| 其他 PNG | 功能动图关键帧、最终Studio和术语库 | 静态替代 |
+| `workbench.png` · `workbench-zh.png` · `workbench-ja.png` · `workbench-ko.png` | README 主图：字幕工作台整窗，双语预览、说话人轨、译文轨（英文 README 用英文界面，依此类推） | 0.8.7 真实截图 |
+| `feature-translate*.webp` | 影片播放中的双语字幕，播放头走过说话人轨和译文轨 | 0.8.7 真实录制 |
+| `feature-style*.webp` | 切换样式预设，再播放带入场动效的一句 | 0.8.7 真实录制 |
+| `feature-razor*.webp` | 剃刀沿一句移动、显示词的时间块，在词边界切开 | 0.8.7 真实录制 |
+| `feature-review*.webp` | 审核模式采用 Qwen 的写法（中文示例，只截候选条） | 0.8.7 真实录制 |
+| `feature-speakers*.webp` | 在说话人管理里输入名字 | 0.8.7 真实录制 |
+| `feature-link*.png` | 链接下载窗口（韩语界面下这个窗口大部分显示英文，0.8.7 的已知限制） | 0.8.7 真实截图 |
+| `studio*.png` · `home*.png` · `glossary*.png` · `workshop*.png` · `speakers*.png` | 界面一览用：字幕工作台、首页、术语库、模型工坊、说话人管理 | 0.7.1（韩语 0.7.2）真实截图 |
+| `progress.png` · `completion.png` · `tracks.png` · `export.png` · `themes.png` | 界面一览用：识别进度、完成页、说话人分轨、压制完成页、五套主题 | 0.7.1 真实截图 |
+| `razor*.webp` · `review*.webp` | 界面一览用：剃刀与审核的操作录制 | 0.7.1（韩语 0.7.2）真实录制 |
+| `clips*.webp` | 界面一览用：直播切片，2026-10-09 的 HyperFrames 动画，界面按当时软件简化重绘，弹幕和候选是示意数据 | **功能示意** |
+| `caption-effects.gif` | 用 AI 字幕设计做出的范例作品（2026-09-30），不是内置预设 | 范例作品 |
+| `docker-081.png` | Docker 版说明用 | 截图 |
+| `icon.png` | 页首角色图标 | 品牌素材 |
 
-体积与 SHA256 见 [manifest.json](manifest.json)。旧17秒滚动总览已撤下。五张 GIF 使用单一全局调色板、不透明差分帧和统一40ms帧间隔，减少色彩跳变与透明帧残留。四个固定功能窗口尺寸及顶栏逐帧一致；动效只发生在文本、控件和选区内部。
+逐个文件的尺寸、帧数与 SHA-256 见 [manifest.json](manifest.json)。截图脚本在仓库 `scripts/readme_showcase/`（步骤见其中的 README）。
 
-## 复现
+## 录制时看到、尚未修复的界面问题（0.8.7）
 
-1. 准备项目已有网站依赖，运行 `node website/scripts/build-product.mjs` 与 `node website/scripts/build-readme-scenes.mjs`。
-2. `node website/scripts/serve-product.mjs` 启动本机审核服务。
-3. `node website/scripts/capture-readme-fixed.mjs` 以25fps时间轴逐帧采样。模块位置可用 `PLAYWRIGHT_MODULE` 传入 Playwright 文件 URL；`README_RAW` 可指定原帧目录，默认在项目tmp下。
-4. `node website/scripts/render-readme-effects.mjs` 用同样25fps时钟采样原作品，循环接点遵循作品时间，不从静态停留突然跳回入场。
-5. `python website/scripts/encode-readme.py` 编码GIF、静态图、原质量本地MP4与SHA清单。
-6. `node website/scripts/preview-readme.mjs` 和 `node website/scripts/verify-readme.mjs` 检查本地浅/深色及390px布局。Marked模块可用 `MARKED_MODULE` 指定。
+截图取景避开了它们，但没有修改画面：
 
-`readme.jsx/readme.css` 是独立录制入口，正式网站滚动方式不变。旧 `capture-readme.mjs` 仅保留历史录制参考，不再用于当前README。
+- 时间轴自动分配高度时给译文轨只留 44 像素，画的时候却和说话人轨一样高（最多 74 像素），译文轨的字幕块下半截被视频轨挡住。截图前把字幕轨高度固定为 48 像素（等同于在应用里拖动轨道高度）。
+- 审核模式不给英语字幕列出多模型候选（这段影片里 Qwen 听成了正确的 “claws”，MOSS 是 “class”，但没有候选卡片）。
+- 工具面板“动效”页在 1440×900 窗口里，“持续时间”和“强度”两行文字叠在一起。
+- 英文、日文、韩文界面里还有一部分文字是中文：工作台标题栏的“双语 / 翻译”、审核条的说明、说话人管理的“在字幕前显示说话人名称”“声纹比对”等。英文界面在 1440 宽时说话人轨名和列表标签会被截断（所以英日韩用 1600 宽）。
+- 链接下载窗口只有简体中文、繁體中文、英语和日语界面；韩语界面下它大部分显示英文。日语界面在 848×530 时底部状态栏的说明被截断、右侧出现滚动条。
+- 用过剃刀后出现的快捷键提示条，截图前手动关掉了。
 
-桌面图通过 `scripts/verify_frozen_brand.py --exe <新EXE> --output <全新tmp目录>`生成；只使用 `packaged=true` 的回执。原素材没有私人媒体、用户配置、密钥或模型目录。
+## 与 0.5.0 源码清单的关系
 
-## 查看边界
-
-本地预览不能替代 GitHub 目标分支线上渲染。当前修改未推送、未部署；五段新MP4交付在本地 `releases/daily-20260930/demo/`。
+`SHA256SUMS.txt` 和 `SOURCE_*` 清单记录的是 2026-10-02 的 0.5.0 源码快照，不覆盖之后的文档与展示图；本次没有改动这些清单、任何 Release 或安装包。

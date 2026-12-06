@@ -1,6 +1,6 @@
 # 全部文档目录
 
-整理日期：2026-10-09。共收录 **1387** 份说明、记录与原文。
+整理日期：2026-10-09。共收录 **1914** 份说明、记录与原文。
 
 [按问题开始](README.md) · [当前状态](PROJECT_STATE.md) · [近期变化](RECENT_CHANGES.md) · [离线搜索](library.html)
 
@@ -22,7 +22,7 @@
 | [还有哪些事没做完](TASKS.md) | 找到未完成的检查条件与旧任务续接入口，不自动关闭旧计划。<br>原文件：`docs/TASKS.md` | 项目进展与文档<br>文件名无日期 |
 | [文档怎么写、怎么保持好找](WRITING_GUIDE.md) | 先说明变化和影响，再放细节；维护目录和日期，保留原始依据。<br>原文件：`docs/WRITING_GUIDE.md` | 界面与操作、项目进展与文档<br>文件名无日期 |
 
-## 使用与维护说明（81）
+## 使用与维护说明（92）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -34,6 +34,8 @@
 | [兔白字幕：功能介绍与下载入口](../README.md) | 了解软件能做什么，找到安装和快速开始入口。<br>原文件：`README.md` | 识别与字幕文字、模型与下载、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [2ByteASR · 兔白字幕](../README_EN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`README_EN.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
 | [2ByteASR · 兔白字幕](../README_JA.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`README_JA.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [2ByteASR · 兔白字幕](../README_KO.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`README_KO.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 · 2ByteASR](../README_ZH.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`README_ZH.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
 | [准备发布程序要做哪些事](../RELEASING.md) | 维护者发布流程；流程说明不代表某一版已经公开。<br>原文件：`RELEASING.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [发布凭据怎样配置](../SECRETS_SETUP.md) | 维护者的凭据配置说明；不是用户的模型密钥填写指南。<br>原文件：`SECRETS_SETUP.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [怎样报告安全问题](../SECURITY.md) | 安全问题的报告范围与处理约定。<br>原文件：`SECURITY.md` | 按标题查找<br>文件名无日期 |
@@ -79,8 +81,9 @@
 | [申請與設定 Qwen Cloud（Qwen 官方 服务接口）· 錄音檔案識別](api-setup/qwen-cloud-filetrans.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/qwen-cloud-filetrans.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
 | [申请与设置 xAI Grok 服务接口（文字 AI）](api-setup/xai.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/xai.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
 | [申請與設定 xAI Grok 服务接口（文字 AI）](api-setup/xai.zh-Hant.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/api-setup/xai.zh-Hant.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
-| [README 素材来源与复现](assets/readme/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/assets/readme/README.md` | 项目进展与文档<br>文件名无日期 |
+| [README 素材说明](assets/readme/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/assets/readme/README.md` | 项目进展与文档<br>文件名无日期 |
 | [macOS 原生开发构建](deployment/macos-build.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-build.zh-CN.md` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [Mac 版本怎麼選：公開 0.8.3 與 Sonoma 相容候選](deployment/macos-compatibility.zh-TW.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-compatibility.zh-TW.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [Mac 实机简短检查单](deployment/macos-device-checklist.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-device-checklist.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 | [macOS Apple Silicon 桌面实验版（0.5.0）](deployment/macos-experimental.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-experimental.zh-CN.md` | 安装、更新与公开发行<br>文件名无日期 |
 | [macOS 实验验证状态（0.5.0）](deployment/macos-validation.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/deployment/macos-validation.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
@@ -89,12 +92,20 @@
 | [可选 GIMP 封面使用说明](integrations/GIMP_COVER.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/integrations/GIMP_COVER.md` | AI 与字效设计<br>文件名无日期 |
 | [本地封面编辑](integrations/LOCAL_COVER.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/integrations/LOCAL_COVER.md` | 编辑与导出、AI 与字效设计<br>文件名无日期 |
 | [Windows 文件搜索与音视频导入](integrations/windows-file-workflow.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/integrations/windows-file-workflow.md` | 界面与操作<br>文件名无日期 |
+| [链接下载视频、字幕并进入工程](link-download.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/link-download.zh-CN.md` | 模型与下载<br>文件名无日期 |
+| [独立制作 MCP 工具](mcp-production.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/mcp-production.md` | 按标题查找<br>文件名无日期 |
 | [2ByteASR: interface and feature tour](product-demo.en.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/product-demo.en.md` | 识别与字幕文字<br>文件名无日期 |
 | [2ByteASR：画面と機能の紹介](product-demo.ja.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/product-demo.ja.md` | 识别与字幕文字<br>文件名无日期 |
 | [看演示了解怎样做字幕](product-demo.zh-CN.md) | 用软件画面和演示看识别、编辑与输出的过程。<br>原文件：`docs/product-demo.zh-CN.md` | 界面与操作<br>文件名无日期 |
 | [2ByteASR: installation, models, and advanced use](product-guide.en.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/product-guide.en.md` | 识别与字幕文字、模型与下载、界面与操作<br>文件名无日期 |
 | [2ByteASR：インストール、モデル、応用](product-guide.ja.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/product-guide.ja.md` | 识别与字幕文字、界面与操作<br>文件名无日期 |
 | [识别、编辑和导出的使用方法](product-guide.zh-CN.md) | 从日常操作了解字幕识别和编辑工作台。<br>原文件：`docs/product-guide.zh-CN.md` | 识别与字幕文字、编辑与导出、模型与下载、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [2ByteASR 打包與雙站發布](skills/2byteasr-release/SKILL.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/SKILL.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [Apple Silicon Mac 發布支線](skills/2byteasr-release/references/macos-release.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/references/macos-release.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [發布說明、失敗恢復與交付收尾](skills/2byteasr-release/references/notes-and-recovery.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/references/notes-and-recovery.md` | 识别与字幕文字、AI 与字效设计、安装、更新与公开发行<br>文件名无日期 |
+| [先 GitCode、後 GitHub 的正式發布](skills/2byteasr-release/references/publish-gitcode-github.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/references/publish-gitcode-github.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [差分更新、簽章與公開原始碼](skills/2byteasr-release/references/update-and-source.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/references/update-and-source.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [固定來源、Windows 建置與驗收](skills/2byteasr-release/references/windows-build-and-qa.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/skills/2byteasr-release/references/windows-build-and-qa.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [游戏术语候选与增量词库设计](specs/terminology-learning.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/specs/terminology-learning.md` | AI 与字效设计<br>文件名无日期 |
 | [Windows 隔离验收准备](windows-qa-preparation.zh-CN.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`docs/windows-qa-preparation.zh-CN.md` | 界面与操作<br>文件名无日期 |
 | [macOS 媒体输入：2026-10-02 功能修订](../packaging/macos/MEDIA_INPUTS.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`packaging/macos/MEDIA_INPUTS.md` | 安装、更新与公开发行<br>文件名无日期 |
@@ -108,22 +119,55 @@
 | [字幕工作台：工作台畫面](../twobyteasr/studio/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/studio/README.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>文件名无日期 |
 | [timeline：時間怎麼算、編輯怎麼落地](../twobyteasr/timeline/README.md) | 查操作步骤、配置、环境准备或维护办法。<br>原文件：`twobyteasr/timeline/README.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
 
-## 实现说明（7）
+## 实现说明（9）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
 | [软件各部分怎样配合](../ARCHITECTURE.md) | 从读视频、识别、编辑到导出，先看白话流程，再按需找代码。<br>原文件：`ARCHITECTURE.md` | 识别与字幕文字<br>文件名无日期 |
 | [從工作台操作追到診斷回報](architecture/diagnostics.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/diagnostics.md` | 编辑与导出<br>文件名无日期 |
+| [主界面交互与当前日常来源](architecture/interaction.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/interaction.md` | 界面与操作<br>文件名无日期 |
 | [程序怎样安装、下载模型和更新](architecture/packaging.md) | 安装包、运行环境和模型分别负责什么；本机交付与公开发行分开核对。<br>原文件：`docs/architecture/packaging.md` | 模型与下载、安装、更新与公开发行<br>文件名无日期 |
 | [没有 NVIDIA 显卡时能做什么：各平台能力与证据](architecture/platform-support.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/platform-support.md` | 按标题查找<br>文件名无日期 |
-| [录音怎样变成可编辑字幕](architecture/recognition.md) | 模型结果如何对照、安排字词时间、保留来源，剪后素材怎样与预览一致。<br>原文件：`docs/architecture/recognition.md` | 识别与字幕文字、播放与时间对齐、编辑与导出<br>文件名无日期 |
+| [播放链路与性能复现](architecture/playback.md) | 先了解处理过程，再按需找实现细节；最新进展看当前状态页。<br>原文件：`docs/architecture/playback.md` | 播放与时间对齐<br>文件名无日期 |
+| [录音怎样变成可编辑字幕](architecture/recognition.md) | 模型结果如何对照、安排字词时间、保留来源，剪后素材怎样与预览一致。<br>原文件：`docs/architecture/recognition.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、模型与下载<br>文件名无日期 |
 | [编辑、播放和导出怎样保持一致](architecture/studio.md) | 工作台的时间安排、字幕效果、素材与声音处理，以及撤销和输出。<br>原文件：`docs/architecture/studio.md` | 播放与时间对齐、编辑与导出<br>文件名无日期 |
 | [软件展示网页怎样制作](architecture/web-demo.md) | 展示页的实现说明；展示效果不代替软件功能检查。<br>原文件：`docs/architecture/web-demo.md` | 按标题查找<br>文件名无日期 |
 
-## 未归档任务记录（127）
+## 未归档任务记录（162）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [2026-12-06 字幕工作台极速化（零卡顿 / 零延迟）与切割死循环根治计划](exec-plans/active/2026-12-06-studio-zero-lag-and-cut-loop-fix.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-12-06-studio-zero-lag-and-cut-loop-fix.md` | 编辑与导出、项目进展与文档<br>2026-12-06 |
+| [本机 Windows 日常蒙版与性能合流](exec-plans/active/2026-12-05-local-daily-mask-perf.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-12-05-local-daily-mask-perf.md` | 界面与操作、项目进展与文档<br>2026-12-05 |
+| [2026-11-26 Day1 长视频字幕与任务恢复](exec-plans/active/2026-11-26-day1-long-video-recovery.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-26-day1-long-video-recovery.md` | AI 与字效设计、项目进展与文档<br>2026-11-26 |
+| [Haas 日語模型工坊安裝及 Windows 驗收](exec-plans/active/2026-11-25-haas-workshop-install.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-25-haas-workshop-install.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-11-25 |
+| [專業打軸與辨識時間證據](exec-plans/active/2026-11-24-professional-timing.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-24-professional-timing.md` | 播放与时间对齐、项目进展与文档<br>2026-11-24 |
+| [2026-11-17 识别结束页：AI 自己分析并修复待检查项](exec-plans/active/2026-11-17-completion-ai-auto-repair.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-17-completion-ai-auto-repair.md` | 识别与字幕文字、项目进展与文档<br>2026-11-17 |
+| [2026-11-17 兔白通用操作层（让「问问兔白」能操作几乎所有界面）](exec-plans/active/2026-11-17-bunny-universal-control.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-17-bunny-universal-control.md` | 界面与操作、项目进展与文档<br>2026-11-17 |
+| [模型列表整体加载与工程打开稳定性](exec-plans/active/2026-11-14-model-loading-project-stability.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-14-model-loading-project-stability.md` | 模型与下载、项目进展与文档<br>2026-11-14 |
+| [2026-11-13：将临时完整源码迁至 D 盘并保留可恢复包](exec-plans/active/2026-11-13-source-storage-relocation.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-13-source-storage-relocation.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-11-13 |
+| [日语工程定位、角色分组与校对证据修订](exec-plans/active/2026-11-12-japanese-quality-and-studio.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-12-japanese-quality-and-studio.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-11-12 |
+| [2026-11-11 日语识别、翻译及 字幕工作台 轨道完整性](exec-plans/active/2026-11-11-recognition-bilingual-integrity.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-11-recognition-bilingual-integrity.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-11-11 |
+| [中文字幕分组决策链修订](exec-plans/active/2026-11-10-grouping-decision-chain.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-10-grouping-decision-chain.md` | 识别与字幕文字、项目进展与文档<br>2026-11-10 |
+| [真实操作稳定性与性能专项](exec-plans/active/2026-11-09-stability-performance.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-09-stability-performance.md` | 项目进展与文档<br>2026-11-09 |
+| [0.9.51：PR漏合流补救与播放稳定性、启动链、慢盘验收（原0.9.6内部候选）](exec-plans/active/2026-11-06-release-096-issue-remediation.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-06-release-096-issue-remediation.md` | 播放与时间对齐、安装、更新与公开发行、项目进展与文档<br>2026-11-06 |
+| [2026-11-03 识别中断抢救、可靠记录与流水调度](exec-plans/active/2026-11-03-recognition-durable-recovery.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-03-recognition-durable-recovery.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-11-03 |
+| [2026-11-03 六小时真实工程：加载、跳转、渲染缓存与说话人](exec-plans/active/2026-11-03-real-long-project.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-03-real-long-project.md` | 说话人与人名、项目进展与文档<br>2026-11-03 |
+| [2026-11-02：按已核准逐文件清单清理 tmp](exec-plans/active/2026-11-02-tmp-guarded-cleanup.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-02-tmp-guarded-cleanup.md` | 项目进展与文档<br>2026-11-02 |
+| [2026-10-31 字幕工作台 局部说话人、窗口边缘与媒体占位](exec-plans/active/2026-10-31-studio-range-speakers-window-surface.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-31-studio-range-speakers-window-surface.md` | 编辑与导出、说话人与人名、界面与操作、项目进展与文档<br>2026-10-31 |
+| [2026-10-30：MOSS英语付费重试与日常集成](exec-plans/active/2026-10-30-english-italian-paid-retry-daily.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-30-english-italian-paid-retry-daily.md` | 识别与字幕文字、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：改字保存、Python启动与片尾操作](exec-plans/active/2026-10-30-editor-runtime-tail.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-30-editor-runtime-tail.md` | 编辑与导出、模型与下载、项目进展与文档<br>2026-10-30 |
+| [2026-10-29：样式范围、批量变换与分阶段失败恢复](exec-plans/active/2026-10-29-scope-transform-and-stage-retry.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-29-scope-transform-and-stage-retry.md` | 项目进展与文档<br>2026-10-29 |
+| [2026-10-28 大陆无代理也能准备运行环境：依赖包测速选源、中途换源](exec-plans/active/2026-10-28-mainland-runtime-packages.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-28-mainland-runtime-packages.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-10-28 |
+| [2026-10-28 录音文件识别默认用服务商临时空间，自己的 OSS 改为可选](exec-plans/active/2026-10-28-filetrans-temporary-upload-default.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-28-filetrans-temporary-upload-default.md` | 识别与字幕文字、项目进展与文档<br>2026-10-28 |
+| [2026-10-28：编辑器交互修复跟随词库校对／译文 SRT 换入日常](exec-plans/active/2026-10-28-editor-wheel-selection-daily.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-28-editor-wheel-selection-daily.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-28 |
+| [识别与字幕工作台可靠性](exec-plans/active/2026-10-27-recognition-studio-reliability.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-27-recognition-studio-reliability.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-27 |
+| [60fps 连续播放、播放计划和可信性能验收](exec-plans/active/2026-10-25-playback-cadence.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-25-playback-cadence.md` | 播放与时间对齐、项目进展与文档<br>2026-10-25 |
+| [每次打开软件自动检查更新，有新版本就弹出提醒（可在设置里关闭）](exec-plans/active/2026-10-24-startup-update-reminder.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-24-startup-update-reminder.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-24 |
+| [MOSS Pro 云端：被 MOSI 内容审查拦下的一段要说清楚，不再建议原样重试](exec-plans/active/2026-10-24-mosi-content-review-block.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-24-mosi-content-review-block.md` | 识别与字幕文字、项目进展与文档<br>2026-10-24 |
+| [工作台音訊匯出、全局字幕變換與效能修訂](exec-plans/active/2026-10-23-workbench-audio-global-performance.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-23-workbench-audio-global-performance.md` | 编辑与导出、项目进展与文档<br>2026-10-23 |
+| [macOS 14.4.1 相容性與可驗證的系統下限](exec-plans/active/2026-10-23-macos-compatibility.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-23-macos-compatibility.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-23 |
+| [2026-10-22 程序内更新：大陆网络下载慢时自动换源；“检查失败”框给 GitCode；旧版本可选从 GitCode 下载](exec-plans/active/2026-10-22-mainland-updater-slow-source.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-22-mainland-updater-slow-source.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-10-22 |
 | [2026-10-21 「回报问题」窗口改版：先告诉人从哪里着手](exec-plans/active/2026-10-21-support-dialog-redesign.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-support-dialog-redesign.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-21 |
 | [2026-10-21 千条字幕改位置后越改越卡：批量「已选」留下的孤儿样式](exec-plans/active/2026-10-21-style-batch-orphans.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-style-batch-orphans.md` | 项目进展与文档<br>2026-10-21 |
 | [2026-10-21 日语 SenseVoice 整集断句失败：相邻识别块的 0.5 秒重叠打乱了字幕顺序](exec-plans/active/2026-10-21-sensevoice-chunk-overlap.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-10-21-sensevoice-chunk-overlap.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-21 |
@@ -241,6 +285,10 @@
 | [2026-09-04 命令行连接 登录态管线全覆盖 + 模型发现预设错位修复](exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-04-cli-login-pipeline-coverage.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-09-04 |
 | [2026-09-03 识别召回质量轮：断句可靠性 + 重复段时间轴崩坏 + 识别记录主题](exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-03-recall-quality-grouping-reliability.md` | 识别与字幕文字、播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-09-03 |
 | [2026-09-03 语音识别 云端阶段预检 + Grok 登陆校对 + 结果对照提速](exec-plans/active/2026-09-03-asr-cloud-preflight-and-fusion-speed.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-03-asr-cloud-preflight-and-fusion-speed.md` | 识别与字幕文字、项目进展与文档<br>2026-09-03 |
+| [S5 直播字幕修复与实际工程验收](exec-plans/active/2026-11-s5-subtitle-repair.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-s5-subtitle-repair.md` | 项目进展与文档<br>文件名无日期 |
+| [洛克长片的术语校对、断句与工作台](exec-plans/active/2026-11-locke-report-and-studio.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-locke-report-and-studio.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>文件名无日期 |
+| [S5 生產斷句與全片驗收](exec-plans/active/2026-11-ff1e-production-acceptance.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-ff1e-production-acceptance.md` | 项目进展与文档<br>文件名无日期 |
+| [11 月 17 日 S5 錄播的 FireRed 證據與缺口修復](exec-plans/active/2026-11-ff1e-firered-recovery.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-11-ff1e-firered-recovery.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>文件名无日期 |
 | [2026-09 界面 Polish Recovery — 持续工作日志（recovery-worklog）](exec-plans/active/2026-09-ui-polish-recovery-worklog.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-ui-polish-recovery-worklog.md` | AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
 | [2026-09 界面 Polish Recovery — 主交接报告（recovery-master）](exec-plans/active/2026-09-ui-polish-recovery-master.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-ui-polish-recovery-master.md` | AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
 | [2026-09 界面 Polish Recovery — 问题矩阵（bug-matrix）](exec-plans/active/2026-09-ui-polish-bug-matrix.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-ui-polish-bug-matrix.md` | AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
@@ -252,7 +300,7 @@
 | [任务记录 — 2026-09 · 内置 Agent 命令行连接 收发 + Web Visual Theme 视觉管线](exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-agent-cli-embedded-and-web-themes.md` | AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
 | [任务记录 — 2026-09 · 0.2.0 Release Readiness（字幕工作台 大版本发布就绪）](exec-plans/active/2026-09-0.2.0-release-readiness.md) | 查看目标、最后进展和未验条件；位置不自动代表仍在施工或全部完成。<br>原文件：`docs/exec-plans/active/2026-09-0.2.0-release-readiness.md` | 编辑与导出、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
 
-## 长期决定（144）
+## 长期决定（229）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -399,7 +447,92 @@
 | [按实际请求记用量，按当次费率估算费用](adr/0139-api-attempt-ledger-and-price-snapshots.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0139-api-attempt-ledger-and-price-snapshots.md` | 按标题查找<br>文件名无日期 |
 | [说话人姓名只属于显示与输出视图](adr/0140-speaker-names-as-display-view.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0140-speaker-names-as-display-view.md` | 说话人与人名<br>文件名无日期 |
 | [操作事件與本機診斷包共用一個來源](adr/0141-unified-local-support-events.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0141-unified-local-support-events.md` | 按标题查找<br>文件名无日期 |
+| [拆分字幕时译文跟着拆；刀片切在字的声音中间时移到字界](adr/0142-split-divides-translation-and-razor-snaps-to-words.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0142-split-divides-translation-and-razor-snaps-to-words.md` | 编辑与导出<br>文件名无日期 |
+| [0143 主窗口拖动时不纠正位置；用户放下的位置只要求标题栏够得着](adr/0143-user-dropped-window-keeps-position-with-reachable-title.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0143-user-dropped-window-keeps-position-with-reachable-title.md` | 界面与操作<br>文件名无日期 |
+| [桌面程序的垃圾回收只在界面线程做](adr/0144-garbage-collection-only-on-gui-thread.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0144-garbage-collection-only-on-gui-thread.md` | 界面与操作<br>文件名无日期 |
+| [编辑的成本只和改动有关——打包数据按对象共享、自动保存写检查点加增量、重活进常驻工作进程](adr/0145-edits-cost-what-they-change.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0145-edits-cost-what-they-change.md` | 编辑与导出、项目进展与文档<br>文件名无日期 |
+| [Mac 支援範圍由最終原生檔案與獨立執行證據決定](adr/0146-macos-native-compatibility-contract.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0146-macos-native-compatibility-contract.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [工程音訊獨立匯出與字幕全局幾何](adr/0147-workbench-audio-and-shared-caption-transform.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0147-workbench-audio-and-shared-caption-transform.md` | AI 与字效设计<br>文件名无日期 |
+| [成片跟隨字幕可見性，FLV 剪輯先建立可定位副本](adr/0148-export-visibility-and-seekable-inputs.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0148-export-visibility-and-seekable-inputs.md` | 播放与时间对齐、编辑与导出<br>文件名无日期 |
+| [返回主页保留工程，首次工作台按步骤创建](adr/0149-home-suspends-studio-and-incremental-entry.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0149-home-suspends-studio-and-incremental-entry.md` | 编辑与导出<br>文件名无日期 |
+| [链接下载以媒体、轨道身份和原稿收据接入工程](adr/0150-link-download-source-receipts.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/0150-link-download-source-receipts.md` | 播放与时间对齐、说话人与人名、模型与下载、安装、更新与公开发行<br>文件名无日期 |
 | [ADR 索引（长期决定）](adr/README.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/README.md` | 项目进展与文档<br>文件名无日期 |
+| [剪辑建议的依据、待确认范围与人工决定](adr/2026-10-24-clip-evidence-and-range.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-24-clip-evidence-and-range.md` | 编辑与导出<br>2026-10-24 |
+| [版本化播放计划、进程质检与独立测量结论](adr/2026-10-25-playback-plan-and-measurement.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-25-playback-plan-and-measurement.md` | 播放与时间对齐、项目进展与文档<br>2026-10-25 |
+| [2026-10-25：预览职责与文字 AI 状态边界](adr/2026-10-25-preview-visibility-and-ai-gates.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-25-preview-visibility-and-ai-gates.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-25 |
+| [同步双轨原生合成与分层采集合同](adr/2026-10-26-native-composition-and-capture-contract.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-26-native-composition-and-capture-contract.md` | 播放与时间对齐<br>2026-10-26 |
+| [窗口移动由一次用户操作持有，恢复任务不能覆盖新意图](adr/2026-10-26-window-drag-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-26-window-drag-ownership.md` | 界面与操作<br>2026-10-26 |
+| [人工补译必须绑定字幕层、稳定 ID 和语言](adr/2026-10-27-manual-translation-targets.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-27-manual-translation-targets.md` | 界面与操作<br>2026-10-27 |
+| [短间隙衔接与阅读时长上限分开](adr/2026-10-27-short-gap-display-handoffs.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-27-short-gap-display-handoffs.md` | 按标题查找<br>2026-10-27 |
+| [录音文件识别默认用服务商临时空间，自己的 OSS 改为可选](adr/2026-10-28-filetrans-temporary-space-by-default.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-28-filetrans-temporary-space-by-default.md` | 识别与字幕文字<br>2026-10-28 |
+| [词库校对按字幕行保存“已忽略”（2026-10-28）](adr/2026-10-28-proofread-row-decisions.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-28-proofread-row-decisions.md` | 识别与字幕文字<br>2026-10-28 |
+| [GIF 动画帧跟随工程时间，原文件可重建缓存](adr/2026-10-29-animated-gif-frames-follow-project-clock.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-29-animated-gif-frames-follow-project-clock.md` | 播放与时间对齐<br>2026-10-29 |
+| [已完成的近邻帧定位不再等超时（2026-10-29）](adr/2026-10-29-completed-seek-frame-acknowledgement.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-29-completed-seek-frame-acknowledgement.md` | 播放与时间对齐<br>2026-10-29 |
+| [校对试听的音频输出使用独立事件循环](adr/2026-10-29-proofread-audio-output-thread.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-29-proofread-audio-output-thread.md` | 识别与字幕文字<br>2026-10-29 |
+| [范围编辑与失败阶段任务的职责](adr/2026-10-29-scope-and-stage-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-29-scope-and-stage-recovery.md` | 编辑与导出、AI 与字效设计<br>2026-10-29 |
+| [2026-10-30：预览窗口与批量呈现计算分开准备](adr/2026-10-30-caption-window-and-bulk-presentation-preparation.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-caption-window-and-bulk-presentation-preparation.md` | AI 与字效设计、界面与操作<br>2026-10-30 |
+| [当前问题与分层编辑事务（2026-10-30）](adr/2026-10-30-current-issues-and-layer-edit-transactions.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-current-issues-and-layer-edit-transactions.md` | 编辑与导出<br>2026-10-30 |
+| [2026-10-30：主动样式动作与后台批量准备](adr/2026-10-30-explicit-style-actions-and-preparation.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-explicit-style-actions-and-preparation.md` | 按标题查找<br>2026-10-30 |
+| [GitCode 更新档优先上传，发布说明按上一版比较](adr/2026-10-30-gitcode-first-release-publication.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-gitcode-first-release-publication.md` | 安装、更新与公开发行<br>2026-10-30 |
+| [远端成功与转写接受分开，异常语言按范围恢复](adr/2026-10-30-local-transcript-acceptance-and-range-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-local-transcript-acceptance-and-range-recovery.md` | 识别与字幕文字、AI 与字效设计、界面与操作<br>2026-10-30 |
+| [校对采用后保留复核行，隐藏工作台只更新数据（2026-10-30）](adr/2026-10-30-proofread-retention-and-hidden-publication.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-proofread-retention-and-hidden-publication.md` | 识别与字幕文字、编辑与导出、安装、更新与公开发行<br>2026-10-30 |
+| [2026-10-30：运行环境绑定固定基础Python，不依赖可变版本连接](adr/2026-10-30-runtime-base-lifetime.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-runtime-base-lifetime.md` | 模型与下载<br>2026-10-30 |
+| [2026-10-30：字幕语言策略与原文跨度由单一配置持有](adr/2026-10-30-shared-subtitle-language-policy.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-shared-subtitle-language-policy.md` | 界面与操作<br>2026-10-30 |
+| [字幕导入按来源分轨，SRT 用伴随元数据保存归属](adr/2026-10-30-subtitle-import-source-identities.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-subtitle-import-source-identities.md` | 安装、更新与公开发行<br>2026-10-30 |
+| [2026-10-30：时间轴预览时间、媒体几何与操作空间的归属](adr/2026-10-30-timeline-edit-feedback.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-timeline-edit-feedback.md` | 播放与时间对齐、编辑与导出<br>2026-10-30 |
+| [转写正文、时间证据与可恢复终态](adr/2026-10-30-transcript-boundaries-and-terminal-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-30-transcript-boundaries-and-terminal-recovery.md` | 识别与字幕文字、播放与时间对齐、AI 与字效设计<br>2026-10-30 |
+| [2026-10-31：自动双语、有效外观与渲染字体](adr/2026-10-31-automatic-bilingual-layout-and-font-truth.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-31-automatic-bilingual-layout-and-font-truth.md` | 按标题查找<br>2026-10-31 |
+| [2026-10-31：字幕浮窗的跟随、锁定和提交归属](adr/2026-10-31-caption-editor-nonmodal-follow.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-31-caption-editor-nonmodal-follow.md` | 编辑与导出、AI 与字效设计<br>2026-10-31 |
+| [2026-10-31：字体选择器的真实字形与正式提交](adr/2026-10-31-font-picker-glyphs-and-commit-boundary.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-31-font-picker-glyphs-and-commit-boundary.md` | 播放与时间对齐<br>2026-10-31 |
+| [局部识别的说话人不能靠旧轨道位置推断](adr/2026-10-31-range-speaker-task-identity.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-31-range-speaker-task-identity.md` | 识别与字幕文字、说话人与人名<br>2026-10-31 |
+| [2026-10-31：在工程读取阶段比较恢复内容](adr/2026-10-31-reader-owned-recovery-inspection.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-10-31-reader-owned-recovery-inspection.md` | AI 与字效设计<br>2026-10-31 |
+| [2026-11-01：校对和替换以文本目标寻址，复用原译文的数据所有者](adr/2026-11-01-bilingual-text-targets.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-01-bilingual-text-targets.md` | 识别与字幕文字<br>2026-11-01 |
+| [播放器通信失败由画布统一、有界恢复](adr/2026-11-01-bounded-player-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-01-bounded-player-recovery.md` | 播放与时间对齐、AI 与字效设计<br>2026-11-01 |
+| [2026-11-01：字幕编辑身份与播放结果交付](adr/2026-11-01-caption-session-and-delivery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-01-caption-session-and-delivery.md` | 播放与时间对齐、编辑与导出、说话人与人名、AI 与字效设计<br>2026-11-01 |
+| [2026-11-01：独立 MCP 制作工具沿用原生功能与权限](adr/2026-11-01-independent-mcp-production.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-01-independent-mcp-production.md` | 按标题查找<br>2026-11-01 |
+| [2026-11-01：就绪分片推进与声学收据复用](adr/2026-11-01-ready-shards-and-acoustic-receipts.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-01-ready-shards-and-acoustic-receipts.md` | 播放与时间对齐<br>2026-11-01 |
+| [手动源语言的决定权归用户](adr/2026-11-02-manual-source-language-authority.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-02-manual-source-language-authority.md` | 安装、更新与公开发行、界面与操作<br>2026-11-02 |
+| [2026-11-02：转写候选与字幕交付独立判定，恢复绑定原始输入](adr/2026-11-02-transcript-delivery-and-input-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-02-transcript-delivery-and-input-recovery.md` | 识别与字幕文字、AI 与字效设计<br>2026-11-02 |
+| [加载交付等待真实绘制，字幕像素按内容复用](adr/2026-11-03-caption-content-cache-and-loading-paint.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-caption-content-cache-and-loading-paint.md` | AI 与字效设计<br>2026-11-03 |
+| [2026-11-03：原文纠错、翻译约定与导出问题的所有者](adr/2026-11-03-directional-terms-and-export-issues.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-directional-terms-and-export-issues.md` | 编辑与导出<br>2026-11-03 |
+| [2026-11-03：工程库只展示摘要，工程读取与快照按职责复用](adr/2026-11-03-library-summary-and-reader-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-library-summary-and-reader-ownership.md` | 按标题查找<br>2026-11-03 |
+| [2026-11-03：识别任务独立记账，并由主窗口监督独立进程](adr/2026-11-03-recognition-task-journal-and-process.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-recognition-task-journal-and-process.md` | 识别与字幕文字、界面与操作<br>2026-11-03 |
+| [2026-11-03：源监视器、源选段与工程放置分别归属](adr/2026-11-03-source-monitor-and-selection-insertion.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-source-monitor-and-selection-insertion.md` | 安装、更新与公开发行<br>2026-11-03 |
+| [文本修改检查记录与加载决策的输入归属](adr/2026-11-03-text-edit-and-recovery-choice.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-03-text-edit-and-recovery-choice.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-11-03 |
+| [2026-11-04：字幕副本、原始证据与独立译文的归属](adr/2026-11-04-caption-copy-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-04-caption-copy-ownership.md` | AI 与字效设计<br>2026-11-04 |
+| [2026-11-04：各字幕效果共用颜色笔刷，旧纯色作为兼容回退](adr/2026-11-04-effect-paints.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-04-effect-paints.md` | 按标题查找<br>2026-11-04 |
+| [媒体池目录、源播放器和外观编辑的职责](adr/2026-11-04-studio-asset-and-source-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-04-studio-asset-and-source-ownership.md` | 播放与时间对齐、编辑与导出、安装、更新与公开发行<br>2026-11-04 |
+| [导出音频与字幕资源由一个任务拥有](adr/2026-11-05-export-audio-and-caption-resources.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-05-export-audio-and-caption-resources.md` | 编辑与导出、AI 与字效设计、安装、更新与公开发行<br>2026-11-05 |
+| [导出固定代码、字幕资产与自动加速各自负责什么](adr/2026-11-06-export-code-assets-and-auto.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-06-export-code-assets-and-auto.md` | 编辑与导出<br>2026-11-06 |
+| [双路成片封装：按已消费视频包释放分段](adr/2026-11-06-export-consumed-segment-release.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-06-export-consumed-segment-release.md` | 编辑与导出、安装、更新与公开发行<br>2026-11-06 |
+| [2026-11-06：长工程先呈现选择，再准备编辑与定位](adr/2026-11-06-studio-input-and-idle-collection.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-06-studio-input-and-idle-collection.md` | 编辑与导出<br>2026-11-06 |
+| [字幕工作台编辑提交与异步持久化的职责](adr/2026-11-07-asynchronous-studio-save.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-07-asynchronous-studio-save.md` | 播放与时间对齐、编辑与导出<br>2026-11-07 |
+| [播放就绪、端点观察与恢复的职责](adr/2026-11-07-owned-playback-readiness-and-recovery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-07-owned-playback-readiness-and-recovery.md` | 播放与时间对齐、AI 与字效设计<br>2026-11-07 |
+| [2026-11-07：文字搜索复用快照，计算和界面填充分批完成](adr/2026-11-07-text-search-snapshots-and-bounded-work.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-07-text-search-snapshots-and-bounded-work.md` | 识别与字幕文字、界面与操作<br>2026-11-07 |
+| [断句正文范围与统一质量验收](adr/2026-11-08-grouping-quality-source-windows.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-08-grouping-quality-source-windows.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>2026-11-08 |
+| [语音覆盖拥有独立的任务时钟和恢复账本](adr/2026-11-08-speech-coverage-ledger.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-08-speech-coverage-ledger.md` | AI 与字效设计<br>2026-11-08 |
+| [字幕工作台 字幕任务按启动输入归属和提交结果计数](adr/2026-11-09-studio-subtitle-task-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-09-studio-subtitle-task-ownership.md` | 编辑与导出<br>2026-11-09 |
+| [中文完整表达优先与自动断点的重评](adr/2026-11-10-chinese-complete-expression.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-10-chinese-complete-expression.md` | 按标题查找<br>2026-11-10 |
+| [当前字幕集合的临时避让与用户基准位置](adr/2026-11-10-current-caption-collision-layout.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-10-current-caption-collision-layout.md` | AI 与字效设计<br>2026-11-10 |
+| [字幕学习的正式写入权限由明确审核持有](adr/2026-11-10-explicit-terminology-learning-review.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-10-explicit-terminology-learning-review.md` | 按标题查找<br>2026-11-10 |
+| [断句基线、对齐来源与最终复核](adr/2026-11-10-grouping-evidence-final-review.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-10-grouping-evidence-final-review.md` | 识别与字幕文字<br>2026-11-10 |
+| [字幕实例拥有显示期内的自动避让位置](adr/2026-11-10-stable-caption-instance-layout.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-10-stable-caption-instance-layout.md` | AI 与字效设计<br>2026-11-10 |
+| [AI 边界职责与布局前的显示交接](adr/2026-11-11-ai-boundaries-and-editorial-handoffs.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-ai-boundaries-and-editorial-handoffs.md` | 编辑与导出<br>2026-11-11 |
+| [完整窗口样式由Qt处理层叠](adr/2026-11-11-complete-window-style-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-complete-window-style-ownership.md` | 界面与操作<br>2026-11-11 |
+| [显示尾留与连续链位置归属](adr/2026-11-11-display-continuity-and-slot-leases.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-display-continuity-and-slot-leases.md` | 界面与操作<br>2026-11-11 |
+| [2026-11-11 草稿、锁状态与机器建议归属](adr/2026-11-11-editor-drafts-and-suggestion-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-editor-drafts-and-suggestion-ownership.md` | 编辑与导出、项目进展与文档<br>2026-11-11 |
+| [字幕来源身份与原译层显隐分别归属](adr/2026-11-11-subtitle-identity-and-layer-visibility.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-subtitle-identity-and-layer-visibility.md` | 说话人与人名<br>2026-11-11 |
+| [选中字幕的导航身份与居中视口（2026-11-11）](adr/2026-11-11-subtitle-navigation-and-centered-view.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-subtitle-navigation-and-centered-view.md` | 说话人与人名<br>2026-11-11 |
+| [主题分支与加载工作归属](adr/2026-11-11-ui-theme-scopes-and-loading-work.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-11-ui-theme-scopes-and-loading-work.md` | AI 与字效设计、界面与操作<br>2026-11-11 |
+| [2026-11-12 字幕定位、分组显隐与校对来源](adr/2026-11-12-subtitle-location-group-and-review-lineage.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-12-subtitle-location-group-and-review-lineage.md` | 识别与字幕文字<br>2026-11-12 |
+| [校对页按字幕分组，建议按字段，试听归原媒体](adr/2026-11-13-proofread-groups-policy-and-original-audio.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-13-proofread-groups-policy-and-original-audio.md` | 识别与字幕文字<br>2026-11-13 |
+| [模型列表的静态展示与状态快照职责](adr/2026-11-14-model-list-snapshot-ownership.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-14-model-list-snapshot-ownership.md` | 模型与下载、项目进展与文档<br>2026-11-14 |
+| [工程响度在总增益之前测量](adr/2026-11-14-project-loudness-baseline.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-14-project-loudness-baseline.md` | 按标题查找<br>2026-11-14 |
+| [先完成单视频，再独立交付后台工程](adr/2026-11-15-complete-video-background-delivery.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-15-complete-video-background-delivery.md` | 按标题查找<br>2026-11-15 |
+| [长期应用监听共用事件分发入口](adr/2026-11-15-shared-application-event-dispatch.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-15-shared-application-event-dispatch.md` | 安装、更新与公开发行<br>2026-11-15 |
+| [用户改动与应用截图的归属](adr/2026-11-16-user-overlay-and-window-images.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-16-user-overlay-and-window-images.md` | 界面与操作<br>2026-11-16 |
+| [2026-11-17 播放头持续居中是独立视口偏好](adr/2026-11-17-persistent-playhead-center.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-17-persistent-playhead-center.md` | 播放与时间对齐<br>2026-11-17 |
+| [字幕 AI 思考策略由最终请求层处理](adr/2026-11-25-cloud-reasoning-policy.md) | 了解为什么选择这种做法，以及维护者需要遵守的约定。<br>原文件：`docs/adr/2026-11-25-cloud-reasoning-policy.md` | 按标题查找<br>2026-11-25 |
 
 ## 素材与展示说明（46）
 
@@ -452,7 +585,7 @@
 | [琥珀舷刃](../examples/web-themes/provider-static-20260911/grok-open-keel/DESIGN.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`examples/web-themes/provider-static-20260911/grok-open-keel/DESIGN.md` | AI 与字效设计<br>2026-09-11 |
 | [产品介绍页 · 检查记录（2026-10-09）](../website/review-20261009/VALIDATION.md) | 了解这份素材、字幕样例或展示网页如何制作和使用。<br>原文件：`website/review-20261009/VALIDATION.md` | 项目进展与文档<br>2026-10-09 |
 
-## 许可与分发说明（17）
+## 许可与分发说明（21）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -473,11 +606,358 @@
 | [mpv is a fork of mplayer2, which is a fork of MPlayer.](../licenses/mpv-Copyright.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/mpv-Copyright.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [Node.js is licensed for use as follows](../licenses/node-LICENSE.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/node-LICENSE.txt` | 安装、更新与公开发行<br>文件名无日期 |
 | [当前交付状态（2026-10-08）](../licenses/optional-models/CURRENT_STATUS.md) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/optional-models/CURRENT_STATUS.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [THIRD-PARTY LICENSES](../licenses/yt-dlp-THIRD_PARTY_LICENSES.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/yt-dlp-THIRD_PARTY_LICENSES.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [This is free and unencumbered software released into the public domain.](../licenses/yt-dlp-Unlicense.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/yt-dlp-Unlicense.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [This is free and unencumbered software released into the public domain.](../licenses/yt-dlp-ejs-Unlicense.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/yt-dlp-ejs-Unlicense.txt` | 安装、更新与公开发行<br>文件名无日期 |
+| [MIT License](../licenses/yt-dlp-gui-MIT.txt) | 查使用条件、来源与分发范围；是否已满足条件要看最新记录。<br>原文件：`licenses/yt-dlp-gui-MIT.txt` | 安装、更新与公开发行、界面与操作<br>文件名无日期 |
 
-## 已归档任务记录（225）
+## 已归档任务记录（590）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [2026-12-06 运行环境_paths.结构化数据 路径丢失自愈与跨盘符模型自动查找](exec-plans/completed/2026-12-06-runtime-paths-auto-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-06-runtime-paths-auto-recovery.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-12-06 |
+| [MAI 聲紋修復換入本機日常](exec-plans/completed/2026-12-06-release-mai-speaker-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-06-release-mai-speaker-daily.md` | 说话人与人名、安装、更新与公开发行、项目进展与文档<br>2026-12-06 |
+| [2026-12-06｜1.2.2 正式版发布（Windows）](exec-plans/completed/2026-12-06-release-122.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-06-release-122.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-12-06 |
+| [2026-12-05 本机日常 MAI MP3 与识别准备](exec-plans/completed/2026-12-05-daily-mai-mp3-prep.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-05-daily-mai-mp3-prep.md` | 识别与字幕文字、项目进展与文档<br>2026-12-05 |
+| [本机粗剪日常换入](exec-plans/completed/2026-12-04-daily-roughcut-delivery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-04-daily-roughcut-delivery.md` | 编辑与导出、项目进展与文档<br>2026-12-04 |
+| [Windows 日常换入](exec-plans/completed/2026-12-03-daily-relink-delivery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-12-03-daily-relink-delivery.md` | 界面与操作、项目进展与文档<br>2026-12-03 |
+| [2026-11-29 · PR #23 與 Windows 日常驗收](exec-plans/completed/2026-11-29-pr23-and-daily-readback.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-29-pr23-and-daily-readback.md` | 界面与操作、项目进展与文档<br>2026-11-29 |
+| [2026-11-28 · 2ByteASR 1.2.0 Windows 正式發布](exec-plans/completed/2026-11-28-release-120.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-28-release-120.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-28 |
+| [2026-11-28 · 2ByteASR 1.2.0 Apple Silicon](exec-plans/completed/2026-11-28-release-120-macos.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-28-release-120-macos.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-11-28 |
+| [2026-11-27 C 槽應急清理](exec-plans/completed/2026-11-27-storage-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-27-storage-recovery.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-27 |
+| [11 月 27 日深夜 C 槽清理](exec-plans/completed/2026-11-27-storage-recovery-late.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-27-storage-recovery-late.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-27 |
+| [11 月 27 日晚間 C 槽清理](exec-plans/completed/2026-11-27-storage-recovery-evening.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-27-storage-recovery-evening.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-27 |
+| [11 月 27 日下午 C 槽清理](exec-plans/completed/2026-11-27-storage-recovery-afternoon.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-27-storage-recovery-afternoon.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-27 |
+| [2026-11-26 VM2 售票窗口日常验收](exec-plans/completed/2026-11-26-vm2-ticket-booth-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-vm2-ticket-booth-daily.md` | 界面与操作、项目进展与文档<br>2026-11-26 |
+| [2026-11-26 日語斷句、校對與播放器日常驗收](exec-plans/completed/2026-11-26-vm2-ja-playback-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-vm2-ja-playback-daily.md` | 播放与时间对齐、项目进展与文档<br>2026-11-26 |
+| [2026-11-26 VM2 票根下载日常](exec-plans/completed/2026-11-26-vm2-download-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-vm2-download-daily.md` | 模型与下载、项目进展与文档<br>2026-11-26 |
+| [2026-11-26 VM2 兔白、字体与匹配文稿日常验收](exec-plans/completed/2026-11-26-vm2-bunny-keychain.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-vm2-bunny-keychain.md` | 项目进展与文档<br>2026-11-26 |
+| [2026-11-26 兔白互動與瀏覽器助手日常](exec-plans/completed/2026-11-26-vm2-bunny-guide-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-vm2-bunny-guide-daily.md` | 界面与操作、项目进展与文档<br>2026-11-26 |
+| [11 月 26 日 C 槽清理](exec-plans/completed/2026-11-26-storage-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-26-storage-recovery.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-26 |
+| [VM2 日語碎句與固定表達主機驗收](exec-plans/completed/2026-11-25-vm2-ja-recovery-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-vm2-ja-recovery-host.md` | AI 与字效设计、项目进展与文档<br>2026-11-25 |
+| [VM2 日語斷句與雲端重試主機驗收](exec-plans/completed/2026-11-25-vm2-grouping-cloud-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-vm2-grouping-cloud-host.md` | 识别与字幕文字、项目进展与文档<br>2026-11-25 |
+| [VM2 多語 AI 斷句主機驗收](exec-plans/completed/2026-11-25-vm2-en-ko-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-vm2-en-ko-host.md` | 项目进展与文档<br>2026-11-25 |
+| [VM2 交付摘要與日常包驗收](exec-plans/completed/2026-11-25-vm2-delivery-docs.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-vm2-delivery-docs.md` | 项目进展与文档<br>2026-11-25 |
+| [11 月 25 日 C 槽應急清理](exec-plans/completed/2026-11-25-storage-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-storage-recovery.md` | 模型与下载、AI 与字效设计、项目进展与文档<br>2026-11-25 |
+| [2ByteASR 1.1.5 正式發布](exec-plans/completed/2026-11-25-release-115.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-25-release-115.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-11-25 |
+| [1.1.4 发布后清理](exec-plans/completed/2026-11-24-post-release-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-24-post-release-cleanup.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-24 |
+| [2026-11-23 VM2 介面切換日常](exec-plans/completed/2026-11-23-vm2-workspace-motion-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-vm2-workspace-motion-host.md` | AI 与字效设计、项目进展与文档<br>2026-11-23 |
+| [VM2 時間軸片段與軌道標頭日常](exec-plans/completed/2026-11-23-vm2-timeline-cards-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-vm2-timeline-cards-host.md` | 项目进展与文档<br>2026-11-23 |
+| [VM2 閒置儲存維護與啟動動效](exec-plans/completed/2026-11-23-vm2-storage-launch-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-vm2-storage-launch-host.md` | 模型与下载、项目进展与文档<br>2026-11-23 |
+| [VM2 音波時間軸啟動畫面主機驗收](exec-plans/completed/2026-11-23-vm2-launch-b2-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-vm2-launch-b2-host.md` | 项目进展与文档<br>2026-11-23 |
+| [VM2 字幕複查與背景歌詞日常](exec-plans/completed/2026-11-23-vm2-grouping-lyrics.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-vm2-grouping-lyrics.md` | 识别与字幕文字、项目进展与文档<br>2026-11-23 |
+| [2ByteASR 1.1.4 正式發布](exec-plans/completed/2026-11-23-release-114.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-23-release-114.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-11-23 |
+| [2026-11-22 VM2 日常整合](exec-plans/completed/2026-11-22-vm2-workflow.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-workflow.md` | 项目进展与文档<br>2026-11-22 |
+| [2026-11-22 VM2 字幕起音修正](exec-plans/completed/2026-11-22-vm2-vad-onset.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-vad-onset.md` | 项目进展与文档<br>2026-11-22 |
+| [VM2 Ultra 對齊路由與本機日常驗收](exec-plans/completed/2026-11-22-vm2-ultra-route.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-ultra-route.md` | 项目进展与文档<br>2026-11-22 |
+| [2026-11-22 完成頁複查被拒絕的 AI 建議](exec-plans/completed/2026-11-22-vm2-rejected-repair.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-rejected-repair.md` | 项目进展与文档<br>2026-11-22 |
+| [VM2 補字軌道與中文斷句驗收](exec-plans/completed/2026-11-22-vm2-recovery-lanes-phrase-splits.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-recovery-lanes-phrase-splits.md` | AI 与字效设计、项目进展与文档<br>2026-11-22 |
+| [Qwen Audio 3.1 錄音文件辨識語言提示](exec-plans/completed/2026-11-22-vm2-qwen-language.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-qwen-language.md` | 识别与字幕文字、项目进展与文档<br>2026-11-22 |
+| [VM2 字幕停頓、匯出及模型日常交付](exec-plans/completed/2026-11-22-vm2-pause-gpu.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-pause-gpu.md` | 模型与下载、项目进展与文档<br>2026-11-22 |
+| [VM2 戰術鎖定字效字型](exec-plans/completed/2026-11-22-vm2-jetbrains-mono.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-jetbrains-mono.md` | AI 与字效设计、项目进展与文档<br>2026-11-22 |
+| [VM2 中文斷句重試與兔白指向驗收](exec-plans/completed/2026-11-22-vm2-grouping-retry-bunny-pointing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-grouping-retry-bunny-pointing.md` | 识别与字幕文字、项目进展与文档<br>2026-11-22 |
+| [VM2 中文 AI 斷句切點修正](exec-plans/completed/2026-11-22-vm2-grouping-offset.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-grouping-offset.md` | 识别与字幕文字、项目进展与文档<br>2026-11-22 |
+| [中文斷句行末複查日常驗收](exec-plans/completed/2026-11-22-vm2-grouping-hanging-words.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-grouping-hanging-words.md` | 识别与字幕文字、项目进展与文档<br>2026-11-22 |
+| [繁中主控台啟動修正](exec-plans/completed/2026-11-22-vm2-console-encoding.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-console-encoding.md` | 项目进展与文档<br>2026-11-22 |
+| [兔白長任務與按鈕指引日常交付](exec-plans/completed/2026-11-22-vm2-bunny-task-guidance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-bunny-task-guidance.md` | 界面与操作、项目进展与文档<br>2026-11-22 |
+| [VM2 完成頁與語言切換日常交付](exec-plans/completed/2026-11-22-vm2-bunny-handoff.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-vm2-bunny-handoff.md` | 项目进展与文档<br>2026-11-22 |
+| [日常版异盘备份与 tmp 清理](exec-plans/completed/2026-11-22-off-drive-backup-and-tmp.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-22-off-drive-backup-and-tmp.md` | 项目进展与文档<br>2026-11-22 |
+| [VM2 累計交付 2026-11-21](exec-plans/completed/2026-11-21-vm2-cumulative.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-vm2-cumulative.md` | 项目进展与文档<br>2026-11-21 |
+| [2026-11-21 VM2 完成頁兔白交付](exec-plans/completed/2026-11-21-vm2-completion-repair.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-vm2-completion-repair.md` | 项目进展与文档<br>2026-11-21 |
+| [迁出 tmp 源码并清理临时产物](exec-plans/completed/2026-11-21-tmp-source-relocation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-tmp-source-relocation.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-21 |
+| [字幕审核、独立复核与说话人操作](exec-plans/completed/2026-11-21-subtitle-evidence-speakers.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-subtitle-evidence-speakers.md` | 说话人与人名、项目进展与文档<br>2026-11-21 |
+| [AI 斷句與兔白執行修復](exec-plans/completed/2026-11-21-sentence-bunny-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-sentence-bunny-recovery.md` | AI 与字效设计、项目进展与文档<br>2026-11-21 |
+| [2026-11-21 清理已被日常取代的本機副本](exec-plans/completed/2026-11-21-retire-superseded-local-copies.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-retire-superseded-local-copies.md` | 项目进展与文档<br>2026-11-21 |
+| [有界付费断句与兔白实测](exec-plans/completed/2026-11-21-paid-refinement.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-paid-refinement.md` | 识别与字幕文字、项目进展与文档<br>2026-11-21 |
+| [綜合斷句、候選及交付核驗](exec-plans/completed/2026-11-21-combined-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-21-combined-recovery.md` | AI 与字效设计、项目进展与文档<br>2026-11-21 |
+| [工作台開啟與儲存確認 Windows 日常](exec-plans/completed/2026-11-20-vm2-workbench-open.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-vm2-workbench-open.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-11-20 |
+| [VM2 的 1.1.3 發布說明與本機日常](exec-plans/completed/2026-11-20-vm2-release-notes.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-vm2-release-notes.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-20 |
+| [VM2 啟動畫面、教學與字幕軌日常整合](exec-plans/completed/2026-11-20-vm2-launch-track-motion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-vm2-launch-track-motion.md` | AI 与字效设计、项目进展与文档<br>2026-11-20 |
+| [兔白聲音調整 Windows 日常](exec-plans/completed/2026-11-20-vm2-bunny-voice.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-vm2-bunny-voice.md` | 界面与操作、项目进展与文档<br>2026-11-20 |
+| [2ByteASR 1.1.3 Windows 與 Apple Silicon Mac 發布](exec-plans/completed/2026-11-20-release-113.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-release-113.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-20 |
+| [2026-11-20 C 槽清理](exec-plans/completed/2026-11-20-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-20-c-drive-cleanup.md` | 项目进展与文档<br>2026-11-20 |
+| [2026-11-19 讓 Windows 主視窗更快進入可操作狀態](exec-plans/completed/2026-11-19-vm2-startup-warmups.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-startup-warmups.md` | 界面与操作、项目进展与文档<br>2026-11-19 |
+| [2026-11-19 側欄與左右切頁日常](exec-plans/completed/2026-11-19-vm2-sidebar-motion-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-sidebar-motion-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-19 |
+| [2026-11-19 · VM2 啟動、介面及輸出效能](exec-plans/completed/2026-11-19-vm2-performance-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-performance-daily.md` | 项目进展与文档<br>2026-11-19 |
+| [2026-11-19 工作台與頁面切換日常驗收](exec-plans/completed/2026-11-19-vm2-page-motion-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-page-motion-daily.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-11-19 |
+| [2026-11-19 VM2 字幕進退場匯出](exec-plans/completed/2026-11-19-vm2-native-caption-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-native-caption-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-19 |
+| [Windows 日常啟動、教學與工程開啟](exec-plans/completed/2026-11-19-vm2-launch-tutorial-project.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-launch-tutorial-project.md` | 界面与操作、项目进展与文档<br>2026-11-19 |
+| [VM2 啟動畫面日常](exec-plans/completed/2026-11-19-vm2-launch-cover-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-launch-cover-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-19 |
+| [2026-11-19 VM2 影片匯出效能日常](exec-plans/completed/2026-11-19-vm2-export-performance-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-export-performance-daily.md` | 编辑与导出、项目进展与文档<br>2026-11-19 |
+| [Windows 日常字幕編輯、辨識補漏與匯出](exec-plans/completed/2026-11-19-vm2-editor-recognition-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-editor-recognition-daily.md` | 识别与字幕文字、编辑与导出、界面与操作、项目进展与文档<br>2026-11-19 |
+| [Windows 日常對話框、教學中心與啟動修訂](exec-plans/completed/2026-11-19-vm2-dialog-tutorial-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-vm2-dialog-tutorial-daily.md` | 界面与操作、项目进展与文档<br>2026-11-19 |
+| [2026-11-19 C 槽緊急清理](exec-plans/completed/2026-11-19-urgent-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-urgent-c-drive-cleanup.md` | 项目进展与文档<br>2026-11-19 |
+| [2026-11-19 清理歸檔測試產物](exec-plans/completed/2026-11-19-retire-test-artifacts.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-retire-test-artifacts.md` | 项目进展与文档<br>2026-11-19 |
+| [2026-11-19 C 槽空間清理](exec-plans/completed/2026-11-19-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-19-c-drive-cleanup.md` | 项目进展与文档<br>2026-11-19 |
+| [VM2 Ultra 啟動與 AI 截斷重試](exec-plans/completed/2026-11-18-vm2-ultra-ai-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-ultra-ai-host.md` | 项目进展与文档<br>2026-11-18 |
+| [VM2 動效、首開與額度提示在 Windows 日常的整合](exec-plans/completed/2026-11-18-vm2-premium-motion-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-premium-motion-host.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-11-18 |
+| [VM2 文稿、回報問題與視窗動效日常整合](exec-plans/completed/2026-11-18-vm2-polish-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-polish-host.md` | 项目进展与文档<br>2026-11-18 |
+| [VM2 動效與首開速度的 Windows 日常驗收](exec-plans/completed/2026-11-18-vm2-motion-followup-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-motion-followup-host.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-11-18 |
+| [VM2 中文字幕断句与 E 键定位](exec-plans/completed/2026-11-18-vm2-grouping-keyboard.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-grouping-keyboard.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-11-18 |
+| [2026-11-18 VM2 主機整合：兔白陪伴與工作台素材](exec-plans/completed/2026-11-18-vm2-companion-media-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-companion-media-host.md` | 编辑与导出、项目进展与文档<br>2026-11-18 |
+| [2026-11-18 兔白动作、聊天首开和保存提示日常](exec-plans/completed/2026-11-18-vm2-bunny-smoothness.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-bunny-smoothness.md` | 项目进展与文档<br>2026-11-18 |
+| [VM2 兔白辨識判讀與智慧修軸](exec-plans/completed/2026-11-18-vm2-bunny-report-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-bunny-report-host.md` | 项目进展与文档<br>2026-11-18 |
+| [兔白近期提示與回答檢查日常驗收](exec-plans/completed/2026-11-18-vm2-bunny-context-host.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-bunny-context-host.md` | 项目进展与文档<br>2026-11-18 |
+| [VM2 頁面轉場與識別 AI · 2026-11-18](exec-plans/completed/2026-11-18-vm2-ai-transitions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-vm2-ai-transitions.md` | 项目进展与文档<br>2026-11-18 |
+| [2026-11-18 源码归位并清空 tmp](exec-plans/completed/2026-11-18-source-move-tmp-clear.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-source-move-tmp-clear.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-18 |
+| [1.1.2 Windows 與 Apple Silicon Mac 正式發布](exec-plans/completed/2026-11-18-release-112.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-release-112.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-18 |
+| [工作台加素材：拖到哪都能放、一键加到播放头、支持图片、修轨道显示](exec-plans/completed/2026-11-18-media-add-flow.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-media-add-flow.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-11-18 |
+| [2026-11-18 兔白：信息量、知识库、性格与默认出现](exec-plans/completed/2026-11-18-bunny-companion-knowledge.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-18-bunny-companion-knowledge.md` | 项目进展与文档<br>2026-11-18 |
+| [兔白界面操作与结果入口日常接收](exec-plans/completed/2026-11-17-vm2-universal-control-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-vm2-universal-control-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-17 |
+| [2026-11-17 Ultra 模型校验修正与日常交付](exec-plans/completed/2026-11-17-vm2-ultra-preflight-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-vm2-ultra-preflight-auto-daily.md` | 模型与下载、项目进展与文档<br>2026-11-17 |
+| [首页双栏与大窗口字号日常整合](exec-plans/completed/2026-11-17-vm2-home-layout-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-vm2-home-layout-daily.md` | 界面与操作、项目进展与文档<br>2026-11-17 |
+| [兔白個性與貼圖日常接收](exec-plans/completed/2026-11-17-vm2-bunny-persona-vision-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-vm2-bunny-persona-vision-auto-daily.md` | 项目进展与文档<br>2026-11-17 |
+| [2026-11-17 兔白附件、选项与任务工具日常接收](exec-plans/completed/2026-11-17-vm2-bunny-harness-p2-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-vm2-bunny-harness-p2-auto-daily.md` | 项目进展与文档<br>2026-11-17 |
+| [完整移除识别顶部任务条](exec-plans/completed/2026-11-17-recognition-no-taskbar.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-recognition-no-taskbar.md` | 识别与字幕文字、项目进展与文档<br>2026-11-17 |
+| [识别结束后收起顶部任务条](exec-plans/completed/2026-11-17-recognition-finish-bar.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-recognition-finish-bar.md` | 识别与字幕文字、项目进展与文档<br>2026-11-17 |
+| [2026-11-17 播放头持续居中](exec-plans/completed/2026-11-17-playhead-center-toggle.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-playhead-center-toggle.md` | 播放与时间对齐、项目进展与文档<br>2026-11-17 |
+| [2026-11-17 C盘低空间清理](exec-plans/completed/2026-11-17-emergency-disk-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-emergency-disk-cleanup.md` | 项目进展与文档<br>2026-11-17 |
+| [字幕编辑与审核局部采纳交互修复](exec-plans/completed/2026-11-17-editor-review-interaction.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-editor-review-interaction.md` | 编辑与导出、项目进展与文档<br>2026-11-17 |
+| [字幕編輯與審核交互換入本機日常](exec-plans/completed/2026-11-17-editor-review-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-editor-review-daily.md` | 编辑与导出、项目进展与文档<br>2026-11-17 |
+| [2026-11-17 兔白第二阶段审计复验](exec-plans/completed/2026-11-17-bunny-harness-p2-audit-resume.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-17-bunny-harness-p2-audit-resume.md` | 项目进展与文档<br>2026-11-17 |
+| [2026-11-16 VM2 教学中心与分章教程日常接收](exec-plans/completed/2026-11-16-vm2-tutorial-centre-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-vm2-tutorial-centre-auto-daily.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-16 VM2 兔白看图与界面改动接收](exec-plans/completed/2026-11-16-vm2-bunny-vision-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-vm2-bunny-vision-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-16 |
+| [2026-11-16 VM2 兔白字幕工具接收与本机日常](exec-plans/completed/2026-11-16-vm2-bunny-round4-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-vm2-bunny-round4-auto-daily.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-16 兔白任务工具与术语导入日常接收](exec-plans/completed/2026-11-16-vm2-bunny-harness-glossary-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-vm2-bunny-harness-glossary-auto-daily.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-16 AI失败补救与备用端点日常整合](exec-plans/completed/2026-11-16-vm2-ai-escalation-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-vm2-ai-escalation-auto-daily.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-16 新手教学：分章节（编辑器、术语库、问问兔白）与教学中心](exec-plans/completed/2026-11-16-tutorial-chapters-centre.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-tutorial-chapters-centre.md` | 编辑与导出、项目进展与文档<br>2026-11-16 |
+| [2026-11-16 源码归位与完成任务tmp退役](exec-plans/completed/2026-11-16-source-relocate-tmp-retire.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-source-relocate-tmp-retire.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-16 |
+| [2026-11-16：將打包與雙站發布流程整理為繁體中文 skill](exec-plans/completed/2026-11-16-release-workflow-skill.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-release-workflow-skill.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-16 |
+| [2026-11-16：等待并行交付后发布 1.1.1](exec-plans/completed/2026-11-16-release-111.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-release-111.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-16 |
+| [2026-11-16：按当前日常发布 Windows 与 Mac 1.1.0](exec-plans/completed/2026-11-16-release-110.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-release-110.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-16 |
+| [2026-11-16 已发布源码及发布副本清理](exec-plans/completed/2026-11-16-published-source-release-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-published-source-release-cleanup.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-16 |
+| [2026-11-16 术语库冲突筛选](exec-plans/completed/2026-11-16-glossary-conflict-filter.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-glossary-conflict-filter.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-16 导出完成页定位文件](exec-plans/completed/2026-11-16-export-reveal.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-export-reveal.md` | 编辑与导出、项目进展与文档<br>2026-11-16 |
+| [2026-11-16 C盘缓存与旧日常回退退役](exec-plans/completed/2026-11-16-c-drive-caches-and-old-rollbacks.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-16-c-drive-caches-and-old-rollbacks.md` | 项目进展与文档<br>2026-11-16 |
+| [2026-11-15 音量窗口、工具栏与兔白按钮接续日常](exec-plans/completed/2026-11-15-vm2-volume-icons-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-volume-icons-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-15 |
+| [紧凑保存弹窗主机接入与日常验收](exec-plans/completed/2026-11-15-vm2-save-compact-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-save-compact-auto-daily.md` | 项目进展与文档<br>2026-11-15 |
+| [2026-11-15 VM2 保存、恢复与窗口交付](exec-plans/completed/2026-11-15-vm2-prompts-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-prompts-auto-daily.md` | 播放与时间对齐、界面与操作、项目进展与文档<br>2026-11-15 |
+| [VM2 动效时间线与兔白说明日常交付](exec-plans/completed/2026-11-15-vm2-motion-manual-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-motion-manual-auto-daily.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-11-15 |
+| [兔白记忆、AI补救与动效主机日常](exec-plans/completed/2026-11-15-vm2-bunny-memory-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-bunny-memory-auto-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-15 |
+| [兔白工具与权限日常接收](exec-plans/completed/2026-11-15-vm2-bunny-agent-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-bunny-agent-auto-daily.md` | 项目进展与文档<br>2026-11-15 |
+| [2026-11-15 VM2 共享事件分发与日语补齐交付](exec-plans/completed/2026-11-15-vm2-app-events-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-vm2-app-events-auto-daily.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-15 |
+| [2026-11-15：新完成任务的源码保留整理（第二批）](exec-plans/completed/2026-11-15-source-only-followup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-source-only-followup.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-15 |
+| [模型加载修订进入日常入口](exec-plans/completed/2026-11-15-model-loading-daily-entry.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-model-loading-daily-entry.md` | 模型与下载、项目进展与文档<br>2026-11-15 |
+| [候选确认与逐视频后台交付](exec-plans/completed/2026-11-15-editor-background-delivery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-editor-background-delivery.md` | 编辑与导出、项目进展与文档<br>2026-11-15 |
+| [2026-11-15：已完成任务只保留源码与必要构建材料](exec-plans/completed/2026-11-15-completed-tasks-source-only.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-completed-tasks-source-only.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-15 |
+| [2026-11-15：继续清理新增临时占用](exec-plans/completed/2026-11-15-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-15-c-drive-cleanup.md` | 项目进展与文档<br>2026-11-15 |
+| [模型工坊单一Ultra入口与真实就绪状态](exec-plans/completed/2026-11-14-workshop-ultra-state.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-workshop-ultra-state.md` | 模型与下载、项目进展与文档<br>2026-11-14 |
+| [2026-11-14 VM2 用量日历窗口整合与本机日常](exec-plans/completed/2026-11-14-vm2-usage-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-vm2-usage-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-14 |
+| [2026-11-14 画面字幕按住拖拽接续日常](exec-plans/completed/2026-11-14-vm2-caption-press-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-vm2-caption-press-auto-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-14 |
+| [字幕任务糖果计数：主机接收和日常验收](exec-plans/completed/2026-11-14-vm2-candy-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-vm2-candy-auto-daily.md` | 项目进展与文档<br>2026-11-14 |
+| [2026-11-14 VM2 兔白动作累计日常](exec-plans/completed/2026-11-14-vm2-bunny-moves-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-vm2-bunny-moves-auto-daily.md` | 项目进展与文档<br>2026-11-14 |
+| [2026-11-14：接收“问问兔白”并接续最新日常](exec-plans/completed/2026-11-14-vm2-bunny-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-vm2-bunny-auto-daily.md` | 项目进展与文档<br>2026-11-14 |
+| [Ultra 对齐原入口升级](exec-plans/completed/2026-11-14-ultra-inplace-upgrade.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-ultra-inplace-upgrade.md` | 项目进展与文档<br>2026-11-14 |
+| [启动数秒后 Qt 栈溢出排查](exec-plans/completed/2026-11-14-startup-qt-stack-overflow.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-startup-qt-stack-overflow.md` | 项目进展与文档<br>2026-11-14 |
+| [英语断句与工程音量](exec-plans/completed/2026-11-14-english-track-loudness.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-english-track-loudness.md` | 识别与字幕文字、项目进展与文档<br>2026-11-14 |
+| [字幕编辑浮层、定向代词与下载窗口](exec-plans/completed/2026-11-14-editor-download.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-editor-download.md` | 编辑与导出、模型与下载、界面与操作、项目进展与文档<br>2026-11-14 |
+| [2026-11-14：继续清理C盘新增构建与验证缓存](exec-plans/completed/2026-11-14-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-14-c-drive-cleanup.md` | 项目进展与文档<br>2026-11-14 |
+| [模型工坊与主页共用真实界面比例](exec-plans/completed/2026-11-13-workshop-shared-scale.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-workshop-shared-scale.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-11-13 |
+| [模型工坊列对齐与列表边缘扩展](exec-plans/completed/2026-11-13-workshop-columns.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-workshop-columns.md` | 模型与下载、项目进展与文档<br>2026-11-13 |
+| [VM2 术语 AI 菜单与支持信笺日常整合](exec-plans/completed/2026-11-13-vm2-ui-polish-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-vm2-ui-polish-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-13 |
+| [VM2 首次使用与术语卡片日常整合](exec-plans/completed/2026-11-13-vm2-onboarding-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-vm2-onboarding-auto-daily.md` | 项目进展与文档<br>2026-11-13 |
+| [当前累计日常正式发布 1.0.2](exec-plans/completed/2026-11-13-release-102.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-release-102.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-13 |
+| [1.0.1 Windows 与 Apple Silicon Mac 正式发布](exec-plans/completed/2026-11-13-release-101.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-release-101.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-13 |
+| [校对组合字幕、原声试听与内容审核](exec-plans/completed/2026-11-13-proofread-integrity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-proofread-integrity.md` | 识别与字幕文字、项目进展与文档<br>2026-11-13 |
+| [2026-11-13：清理 C 盘的 2ByteASR 冗余内容](exec-plans/completed/2026-11-13-c-drive-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-13-c-drive-cleanup.md` | 识别与字幕文字、项目进展与文档<br>2026-11-13 |
+| [更新窗口增量接收与完整日常验收](exec-plans/completed/2026-11-12-vm2-update-window-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-update-window-daily.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-12 |
+| [2026-11-12 VM2 四处界面增量整合与本机日常](exec-plans/completed/2026-11-12-vm2-ui-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-ui-auto-daily.md` | 界面与操作、项目进展与文档<br>2026-11-12 |
+| [VM2 版本说明接收与完整日常验收](exec-plans/completed/2026-11-12-vm2-release-notes-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-release-notes-auto-daily.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-12 |
+| [VM2发布说明易读格式接收与完整日常](exec-plans/completed/2026-11-12-vm2-reader-notes-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-reader-notes-auto-daily.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-12 |
+| [VM2精简版本说明接收与完整日常](exec-plans/completed/2026-11-12-vm2-concise-notes-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-concise-notes-auto-daily.md` | 项目进展与文档<br>2026-11-12 |
+| [VM2 累计模型与设置界面日常整合](exec-plans/completed/2026-11-12-vm2-combined-model-settings-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-vm2-combined-model-settings-daily.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-11-12 |
+| [时间轴「当前字幕」胶囊与起止按钮](exec-plans/completed/2026-11-12-timeline-cue-pill.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-timeline-cue-pill.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-11-12 |
+| [1.0.0 Windows 与 Apple Silicon Mac 正式发布](exec-plans/completed/2026-11-12-release-100.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-release-100.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-12 |
+| [2026-11-12：最新日常源码迁出 tmp](exec-plans/completed/2026-11-12-daily-source-migration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-12-daily-source-migration.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-12 |
+| [VM2 界面增量合流与本机日常发布](exec-plans/completed/2026-11-11-vm2-ui-auto-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-vm2-ui-auto-daily.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-11 |
+| [2026-11-11 恢复主页、工程库及工作台完整样式](exec-plans/completed/2026-11-11-ui-style-repair.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-ui-style-repair.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-11-11 |
+| [2026-11-11 主题与加载响应](exec-plans/completed/2026-11-11-theme-loading-responsiveness.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-theme-loading-responsiveness.md` | AI 与字效设计、项目进展与文档<br>2026-11-11 |
+| [字幕工作台 选中定位居中与字幕起止往返](exec-plans/completed/2026-11-11-studio-centered-navigation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-studio-centered-navigation.md` | 编辑与导出、项目进展与文档<br>2026-11-11 |
+| [2026-11-11 交接预览入口收尾](exec-plans/completed/2026-11-11-handoff-preview-consistency.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-handoff-preview-consistency.md` | AI 与字效设计、项目进展与文档<br>2026-11-11 |
+| [2026-11-11 显示交接、审核降噪与 AI 边界职责](exec-plans/completed/2026-11-11-handoff-ai-priority.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-handoff-ai-priority.md` | 项目进展与文档<br>2026-11-11 |
+| [2026-11-11 编辑会话、关联切割与字幕证据完整性](exec-plans/completed/2026-11-11-editor-integrity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-editor-integrity.md` | 编辑与导出、项目进展与文档<br>2026-11-11 |
+| [字幕短缝衔接与连续链避让](exec-plans/completed/2026-11-11-display-continuity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-display-continuity.md` | 界面与操作、项目进展与文档<br>2026-11-11 |
+| [2026-11-11 Devin 与 Codex 四项任务接入日常](exec-plans/completed/2026-11-11-devin-codex-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-devin-codex-daily.md` | 项目进展与文档<br>2026-11-11 |
+| [2026-11-11 只接入两项 Codex 修订的联合日常](exec-plans/completed/2026-11-11-codex-joint-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-11-codex-joint-daily.md` | 项目进展与文档<br>2026-11-11 |
+| [2026-11-10 VM2 模型工坊与网络模型路径源码接收](exec-plans/completed/2026-11-10-vm2-models-merge.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-vm2-models-merge.md` | 模型与下载、项目进展与文档<br>2026-11-10 |
+| [2026-11-10 VM2 字幕字卡源码接收](exec-plans/completed/2026-11-10-vm2-caption-card-merge.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-vm2-caption-card-merge.md` | AI 与字效设计、项目进展与文档<br>2026-11-10 |
+| [2026-11-10 虚拟机界面修订、字幕避让与断句联合日常](exec-plans/completed/2026-11-10-vm-ui-joint-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-vm-ui-joint-daily.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-11-10 |
+| [2026-11-10 字幕避让与冲突消失后的回位](exec-plans/completed/2026-11-10-subtitle-collision-layout.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-subtitle-collision-layout.md` | 项目进展与文档<br>2026-11-10 |
+| [固定字幕避让与全部审核进入日常版本](exec-plans/completed/2026-11-10-stable-captions-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-stable-captions-daily.md` | AI 与字效设计、项目进展与文档<br>2026-11-10 |
+| [字幕显示期固定避让、时间衔接与整工程审核](exec-plans/completed/2026-11-10-stable-captions-bulk-review.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-stable-captions-bulk-review.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-11-10 |
+| [最新日常与字幕衔接避让进入0.9.8正式发布](exec-plans/completed/2026-11-10-release-098.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-release-098.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-10 |
+| [2026-11-10 字幕学习候选明确确认后入库](exec-plans/completed/2026-11-10-glossary-confirmation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-glossary-confirmation.md` | 项目进展与文档<br>2026-11-10 |
+| [中文完整表达优先与14字上限](exec-plans/completed/2026-11-10-chinese-complete-expression.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-chinese-complete-expression.md` | 项目进展与文档<br>2026-11-10 |
+| [中文14字完整表达修订进入本机日常](exec-plans/completed/2026-11-10-chinese-14-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-chinese-14-daily.md` | 项目进展与文档<br>2026-11-10 |
+| [AI 断句语义边界、最终时长与 FireRed 检查点](exec-plans/completed/2026-11-10-ai-grouping-boundaries.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-10-ai-grouping-boundaries.md` | 识别与字幕文字、项目进展与文档<br>2026-11-10 |
+| [2026-11-09 主页方案 B 微调 + 弹出层圆角](exec-plans/completed/2026-11-09-home-b-polish.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-home-b-polish.md` | 项目进展与文档<br>2026-11-09 |
+| [导出、局部识别、标点与检查计数修订](exec-plans/completed/2026-11-09-export-range-punctuation-qc.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-export-range-punctuation-qc.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-11-09 |
+| [字幕修复候选接入本机日常](exec-plans/completed/2026-11-09-daily-subtitle-reliability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-daily-subtitle-reliability.md` | 项目进展与文档<br>2026-11-09 |
+| [稳定性专项合入最新工作台日常](exec-plans/completed/2026-11-09-daily-stability-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-daily-stability-integration.md` | 编辑与导出、项目进展与文档<br>2026-11-09 |
+| [字幕任务修订与主页方案 B 联合日常](exec-plans/completed/2026-11-09-ai-tasks-home-b-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-ai-tasks-home-b-daily.md` | 项目进展与文档<br>2026-11-09 |
+| [AI 断句与重新识别的保真、修复和可查看进度](exec-plans/completed/2026-11-09-ai-subtitle-tasks.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-09-ai-subtitle-tasks.md` | 识别与字幕文字、项目进展与文档<br>2026-11-09 |
+| [译文名称完整性与长音频 有说话的区段 修复](exec-plans/completed/2026-11-08-translation-vad.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-translation-vad.md` | 项目进展与文档<br>2026-11-08 |
+| [译文与有界有说话的区段合流日常](exec-plans/completed/2026-11-08-translation-vad-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-translation-vad-daily.md` | 项目进展与文档<br>2026-11-08 |
+| [长视频语音缺口与局部恢复](exec-plans/completed/2026-11-08-speech-coverage-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-speech-coverage-recovery.md` | AI 与字效设计、项目进展与文档<br>2026-11-08 |
+| [光标切割进入日常与0.9.7正式发布](exec-plans/completed/2026-11-08-release-097-caret-split.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-release-097-caret-split.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-08 |
+| [Qwen 3.1 长源段与断句质量修订](exec-plans/completed/2026-11-08-qwen31-grouping-quality.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-qwen31-grouping-quality.md` | 识别与字幕文字、项目进展与文档<br>2026-11-08 |
+| [2026-11-08 术语库搜索与卡片布局稳定性](exec-plans/completed/2026-11-08-glossary-search-stability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-08-glossary-search-stability.md` | 项目进展与文档<br>2026-11-08 |
+| [字幕工作台 搜索、替换与保存卡顿（用户报告 4105fdba）](exec-plans/completed/2026-11-07-studio-search-lag.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-07-studio-search-lag.md` | 编辑与导出、项目进展与文档<br>2026-11-07 |
+| [E 连续编辑、后台保存与日常构建交付](exec-plans/completed/2026-11-07-studio-edit-save.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-07-studio-edit-save.md` | 编辑与导出、项目进展与文档<br>2026-11-07 |
+| [0.9.6 Windows 与 macOS DMG 正式发布](exec-plans/completed/2026-11-07-release-096-windows-macos.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-07-release-096-windows-macos.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-07 |
+| [0.9.51：等待现有修复验收后发布 Windows 与 macOS DMG](exec-plans/completed/2026-11-07-release-0951-windows-macos.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-07-release-0951-windows-macos.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-07 |
+| [0.9.5：按当前联合日常发布 Windows 正式版](exec-plans/completed/2026-11-06-release-095.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-release-095.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-11-06 |
+| [2026-11-06：近六小时双语工程交互优化](exec-plans/completed/2026-11-06-long-interactions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-long-interactions.md` | 项目进展与文档<br>2026-11-06 |
+| [2026-11-06：合并已完成候选并更新本机日常](exec-plans/completed/2026-11-06-joint-candidates-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-joint-candidates-daily.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-06 |
+| [2026-11-06：GitHub #11–#15 源码修复与针对性验收](exec-plans/completed/2026-11-06-github-issues-11-15.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-github-issues-11-15.md` | 项目进展与文档<br>2026-11-06 |
+| [视频导出处理链路：测量、减少转换与临时媒体](exec-plans/completed/2026-11-06-export-video-pipeline.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-export-video-pipeline.md` | 编辑与导出、项目进展与文档<br>2026-11-06 |
+| [高级字幕首次导出与默认自动加速](exec-plans/completed/2026-11-06-export-first-auto.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-export-first-auto.md` | 编辑与导出、项目进展与文档<br>2026-11-06 |
+| [2026-11-06：0.9.4 部署失败——失效代理与 PyTorch DLL 初始化](exec-plans/completed/2026-11-06-deployment-proxy-and-torch-dll.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-deployment-proxy-and-torch-dll.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-06 |
+| [2026-11-06：代理下载回退修复进入日常入口](exec-plans/completed/2026-11-06-daily-deployment-proxy.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-06-daily-deployment-proxy.md` | 模型与下载、安装、更新与公开发行、项目进展与文档<br>2026-11-06 |
+| [0.9.4：等待导出优化完成后合入日常并发布](exec-plans/completed/2026-11-05-release-094.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-05-release-094.md` | 编辑与导出、安装、更新与公开发行、项目进展与文档<br>2026-11-05 |
+| [视频导出：以0.9.4实包为基底继续优化](exec-plans/completed/2026-11-05-export-performance-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-05-export-performance-integration.md` | 编辑与导出、项目进展与文档<br>2026-11-05 |
+| [2026-11-05：将术语与颜色R7合入0.9.4日常](exec-plans/completed/2026-11-05-daily-glossary-playback.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-05-daily-glossary-playback.md` | 播放与时间对齐、项目进展与文档<br>2026-11-05 |
+| [2026-11-05 云字幕与预览修订进入日常](exec-plans/completed/2026-11-05-daily-cloud-preview.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-05-daily-cloud-preview.md` | AI 与字效设计、项目进展与文档<br>2026-11-05 |
+| [2026-11-05 云端字幕与预览交互完整性](exec-plans/completed/2026-11-05-cloud-grouping-preview-integrity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-05-cloud-grouping-preview-integrity.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-11-05 |
+| [2026-11-04：长工程交互、媒体池与统一取色](exec-plans/completed/2026-11-04-studio-interactions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-studio-interactions.md` | 编辑与导出、项目进展与文档<br>2026-11-04 |
+| [2026-11-04：字幕编辑一致性、自检中止与译文词库事务](exec-plans/completed/2026-11-04-studio-edit-integrity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-studio-edit-integrity.md` | 编辑与导出、项目进展与文档<br>2026-11-04 |
+| [0.9.3 发布与云顶之弈官方词库](exec-plans/completed/2026-11-04-release-093-and-tft-glossary.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-release-093-and-tft-glossary.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-04 |
+| [2026-11-04：Mac 0.9.3 DMG更新与发布](exec-plans/completed/2026-11-04-macos-093-release.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-macos-093-release.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-04 |
+| [2026-11-04：候选版播放回退与即时外观弹窗](exec-plans/completed/2026-11-04-glossary-playback-regression.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-glossary-playback-regression.md` | 播放与时间对齐、项目进展与文档<br>2026-11-04 |
+| [2026-11-04：术语分类、整库确认与完整外观取色](exec-plans/completed/2026-11-04-glossary-colors.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-glossary-colors.md` | 项目进展与文档<br>2026-11-04 |
+| [2026-11-04：术语词卡改为六列、四行](exec-plans/completed/2026-11-04-glossary-card-layout.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-glossary-card-layout.md` | 项目进展与文档<br>2026-11-04 |
+| [2026-11-04：将字幕编辑与启动自检修复打进日常](exec-plans/completed/2026-11-04-edit-integrity-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-04-edit-integrity-daily.md` | 编辑与导出、项目进展与文档<br>2026-11-04 |
+| [2026-11-03 原译文术语、取色与可定位导出诊断](exec-plans/completed/2026-11-03-translation-terms-color-export.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-translation-terms-color-export.md` | 编辑与导出、项目进展与文档<br>2026-11-03 |
+| [2026-11-03 术语、取色与导出修订协同进入日常](exec-plans/completed/2026-11-03-terms-joint-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-terms-joint-daily.md` | 编辑与导出、项目进展与文档<br>2026-11-03 |
+| [入出点整框点击与选段拖放](exec-plans/completed/2026-11-03-source-point-and-selection-handles.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-source-point-and-selection-handles.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-03 |
+| [2026-11-03 素材浏览、左侧源监视器与选段加入（源码完成）](exec-plans/completed/2026-11-03-source-monitor-media-pool.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-source-monitor-media-pool.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-03 |
+| [2026-11-03 源预览日常替换与磁盘清理（完成）](exec-plans/completed/2026-11-03-source-monitor-daily-cleanup.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-source-monitor-daily-cleanup.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-03 |
+| [0.9.2：性能日常完成后的正式发布](exec-plans/completed/2026-11-03-release-0.9.2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-release-0.9.2.md` | 安装、更新与公开发行、项目进展与文档<br>2026-11-03 |
+| [2026-11-03：识别恢复与校对任务协同合入日常](exec-plans/completed/2026-11-03-recognition-proofread-daily-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-recognition-proofread-daily-integration.md` | 识别与字幕文字、项目进展与文档<br>2026-11-03 |
+| [校对采用/撤回、返回工作台替换与恢复选择](exec-plans/completed/2026-11-03-proofread-interactions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-proofread-interactions.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-11-03 |
+| [工程库首次进入、失败重试与返回流程](exec-plans/completed/2026-11-03-library-lifecycle.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-library-lifecycle.md` | 项目进展与文档<br>2026-11-03 |
+| [2026-11-03 术语库改成词卡墙（调整版 2）](exec-plans/completed/2026-11-03-glossary-card-wall.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-glossary-card-wall.md` | 项目进展与文档<br>2026-11-03 |
+| [填充面板改版（方案 B「调色工作台」）](exec-plans/completed/2026-11-03-fill-editor-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-fill-editor-redesign.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-11-03 |
+| [Devin源预览改版与校对修订换入日常](exec-plans/completed/2026-11-03-capsule-daily-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-03-capsule-daily-integration.md` | 识别与字幕文字、项目进展与文档<br>2026-11-03 |
+| [2026-11-02：tmp 关键任务归档](exec-plans/completed/2026-11-02-tmp-handoff-archive.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-tmp-handoff-archive.md` | 项目进展与文档<br>2026-11-02 |
+| [0.9.1 视频导出：静态资源、预览阻塞与真实错误诊断（源码验收）](exec-plans/completed/2026-11-02-static-export-reliability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-static-export-reliability.md` | 编辑与导出、项目进展与文档<br>2026-11-02 |
+| [2026-11-02：旧工程导出入口故障排查](exec-plans/completed/2026-11-02-old-project-export.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-old-project-export.md` | 编辑与导出、项目进展与文档<br>2026-11-02 |
+| [MOSS 有转写但没有字幕：隔离状态与恢复闭环](exec-plans/completed/2026-11-02-moss-empty-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-moss-empty-recovery.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-11-02 |
+| [手动源语言优先与独立打包候选](exec-plans/completed/2026-11-02-manual-language-first.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-manual-language-first.md` | 界面与操作、项目进展与文档<br>2026-11-02 |
+| [2026-11-02 工程库、工作台切换与原生闪退调查](exec-plans/completed/2026-11-02-library-studio-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-library-studio-performance.md` | 编辑与导出、项目进展与文档<br>2026-11-02 |
+| [2026-11-02：导出稳定性与已完成任务合流日常](exec-plans/completed/2026-11-02-daily-export-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-02-daily-export-recovery.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-11-02 |
+| [2026-11-01：字幕编辑、导出、诊断与双语播放日常](exec-plans/completed/2026-11-01-studio-reliability-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-studio-reliability-daily.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-11-01 |
+| [特殊文件名与大量静态字幕导出](exec-plans/completed/2026-11-01-special-character-export.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-special-character-export.md` | 编辑与导出、项目进展与文档<br>2026-11-01 |
+| [0.9.1：特殊路径导出复核与待完成任务合流发布](exec-plans/completed/2026-11-01-release-0.9.1.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-release-0.9.1.md` | 编辑与导出、安装、更新与公开发行、项目进展与文档<br>2026-11-01 |
+| [2026-11-01：PR #8 独立 MCP 制作工具审查](exec-plans/completed/2026-11-01-pr8-mcp-production-review.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-pr8-mcp-production-review.md` | 项目进展与文档<br>2026-11-01 |
+| [2026-11-01：准备播放器失败与跨工程通信恢复](exec-plans/completed/2026-11-01-player-transport-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-player-transport-recovery.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-11-01 |
+| [长工程性能与编辑完整性合流日常](exec-plans/completed/2026-11-01-long-studio-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-long-studio-daily.md` | 编辑与导出、项目进展与文档<br>2026-11-01 |
+| [2026-11-01：长素材流水线与日语最终对齐](exec-plans/completed/2026-11-01-long-media-pipeline.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-long-media-pipeline.md` | 项目进展与文档<br>2026-11-01 |
+| [2026-11-01：取消编辑的数据完整性与高级样式静态导出](exec-plans/completed/2026-11-01-editor-export-integrity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-editor-export-integrity.md` | 编辑与导出、项目进展与文档<br>2026-11-01 |
+| [2026-11-01：已完成候选合入日常](exec-plans/completed/2026-11-01-completed-candidates-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-completed-candidates-daily.md` | 项目进展与文档<br>2026-11-01 |
+| [2026-11-01：真实双击的双重编辑器写空（R2）](exec-plans/completed/2026-11-01-caption-doubleclick-integrity-r2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-caption-doubleclick-integrity-r2.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-11-01 |
+| [2026-11-01 原文与译文词库校对、批量替换](exec-plans/completed/2026-11-01-bilingual-proofread-replace.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-bilingual-proofread-replace.md` | 识别与字幕文字、项目进展与文档<br>2026-11-01 |
+| [2026-11-01：译文校对替换与今天已完成修订合入日常](exec-plans/completed/2026-11-01-bilingual-completed-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-01-bilingual-completed-daily.md` | 识别与字幕文字、项目进展与文档<br>2026-11-01 |
+| [2026-10-31：中文字体示例、控件间隔与日常整包更新](exec-plans/completed/2026-10-31-style-font-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-style-font-daily-promotion.md` | 识别与字幕文字、AI 与字效设计、安装、更新与公开发行、项目进展与文档<br>2026-10-31 |
+| [2026-10-31：样式预设、双语排列与动效播放](exec-plans/completed/2026-10-31-style-bilingual-motion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-style-bilingual-motion.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>2026-10-31 |
+| [2026-10-31 字幕工作台 窗口与局部说话人修订进入日常](exec-plans/completed/2026-10-31-studio-surface-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-studio-surface-daily-promotion.md` | 编辑与导出、说话人与人名、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-31 |
+| [2026-10-31：当前日常发布为 0.9.0](exec-plans/completed/2026-10-31-release-0.9.0.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-release-0.9.0.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-31 |
+| [讲课任务：同一说话人的重叠源段让最终保真检查失败](exec-plans/completed/2026-10-31-lecture-overlap-fidelity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-lecture-overlap-fidelity.md` | 说话人与人名、项目进展与文档<br>2026-10-31 |
+| [2026-10-31：字体选择器真实字形与预设名称宽度](exec-plans/completed/2026-10-31-font-picker-and-preset-width.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-font-picker-and-preset-width.md` | 项目进展与文档<br>2026-10-31 |
+| [2026-10-31：浮窗移到画面字幕与轨道之间并换入日常](exec-plans/completed/2026-10-31-floating-editor-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-floating-editor-daily-promotion.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-31 |
+| [2026-10-31：候选循环、双语编辑默认项与Austin工程稳定性](exec-plans/completed/2026-10-31-editor-bilingual-stability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-editor-bilingual-stability.md` | 编辑与导出、项目进展与文档<br>2026-10-31 |
+| [2026-10-31：日常编辑关闭、诊断输入、首页入口和证据审核回归](exec-plans/completed/2026-10-31-daily-regressions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-31-daily-regressions.md` | 编辑与导出、项目进展与文档<br>2026-10-31 |
+| [2026-10-30 两轮界面改版合入当前日常](exec-plans/completed/2026-10-30-ui-completion-daily-integration.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-ui-completion-daily-integration.md` | 界面与操作、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：时间轴剃刀、比例缩放、修剪与入出点](exec-plans/completed/2026-10-30-timeline-operations.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-timeline-operations.md` | 播放与时间对齐、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：校对修改留存、当前审核与工作台稳定性](exec-plans/completed/2026-10-30-studio-proofread-retention-stability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-studio-proofread-retention-stability.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：字幕工作台按字段提交与完整工程性能](exec-plans/completed/2026-10-30-studio-performance-transactions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-studio-performance-transactions.md` | 编辑与导出、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：字幕工作台 编辑器退出与样式应用交互](exec-plans/completed/2026-10-30-studio-interaction.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-studio-interaction.md` | 编辑与导出、项目进展与文档<br>2026-10-30 |
+| [SRT 分轨与新增导入修复换入日常](exec-plans/completed/2026-10-30-srt-import-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-srt-import-daily-promotion.md` | AI 与字效设计、项目进展与文档<br>2026-10-30 |
+| [审核待办、双语编辑与长工程交互（2026-10-30）](exec-plans/completed/2026-10-30-review-bilingual-editor.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-review-bilingual-editor.md` | 编辑与导出、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：异常语言片段替代识别与真实英语恢复](exec-plans/completed/2026-10-30-local-language-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-local-language-recovery.md` | 识别与字幕文字、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：首页底部入口、圆润媒体片段与跟随字幕浮窗](exec-plans/completed/2026-10-30-home-timeline-floating-editor.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-home-timeline-floating-editor.md` | 编辑与导出、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：GitCode 优先发布与中文首页](exec-plans/completed/2026-10-30-gitcode-first-publication.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-gitcode-first-publication.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：英语选择与意大利语原文的任务证据追踪](exec-plans/completed/2026-10-30-english-italian-source-trace.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-english-italian-source-trace.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-30 |
+| [2026-10-30：A 方案嵌入式字幕编辑与左手操作](exec-plans/completed/2026-10-30-caption-editor-a-docked.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-30-caption-editor-a-docked.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-30 |
+| [SRT 导入保留说话人、语言与既有字幕](exec-plans/completed/2026-10-29-srt-import-tracks.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-srt-import-tracks.md` | 说话人与人名、界面与操作、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：范围变换与失败阶段重试换入日常](exec-plans/completed/2026-10-29-scope-stage-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-scope-stage-daily-promotion.md` | AI 与字效设计、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：校对往返、说话人忽略与完成统计](exec-plans/completed/2026-10-29-review-speaker-stability.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-review-speaker-stability.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：发布0.8.8 Windows与macOS](exec-plans/completed/2026-10-29-release-0.8.8.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-release-0.8.8.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：校对有效建议、默认批量选择与时间轴卡顿](exec-plans/completed/2026-10-29-proofread-controls-timeline.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-proofread-controls-timeline.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：词库校对试听、真实词库维护与批量处理](exec-plans/completed/2026-10-29-proofread-audio-lexicon-batch.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-proofread-audio-lexicon-batch.md` | 识别与字幕文字、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：校对试听、真实词库与批量处理换入日常](exec-plans/completed/2026-10-29-proofread-audio-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-proofread-audio-daily-promotion.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-29 |
+| [性能修订合入并换入日常 Windows程序（2026-10-29）](exec-plans/completed/2026-10-29-performance-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-performance-daily-promotion.md` | AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：意大利语文本保真、校对恢复与字幕首显](exec-plans/completed/2026-10-29-multilingual-text-fidelity-and-recovery.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-multilingual-text-fidelity-and-recovery.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：多语言断句配置贯通与原文跨度保真](exec-plans/completed/2026-10-29-multilingual-segmentation-chain.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-multilingual-segmentation-chain.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：意大利语 81 分钟完整工程性能](exec-plans/completed/2026-10-29-italian-long-project-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-italian-long-project-performance.md` | 项目进展与文档<br>2026-10-29 |
+| [2026-10-29：导出恢复、窗口填充与 GIF 动画换入日常](exec-plans/completed/2026-10-29-export-window-gif-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-export-window-gif-daily-promotion.md` | 编辑与导出、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-29 |
+| [2026-10-29：导出返回定位、窗口外围填充与 GIF 动画素材](exec-plans/completed/2026-10-29-export-recovery-window-gif.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-29-export-recovery-window-gif.md` | 编辑与导出、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-29 |
+| [字幕工具性能诊断与源码优化（2026-10-28—29）](exec-plans/completed/2026-10-28-workbench-translation-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-workbench-translation-performance.md` | 项目进展与文档<br>2026-10-28 |
+| [转写计时、词库校对交互与译文 SRT（2026-10-28）](exec-plans/completed/2026-10-28-proofread-performance-and-translation-srt.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-proofread-performance-and-translation-srt.md` | 识别与字幕文字、项目进展与文档<br>2026-10-28 |
+| [词库校对与译文 SRT 修订换入日常（2026-10-28）](exec-plans/completed/2026-10-28-proofread-daily-promotion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-proofread-daily-promotion.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-28 |
+| [2026-10-28 数字很多的讲课视频：最终检查不再因为“读法变了”整份失败](exec-plans/completed/2026-10-28-number-dense-fidelity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-number-dense-fidelity.md` | 项目进展与文档<br>2026-10-28 |
+| [2026-10-28 MOSS Pro 云端识别：同一个人尽量一个说话人编号](exec-plans/completed/2026-10-28-moss-pro-voiceprint-merge.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-moss-pro-voiceprint-merge.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-28 |
+| [2026-10-28：Mac 上已下载的 Qwen3 对齐模型，首页仍显示「需要下载」](exec-plans/completed/2026-10-28-mac-mlx-aligner-ready.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-mac-mlx-aligner-ready.md` | 识别与字幕文字、模型与下载、项目进展与文档<br>2026-10-28 |
+| [2026-10-28：Mac 版下拉框选项点不中](exec-plans/completed/2026-10-28-mac-dropdown-click.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-mac-dropdown-click.md` | 项目进展与文档<br>2026-10-28 |
+| [2026-10-28：FLV 进不去工作台、待检查问题太多、预览卡顿](exec-plans/completed/2026-10-28-flv-open-review-stutter.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-flv-open-review-stutter.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-28 |
+| [2026-10-28：时间轴滚轮方向与选中字幕的样式修改](exec-plans/completed/2026-10-28-editor-wheel-selection-style.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-28-editor-wheel-selection-style.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-28 |
+| [2026-10-27 发布 0.8.7（从 10-27 19:44 的日常发布，只有 Windows，GitCode 先传）](exec-plans/completed/2026-10-27-release-0.8.7.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-release-0.8.7.md` | 安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-27 |
+| [各语言句间短空隙与闪空修复](exec-plans/completed/2026-10-27-multilingual-short-gaps.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-multilingual-short-gaps.md` | 播放与时间对齐、界面与操作、项目进展与文档<br>2026-10-27 |
+| [译文轨道手动补译与编辑](exec-plans/completed/2026-10-27-manual-translation-track.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-manual-translation-track.md` | 编辑与导出、项目进展与文档<br>2026-10-27 |
+| [手动补译与各语言短缝接入日常入口](exec-plans/completed/2026-10-27-manual-translation-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-manual-translation-daily.md` | 界面与操作、项目进展与文档<br>2026-10-27 |
+| [2026-10-27：英文审核的假分歧与快速找到翻译失败的字幕](exec-plans/completed/2026-10-27-english-review-and-failed-translation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-english-review-and-failed-translation.md` | 项目进展与文档<br>2026-10-27 |
+| [2026-10-27 下拉框黑角、跟随播放头无效、导出完成后卡住、压制慢](exec-plans/completed/2026-10-27-dropdown-follow-export.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-27-dropdown-follow-export.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-27 |
+| [2026-10-26 发布 0.8.6（从 10-26 20:14 的日常发布，GitCode 先传）](exec-plans/completed/2026-10-26-release-0.8.6.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-26-release-0.8.6.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-26 |
+| [链接下载支持 Bilibili 与其他视频站点](exec-plans/completed/2026-10-26-multisite-link-download.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-26-multisite-link-download.md` | 模型与下载、项目进展与文档<br>2026-10-26 |
+| [2026-10-26 链接下载视频、字幕并导入工程](exec-plans/completed/2026-10-26-link-download-import.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-26-link-download-import.md` | 模型与下载、项目进展与文档<br>2026-10-26 |
+| [2026-10-26 窗口修复与链接下载合入日常](exec-plans/completed/2026-10-26-daily-window-link.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-26-daily-window-link.md` | 模型与下载、界面与操作、项目进展与文档<br>2026-10-26 |
+| [Windows 标题栏拖动、最大化还原与边界修正](exec-plans/completed/2026-10-25-window-drag-ownership.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-window-drag-ownership.md` | 界面与操作、项目进展与文档<br>2026-10-25 |
+| [工作台黑层、预览卡顿与 AI 状态一致性](exec-plans/completed/2026-10-25-studio-preview-lifecycle-ai.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-studio-preview-lifecycle-ai.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-25 |
+| [术语库「智能建词」：接上 DeepSeek 仍报「服务接口 密钥无效」、「配置 服务接口」没反应](exec-plans/completed/2026-10-25-smart-glossary-ai-enhance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-smart-glossary-ai-enhance.md` | 播放与时间对齐、项目进展与文档<br>2026-10-25 |
+| [「应用设置」打开变快：分类按需建立、没改过的窗口直接复用](exec-plans/completed/2026-10-25-settings-on-demand.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-settings-on-demand.md` | 界面与操作、项目进展与文档<br>2026-10-25 |
+| [2026-10-25 发布 0.8.5（从 10-25 16:28 的日常发布，GitCode 先传）](exec-plans/completed/2026-10-25-release-0.8.5.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-release-0.8.5.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-25 |
+| [MOSS Pro 云端：个别句段时间越出上传的音频时不再整段失败](exec-plans/completed/2026-10-25-mosi-segment-timing-out-of-range.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-mosi-segment-timing-out-of-range.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-25 |
+| [MAI 卡改回 MAI-Transcribe 2；Qwen Cloud 加中国站（千问AI平台）/ 国际站切换](exec-plans/completed/2026-10-25-mai-transcribe-2-and-qianwen-site.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-mai-transcribe-2-and-qianwen-site.md` | 识别与字幕文字、项目进展与文档<br>2026-10-25 |
+| [2026-10-25 MAI-Transcribe 2 分段识别：各段说话人用声纹对齐](exec-plans/completed/2026-10-25-mai-request-speaker-alignment.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-mai-request-speaker-alignment.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-25 |
+| [术语可写符号、自带词库可删；工作台素材分开拖视频 / 音频、双击预览](exec-plans/completed/2026-10-25-glossary-symbols-and-av-split.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-glossary-symbols-and-av-split.md` | 编辑与导出、项目进展与文档<br>2026-10-25 |
+| [10-25 第二版日常：MAI-Transcribe 2 / 千问站点、设置窗口秒开、只重新识别一段](exec-plans/completed/2026-10-25-daily-next.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-daily-next.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-25 |
+| [10-25 合成日常：把做完的候选一起换进日常入口](exec-plans/completed/2026-10-25-combined-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-combined-daily.md` | 项目进展与文档<br>2026-10-25 |
+| [2026-10-25：Codex 字幕工作台的面板文字走翻译目录，再换进日常](exec-plans/completed/2026-10-25-caption-marks-i18n.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-caption-marks-i18n.md` | 识别与字幕文字、编辑与导出、AI 与字效设计、界面与操作、项目进展与文档<br>2026-10-25 |
+| [2026-10-25：AI 文字服务设置窗口右边被截断](exec-plans/completed/2026-10-25-ai-dialog-width.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-25-ai-dialog-width.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-25 |
+| [设置、工作台与主页切换的卡顿排查](exec-plans/completed/2026-10-24-ui-navigation-responsiveness.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-ui-navigation-responsiveness.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-10-24 |
+| [新手教学：第一步选方案和语言、去掉四角方块、工作台快捷键（2026-10-24）](exec-plans/completed/2026-10-24-tutorial-plan-first-workbench-keys.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-tutorial-plan-first-workbench-keys.md` | 编辑与导出、界面与操作、项目进展与文档<br>2026-10-24 |
+| [2026-10-24 字幕变换移到视频分页、样式页范围置顶、动效预览跟随主题](exec-plans/completed/2026-10-24-style-video-transform.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-style-video-transform.md` | AI 与字效设计、项目进展与文档<br>2026-10-24 |
+| [2026-10-24 发布 0.8.4（从 10-24 16:16 的日常发布，GitCode 先传）](exec-plans/completed/2026-10-24-release-0.8.4.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-release-0.8.4.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-24 |
+| [補上 10-21 做完沒進日常的三輪](exec-plans/completed/2026-10-24-port-1021-rounds.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-port-1021-rounds.md` | 项目进展与文档<br>2026-10-24 |
+| [首页「识别方案」菜单：模型还在下载时也写出选好的方案（2026-10-24）](exec-plans/completed/2026-10-24-plan-menu-pending-models.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-plan-menu-pending-models.md` | 识别与字幕文字、模型与下载、项目进展与文档<br>2026-10-24 |
+| [多音軌媒體完整匯入與識別前選擇來源音軌](exec-plans/completed/2026-10-24-multi-audio-track-recognition.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-multi-audio-track-recognition.md` | 识别与字幕文字、项目进展与文档<br>2026-10-24 |
+| [首頁整檔識別也能選音軌](exec-plans/completed/2026-10-24-home-audio-track-choice.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-home-audio-track-choice.md` | 项目进展与文档<br>2026-10-24 |
+| [隱藏字幕與完整影片匯出停頓](exec-plans/completed/2026-10-24-export-visibility-and-encoding-stalls.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-export-visibility-and-encoding-stalls.md` | 编辑与导出、项目进展与文档<br>2026-10-24 |
+| [2026-10-24 晚：新手教学 + Codex 几轮 + 方案菜单 + MOSI 两轮打包进日常，再接上 Codex「字幕工作台与播放性能」](exec-plans/completed/2026-10-24-daily-tutorial-codex.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-daily-tutorial-codex.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-24 |
+| [弹幕剪辑建议、预览范围与录播来源修订](exec-plans/completed/2026-10-24-clip-suggestions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-24-clip-suggestions.md` | 编辑与导出、项目进展与文档<br>2026-10-24 |
+| [工作台面板与组件重设计（动效 / AI / 视频 / 剪辑、下拉框与输入框、顶栏）](exec-plans/completed/2026-10-23-studio-panels-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-studio-panels-redesign.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-23 |
+| [2026-10-23 发布 0.8.3（从 10-23 13:15 的日常发布，GitCode 先传）](exec-plans/completed/2026-10-23-release-0.8.3.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-release-0.8.3.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-23 |
+| [2026-10-23 识别结果「排查原因」：本地检查 + AI 分析](exec-plans/completed/2026-10-23-recognition-diagnosis.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-recognition-diagnosis.md` | 识别与字幕文字、项目进展与文档<br>2026-10-23 |
+| [AI 词库校对页重设计（按说话人筛选、查找替换合一、版面）](exec-plans/completed/2026-10-23-proofread-page-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-proofread-page-redesign.md` | 识别与字幕文字、说话人与人名、AI 与字效设计、项目进展与文档<br>2026-10-23 |
+| [MOSS Pro 长素材切成约 20 分钟、几段同时提交](exec-plans/completed/2026-10-23-mosi-short-parallel-requests.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-mosi-short-parallel-requests.md` | 识别与字幕文字、项目进展与文档<br>2026-10-23 |
+| [用户回报：MOSS Pro 云端第 2 段卡 24 分钟后失败，重试 3 秒就报同样的错，看不出原因](exec-plans/completed/2026-10-23-mosi-failure-reason.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-mosi-failure-reason.md` | 识别与字幕文字、项目进展与文档<br>2026-10-23 |
+| [首页小部件重设计（AI 卡去内框、识别方案居中、按钮与标签改版）](exec-plans/completed/2026-10-23-home-widgets-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-home-widgets-redesign.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-23 |
+| [用户回报（第二位）：单独一条「哦」被成片省略后，最后核对当成漏字，整段重建；重建不合格时整份失败（字幕保真检查未通过：S00 0.000s）](exec-plans/completed/2026-10-23-filler-omission-fidelity.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-filler-omission-fidelity.md` | 项目进展与文档<br>2026-10-23 |
+| [用户回报：话少的长段让最后一步失败（字幕保真检查未通过：S00 1167.880s）；整段识别的相邻段重叠；打包程序里一块静音让增量识别作废](exec-plans/completed/2026-10-23-fidelity-lone-numeral-and-whole-file-overlap.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-fidelity-lone-numeral-and-whole-file-overlap.md` | 识别与字幕文字、说话人与人名、项目进展与文档<br>2026-10-23 |
+| [导出字幕视频页重设计（版面、只导出字幕、范围、组件）](exec-plans/completed/2026-10-23-export-page-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-export-page-redesign.md` | 编辑与导出、AI 与字效设计、项目进展与文档<br>2026-10-23 |
+| [用户回报：原视频里有坏数据包，导出在「准备工程」就失败（MEDIA_PREFLIGHT … avcodec_send_packet() Invalid data）](exec-plans/completed/2026-10-23-export-damaged-packets.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-export-damaged-packets.md` | 编辑与导出、项目进展与文档<br>2026-10-23 |
+| [2026-10-23 合成候选：排查原因 + 字幕保真 + 首页 AI 卡 + 更新换源 + MFA 来源，打包测试后换入日常](exec-plans/completed/2026-10-23-combined-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-23-combined-daily.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-23 |
+| [没连 AI 就锁住 AI 功能；新手教学合成一套并重排、去卡顿](exec-plans/completed/2026-10-22-tutorial-ai-gating.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-tutorial-ai-gating.md` | 项目进展与文档<br>2026-10-22 |
+| [用户回报两件事：没开文字校对时联网核验让任务失败；主窗口往下拖就弹回抽动](exec-plans/completed/2026-10-22-term-search-polish-off-and-window-drag.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-term-search-polish-off-and-window-drag.md` | 识别与字幕文字、界面与操作、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 晚：进字幕工作台闪退；识别方案精简；译文可选中按 E 改；默认字幕轨只留三条；播放跳转卡顿](exec-plans/completed/2026-10-22-studio-open-crash-and-feedback.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-studio-open-crash-and-feedback.md` | 识别与字幕文字、播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 工作台分隔条拖不动、视频慢一拍跟上（用户回报）](exec-plans/completed/2026-10-22-studio-dividers-and-video-follow.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-studio-dividers-and-video-follow.md` | 编辑与导出、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 用户回报：打开工程闪退、播放到字幕首帧卡一下、说话人管理慢、简繁转换放进双语菜单](exec-plans/completed/2026-10-22-open-crash-playback-hitch.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-open-crash-playback-hitch.md` | 播放与时间对齐、说话人与人名、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 MFA 每个字的时间：可靠切点、每步时间记录、声学时间与显示时间分开](exec-plans/completed/2026-10-22-mfa-reliable-cut-points.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-mfa-reliable-cut-points.md` | 播放与时间对齐、编辑与导出、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 用户回报：日语拆分后译文消失、切点离字太远、24 分钟动画编辑卡顿、云端识别 8 分钟、关闭后整机卡死](exec-plans/completed/2026-10-22-ja-split-translation-and-performance-report.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-ja-split-translation-and-performance-report.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 首页三张模型卡：从工作台回来后名字变大、叠在下一行上](exec-plans/completed/2026-10-22-home-plan-zoom-overlap.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-home-plan-zoom-overlap.md` | 编辑与导出、说话人与人名、模型与下载、项目进展与文档<br>2026-10-22 |
+| [首页 AI 智能断句改成第四张卡、AI 文字服务设置改成一页式（方案 B）](exec-plans/completed/2026-10-22-home-ai-card-redesign.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-home-ai-card-redesign.md` | 识别与字幕文字、AI 与字效设计、项目进展与文档<br>2026-10-22 |
+| [2026-10-22 0.8.2 用户回报：改字幕仍然很卡、会闪退——诊断与整体优化计划](exec-plans/completed/2026-10-22-editing-stall-crash-user-report.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-22-editing-stall-crash-user-report.md` | 编辑与导出、项目进展与文档<br>2026-10-22 |
+| [2026-10-21 俄语断句失败与意大利语字幕太碎：按单词断句改成两行一条](exec-plans/completed/2026-10-21-word-language-two-line-cues.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-word-language-two-line-cues.md` | 识别与字幕文字、编辑与导出、项目进展与文档<br>2026-10-21 |
 | [2026-10-21 时间轴工具列：一行、播放条对准画面、说明文字不截断](exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-timeline-toolbar-one-row.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-10-21 |
 | [2026-10-21 发布 0.8.2（从日常 r5′ 发布）](exec-plans/completed/2026-10-21-release-0.8.2.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-release-0.8.2.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
 | [0.8.2：日语长片“锁定最终字幕时间轴”失败的补丁版本（已搁置，改由日常线发布）](exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-10-21-release-0.8.2-japanese-final-timing.md` | 播放与时间对齐、安装、更新与公开发行、项目进展与文档<br>2026-10-21 |
@@ -693,6 +1173,28 @@
 | [2026-09-05 服务接口 转写时间戳与文案去 Qwen 化（第三十五轮）](exec-plans/completed/2026-09-05-api-timing-naming.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-05-api-timing-naming.md` | 识别与字幕文字、播放与时间对齐、项目进展与文档<br>2026-09-05 |
 | [2026-09-03 字幕工作台 剃刀/合并响应性与交互重做](exec-plans/completed/2026-09-03-studio-razor-merge-responsiveness.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-03-studio-razor-merge-responsiveness.md` | 编辑与导出、项目进展与文档<br>2026-09-03 |
 | [已完成的执行计划](exec-plans/completed/README.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/README.md` | 项目进展与文档<br>文件名无日期 |
+| [新手教學問題卡、工作台四堂基礎課與日常驗收](exec-plans/completed/2026-11-vm2-tutorial-questions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-tutorial-questions.md` | 编辑与导出、项目进展与文档<br>文件名无日期 |
+| [2026-11-27 新手教學視窗與首頁封面](exec-plans/completed/2026-11-vm2-tutorial-fit.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-tutorial-fit.md` | AI 与字效设计、项目进展与文档<br>文件名无日期 |
+| [VM2 日常：啟動畫面首頁版面與兔白台詞](exec-plans/completed/2026-11-vm2-startup-home-layout.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-startup-home-layout.md` | 项目进展与文档<br>文件名无日期 |
+| [2026-11-27 VM2 儲存與斷句效能日常](exec-plans/completed/2026-11-vm2-save-grouping-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-save-grouping-performance.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [2026-11-27 VM2 更新公告草稿交付](exec-plans/completed/2026-11-vm2-release-notes.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-release-notes.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [VM2 中文斷句快取日常](exec-plans/completed/2026-11-vm2-grouping-cache-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-grouping-cache-daily.md` | 识别与字幕文字、项目进展与文档<br>文件名无日期 |
+| [VM2 封面、工作台與辨識日常驗收](exec-plans/completed/2026-11-vm2-cover-studio-recognition.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-cover-studio-recognition.md` | 识别与字幕文字、编辑与导出、AI 与字效设计、项目进展与文档<br>文件名无日期 |
+| [2026-11-27 兔白音效與視窗進場](exec-plans/completed/2026-11-vm2-bunny-sfx-entry.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-sfx-entry.md` | 项目进展与文档<br>文件名无日期 |
+| [2026-11-27 兔白場景互動日常](exec-plans/completed/2026-11-vm2-bunny-scenes.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-scenes.md` | 项目进展与文档<br>文件名无日期 |
+| [VM2 首頁常駐兔白日常驗收](exec-plans/completed/2026-11-vm2-bunny-resident-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-resident-daily.md` | 项目进展与文档<br>文件名无日期 |
+| [2026-11-27 兔白游標互動日常](exec-plans/completed/2026-11-vm2-bunny-pounce-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-pounce-daily.md` | 项目进展与文档<br>文件名无日期 |
+| [2026-11-27 兔白圖層繪製驗收](exec-plans/completed/2026-11-vm2-bunny-paint.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-paint.md` | 项目进展与文档<br>文件名无日期 |
+| [兔白動作與游標互動日常驗收](exec-plans/completed/2026-11-vm2-bunny-cursor-motion.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-cursor-motion.md` | AI 与字效设计、项目进展与文档<br>文件名无日期 |
+| [VM2 兔白卡片與工作台休息日常](exec-plans/completed/2026-11-vm2-bunny-card-nap-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-card-nap-daily.md` | 编辑与导出、项目进展与文档<br>文件名无日期 |
+| [2026-11-27 兔白首頁散步與按鈕互動日常](exec-plans/completed/2026-11-vm2-bunny-buttons-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bunny-buttons-daily.md` | 项目进展与文档<br>文件名无日期 |
+| [VM2 字幕泡泡與文稿粗剪日常驗收](exec-plans/completed/2026-11-vm2-bubble-rough-cut-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-vm2-bubble-rough-cut-daily.md` | 编辑与导出、项目进展与文档<br>文件名无日期 |
+| [2026-11-29 · 已驗成果合流至 Windows 日常](exec-plans/completed/2026-11-pending-results-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-pending-results-daily.md` | 界面与操作、项目进展与文档<br>文件名无日期 |
+| [页面过场修复 · 2026-11-21](exec-plans/completed/2026-11-page-transitions.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-page-transitions.md` | 项目进展与文档<br>文件名无日期 |
+| [页面节奏与面板交接 · 2026-11-21](exec-plans/completed/2026-11-motion-handoff.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-motion-handoff.md` | AI 与字效设计、项目进展与文档<br>文件名无日期 |
+| [2026-11-29 · Issue #22、#24 換入本機日常](exec-plans/completed/2026-11-issue-22-24-daily.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-issue-22-24-daily.md` | 项目进展与文档<br>文件名无日期 |
+| [封面导出、工作台查找与 Windows 交互性能](exec-plans/completed/2026-11-cover-interaction-performance.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-cover-interaction-performance.md` | 编辑与导出、AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
+| [云端字幕 AI 思考控制](exec-plans/completed/2026-11-cloud-reasoning.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-11-cloud-reasoning.md` | 项目进展与文档<br>文件名无日期 |
 | [V2 原生呈现链修复（2026-09-06）](exec-plans/completed/2026-09-v2-native-presentation.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-v2-native-presentation.md` | 项目进展与文档<br>文件名无日期 |
 | [界面 恢复：按钮层级与导出表单（2026-09-06）](exec-plans/completed/2026-09-ui-recovery-controls-fields.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-ui-recovery-controls-fields.md` | 编辑与导出、AI 与字效设计、界面与操作、项目进展与文档<br>文件名无日期 |
 | [2026-09-08 主题响应、画布适配、轨道增益与播放首尾](exec-plans/completed/2026-09-theme-track-gain-playback.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-theme-track-gain-playback.md` | 播放与时间对齐、AI 与字效设计、项目进展与文档<br>文件名无日期 |
@@ -704,24 +1206,7 @@
 | [播放进程隔离、视频导出与工程一致性](exec-plans/completed/2026-09-playback-export-recovery-design.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-playback-export-recovery-design.md` | 播放与时间对齐、编辑与导出、AI 与字效设计、项目进展与文档<br>文件名无日期 |
 | [首页层级与 V2 同步（2026-09-06 用户验收反馈）](exec-plans/completed/2026-09-home-hierarchy-and-v2-sync.md) | 查看那一轮做了什么及验证范围；归档不代表后来每版都已复验。<br>原文件：`docs/exec-plans/completed/2026-09-home-hierarchy-and-v2-sync.md` | 播放与时间对齐、项目进展与文档<br>文件名无日期 |
 
-## 本机交付说明（12）
-
-| 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
-| --- | --- | --- |
-| [验收证据](../releases/local-window-proofread-20261009/evidence/INDEX.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-window-proofread-20261009/evidence/INDEX.md` | 安装、更新与公开发行、界面与操作<br>2026-10-09 |
-| [2026-10-09 窗口、AI校对与前轮修复合并](../releases/local-window-proofread-20261009/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-window-proofread-20261009/README.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作、项目进展与文档<br>2026-10-09 |
-| [2026-10-08 用户反馈修订（本机日常版）](../releases/local-user-feedback-20261008/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-user-feedback-20261008/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-08 |
-| [双 FLV 剪后字幕同步修复：本机交付与恢复](../releases/local-edited-flv-sync-20261008/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-edited-flv-sync-20261008/README.zh-CN.md` | 播放与时间对齐、编辑与导出、安装、更新与公开发行、项目进展与文档<br>2026-10-08 |
-| [2026-10-06 识别身份、交接、词库与等待修订](../releases/local-recognition-correctness-20261006/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-recognition-correctness-20261006/README.zh-CN.md` | 识别与字幕文字、说话人与人名、安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
-| [两轮候选已合入日常入口（2026-10-06）](../releases/local-daily-integration-20261006/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-daily-integration-20261006/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
-| [完成页摘要、正常词库链与游戏场景校对（2026-10-06）](../releases/local-completion-glossary-context-20261006/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-glossary-context-20261006/README.zh-CN.md` | 识别与字幕文字、安装、更新与公开发行、项目进展与文档<br>2026-10-06 |
-| [兔白字幕：重叠位置、姓名、完成页、来源状态与术语校对](../releases/local-five-fixes-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-five-fixes-20261005/README.zh-CN.md` | 识别与字幕文字、说话人与人名、安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
-| [完成页次级按钮对称与完整主体垂直平衡](../releases/local-completion-symmetry-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-symmetry-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
-| [完成页与 DeepSeek 状态修订（2026-10-05，最终 r2）](../releases/local-completion-status-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-status-20261005/README.zh-CN.md` | 播放与时间对齐、安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
-| [完成页圆角、折叠栏与主次间距修订](../releases/local-completion-layout-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-layout-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
-| [完成页宽幅与视频目标码率：独立候选交付](../releases/local-completion-bitrate-20261005/README.zh-CN.md) | 查某次本机交付与恢复，附件可能仅在本机或已归档。<br>原文件：`releases/local-completion-bitrate-20261005/README.zh-CN.md` | 安装、更新与公开发行、项目进展与文档<br>2026-10-05 |
-
-## 旧版本说明（13）
+## 旧版本说明（42）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
@@ -737,12 +1222,49 @@
 | [兔白字幕 2ByteASR 0.8.0（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [兔白字幕 2ByteASR 0.8.1（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [兔白字幕 2ByteASR 0.8.2（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.3（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.3.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.3.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.4（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.4.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.4.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.5（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.5.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.6（Windows x64・macOS Apple Silicon 实验版）](releases/0.8.6.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.6.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.7（Windows x64）](releases/0.8.7.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.7.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.8.8](releases/0.8.8.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.8.8.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.9.3](releases/0.9.3.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.3.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.9.4](releases/0.9.4.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.4.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [2ByteASR 0.9.5](releases/0.9.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.5.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.9.6](releases/0.9.6.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.6.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.9.7](releases/0.9.7.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.7.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 0.9.8](releases/0.9.8.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/0.9.8.md` | 识别与字幕文字、安装、更新与公开发行<br>文件名无日期 |
+| [1.0.0 已知问题与验收范围](releases/1.0.0-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.0-known-issues.md` | 安装、更新与公开发行<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.0.0（Windows x64 · Apple Silicon Mac）](releases/1.0.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [1.0.1 实际检查与仍未覆盖的条件](releases/1.0.1-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.1-known-issues.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.0.1（Windows x64 · Apple Silicon Mac）](releases/1.0.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [1.0.2 检查范围与保留事项](releases/1.0.2-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.2-known-issues.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.0.2（Windows x64 · Apple Silicon Mac）](releases/1.0.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.0.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [1.1.0 的实际检查与未验范围](releases/1.1.0-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.0-known-issues.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.0（Windows x64 · Apple Silicon Mac）](releases/1.1.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [1.1.1 的实际检查与未验范围](releases/1.1.1-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.1-known-issues.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.1（Windows x64 · Apple Silicon Mac）](releases/1.1.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.1.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [1.1.2 的实际检查与未验范围](releases/1.1.2-known-issues.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.2-known-issues.md` | 安装、更新与公开发行、项目进展与文档<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.2（Windows x64 · Apple Silicon Mac）](releases/1.1.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.3（Windows x64 · Apple Silicon Mac）](releases/1.1.3.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.3.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.4（Windows x64）](releases/1.1.4.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.4.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.1.5（Windows x64）](releases/1.1.5.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.1.5.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.2.0（Windows x64）](releases/1.2.0.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.2.0.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
+| [兔白字幕 2ByteASR 1.2.2（Windows x64）](releases/1.2.2.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/releases/1.2.2.md` | 识别与字幕文字、安装、更新与公开发行、界面与操作<br>文件名无日期 |
 | [2ByteASR 0.2.6-test.1 测试说明](testing/0.2.6-test.1.md) | 查看该版的说明与检查范围；不代表最新本机程序或公开安装包。<br>原文件：`docs/testing/0.2.6-test.1.md` | 识别与字幕文字<br>文件名无日期 |
 
-## 历史调查（109）
+## 历史调查（117）
 
 | 文档：白话标题 | 查什么／怎么用 | 主题与文件日期 |
 | --- | --- | --- |
+| [2026-11-28 第二轮实时剪辑与长工程专项](reports/archive/2026-11-28-realtime-cut-playback.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-11-28-realtime-cut-playback.md` | 播放与时间对齐、编辑与导出<br>2026-11-28 |
+| [2026-11-28 剪辑播放、启动窗口与兔白专项验收](reports/archive/2026-11-28-cut-startup-bunny.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-11-28-cut-startup-bunny.md` | 播放与时间对齐、编辑与导出、界面与操作<br>2026-11-28 |
+| [封面匯出與工作台查找的 Windows 實測](reports/archive/2026-11-28-cover-interaction-performance.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-11-28-cover-interaction-performance.md` | 编辑与导出、AI 与字效设计、界面与操作<br>2026-11-28 |
+| [Day1 长视频断句故障回放](reports/archive/2026-11-26-day1-grouping-replay.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-11-26-day1-grouping-replay.md` | 识别与字幕文字<br>2026-11-26 |
+| [真实操作稳定性与性能专项结果](reports/archive/2026-11-09-stability-performance.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-11-09-stability-performance.md` | 按标题查找<br>2026-11-09 |
+| [2026-10-30：校对往返、说话人忽略与多语言断句修复](reports/archive/2026-10-30-review-speaker-multilingual-repair.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/reports/archive/2026-10-30-review-speaker-multilingual-repair.md` | 识别与字幕文字、说话人与人名、界面与操作<br>2026-10-30 |
+| [2026-10-24：工作区拖动、视频错位与响应耗时](history/2026-10-24-workspace-drag-video-follow.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-24-workspace-drag-video-follow.md` | 按标题查找<br>2026-10-24 |
+| [普通字幕標記、選取範圍與工作台播放修訂](history/2026-10-24-markdown-selection-playback.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-24-markdown-selection-playback.md` | 播放与时间对齐、编辑与导出<br>2026-10-24 |
 | [整理前的历史原文：TASKS](history/2026-10-20-tasks.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-tasks.md` | 按标题查找<br>2026-10-20 |
 | [整理前的历史原文：RECENT_CHANGES](history/2026-10-20-recent_changes.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-recent_changes.md` | 按标题查找<br>2026-10-20 |
 | [整理前的历史原文：README](history/2026-10-20-readme.md) | 追溯当时的问题、检查或调查；日期较早的结论不代表现在。<br>原文件：`docs/history/2026-10-20-readme.md` | 项目进展与文档<br>2026-10-20 |

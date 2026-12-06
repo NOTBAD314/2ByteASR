@@ -6,8 +6,8 @@ from types import SimpleNamespace
 import jsonschema
 import pytest
 
-from twobyteasr import caption_creative_pipeline as pipeline
-from twobyteasr.web_theme import WebThemeDocument
+from twobyteasr.caption_design import caption_creative_pipeline as pipeline
+from twobyteasr.caption_design.web_theme import WebThemeDocument
 
 
 def valid_source():
@@ -24,7 +24,7 @@ def valid_source():
     ('palette', {'primary': '#fff', 'text': '#FFFFFF'}),
     ('cueHtml', ''),
     ('cueHtml', '<div>fixed text without cue placeholder</div>'),
-    ('cueHtml', '<div>{{text}}' + 'x'*8192 + '</div>'),
+    ('cueHtml', '<div>{{text}}' + 'x'*65536 + '</div>'),
     ('cueCss', ''),
     ('cueCss', '.caption{font-family:sans-serif}'),
     ('cueCss', '.caption{font-family:var(--wt-font);transition:opacity 1s}'),
@@ -55,12 +55,11 @@ def test_valid_source_and_authored_examples_remain_accepted():
 
 
 @pytest.mark.parametrize('missing', ['base', 'primary', 'contrast', 'support', 'highlight', 'shadow'])
-def test_schema_requires_every_role_already_required_by_adapter(missing):
+def test_legacy_palette_metadata_does_not_block_usable_source(missing):
     from scripts.author_balatro_candidates import candidates
     rows = candidates()
     rows[0]['ColorRole'] = [r for r in rows[0]['ColorRole'] if r['role'] != missing]
-    with pytest.raises(jsonschema.ValidationError):
-        jsonschema.validate({'candidates': rows}, pipeline.AUTHORED_OUTPUT_SCHEMA)
+    jsonschema.validate({'candidates': rows}, pipeline.AUTHORED_OUTPUT_SCHEMA)
 
 
 @pytest.mark.parametrize('phase', ['entrance', 'hold', 'exit'])
@@ -73,10 +72,10 @@ def test_schema_rejects_empty_semantic_motion(phase):
 
 
 def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path, monkeypatch):
-    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
-    from twobyteasr.caption_design_trials import CaptionPreferences
-    from twobyteasr import font_system
+    from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.providers.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.caption_design.caption_design_trials import CaptionPreferences
+    from twobyteasr.caption_style import font_system
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY, 'selection',
         lambda *a, **k: SimpleNamespace(provider='test', model='test'))
     monkeypatch.setattr(CaptionPreferences, 'read', lambda *a: {})
@@ -92,18 +91,24 @@ def test_actual_provider_prompt_includes_complete_authored_constraints(tmp_path,
         pipeline.request_creative_options(SimpleNamespace(cues=[SimpleNamespace(id='x', text='合成字幕')]),
             'x', '三个独立视觉方向', {}, ledger_root=tmp_path)
     assert len(calls) == 1
-    prompt = calls[0][0][0]['content']
-    for required in ('stageHtml 必须为空字符串', '不得自行创建宿主', '8192', '32768', '400',
+    planning_prompt = calls[0][0][0]['content']
+    assert '不生成源码' in planning_prompt
+    from twobyteasr.caption_design.authored_prompt import assemble
+    prompt,_ = assemble(pipeline.ThemeLedger.open(tmp_path/'ledger.json'),direction={'id':'test','name':'测试方向'})
+    for required in ('不得自行创建宿主', '32768', '400',
                      'HTML 白名单', 'style 属性', 'HTML 注释', '{{words}}', '.wt-w',
-                     '主字幕必须绑定 build 和 resolve', '相同DOM标签树合法',
+                     '主字幕必须绑定 build 和 resolve',
                      'aria-hidden', 'data-semantic-text', '0.03', '0.97', '0.98',
-                     'ColorRole', 'data-emphasis'):
+                     '2BYTE-ARTWORK/1', 'data-emphasis'):
         assert required in prompt
-    from twobyteasr.authored_generation import direction_schema
-    assert calls[0][1]['json_schema'] == direction_schema()
-    for required in ('文字从一开始参与','人物不是必需','data-block','4096字节','全画幅','定向重做'):
+    from twobyteasr.caption_design.authored_generation import direction_schema
+    assert calls[0][1]['json_schema'] == direction_schema(1)
+    for required in ('data-block','4096字节'):
         assert required in prompt
+    from twobyteasr.caption_design.design_guidance import load_design_guidance
+    guidance,_=load_design_guidance('三个独立视觉方向')
+    assert '在现有六段design_spec、art_direction_contract、MotionContract中记录' not in prompt
     assert 'example-carrier' not in prompt
     ledger=json.loads((tmp_path/'ledger.json').read_text('utf8'))
-    from twobyteasr.design_guidance import VERSION
+    from twobyteasr.caption_design.design_guidance import VERSION
     assert ledger['design_skills']['version']==VERSION

@@ -1,4 +1,5 @@
 * text=auto
+/LICENSE -text
 
 *.bat text eol=crlf
 *.ps1 text eol=crlf

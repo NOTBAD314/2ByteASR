@@ -1,5 +1,12 @@
 # 没有 NVIDIA 显卡时能做什么：各平台能力与证据
 
+<!-- macos-compatibility-20261023:start -->
+## 2026-10-23：本輪 Mac 安裝包證據優先
+
+下方 10-14 的模型結果是歷史證據。公開 0.8.3 的完整媒體下限實際為 15.7.9；新的獨立候選靜態門檻為原生 arm64／14.0，基礎流程已在 14.8.9 與 15.7.9 用同一 DMG 通過。15.7.9 的候選 MOSS＋FireRed MPS 全流程通過；14 的 8 GB CI MPS 探測記憶體不足，不推廣為所有 Sonoma 或 M3 Max 不支援。精確 14.4.1、12／13、Intel 與實體 GPU 結果仍須分開。[目前矩陣與模型條件](../deployment/macos-compatibility.zh-TW.md)。
+<!-- macos-compatibility-20261023:end -->
+
+
 最后核对：2026-10-14 下午（Mac 模型工坊加入 MOSS / FireRed）。适用源码：本地分支 `claude/no-cuda-r2-20261014`；Windows 日常程序 2026-10-14 已换成含这些改动的版本（见[近期变化](../RECENT_CHANGES.md)）；已发布的 0.7.0 不含。Mac 结论来自 GitHub 的 macOS 15 虚拟机（标准：虚拟 M1、3 核、7 GB；付费大型：虚拟 M2 Pro、5 核、14 GB），不是实体 Mac。
 
 ## 先读这段

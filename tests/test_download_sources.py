@@ -4,7 +4,7 @@
 - 仅四个用户源：AUTO / MODELSCOPE / HF_MIRROR / HF_OFFICIAL
 - 解析器产出真实 URL 与 hostname，而不是只改标签
 - AUTO：仅当 lock 声明 ModelScope 仓库时才试 ModelScope；否则确定性跳过
-- AUTO 顺序：ModelScope → HF 国内镜像 → HF 官方
+- AUTO 顺序：ModelScope → HF 官方 → HF 第三方镜像（最后备用，仍按锁定哈希校验）
 - 显式源不得静默换源
 - 续传同一产物；换源不得把残缺/错源当分片复用；不删可续传分片
 - 用户错误含源/主机、失败类别、下一步；版本 URL 只进详情
@@ -27,7 +27,7 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 LOCK_PATH = PROJECT_ROOT / "dependencies.lock.json"
 DOWNLOADER = PROJECT_ROOT / "scripts" / "download_file_fast.py"
-WORKSHOP = PROJECT_ROOT / "twobyteasr" / "model_workshop.py"
+WORKSHOP = PROJECT_ROOT / "twobyteasr" / "local_models" / "model_workshop.py"
 DOWNLOAD_PS1 = PROJECT_ROOT / "scripts" / "download_models.ps1"
 
 import twobyteasr.download_sources as sources
@@ -82,7 +82,7 @@ def test_resolve_moss_urls_and_hosts_per_mode(lock):
         "https://modelscope.cn/api/v1/models/openmoss/MOSS-Transcribe-Diarize/repo?"
     )
     assert "FilePath=model-00000-of-00001.safetensors" in ms[0].url
-    assert "Revision=master" in ms[0].url
+    assert "Revision=" + spec['modelscope_revision'] in ms[0].url
 
     mirror = sources.resolve_artifact("moss", artifact, spec, "HF_MIRROR")
     assert len(mirror) == 1
@@ -107,7 +107,7 @@ def test_auto_sequence_prefers_modelscope_when_declared(lock):
         lock["models"]["whisper_turbo"],
         "AUTO",
     )
-    assert [item.mode for item in whisper] == ["MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL"]
+    assert [item.mode for item in whisper] == ["MODELSCOPE", "HF_OFFICIAL", "HF_MIRROR"]
     assert whisper[0].host == "modelscope.cn"
 
     moss = sources.resolve_artifact(
@@ -116,7 +116,7 @@ def test_auto_sequence_prefers_modelscope_when_declared(lock):
         lock["models"]["moss"],
         "AUTO",
     )
-    assert [item.mode for item in moss] == ["MODELSCOPE", "HF_MIRROR", "HF_OFFICIAL"]
+    assert [item.mode for item in moss] == ["MODELSCOPE", "HF_OFFICIAL", "HF_MIRROR"]
     assert moss[0].host == "modelscope.cn"
 
 
@@ -395,7 +395,7 @@ def test_download_dialog_passes_canonical_mode(monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication
 
-    from twobyteasr.model_workshop import MODELS, ModelDownloadDialog
+    from twobyteasr.local_models.model_workshop import MODELS, ModelDownloadDialog
 
     app = QApplication.instance() or QApplication([])
     model = next(item for item in MODELS if item.key == "moss")

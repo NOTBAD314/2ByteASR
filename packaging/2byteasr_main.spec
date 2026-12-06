@@ -3,6 +3,8 @@
 from pathlib import Path
 import os
 import shutil
+import json
+import sys
 
 from PyInstaller.utils.hooks import collect_data_files
 
@@ -12,30 +14,75 @@ NODE = ROOT / 'tools/node/node.exe'
 if not NODE.is_file():
     raise RuntimeError("The application-owned tools/node/node.exe is required to build the renderer")
 
-datas = []
+datas = collect_data_files("certifi")
 build_metadata = Path(
     os.environ.get("TWOBYTEASR_BUILD_METADATA", ROOT / "build" / "2byteasr_build.json")
 )
 if not build_metadata.is_file():
     raise RuntimeError(f"Build identity metadata is missing: {build_metadata}")
 datas.append((str(build_metadata), "."))
+# Public bundles always ship factory defaults, never this machine's settings.
+sys.path.insert(0, str(ROOT))
+from twobyteasr.storage.settings import DEFAULT_SETTINGS
+from twobyteasr.diagnostics.build_identity import is_current_delivery_file
+defaults_dir = ROOT / 'tmp' / 'frozen-defaults'
+defaults_dir.mkdir(parents=True, exist_ok=True)
+(defaults_dir / '2byteasr_settings.json').write_text(
+    json.dumps(DEFAULT_SETTINGS, ensure_ascii=False, indent=2), encoding='utf-8')
+datas.append((str(defaults_dir / '2byteasr_settings.json'), '.'))
+if os.environ.get('TWOBYTEASR_QA_BUILD') == '1':
+    marker = defaults_dir / '2byteasr-qa-profile.marker'
+    marker.write_text('Isolated QA build: uses install/tmp/qa-profile.\n', encoding='utf-8')
+    datas.append((str(marker), '.'))
 for source, destination in (
     ("assets", "assets"),
     ("licenses", "licenses"),
     ("docs/design/caption-preferences.json", "docs/design"),
+    # In-app 「申请与设置 API」 guides (2026-10-13); same files as the repo docs.
+    ("docs/api-setup", "docs/api-setup"),
     ("lexicons", "lexicons"),
     ("renderer", "renderer"),
     ("scripts", "scripts"),
     ("third_party", "third_party"),
     ("tools/ffmpeg", "tools/ffmpeg"),
+    ("tools/yt-dlp", "tools/yt-dlp"),
     ("tools/mpv", "tools/mpv"),
+    # mpv's fallback Vulkan loader (2026-10-17). Installed outside tools/ so it
+    # belongs to the 主程序 update component: older installs reject a tools/
+    # path inside the app archive, and tools/ itself would re-download ~211 MB.
+    ("tools/vulkan-loader", "third_party/vulkan-loader"),
 ):
     path = ROOT / source
     if path.exists():
-        datas.append((str(path), destination))
+        if source in {"scripts", "third_party"}:
+            # Also enforce retirement if a builder still has old source files.
+            for retained in sorted(path.rglob('*')):
+                if retained.is_file() and is_current_delivery_file(retained.relative_to(ROOT).as_posix()):
+                    datas.append((str(retained), retained.parent.relative_to(ROOT).as_posix()))
+        else:
+            datas.append((str(path), destination))
+
+# Only locally present wheels with published upstream checksums are bundled.
+# The manifest is part of the source/build identity and verified again at use.
+_wheel_manifest = ROOT / 'packaging' / 'model_wheels.json'
+if _wheel_manifest.is_file():
+    import hashlib
+    _wheel_contract = json.loads(_wheel_manifest.read_text(encoding='utf8'))
+    datas.append((str(_wheel_manifest), 'wheels'))
+    for _item in _wheel_contract['wheels']:
+        _wheel = ROOT / 'wheels' / _item['file']
+        if hashlib.sha256(_wheel.read_bytes()).hexdigest() != _item['sha256']:
+            raise RuntimeError('Bundled wheel checksum mismatch: '+str(_wheel))
+        datas.append((str(_wheel), 'wheels'))
 
 for filename in (
-    "2byteasr_settings.json",
+    "LICENSE",
+    "PROJECT_LICENSE.md",
+    "SOURCE_DELIVERY.md",
+    "BUILD_FROM_SOURCE.md",
+    "CONTRIBUTING.md",
+    "THIRD_PARTY_NOTICES.md",
+    "CHANGELOG.md",
     "2byteasr_version.json",
     "dependencies.lock.json",
     "game_profiles.json",
@@ -45,13 +92,16 @@ for filename in (
     # and imports the repo-root facade module directly; without this copy the
     # frozen API-primary path dies with "No module named 'subtitle_core'".
     "subtitle_core.py",
-    "moss_worker.py",
+    "moss_worker.py", "canary_asr_worker.py",
     "firered_llm_worker.py",
     "firered_aed_worker.py",
     "firered_vad_worker.py",
-    "asr_api_worker.py",
     "qwen_asr_worker.py",
+    "qwen_aligner_worker.py",
+    "mfa_aligner_worker.py",
+    "glm_asr_worker.py",
     "sensevoice_worker.py",
+    "asr_api_worker.py",
     "extract_target_speaker.py",
     "speaker_embed_worker.py",
     "register_host_voiceprint.py",
@@ -73,8 +123,18 @@ if _probe_source.is_file():
 # EXTERNAL venv pythons and import twobyteasr.model_integrity (stdlib-only
 # chain). Ship the package as real sources so those imports resolve from the
 # install root; the frozen GUI itself keeps using the compiled archive.
-for _source_file in sorted((ROOT / "twobyteasr").glob("*.py")):
-    datas.append((str(_source_file), "twobyteasr"))
+# 2026-10-15: the package has feature subfolders (twobyteasr/<feature>/),
+# and those imports follow them (e.g. runtime_paths -> local_models), so the
+# whole tree is copied with its folder structure.
+for _source_file in sorted((ROOT / "twobyteasr").rglob("*.py")):
+    if "__pycache__" in _source_file.parts:
+        continue
+    _relative = _source_file.relative_to(ROOT)
+    if is_current_delivery_file(_relative.as_posix()):
+        datas.append((str(_source_file), _relative.parent.as_posix()))
+# UI translation catalogs, read by twobyteasr.i18n next to its own module.
+for _locale_file in sorted((ROOT / "twobyteasr" / "locales").glob("*.json")):
+    datas.append((str(_locale_file), "twobyteasr/locales"))
 
 # P8C-R3.1: pyd-free copy of the MOSS worker for the packaged runtime. The
 # install root carries the GUI's cp310 .pyd files; a 3.12 role venv running
@@ -94,7 +154,7 @@ if _speaker_embed_worker.is_file():
 # P9A-R7: real local FireRed-AED and Qwen3-ASR launchers.  Keep copies in the
 # pyd-free workers directory as well as the install root because packaged
 # startup resolves their paths from both locations across older bundles.
-for _asr_worker in (ROOT / "firered_aed_worker.py", ROOT / "firered_vad_worker.py", ROOT / "qwen_asr_worker.py", ROOT / "sensevoice_worker.py", ROOT / "asr_api_worker.py"):
+for _asr_worker in (ROOT / "firered_aed_worker.py", ROOT / "firered_vad_worker.py", ROOT / "qwen_asr_worker.py", ROOT / "qwen_aligner_worker.py", ROOT / "ctc_aligner_worker.py", ROOT / "mfa_aligner_worker.py", ROOT / "sensevoice_worker.py", ROOT / "asr_api_worker.py"):
     if _asr_worker.is_file():
         datas.append((str(_asr_worker), "."))
         datas.append((str(_asr_worker), "workers"))
@@ -110,6 +170,9 @@ excluded_modules = [
     # Photopea was the sole QtWebEngine consumer. Subtitle HTML rendering uses
     # the separately shipped Remotion/Chromium route, which is unchanged.
     "PySide6.QtWebEngineCore", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineQuick",
+    # qtpy imports this compatibility alias under suppress(ImportError).
+    # No application consumer; the isolated frozen payload was verified without it.
+    "qtpy.QtDataVisualization", "PySide6.QtDataVisualization",
     "accelerate",
     "funasr",
     "gradio",
@@ -126,12 +189,18 @@ excluded_modules = [
     "transformers",
 ]
 
+# Local MCP server (2026-10-12): ``2ByteASR.exe --mcp-stdio`` imports the
+# official SDK lazily; its protocol-version modules load by name.
+from PyInstaller.utils.hooks import collect_submodules
+_mcp_hidden = (collect_submodules("mcp", filter=lambda name: not name.startswith(("mcp.cli", "mcp.server.fastmcp")))
+               + collect_submodules("mcp_types"))
+
 a = Analysis(
     [str(ROOT / "quick_start.py")],
     pathex=[str(ROOT)],
     binaries=binaries,
     datas=datas,
-    hiddenimports=["PySide6.QtNetwork", "PIL.Image", "qtawesome", "oss2", "oss2.defaults", "crcmod"],
+    hiddenimports=["PySide6.QtNetwork", "PIL.Image", "PIL.GifImagePlugin", "PIL.PngImagePlugin", "sqlite3", "qtawesome", "oss2", "oss2.defaults", "crcmod", *_mcp_hidden],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
@@ -139,6 +208,31 @@ a = Analysis(
     noarchive=False,
     optimize=1,
 )
+# Expanded directory inputs must not leak developer Git metadata, generated
+# previews, logs, or user projects. Chromium under node_modules is retained.
+def distributable(entry):
+    target = Path(entry[0])
+    parts = {part.lower() for part in target.parts}
+    if parts & {'.git', '__pycache__', '.pytest_cache', '.mimosa', '.cache', 'tmp', 'logs', 'reports'}:
+        return False
+    if target.suffix.lower() in {'.pyc', '.pyo', '.log', '.2byteproj', '.2byteasr'}:
+        return False
+    if target.name.lower() in {'secrets.json', 'secrets.dat', '.env'}:
+        return False
+    return True
+
+a.datas = [entry for entry in a.datas if distributable(entry)]
+# QtGui's hook sweeps platforminputcontexts, including an unused GPL-only
+# virtual keyboard. Keep Windows native IME and every other Qt plugin intact.
+# These four precise files were absent in the independently verified payload copy.
+_unused_qt_binaries = {
+    "PySide6/QtDataVisualization.pyd",
+    "PySide6/Qt6DataVisualization.dll",
+    "PySide6/Qt6VirtualKeyboard.dll",
+    "PySide6/plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll",
+}
+a.binaries = [entry for entry in a.binaries
+              if Path(entry[0]).as_posix() not in _unused_qt_binaries]
 pyz = PYZ(a.pure)
 
 exe = EXE(

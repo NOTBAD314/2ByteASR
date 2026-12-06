@@ -1,6 +1,6 @@
 # 0112 录音文件识别的正式路线是自己的 OSS；服务商临时上传只作“仅供试用”；云端时间按服务商的实测粒度保存
 
-日期：2026-10-14　状态：采用（源码，未打包、未换入日常）　修订：[0111](0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md) 决定 4（录音文件识别默认用服务商暂存上传）
+日期：2026-10-14　状态：采用（源码，未打包、未换入日常）；决定 1、2 已由 [2026-10-28 录音文件识别默认用服务商临时空间](2026-10-28-filetrans-temporary-space-by-default.md) 修订　修订：[0111](0111-onboarding-display-punctuation-shortcut-registry-mcp-connection.md) 决定 4（录音文件识别默认用服务商暂存上传）
 
 ## 背景
 

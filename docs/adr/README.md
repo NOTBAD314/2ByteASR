@@ -1,4 +1,41 @@
+- 2026-11-25。[字幕 AI 思考策略由最终请求层处理](2026-11-25-cloud-reasoning-policy.md)。模型范围的策略、重试与响应证据。
+
+- 2026-11-15：[先完成单视频，再独立交付后台工程](2026-11-15-complete-video-background-delivery.md)：任务应用级持有、逐视频可靠保存、已交付引用复用和人工编辑保护。
+
+- 2026-11-11：[字幕导航身份与居中视口](2026-11-11-subtitle-navigation-and-centered-view.md)：主动ID/原译层、统一seek、手势、播放意图和文字输入优先。
 # ADR 索引（Architecture Decision Records）
+
+- 2026-11-10。[当前字幕集合的临时避让与用户基准位置](2026-11-10-current-caption-collision-layout.md)。基准/临时位移分离，暂停编辑立即刷新，预览与导出共享活动集合布局。
+
+- 2026-11-09。[Studio 字幕任务按启动输入归属和提交结果计数](2026-11-09-studio-subtitle-task-ownership.md)。本地候选编号、共享修复预算、固定原始输入计数和显式提交终态。
+
+
+<!-- export-first-auto-adr-20261106:start -->
+- 2026-11-06：[固定导出代码、字幕资产与自动加速各自负责什么](2026-11-06-export-code-assets-and-auto.md)：分层身份、局部重叠组、字体首帧屏障和运行时自动选择；独立候选，原日常保持。
+<!-- export-first-auto-adr-20261106:end -->
+
+- 2026-11-03：[文本修改回执与加载决策的输入归属](2026-11-03-text-edit-and-recovery-choice.md)：真实提交后登记撤销、单建议局部撤回、文本范围校验、校对页退出清理与异步恢复决策。
+
+- 2026-11-03：[源监视器、源选段与工程放置分别归属](2026-11-03-source-monitor-and-selection-insertion.md)：左侧独立源播放器、源范围快照、半开区间和单次V/A加入事务；复用现有媒体/音频图。
+
+- 2026-11-01：[原文和译文的文本目标](2026-11-01-bilingual-text-targets.md)：字幕 ID、层、语言与轨道共同寻址；译文批量写入继续使用原记录和单一撤销事务。
+
+- 2026-10-31：[字体选择器的真实字形与正式提交](2026-10-31-font-picker-glyphs-and-commit-boundary.md)：实际字体面、非零glyph覆盖、可见项有界缓存；浏览搜索与正式选择分开，源码候选。
+
+- 2026-10-31：[自动双语、有效配方与渲染字体](2026-10-31-automatic-bilingual-layout-and-font-truth.md)：组锚点与独立层位置分开，完整预设替换/单字段合并，仿射循环复用栅格，导出使用实际字体；源码候选。
+
+- 2026-10-30：[GitCode 更新档优先上传，发布说明按上一版比较](2026-10-30-gitcode-first-release-publication.md)：每次必发、中文默认，预传核验后才向 GitHub 上传与公开。
+
+- 2026-10-30：[字幕语言策略与原文跨度由单一配置持有](2026-10-30-shared-subtitle-language-policy.md)：界面/内容/目标语言分开，所有断句消费者共用有效策略。
+
+- 2026-10-29：[已完成近邻帧的定位确认](2026-10-29-completed-seek-frame-acknowledgement.md)：保持实际解码帧，只在当前世代、完成事件和有界距离内免除错误超时等待。
+
+- 2026-10-28：[词库校对按字幕行保存“已忽略”](2026-10-28-proofread-row-decisions.md)（源码验收）：状态关联 cue ID、正文版本与建议；忽略可撤销并进入“已修改”，不算采纳或改字。
+
+- 2026-10-28：[录音文件识别默认用服务商临时空间，自己的 OSS 改为可选](2026-10-28-filetrans-temporary-space-by-default.md)（修订 0112 决定 1、2；源码分支，未打包）：教程默认不出现「建 OSS」，没有 Bucket 的 `auto` 走临时空间；已设好 OSS 的照旧，有 Bucket 没 AccessKey 的开始前停下。
+- 2026-10-26：[0150 链接下载以媒体、轨道身份和原稿收据接入工程](0150-link-download-source-receipts.md)（开发源码，Windows 实际下载/编辑/导出验证；未替换日常）。
+
+- 2026-10-24：[0149 返回主页保留工程，首次工作台按步骤创建](0149-home-suspends-studio-and-incremental-entry.md)（源码实施，验收状态见本轮计划）。
 
 - 2026-10-22：[0145 编辑的成本只和改动有关（冻结数据按对象共享、自动保存写检查点加增量、重活进常驻工作进程）](0145-edits-cost-what-they-change.md)（10-22 21:50 随日常换入，EXE `b9260c23…`）。
 - 2026-10-22：[0144 桌面程序的垃圾回收只在界面线程做（关掉 Python 自动回收，界面线程按同样阈值回收）](0144-garbage-collection-only-on-gui-thread.md)（源码完成，等换入日常）。
@@ -133,3 +170,13 @@ exec plan 的 Decisions 节，不进这里。每条 ADR 一行索引：
 - [0095 — 剪后任务与导出绑定逐素材连续内容时钟](0095-edited-media-content-clock.md)（Accepted；逐源代理、v2任务缓存、保留原稿）
 
 - [0096 — 字幕来源回执与可编辑呈现区间分离](0096-caption-source-and-display-intervals.md)（Accepted；验证任务恢复、多父来源、真字时间、滚动编辑）
+
+- [2026-11-01 — 播放器通信失败的有界恢复](2026-11-01-bounded-player-recovery.md)（Accepted；单一恢复 worker、实例/连接/媒体证据、外部窗口响应检查）
+
+- [2026-11-01：字幕编辑身份与播放结果交付](2026-11-01-caption-session-and-delivery.md)
+
+- [字幕实例拥有显示期内的自动避让位置](2026-11-10-stable-caption-instance-layout.md)
+
+- [长期应用监听共用事件分发入口](2026-11-15-shared-application-event-dispatch.md)
+
+- [用户改动与应用截图的归属](2026-11-16-user-overlay-and-window-images.md)（2026-11-16）。

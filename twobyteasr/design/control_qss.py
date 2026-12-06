@@ -10,10 +10,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 from .tokens import BUTTON_SIZES, CONTROL_HEIGHTS, RADIUS_SCALE, WEIGHT_SCALE
 from .presentation import BUTTON_ALIASES
-from ..typography import UI_FONT_STACK
+from .typography import UI_FONT_STACK
 
 if TYPE_CHECKING:
-    from ..ui_theme import ThemeDefinition
+    from .ui_theme import ThemeDefinition
 
 _CHECK_ICON = (Path(__file__).resolve().parents[2] / "assets" / "check-dark.png").as_posix()
 _DOT_ICON = (Path(__file__).resolve().parents[2] / "assets" / "dot-dark.png").as_posix()
@@ -38,10 +38,10 @@ def build_control_qss(theme: ThemeDefinition) -> str:
     accent = theme.accent
     accent_soft = theme.accent_soft
     ring = theme.focus
-    border_hover = theme.border_strong if theme.key == 'warm' else theme.text_muted
+    border_hover = theme.control_border_hover
     assets = Path(__file__).resolve().parents[2] / 'assets' / 'controls'
-    foreground = 'dark' if theme.key == 'warm' else 'light'
-    on_accent = 'light' if theme.key in {'warm', 'grape'} else 'dark'
+    foreground = 'dark' if theme.is_light else 'light'
+    on_accent = 'light' if theme.on_accent_is_light else 'dark'
     arrow = (assets / f'chevron-{foreground}.svg').as_posix()
     submenu_arrow = (assets / f'right-{foreground}.svg').as_posix()
     check = (assets / f'check-{on_accent}.svg').as_posix()
@@ -135,6 +135,12 @@ QAbstractItemView::item:selected, QListView::item:selected, QTreeView::item:sele
 QListWidget::item:selected, QTreeWidget::item:selected {{
     background: {hover};
     color: {text};
+}}
+/* A header is an item view too; without this it inherited the view border
+   above and drew a second rounded box inside every table (2026-10-14). */
+QHeaderView {{
+    background: transparent;
+    border: 0;
 }}
 QHeaderView::section {{
     background: {bg1};
@@ -339,7 +345,7 @@ def build_button_qss(t) -> str:
     UI face is Medium; 600 is the single synthetic emphasis and Heavy is
     reserved for display titles, so buttons never mix three "bold" looks.
     """
-    from ..ui_theme import blend_hex
+    from .ui_theme import blend_hex
     sheet = []
     # Danger stays findable but quiet at rest: half-strength outline, full
     # colour and a soft wash only on hover/press.

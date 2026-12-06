@@ -9,13 +9,13 @@ import wave
 
 import pytest
 
-from twobyteasr.recognition_result import (
+from twobyteasr.recognition.recognition_result import (
     RecognitionResultMismatch, committed_result_reference, media_identity_for_task,
     recognition_project_path, verify_result_reference,
 )
-from twobyteasr.runtime import RuntimeContext, activate_runtime_context
-from twobyteasr.service import CancellationToken, RunOptions, run_media_queue
-from twobyteasr.studio_project import create_studio_outputs, load_project, save_project
+from twobyteasr.recognition.run_context import RuntimeContext, activate_runtime_context
+from twobyteasr.recognition.service import CancellationToken, RunOptions, run_media_queue
+from twobyteasr.projects.studio_project import create_studio_outputs, load_project, save_project
 from tests.test_service_layer import FakeLegacy, FakePipeline
 
 
@@ -34,7 +34,7 @@ def cues(text="本次字幕"):
 
 @pytest.fixture
 def owned_library(tmp_path, monkeypatch):
-    import twobyteasr.studio_project as storage
+    import twobyteasr.projects.studio_project as storage
     root = tmp_path / "Projects"
     monkeypatch.setattr(storage, "project_library_root", lambda *a, **k: root)
     return root
@@ -132,7 +132,7 @@ def test_ref_rejects_graph_or_manual_revision_only_changes_but_library_open_rema
     project = load_project(path)
     cue_before = [(c.id, c.start_ms, c.end_ms, c.text) for c in project.cues]
     audio_clip = project.audio_tracks[0].clips[0]
-    from twobyteasr.studio_edit_sequence import sequence_of
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of
     sequence = sequence_of(project)
     if change == "trim":
         sequence.segments[0].source_in_ms += 10
@@ -163,7 +163,7 @@ def test_runtime_metadata_refresh_does_not_change_pinned_input_graph(tmp_path, o
 
 @pytest.mark.parametrize("decoded,video_end,expected", [(67.6533125, 67576.75, 67653), (60.0, 72000.0, 72000), (67.6533125, 0.0, 70187)])
 def test_home_initial_graph_uses_decoded_duration_but_preserves_real_video_tail(tmp_path, owned_library, monkeypatch, decoded, video_end, expected):
-    from twobyteasr.media_service import GLOBAL_MEDIA_SERVICE, MediaMetadataSnapshot
+    from twobyteasr.media.media_service import GLOBAL_MEDIA_SERVICE, MediaMetadataSnapshot
     source = media(tmp_path)
     stat = source.stat()
     snapshot = MediaMetadataSnapshot(source_path=str(source), source_size=stat.st_size,
@@ -281,7 +281,7 @@ def test_cancel_after_commit_does_not_publish_success_or_reference(tmp_path, own
 
 
 def test_same_second_job_reports_have_distinct_paths(tmp_path, monkeypatch):
-    from twobyteasr import reporting
+    from twobyteasr.recognition import reporting
     monkeypatch.setattr(reporting, "REPORT_ROOT", tmp_path / "reports")
     path = media(tmp_path)
     for job,index in (("first",1), ("first",2), ("second",1)):
@@ -294,3 +294,92 @@ def test_same_second_job_reports_have_distinct_paths(tmp_path, monkeypatch):
     assert len(paths) == 3
     assert {json.loads(p.read_text(encoding="utf-8"))["job_id"] for p in paths} == {"first", "second"}
     assert {(json.loads(p.read_text('utf8'))['job_id'], json.loads(p.read_text('utf8'))['media_index']) for p in paths} == {('first',1),('first',2),('second',1)}
+
+
+def test_reopening_a_delivered_result_accepts_the_users_edits(tmp_path, owned_library):
+    """2026-10-10 (user): after proofreading on the result page, 打开字幕工作台
+    said 工程字幕数量或文本时间摘要与已保存结果不一致. Delivery stays exact; a
+    reopen of the same job's project checks its identity, not its content."""
+    from twobyteasr.recognition.recognition_result import working_reference
+    from twobyteasr.timeline.studio_commands import BatchReplaceTextCommand
+    from twobyteasr.timeline.studio_edit_sequence import sequence_of
+    result = create(media(tmp_path), "reopen-job", "原来的字幕")
+    path = Path(result["project"])
+    project = load_project(path)
+    cue_id = project.cues[0].id
+    BatchReplaceTextCommand(project, {cue_id: "校对后的字幕"}, needle="校对").redo()
+    save_project(project, path)
+    edited = load_project(path)
+    # Only the caption text changed; the recognition stamp is intact.
+    assert edited.generation_metadata["recognition_result"] == json.loads(result["result_ref_json"])
+    with pytest.raises(RecognitionResultMismatch, match="文本时间摘要"):
+        verify_result_reference(result["result_ref_json"], project=edited, project_path=path)
+    reopened = working_reference(result["result_ref_json"])
+    assert verify_result_reference(reopened, project=edited, project_path=path).cues[0].text == "校对后的字幕"
+    assert verify_result_reference(reopened).cues[0].text == "校对后的字幕"  # read from its own path
+    # Studio edits after delivery (timing, cuts, manual revisions) are the user's too.
+    edited.cues[0].end_ms += 40
+    sequence_of(edited).segments[0].timeline_out_ms -= 10
+    edited.edit_history.append({"command": "manual-adjustment", "revision": 1})
+    save_project(edited, path)
+    assert verify_result_reference(reopened, project=load_project(path), project_path=path)
+    assert working_reference("") == ""
+
+
+@pytest.mark.parametrize("change", ["path", "project_id", "job_id", "revision", "stamp_digest", "media",
+                                    "media_file", "corrupt", "other_job"])
+def test_reopening_still_rejects_another_project_job_or_media(tmp_path, owned_library, change):
+    from twobyteasr.recognition.recognition_result import working_reference
+    source = media(tmp_path)
+    result = create(source, "identity-job")
+    ref = json.loads(result["result_ref_json"])
+    requested = result["project"]
+    project = load_project(requested)
+    project.cues[0].text = "用户改过的字幕"  # allowed by itself
+    if change == "path": requested = str(tmp_path / "other.2byteproj")
+    elif change == "project_id": project.project_id = "wrong-id"
+    elif change == "job_id": project.generation_metadata["recognition_result"]["job_id"] = "wrong-job"
+    elif change == "revision": project.generation_metadata["recognition_result"]["result_revision"] = "wrong-revision"
+    elif change == "stamp_digest": project.generation_metadata["recognition_result"]["cue_digest"] = "another-result"
+    elif change == "media": project.generation_metadata["media_identity"]["fingerprint"] = "wrong-input"
+    elif change == "media_file": source.write_bytes(source.read_bytes() + b"replacement")
+    elif change == "corrupt": ref["job_id"] = "forged-job"  # the reference no longer hashes to its revision
+    else:
+        # Another job's project at a different path, presented under this reference.
+        other = create(media(tmp_path, "other/same.wav", 9), "other-job")
+        project, requested = load_project(other["project"]), other["project"]
+    with pytest.raises(RecognitionResultMismatch):
+        verify_result_reference(working_reference(json.dumps(ref)), project=project, project_path=requested)
+
+
+def test_pending_studio_reload_retry_accepts_later_proofreading(tmp_path, owned_library):
+    """A Studio-run recognition whose in-app reload failed is retried on the
+    next Studio entry. By then the result page may have proofread the project;
+    the retry must check identity like any reopen, not the delivered digest."""
+    from twobyteasr.recognition.recognition_result import WORKING_SCOPE
+    from twobyteasr.timeline.studio_commands import BatchReplaceTextCommand
+    from twobyteasr.app.ui import MainWindow
+    result = create(media(tmp_path), "pending-job", "原来的字幕")
+    path = Path(result["project"])
+    project = load_project(path)
+    BatchReplaceTextCommand(project, {project.cues[0].id: "校对后的字幕"}, needle="校对").redo()
+    save_project(project, path)
+    calls = []
+    studio = SimpleNamespace(_pending_recognition_reload=str(path),
+                             _pending_recognition_result_ref=result["result_ref_json"],
+                             _studio_trace=lambda *a, **k: None)
+    window = SimpleNamespace(built_page=lambda name: studio,
+                             open_studio_project=lambda *a, **k: calls.append((a, k)))
+    MainWindow._retry_pending_recognition_reload(window)
+    assert studio._pending_recognition_reload == ""
+    (args, kwargs), = calls
+    assert args == (str(path),) and kwargs["source"] == "studio_recognition"
+    retry_ref = kwargs["expected_result_ref"]
+    assert json.loads(retry_ref)["scope"] == WORKING_SCOPE
+    assert verify_result_reference(retry_ref, project_path=path).cues[0].text == "校对后的字幕"
+    # Identity is still enforced: another project at that path is refused.
+    other = load_project(path)
+    other.project_id = "someone-else"
+    save_project(other, path)
+    with pytest.raises((RecognitionResultMismatch, ValueError)):
+        verify_result_reference(retry_ref, project_path=path)

@@ -75,7 +75,8 @@ function Get-EnvironmentPackages {
     $contract = Get-EnvironmentContract -Role $Role -ProjectRoot $ProjectRoot
     $specs = @()
     foreach ($property in $contract.packages.PSObject.Properties) {
-        $specs += ("{0}=={1}" -f $property.Name, [string]$property.Value)
+        $source = if ($contract.package_sources) { $contract.package_sources.($property.Name) } else { $null }
+        $specs += $(if ($source) { "{0} @ {1}" -f $property.Name, [string]$source } else { "{0}=={1}" -f $property.Name, [string]$property.Value })
     }
     return $specs
 }

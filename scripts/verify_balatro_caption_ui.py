@@ -16,6 +16,7 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--game-frame',type=Path,required=True)
     parser.add_argument('--quick',action='store_true')
+    parser.add_argument('--components-version',type=int,choices=(3,4,5),default=3)
     args=parser.parse_args()
     out=args.output.resolve()
     if not out.is_relative_to(ROOT/'tmp'):
@@ -26,13 +27,17 @@ def main():
     install()
     from PIL import Image,ImageDraw
     import numpy as np
-    from twobyteasr.caption_card_ui import examples
-    from twobyteasr.caption_components import compose
-    from twobyteasr.renderer_service import RendererService,RendererJob
-    from twobyteasr.web_theme import WebThemeDocument,theme_archive_html
-    from twobyteasr.style_recipe import StyleRecipe
-    from twobyteasr.theme_direction_preview import render_motion_preview
-    from twobyteasr.authored_motion_review import capture_motion_review
+    from twobyteasr.caption_design.caption_card_ui import examples
+    if args.components_version==4:
+        from twobyteasr.caption_design.caption_type_effects import examples
+    elif args.components_version==5:
+        from twobyteasr.caption_design.caption_living_motion import examples
+    from twobyteasr.caption_design.caption_components import compose
+    from twobyteasr.rendering.renderer_service import RendererService,RendererJob
+    from twobyteasr.caption_design.web_theme import WebThemeDocument,theme_archive_html
+    from twobyteasr.caption_style.style_recipe import StyleRecipe
+    from twobyteasr.caption_design.theme_direction_preview import render_motion_preview
+    from twobyteasr.caption_design.authored_motion_review import capture_motion_review
     background=Image.open(args.game_frame).convert('RGBA').resize((1920,1080))
     service=RendererService()
     result=dict(provenance='local-authored-component-examples',external_model_calls=0,
@@ -55,7 +60,7 @@ def main():
             service.live_set(html,width=1920,height=1080)
             row=dict(id=ident,name=name,definition=definition,source='local-authored',frames=[])
             arrays={}
-            for ms in ([1500] if args.quick else [0,120,320,650,1500,2800,5600,5750,5850,5920,5970,5999,6000,6100]):
+            for ms in ([1500] if args.quick else [0,120,320,650,1500,2800,4200,4800,5400,5600,5750,5850,5920,5970,5999,6000,6100]):
                 bitmap=Image.open(BytesIO(service.live_pause(cue_ms=ms,stage_ms=ms))).convert('RGBA')
                 bitmap.save(folder/f'{ms}.png');arrays[ms]=np.array(bitmap)
                 Image.alpha_composite(background,bitmap).save(folder/f'game-{ms}.png')
@@ -68,6 +73,9 @@ def main():
                     for style,color in [('light','#DFDFD7'),('dark','#10141A')]:
                         Image.alpha_composite(Image.new('RGBA',(1920,1080),color),bitmap).save(folder/(style+'.png'))
             if not args.quick:
+                if args.components_version==5:
+                    for a,b in [(1500,2800),(4200,4800),(4800,5400)]:
+                        check(ident+f':continuous_reading_{a}_{b}',np.count_nonzero(arrays[a]!=arrays[b])>200)
                 check(ident+':entry_is_multiframe',np.count_nonzero(arrays[120][:,:,3])>100 and not np.array_equal(arrays[120],arrays[320]))
                 check(ident+':exit_is_multiframe',np.count_nonzero(arrays[5850][:,:,3])>100 and not np.array_equal(arrays[5750],arrays[5850]))
                 check(ident+':clear_before_boundary',not arrays[5999][:,:,3].any())

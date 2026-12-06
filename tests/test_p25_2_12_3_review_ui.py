@@ -6,10 +6,10 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtGui import QPaintDevice
 from PySide6.QtWidgets import QApplication, QWidget
 
-import twobyteasr.studio_ui as studio_ui
-from twobyteasr.studio_hub import StudioHubMixin
-from twobyteasr.studio_review_ui import StudioReviewMixin
-from twobyteasr.studio_ui import SubtitleStudioPage
+import twobyteasr.studio.studio_ui as studio_ui
+from twobyteasr.studio.studio_hub import StudioHubMixin
+from twobyteasr.studio.studio_review_ui import StudioReviewMixin
+from twobyteasr.studio.studio_ui import SubtitleStudioPage
 
 
 REVIEW_METHODS = (
@@ -23,6 +23,14 @@ REVIEW_METHODS = (
     "_mark_review_resolved",
     "_pause_review_context",
     "_play_review_context",
+    # 2026-10-15 review replay stops on media time and holds the selection
+    "_arm_review_fallback",
+    "_review_fallback_due",
+    "_review_playback_tick",
+    "_review_stop_due",
+    "_park_review_playback",
+    "_release_review_playback",
+    "_review_held_cue_id",
     "_refresh_review_risks",
     # 2026-09-18 分片 QC 扫描（进入路径无阻塞）
     "_QC_SCAN_CHUNK",
@@ -37,6 +45,8 @@ REVIEW_METHODS = (
     "_show_filter_menu",
     "_activate_filter",
     "_jump_to_row",
+    "_go_to_listed_cue",
+    "_sync_jump_position",
     "_step_cue",
     "_focus_review_editor",
     "_refresh_current_review_context",

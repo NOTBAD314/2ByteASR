@@ -17,7 +17,7 @@ def test_single_compound_amount_avoids_arabic_chinese_hybrid():
 
 
 def test_cleanup_keeps_number_spelling_until_explicit_formatting_stage():
-    from twobyteasr.number_fidelity import format_numbers
+    from twobyteasr.subtitle_rules.number_fidelity import format_numbers
     assert subtitle_core.normalize_output_text("这1万多威力吗") == "这1万多威力吗"
     assert subtitle_core.normalize_output_text("这百分之1万有问题") == "这百分之1万有问题"
     assert subtitle_core.normalize_output_text("十六层毒") == "十六层毒"
@@ -26,9 +26,9 @@ def test_cleanup_keeps_number_spelling_until_explicit_formatting_stage():
     assert format_numbers("威力加四十",enabled=False)[0] == "威力加四十"
 
 
-def test_spoken_ten_nine_eight_countdown_uses_separate_arabic_digits():
-    assert subtitle_core.normalize_output_text("十九八") == "10 9 8"
-    assert subtitle_core.normalize_output_text("倒计时十九八开始") == "倒计时10 9 8开始"
+def test_cleanup_does_not_force_small_countdown_numbers_to_digits():
+    assert subtitle_core.normalize_output_text("十九八") == "十九八"
+    assert subtitle_core.normalize_output_text("倒计时十九八开始") == "倒计时十九八开始"
 
 
 def test_ten_second_boarding_term_uses_the_live_membership_character():

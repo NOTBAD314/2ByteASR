@@ -88,7 +88,10 @@
           "primary": "然后直接打一波",
           "qwen": "然后直接打一波"
         }
-      }
+      },
+      "confidence": 0.78,
+      "firered_alignment_confidence": 0.891,
+      "qwen_confidence": 0.0
     },
     "segment:50": {
       "end_ms": 67600,
@@ -167,7 +170,10 @@
           "primary": "他会遇到一个什么样的情况",
           "qwen": "他会遇到一个什么样的情况"
         }
-      }
+      },
+      "confidence": 0.78,
+      "firered_alignment_confidence": 0.8889999999999999,
+      "qwen_confidence": 0.0
     },
     "segment:1": {
       "end_ms": 1230,
@@ -221,7 +227,10 @@
           "primary": "点做了一个重防",
           "qwen": "点做了个重防其"
         }
-      }
+      },
+      "confidence": 0.78,
+      "firered_alignment_confidence": 0.891,
+      "qwen_confidence": 0.0
     }
   }
 }

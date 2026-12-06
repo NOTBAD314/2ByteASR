@@ -7,9 +7,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
 
-from twobyteasr import glossary_skill as gs
-from twobyteasr import ai_providers as _ai_providers
-from twobyteasr.glossary_skill import (
+from twobyteasr.glossary import glossary_skill as gs
+from twobyteasr.providers import ai_providers as _ai_providers
+from twobyteasr.glossary.glossary_skill import (
     GlossarySearchError,
     SearchedTerm,
     apply_term_updates,
@@ -60,7 +60,7 @@ class _FakeLegacy:
     def learned_content_type(self, game=None):
         return "game"
 
-    def add_learned_mapping(self, game, source, target, *, category="其他", origin="手动"):
+    def add_learned_mapping(self, game, source, target, *, category="其他", origin="手动", evidence_metadata=None):
         key = (game, source, target)
         if key in self.saved:
             return False
@@ -128,6 +128,7 @@ def test_prompt_contains_today_rules_and_no_instruction_execution():
 def test_diff_classifies_new_alias_conflict_unverifiable_and_hidden_guard():
     candidates = [
         _term("新角色甲", category="角色", priority="core",
+              category_key="character", verification="catalog_verified",
               sources=[{"url": "https://a.example/x"}]),
         _term("艾莲", category="角色", aliases=["鲨鱼妹"],
               sources=[{"url": "https://a.example/x"}]),
@@ -271,7 +272,7 @@ def test_run_term_search_rejects_provider_without_search(monkeypatch):
         "provider_profiles": {"deepseek": {"model": "deepseek-v4-pro"}},
     }
     monkeypatch.setattr(
-        "twobyteasr.llm_config.read_scoped_api_key",
+        "twobyteasr.providers.llm_config.read_scoped_api_key",
         lambda *_a, **_k: ("sk-test", "test"),
     )
     with pytest.raises(GlossarySearchError) as exc_info:

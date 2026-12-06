@@ -41,7 +41,7 @@ def outer(args):
     registry['runtimes'] = {k: v for k, v in registry['runtimes'].items() if k in ('main', 'moss', 'firered_llm')}
     (data / 'runtimes' / 'registry.json').write_text(json.dumps(registry, ensure_ascii=False, indent=1), 'utf8')
     sys.path.insert(0, str(REPO))
-    from twobyteasr.settings import DEFAULT_SETTINGS
+    from twobyteasr.storage.settings import DEFAULT_SETTINGS
     settings = copy.deepcopy(DEFAULT_SETTINGS)
     settings['models'].update(primary_asr_backend='moss', speaker_source='moss', qwen_asr_backend='local',
                               firered_asr_backend='local')
@@ -52,7 +52,7 @@ def outer(args):
     media_dir = out / 'media'
     media_dir.mkdir()
     media = media_dir / args.media_name
-    shutil.copy2(BASE / 'media' / 'forest-run.mp4', media)
+    shutil.copy2(BASE / 'media' / args.media_file, media)
     spec = dict(media=str(media), size=args.size, theme=args.theme, lang=args.lang, scale=args.scale,
                 interval=args.interval, started=time.strftime('%Y-%m-%dT%H:%M:%S'))
     (out / 'spec.json').write_text(json.dumps(spec, ensure_ascii=False, indent=2), 'utf8')
@@ -94,15 +94,15 @@ def inner(out: Path):
     os.environ.pop('TWOBYTEASR_TEST_ROOT', None)
     os.environ['2BYTEASR_MODEL_ROOT'] = str(REPO / 'models')
     os.environ['USERPROFILE'] = str(out / 'profile' / 'home')
-    from twobyteasr.blank_project_audit import install_offline_guards, _capture
+    from twobyteasr.acceptance.blank_project_audit import install_offline_guards, _capture
     install_offline_guards()
     from PySide6.QtCore import QObject, QTimer, Qt
     from PySide6.QtTest import QTest
     from PySide6.QtWidgets import QApplication
     import moss_firered_pipeline
     import subtitle_core
-    from twobyteasr import ui
-    from twobyteasr.theme_manager import apply_application_theme
+    from twobyteasr.app import ui
+    from twobyteasr.design.theme_manager import apply_application_theme
     from twobyteasr.i18n import save_language
 
     ui._configure_windows_app_identity()
@@ -259,6 +259,7 @@ def main():
     parser.add_argument('--lang', default='zh')
     parser.add_argument('--interval', default='1.5')
     parser.add_argument('--media-name', default='林间小径·双人实况.mp4')
+    parser.add_argument('--media-file', default='test-card.mp4', help='file under media/ (forest-run.mp4 for the 2026-10-09 art)')
     parser.add_argument('--timeout', type=int, default=1800)
     return outer(parser.parse_args())
 

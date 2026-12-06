@@ -11,9 +11,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication, QWidget
 
 import subtitle_core as legacy
-from twobyteasr import glossary_build as gbuild
-from twobyteasr import glossary_task_manager as gtm
-from twobyteasr.glossary_skill import SearchedTerm, TermDiff
+from twobyteasr.glossary import glossary_build as gbuild
+from twobyteasr.glossary import glossary_task_manager as gtm
+from twobyteasr.glossary.glossary_skill import SearchedTerm, TermDiff
 
 
 def _app():
@@ -44,7 +44,7 @@ def dialog(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "local"))
     monkeypatch.setattr(legacy, "LEARNED_TERMS_PATH", str(tmp_path / "learned.json"))
     gtm.GlossaryUpdateManager.reset()
-    from twobyteasr.main_ui_glossary import TermLibraryDialog
+    from twobyteasr.glossary.main_ui_glossary import TermLibraryDialog
 
     owner = _FakeOwner()
     dlg = TermLibraryDialog(owner, page_mode=True)
@@ -56,7 +56,7 @@ def dialog(tmp_path, monkeypatch):
 
 def _stub_engine(monkeypatch, gate=None):
     def fake(legacy_, game, settings, *, report=None, cancel_check=None, resume=None,
-             checkpoint_writer=None, on_candidates=None):
+             checkpoint_writer=None, on_candidates=None, on_event=None):
         if report is not None:
             report("分批整理", "批次 1/3", {"batch_done": 1, "batch_total": 3, "candidates": 12})
         if on_candidates is not None:
@@ -112,7 +112,7 @@ def test_switching_game_keeps_task_visible_and_button_semantic(dialog, monkeypat
     # 切到其它游戏：老 bug 是按钮无条件重亮且无任务可见——现在按钮仍可发起（排队语义）
     dialog.state["game"] = "原神"
     dialog._refresh_ai_update_buttons()
-    assert dialog.ai_full_button.text() == "完整建库…"
+    assert dialog.ai_full_button.text() == "AI 完整建库"
     assert dialog.ai_full_button.isEnabled()
     assert dialog.ai_update_button.isEnabled()
     # 任务栏不因切游戏消失
@@ -134,10 +134,64 @@ def test_pending_other_mode_button_semantic(dialog, monkeypatch):
     assert _spin(app, lambda: manager.get(task_id).status == "running")
     dialog._refresh_ai_update_buttons()
     # full 在跑：增量按钮保持原语义可点
-    assert dialog.ai_update_button.text() == "联网更新当前词库"
+    assert dialog.ai_update_button.text() == "日常增量更新"
     assert dialog.ai_update_button.isEnabled()
     gate.set()
     assert _spin(app, lambda: manager.get(task_id).status == "finished")
+
+
+def test_direct_complete_button_without_native_search_freezes_full_mode_and_target(dialog, monkeypatch):
+    from PySide6.QtTest import QTest
+    import threading
+    gate = threading.Event()
+    _stub_engine(monkeypatch, gate=gate)
+    monkeypatch.setattr('twobyteasr.glossary.glossary_skill.detect_search_capability', lambda _: dict(
+        provider_search=False, service='deepseek', model='deepseek-v4-pro', reason='无原生搜索'))
+    dialog._ai_update_needs_key = lambda settings: False   # a configured service (no-key note, 2026-10-15)
+    dialog.state['game'] = '瓦罗兰特'
+    dialog._refresh_ai_update_buttons()
+    assert dialog.ai_full_button.menu() is None
+    assert dialog.ai_full_button.text() == 'AI 完整建库'
+    QTest.mouseClick(dialog.ai_full_button, Qt.MouseButton.LeftButton)
+    manager = dialog._ensure_task_manager()
+    tasks = list(manager._tasks.values())
+    assert len(tasks) == 1
+    task = tasks[0]
+    assert task.mode == 'full'
+    assert manager._settings_by_task[task.task_id]['models']['glossary_execution_mode'] == 'full'
+    target = task.library_id
+    dialog.state['game'] = '原神'
+    assert task.library_id == target
+    gate.set()
+    assert _spin(_app(), lambda: task.status == 'finished')
+
+
+def test_review_zero_selection_disables_apply_even_with_unverified_candidates(dialog):
+    from twobyteasr.glossary.glossary_skill_ui import GlossaryUpdateReviewDialog
+    result = dict(mode='full', outcome=dict(status='partial', message='未核实建议需逐条确认'),
+        diffs=[TermDiff(change_type='unverifiable', term=SearchedTerm(term='未核实名称'), checked_by_default=False)])
+    review = GlossaryUpdateReviewDialog(dialog.owner, '瓦罗兰特', result)
+    assert not review.apply_button.isEnabled()
+    review.model.check_filtered(True)
+    assert review.apply_button.isEnabled()
+    review.model.check_none()
+    assert not review.apply_button.isEnabled()
+    review.deleteLater()
+
+
+def test_review_existing_names_are_not_presented_as_applicable_candidates(dialog):
+    from twobyteasr.glossary.glossary_skill_ui import GlossaryUpdateReviewDialog
+    result = dict(mode='full', candidate_count=0, collected_count=38, diffs=[],
+        outcome=dict(status='partial', message='已整理的名称均已存在；来源不足，未确认覆盖。'),
+        build_stats=dict(unique_candidates=38, duplicate_candidates=38))
+    review = GlossaryUpdateReviewDialog(dialog.owner, '瓦罗兰特', result)
+    assert review.model.rowCount() == 0
+    assert not review.apply_button.isEnabled()
+    assert review.apply_button.property('zeroApplicable') is True
+    assert '待审阅变化 0' in review.summary_label.text()
+    assert '已整理名称 38（已有重复 38）' in review.summary_label.text()
+    assert '候选 38' not in review.summary_label.text()
+    review.deleteLater()
 
 
 def test_finish_attribution_when_on_other_game(dialog, monkeypatch):
@@ -178,7 +232,7 @@ def _diff(term, change="new", priority="core", verification="page_verified", cat
 
 def test_diff_table_model_filters_and_core_selection():
     _app()
-    from twobyteasr.glossary_skill_ui import DiffTableModel
+    from twobyteasr.glossary.glossary_skill_ui import DiffTableModel
 
     diffs = [
         _diff("青衣"),
@@ -210,7 +264,7 @@ def test_diff_table_model_filters_and_core_selection():
 
 def test_review_dialog_large_table_and_detail_pane(dialog):
     _app()
-    from twobyteasr.glossary_skill_ui import GlossaryUpdateReviewDialog
+    from twobyteasr.glossary.glossary_skill_ui import GlossaryUpdateReviewDialog
 
     diffs = [_diff(f"角色{index:03d}") for index in range(200)]
     result = {"diffs": diffs, "candidate_count": 200, "mode": "full",
@@ -224,12 +278,12 @@ def test_review_dialog_large_table_and_detail_pane(dialog):
     assert content.table.verticalHeader().defaultSectionSize() > 0
     # 勾选计数刷新
     content.model.check_none()
-    assert content.checked_label.text() == "已勾选 0/200"
+    assert content.checked_label.text() == "总勾选 0；当前筛选中 0/200；筛选外 0"
     content.model.check_core_verified()
-    assert content.checked_label.text().startswith("已勾选 200/200")
+    assert content.checked_label.text().startswith("总勾选 200；当前筛选中 200/200")
     # 选中行 → 详情区含完整 URL
     content.table.selectRow(0)
-    assert "wiki.biligame.com" in content.detail.text()
+    assert "wiki.biligame.com" in content.detail.toPlainText()
     # 筛选缩窄
     content.change_filter.setCurrentIndex(content.change_filter.findData("alias_supplement"))
     assert content.model.rowCount() == 0

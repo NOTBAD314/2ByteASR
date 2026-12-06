@@ -20,8 +20,8 @@ from twobyteasr.design.controls import (  # noqa: E402
     polar_to_offset,
 )
 from twobyteasr.design.tokens import SPACE_SCALE, TYPE_SCALE, p9a_tokens  # noqa: E402
-from twobyteasr.studio_theme import build_studio_qss  # noqa: E402
-from twobyteasr.ui_theme import theme_definition  # noqa: E402
+from twobyteasr.design.studio_theme import build_studio_qss  # noqa: E402
+from twobyteasr.design.ui_theme import theme_definition  # noqa: E402
 
 
 REQUIRED_TOKEN_KEYS = {
@@ -97,19 +97,20 @@ def test_model_evidence_never_guesses_missing_sources():
     assert single["single_source"] is True
 
     empty = format_model_evidence_coverage([])
-    assert empty["headline"] == "单来源 无冲突证据"
+    assert empty["headline"] == "来源信息缺失／待恢复"
+    assert empty["single_source"] is False
     assert empty["display"] == "MOSS —    FireRed —    Qwen3 —"
 
     two = format_model_evidence_coverage(
         [{"model": "MOSS"}, {"model": "FireRedASR2-AED"}]
     )
-    assert two["headline"] == "2 / 3 模型一致"
+    assert two["headline"] == "2 路独立来源 · 一致性未提供"
     assert two["qwen"] == "—"
 
     three = format_model_evidence_coverage(
         [{"model": "MOSS"}, {"model": "FireRed"}, {"model": "Qwen3-ASR"}]
     )
-    assert three["headline"] == "3 / 3 模型一致"
+    assert three["headline"] == "3 路独立来源 · 一致性未提供"
 
     unknown = format_model_evidence_coverage([{"model": "mystery-engine"}])
     assert unknown["moss"] == "—"
@@ -159,7 +160,7 @@ def test_control_qss_uses_elevated_surface_without_gradients():
 
 
 def test_p9a_r5_build_id_and_polar_shadow_labels():
-    from twobyteasr.build_identity import BUILD_ROUND_ID, build_id_text, launch_identity_payload
+    from twobyteasr.diagnostics.build_identity import BUILD_ROUND_ID, build_id_text, launch_identity_payload
 
     payload = launch_identity_payload()
     assert payload["round_id"] == BUILD_ROUND_ID

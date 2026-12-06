@@ -8,19 +8,19 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import QObject, Signal
 from PySide6.QtWidgets import QApplication
 
-from twobyteasr.studio_project import (
+from twobyteasr.projects.studio_project import (
     StudioCue,
     StudioMedia,
     StudioSpeaker,
     SubtitleProject,
     SubtitleStyle,
 )
-from twobyteasr.studio_style_controller import StudioStyleController
-from twobyteasr.studio_style_panel import StudioStylePanelMixin
-from twobyteasr.studio_ui import SubtitleStudioPage
-from twobyteasr.style_presets import StylePresetStore
-from twobyteasr.style_recipe import FillSpec
-from twobyteasr.visual_snapshot import build_visual_cue_snapshot
+from twobyteasr.caption_style.studio_style_controller import StudioStyleController
+from twobyteasr.caption_style.studio_style_panel import StudioStylePanelMixin
+from twobyteasr.studio.studio_ui import SubtitleStudioPage
+from twobyteasr.caption_style.style_presets import StylePresetStore
+from twobyteasr.caption_style.style_recipe import FillSpec
+from twobyteasr.caption_style.visual_snapshot import build_visual_cue_snapshot
 
 
 def _app():
@@ -99,7 +99,7 @@ def test_style_controller_is_plain_session_first_collaborator():
 
     source = inspect.getsource(inspect.getmodule(StudioStyleController))
     assert "from .studio_ui" not in source
-    assert "import twobyteasr.studio_ui" not in source
+    assert "import twobyteasr.studio.studio_ui" not in source
     for forbidden in (
         "QThread",
         "threading",
@@ -186,8 +186,11 @@ def test_panel_build_and_selected_cue_control_resync(tmp_path, monkeypatch):
     assert page.style_controller.page is page
     assert page.style_controller.session is page.session
     assert page.context_drawer.count() == 6
-    assert page.context_drawer.tabText(5) == "素材"
-    assert page.style_scope.currentData() == "current"
+    # Narrow drawers use icons; the complete navigation label remains in the
+    # tooltip. Creating the final parent tree earlier also lays this out earlier.
+    assert page.context_drawer.tabText(5) in ("", "素材")
+    assert page.context_drawer.tabToolTip(5) == "素材"
+    assert page.style_scope.currentData() == "selected"
     cue = next(item for item in page.project.cues if item.id == "a")
     style = next(item for item in page.project.styles if item.id == cue.style_id)
     assert page.style_font.currentText() == style.font_family
@@ -382,7 +385,7 @@ def test_multi_scope_and_copy_paste_preserve_non_style_fields(tmp_path, monkeypa
 
 
 def test_missing_font_warning_is_visible_without_persisting_fallback(tmp_path, monkeypatch):
-    from twobyteasr.preset_application import preset_command
+    from twobyteasr.exports.preset_application import preset_command
     app, page = _page(tmp_path, monkeypatch)
     command = preset_command(page.project, ['a'], {'id':'missing', 'name':'Missing',
         'font_family':'Missing test face', 'font_weight':900, 'font_style_name':'Heavy'})
@@ -399,8 +402,8 @@ def test_missing_font_warning_is_visible_without_persisting_fallback(tmp_path, m
     _finish(page)
 
 
-def test_scope_switch_to_speaker_reapplies_current_preset(tmp_path, monkeypatch):
-    """切到"当前说话人"必须立即把预设套到该说话人全部 cue（2026-09-02 R1）。"""
+def test_scope_switch_keeps_mixed_styles_until_a_field_or_preset_is_applied(tmp_path, monkeypatch):
+    """Changing the range preserves each cue; an explicit preset still replaces it."""
     app, page = _page(tmp_path, monkeypatch)
     try:
         page.select_cue("a")
@@ -408,11 +411,21 @@ def test_scope_switch_to_speaker_reapplies_current_preset(tmp_path, monkeypatch)
         assert index >= 0
         page.style_preset.setCurrentIndex(index)
         app.processEvents()
-        # scope 仍是 current：只有 a 换成 game
+        # The effective selection contains only a.
         assert str(page.session._cue_lookup["a"].style_id).startswith("game")
         assert page.session._cue_lookup["c"].style_id == "default"
-        # 切范围到 speaker：立即重套 → a 与 c（同为 S01）都变 game
+        # Selecting a range must not copy a's other appearance fields to c.
         page.style_scope.setCurrentIndex(page.style_scope.findData("speaker"))
+        app.processEvents()
+        assert page.session._cue_lookup["c"].style_id == "default"
+        page.style_font_size.setValue(66)
+        page._commit_style_now()
+        from twobyteasr.caption_style.style_resolution import resolve_cue_visual
+        assert all(resolve_cue_visual(page.project, page.session._cue_lookup[key]).style.font_size == 66
+                   for key in ("a", "c"))
+        assert page.session._cue_lookup["c"].base_preset_id == "default"
+        # Picking a whole preset explicitly still applies it to the range.
+        page._preset_activated(index)
         app.processEvents()
         assert str(page.session._cue_lookup["c"].style_id).startswith("game")
         assert str(page.session._cue_lookup["a"].style_id).startswith("game")

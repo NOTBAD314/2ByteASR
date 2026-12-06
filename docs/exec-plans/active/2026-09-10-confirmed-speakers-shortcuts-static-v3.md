@@ -67,22 +67,22 @@ Qt按文件独立运行；QTest真实QWindow鼠标/键盘，实屏抓取保留mp
 
 用户反馈原图（应用前仍只有S02）：
 
-![用户反馈说话人管理](../../../tmp/confirmed-speakers/user-before-speaker-manager.png)
+![用户反馈说话人管理](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 当前应用成功、代表片段/斑马纹/候选提示：
 
-![应用成功后的管理页](../../../tmp/confirmed-speakers/headed-r3/applied-manager.png)
+![应用成功后的管理页](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 同一个当前工程的两条真实字幕轨和双说话人列表：
 
-![双轨当前工程](../../../tmp/confirmed-speakers/headed-r3/dual-tracks-current-studio.png)
+![双轨当前工程](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 空白位置不显示吸附反馈；靠近真实S02字幕边缘才显示目标：
 
-![空白位置无吸附](../../../tmp/confirmed-speakers/snap-100/blank-no-snap-8000.png)
+![空白位置无吸附](../../../archive/source-relocation-cleanup-20261116/README.md)
 
-![真实字幕边缘吸附](../../../tmp/confirmed-speakers/snap-100/real-cue-edge-8000.png)
+![真实字幕边缘吸附](../../../archive/source-relocation-cleanup-20261116/README.md)
 
 唯一新包中的内嵌快捷键页面，V1/V2播放画面均正常：
 
-![新包快捷键与双视频](../../../tmp/confirmed-speakers/workflow-frozen/V2-shortcut-playing-open.png)
+![新包快捷键与双视频](../../../archive/source-relocation-cleanup-20261116/README.md)

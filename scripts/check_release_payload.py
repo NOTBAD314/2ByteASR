@@ -40,7 +40,7 @@ def main():
                 if pattern.search(data):errors.append(dict(category=category,path=rel.as_posix()))
     import sys
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-    from twobyteasr.settings import DEFAULT_SETTINGS
+    from twobyteasr.storage.settings import DEFAULT_SETTINGS
     settings=json.loads((root/'2byteasr_settings.json').read_text('utf-8-sig'))
     if settings!=DEFAULT_SETTINGS:errors.append(dict(category='nonfactory_settings',path='2byteasr_settings.json'))
     result=dict(passed=not errors,file_count=len(files),text_count=texts,total_bytes=sum(x['bytes'] for x in files),errors=errors,files=files,

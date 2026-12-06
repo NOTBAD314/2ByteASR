@@ -18,11 +18,11 @@ from PySide6.QtWidgets import (
     QToolButton,
 )
 
-import twobyteasr.studio_ass_flow as studio_ass_flow
-import twobyteasr.studio_project_controller as studio_project_controller
-import twobyteasr.studio_project_flow as studio_project_flow
-import twobyteasr.studio_ui as studio_ui
-from twobyteasr.studio_project import (
+import twobyteasr.studio.studio_ass_flow as studio_ass_flow
+import twobyteasr.projects.studio_project_controller as studio_project_controller
+import twobyteasr.studio.studio_project_flow as studio_project_flow
+import twobyteasr.studio.studio_ui as studio_ui
+from twobyteasr.projects.studio_project import (
     StudioCue,
     StudioMedia,
     StudioSpeaker,
@@ -32,11 +32,11 @@ from twobyteasr.studio_project import (
     save_project,
     create_studio_outputs,
 )
-from twobyteasr.ass_compiler import compile_ass
-from twobyteasr.studio_ai import request_style_design
-from twobyteasr.style_resolution import resolve_cue_visual
-from twobyteasr.visual_design_graph import compile_live_scene
-from twobyteasr.studio_ui import (
+from twobyteasr.rendering.ass_compiler import compile_ass
+from twobyteasr.caption_design.studio_ai import request_style_design
+from twobyteasr.caption_style.style_resolution import resolve_cue_visual
+from twobyteasr.caption_design.visual_design_graph import compile_live_scene
+from twobyteasr.studio.studio_ui import (
     CueTableModel,
     MpvCanvas,
     ScrubDoubleSpinBox,
@@ -1210,8 +1210,8 @@ def test_style_position_and_common_color_survive_save_and_compile(tmp_path, monk
         if item.id == loaded.cues[0].style_id
     )
     assert (style.position_x, style.position_y, style.primary_color) == (730, 880, "#F2A65A")
-    from twobyteasr.ass_compiler import compile_ass
-    from twobyteasr.ass_font_units import ass_font_style
+    from twobyteasr.rendering.ass_compiler import compile_ass
+    from twobyteasr.rendering.ass_font_units import ass_font_style
     native=ass_font_style(style,1920,1080)
     assert f"\\pos({round(native.position_x,2):g},{round(native.position_y,2):g})" in compile_ass(loaded)
     page.close_page()
@@ -1688,7 +1688,7 @@ def test_p203_trim_razor_follow_and_shortcut_registry(tmp_path, monkeypatch):
     page.select_cue("a")
     page._position_changed(1.7)
     assert page.selected_cue_id == "a"  # Playback never steals the editing selection.
-    assert set(page._shortcut_values) == set(__import__("twobyteasr.studio_ui", fromlist=["STUDIO_COMMANDS"]).STUDIO_COMMANDS)
+    assert set(page._shortcut_values) == set(__import__("twobyteasr.studio.studio_ui", fromlist=["STUDIO_COMMANDS"]).STUDIO_COMMANDS)
     app.processEvents()
     page.close_page()
     page.deleteLater()

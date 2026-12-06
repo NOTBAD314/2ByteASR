@@ -15,8 +15,8 @@ import sys
 import time
 from dataclasses import dataclass, field
 
-from twobyteasr import environment as env_module
-from twobyteasr.processes import run_hidden_subprocess
+from twobyteasr.system import environment as env_module
+from twobyteasr.system.processes import run_hidden_subprocess
 
 _ROLE_ORDER = ("main", "moss", "firered_llm")
 _ROLE_LABELS = {"main": "Main", "moss": "MOSS", "firered_llm": "FireRed LLM"}
@@ -79,7 +79,7 @@ def role_paths(role):
     """
     if role not in _ROLE_ORDER:
         raise EnvironmentRepairError(f"未知环境角色：{role}")
-    from twobyteasr.runtime_registry import intended_runtime_root
+    from twobyteasr.system.runtime_registry import intended_runtime_root
 
     directory = ".venv-firered-llm" if role == "firered_llm" else f".venv-{role}"
     legacy_live = os.path.join(project_root(), directory)
@@ -90,8 +90,8 @@ def role_paths(role):
         "live": live,
         "staging": staging,
         "backup": backup,
-        "live_python": os.path.join(live, "Scripts", "python.exe"),
-        "staging_python": os.path.join(staging, "Scripts", "python.exe"),
+        "live_python": os.path.join(live, "Scripts", "python.exe") if os.name == 'nt' else os.path.join(live, 'bin', 'python'),
+        "staging_python": os.path.join(staging, "Scripts", "python.exe") if os.name == 'nt' else os.path.join(staging, 'bin', 'python'),
     }
 
 
@@ -100,7 +100,7 @@ def repair_package_specs(role):
     contract = env_module.environments_contract(role)
     specs = []
     for name, version in (contract.get("packages") or {}).items():
-        specs.append(f"{name}=={version}")
+        specs.append(f"{name} @ {contract['package_sources'][name]}" if name in contract.get("package_sources",{}) else f"{name}=={version}")
     specs.append(f"torch=={contract['torch']}")
     specs.append(f"torchaudio=={contract['torchaudio']}")
     return specs
@@ -253,6 +253,18 @@ def install_role_from_lock(role, staging_path):
     source encoding issues inside the PS engine when the parent process
     console codepage is GBK.
     """
+    if sys.platform == 'darwin':
+        from .system.platform_macos import macos_copy
+        raise EnvironmentRepairError(macos_copy(
+            '请在模型工坊的 SenseVoice 卡片选择“安装 / 修复独立环境”；软件会自动准备 CPU 运行库，原环境保持。',
+            'Use Prepare / Repair on the SenseVoice card in Model Workshop. The app prepares its private CPU runtime and preserves the previous environment.',
+            'モデル工房の SenseVoice カードで準備／修復を選択してください。CPU 実行環境はアプリが準備し、既存環境は保持します。'))
+    if os.name != "nt":
+        raise EnvironmentRepairError(
+            "This repair driver requires Windows. For the macOS experiment "
+            "prepare the CPU runtime with scripts/macos_prepare_runtime.py; "
+            "the existing runtime has not been changed."
+        )
     # The driver ships next to the frozen executable (spec datas) and lives
     # in the repo scripts/ directory in source mode. ProjectRoot must point
     # at the root that carries dependencies.lock.json.

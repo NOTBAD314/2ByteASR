@@ -1,152 +1,162 @@
 <div align="center">
 
-<img src="assets/2byteasr-icon-transparent.png" width="96" alt="2ByteASR logo" />
+<img src="docs/assets/readme/icon.png" width="96" alt="兔白字幕的角色图标：紫发兔耳少女">
 
-# 2ByteASR
+# 兔白字幕 · 2ByteASR
 
-**拖进视频，出字幕 —— 面向中文游戏实况的本地字幕流水线**
+### 免费的字幕软件，识别、校对、翻译、剪辑、导出一次做完
 
-[中文](README.md) · [English](README_EN.md) · [日本語](README_JA.md)
+Windows 和 Mac 都能用。下载模型后，本机识别可以离线运行。
 
-![License](https://img.shields.io/badge/license-Apache--2.0-green)
-![Platform](https://img.shields.io/badge/platform-Windows-blue)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.12-blue)
-![GPU](https://img.shields.io/badge/GPU-NVIDIA%20CUDA-brightgreen)
+[下载 1.1.1](#下载) · [功能](#功能) · [常见问题](#常见问题) · [使用指南](docs/product-guide.zh-CN.md)
+
+[English](README_EN.md) · **中文** · [日本語](README_JA.md) · [한국어](README_KO.md)
 
 </div>
 
-**本机近况（截至 2026-10-08）**：日常程序已接入剪后 FLV 同步与字幕编辑、窗口恢复修订；DiariZen 和 VibeVoice 已移除，原识别组合保留。人工听审和部分窗口条件尚未全部确认，本机交付不代表公开安装包同步更新。
+<img src="docs/assets/readme/workbench-zh.webp" width="100%" alt="奶白绿主题的字幕工作台：左边是字幕列表，中间是动画短片画面和中英双语字幕，下方时间轴上五个角色各占一条字幕轨">
 
-几天没看项目，可先读[当前状态](docs/PROJECT_STATE.md)和[近期变化](docs/RECENT_CHANGES.md)；找安装、模型或导出说明用[文档首页](docs/README.md)或[完整目录](docs/CATALOG.md)。
+<sub>示例影片：[Sprite Fright](https://studio.blender.org/films/sprite-fright/) © Blender Foundation · [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)</sub>
 
----
+## 功能
 
-## ✨ 特性
+| 识别 | 校对 | 翻译 | 剪辑 | 导出 |
+| :---: | :---: | :---: | :---: | :---: |
+| 本机或云端 | 多模型对照 | 双语字幕 | 按字切分 | 字幕或成片 |
 
-- 🎙️ **说话人分离**：自动识别多位主播，输出「主播分轨 SRT」，同时说话也不丢
-- 🧬 **三路转写交叉校验**：MOSS 骨架 + FireRed 字级证据 + Qwen3-ASR API/本地复核，多模型仲裁减少错字
-- 🔒 **后端可选**：Qwen 复核可选便宜的 DashScope API、本地 1.7B 或关闭；API 密钥用 Windows DPAPI 加密保存
-- 🖥️ **一键安装**：Release 安装包自动配置环境并下载模型，断点续传
-- 🧹 **自动回收安装缓存**：环境成功创建后删除项目内 `.uv-cache`，避免额外重复占用约 8 GB；失败时保留以便续传
-- 📄 **多格式输出**：剪映文稿 TXT、总 SRT、主播分轨 SRT、任务报告（含每个错误修正的可追溯记录）
-- ⚡ **断点续跑**：同一素材二次运行命中阶段缓存，通常快很多
+<table>
+<tr>
+<td colspan="2" valign="top">
+<img src="docs/assets/readme/feature-review-zh.webp" width="100%" alt="审核模式：同一句列出 MOSS 写的“虚迷”和 FireRed 写的“须弥”，点选后字幕改成“须弥的风景真好看”">
 
-## 🖼️ 界面一览
+**几个模型写得不一样？点一下选对的**<br>
+不同的字会标出来，还能看到是哪个模型写的。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-razor-zh.webp" width="100%" alt="剃刀停在“If I have to hear”和“the Latin name”之间，把一句字幕切成两段">
 
-| 工作台 | 处理进度 | 完成结果 |
-| --- | --- | --- |
-| ![工作台](assets/screenshots/ui-settings.png) | ![进度](assets/screenshots/ui-progress.png) | ![结果](assets/screenshots/ui-result.png) |
+**剃刀只切在词和词之间**<br>
+不会把一个词切成两半，译文也跟着分开。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-translate-zh.webp" width="100%" alt="播放中，画面上同时显示英文原文和中文译文">
 
-## 🔄 处理流程
+**一键翻译成双语字幕**<br>
+用你自己的文字 AI，漏译的句子双击就能补。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-style-zh.webp" width="100%" alt="动效预设库里鼠标移到卡片上就播放预览，套用“流星点读”后字幕逐词亮起">
 
-```mermaid
-flowchart LR
-  A[视频/音频] --> B[统一 16kHz 音频]
-  B --> C[MOSS 转写 + 说话人分离]
-  C --> D[FireRed 字级证据]
-  C --> E[Qwen3-ASR API 或本地复核]
-  D --> F[多模型仲裁]
-  E --> F
-  F --> G[云端受限校对 *]
-  G --> H[断句 + 时间轴校准]
-  H --> I[剪映文稿 / SRT / 主播分轨]
-```
+**几十种字幕动效**<br>
+鼠标移上去就能预览，时长拖一下就能改。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/feature-link-zh.webp" width="100%" alt="链接下载窗口，可以选视频＋字幕、仅视频、仅音频、仅字幕">
 
-> \* 云端校对默认可用；开启后仅发送转写文本，原文保护与断句约束由内置只读提示词强制保证。
+**贴链接就能下载**<br>
+YouTube、B 站的视频连同字幕一起下载。
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/workshop-zh.webp" width="100%" alt="模型工坊：MOSS、FireRedASR2、Qwen3-ASR 等模型的支持语言、准确度和速度，以及下载和使用按钮">
 
-## 🚀 快速开始
+**模型工坊：挑模型、一键安装**<br>
+每个模型支持哪些语言、准不准、快不快，一眼就能比较。
+</td>
+<td width="50%" valign="top">
+<img src="docs/assets/readme/glossary-zh.webp" width="100%" alt="术语库：洛克王国、绝区零、原神等游戏词库，词条按角色、技能分类">
 
-| 版本 | 大小（0.1.15 实测） | 是否含模型 | 使用方式 |
-|---|---:|---|---|
-| Setup | 约 952 MB | 否 | 安装到当前用户目录，自动创建快捷方式，配置窗口下载模型 |
-| Lite | 约 1.16 GB | 否 | 解压后运行 `setup_2byteasr.bat`，工具和 Python 依赖可离线安装，模型走国内镜像 |
-| Portable | 约 10.05 GB | 是 | 解压后运行 `setup_2byteasr.bat`，模型、工具和 Python 依赖均在包内 |
+**术语库：角色名不再写错**<br>
+自带多款游戏的词库，也能自己加词。识别和翻译时都会用上。
+</td>
+</tr>
+</table>
 
-### 方式一：便携精简版（推荐，国内网络友好）
+<img src="docs/assets/readme/mg-more-zh.webp" width="100%" alt="还有：说话人分轨（每人一条字幕轨）、调音台（响度一键统一）、批量处理（做完一个先改一个）、用量记录（每笔 API 花费都有账）、15 套主题和 11 种界面语言">
 
-1. 从 [Releases](https://github.com/NOTBAD314/2ByteASR/releases) 下载 `2ByteASR-Lite-<版本>.7z`（约 1 GB，内置 git/ffmpeg/python/uv 与全部 Python 依赖，离线安装）并解压到任意目录（如 `D:\2ByteASR`）
-2. 双击 `setup_2byteasr.bat` —— 内置 git/ffmpeg/python/uv，**无需联网安装任何工具**
-3. 自动完成：Python 环境（本地安装）→ 依赖包（优先使用包内 wheels）→ 模型下载（国内镜像，约 7 GB，可断点续传）
-4. 双击 `2ByteASR.exe`，把视频或音频**拖进窗口**，点击开始
+## 字幕为什么准
 
-> 完整 Portable（约 10.05 GB）包含全部模型、工具和 Python 依赖，首次仍需运行 `setup_2byteasr.bat` 在本机创建环境，但不需要联网下载这些内容。因超过 GitHub 单文件限制，应通过网盘等渠道分发（见 Releases 说明）。
+<img src="docs/assets/readme/mg-accuracy-zh.webp" width="100%" alt="识别流程动画：术语库先交给模型；三个模型分别写出文字、给每个字标时间、再听一遍做对照；MOSS 写“虚迷”、另外两个模型都写“须弥”，自动改成“须弥”；另外两个模型写法不一致时，留在审核模式里让你选">
 
-### 方式二：安装包
+## AI 做什么、不做什么
 
-1. 从 [Releases](https://github.com/NOTBAD314/2ByteASR/releases) 下载 `2ByteASR-Setup-<版本>.exe` 并安装
-2. 保持勾选「首次配置环境并下载模型」，等待模型下载完成（默认约 7 GB；Qwen 复核默认走 API，也可附加下载本地模型后约 11.7 GB）
-3. 双击桌面「2ByteASR」，把视频或音频**拖进窗口**，点击开始
+<img src="docs/assets/readme/mg-ai-zh.webp" width="100%" alt="三栏示意图：AI 断句标出切分点，AI 校对高亮更正的词，翻译与兔白一栏显示开关和对话气泡">
 
-### 方式三：从源码运行
+## 不会用就问兔白
 
-```bat
-setup_environment.bat    :: 创建 Python 环境并获取固定版本依赖
-download_models.bat      :: 下载模型（输入 YES 确认）
-install_shortcut.bat     :: 安装桌面快捷方式
-```
+<img src="docs/assets/readme/bunny-zh.webp" width="100%" alt="兔白聊天卡片：用户问“怎么翻译字幕？”，兔白说明设置的位置，并给出“带我去”按钮">
 
-之后把媒体文件直接拖到 `2ByteASR.bat` 上即可。
+问她“怎么翻译字幕？”，她会告诉你在哪，还能直接带你过去。接上文字 AI 后，她还能帮你检查字幕、改字、批量替换。改之前她会先问你，改错了也能撤销。
 
-### 系统要求
+## 适合谁
 
-- Windows 10/11 x64
-- NVIDIA 显卡（建议 8GB+ 显存；**显存更低或显卡稍弱也能运行，只是更慢**）
-- 模型默认约 7 GB（含可选 Qwen 约 11.7 GB），建议安装盘预留 15GB 以上
+| 你在做 | 可以这样用 |
+| --- | --- |
+| 游戏实况、直播回放 | 每人一条字幕轨，术语库记住角色名，用弹幕找精彩片段 |
+| 外语视频配中文 | 贴链接下载，识别后翻译，导出双语字幕 |
+| 访谈、播客、网课 | 已有文稿直接对时间，一键删掉停顿 |
+| 已经有字幕 | 导入 SRT / ASS 改字、翻译、换样式，不用下载模型 |
 
-### 🌐 国内网络
+## Download
 
-安装流程已针对国内网络优化，无需额外配置：
+Current release: **1.1.2 for Windows and Apple silicon Mac** (2026-11-18).
 
-- **模型下载**：默认走 HuggingFace 国内镜像（hf-mirror.com）；如需官方源，设置环境变量 `HF_ENDPOINT=https://huggingface.co`
-- **模型组合**：默认约 7GB（MOSS 转写/说话人、FireRed 字级时间轴、声纹）。本地 Qwen3-ASR 约 4.7GB，通常识别更准确，并为每个时间片段增加独立文字与词汇证据；DashScope API 更快、免下载且不占本地显存，但需要联网、账户额度和用户自行配置 API Key。安装时默认不勾选本地模型，之后仍可在软件内自由切换 API / 本地 / 关闭。
+| Your computer | Download |
+| --- | --- |
+| Windows 10 1809 or later, 64-bit | [2ByteASR-Setup-1.1.2.exe](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.1.2/2ByteASR-Setup-1.1.2.exe), about 1166 MB |
+| Apple silicon Mac (M1 or later), macOS 14 or later | [2ByteASR-1.1.2-macos-arm64-Setup.dmg](https://github.com/NOTBAD314/2ByteASR/releases/download/v1.1.2/2ByteASR-1.1.2-macos-arm64-Setup.dmg), about 592 MB; **experimental**, no Intel build |
 
-### Qwen ASR API 设置
+Save your work and quit before installing over the current version. Windows 0.6.5 or later also supports in-app updates. On Mac, replace the app in Applications. [Release notes](https://github.com/NOTBAD314/2ByteASR/releases/tag/v1.1.2) · [GitCode mirror](https://gitcode.com/Notbad314/2ByteASR/releases/tag/v1.1.2) · [Windows guide](docs/product-guide.en.md#installing-on-windows) · [Mac guide](docs/product-guide.en.md#installing-on-mac-experimental). Windows is not Authenticode-signed; Mac is not Apple-notarized. Source, licence, component and signature files are for source delivery, verification and in-app updates.
 
-1. 打开阿里云官方[获取 API Key](https://help.aliyun.com/zh/model-studio/get-api-key)页面，进入百炼控制台并创建 Key；Key 明文关闭弹窗后无法再次查看，请立即复制保存。
-2. 在 2ByteASR 的“语音识别增强后端”中选择“API（更快、免下载，需配置 Key）”。
-3. 保留程序预填的 `qwen3-asr-flash` 和 API 地址，将 Key 粘贴到“API 密钥”，点击“保存识别后端”。密钥只会以 Windows DPAPI 加密形式保存在本机。
-4. 界面内也可以点击“API 设置教程”直接打开官方页面。若更看重精度与隐私，可下载并切换到本地 Qwen3-ASR。
-- **Python 依赖**：默认走清华 PyPI 镜像；可用 `UV_DEFAULT_INDEX` 覆盖
-- **Python 本体**：python.org 官方与华为云镜像自动切换
-- **离线安装**：网络确实很差的机器，可下载离线素材包（`models/` + `third_party/`，约 12GB，见 Releases 附件说明）。用法：解压后把 `models` 和 `third_party` 两个文件夹复制到安装目录（便携版解压目录，或安装版 `%LOCALAPPDATA%\Programs\2ByteASR\`），再运行 `setup_2byteasr.bat` 会自动跳过模型与源码下载（首次仍会安装 Python 环境，约几分钟）
+Linux: the [Docker 0.8.1 release](https://github.com/NOTBAD314/2ByteASR/releases/tag/v0.8.1-docker.1) remains available; see [Build and run](README.docker.md).
 
-#### 环境变量一览
+## 常见问题
 
-| 变量 | 作用 | 默认 |
-|---|---|---|
-| `HF_ENDPOINT` | HuggingFace 下载源 | `https://hf-mirror.com` |
-| `UV_DEFAULT_INDEX` | Python 依赖源 | 清华 PyPI 镜像 |
-| `UV_CACHE_DIR` | 依赖缓存目录（避免占系统盘） | 项目内 `.uv-cache` |
-| `2BYTEASR_INCLUDE_QWEN` | `=1` 时跳过提问、直接包含 Qwen 复核模型 | 未设置（交互提问） |
-| `2BYTEASR_NO_QWEN` | `=1` 时跳过提问且不下载 Qwen | 未设置 |
-| `2BYTEASR_CPU_ONLY` | `=1` 时即使有 NVIDIA 显卡也不升级 CUDA torch | 未设置（自动检测） |
+<details>
+<summary><b>要钱吗？</b></summary>
 
-GPU 机器会安装固定且配套的 `torch/torchaudio 2.11.0 + cu126`。RTX 20/30/40/50 系列无需另外安装完整 CUDA Toolkit；通常只需可用的 NVIDIA 驱动。若旧版曾装入 `cu130` 或 CPU 版 PyTorch，请关闭程序后运行“配置或修复 2ByteASR”，配置器会自动替换两套 Python 环境中的错误版本并执行 CUDA 自检。
-| `2BYTEASR_FORCE_SETUP` | `=1` 时强制重装（重建环境；正常重跑会自动跳过已配置项） | 未设置 |
+不要。没有付费功能，也不用注册。只有云端识别和 AI 功能会用到你自己的账号，按服务商的价格收费。
 
-## 🗣️ 主播声纹（可选）
+</details>
 
-想让人名跟着声音走？每人放一段 5–14 秒的清晰独白 WAV 到 `%LOCALAPPDATA%\2ByteASR\host_voiceprints\samples\`，然后运行：
+<details>
+<summary><b>哪些数据会发给在线服务？</b></summary>
 
-```bat
-.venv-main\Scripts\python.exe register_host_voiceprint.py
-```
+本机识别不会把音频发给云端识别服务。使用云端识别时，所需音频会发给你选择的服务商。文字 AI 发给你配置的服务的内容取决于功能和设置，例如用于翻译的字幕文字或发给兔白的聊天内容。
 
-不注册也可以分轨，只是跨视频时 `S01/S02` 标签不保证对应同一位主播。
+在「兔白权限」里开启看画面后，兔白可在需要时截取 2ByteASR 自己的窗口，发给支持看图的模型。截图范围限于 2ByteASR。你也可以主动把图片粘贴或拖进聊天输入框，图片可随发送的消息交给支持看图的模型，无需开启看画面权限。
 
-## ☁️ 云端数据
+</details>
 
-本地模型不联网。选择 Qwen ASR API 时，VAD 切出的短音频和上下文提示会发送到 DashScope；开启云端校对与全文断句时，转写文本会发送到选择的 OpenAI 兼容服务（默认阿里云百炼）。API 密钥仅保存在本机（DPAPI 加密），报告与日志不含密钥；有隐私要求时可切换为本地或关闭相应云端阶段。
+<details>
+<summary><b>我的电脑能用吗？</b></summary>
 
-## 🛠️ 开发
+| 你的电脑 | 推荐 |
+| --- | --- |
+| Windows，有 NVIDIA 显卡 | 本机识别：分说话人，三个模型对照 |
+| Windows，没有 NVIDIA 显卡 | 云端识别，或用 CPU 跑的轻量本机识别 |
+| Apple 芯片 Mac | 本机识别或云端识别，建议 16 GB 以上内存 |
 
-```bat
-run_tests.bat                                    :: 离线单元测试（无需 GPU/网络）
-python scripts\check_release_hygiene.py          :: 发布前检查
-```
+模型第一次识别时再下载，NVIDIA 高质量方案约 11 GB。详见[选择识别方式](docs/product-guide.zh-CN.md#选择识别方式)。
 
-详细文档：[架构](ARCHITECTURE.md) · [配置](CONFIGURATION.md) · [术语候选与在线词库](docs/specs/terminology-learning.md) · [更新维护](UPDATING.md) · [安全](SECURITY.md)
+</details>
 
-## 📄 许可证
+<details>
+<summary><b>安装时提示“未知发布者”？</b></summary>
 
-[Apache-2.0](LICENSE) · 第三方归属见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+安装包没有做数字签名，所以系统会提示。可以用 Release 页面里的 SHA256SUMS 核对文件。
+
+</details>
+
+## 支持与反馈
+
+- 觉得好用，可以在[爱发电](https://afdian.com/a/2byteasr)支持作者。
+- 遇到问题到 [Issues](https://github.com/NOTBAD314/2ByteASR/issues) 反馈，附上版本和截图。
+- 交流群：[Discord](https://discord.gg/PSuTx9XfV) · QQ 群 1124254900
+- 代码采用 [GPL-3.0](LICENSE)，用它做出来的字幕和视频归你。第三方组件见[第三方说明](THIRD_PARTY_NOTICES.md)。
+- 更多文档：[使用指南](docs/product-guide.zh-CN.md) · [申请 API](docs/api-setup/README.md) · [更新日志](CHANGELOG.md) · [参与贡献](CONTRIBUTING.md)

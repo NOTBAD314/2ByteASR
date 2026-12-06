@@ -2,7 +2,7 @@ import copy,json
 from pathlib import Path
 from types import SimpleNamespace
 import pytest
-from twobyteasr.caption_creative_pipeline import (ThemeLedger,digest,canonical,accept_authored_set,
+from twobyteasr.caption_design.caption_creative_pipeline import (ThemeLedger,digest,canonical,accept_authored_set,
     reviewed_concepts,request_creative_options,validate_material_contract,resume_authored)
 from scripts.author_balatro_candidates import candidates
 
@@ -54,8 +54,8 @@ def test_new_prompt_or_source_cannot_resume_old_brief(tmp_path):
     with pytest.raises(ValueError,match='源码'):reviewed_concepts(result.concepts)
 
 def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch):
-    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.providers.provider_service import GLOBAL_PROVIDER_SERVICE
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     calls=[]
     class Client:
@@ -73,7 +73,9 @@ def test_failed_provider_raw_saved_and_never_local_fallback(tmp_path,monkeypatch
     assert saved['historical_feedback_not_applied']['revision_feedback']
     assert '先无字HTML装置' not in calls[0][0][0]['content']
     sent=calls[0][0][0]['content']
-    assert 'backgroundPositionY' in sent and 'repeat' in sent and '实体' in sent
+    schema=json.loads((tmp_path/'directions/request-schema.json').read_text('utf8'))
+    assert set(schema['properties']['candidates']['items']['required'])=={'name','design'}
+    assert 'backgroundPositionY' not in sent  # Full runtime contract belongs to implementation.
 
 def test_material_label_is_not_visual_proof_or_a_fixed_class_template():
     validate_material_contract(dict(material='crystal',selectors=[]),dict(cueHtml='<div class="blue"></div>',cueCss='.blue{background:#2388cc}'))
@@ -81,13 +83,13 @@ def test_material_label_is_not_visual_proof_or_a_fixed_class_template():
     # five mandatory class names as a proxy for the appearance of crystal.
 
 def test_current_negative_samples_are_not_positive_preferences():
-    from twobyteasr.caption_design_trials import CaptionPreferences
+    from twobyteasr.caption_design.caption_design_trials import CaptionPreferences
     prefs=CaptionPreferences(Path(__file__).resolve().parents[1]/'docs/design/caption-preferences.json')
     assert all(r['user_rating']==3 and r['accepted'] is False for r in prefs.read()['trial_runs'])
     assert prefs.positive_references()==[]
 
 def test_every_fresh_request_uses_authored_route(monkeypatch):
-    from twobyteasr import studio_ai,caption_creative_pipeline
+    from twobyteasr.caption_design import studio_ai, caption_creative_pipeline
     sentinel=object();calls=[]
     monkeypatch.setattr(caption_creative_pipeline,'request_creative_options',lambda *a,**k:calls.append(k) or sentinel)
     assert studio_ai.request_web_theme_design(None,'x','Balatro',{'models':{}},raw_user_prompt=' exact raw ')==sentinel
@@ -95,8 +97,8 @@ def test_every_fresh_request_uses_authored_route(monkeypatch):
 
 
 def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkeypatch,tmp_path):
-    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.providers.provider_service import GLOBAL_PROVIDER_SERVICE
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     calls=[];events=[]
     class Client:
@@ -117,18 +119,18 @@ def test_authored_route_honors_configured_cli_deadline_and_reports_stream(monkey
     assert (tmp_path/'provider-invocation.json').is_file()
 
 
-def test_rejected_peers_are_retained_but_cannot_be_selected(tmp_path):
+def test_visual_advice_is_retained_without_becoming_a_technical_block(tmp_path):
     ledger,result=authored(tmp_path);paths=review(ledger)
     ledger.record_preview('B',paths,dict(accepted=False,blocking=True,pixels_inspected=True,reviewer='test fixture',
-        notes='字被裁切，拒绝应用',scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
+        notes='主题层次建议，待用户审美签收',scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
     assert reviewed_concepts(result.concepts)
     assert [c['id'] for c in ledger.value['candidates']]==list('ABC')
     design=dict(brief=result.brief,concepts=result.concepts,selected_concept_id='B')
-    with pytest.raises(ValueError,match='所选候选违反核心要求'):resume_authored(design,'')
+    assert resume_authored(design,'')
     for ident in 'AC':
         ledger.record_preview(ident,paths,dict(accepted=False,blocking=True,pixels_inspected=True,notes='不可读',reviewer='test fixture',
             scores=dict(theme=3,color=5,material=4,composition=2,typography=2)))
-    with pytest.raises(ValueError,match='暂无可采用候选'):reviewed_concepts(result.concepts)
+    assert reviewed_concepts(result.concepts)
 
 
 def test_partial_generation_keeps_good_candidates_and_failed_identity(tmp_path):
@@ -157,6 +159,19 @@ def test_explicit_user_choice_needs_no_fabricated_external_score(tmp_path):
     with pytest.raises(ValueError,match='所选候选尚无真实预览'):resume_authored(design,'')
 
 
+@pytest.mark.parametrize('has_unfinished_sibling',[False,True])
+def test_one_reviewed_candidate_can_be_adopted_independently(tmp_path,has_unfinished_sibling):
+    ledger,result=authored(tmp_path);paths=review(ledger)
+    chosen=result.concepts[0]
+    concepts=[chosen]
+    if has_unfinished_sibling:
+        concepts.append(dict(id='unfinished',technical_status='pending',ledger_path='not-created'))
+    design=dict(brief=result.brief,concepts=concepts,selected_concept_id=chosen['id'])
+    assert resume_authored(design,'').theme==chosen['authored_theme']
+    paths[0].write_bytes(b'changed selected preview')
+    with pytest.raises(ValueError,match='预览文件'):resume_authored(design,'')
+
+
 def test_qualitative_art_concerns_preserve_voluntary_adoption_without_scores(tmp_path):
     ledger,result=authored(tmp_path);frames=review(ledger)
     for ident in 'ABC':
@@ -172,9 +187,9 @@ def test_qualitative_art_concerns_preserve_voluntary_adoption_without_scores(tmp
 
 
 def test_saved_response_revalidates_retained_source_without_new_generation(tmp_path,monkeypatch):
-    from twobyteasr import caption_creative_pipeline as pipeline
-    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.caption_design import caption_creative_pipeline as pipeline
+    from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.providers.provider_service import GLOBAL_PROVIDER_SERVICE
     prior,result=authored(tmp_path/'prior');prior.raw_response(json.dumps({'candidates':candidates()}),'test','test')
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='test'))
     class Client:
@@ -199,9 +214,9 @@ def test_saved_response_revalidates_retained_source_without_new_generation(tmp_p
 
 @pytest.mark.parametrize('elapsed',[292,301])
 def test_direction_failure_and_overall_budget_never_start_source_requests(monkeypatch,tmp_path,elapsed):
-    from twobyteasr import caption_creative_pipeline as pipeline
-    from twobyteasr.provider_registry import GLOBAL_PROVIDER_REGISTRY
-    from twobyteasr.provider_service import GLOBAL_PROVIDER_SERVICE
+    from twobyteasr.caption_design import caption_creative_pipeline as pipeline
+    from twobyteasr.providers.provider_registry import GLOBAL_PROVIDER_REGISTRY
+    from twobyteasr.providers.provider_service import GLOBAL_PROVIDER_SERVICE
     monkeypatch.setattr(GLOBAL_PROVIDER_REGISTRY,'selection',lambda *a,**k:SimpleNamespace(provider='test',model='fake'))
     clock=[1000.];calls=[]
     monkeypatch.setattr(pipeline.time,'monotonic',lambda:clock[0])
